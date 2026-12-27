@@ -25,7 +25,7 @@ const int ROBOT_ROLES = 11;        // all but the app
 Plan empty_plan(Edition e) {
     return new Plan{
         edition: e, balances: false, programs: new List<PlanProgram>(), links: new List<PlanLink>(), areas: new List<PlanArea>(), chip: 0,
-        safety_time: 200, control_time: 300, planning_time: 350, network_time: 150
+        safety_time: 200, control_time: 300, planning_time: 350, network_time: 150, front_time: 0
     };
 }
 
@@ -159,6 +159,16 @@ test "only an app has a window, it says how large, and it has a desktop to show 
         p.programs[i].window = 1;
         assert(started(p) == "only an app has a window");
     }
+    p = desktop();
+    p.front_time = 400;
+    assert(started(p) == "");
+    p.front_time = -1;
+    assert(started(p) == "there is no such time");
+    p.front_time = 5;
+    assert(started(p) == "a program could miss its deadline");
+    p = robot();
+    p.front_time = 400;
+    assert(started(p) == "nothing can come to the front of a system without apps");
     p = robot();
     p.programs.push(desktop().programs[1]);
     link(p, ROBOT_ROLES, Door.Window);

@@ -78,6 +78,7 @@ export struct Plan {
     int control_time;
     int planning_time;
     int network_time;
+    int front_time;             // extra, for the app that the person brings forward, or 0. No deadline counts on it
 }
 
 export struct Started {
@@ -279,6 +280,8 @@ export string plan_fault(Plan p) {
         string fault = window_fault(p, i);
         if (fault != "") { return fault; }
     }
+    if (p.front_time < 0) { return "there is no such time"; }
+    if (p.front_time > 0 && count_of(p, Role.App) == 0) { return "nothing can come to the front of a system without apps"; }
     return storage_fault(p);
 }
 
@@ -289,6 +292,7 @@ Scheduler? timetable(Plan p) {
     slots.push(new SchedSlot{domain: 1, length: p.control_time});
     slots.push(new SchedSlot{domain: 2, length: p.planning_time});
     slots.push(new SchedSlot{domain: 3, length: p.network_time});
+    if (p.front_time > 0) { slots.push(new SchedSlot{domain: SCHED_FRONT, length: p.front_time}); }
     if (let s = sched_new(slots, 4, 10)) {
         for (int i = 0; i < p.programs.len(); i += 1) {
             PlanProgram g = p.programs[i];

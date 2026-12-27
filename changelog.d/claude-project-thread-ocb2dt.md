@@ -65,3 +65,7 @@
 - Schooner: the rules for windows that several programs show on one desktop. A plan says how large each app's window is; the app
   writes it, the desktop reads it, nobody runs it, and two apps share nothing. `lib/hol/space.cap` and `lib/hol/plan_start.cap` prove
   this of the source. No image shows such a window yet.
+- Schooner: the app whose window is in front can have more time (`front_time` in a plan). Only the desktop chooses which app that is,
+  and only once for each press by the person. Tested on both of QEMU's boards (`tests/helm/front.py`).
+- HOL: `lib/hol/front_time.cap` proves that every program keeps its own time, whoever is in front. The proof is about the
+  scheduler's source, which `tools/hol_sched_check.py` compares with the text that it is about.

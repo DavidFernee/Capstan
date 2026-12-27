@@ -1,7 +1,7 @@
 # RFC: several programs on one desktop
 
-**Status:** 27 December 2026. The plan's rules and the memory maps for windows are built and proved for the source (W-1, §6). No window is
-placed yet.
+**Status:** 27 December 2026. Built, and proved for the source: the plan's rules and the memory maps for windows (W-1, §6), and
+the time for the window in front (W-4, §5). No window is placed yet (W-2).
 **Builds on:** the [session RFC](RFC-schooner-session.md) (SE-D1 to SE-D4), the
 [kernel core RFC](RFC-schooner-kernel-core.md) §6.4 (shared windows, never shared pointers) and the
 [robot RFC](RFC-schooner-robot.md) (the start plan; RB-D8, one call at a time; RB-D9, only the kernel arranges memory).
@@ -78,7 +78,7 @@ seventh of the processor. The desktop's longest answer on an M2 took 0.45 s with
 | B. Time left over goes to whoever wants it | quick | programs can time each other, and two of them can talk that way |
 | **C. One extra part, for the window in front** | the window in front gets most of the time | the others are slow until they are brought forward |
 
-**C is proposed.** There is one fixed timetable. Every program has a small part of its own in it, and there is one large part
+**C is chosen, and built.** There is one fixed timetable. Every program has a small part of its own in it, and there is one large part
 marked "front". The person bringing a window to the front, which the desktop tells the kernel, is the only thing that changes
 who has that part, and it changes at the end of a round. A plan's deadlines never count on it, so the check that every
 program gets its time stays as it is. A program that has to go on in the background, such as a call in Aldis, gets a larger
@@ -89,7 +89,20 @@ front ends, the part stays empty until the person presses something: if the next
 tell another something by ending.
 
 This is one step away from "a fixed sequence of time slices" (kernel core RFC §7.1), so it was **David's decision** (WN-2), and the
-first version uses A with two apps. More cores help every way, and quicker drawing helps too: only what has changed has to be drawn.
+first version uses A with two apps. **David said yes to C on 27 December 2026: only the person's switching changes who has it.** More cores help every way, and quicker drawing helps too: only what has changed has to be drawn.
+
+**As built.** A plan has one number for this, `front_time`, in microseconds of each round; none is 0, and a plan without apps
+cannot have any, so no robot can. The desktop asks with `bring_forward(badge)`, or badge 0 for nobody. The kernel refuses
+everyone else, and refuses the desktop unless the person has pressed something since its last change: whatever passes a press on to
+the desktop calls `live_pressed`. So a desktop that somebody has taken over can switch only as often as the person presses. It
+could still switch to the wrong window, as it could draw the wrong one. What runs in the front part is charged to nobody, and the
+time it leaves over goes to nobody (`kernel/helm/sched.cap`). `tests/helm/front.py` starts a desktop and two apps that never rest,
+on both processors: the one in front has its own time and the front part, the other has its own, neither can bring itself
+forward, and when the one in front ends nobody gets its place.
+
+**What can still leak.** The app in front can tell that it is, and for how long, so whoever chooses the window sends the
+apps something: with a sound desktop that is the person. A message from the app in front to a service reaches it sooner than
+one from the back.
 
 ## 6. What is proved
 
@@ -111,6 +124,13 @@ And for the plan (PC-1 to PC-3, `lib/hol/plan_start.cap`): whoever can send on t
 badge; only the screen program can receive there; and a robot that starts has no apps. An app may use no other door at all, by
 the table of `may_use`.
 
+And for time (WN-2, `lib/hol/front_time.cap`): wherever the timetable comes to, with anybody in front at any time, it would have
+come to the same slot, at the same time and with the same time left for everyone, if nobody had ever been in front (`kept`). So no program
+gets less, or at another time, because of who is in front, and the promises that a plan was checked for still hold. This is
+proved for whatever a domain's own slot does, as long as that does not ask who is in front; `tools/hol_sched_check.py` holds the source
+to that, by comparing the functions that give time with a text that a person has read. It is about the source and the kernel's decisions, not
+about how long the kernel itself takes.
+
 Tests still to come with W-2, on both processors: an app that writes past its window; one that reads another's; a desktop
 that writes to a window; an app that changes its pixels while they are read; one that floods the door; one that never answers;
 one that draws a false strip or a false sheet.
@@ -122,7 +142,7 @@ one that draws a false strip or a false sheet.
 | W-1, done | The plan's `window`, the role and the door; the page's new use in `space.cap`; the proofs of §6. Source and proof change together | with the microkernel's work |
 | W-2 | Placing the pages, the instructions that draw in a window and read one, and an image with the desktop and two small apps, and the hostile ones of §6 | here |
 | W-3 | The design's windows moved out one at a time, Anchor first, each with a drawing library of its own | here, with the design's authors |
-| W-4 | The front part of §5, with a proof that every program keeps its own time | with the microkernel's work |
+| W-4, done | The front part of §5, with a proof that every program keeps its own time | with the microkernel's work |
 
 ## 8. Decisions
 

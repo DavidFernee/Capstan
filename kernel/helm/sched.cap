@@ -5,6 +5,11 @@
 // context: a budget of time in every period, and a priority. A thread that uses its budget stops
 // until its next period, so a runaway thread spends only its own time.
 //
+// One kind of slot belongs to no domain: the front slots, which are extra time for one thread at a time, the
+// one whose window the person has brought forward (RFC-schooner-windows.md, WN-2). They never count for a
+// promise: `admit` sees them as time that a domain waits. What runs in them is charged to nobody's budget,
+// and who has them changes only as a round of the frame ends.
+//
 // This file holds the decisions, not the hardware: `pick` says which thread runs and for how
 // long, and `charge` records what it used. live.cap acts on them with the processor's clock and
 // timer; callers supply the time.
@@ -28,6 +33,7 @@ export const int SCHED_MIN_PERIOD = 100;          // 0.1 ms
 export const int SCHED_MAX_PERIOD = 10000000;     // 10 s
 export const int SCHED_MAX_PRIORITY = 255;
 export const int SCHED_IDLE = -1;
+export const int SCHED_FRONT = 16;                // in place of a slot's domain: no domain has this number
 
 export struct SchedSlot {
     int domain;
@@ -61,6 +67,11 @@ export struct Scheduler {
     int domain;         // the last decision: who runs, and for how long at most
     int thread;
     int allowed;
+    int front_domain;   // who has the front slots, and SCHED_IDLE as its thread if nobody has
+    int front_thread;
+    int next_domain;    // and who has them from the next round on
+    int next_thread;
+    bool front_rests;   // it wants no more of this front slot
 }
 
 export enum Admission {
@@ -79,10 +90,11 @@ export Scheduler? sched_new(List<SchedSlot> slots, int domains, int switch_cost)
     int frame = 0;
     for (int i = 0; i < slots.len(); i += 1) {
         SchedSlot s = slots[i];
-        if (s.domain < 0 || s.domain >= domains) { return none; }
+        bool front = s.domain == SCHED_FRONT;
+        if (!front && (s.domain < 0 || s.domain >= domains)) { return none; }
         if (s.length <= switch_cost || s.length > SCHED_MAX_FRAME) { return none; }
         frame += s.length;
-        served[s.domain] = true;
+        if (!front) { served[s.domain] = true; }
         copy.push(new SchedSlot{domain: s.domain, length: s.length});
     }
     if (frame > SCHED_MAX_FRAME) { return none; }
@@ -94,7 +106,8 @@ export Scheduler? sched_new(List<SchedSlot> slots, int domains, int switch_cost)
     return new Scheduler{
         slots: copy, domains: all, frame: frame, switch_cost: switch_cost,
         now: 0, slot: 0, slot_start: 0, started: false,
-        domain: 0, thread: SCHED_IDLE, allowed: 0
+        domain: 0, thread: SCHED_IDLE, allowed: 0,
+        front_domain: 0, front_thread: SCHED_IDLE, next_domain: 0, next_thread: SCHED_IDLE, front_rests: false
     };
 }
 
@@ -183,6 +196,21 @@ export SchedContext sched_context(Scheduler s, int domain, int thread) {
     return s.domains[domain].threads[thread];
 }
 
+// Give the front slots to a thread from the next round on, or to nobody (SCHED_IDLE). Returns false and
+// changes nothing if there is no such thread.
+export bool sched_front(Scheduler s, int domain, int thread) {
+    if (thread != SCHED_IDLE) {
+        if (domain < 0 || domain >= s.domains.len()) { return false; }
+        if (thread < 0 || thread >= s.domains[domain].threads.len()) { return false; }
+    }
+    s.next_domain = domain;
+    s.next_thread = thread;
+    return true;
+}
+
+// Whether the time that is now belongs to whoever is in front.
+export bool sched_in_front(Scheduler s) { return s.slots[s.slot].domain == SCHED_FRONT; }
+
 // Start any periods of this domain's threads that have begun. A domain that was away for several
 // periods catches up by arithmetic, so the work does not depend on how long it was away.
 void release_due(Scheduler s, List<SchedContext> threads) {
@@ -211,6 +239,14 @@ export void sched_pick(Scheduler s) {
         s.allowed = usable_from - s.now;
         return;
     }
+    if (slot.domain == SCHED_FRONT) {           // no context is read or changed here
+        s.allowed = s.slot_start + slot.length - s.now;
+        if (!s.front_rests && s.front_thread != SCHED_IDLE) {
+            s.domain = s.front_domain;
+            s.thread = s.front_thread;
+        }
+        return;
+    }
     List<SchedContext> threads = s.domains[slot.domain].threads;
     release_due(s, threads);
     s.allowed = s.slot_start + slot.length - s.now;
@@ -225,11 +261,13 @@ export void sched_pick(Scheduler s) {
 }
 
 // Record that `used` microseconds passed since the last `pick`. `done` says the thread finished
-// this period's work; what is left of its budget is given up, not saved. Returns false and
+// this period's work; what is left of its budget, or of its front slot, is given up, not saved. Returns false and
 // changes nothing if `used` is not between 1 and the time allowed.
 export bool sched_charge(Scheduler s, int used, bool done) {
     if (used < 1 || used > s.allowed) { return false; }
-    if (s.thread != SCHED_IDLE) {
+    if (sched_in_front(s)) {
+        if (done) { s.front_rests = true; }
+    } else if (s.thread != SCHED_IDLE) {
         SchedContext c = s.domains[s.domain].threads[s.thread];
         c.remaining -= used;
         if (done) {
@@ -244,6 +282,11 @@ export bool sched_charge(Scheduler s, int used, bool done) {
     if (s.now - s.slot_start >= s.slots[s.slot].length) {
         s.slot_start += s.slots[s.slot].length;
         s.slot = (s.slot + 1) % s.slots.len();
+        s.front_rests = false;
+        if (s.slot == 0) {
+            s.front_domain = s.next_domain;
+            s.front_thread = s.next_thread;
+        }
     }
     return true;
 }
