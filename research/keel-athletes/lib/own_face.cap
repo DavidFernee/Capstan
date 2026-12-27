@@ -48,12 +48,12 @@ struct FaceShaper_ { List<int> was;List<int> at;
 }
 int off_usual_(int a,int b,int c){return a-(b+c)/2;}
 // The numbers of a face, less those of the mean of a plain man and a plain woman, which is what the usual face is.
-void shaped_(FaceShaper_ s,Shaping q,Shaping m,Shaping w,int fat){
+void shaped_(FaceShaper_ s,Shaping q,Shaping m,Shaping w,int fat,bool woman){
     int nw=off_usual_(q.nose_wide,m.nose_wide,w.nose_wide);int no=off_usual_(q.nose_out,m.nose_out,w.nose_out);int nl=off_usual_(q.nose_long,m.nose_long,w.nose_long);int hp=off_usual_(q.hump,m.hump,w.hump);int up=off_usual_(q.tip_up,m.tip_up,w.tip_up);int tf=off_usual_(q.tip_full,m.tip_full,w.tip_full);int rt=off_usual_(q.root,m.root,w.root);int rw=off_usual_(q.ridge_wide,m.ridge_wide,w.ridge_wide);
     s.both(48,10,nw/2,0,-m_abs(nw)/12);s.both(98,7,nw/4,0,0);s.both(4,12,0,-nl+up,no);s.both(2,8,0,-nl*9/10+up/2,no*6/10);s.both(48,9,0,-nl*7/10,no/3);s.both(195,11,0,-nl/3,no/2+hp);s.both(45,7,tf*6/20,0,tf/10);
     s.both(6,12,0,0,-rt+hp/2);s.both(168,10,0,0,-rt*7/10);s.both(122,8,rw/8,0,0);s.both(198,8,rw/7+tf/12,0,0);
     int jw=off_usual_(q.jaw_wide,m.jaw_wide,w.jaw_wide);int jl=off_usual_(q.jaw_low,m.jaw_low,w.jaw_low);int cl=off_usual_(q.chin_long,m.chin_long,w.chin_long);int cw=off_usual_(q.chin_wide,m.chin_wide,w.chin_wide);int sq=q.jaw_square;
-    int jn=m_max(jw*4/10+sq/4,-60);s.both(172,27,0,-jl-sq/4,-q.jaw_back/3);s.under(172,46,jn*9/10);s.both(136,20,jw/5+sq/6,-sq/8,0);int she=0;if(cw<0){she=m_min(-cw,120);}s.both(150,16,-she/8,she/5,0);s.both(152,24,0,-cl,off_usual_(q.chin_out,m.chin_out,w.chin_out));s.both(176,16,cw*4/10,-cw/12,0);s.both(149,16,cw*3/10,-cw/6,0);if(q.cleft>0){s.both(199,4,0,0,-q.cleft/10);}
+    int jn=m_max(jw*4/10+sq/4,-60);int broad=70;if(woman){broad=-10;}if(jn>broad){jn=broad+(jn-broad)/2;}s.both(172,27,0,-jl-sq/4,-q.jaw_back/3);s.under(172,46,jn*9/10);s.both(136,20,jw/5+sq/6,-sq/8,0);int she=0;if(cw<0){she=m_min(-cw,120);}s.both(150,16,-she/8,she/5,0);s.both(152,24,0,-cl,off_usual_(q.chin_out,m.chin_out,w.chin_out));s.both(176,16,cw*4/10,-cw/12,0);s.both(149,16,cw*3/10,-cw/6,0);if(q.cleft>0){s.both(199,4,0,0,-q.cleft/10);}
     int rg=off_usual_(q.ridge,m.ridge,w.ridge);int bh=off_usual_(q.brow_high,m.brow_high,w.brow_high);int ba=off_usual_(q.brow_arch,m.brow_arch,w.brow_arch);int bt=off_usual_(q.brow_tilt,m.brow_tilt,w.brow_tilt);int bg=off_usual_(q.brow_gap,m.brow_gap,w.brow_gap);
     s.both(105,17,0,bh/2,rg*8/10);s.both(107,13,bg/3,bh/2,rg);s.both(9,14,0,0,rg*6/10);s.both(63,10,0,ba/2,0);s.both(70,12,0,bt/2,0);s.both(10,46,0,0,(off_usual_(q.brow_out,m.brow_out,w.brow_out))*8/10);
     int eo=off_usual_(q.eye_open,m.eye_open,w.eye_open);int ew=off_usual_(q.eye_wide,m.eye_wide,w.eye_wide);int et=off_usual_(q.eye_tilt,m.eye_tilt,w.eye_tilt);
@@ -152,7 +152,7 @@ void jaw_rounded_(FacePaper_ p,List<int> there,List<int> l){int w=p.wide;List<in
     int by_=w*7/512;for(int turn=0;turn<4;turn+=1){int step=1+(turn%2)*(w-1);List<int> next=new List<int>();for(int c=0;c<w*w;c+=1){next.push(p.far[c]);if(much[c]==0||there[c]==0){continue;}int sum=0;int n=0;for(int k=-by_;k<=by_;k+=1){int o=c+k*step;if(o>=0&&o<w*w&&there[o]!=0){sum+=p.far[o];n+=1;}}if(n>0){next[c]=p.far[c]+(sum/n-p.far[c])*much[c]/1000;}}p.far=next;}}
 export FaceSheet own_face(Looks_ k,Pulls pull,int fat,bool woman){FaceMesh_ m=new FaceMesh_{at:marks_of(FACE_MARKS),of_:marks_of(FACE_CORNERS)};for(int i=0;i<m.at.len();i+=1){m.at[i]=m.at[i]*MARK_/100;}
     FaceShaper_ s=new FaceShaper_{was:new List<int>(),at:m.at};for(int i=0;i<m.at.len();i+=1){s.was.push(m.at[i]);}
-    shaped_(s,k.shape,plain_looks(30).shape,plain_woman(30).shape,fat);
+    shaped_(s,k.shape,plain_looks(30).shape,plain_woman(30).shape,fat,woman);
     List<int> eye=marks_of(FACE_EYE);int apart=k.shape.eye_apart*MARK_/20;P3 right=p3(eye[0]*MARK_/100-apart,eye[1]*MARK_/100,eye[2]*MARK_/100);
     List<Setting> sets=new List<Setting>();sets.push(home_setting(k.shape));sets.push(fat_setting(woman,fat));sets.push(build_setting(k.seed));sets.push(own_setting(k.seed));P3 left=p3(-right.x,right.y,right.z);
     for(int v=0;v<m.at.len();v+=3){for(int i=0;i<sets.len();i+=1){P3 d=sets[i].off(s.was[v]*1000/MARK_,s.was[v+1]*1000/MARK_,s.was[v+2]*1000/MARK_);m.at[v]=m.at[v]+d.x*MARK_/1000;int b=v+1;m.at[b]=m.at[b]+d.y*MARK_/1000;int c=v+2;m.at[c]=m.at[c]+d.z*MARK_/1000;}}
