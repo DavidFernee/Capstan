@@ -13,3 +13,5 @@
   Their crews are the people every Keel program shares, from `people/on_feet`, `people/on_deck` and `people/company.sh`: each stands,
   walks or looks out by the shared rules. They wear today's working dress in grey camouflage of our own, or a flight deck team's
   coloured jerseys, vests and helmets on Canberra, all cut from the shared clothes, with no badges or lettering.
+  Gun housings have their real outlines, moulded and rounded on the Anzac class (`round_turret`) and of flat plates on the Hobart class,
+  and lettering on a casing has joined corners and a shadow.
