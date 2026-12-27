@@ -20,9 +20,10 @@ export int least_bent(Going g,int angle,int from_,int to){int m=360*D;for(int k=
 export Done kick_up(Physique b,Limits can,Pad on,List<int> q,List<int> keen,int ms){List<Pad> l=new List<Pad>();l.push(on);Joints z=on_hands_shape();int half=q[6]/2;Joints a=z.with(HIP,q[0]+half).with(HIP+1,q[0]-half);Placed w=set_down(b,a,PALMS,p3(0,on.low*PER_MM,0),(90+q[1])*D);
     Plan p=plan();p.key(0,a);p.key(m_max(q[3],60),z);p.key(20000,z);Going g=going(b,p,l,w.mid,p3(0,0,0),w.f,spin_for(b,a,w.f,q[2]));P3 r=less(p3(0,on.low*PER_MM,0),w.mid);int turn=q[2]*6283/1000;g.v=p3(0,-turn*(-r.z)/1000*FINE,turn*(-r.y)/1000*FINE);can.hold(g);Aim aim=aim_(q[4],0,q[5],300);aim.keen=keen;g.by_muscle(can.arms(aim));while(g.us<ms*1000&&g.c.y/FINE/PER_MM-g.ground()>b.tall*30/100){g.step();}return new Done{g:g,l:new List<Event>(),asked:g.asked,most:g.most};}
 // ---- jumping. From standing: down so far, mm, and up as hard as they can, the arms swinging through. How high the middle of the body goes over where it stood is what the jump is worth, mm.
-export Done jump(Physique b,Limits can,Pad on,int dip,int lean,int hips,int knees,int ankles,bool arms,int ms){List<Pad> l=new List<Pad>();l.push(on);Joints s=upright();Joints down=s.both(RAISE,-45);Joints r=s.both(RAISE,60);if(!arms){r=s.both(RAISE,20).both(WIDE,70).both(ELBOW,95);s=r;down=r;}else{s=s.both(RAISE,80);}Placed w=set_down(b,s,TOES,p3(0,on.low*PER_MM,0),84*D);
+// q: 0 how far they sink, mm; 1 how far they lean, degrees; when 2 the hips, 3 the knees and 4 the ankles join in, ms; 5 to 10 how they keep their balance, standing flat with the heels down before it.
+export Done jump(Physique b,Limits can,Pad on,List<int> q,bool arms,int ms){List<Pad> l=new List<Pad>();l.push(on);Joints s=upright().both(POINT,-8);Joints down=s.both(RAISE,-45);Joints r=s.both(RAISE,60);if(!arms){r=s.both(RAISE,20).both(WIDE,70).both(ELBOW,95);s=r.both(POINT,-8);down=s;}else{s=s.both(RAISE,80);}Placed w=set_down(b,s,TOES,p3(0,on.low*PER_MM,0),84*D);
     // stands still first, so that nothing of how the drill was set up is left in the jump
-    int t=600;Plan p=plan();p.key(0,s);p.key(t,s);p.key(t+400,down);p.key(t+500,down);p.key(t+740,r);if(arms){p.key(t+840,s.both(RAISE,165));}p.key(9000,p.at((t+840)*1000));Going g=going(b,p,l,w.mid,p3(0,0,0),w.f,p3(0,0,0));can.hold(g);g.by_muscle(can.legs(aim_(dip,lean,700,0).leaps(dip,t,hips,knees,ankles)));int left=0;while(g.us<ms*1000&&!g.fallen()){g.step();if(left==0&&g.legs.low>0&&g.off_all()){left=g.us;}if(left>0&&g.v.y<0){break;}}return new Done{g:g,l:new List<Event>(),asked:g.asked,most:g.most};}
+    int t=600;Plan p=plan();p.key(0,s);p.key(t,s);p.key(t+400,down);p.key(t+500,down);p.key(t+740,r);if(arms){p.key(t+840,s.both(RAISE,165));}p.key(9000,p.at((t+840)*1000));Going g=going(b,p,l,w.mid,p3(0,0,0),w.f,p3(0,0,0));can.hold(g);Aim a=aim_(q[0],q[1],700,0);a.keen=new List<int>();for(int i=5;i<11;i+=1){a.keen.push(q[i]);}g.by_muscle(can.legs(a.leaps(q[0],t,q[2],q[3],q[4])));int left=0;while(g.us<ms*1000&&!g.fallen()){g.step();if(left==0&&g.legs.low>0&&g.off_all()){left=g.us;}if(left>0&&g.v.y<0){break;}}return new Done{g:g,l:new List<Event>(),asked:g.asked,most:g.most};}
 // ---- forward roll. From a squat with the hands flat in front: the legs push the hips up and over, the arms give, the head goes under, the back takes the floor from the shoulders down, and the feet come round to stand on. Twelve numbers: 0 how far the body leans over the hands to begin, degrees; 1 how straight the legs push, degrees left in the knees, 2 how long that takes, ms, 3 how far the hips open with it; 4 how far the elbows give and 5 how long
 // that takes; 6 when they are tucked up; 7 how far the hips and 8 the knees are bent then; 9 how round the back is; 10 when the arms reach forward to stand, and 11 how far they do.
 export const int ROLL_NUMBERS=12;
@@ -49,7 +50,7 @@ export bool learnt_yet(int what,bool woman){return woman||what!=ROUND_TWIST;}
 export Pass passes(Able p,int what){Physique b=gymnasts_body(p);int then=DOUBLE_TUCK;if(what==ROUND_TWIST){then=STRAIGHT_FULL;}return tumbling_pass(b,limits_of(p),sprung_floor(),drilled(ROUND_OFF,b.woman),then,drilled(what,b.woman),3000);}
 export List<int> drilled(int what,bool woman){List<int> q=new List<int>();
     if(what==DROP_LANDING&&woman){six_more_(q,8,22,91,88,208,22);six_more_(q,727,4,13,77,14,59);six_more_(q,7,18,15,0,0,0);}
-    if(what==JUMP&&woman){six_more_(q,198,41,56,24,90,0);}
+    if(what==JUMP&&woman){six_more_(q,156,47,35,20,45,15);six_more_(q,20,9,3,72,66,0);}
     if(what==ROLL&&woman){six_more_(q,24,32,341,19,129,266);six_more_(q,783,120,156,69,1214,139);}
     if(what==KICK_UP&&woman){six_more_(q,12,0,29,338,6,165);six_more_(q,64,62,-1,1,13,29);six_more_(q,14,0,0,0,0,0);}
     if(what==FLIP&&woman){six_more_(q,24,416,10,58,118,21);six_more_(q,10,565,28,25,88,6);six_more_(q,63,6,21,20,53,305);six_more_(q,60,13,898,-103,37,146);six_more_(q,25,82,16,-8,18,0);}
@@ -57,7 +58,7 @@ export List<int> drilled(int what,bool woman){List<int> q=new List<int>();
     if(what==ROUND_DOUBLE&&woman){six_more_(q,33,72,46,118,-3,33);six_more_(q,142,135,802,851,29,25);six_more_(q,171,58,329,-5,-36,122);six_more_(q,-3,6,-9,12,16,145);six_more_(q,25,3,45,9,27,9);}
     if(what==ROUND_TWIST&&woman){six_more_(q,45,67,36,155,-2,68);six_more_(q,123,217,873,1149,85,34);six_more_(q,345,11,121,-14,1,134);six_more_(q,14,45,665,7,13,148);six_more_(q,40,8,46,17,13,13);}
     if(what==DROP_LANDING&&!woman){six_more_(q,3,38,18,86,268,14);six_more_(q,750,38,13,48,8,18);six_more_(q,2,33,4,0,0,0);}
-    if(what==JUMP&&!woman){six_more_(q,188,57,23,19,41,0);}
+    if(what==JUMP&&!woman){six_more_(q,377,131,37,26,59,14);six_more_(q,20,4,2,89,91,0);}
     if(what==ROLL&&!woman){six_more_(q,21,11,660,62,126,419);six_more_(q,602,96,150,111,796,177);}
     if(what==KICK_UP&&!woman){six_more_(q,-6,6,1,317,23,196);six_more_(q,58,0,11,5,20,0);six_more_(q,42,0,0,0,0,0);}
     if(what==FLIP&&!woman){six_more_(q,24,364,70,11,113,119);six_more_(q,7,401,29,31,88,245);six_more_(q,157,17,30,157,100,303);six_more_(q,33,-5,400,-192,57,40);six_more_(q,23,6,6,84,9,0);}
@@ -67,7 +68,7 @@ export List<int> drilled(int what,bool woman){List<int> q=new List<int>();
     return q;}
 // From how high and how fast along; everything else as learnt.
 export Done lands_from(Able p,int high,int slide,int ms){Limits can=limits_of(p);List<int> q=drilled(DROP_LANDING,gymnasts_body(p).woman);List<int> keen=new List<int>();for(int i=9;i<15;i+=1){keen.push(q[i]);}return drop_landing(gymnasts_body(p),can,landing_mat(),high,slide,q,keen,ms);}
-export Done drill(Able p,int what){Physique b=gymnasts_body(p);Limits can=limits_of(p);List<int> q=drilled(what,b.woman);if(what==DROP_LANDING){return lands_from(p,800,0,2200);}if(what==JUMP){return jump(b,can,sprung_floor(),q[0],q[1],q[2],q[3],q[4],false,3500);}if(what==ROLL){return forward_roll(b,can,sprung_floor(),q,3500).d;}
+export Done drill(Able p,int what){Physique b=gymnasts_body(p);Limits can=limits_of(p);List<int> q=drilled(what,b.woman);if(what==DROP_LANDING){return lands_from(p,800,0,2200);}if(what==JUMP){return jump(b,can,sprung_floor(),q,false,3500);}if(what==ROLL){return forward_roll(b,can,sprung_floor(),q,3500).d;}
     if(what==KICK_UP){return kick_up(b,can,sprung_floor(),q,last_six_(q,7),6000);}if(what==ROUND_DOUBLE||what==ROUND_TWIST){return all_of(passes(p,what));}if(what==ROUND_OFF){return round_off(b,can,sprung_floor(),q,900).d;}return back_handspring(b,can,sprung_floor(),q,3300);}
 List<int> last_six_(List<int> q,int o){List<int> k=new List<int>();for(int i=0;i<6;i+=1){k.push(m_max(q[o+i],0));}return k;}
 // Any of it, skill or drill, as they learnt it.

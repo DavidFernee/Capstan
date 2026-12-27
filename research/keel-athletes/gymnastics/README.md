@@ -103,10 +103,13 @@ first, and each fault was mended where every skill uses it.
   side, as it is taught, both come down straight.
 - **Look at the crouch, not only the jump.** The first split jumps opened wide and landed, and a slow look showed him crouching on the tips of
   his toes and her throwing her chest back. Both had begun on their toes. Standing flat first, heels down, and pushing with the hips well before
-  the knees, both leave the floor upright, and he goes up at 2.95 m/s where it was 2.20.
+  the knees, both leave the floor upright, and he goes up at 2.95 m/s where it was 2.20. The jump with the hands by the head began on the
+  toes too. Mended the same way, he rises 0.61 m where it was 0.39.
 - **A joint may be able to go further than a skill was practised with.** The bodies are supple enough for a bridge and a split, but the flight
   code stopped every hip and back sooner. Letting them go further everywhere spoilt his handstand and his double somersault, so only the
   slow drills and the split jump use it (`stretches` in `lib/aloft.cap`).
+- **A picture found what the figures passed.** The bridge and the split passed every check, and drawn with real people both began in the air
+  and dropped on to the floor. A check now asks how far they drop as they begin.
 
 ## How it works
 
@@ -205,12 +208,12 @@ Speeds in m/s, heights in m. "Aimed at" means practice was told to look for some
 | first foot, ms | 706 | 645 | |
 | second foot, ms | 1259 | 1295 | |
 | **Jump off the springboard**, up off it (aimed at) | 3.53 | 4.73 | |
-| **Bridge**, hips up at | 0.66 | 0.73 | (nothing measured was looked for) |
-| shoulders short of being right over the hands (aimed at) | 0.24 | 0.22 | |
+| **Bridge**, hips up at | 0.65 | 0.73 | (nothing measured was looked for) |
+| shoulders short of being right over the hands (aimed at) | 0.24 | 0.24 | |
 | **Split**, thighs apart, degrees (aimed at) | 178 | 178 | |
 | **Split jump**, thighs apart, degrees (aimed at) | 176 | 174 | |
 | up off the floor (aimed at) | 2.00 | 2.95 | |
-| **Jump from standing, hands by the head** | 0.31 | 0.39 | men of national teams 0.61 ± 0.05 |
+| **Jump from standing, hands by the head** (aimed at) | 0.29 | 0.61 | men of national teams 0.61 ± 0.05 |
 
 The measured vaults are of several kinds, most of them harder than a plain handspring, and the measured gymnasts are among the
 best in the world. The most the ground pushes at a landing here is 10 to 17 times body weight, and 21 in the woman's plain vault;
@@ -231,8 +234,8 @@ Turns, landings and joints of all eight are in `programs/skill_checks.cap`.
 - **The round-offs and somersaults out of a run are not sure yet.** With every number changed by about one part in a hundred, most tries fail.
 - **The man's landings are delicate.** A small change to one of his numbers can make him fall, so he is not yet a gymnast who could
   land on a bad day.
-- **The jump is too low.** The man rises 0.39 m where men of national teams were measured at 0.61. The check asks only for
-  0.38, which is what he can do and not what he should.
+- **The jump with the hands by the head is high enough and not tidy.** He drifts forwards at 0.6 m/s where he should go straight up, and in the
+  air the shins of both fold up behind them.
 - **The hands leave the floor too soon in the back handspring**, after 116 and 173 ms where 320 was measured, so the flight after
   them is far too long. The woman also leaves the floor too steeply.
 - The woman's plain vault goes too high and too far, and lands at 21 times body weight, which is too hard.
@@ -254,8 +257,7 @@ Turns, landings and joints of all eight are in `programs/skill_checks.cap`.
 - **Nothing measured stands behind the cartwheel.** No timing of a grown gymnast's cartwheel was found, so the checks ask only for what makes
   it one.
 - The vault's run-up is not trained yet, nor leaps out of a run; the split jump goes up from standing.
-- **Their shoulders stay 0.2 m short of being over the hands in the bridge**, where a very supple gymnast brings them right over. The bridge also
-  begins with the hips a little off the floor, and she drops on to her back in the first fifth of a second. The angles asked of bridges
+- **Their shoulders stay 0.2 m short of being over the hands in the bridge**, where a very supple gymnast brings them right over. The angles asked of bridges
   and splits are what gymnasts are commonly asked for; no source was read for them.
 - Every skill is drawn with a different face, but only one woman and one man have practised, so the build is theirs: he is 1.69 m, 65.8 kg
   and 10.3% fat, beside 1.68 m, 66.0 kg and 9.7% measured; she is 1.57 m, 50.3 kg and 13.7% fat, and how her muscle is spread is an estimate.
