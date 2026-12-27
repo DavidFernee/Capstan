@@ -665,7 +665,8 @@ since the runtime is compiled with it): 584 million steps and 100 seconds.
 - **The compiler on itself.** The compiler in the evaluator compiles the compiler: the C is the built one's, all 3,925,008
   bytes. It takes 6.2 billion steps, 26 minutes and 7 GB, so CI does not run it.
 - **CI's cost** (26 December 2026, before the native program was added): the v0.2-M checks took 24 of the 92 minutes of one
-  job, and the whole compiler 4 of those.
+  job, and the whole compiler 4 of those. On 28 December, with the native program in: about 21 of 79 minutes, and the
+  compiler's own check two and a half (one run each, on GitHub's machines, whose speed varies).
 
 | # | Work | Waits on | Size |
 |---|---|---|---|
