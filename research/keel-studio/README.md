@@ -4,6 +4,8 @@ A ballet studio with a mirror and a barre, five adult dancers doing their exerci
 
 - **The room** (`lib/studio.cap`) is twelve metres by eight, with a sprung maple floor, tall windows, five panes of mirror and a beech barre. The mirror is a
   mirror: a ray goes on from it, and the light it throws back into the room is there too (`lib/daylight.cap`).
+- **The light** comes from the four windows along the side. The two in the end wall, which the class at the barre faces, have thin blinds down: with
+  them full on, a face had no shade in it and so no nose.
 - **The people** are the shared ones: bodies, heads and faces, hair, hands and skin come from `research/keel-athletes`, `keel-visage`, `keel-hair` and
   `keel-hands`, so that what is mended there is mended here at the next merge. Each is given a build, a number and the place or two places their family comes
   from, and the shared `person_from` and `person_of_both` choose face, skin, hair and eyes that belong together; none of those is set by hand here. Only what a ballet class needs is added, in
@@ -95,7 +97,7 @@ Worst first, as we see it:
 
 - From behind the barre a man's buttock stands out as a round knob, with too sharp a step into the thigh.
 - Tights have no seams or hems. They and leotards fold where a joint closes (keel-athletes' `lib/creases.cap`).
-- Faces are still. Close to, the corners of the eyes are too pink and an iris is one flat colour; both are the shared face's.
+- Faces are still. A forehead is often too tall and lips too pointed; both are the shared face's, and will follow it.
 - Thighs are rounder on the outside than a dancer's, the men's most of all, and meet the knee too suddenly.
 - Hair drawn back for a bun looks like a cap from in front.
 - They have been held beside film of one real company's morning class by eye only, which showed the bent standing knees and thick feet mended since.
