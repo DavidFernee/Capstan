@@ -70,3 +70,4 @@
 - Keel athletes: how far joints go comes of training too. An hour of stretching a week loosens somebody in weeks, a dancer's joints take years and go again if they stop, and past 58 joints stiffen. `week().stretches(1)`, or `KeelTraining.Stretching`
   and `KeelTraining.Dancing` at the front door.
 - Keel athletes: a movement can be `strict`: each elbow goes just where the movement says (from the cricket work).
+- Keel athletes: a run can start from however a stroke, a throw or a catch left the feet (`treads_from`, `stood_on`, `gone_from`; from the cricket work). Standing astride, the arms keep clear of the thighs.
