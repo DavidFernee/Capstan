@@ -25,3 +25,4 @@
 - Research prototype: Keel's clarinet, violin and piano can play together in one room, and their sound is worked out four to five times faster, with no difference an ear could hear.
 - Research prototype: the notes of Keel's grand piano are more even from key to key, as a well kept one's are.
 - Research prototype: Keel's cello and viola now have the tone of real ones to within about 2 dB on average; the cello's deep notes had been far too weak.
+- Research prototype: Keel's grand piano is as bright as a real one, low notes and high, and its notes fall fast and then sing on. `play.sh` copies its input first, so that files on a shared drive play.

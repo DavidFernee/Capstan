@@ -14,7 +14,8 @@ make_() { p=$1; shift; new=1; if [ -x "$B/$p" ]; then new=; for s in "$@"; do if
 make_ rows_sound $T/science/real.cap $LUNGS $ORCHESTRA "$N/programs/rows_sound.cap"
 make_ piano_sound $T/science/real.cap $PIANO "$N/programs/piano_sound.cap"
 place=; for f in $files; do if head -n 1 "$f" | grep -q '^piano '; then place="all recital"; fi; done
-t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; jobs=; i=0
-for f in $files; do p=rows_sound; if head -n 1 "$f" | grep -q '^piano '; then p=piano_sound; fi; python3 bin/capstan-launch "$B/$p" "$f" $place > "$t/$i.txt" & jobs="$jobs $!"; i=$((i + 1)); done
+# Copied first: a program here is let into the one folder its file lies in, and not every shared drive allows that.
+t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; jobs=; i=0; mkdir "$t/in"
+for f in $files; do cp "$f" "$t/in/$i.rows"; f="$t/in/$i.rows"; p=rows_sound; if head -n 1 "$f" | grep -q '^piano '; then p=piano_sound; fi; python3 bin/capstan-launch "$B/$p" "$f" $place > "$t/$i.txt" & jobs="$jobs $!"; i=$((i + 1)); done
 for j in $jobs; do wait "$j"; done
 python3 -I "$N/adds.py" "$out" "$t"/*.txt
