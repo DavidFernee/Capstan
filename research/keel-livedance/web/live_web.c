@@ -53,7 +53,7 @@ API(begin) void begin(int ms) {
 API(go) void go(int ms) { if (!kept_) begin(0); cap_top = kept_; cv_fn_Living__go(V, ms); hold_on(); }
 API(anew) void anew(void) { kept_ = 0; }
 API(at) int at(void) { return (int)V->cv_f_now; }
-/* The bones (BORNE_BONES), 12 numbers each, turns first and then shifts in mm/32; the things that give; five doings, eyes aside and up, breath; the hips, the mean place; her twelve limbs, 17 numbers each; the skirt's points and speeds. */
+/* The bones (BORNE_BONES), 12 numbers each, turns first and then shifts in mm/32; the things that give; five doings, eyes aside and up, breath; the hips, the mean place; her twelve limbs, 17 numbers each; her hips and chest, 16 and then 96 and 160; how far each arm is raised; the skirt's points and speeds. */
 API(moment) float *moment(void) {
     float *o = out_; CapList *m = V->cv_f_moves; for (int64_t i = 0; i < m->len; i++) *o++ = (float)((double)m->items[i].i / 1048576.0);
     m = V->cv_f_by; for (int64_t i = 0; i < m->len; i++) *o++ = (float)m->items[i].i;

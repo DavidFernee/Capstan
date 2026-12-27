@@ -32,7 +32,12 @@ A ballerina who dances *The Dying Swan* on a stage: the dancer, her costume, the
   <https://vimeo.com/418674679>; nothing of it kept or traced). In a wing beat their hand comes last, hanging as the arm rises and left up behind as it sinks. Ours went ahead of the arm.
   Now it follows about a quarter of a second behind, one arm is never quite like the other, the trunk leans and the head goes after it, and the hips give with each step. What goes
   first and what follows is as watched; how far is ours, by eye. After `enliven` run `mend`.
+- **Her arms over her head are an open round** (`lib/high_arms.cap`). The dance as written had her palms lying on her crown for some fifteen seconds, with her elbows folded past a right angle. Wherever both hands are
+  over her head they now go up 16 cm along it, and each elbow opens to about sixty degrees. `enliven` does it, and `enliven arms` does only that. Run `mend` after it.
 - **She is painted for the stage** (`lib/greasepaint.cap`): lined eyes, long lashes, shaded lids, rose lips. A follow spot, a broad fill and the footlights a house of 1929 had light her.
+- **Her skin is whole** (`lib/whole.cap`). The shared mould leaves out a patch here and there where two of its blocks meet in a groove, and 137 such pinholes stood on her face as black specks. They are filled
+  when she is made, and the finer front of her face has a hem under the rest, so that no slit shows under her jaw.
+- **Her eyes** have whites as light as real ones and a film of tears broad enough for a lamp to be seen in it (`moist_eye` in `lib/limelight.cap`).
 - **Nothing of hers goes through anything else of hers.** `programs/mend` reads a dance, measures every limb against every other by her own shape (`lib/apart_from.cap`: nine places along each limb and
   sixteen ways round), and moves arms, hands and feet apart, begun half a second before and let go after, with every foot still planted. Low arms are held round, over the skirt. The skirt itself lies over her
   legs and under her arms (`lib/cloth_limbs` of keel-athletes). `programs/crossings` lists what is left.
@@ -40,6 +45,7 @@ A ballerina who dances *The Dying Swan* on a stage: the dancer, her costume, the
 - **Her shoulders and the crooks of her arms** (`lib/supple.cap`): she is made with her arms straight out, half way between the lowest and the highest a dance takes them,
   and the skin about them is drawn smooth in each new pose and given back what that smoothing took away ("delta mush", after Mancewicz and
   others 2014). Marks and pores are looked up where they were when she was made, so they do not slide as she moves.
+  Over a raised arm what was put back is crowded together and would fold through itself, so there the skin is let go a little more, but not where another piece of it begins.
 
 ## Running it
 

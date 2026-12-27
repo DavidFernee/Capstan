@@ -63,11 +63,19 @@ struct Put { net_at: u32, plume_at: u32, nets: u32, plumes: u32, per: f32, a: f3
 @group(0) @binding(3) var<storage, read> net: array<vec4i>;
 @group(0) @binding(4) var<storage, read> plume: array<vec4i>;
 @group(0) @binding(5) var<storage, read_write> posed: array<vec4f>;
-@group(0) @binding(6) var<storage, read> limbs: array<vec4f>;            // her twelve limbs, five to each: where it begins and how long it is; which way it goes and the most it is thick; then its thickness at nine places
+@group(0) @binding(6) var<storage, read> limbs: array<vec4f>;            // her twelve limbs, five to each: where it begins and how long it is; which way it goes and the most it is thick; then its thickness at nine places. Then her hips and her chest: middle and lowest, three ways with the highest, how many heights and the most it is wide; then how far the skin is, sixteen ways round at each height
+// How far the skin of her hips or chest is from the middle at a height and a way, both in its own frame (keel-athletes' cloth_limbs, reach). The sixteen ways are equal steps along the sides of a square.
+fn trunk_at(o: u32, i: u32) -> f32 { return limbs[o + 4u + i / 4u][i % 4u]; }
+fn reach(o: u32, h: vec3f) -> f32 { let n = limbs[o + 2u].w; let v = clamp((h.y - limbs[o].w) * (n - 1.0) / (limbs[o + 1u].w - limbs[o].w), 0.0, n - 1.0); let k = min(u32(v), u32(n) - 2u); let m = max(max(abs(h.x), abs(h.z)), 1.0); var e = 0.0; if (h.x == m) { e = h.z / m + 1.0; } else if (h.z == m) { e = 3.0 - h.x / m; } else if (h.x == -m) { e = 5.0 - h.z / m; } else { e = 7.0 + h.x / m; }
+  e = e * 2.0; let i = u32(max(e, 0.0)) & 15u; let j = (i + 1u) & 15u; let u = fract(e); let q = k * 16u; return mix(mix(trunk_at(o, q + i), trunk_at(o, q + j), u), mix(trunk_at(o, q + 16u + i), trunk_at(o, q + 16u + j), u), v - f32(k)); }
+fn out_of(o: u32, p: vec3f, more: f32) -> vec3f { let e = p - limbs[o].xyz; let h = vec3f(dot(e, limbs[o + 1u].xyz), dot(e, limbs[o + 2u].xyz), dot(e, limbs[o + 3u].xyz)); if (h.y < limbs[o].w || h.y > limbs[o + 1u].w) { return p; } let far = length(h.xz); if (far > limbs[o + 3u].w + more || far < 16.0) { return p; }
+  let by = reach(o, h) + more - far; if (by <= 0.0) { return p; } return p + (limbs[o + 1u].xyz * h.x + limbs[o + 3u].xyz * h.z) * (by / far); }
 // What is in a limb is laid on its skin, "more" off it (keel-swan's lib/tutu). Three turns, since what one leg puts aside may be in the other.
 fn laid(p0: vec3f, more: f32) -> vec3f { var p = p0; for (var turn = 0; turn < 3; turn++) { var still = true;
   for (var k = 0u; k < 12u; k++) { let a = limbs[k * 5u]; let d = limbs[k * 5u + 1u]; let e = p - a.xyz; let t = clamp(dot(e, d.xyz), 0.0, a.w); let c = e - d.xyz * t; let far = length(c); if (far >= d.w + more || far < 1.0) { continue; }
-    let u = t * 8.0 / max(a.w, 1.0); let i = min(u32(u), 7u); let j = i + 1u; let by = mix(limbs[k * 5u + 2u + i / 4u][i % 4u], limbs[k * 5u + 2u + j / 4u][j % 4u], u - f32(i)) + more - far; if (by <= 0.0) { continue; } p += c * (by / far); p.y = max(p.y, 2.0 * put_.per); still = false; } if (still) { break; } } return p; }
+    let u = t * 8.0 / max(a.w, 1.0); let i = min(u32(u), 7u); let j = i + 1u; let by = mix(limbs[k * 5u + 2u + i / 4u][i % 4u], limbs[k * 5u + 2u + j / 4u][j % 4u], u - f32(i)) + more - far; if (by <= 0.0) { continue; } p += c * (by / far); p.y = max(p.y, 2.0 * put_.per); still = false; }
+    if (turn < 2) { for (var o = 60u; o <= 88u; o += 28u) { let q = out_of(o, p, more + 3.0 * put_.per); if (any(q != p)) { p = vec3f(q.x, max(q.y, 2.0 * put_.per), q.z); still = false; } } }
+    if (still) { break; } } return p; }
 const A = 384; const R = 16; const G = 6528; const UNIT = 1.0 / 32000.0;
 fn coarse(j: i32, a: i32, o: i32) -> vec3f { let k = (j * 64 + ((a + 128) % 64) + o) * 3; return vec3f(x[k], x[k + 1], x[k + 2]) / 128.0; }
 fn row(j: i32, a: i32) -> vec3f { let r0 = j / 2; if (j % 2 == 0) { return coarse(r0, a, 0); } return (9.0 * (coarse(r0, a, 0) + coarse(r0 + 1, a, 0)) - coarse(max(r0 - 1, 0), a, 0) - coarse(min(r0 + 2, 8), a, 0)) / 16.0; }
@@ -158,9 +166,10 @@ fn some_of(w: f32, r: f32) -> u32 { let many = u32(w * 4.0 + r); let turn = u32(
 fn cell(x: f32, y: f32) -> f32 { let i = floor(vec2f(x, y)); let f = fract(vec2f(x, y)); let u = f * f * (3.0 - 2.0 * f); return mix(mix(hash2(i), hash2(i + vec2f(1.0, 0.0)), u.x), mix(hash2(i + vec2f(0.0, 1.0)), hash2(i + vec2f(1.0, 1.0)), u.x), u.y); }
 fn feather_covers(g: vec3f) -> f32 { let across = abs(g.y); let own = u32(g.z); let split = cell(g.x * 9.0 / 260.0 + across * 5.0 / 260.0 + g.z * 11.5, g.z * 3.5 + 40.0); let edge = 520.0 + split * 430.0; var w = 1.0; if (across > edge) { w = 1.0 - (across - edge) / 256.0; }
   for (var n = 0u; n < 3u; n++) { let cut = 260.0 + hash1(own * 7u + n) * 760.0; let off = abs(g.x - across * 0.19 - cut); if ((g.y < 0.0) == (hash1(own * 13u + n + 90u) > 0.5) && across > 200.0 && off < across * 0.013) { w = 0.06; } } if (g.x < 260.0) { w *= (420.0 + g.x * 2.32) / 1024.0; } if (g.x > 930.0) { w *= max(1.0 - (g.x - 930.0) / 128.0, 0.0); } return clamp(w, 0.06, 1.0); }
-fn eye_look(g: vec3f) -> Look { var k: Look; k.rough = 0.07; k.shine = 0.0342; var r = length(g.xy); if (g.z > 0.5) { r = 1000.0; } let iris = 198.0; let c = EYES_;
+fn eye_look(g: vec3f) -> Look { var k: Look; k.rough = 0.23; k.shine = 0.0427; var r = length(g.xy); if (g.z > 0.5) { r = 1000.0; } let iris = 198.0; let c = EYES_;
   if (r > iris) { k.colour = mix(vec3f(1190.0, 1080.0, 990.0), vec3f(1230.0, 760.0, 640.0), clamp((r - iris - 60.0) * 0.003, 0.0, 0.5)); k.colour = mix(k.colour, vec3f(700.0, 650.0, 650.0), clamp((iris + 26.0 - r) * 0.03, 0.0, 0.7)) / 4096.0; }
   else if (r > 56.0) { let a = atan2(g.y, g.x); let v = (hash1(u32(a * 40.0 + 200.0)) * 0.34 + hash1(u32(a * 17.0 + 700.0)) * 0.1 + 0.45 + (r - 56.0) * 0.002) * 1.25; k.colour = c * v; let grey = dot(k.colour, vec3f(1.0 / 3.0)); k.colour = mix(k.colour, vec3f(grey), 0.12) * 0.64 * (1.0 - clamp((r - iris + 44.0) * 0.02, 0.0, 0.64)); } else { k.colour = vec3f(0.005); }
+  if (r > iris) { k.colour *= vec3f(1.523, 1.562, 1.602); } else if (r > 56.0) { k.colour *= vec3f(1.465, 1.416, 1.367); }       // keel-swan's moist_eye
   k.colour *= 1.0 - clamp((g.y - 30.0) * 0.004, 0.0, 0.48); return k; }
 // Lips, and the black round her eyes (keel-swan's lib/limelight, rouged and blacked).
 fn painted_face(k0: Look, g: vec2f) -> Look { var k = k0; let red = select(0.0, clamp(g.x * 1.3 - 200.0, 0.0, 1000.0) / 1000.0, g.x > 0.0); k.colour = mix(k.colour, vec3f(1560.0, 520.0, 520.0) / 4096.0, red * 0.62); k.rough -= red * 0.09; if (g.y > 1000.0) { k.colour = mix(k.colour, vec3f(60.0, 46.0, 44.0) / 4096.0, clamp((g.y - 1000.0) * 0.0013, 0.0, 0.94)); k.rough = 0.52; } return k; }
