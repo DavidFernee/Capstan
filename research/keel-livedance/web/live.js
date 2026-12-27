@@ -12,7 +12,7 @@ function looking(from, to, tx, ty, near, far, shift = [0, 0]) { const f = unit(s
 const mm = (x, y, z) => [x / 1000, y / 1000, z / 1000];
 function lamp(at, to, degrees, soft, rgb, size, shows, map = -1, still = -1, still_wide = 0) { const half = degrees / 2 * Math.PI / 180, inside = Math.max(half - soft * Math.PI / 180, 0); return { at, way: unit(sub(to, at)), edge: Math.cos(half), full: Math.max(Math.cos(inside), Math.cos(half) + .004), rgb, size: size / 1000, shows, map, still, still_wide }; }
 export function moonlit(her) { const x = her[0], z = her[2], l = [lamp(mm(-8200, 8200, 8200), [x, 1, z], 14, 4, [1290, 1170, 1030], 420, 1, 0), lamp(mm(2600, 5200, 15500), [x, 1, z], 13, 5, [120, 130, 155], 700, 0, 1), lamp(mm(-4300, 8700, -8900), [x, .7, z], 30, 9, [560, 720, 950], 140, 1, 2, 0, 80), lamp(mm(3600, 8500, -8000), [x, .9, z], 30, 9, [420, 550, 790], 90, 1, 3, 1, 80)]; let k = 4;
-  for (let i = 0; i < 2; i++) for (const s of [-1, 1]) { l.push(lamp(mm(s * 7900, 1900 + i * 300, -1700 - i * 3700), mm(-s * 1500, 900, -2600 - i * 2300), 52, 16, [120, 170, 255], 160, 0, k, k - 2, 56)); k++; }
+  for (let i = 0; i < 2; i++) for (const s of [-1, 1]) { l.push(lamp(mm(s * 7900, 1900 + i * 300, -1700 - i * 3700), mm(-s * 1500, 900, -2600 - i * 2300), 52, 16, [74, 86, 108], 900, 0, k, k - 2, 56)); k++; }
   for (let i = -2; i <= 2; i++) l.push(lamp(mm(i * 3000, 9300, -8500), mm(i * 3000, 3600, -10700), 84, 30, [170, 225, 300], 260, 0));
   for (let i = -2; i <= 2; i++) l.push(lamp(mm(i * 2600, 120, 1300), mm(i * 2300, 1500, -3500), 96, 30, [24, 22, 20], 600, 0)); return l; }
 // ---- where the camera stands (keel-swan's programs/film) ----

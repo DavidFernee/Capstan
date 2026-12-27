@@ -31,11 +31,11 @@ Nothing about her is made here. Her body, clothes, stage and the way she moves a
 - `web/check.py FOLDER posed.bin` holds the skin the chip moved against Capstan's own. On 27 December, at 20 s: half of her corners within 0.04 mm and all but one in a hundred within 0.1 mm, except neck and shoulders (0.2 mm for half of them, 1.0 mm for 99 in 100) and the bodice's edge at the armpit (2 mm at most).
 - `programs/rules.cap [mend]` counts joints past their limits, limbs in each other and sudden changes, as written or as the page draws it. The Dying Swan, 8,676 moments: none with a limb in another.
 - `programs/through.cap` counts limbs through the skirt's sheet, its layers and its feathers.
-- Light, held against the film's own frames in two poses at 960 by 540: 4.2 and 6.3 apart of 255, dot for dot.
+- Light, held against the film's own frames at 960 by 540: 2.8 apart of 255 standing at 20 s, 8.3 folded at 165 s, where the wet floor mirrors her more strongly than the film's does. The lamps are copied by hand from keel-swan's `moonlit`: look at every one of them when that changes.
 
 ## What is wrong
 
-- **Her legs come through the net** in 65 of 867 pictures, five a second over the whole dance, counted on 27 December on the skin that is drawn. All of them are the last fold on the floor, in the crease between belly and thigh. Her hands touch the net in 23, where they rest on it. The satin edge of her bodice touches feathers in 57, all in that same fold.
+- **In the last fold her chest goes into the skirt**, from about 160 s to the end: bodice, its top and its satin edge, and the skin of her shoulders, in 71 of 867 pictures, five a second over the whole dance, counted on 27 December on the skin that is drawn. Her legs are laid clear of net and feathers as keel-swan's `laid_on_her_` does it, and are left with 10 threads at most (31 before). Her hands and forearms touch feathers or net in 25 pictures, where they rest on the skirt. An earlier count here called all of it her legs: its list of her pieces was out of date.
 - **In typed scores** her low arms are laid over the skirt when a score is read (`keel-swan`'s `lib/low_arms.cap`), about 2 ms for each moment of the dance. Over thirteen scores, 2,232 pictures at five a second, hands are in the net in 8, all in the deep bend of `plies` at 22 s, and a leg in 4.
 - A leg lifted high tips the whole skirt, as a stiff tutu does: 26 to 41 cm up at the hem on that side, and up to 11 cm down on the other.
 - **Her feet pass through each other** in some small steps of typed scores: `getting-about`, 30 of 951 moments.

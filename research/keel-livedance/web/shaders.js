@@ -64,7 +64,7 @@ struct Put { net_at: u32, plume_at: u32, nets: u32, plumes: u32, per: f32, a: f3
 @group(0) @binding(4) var<storage, read> plume: array<vec4i>;
 @group(0) @binding(5) var<storage, read_write> posed: array<vec4f>;
 @group(0) @binding(6) var<storage, read> limbs: array<vec4f>;            // her twelve limbs, five to each: where it begins and how long it is; which way it goes and the most it is thick; then its thickness at nine places
-// What is in a limb is laid on its skin, `more` off it (keel-swan's lib/tutu). Three turns, since what one leg puts aside may be in the other.
+// What is in a limb is laid on its skin, "more" off it (keel-swan's lib/tutu). Three turns, since what one leg puts aside may be in the other.
 fn laid(p0: vec3f, more: f32) -> vec3f { var p = p0; for (var turn = 0; turn < 3; turn++) { var still = true;
   for (var k = 0u; k < 12u; k++) { let a = limbs[k * 5u]; let d = limbs[k * 5u + 1u]; let e = p - a.xyz; let t = clamp(dot(e, d.xyz), 0.0, a.w); let c = e - d.xyz * t; let far = length(c); if (far >= d.w + more || far < 1.0) { continue; }
     let u = t * 8.0 / max(a.w, 1.0); let i = min(u32(u), 7u); let j = i + 1u; let by = mix(limbs[k * 5u + 2u + i / 4u][i % 4u], limbs[k * 5u + 2u + j / 4u][j % 4u], u - f32(i)) + more - far; if (by <= 0.0) { continue; } p += c * (by / far); p.y = max(p.y, 2.0 * put_.per); still = false; } if (still) { break; } } return p; }
