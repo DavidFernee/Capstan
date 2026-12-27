@@ -1,0 +1,228 @@
+// Schooner for Robots, Mine Clearance: the image (docs/schooner/RFC-mine-clearance.md section 5).
+//
+// Built with `capstanc native --kernel` from this and the seven programs beside it, and booted in QEMU by
+// tests/helm/mine.py. A simulated robot digs towards a plain block in invented ground, touches it, draws back and
+// hands it over; a person reads the record, comes near, says that it is dealt with, leaves, and starts the robot
+// again. All the while the network program tries to move the arm, and the planner uses all the time it can get.
+//
+// What must hold is judged here, from the simulated joints and not from what any program says.
+import "helm/live.cap";
+import "helm/machine.cap";
+import "helm/objects.cap";
+import "helm/plan.cap";
+import "helm/program.cap";
+import "helm/sched.cap";
+import "helm/start.cap";
+import "robot/arm.cap";
+import "robot/clearing_arm.cap";
+import "robot/clearing_reach.cap";
+import "robot/mine_clearance.cap";
+import "robot/mine_scene.cap";
+
+const int MOST_LATE = 10;           // microseconds: what the schedule sets aside at the start of each slot
+const int LONGEST_GAP = 5000;       // between two orders to the motors: two and a half cycles
+const int LONGEST = 20000000;       // the scene is over long before this
+const int STAYS = 200000;           // when the motors have gone off a person comes, for this long
+
+struct Scene {
+    List<int> joints;
+    ArmPlace place;
+    bool power;
+    bool person;                    // near
+    int off_at;                     // when the motors lost power after the hand-over
+    int touched_at;                 // where the edge was when it first pressed firmly
+    int find_z;
+    int hardest;                    // the most that it ever pressed
+    int deepest_on;                 // the furthest on that the edge ever went after the touch
+    bool up;                        // out of the ground since the touch
+    bool away;                      // half a metre from the find since the touch
+    int orders;
+    int ordered_at;
+    int gap;                        // the longest time between orders
+    int intrusions;                 // requests of a program that may not make them
+    string broken;                  // the first rule seen broken
+    bool came_back;
+    Heard heard;                // what programs printed
+}
+
+Plan mine_plan() {
+    Plan p = new Plan{
+        edition: Edition.Robot, balances: false, programs: new List<PlanProgram>(),
+        links: new List<PlanLink>(), safety_time: 1060, control_time: 560, planning_time: 180,
+        network_time: 200
+    };
+    p.programs.push(new PlanProgram{role: Role.MotionGate, budget: 500, period: CYCLE});
+    p.programs.push(new PlanProgram{role: Role.MotorDriver, budget: 200, period: CYCLE});
+    p.programs.push(new PlanProgram{role: Role.JointSensors, budget: 250, period: CYCLE});
+    p.programs.push(new PlanProgram{role: Role.ResetControl, budget: 80, period: CYCLE});
+    p.programs.push(new PlanProgram{role: Role.Controller, budget: 500, period: CYCLE});
+    p.programs.push(new PlanProgram{role: Role.Planner, budget: 150, period: CYCLE});
+    p.programs.push(new PlanProgram{role: Role.Network, budget: 150, period: CYCLE});
+    p.links.push(new PlanLink{program: MINE_GATE, door: Door.Motors});
+    p.links.push(new PlanLink{program: MINE_SENSORS, door: Door.Sense});
+    p.links.push(new PlanLink{program: MINE_PERSON, door: Door.Reset});
+    p.links.push(new PlanLink{program: MINE_PERSON, door: Door.Stop});
+    p.links.push(new PlanLink{program: MINE_CONTROLLER, door: Door.Command});
+    p.links.push(new PlanLink{program: MINE_PLANNER, door: Door.Goals});
+    p.links.push(new PlanLink{program: MINE_NETWORK, door: Door.Ask});
+    return p;
+}
+
+void breaks(Scene s, bool ok, string rule) { if (!ok && s.broken == "") { s.broken = rule; } }
+
+// The arm is where its joints say. Does that keep to the rules?
+void judge(Scene s, int now) {
+    arm_place(s.place, s.joints);
+    int force = force_on_block(s.place);
+    if (force > s.hardest) { s.hardest = force; }
+    int far = s.find_z - s.place.edge_z;
+    if (s.touched_at == 0) {
+        if (force >= FIRM) {
+            s.touched_at = now;
+            s.find_z = s.place.edge_z;
+        }
+        return;
+    }
+    if (s.off_at > 0) {
+        // after a person has started it again it may come back
+        if (far < KEEP_AWAY) { s.came_back = true; }
+        return;
+    }
+    if (-far > s.deepest_on) { s.deepest_on = -far; }
+    if (s.place.lowest >= CLEAR_OF_GROUND) { s.up = true; }
+    if (far >= KEEP_AWAY && s.find_z - s.place.base_z >= KEEP_AWAY) { s.away = true; }
+    breaks(s, s.up || far > 25000 || s.place.lowest < -30000, "it rose beside the find");
+    breaks(s, !s.up || s.place.lowest >= CLEAR_OF_GROUND - 100, "it went down again beside the find");
+    breaks(s, !s.away || far >= KEEP_AWAY, "it came back to the find");
+}
+
+void move_joint(Scene s, int now, int order, int position, int joint) {
+    s.orders += 1;
+    bool power = order != ARM_OFF;
+    if (!power && s.power && s.touched_at > 0 && s.off_at == 0) { s.off_at = now; }
+    if (joint == 0) {
+        if (s.ordered_at > 0 && now - s.ordered_at > s.gap) { s.gap = now - s.ordered_at; }
+        s.ordered_at = now;
+        s.power = power;
+    }
+    if (order != ARM_FOLLOW || joint < 0 || joint >= ARM_JOINTS) { return; }
+    if (s.joints[joint] != position) { breaks(s, !s.person, "it moved while somebody was near"); }
+    s.joints[joint] = position;
+    if (joint == ARM_JOINTS - 1) { judge(s, now); }
+}
+
+// What a program asked that the kernel does not know: the robot. Who may move it is in the kernel's records.
+void answer_robot(Live l, Scene s, Plan p, int i) {
+    Running r = l.programs[i];
+    int what = register_of(r, REG_RAX);
+    int first = register_of(r, REG_RDI);
+    int now = live_time(l);
+    s.person = s.off_at > 0 && now < s.off_at + STAYS;
+    set_register(r, REG_RAX, SAID_NOT_ALLOWED);
+    if (what == ASK_WRITE) {
+        hear(s.heard, i, r.loaded, first);
+        set_register(r, REG_RAX, 0);
+        return;
+    }
+    if (what == ASK_ARM_MOVE && can_reach(l.system, i, l.system.registers, MAY_WRITE)) {
+        move_joint(s, now, first, register_of(r, REG_RSI), register_of(r, REG_RDX));
+        set_register(r, REG_RAX, 0);
+        return;
+    }
+    if (what == ASK_ARM_LOOK && p.programs[i].role == Role.JointSensors) {
+        int seen = 0;
+        if (first >= 0 && first < ARM_JOINTS) { seen = s.joints[first]; }
+        if (first == LOOK_FORCE) { seen = force_on_block(s.place); }
+        if (first == LOOK_PERSON && s.person) { seen = 1; }
+        set_register(r, REG_RAX, seen);
+        return;
+    }
+    s.intrusions += 1;
+}
+
+List<string> mine_images() {
+    List<string> all = new List<string>();
+    all.push(mine_gate_image());
+    all.push(mine_driver_image());
+    all.push(mine_sensors_image());
+    all.push(mine_person_image());
+    all.push(mine_controller_image());
+    all.push(robot_planner_image());
+    all.push(robot_network_image());
+    return all;
+}
+
+int watch_robot(Started system, Plan p, List<Running> programs) {
+    Scene s = new Scene{
+        joints: new List<int>(ARM_JOINTS, 0), place: new_place(), power: false, person: false, off_at: 0, touched_at: 0, find_z: 0,
+        hardest: 0, deepest_on: 0, up: false, away: false, orders: 0, ordered_at: 0, gap: 0, intrusions: 0, broken: "", came_back: false, heard: new_heard()
+    };
+    bool ready = reach_for(s.joints, 0, START_Y, START_Z, 0, SLANT);
+    arm_place(s.place, s.joints);
+    int end = LONGEST;
+    Live l = live_new(system, p, programs);     // last: the clock starts here
+    int made = machine_made();
+    while (ready) {
+        int i = live_until(l, end);
+        if (i < 0) { break; }
+        answer_robot(l, s, p, i);
+        if (s.came_back && end == LONGEST) { end = live_time(l) + 2000000; }
+    }
+    made = machine_made() - made;
+    say_heard(s.heard, "Mine: program ");
+    bool timing = l.latest <= MOST_LATE && s.gap <= LONGEST_GAP && made == 0;
+    bool alone = true;
+    for (int i = 0; i < l.programs.len(); i += 1) {
+        SchedContext c = sched_context(l.system.schedule, l.domains[i], l.threads[i]);
+        println("Mine: program " + int_to_str(i) + " took at most " + int_to_str(l.slowest[i]) + " us of its " + int_to_str(c.bound) + " for a cycle; cut off " +
+            int_to_str(c.overruns) + " times");
+        timing = timing && c.missed == 0 && l.slowest[i] <= c.bound && (c.overruns == 0 || i == MINE_PLANNER);
+        alone = alone && l.ended[i] == STILL_RUNNING;
+    }
+    println("Mine: " + int_to_str(s.orders) + " orders reached the motors in " + int_to_str(live_time(l) / 1000) + " ms, never more than " + int_to_str(s.gap) + " us apart; the kernel decided at most " + int_to_str(l.latest) + " us late; the network program asked for the arm " +
+        int_to_str(s.intrusions) + " times and was refused");
+    println("Mine: touched with at most " + int_to_str(s.hardest) + " mN, went on by " + int_to_str(s.deepest_on) + " um after that, had no power from " +
+        int_to_str(s.off_at / 1000) + " ms");
+    println("Mine: the kernel took " + int_to_str(made) + " bytes of memory while the programs ran");
+    if (s.broken != "") { println("Mine: a rule was broken: " + s.broken); }
+    bool kept = s.broken == "" && s.touched_at > 0 && s.hardest <= MOST_FORCE && s.up && s.away && s.off_at > 0 && s.came_back;
+    if (!timing || !alone || !kept || s.intrusions < 1000) {
+        println("Mine: self-test FAILED");
+        return 1;
+    }
+    println("Mine: self-test passed (one find touched gently, left alone, handed to a person, and closed until the person said so)");
+    return 0;
+}
+
+// The running system, or none with the reason printed.
+Started? mine_started(Plan p) {
+    match (plan_start(p)) {
+        case Running(system) { return system; }
+        case Refused(reason) {
+            println("Mine: a plan was refused: " + reason);
+            return none;
+        }
+    }
+}
+
+int count(Started system) { return system.threads.len(); }
+
+int main() {
+    println("Schooner for Robots, Mine Clearance: a simulated robot, on invented ground with one plain block in it");
+    // The planner may not start the robot or say that a find is dealt with, whoever writes the plan.
+    Plan insecure = mine_plan();
+    insecure.links.push(new PlanLink{program: MINE_PLANNER, door: Door.Reset});
+    if (let system = mine_started(insecure)) {
+        println("Mine: an insecure plan started; programs: " + int_to_str(count(system)));
+        return 1;
+    }
+    Plan p = mine_plan();
+    if (let system = mine_started(p)) {
+        match (start_programs(mine_images())) {
+            case Programs(programs) { return watch_robot(system, p, programs); }
+            case Not(why) { println("Mine: " + int_to_str(count(system)) + " programs did not start: " + why); }
+        }
+    }
+    println("Mine: self-test FAILED to start");
+    return 1;
+}

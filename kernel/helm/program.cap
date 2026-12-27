@@ -36,6 +36,7 @@ const int IMAGE_HEAD = 6;
 const int OWN_MESSAGE = 64;                         // where the two buffers are, from own_words
 const int OWN_TEXT = 1088;
 const int OWN_BYTES = 2112;
+const int HEARD_WORDS = 4096;
 
 int digit(int ch) {
     if (ch >= 'a') { return ch - 'a' + 10; }
@@ -167,15 +168,56 @@ export void set_message_word(Loaded l, int i, int value) {
 
 // The first `bytes` bytes of the text buffer, with nothing in them that could steer a terminal.
 export string program_text(Loaded l, int bytes) {
+    List<int> words = new List<int>();
+    for (int i = 0; i < words_of(bytes); i += 1) { words.push(text_word(l, i)); }
+    return harmless(words, 0, bytes);
+}
+
+int words_of(int bytes) {
+    if (bytes < 0) { return 0; }
+    if (bytes > 8 * PROGRAM_BUFFER_WORDS) { return PROGRAM_BUFFER_WORDS; }
+    return (bytes + 7) / 8;
+}
+
+int text_word(Loaded l, int i) { return machine_read(own_page(l, OWN_TEXT + 8 * i), own_word(l, OWN_TEXT + 8 * i)); }
+
+string harmless(List<int> words, int from, int bytes) {
     List<string> out = new List<string>();
-    int word = 0;
     for (int i = 0; i < bytes && i < 8 * PROGRAM_BUFFER_WORDS; i += 1) {
-        if (i % 8 == 0) { word = machine_read(own_page(l, OWN_TEXT + i), own_word(l, OWN_TEXT + i)); }
-        int ch = (word >>> (8 * (i % 8))) & 255;
+        int ch = (words[from + i / 8] >>> (8 * (i % 8))) & 255;
         if (ch != 10 && (ch < 32 || ch > 126)) { ch = '?'; }
         out.push(char_str(ch));
     }
     return join(out, "");
+}
+
+// What programs printed, kept to be shown later: the serial port is too slow to wait for. The room is taken at the
+// start, so that listening takes no memory and next to no time. What does not fit is lost.
+export struct Heard { List<int> kept; int taken; int lost; }
+
+export Heard new_heard() { return new Heard{kept: new List<int>(HEARD_WORDS, 0), taken: 0, lost: 0}; }
+
+// Program `who` prints the first `bytes` bytes of its text buffer.
+export void hear(Heard h, int who, Loaded l, int bytes) {
+    int count = words_of(bytes);
+    if (h.taken + 2 + count > HEARD_WORDS) {
+        h.lost += 1;
+        return;
+    }
+    h.kept[h.taken] = who;
+    h.kept[h.taken + 1] = bytes;
+    for (int i = 0; i < count; i += 1) { h.kept[h.taken + 2 + i] = text_word(l, i); }
+    h.taken += 2 + count;
+}
+
+// Print all of it, each line under the name of its program.
+export void say_heard(Heard h, string name) {
+    int at = 0;
+    while (at < h.taken) {
+        say(name + int_to_str(h.kept[at]), harmless(h.kept, at + 2, h.kept[at + 1]));
+        at += 2 + words_of(h.kept[at + 1]);
+    }
+    if (h.lost > 0) { println(name + "s printed " + int_to_str(h.lost) + " times more"); }
 }
 
 // What a program prints, each line under its name, so that none can pass for the kernel's.
