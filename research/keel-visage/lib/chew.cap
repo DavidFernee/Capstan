@@ -43,7 +43,7 @@ export void swallowing(Jawing j,int t){
     int down=AIRWAY_SHUTS+AIRWAY_FOR;int w=eased_in_(t,HYOID_UP);if(t>down){w=1024-eased_in_(t-down,LARYNX_DOWN);}
     j.larynx=LARYNX_RISES*w/1024;j.larynx_on=LARYNX_ON*w/1024;j.airway_shut=t>=AIRWAY_SHUTS&&t<down;
     int front=eased_in_(t+TONGUE_FIRST,TONGUE_FIRST);int rear=eased_in_(t+TONGUE_FIRST/2,TONGUE_FIRST+120);int off=1024;if(t>down){off=1024-eased_in_(t-down,LARYNX_DOWN);}
-    j.tip=TONGUE_LIFTS*front/1024*off/1024;j.back=TONGUE_LIFTS*rear/1024*off/1024;}
+    j.tip=fx_max(j.tip,TONGUE_LIFTS*front/1024*off/1024);j.back=fx_max(j.back,TONGUE_LIFTS*rear/1024*off/1024);}
 
 // A MOUTHFUL. ml in hundredths. Food that melts is pressed on the palate by the tongue; the rest is chewed, first on one side and then the other.
 export const int GEL_ML=314;                            // the gelatine measured: 20 mm across, 10 mm thick
@@ -100,6 +100,13 @@ export Pulls fed(Looks_ who,Pulls was,Jawing j){Pulls p=at_rest_();for(int i=0;i
     p.set(AU_PART,0);int lo=0;int hi=500;Face_ h=new Face_{who:who,p:p,skin:putty(PUTTY_SKIN)};
     while(lo<hi){int mid=(lo+hi)/2;p.set(AU_LOWER,-mid);p.set(AU_LIFT,-mid/10);if(mouth_of(h).part<=3){hi=mid;}else{lo=mid+1;}}
     p.set(AU_LOWER,-hi);p.set(AU_LIFT,-hi/10);p.set(AU_TIGHT,fx_max(p.mean(AU_TIGHT),12));p.one_side(1,AU_DIMPLE,fx_max(p.left[AU_DIMPLE],j.left/30));p.one_side(-1,AU_DIMPLE,fx_max(p.right[AU_DIMPLE],j.right/30));return p;}
+// The lips round the rim of a glass, a cup or a bottle: gathered in from both sides, with the lower one drawn up under the rim, so that nothing is open beside it.
+// thick: of the rim, tenths of a millimetre. GUESSED, from how people look when they drink; no measurement was found.
+export const int GATHERED=100;                          // how hard the lips are gathered when the teeth are WELL_OPEN apart, hundredths of a millimetre
+const int WELL_OPEN=800;
+export Pulls round_rim(Looks_ who,Pulls was,Jawing j,int thick){Pulls p=fed(who,was,j);if(j.sealed||j.gape<=0){return p;}
+    p.set(AU_PURSE,fx_max(p.mean(AU_PURSE),GATHERED*fx_min(j.gape,WELL_OPEN)/WELL_OPEN));Face_ h=new Face_{who:who,p:p,skin:putty(PUTTY_SKIN)};int lo=0;int hi=500;
+    while(lo<hi){int mid=(lo+hi)/2;p.set(AU_LOWER,-mid);if(mouth_of(h).part<=thick+4){hi=mid;}else{lo=mid+1;}}p.set(AU_LOWER,-hi);return p;}
 // What no muscle of `carried` does: the jaw sideways and forwards, by the share of the jaw's movement a place has, and the cheeks full of food.
 // Tenths of a millimetre, as every place of a face is.
 export Spot chewed(Jawing j,Spot a,int jaw){int f=-a.x;int z=a.z;f+=j.ahead*jaw/1000;z+=j.aside*jaw/1000;

@@ -1,0 +1,23 @@
+// Goes through a meal of floss and measures how deep anything is in anything else, and how far any joint is bent. Returns 1 if anything is out.     clears WHO SIDE HOW BASE          BASE 0 standing, 1 sitting
+//
+// Tenths of a millimetre. Flesh and floss give: a finger's pad a millimetre or two, floss as much as it is pressed. Lips and fingertips meet at a mouthful.
+int whole_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+export struct Worst_ { string what;int far;int at;int most;void see(int far,int at){if(far<self.far){self.far=far;self.at=at;}}
+    bool say(){println($"  {self.what}: {self.far} at {self.at} ms");if(self.far<self.most){println("    TOO DEEP");return false;}return true;}}
+Worst_ worst_(string what,int most){return new Worst_{what:what,far:1<<30,at:0,most:most};}
+int main(){List<Tainted> l=args(4,8,40);if(l.len()!=4){return 2;}int who=whole_(l[0],40);int side=whole_(l[1],1);int how=whole_(l[2],2);int on=whole_(l[3],1);if(who<0||side<0||how<0||on<0){return 2;}
+    Physique b=weighed(adult_of(Grown.Woman,1690,62,26));if(who%2==1){b=weighed(adult_of(Grown.Man,1830,84,33));}Countenance face=looks(12+who);Stance base=standing_pose();if(on==1){base=sitting();}
+    Meal m=eating_floss(b,face,base,side,floss(who+3,FLOSS_WIDE,FLOSS_TALL),how,who*7+side+3,16000);println($"{m.taken.len()} mouthfuls in {m.ends} ms");List<FaceSkin> skins=new List<FaceSkin>();for(int g=0;g<5;g+=1){Jawing j=resting_jaw();j.gape=g*800;j.sealed=g==0;skins.push(face_skin(b,face,j));}
+    Worst_ fingers=worst_("fingers to face, not at a mouthful",0);Worst_ at_lips=worst_("fingers to face at a mouthful",-20);Worst_ rod=worst_("stick to face",20);Worst_ soft=worst_("floss pressed on the face away from the mouth",-200);Worst_ after=worst_("floss in the face once squeezed",-10);Worst_ held=worst_("stick hand to floss",0);Worst_ hands=worst_("one hand to the other",20);Worst_ fore=worst_("free forearm to floss",50);Worst_ dig=worst_("free fingers into floss",-150);
+    int bends=0;int off=0;
+    for(int t=0;t<m.ends;t+=40){Eating e=m.at(base,t);off=m_max(off,e.off);Rig r=boned(b,e.pose);for(int s=0;s<2;s+=1){Bent z=bent(r,s);if(!z.can()){bends+=1;println($"  bent at {t}: hand {s} palm {z.palm} thumb {z.thumb} twist {z.twist} elbow {z.elbow}");}}FaceSkin k=skins[m_clamp((e.jaw.gape+400)/800,0,4)];P3 lips=mouth_frame(r,m.lips).o;
+        bool mouthful_=false;for(int i=0;i<m.taken.len();i+=1){Morsel q=m.taken[i];if(!q.bitten&&t>q.there-200&&t<q.in_mouth+250){mouthful_=true;}}
+        List<List<Rod_>> h=new List<List<Rod_>>();for(int s=0;s<2;s+=1){h.push(finger_rods(b,r,s,e.hands[s]));for(int i=0;i<h[s].len();i+=1){Rod_ q=h[s][i];if(far_apart(q.a,lips)>220*PER_MM){continue;}for(int n=0;n<=4;n+=1){int d=k.off(r,partly_to(q.a,q.b,n*256))-q.r*10/PER_MM;if(mouthful_&&s!=side){at_lips.see(d,t);}else{fingers.see(d,t);}}}}
+        Floss f=m.food_at(t);for(int i=0;i<f.ways.len();i+=1){P3 w=f.ways[i];int d=f.r[i]*PER_MM/10;P3 p=e.food.put((w.x*d)>>20,(w.y*d)>>20,(w.z*d)>>20);if(far_apart(p,lips)<30*PER_MM||far_apart(p,lips)>200*PER_MM){continue;}soft.see(k.off(r,p),t);}
+        if(far_apart(along_by(e.food.o,one_long(less(lips,e.food.o)),f.reach(p3(0,WHOLE,0))),lips)<60*PER_MM){Floss z=squeezed_by(f,e.food,k,r,lips);for(int i=0;i<z.ways.len();i+=1){P3 w=z.ways[i];int d=z.r[i]*PER_MM/10;P3 p=e.food.put((w.x*d)>>20,(w.y*d)>>20,(w.z*d)>>20);if(far_apart(p,lips)<180*PER_MM){after.see(k.off(r,p),t);}}}
+        for(int i=-24;i<=0;i+=1){P3 p=along_by(e.food.o,e.food.y,i*10*PER_MM);if(far_apart(p,lips)<200*PER_MM){rod.see(k.off(r,p)-STICK/2,t);}}
+        for(int s=0;s<2;s+=1){for(int i=0;i<h[s].len();i+=1){Rod_ q=h[s][i];for(int n=0;n<=4;n+=1){P3 v=e.food.back(partly_to(q.a,q.b,n*256));int far=whole_root_(v.x*v.x+v.y*v.y+v.z*v.z);if(far>200*PER_MM||far==0){continue;}int d=(far-f.reach(one_long(v))-q.r)*10/PER_MM;if(s==side){held.see(d,t);}else{dig.see(d,t);}}}}
+        for(int i=0;i<h[0].len();i+=1){for(int j=0;j<h[1].len();j+=1){hands.see(rods_apart(h[0][i],h[1][j])*10/PER_MM,t);}}
+        int o=1-side;for(int n=0;n<=8;n+=1){P3 v=e.food.back(partly_to(r.fore[o].o,r.hand[o].o,n*128));int far=whole_root_(v.x*v.x+v.y*v.y+v.z*v.z);if(far<300*PER_MM&&far>0){fore.see((far-f.reach(one_long(v)))*10/PER_MM-300,t);}}}
+    bool good=off<PER_MM&&bends==0;println($"  arms short by {off}/32 mm; joints bent too far at {bends} moments");List<Worst_> all_=new List<Worst_>();all_.push(fingers);all_.push(at_lips);all_.push(rod);all_.push(soft);all_.push(after);all_.push(held);all_.push(hands);all_.push(fore);all_.push(dig);for(int i=0;i<all_.len();i+=1){if(!all_[i].say()){good=false;}}
+    if(good){return 0;}return 1;}

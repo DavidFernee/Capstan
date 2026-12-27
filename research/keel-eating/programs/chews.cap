@@ -1,0 +1,15 @@
+// Holds chewing and swallowing to what was measured: how long, how far, and that the lips stay closed. Returns 1 if any of it is out.     chews
+int main(){int bad=0;
+    for(int hard=0;hard<=100;hard+=100){int time=0;int gape=0;int wide=0;int n=0;int count=0;
+        for(int seed=1;seed<=40;seed+=1){Mouthful m=mouthful(seed,GEL_ML,hard,1);count+=m.chews.len();Chew e=m.chews[m.chews.len()-1];time+=e.from+e.open+e.shut+e.held-m.chews[0].from;
+            for(int i=0;i<m.chews.len();i+=1){Chew c=m.chews[i];int top=0;int l=0;int r=0;for(int t=0;t<c.open+c.shut;t+=5){Jawing j=m.at(c.from+t);top=fx_max(top,j.gape);l=fx_min(l,j.aside);r=fx_max(r,j.aside);}gape+=top;wide+=r-l;n+=1;}}
+        println($"chews {hard}: {count/40} in {time/40} ms, open {gape/n} wide {wide/n} hundredths of a mm");
+        int want=20+hard/20;int long_=13300+hard*49;if(count/40!=want||fx_abs(time/40-long_)>long_*18/100){println("out: count or time");bad=1;}}
+    // Nothing jumps: the jaw, throat and tongue never move faster than half a metre a second.
+    Mouthful m=mouthful(5,GEL_ML,50,-1);Mouthful f=melting(5,400,1);int fast=0;for(int k=0;k<2;k+=1){Mouthful a=m;if(k==1){a=f;}Jawing was=a.at(0);for(int t=4;t<a.ends+20;t+=4){Jawing j=a.at(t);int v=fx_max(fx_abs(j.gape-was.gape),fx_max(fx_abs(j.aside-was.aside),fx_max(fx_abs(j.larynx-was.larynx),fx_max(fx_abs(j.tip-was.tip),fx_max(fx_abs(j.left-was.left),fx_abs(j.right-was.right))))));if(v>fast){fast=v;}was=j;}}
+    println($"fastest {fast*10/4} mm/s");if(fast*10/4>500){bad=1;}
+    int up=0;int shut=0;for(int t=0;t<SWALLOW_MS;t+=1){Jawing j=resting_jaw();swallowing(j,t);up=fx_max(up,j.larynx);if(j.airway_shut){shut+=1;}}println($"swallow: larynx up {up}, airway shut {shut} ms");if(up!=LARYNX_RISES||shut!=AIRWAY_FOR){bad=1;}
+    println($"jaw: 1350 is a pull of {pull_for(1350)}, which is {gape_of(pull_for(1350))}; 3000 is {pull_for(3000)}, {gape_of(pull_for(3000))}");
+    int worst=0;for(int who=1;who<=24;who+=1){Looks_ w=anybody(who);for(int g=0;g<=1400;g+=350){Jawing j=resting_jaw();j.gape=g;Pulls p=fed(w,at_rest_(),j);Mouth q=mouth_of(new Face_{who:w,p:p,skin:putty(PUTTY_SKIN)});if(q.part>worst){worst=q.part;}}}
+    println($"lips closed over an open jaw, 24 people: at most {worst} tenths of a mm apart");if(worst>4){bad=1;}
+    return bad;}
