@@ -1,0 +1,24 @@
+// expect: handler 'two' returns Tainted int, but other routes' handlers return int
+// One route's handler answers with a number from input, the other's with one that is not.
+struct Request { Tainted int id; }
+struct Args { Tainted int id; }
+
+policy CanView(Tainted int id) {
+    if (id == 3) { return true; }
+    return false;
+}
+
+Args? load_view(Request r) { return new Args{id: r.id}; }
+
+protected(CanView) int one(Grant<CanView> _g, Tainted int _id) { return 1; }
+protected(CanView) Tainted int two(Grant<CanView> _g, Tainted int id) { return id; }
+
+route GET "/one/{id}" policy CanView load load_view handle one;
+route GET "/two/{id}" policy CanView load load_view handle two;
+
+test "only page 3" {
+    assert_granted CanView(3);
+    assert_denied CanView(4);
+}
+
+int main() { return 0; }

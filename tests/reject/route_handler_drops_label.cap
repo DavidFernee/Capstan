@@ -1,0 +1,22 @@
+// expect: must take Grant<CanView> and then policy CanView's parameters (Tainted int)
+// The handler takes an int where the policy, and so the loader, says it came from input.
+struct Request { Tainted int id; }
+struct Args { Tainted int id; }
+
+policy CanView(Tainted int id) {
+    if (id == 3) { return true; }
+    return false;
+}
+
+Args? load_view(Request r) { return new Args{id: r.id}; }
+
+protected(CanView) string view(Grant<CanView> _g, int _id) { return "a page"; }
+
+route GET "/doc/{id}" policy CanView load load_view handle view;
+
+test "only page 3" {
+    assert_granted CanView(3);
+    assert_denied CanView(4);
+}
+
+int main() { return 0; }

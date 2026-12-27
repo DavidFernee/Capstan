@@ -1,0 +1,29 @@
+// Which route a request is for. The compiler writes the calls of topsail_is() from a program's `route`
+// declarations, one for each, so no program compares a path itself (docs/architecture/ROUTES-C1.md).
+//
+// Lines that begin //! are for the proof (tools/hol_topsail_check.py).
+
+const int PATTERN_LONGEST = 65536;
+
+// Is the request for this way ("GET") and pattern ("/doc/{id}")? A name in {} stands for any one name of the
+// path; every other name must be the same, byte for byte. HEAD asks for what GET would give, without its body.
+export Tainted bool topsail_is(TopsailRequest r, Bytes way, Bytes pattern) {
+    Bytes asked = topsail_way(r);
+    if (asked != way && !(asked == bytes("HEAD") && way == bytes("GET"))) { return false; }
+    if (pattern.len() < 1 || pattern.len() > PATTERN_LONGEST) { return false; }
+    int place = 0;                          // names compared
+    ByteInt from = 1;                       // where the next name of the pattern starts
+    //! keeps 1 <= from, from <= i, 0 <= place, place <= i, i <= pattern.len() + 1
+    for (ByteInt i = 1; i <= pattern.len(); i += 1) {
+        Tainted bool ends = i == pattern.len();
+        if (i < pattern.len()) { ends = pattern.at(i) == 47; }
+        if (ends && from < i) {
+            TopsailFound name = topsail_part(r, place);
+            if (!name.found) { return false; }
+            if (pattern.at(from) != 123 && name.value != pattern.slice(from, i)) { return false; }
+            place += 1;
+        }
+        if (ends) { from = i + 1; }
+    }
+    return place == topsail_part_count(r);
+}

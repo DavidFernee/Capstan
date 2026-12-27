@@ -1,0 +1,24 @@
+// expect: must take Grant<CanView> and then policy CanView's parameters (List<Tainted int>)
+// The same inside a list.
+struct Request { Tainted int id; }
+struct Args { List<Tainted int> id; }
+
+policy CanView(List<Tainted int> id) {
+    if (id.len() == 1 && id[0] == 3) { return true; }
+    return false;
+}
+
+Args? load_view(Request r) { return none; }
+
+protected(CanView) string view(Grant<CanView> _g, List<int> _id) { return "a page"; }
+
+route GET "/doc/{id}" policy CanView load load_view handle view;
+
+test "only page 3" {
+    List<Tainted int> three = new List<Tainted int>();
+    three.push(3);
+    assert_granted CanView(three);
+    assert_denied CanView(new List<Tainted int>());
+}
+
+int main() { return 0; }

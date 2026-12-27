@@ -195,9 +195,10 @@ int privilege_compatible(int have, int pins) {
 }
 
 // A declaration monomorphisation generates for closures (the function types $fn$... and their
-// dispatchers $apply$fn...): it has no file of its own, so the closure rule looks through it.
+// dispatchers $apply$fn...), and the one that runs the routes (ROUTER): it has no file of its own, so
+// the closure rule looks through it.
 bool privilege_generated(string name) {
-    return (name.len() > 4 && name.slice(0, 4) == "$fn$") || (name.len() > 6 && name.slice(0, 6) == "$apply");
+    return (name.len() > 4 && name.slice(0, 4) == "$fn$") || (name.len() > 6 && name.slice(0, 6) == "$apply") || name == ROUTER;
 }
 
 // The names n (a declaration of file `file`, or a part of one) uses that some other declaration owns.
@@ -4957,7 +4958,7 @@ void check_module_access(Checker c, Node use, Node decl, string what) {
             error_at(c.ctx, use, "CWE-489", decl.s + "() is for Seachest's own tests; build them with --seachest-tests");
         }
     }
-    if (is_runtime(decl)) { return; }   // the actor runtime's own: in no source file
+    if (is_runtime(decl) || decl.s == ROUTER) { return; }   // the compiler's own: in no source file
     string dp = c.ctx.files[decl.file];
     if (file_in_seachest(c, decl.file) && dp.slice(dir_end(dp), dp.len()) != "api.cap") {
         if (!file_in_seachest(c, use.file) && !seachest_internals_granted(c, use.file)) {
@@ -13529,6 +13530,7 @@ export void check_program(Checker c, List<Node> decls, bool need_main) {
     Map<string> renamed = new Map<string>();
     int exposures = check_visibility(c.ctx, c.seachest_files, decls, renamed);
     if (error_count(c.ctx) > exposures) { return; }
+    add_router(c.ctx, decls);
     add_link_types(c.ctx, decls);
     if (error_count(c.ctx) > exposures) { return; }
     MonoResult mr = monomorphise(c.ctx, decls);
@@ -13544,6 +13546,7 @@ export void check_program(Checker c, List<Node> decls, bool need_main) {
     for (int g = 0; g < given.len(); g += 1) {
         if (let written = renamed.get(given[g])) { mr.display.set(given[g], written); }
     }
+    if (c.fns.has(ROUTER)) { mr.display.set(ROUTER, RUN_ROUTES); }
     c.display = mr.display;
     if (mr.display.keys().len() > 0) {
         for (int d = first; d < c.ctx.diags.len(); d += 1) {
@@ -13643,7 +13646,7 @@ Wit check_concrete(Checker c, List<Node> decls, bool need_main) {
     }
     for (int i4 = 0; i4 < decls.len(); i4 += 1) {
         Node d4 = decls[i4];
-        if (d4.k == N_FN && !is_runtime(d4)) { check_fn(c, d4); }
+        if (d4.k == N_FN && !is_runtime(d4) && d4.s != ROUTER) { check_fn(c, d4); }
         if (d4.k == N_POLICY) {
             c.fn_name = "";
             check_params(c, d4);
@@ -13674,6 +13677,15 @@ Wit check_concrete(Checker c, List<Node> decls, bool need_main) {
             }
         }
     }
+    // The function that runs the routes is checked like any other, once the declarations that it was
+    // written from are known to be right, so that what is wrong with a route is said of the route.
+    Node? router = c.fns.get(ROUTER);
+    if (let ro = router) {
+        if (error_count(c.ctx) == 0) { check_routes(c, decls); }
+        if (error_count(c.ctx) == 0) { check_run_routes(c, decls); }
+        if (error_count(c.ctx) == 0) { check_fn(c, ro); }
+        if (error_count(c.ctx) > 0) { return new_wit(c); }
+    }
     check_html_values(c, decls);
     check_env_names(c, decls);
     show_messages(c, decls, true);
@@ -13687,7 +13699,7 @@ Wit check_concrete(Checker c, List<Node> decls, bool need_main) {
     check_lock_order(c, decls);
     show_messages(c, decls, true);
     check_policy_effects(c, decls);
-    check_routes(c, decls);
+    if (!c.fns.has(ROUTER)) { check_routes(c, decls); }
     // One evaluator, with one budget, for every access clause, test and policy of the program.
     Wit wit = new_wit(c);
     check_access(c, decls, wit);
@@ -17184,6 +17196,8 @@ string rt_effect_builtin(string f) {
     if (f == "path_join" || f == "path_text" || f == "path_name" || f == "path_parent") { return ""; }
     if (f == "escape_c" || f == "escape_html" || f == "escape_log" || f == "escape_csv" || f == "escape_json") { return ""; }
     if (f == "c_ident" || f == "c_digits" || f == "c_string") { return ""; }
+    // Text in, the same text marked as JSON out; only std/json may call it.
+    if (f == "json_text") { return ""; }
     // Bytes: making, reading and comparing are pure. What changes a ByteBuffer (push, set, append,
     // freeze) is refused here like a collection's mutating methods.
     if (f == "bytes" || f == "bytes_of_text" || f == "bytes_of_list" || f == "byte_buffer" || f == "text_of_bytes") { return ""; }
@@ -17334,10 +17348,14 @@ string pe_const_root(Checker c, Node n) {
 // The first critical effect reachable from f; "" if none. Calls into a protected function are not
 // followed (calling one needs a grant, so an authorization check stands in between), unless its
 // policy is public: a grant of a public policy costs nothing, so it is no check at all.
+// With PE_THROUGH in seen, every protected function is followed: that asks what the code does, whoever may do it.
+const string PE_THROUGH = "$through grants";
+
 string pe_effect_fn(Checker c, Node f, Map<int> seen) {
     if (seen.has(f.s)) { return ""; }
     seen.set(f.s, 1);
-    if (f.s2 != "") {
+    if (f.s == ROUTER) { return RUN_ROUTES + "()"; }
+    if (f.s2 != "" && !seen.has(PE_THROUGH)) {
         bool open = false;
         if (let q = c.policies.get(f.s2)) { open = q.s2 == "public"; }
         if (!open) { return ""; }
@@ -17565,10 +17583,20 @@ List<Type> rt_params(Node f, int start) {
     return out;
 }
 
+// The same type, labels and all. A route hands values on without an assignment that would check their labels
+// (assignable), so an `int` where the policy says `Tainted int` would drop one.
+bool rt_identical(Type a, Type b) {
+    if (!type_eq(a, b) || is_labelled(a) != is_labelled(b)) { return false; }
+    for (int i = 0; i < a.args.len(); i += 1) {
+        if (!rt_identical(a.args[i], b.args[i])) { return false; }
+    }
+    return true;
+}
+
 bool rt_same(List<Type> a, List<Type> b) {
     if (a.len() != b.len()) { return false; }
     for (int i = 0; i < a.len(); i += 1) {
-        if (!type_eq(a[i], b[i])) { return false; }
+        if (!rt_identical(a[i], b[i])) { return false; }
     }
     return true;
 }
@@ -17671,7 +17699,7 @@ void check_routes(Checker c, List<Node> decls) {
                 } else {
                     Type rt0 = ty_of(l.kids[0]);
                     if (let q = req) {
-                        if (!type_eq(q, rt0)) { error_at(c.ctx, ln, "", "route " + key + ": loader '" + l.s + "' takes " + type_str(rt0) + ", but other routes' loaders take " + type_str(q)); }
+                        if (!rt_identical(q, rt0)) { error_at(c.ctx, ln, "", "route " + key + ": loader '" + l.s + "' takes " + type_str(rt0) + ", but other routes' loaders take " + type_str(q)); }
                     } else {
                         req = rt0;
                     }
@@ -17722,10 +17750,178 @@ void check_routes(Checker c, List<Node> decls) {
                     }
                 }
                 if (let q = resp) {
-                    if (!type_eq(q, ty_of(h))) { error_at(c.ctx, hn, "", "route " + key + ": handler '" + h.s + "' returns " + type_str(ty_of(h)) + ", but other routes' handlers return " + type_str(q)); }
+                    // With run_routes(), each may give any of the kinds of answer (check_run_routes).
+                    if (!c.fns.has(ROUTER) && !rt_identical(q, ty_of(h))) { error_at(c.ctx, hn, "", "route " + key + ": handler '" + h.s + "' returns " + type_str(ty_of(h)) + ", but other routes' handlers return " + type_str(q)); }
                 } else {
                     resp = ty_of(h);
                 }
+            }
+        }
+    }
+}
+
+// ---- running the routes (docs/architecture/ROUTES-C1.md, "Running them") -----------------------
+//
+// run_routes(request) answers a request by the program's routes. The compiler writes the function it
+// calls, from the declarations alone and as ordinary source, before any type or whole-program check, so it
+// meets every rule that a program's own functions meet. For each route: the loader, then the policy, then
+// the handler with the grant. No such page, a loader that finds nothing and a policy that refuses give the
+// same answer. Its name can't be written in a program, and it is in no file, so it has no file's rights.
+
+const string RUN_ROUTES = "run_routes";
+const string ROUTER = "$routes";
+
+// The function that makes a TopsailAnswer of what a handler gives back: "" if it is one, "?" if none can.
+string router_makes(Type t) {
+    string name = type_str(t);
+    if (name == "TopsailAnswer") { return ""; }
+    if (name == "Html<Document>") { return "topsail_page"; }
+    return "?";
+}
+
+// The calls spelt run_routes(), and where a program binds that name itself (a parameter, a local, a `let`, a case).
+struct RouterUse {
+    List<Node> calls;
+    List<Node> bound;
+}
+
+void router_uses(Node root, RouterUse into) {
+    List<Node> pending = new List<Node>();
+    pending.push(root);
+    while (pending.len() > 0) {
+        Node n = pending[pending.len() - 1];
+        pending.pop();
+        for (int k = 0; k < n.kids.len(); k += 1) { pending.push(n.kids[k]); }
+        if (n.k == N_CALL && n.s == RUN_ROUTES) { into.calls.push(n); }
+        if (((n.k == N_PARAM || n.k == N_DECL) && n.s == RUN_ROUTES) || ((n.k == N_IF || n.k == N_WHILE) && n.s2 == RUN_ROUTES)) { into.bound.push(n); }
+    }
+}
+
+// Is there a function of this shape: its parameters' types and its result?
+bool router_has(Map<Node> named, string name, string shape) {
+    if (let f = named.get(name)) {
+        if (f.k != N_FN) { return false; }
+        string found = "";
+        for (int i = 0; i < f.n; i += 1) { found += type_str(ty_of(f.kids[i])) + " "; }
+        return found + "-> " + type_str(ty_of(f)) == shape;
+    }
+    return false;
+}
+
+// One route's part of the function, or "" if check_routes() will refuse the route.
+string router_part(Map<Node> named, string own, Node r) {
+    if (r.kids.len() != 3 || rt_pattern_error(r.s2) != "") { return ""; }
+    if (let l = named.get(r.kids[1].s)) {
+        if (let h = named.get(r.kids[2].s)) {
+            Type lt = ty_of(l);
+            if (l.k != N_FN || h.k != N_FN || lt.k != TY_OPT || lt.args.len() != 1) { return ""; }
+            if (let st = named.get(lt.args[0].name)) {
+                string given = "";
+                for (int f = 0; f < st.kids.len(); f += 1) {
+                    if (st.kids[f].k != N_FIELD) { continue; }
+                    if (given != "") { given += ", "; }
+                    given += own + "a." + st.kids[f].s;
+                }
+                // What a route doesn't use is named as unused.
+                string args = own + "a";
+                if (given == "") { args = "_" + own + "a"; }
+                string held = "_" + own + "g";
+                string grant = "";
+                if (r.n == 0) {
+                    held = own + "g";
+                    grant = held;
+                    if (given != "") { grant += ", "; }
+                }
+                string gives = h.s + "(" + grant + given + ")";
+                string makes = router_makes(ty_of(h));
+                if (makes != "" && makes != "?") { gives = makes + "(" + gives + ")"; }
+                return "if (topsail_is(" + own + "r, bytes(\"" + r.s + "\"), bytes(\"" + r.s2 + "\"))) {"
+                    + " if (let " + args + " = " + l.s + "(" + own + "r)) {"
+                    + " if (let " + held + " = authorize " + r.kids[0].s + "(" + given + ")) { return " + gives + "; } }"
+                    + " return topsail_not_found(); } ";
+            }
+        }
+    }
+    return "";
+}
+
+void add_router(Ctx ctx, List<Node> decls) {
+    int routes = 0;
+    Map<Node> named = new Map<Node>();
+    RouterUse used = new RouterUse{calls: new List<Node>(), bound: new List<Node>()};
+    for (int i = 0; i < decls.len(); i += 1) {
+        if (decls[i].k == N_ROUTE) { routes += 1; } else if (decls[i].s != "" && decls[i].k != N_TEST) { named.set(decls[i].s, decls[i]); }
+        router_uses(decls[i], used);
+    }
+    if (let own = named.get(RUN_ROUTES)) { used.bound.push(own); }
+    // Without a route the name is the program's own, to use as it likes.
+    if (used.bound.len() > 0) {
+        for (int b = 0; b < used.bound.len() && routes > 0; b += 1) {
+            error_at(ctx, used.bound[b], "CWE-694", "'" + RUN_ROUTES + "' is what runs the routes in a program that declares one; choose another name");
+        }
+        return;
+    }
+    if (used.calls.len() == 0) { return; }
+    Node from = used.calls[0];
+    if (routes == 0) {
+        error_at(ctx, from, "", RUN_ROUTES + "() answers a request by the program's routes, and this program declares none");
+        return;
+    }
+    if (!router_has(named, "topsail_is", "TopsailRequest Bytes Bytes -> Tainted bool")
+        || !router_has(named, "topsail_not_found", "-> TopsailAnswer")
+        || !router_has(named, "topsail_page", "Html<Document> -> TopsailAnswer")) {
+        error_at(ctx, from, "", RUN_ROUTES + "() needs Topsail in the program, as it is: lib/topsail/request.cap, answer.cap and route.cap");
+        return;
+    }
+    for (int c = 0; c < used.calls.len(); c += 1) { used.calls[c].s = ROUTER; }
+    // The function's own names are none that the program declares.
+    string own = "router_";
+    while (named.has(own + "a") || named.has(own + "g") || named.has(own + "r") || named.has("_" + own + "a") || named.has("_" + own + "g")) { own += "x_"; }
+    string text = "TopsailAnswer router(TopsailRequest " + own + "r) { ";
+    for (int r = 0; r < decls.len(); r += 1) {
+        if (decls[r].k == N_ROUTE) { text += router_part(named, own, decls[r]); }
+    }
+    List<Node> made = parse_program(ctx, lex(ctx, taint(text + "return topsail_not_found(); }"), -1));
+    for (int m = 0; m < made.len(); m += 1) {
+        made[m].s = ROUTER;
+        decls.push(made[m]);
+    }
+}
+
+// What a route must be for run_routes() to run it, beyond what every route must be.
+void check_run_routes(Checker c, List<Node> decls) {
+    for (int d = 0; d < decls.len(); d += 1) {
+        Node r = decls[d];
+        if (r.k != N_ROUTE) { continue; }
+        string key = "route " + r.s + " " + r.s2;
+        if (r.s != "GET") {
+            error_at(c.ctx, r, "CWE-352", key + " can't be run yet: " + r.s + " changes something, and until visitors can sign in nothing shows that the visitor meant it, and not another site");
+        }
+        if (let l = c.fns.get(r.kids[1].s)) {
+            if (type_str(ty_of(l.kids[0])) != "TopsailRequest") {
+                error_at(c.ctx, r.kids[1], "", key + ": loader '" + l.s + "' must take a TopsailRequest for " + RUN_ROUTES + "() to run it, not " + type_str(ty_of(l.kids[0])));
+            }
+            // What only its own file can read is not handed on to a policy and a handler elsewhere.
+            string held = ty_of(l).args[0].name;
+            if (let st = c.structs.get(held)) {
+                for (int f = 0; f < st.kids.len(); f += 1) {
+                    if (field_is_private(c, held, st.kids[f])) {
+                        error_at(c.ctx, r.kids[1], "CAP-PRIVATE", key + ": field '" + st.kids[f].s + "' of " + held + " is private, so it can't be given to the policy and the handler");
+                    }
+                }
+            }
+        }
+        if (let h = c.fns.get(r.kids[2].s)) {
+            if (router_makes(ty_of(h)) == "?") {
+                error_at(c.ctx, r.kids[2], "", key + ": handler '" + h.s + "' must give Html<Document> or TopsailAnswer for " + RUN_ROUTES + "() to run it, not " + type_str(ty_of(h)));
+            }
+            // Anyone can make a browser ask for a page (a link, a picture), so asking changes nothing, not
+            // even with a grant.
+            Map<int> seen = new Map<int>();
+            seen.set(PE_THROUGH, 1);
+            string acts = pe_effect_fn(c, h, seen);
+            if (acts != "") {
+                error_at(c.ctx, r.kids[2], "CWE-650", key + ": handler '" + h.s + "' answers a GET, which any link or picture can send, so it must not act on the world or change what outlives the request, even with a grant, but it reaches " + acts);
             }
         }
     }
@@ -18441,7 +18637,13 @@ void check_labels(Checker c, List<Node> decls) {
                 LbVal cv = lb_expr(s, d.kids[0]);
                 lb_add(s, "c:" + d.s, cv.bits, cv.objs, d.kids[0]);
             }
-            if ((d.k == N_FN || d.k == N_POLICY) && d.kids.len() > d.n) {
+            // The function that runs the routes does what is followed at each route below; what it
+            // gives back is what the handlers do, chosen by what a visitor asked.
+            if (d.k == N_ROUTE && d.kids.len() == 3 && c.fns.has(ROUTER)) {
+                LbVal gives = lb_get(s, "r:" + d.kids[2].s);
+                lb_add(s, "r:" + ROUTER, gives.bits | LB_OTHER, gives.objs, d);
+            }
+            if ((d.k == N_FN || d.k == N_POLICY) && d.kids.len() > d.n && d.s != ROUTER) {
                 s.fname = d.s;
                 s.cur = 0;
                 lb_stmt(s, d.kids[d.n]);
@@ -18628,7 +18830,7 @@ void check_public_policies(Checker c, List<Node> decls) {
         Node d = decls[i];
         if (d.k == N_ROUTE && d.kids.len() > 0) {
             routed.set(d.kids[0].s, true);
-        } else {
+        } else if (d.k != N_FN || d.s != ROUTER) {
             public_policy_uses(c, d, 0);
         }
     }
