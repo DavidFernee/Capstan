@@ -8,7 +8,11 @@ export struct Darkroom { Room room;Grain grain;List<int> bell;List<int> flip_;Li
     int hit;int at_;int lot;int wb;int wc;int nx;int ny;int nz;int gx;int gy;int gz;
     int dr;int dg;int db;int sr;int sg;int sb;int a0;int a1;int a2;int m0;int m1;int m2;int far0;int gloss0;List<int> aside;List<int> diffuse;List<int> mirrored;int two;int cut_;
     // Two chance numbers, 0 to 65535, spread evenly over the square from sample to sample, and unlike any other pixel's or choice's.
-    int chance(){int d=self.dim;self.dim+=1;int h=(self.seed*374761+d*668265+1274126)&0x3FFFFFFF;h=((h^(h>>13))*127413)&0x3FFFFFFF;h=((h^(h>>11))*60493)&0x3FFFFFFF;h=h^(h>>15);int i=self.turn^(h&self.cut_);self.two=self.sobol[i]^((h>>7)&65535);return self.flip_[i]^((h>>14)&65535);}
+    int chance(){int d=self.dim;self.dim+=1;int h=(self.seed*374761+d*668265+1274126)&0x3FFFFFFF;h=((h^(h>>13))*127413)&0x3FFFFFFF;h=((h^(h>>11))*60493)&0x3FFFFFFF;h=h^(h>>15);int g=((h^0x2A5F31)*91193)&0x3FFFFFFF;g=g^(g>>14);
+        // Each choice a ray makes has the rays of its dot in an order of its own (Laine and Karras 2011, as in Burley 2020). In one and the same order, which light is asked and which way
+        // the ray goes on would hang together, and in the shade one dot would miss with all its rays what the next one finds. Found by the Dying Swan's thread.
+        int r=((self.flip_[self.turn]>>6)+g)&1023;r=r^((r*((g>>10)&1022))&1023);r=(r+(g>>20))&1023;r=r^((r*((h>>3)&1022))&1023);
+        self.two=self.sobol[self.flip_[r]>>6]^(g&65535);return (r<<6)^((h>>14)&65535);}
     void face(int x,int y,int z){int l=m_max(whole_root_(x*x+y*y+z*z),1);self.nx=x*16384/l;self.ny=y*16384/l;self.nz=z*16384/l;}
     void seek(int ox,int oy,int oz,int dx,int dy,int dz){
         List<Standing_> l=self.room.stood;int best=1<<30;int hit=-1;int lot=-1;int wb=0;int wc=0;int ix=inverse_(dx);int iy=inverse_(dy);int iz=inverse_(dz);

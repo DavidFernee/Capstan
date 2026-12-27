@@ -22,7 +22,11 @@ export struct Camera_ { P3 from;P3 to;int lens;int stop;List<Thing> l;Thing? law
     // What stood here in the last picture and has only moved or bent since: `was` is what this gave then. Finding what a ray meets is then ready in a tenth of the time.
     Thing stand_again(Thing was,Carved f){Thing t=new Thing{f:f,t:glade_moved(was.t,f),blur:p3(0,0,0)};self.l.push(t);return t;}
     void moving(Carved f,P3 blur){Thing t=thing(f);t.blur=blur;self.l.push(t);}
-    int chance(){int d=self.dim;self.dim+=1;int h=(self.seed*374761+d*668265+1274126)&0x3FFFFFFF;h=((h^(h>>13))*127413)&0x3FFFFFFF;h=((h^(h>>11))*60493)&0x3FFFFFFF;h=h^(h>>15);int i=self.turn^(h&self.cut_);self.two=self.sobol[i]^((h>>7)&65535);return self.flip_[i]^((h>>14)&65535);}
+    int chance(){int d=self.dim;self.dim+=1;int h=(self.seed*374761+d*668265+1274126)&0x3FFFFFFF;h=((h^(h>>13))*127413)&0x3FFFFFFF;h=((h^(h>>11))*60493)&0x3FFFFFFF;h=h^(h>>15);int g=((h^0x2A5F31)*91193)&0x3FFFFFFF;g=g^(g>>14);
+        // Each choice a ray makes has the rays of its dot in an order of its own (Laine and Karras 2011, as in Burley 2020). In one and the same order, which light is asked and which way
+        // the ray goes on would hang together, and in the shade one dot would miss with all its rays what the next one finds. Found by the Dying Swan's thread.
+        int r=((self.flip_[self.turn]>>6)+g)&1023;r=r^((r*((g>>10)&1022))&1023);r=(r+(g>>20))&1023;r=r^((r*((h>>3)&1022))&1023);
+        self.two=self.sobol[self.flip_[r]>>6]^(g&65535);return (r<<6)^((h>>14)&65535);}
     // What a ray meets first among the things, starting it near each so that nothing is lost to rounding.
     bool seek(int ox,int oy,int oz,int dx,int dy,int dz,int far,bool any){
         List<Thing> l=self.l;int best=far;int hit=-1;int lot=-1;int wb=0;int wc=0;int ix=inv_(dx);int iy=inv_(dy);int iz=inv_(dz);
