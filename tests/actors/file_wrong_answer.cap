@@ -1,0 +1,21 @@
+// expect: type mismatch in argument 4 of start_dir_read(): expected Reply<FileRead>, found Reply<int>
+actor struct A {
+    Directory d;
+    int n;
+    new (Directory d) {
+        self.d = d;
+        self.n = 0;
+    }
+    behaviour go(Answer<Tainted?> a) {
+        match (a) {
+            case Value(line) {
+                if (let given = line) {
+                    if (start_dir_read(self.d, "a", 9, reply_to(done)) != StartOutcome.Started) { self.n = given.len(); }
+                }
+            }
+            case Refused(_why) {}
+        }
+    }
+    behaviour done(Answer<int> _a) {}
+    behaviour text(Answer<FileRead> _a) {}
+}

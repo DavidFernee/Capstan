@@ -1,0 +1,2 @@
+// expect: error[CWE-833]: this may wait after
+actor struct W { new () {} } actor struct Main { new (Budget b) { for (int i = 0; i < 2; i += 1) { println("again"); if (let one = b.take_for(W)) { match (spawn W() with one) { case Spawned(l) { l.release(); } case Refused(x, _k, _w) { x.give_back(); } } } } b.give_back(); } }

@@ -1,0 +1,152 @@
+// Every actor gets its turn (concurrency step G3).
+//
+// Actors that are ready stand in one queue. A worker takes the first and runs it for one batch of messages, and what becomes ready
+// goes to the end. (docs/architecture/CONCURRENCY-ACTORS-V1.md, section 7.) WAITS a n l r says that the queue l has become
+// r, that workers have taken n actors from it, and that none of them was a. Proved:
+//
+//     fair:    WAITS a n (APPEND l (CONS a m)) r ==> n <= LENGTH l
+//
+// So an actor with l before it in the queue is the next one taken once each of those has been, however many others
+// become ready meanwhile. Before that each of them runs one batch: at most B messages, each of at most its K steps, or the
+// program stops. So with W workers it waits for about LENGTH l * B * K / W steps, and for as long as the system lets
+// the workers run. A worker that is free does not leave an actor waiting: verification/actor_scheduler.cap
+// checks that in every state of small systems. That an actor is not run by two is actor_credits.cap's `once`.
+//
+// Seeded runs, which are for tests, choose from the queue by chance instead. Untrusted, like the other libraries.
+
+import "listrec.cap";
+import "reach.cap";
+
+export struct ActorTurns {
+    ArithDP dp;
+    ListRec lr;
+    HolContext ctx;
+    Thm? waits_def;
+    Thm? fair;
+}
+
+HolTerm att(ActorTurns t, string s) { return atm(t.ctx, s); }
+
+export ActorTurns actor_turns() { return actor_turns_from(arith_dp()); }
+
+export ActorTurns actor_turns_from(ArithDP dp) {
+    ListRec lr = list_rec_from(list_theory_from(dp.lt.nm.et.dt));
+    HolContext ctx = ctx_with_vars(lr.ctx);
+    ctx_vars(ctx, "n k", "num");
+    ctx_vars(ctx, "a b h", "'a");
+    declare(ctx, "l m r p q s t", hol_type_of(atm(ctx, "CONS a NIL")));
+    ActorTurns t = new ActorTurns{dp: dp, lr: lr, ctx: ctx, waits_def: none, fair: none};
+    t.waits_def = hol_new_definition("WAITS", att(t, "\\a n l r. !P. " + at_closed() + " ==> P n r"));
+    ctx_add_const(ctx, "WAITS", defined(t.waits_def));
+    at_fair(t);
+    return t;
+}
+
+// P holds to begin with, and neither taking another actor than a nor adding one at the end loses it.
+string at_closed() { return "P 0 l /\\ (!n b q. P n (CONS b q) ==> ~(b = a) ==> P (SUC n) q) /\\ (!n b q. P n q ==> P n (APPEND q (CONS b NIL)))"; }
+
+// th, about lists of A, for lists of a
+Thm? at_lists(ActorTurns t, Thm? th) {
+    List<string> names = new List<string>();
+    names.push("A");
+    List<HolType> tys = new List<HolType>();
+    tys.push(hol_type_of(att(t, "a")));
+    if (let x = th) { return hol_inst_type(names, tys, x); }
+    return none;
+}
+
+const string AT_BEFORE = "?p s. q = APPEND p (CONS a s) /\\ n + LENGTH p <= k";
+
+// a is still in the queue q, and those before it now, with the n taken, were before it to begin with (k).
+void at_fair(ActorTurns t) {
+    HolTerm n = att(t, "n");
+    HolTerm b = att(t, "b");
+    HolTerm q = att(t, "q");
+    HolTerm h = att(t, "WAITS a n (APPEND l (CONS a m)) r");
+    HolTerm inv = att(t, "\\n q. ?p s. q = APPEND p (CONS a s) /\\ n + LENGTH p <= LENGTH l");
+    Thm? run = beta_all(spec(inv, unfold_thm(t.waits_def, hol_assume(h))));
+    HolTerm start = att(t, "?p s. APPEND l (CONS a m) = APPEND p (CONS a s) /\\ 0 + LENGTH p <= LENGTH l");
+    Thm? whole = conj(hol_refl(att(t, "APPEND l (CONS a m)")), arith_prove(t.dp, att(t, "0 + LENGTH l <= LENGTH l")));
+    Thm? base = exists_intro(start, att(t, "l"), exists_intro(att(t, "?s. APPEND l (CONS a m) = APPEND l (CONS a s) /\\ 0 + LENGTH l <= LENGTH l"), att(t, "m"), whole));
+    HolTerm len = att(t, "LENGTH l");
+    Thm? taken = spec(len, gen(att(t, "k"), at_taken(t)));
+    Thm? added = spec(len, gen(att(t, "k"), at_added(t)));
+    Thm? kept = conj(gen(n, gen(b, gen(q, taken))), gen(n, gen(b, gen(q, added))));
+    string end = "r = APPEND p (CONS a s) /\\ n + LENGTH p <= LENGTH l";
+    Thm? less = from_facts(t.dp, conjunct2(hol_assume(att(t, end))), att(t, "n <= LENGTH l"));
+    t.fair = disch(h, choose_all(t.ctx, "p s", end, mp(run, conj(base, kept)), less));
+}
+
+// |- AT_BEFORE for CONS b q ==> ~(b = a) ==> AT_BEFORE for q and SUC n
+Thm? at_taken(ActorTurns t) {
+    ListTheory lt = t.lr.lt;
+    Thm? app = at_lists(t, t.lr.append);
+    HolTerm a = att(t, "a");
+    HolTerm b = att(t, "b");
+    HolTerm h = att(t, "h");
+    HolTerm q = att(t, "q");
+    HolTerm s = att(t, "s");
+    HolTerm m = att(t, "m");
+    HolTerm rest = att(t, "CONS a s");
+    HolTerm other = att(t, "~(b = a)");
+    string after = "?p s. q = APPEND p (CONS a s) /\\ SUC n + LENGTH p <= k";
+    HolTerm goal = att(t, after);
+    // It is not the first, for the first is b.
+    HolTerm e0 = att(t, "CONS b q = APPEND NIL (CONS a s)");
+    Thm? inj = at_lists(t, lt.cons_inj);
+    Thm? first = eq_mp(spec(s, spec(a, spec(q, spec(b, inj)))), trans(hol_assume(e0), spec(rest, conjunct1(app))));
+    Thm? base = contr(goal, mp(not_elim(hol_assume(other)), conjunct1(first)));
+    // So the others before it are one fewer.
+    HolTerm e1 = att(t, "CONS b q = APPEND (CONS h m) (CONS a s)");
+    Thm? tail = eq_mp(spec(att(t, "APPEND m (CONS a s)"), spec(h, spec(q, spec(b, inj)))), trans(hol_assume(e1), spec(rest, spec(m, spec(h, conjunct2(app))))));
+    HolTerm c1 = att(t, "n + LENGTH (CONS h m) <= k");
+    Thm? fewer = from_facts(t.dp, conj(hol_assume(c1), spec(m, spec(h, conjunct2(at_lists(t, t.lr.length))))), att(t, "SUC n + LENGTH m <= k"));
+    Thm? some = exists_intro(goal, m, exists_intro(att(t, "?s. q = APPEND m (CONS a s) /\\ SUC n + LENGTH m <= k"), s, conj(conjunct2(tail), fewer)));
+    Thm? step = disch(e1, disch(other, disch(c1, some)));
+    string p = "CONS b q = APPEND p (CONS a s) ==> ~(b = a) ==> n + LENGTH p <= k ==> " + after;
+    base = disch(e0, disch(other, disch(at_with(att(t, "n + LENGTH p <= k"), att(t, "p"), at_empty(t)), base)));
+    Thm? ind = beta_all(spec(att(t, "\\p. " + p), at_lists(t, lt.induction)));
+    Thm? all = mp(ind, conj(base, gen(h, gen(m, disch(at_with(att(t, p), att(t, "p"), m), step)))));
+    string body = "CONS b q = APPEND p (CONS a s) /\\ n + LENGTH p <= k";
+    Thm? is = hol_assume(att(t, body));
+    Thm? now = mp(mp(mp(spec(att(t, "p"), all), conjunct1(is)), hol_assume(other)), conjunct2(is));
+    HolTerm before = att(t, "?p s. " + body);
+    return disch(before, disch(other, choose_all(t.ctx, "p s", body, hol_assume(before), now)));
+}
+
+// The term s with another for the variable v
+HolTerm at_with(HolTerm s, HolTerm v, HolTerm to) {
+    List<HolTerm> vars = new List<HolTerm>();
+    vars.push(v);
+    List<HolTerm> tos = new List<HolTerm>();
+    tos.push(to);
+    if (let same = hol_refl(s)) {
+        if (let r = hol_inst(vars, tos, same)) {
+            if (let x = rhs_of(hol_concl(r))) { return x; }
+        }
+    }
+    return s;
+}
+
+// NIL as a list of actors
+HolTerm at_empty(ActorTurns t) {
+    if (let l = hol_rand(att(t, "CONS a NIL"))) { return l; }
+    return att(t, "NIL");
+}
+
+// |- AT_BEFORE ==> AT_BEFORE for APPEND q (CONS b NIL)
+Thm? at_added(ActorTurns t) {
+    Thm? app = t.lr.append;
+    Thm? assoc = at_lists(t, gen(atm(t.lr.ctx, "m"), gen(atm(t.lr.ctx, "s"), list_induct_rw(t.lr, thms(conjunct1(app), conjunct2(app), refl_clause(), none), atm(t.lr.ctx, "\\l. APPEND (APPEND l m) s = APPEND l (APPEND m s)")))));
+    HolTerm one = att(t, "CONS b NIL");
+    string body = "q = APPEND p (CONS a s) /\\ n + LENGTH p <= k";
+    Thm? is = hol_assume(att(t, body));
+    Thm? e1 = ap_thm(ap_term_opt(hol_rator(att(t, "APPEND q")), conjunct1(is)), one);
+    Thm? e2 = spec(att(t, "p"), spec(one, spec(att(t, "CONS a s"), assoc)));
+    Thm? e3 = ap_term(att(t, "APPEND p"), spec(one, spec(att(t, "s"), spec(att(t, "a"), conjunct2(at_lists(t, app))))));
+    HolTerm goal = att(t, "?p s. APPEND q (CONS b NIL) = APPEND p (CONS a s) /\\ n + LENGTH p <= k");
+    HolTerm at_p = att(t, "?s. APPEND q (CONS b NIL) = APPEND p (CONS a s) /\\ n + LENGTH p <= k");
+    Thm? some = exists_intro(goal, att(t, "p"), exists_intro(at_p, att(t, "APPEND s (CONS b NIL)"), conj(trans(e1, trans(e2, e3)), conjunct2(is))));
+    HolTerm before = att(t, AT_BEFORE);
+    return disch(before, choose_all(t.ctx, "p s", body, hol_assume(before), some));
+}
