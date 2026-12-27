@@ -56,7 +56,7 @@ MATCHES="$(bare $(without "scenes likeness feeling tape girths outline touch cro
 TRAINING="$N/training/frame.cap $N/training/able.cap $N/training/doing.cap $N/training/breathing.cap $N/training/roles.cap"                                # what training does to somebody, and what they can then do: after $PHOTO or $LEAN_
 TRAINED="$(bare $(without "viewing outline scenes anyone likeness crowd feeling tape girths oval touch png borne")) $TRAINING"      # what training does to somebody, and what they can then do: in place of $PHOTO
 SKILLED="$MOVING $TRAINING"                                           # the same, for a program that draws nobody
-STROKES="research/keel-physics/lib/number.cap research/keel-physics/lib/splash.cap $N/swimming/lib/crawl.cap $N/swimming/lib/swum.cap $N/swimming/lib/swimmers.cap $N/swimming/lib/wake.cap"      # front crawl through water: after $SKILLED
+STROKES="$BYSPORT research/keel-physics/lib/number.cap research/keel-physics/lib/splash.cap $N/swimming/lib/crawl.cap $N/swimming/lib/swum.cap $N/swimming/lib/swimmers.cap $N/swimming/lib/wake.cap"      # front crawl through water: after $SKILLED
 SWIMMING="$STROKES $N/swimming/lib/walls.cap"                              # and dives, push-offs and turns
 SWIMMERS="$(boatless "touch feeling crowd gait outline three sports likeness borne tape scenes plays oval moments ready girths") $N/lib/no_grass.cap $N/training/frame.cap $N/training/able.cap $STROKES $N/swimming/lib/dressed.cap"      # swimmers to be drawn: in place of $PHOTO
 K_=research/keel-k7/lib; AIR="$K_/materials/materials.cap $K_/core/noise.cap $K_/core/mesh.cap $N/lib/lungs.cap"                  # lungs by themselves, for whoever plays an instrument and needs no body
