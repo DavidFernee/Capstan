@@ -82,6 +82,8 @@ static CapStr *cap_char_str(int64_t c, int64_t l) { if (c < 0 || c > 255) cap_st
 /* Bytes and ByteBuffer, as in the real runtime. The last block in the arena grows where it is. */
 #define CAP_BYTES_MAX ((int64_t)1 << 30)
 typedef struct CapByteBuf { int64_t len, cap; CapStr *s; } CapByteBuf;
+/* A byte that the C compiler knows is not part of a length or a pointer, so that writing one does not make it read those again. */
+typedef unsigned _BitInt(8) CapByte;
 static CapStr *cap_bytes_of_list(CapList *l, int64_t n) { (void)n; for (int64_t i = 0; i < l->len; i++) if (l->items[i].i < 0 || l->items[i].i > 255) return NULL; CapStr *r = cap_alloc(sizeof(CapStr) + (size_t)l->len + 1); r->len = l->len; for (int64_t i = 0; i < l->len; i++) r->data[i] = (char)l->items[i].i; return r; }
 static CapStr *cap_bytes_of_text(CapStr *t) { return t; }
 static int64_t cap_bytes_len(CapStr *b) { return b->len; }
@@ -98,8 +100,8 @@ static void cap_bbuf_reserve(CapByteBuf *b, int64_t more, int64_t l) {
     b->cap = c;
 }
 static int64_t cap_bbuf_len(CapByteBuf *b) { return b->len; }
-static int64_t cap_bbuf_at(CapByteBuf *b, int64_t i, int64_t l) { if ((uint64_t)i >= (uint64_t)b->len) cap_stop(l); return (unsigned char)b->s->data[i]; }
-static void cap_bbuf_set(CapByteBuf *b, int64_t i, int64_t v, int64_t l) { if ((uint64_t)i >= (uint64_t)b->len || v < 0 || v > 255) cap_stop(l); b->s->data[i] = (char)v; }
+static int64_t cap_bbuf_at(CapByteBuf *b, int64_t i, int64_t l) { if ((uint64_t)i >= (uint64_t)b->len) cap_stop(l); return ((CapByte *)b->s->data)[i]; }
+static void cap_bbuf_set(CapByteBuf *b, int64_t i, int64_t v, int64_t l) { if ((uint64_t)i >= (uint64_t)b->len || v < 0 || v > 255) cap_stop(l); ((CapByte *)b->s->data)[i] = (CapByte)v; }
 static void cap_bbuf_push(CapByteBuf *b, int64_t v, int64_t l) { if (v < 0 || v > 255) cap_stop(l); cap_bbuf_reserve(b, 1, l); b->s->data[b->len++] = (char)v; }
 static void cap_bbuf_append(CapByteBuf *b, CapStr *x, int64_t l) { cap_bbuf_reserve(b, x->len, l); memcpy(b->s->data + b->len, x->data, (size_t)x->len); b->len += x->len; }
 static CapStr *cap_bbuf_freeze(CapByteBuf *b) { CapStr *r = b->s; r->len = b->len; b->s = cap_alloc(sizeof(CapStr) + 1); b->len = b->cap = 0; return r; }

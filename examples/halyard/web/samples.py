@@ -81,8 +81,11 @@ p=subprocess.Popen(['ffmpeg','-v','error','-y','-f','rawvideo','-pix_fmt','rgb24
 for k in range(int(T*FPS)):
     u=k/FPS;p.stdin.write(harbour(FW,FH,True,u,-.62+u*.105,.006*np.sin(u*2.1)).tobytes())
 p.stdin.close();assert p.wait()==0;os.remove(o+'s.wav')
+# The same film at half the width and height, for a machine that cannot keep up. Its sound is the same, byte for byte.
+subprocess.run(['ffmpeg','-v','error','-y','-i',o+'s.webm','-vf',f'scale={FW//2}:{FH//2}:flags=area','-c:v','libvpx-vp9','-b:v','400k','-g','48','-c:a','copy','-cues_to_front','1','-fflags','+bitexact','-map_metadata','-1',o+'s.small'+'.webm'],check=True)
 f={k:open(o+'s.'+k,'rb').read() for k in('png','jpg','gif','flac','webm')}
+f['small']=open(o+'s.small.webm','rb').read()
 f['wasm']=open(os.path.join(root,'build/halyard-viewer.wasm'),'rb').read()
 open(o+'assets.js','w').write('const HALYARD='+json.dumps({k:base64.b64encode(v).decode() for k,v in f.items()})+';\n')
 shutil.copy(os.path.join(here,'index.html'),o)
-for k in('png','jpg','gif','flac','webm'): os.remove(o+'s.'+k)
+for k in('png','jpg','gif','flac','webm','small.webm'): os.remove(o+'s.'+k)

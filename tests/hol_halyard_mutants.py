@@ -17,7 +17,7 @@ K, W, M, R = "lib/halyard/pack.cap", "lib/halyard/png_write.cap", "lib/halyard/f
 V = "lib/halyard/jpeg_write.cap"
 C, B9, H9, G9, K9, S9, R9, W9 = ("lib/halyard/" + n + ".cap" for n in ("video", "vp9_bits", "vp9_head", "vp9_guess", "vp9_block", "vp9_smooth", "vp9_read", "webm_read"))
 TO, BO, SO, DO, UO, NO, AO = ("lib/halyard/opus_" + n + ".cap" for n in ("tables", "bits", "shape", "bands", "share", "tones", "read"))
-L9 = "lib/halyard/film.cap"
+L9, Y9 = "lib/halyard/film.cap", "lib/halyard/pace.cap"
 VR, VF, VS, XO = ("lib/halyard/" + n + ".cap" for n in ("voice_read", "voice_form", "voice_sound", "opus_mix"))
 BREAKS = [
     ("an index one past the end of a list", P, "at >= list.len()", "at > list.len()"),
@@ -227,6 +227,12 @@ BREAKS = [
     ("a list too short for the threes", G9, "threes: three_room(1584)", "threes: three_room(1500)"),
     ("three samples of which one is more than a byte", G9, "return (low | (over * 255)) & (((v >>> 19) & THREE_ONES) * 255);", "return low | (over * 255);"),
     ("a row of colours further than a number goes", R9, "0 <= line, line <= 1099511627776, 0 <= colour", "0 <= colour"),
+    ("a dot written past the end", R9, "at > out.len() - 4", "at > out.len()"),
+    ("a second row further than a number goes", R9, "0 <= wide, wide <= 16384, 0 <= colour", "0 <= colour"),
+    ("a picture that is shown for no time", Y9, "video_between(1000, 10000000, shown)", "video_between(0, 10000000, shown)"),
+    ("a time too long to multiply", Y9, "video_between(0, 10000000, took) * PACE_ALL", "took * PACE_ALL"),
+    ("a wait that doubles for ever", Y9, "video_between(PACE_LATER, PACE_LATEST, pace.wait * 2)", "pace.wait * 2"),
+    ("a smaller size than there is", Y9, " && pace.down < pace.sizes", ""),
 ]
 
 

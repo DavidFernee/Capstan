@@ -11,6 +11,9 @@
 //
 // Sound that cannot be read never stops the pictures. film_sound_why says what was wrong with the last of it.
 //
+// For a machine that cannot keep up: pace.cap says when to choose a smaller film or film_rgba_half, and film_rest
+// leaves out pictures.
+//
 // To skip, ask film_place_for where in the file to fetch from, call film_restart, and hand over the bytes from
 // there. Pictures and sound come from a little before the time asked for: leave out what is earlier.
 
@@ -130,6 +133,10 @@ Tainted bool film_stands_alone(Bytes packet) {
     return (packet.at(0) & 0xFC) == 0x80;
 }
 
+// Leaves out pictures from here until one that needs no others, which takes hardly any time. The sound goes on. It
+// is for a machine that has fallen behind: the picture stands still for a moment, and the sound never breaks.
+export void film_rest(Film film) { film.landing = true; }
+
 // What is wrong, or "".
 export string film_why(Film film) { return film.wrong; }
 
@@ -145,6 +152,10 @@ export ByteInt film_height(Film film) { return vp9_film_height(film.pictures); }
 // Writes the picture into `out`, which is made longer if it has to be: red, green, blue and 255 for each dot,
 // row by row. The same buffer can be used for every picture.
 export void film_rgba(Film film, ByteBuffer out) { vp9_film_rgba(film.pictures, out); }
+
+// The same picture at half the width and half the height, each rounded up, in about a third of the time: for a
+// machine that is too slow for all of it, or a small screen.
+export void film_rgba_half(Film film, ByteBuffer out) { vp9_film_rgba_half(film.pictures, out); }
 
 // When to show it, in millionths of a second from the beginning.
 //! gives 0 <= result, result <= 4611686018427387903
@@ -373,4 +384,56 @@ test "a film whose sound cannot be read still shows its pictures" {
     int pictures = 0;
     for (int i = 0; i < 200; i += 1) { if (film_next(film) == FILM_PICTURE) { pictures += 1; } }
     assert(pictures == 8 && film_why(film) == "" && film_sound_why(film) == "unsupported_speakers" && film_sound_moments(film) == 0);
+}
+
+test "a film that rests leaves out pictures until one that needs no others, and none of its sound" {
+    Film film = film_open();
+    assert(film_push(film, webm_test_film()));
+    film_end(film);
+    int pictures = 0;
+    ByteInt moments = 0;
+    for (int i = 0; i < 200; i += 1) {
+        ByteInt what = film_next(film);
+        if (what == FILM_PICTURE) {
+            pictures += 1;
+            if (pictures == 2) { film_rest(film); }
+            if (pictures == 3) { assert(film_time(film) > 330000 && film_time(film) < 420000); }
+        }
+        if (what == FILM_SOUND) { moments += film_sound_moments(film); }
+    }
+    assert(pictures == 6 && film_why(film) == "" && moments == 38400);
+}
+
+test "a picture at half its size is the average of every four dots" {
+    Film film = film_open();
+    assert(film_push(film, webm_test_film()));
+    for (int i = 0; i < 20 && film_width(film) < 1; i += 1) { assert(film_next(film) != FILM_WRONG); }
+    ByteBuffer whole = byte_buffer(0);
+    ByteBuffer half = byte_buffer(0);
+    film_rgba(film, whole);
+    film_rgba_half(film, half);
+    assert(whole.len() == 64 * 48 * 4 && half.len() == 32 * 24 * 4);
+    int looked = 0;
+    for (int y = 0; y < 24; y += 1) {
+        for (int x = 0; x < 32; x += 1) {
+            assert(half.at((y * 32 + x) * 4 + 3) == 255);
+            for (int c = 0; c < 3; c += 1) {
+                int at = (y * 128 + x * 2) * 4 + c;
+                // A colour that was cut off at 0 or 255 says less than what it was made of.
+                Tainted bool cut = false;
+                ByteInt sum = 0;
+                for (int k = 0; k < 4; k += 1) {
+                    ByteInt v = whole.at(at + (k & 1) * 4 + (k >> 1) * 256);
+                    if (v < 1 || v > 254) { cut = true; }
+                    sum += v;
+                }
+                if (!cut) {
+                    ByteInt off = half.at((y * 32 + x) * 4 + c) * 4 - sum;
+                    assert(off >= -8 && off <= 8);
+                    looked += 1;
+                }
+            }
+        }
+    }
+    assert(looked > 1000);
 }

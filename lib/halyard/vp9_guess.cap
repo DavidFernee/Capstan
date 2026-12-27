@@ -276,7 +276,11 @@ void guess_copy(ByteBuffer from, ByteInt at, ByteInt along, ByteBuffer to, ByteI
     for (int i = 0; i < 64 && i < high; i += 1) {
         ByteInt a = at + i * along;
         ByteInt p = place + i * stride;
-        for (int j = 0; j < 64 && j < wide; j += 1) { guess_put(to, p + j, video_at(from, a + j), both); }
+        if (both) {
+            for (int j = 0; j < 64 && j < wide; j += 1) { video_set(to, p + j, (((video_at(to, p + j) & 255) + (video_at(from, a + j) & 255) + 1) >>> 1) & 255); }
+        } else {
+            for (int j = 0; j < 64 && j < wide; j += 1) { video_set(to, p + j, video_at(from, a + j) & 255); }
+        }
     }
 }
 

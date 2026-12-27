@@ -17,7 +17,9 @@
   over bytes and asks for the next picture. The film's Opus sound
   comes with its time, in order and without gaps (`lib/halyard/opus_read.cap`), whether it was
   written as music, as speech at low rates, or as both.
+  When a machine cannot keep up, `lib/halyard/pace.cap` says when to change to a smaller size of the film or draw it at
+  half its size, and `film_rest` leaves pictures out, so that the sound goes on.
 - **No file can make the PNG, JPEG, GIF, FLAC, VP9, Opus or WebM decoder fail.** For every operation in it that could stop a program, and every
   loop, `tools/hol_halyard_check.py` writes down why it cannot, and `lib/hol/halyard.cap` proves it in the HOL
-  kernel: 7,410 statements. `docs/media/SECURITY-PROOF.md` says exactly what is claimed, what is trusted and
+  kernel: 7,449 statements. `docs/media/SECURITY-PROOF.md` says exactly what is claimed, what is trusted and
   what is left out.

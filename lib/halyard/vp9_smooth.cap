@@ -163,16 +163,18 @@ void smooth_line(ByteBuffer frames, ByteInt at, ByteInt step, ByteInt level, Byt
     smooth_narrow(frames, at, step, smooth_far(p1, p0) > most || smooth_far(q1, q0) > most);
 }
 
-// Four samples' length of an edge. x and y are where it begins in the picture, in samples of brightness;
+// Four or eight samples' length of an edge, all beside one square. x and y are where it begins in the picture, in samples of brightness;
 // edge is how many quarters of 8 it is from the large square's side.
-//! needs 0 <= base, base <= 2147483648, 0 <= part, part <= 1, 0 <= x, x <= 32768, 0 <= y, y <= 32768, 0 <= edge, edge <= 15
-void smooth_piece(Vp9 d, ByteInt base, int part, Tainted bool down, ByteInt x, ByteInt y, int edge) {
+//! needs 0 <= base, base <= 2147483648, 0 <= part, part <= 1, 0 <= x, x <= 32768, 0 <= y, y <= 32768, 0 <= edge, edge <= 15, 0 <= long, long <= 8
+void smooth_piece(Vp9 d, ByteInt base, int part, Tainted bool down, ByteInt x, ByteInt y, int edge, int long) {
     if (x >= d.head.cols * 8 || y >= d.head.rows * 8) { return; }
     if ((!down && x == 0) || (down && y == 0)) { return; }
     ByteInt square = ((y >>> (3 + part)) << part) * d.head.cols + ((x >>> (3 + part)) << part);
     if (square > 4194304) { return; }
-    ByteInt size = vp9_of(d, square, 2);
     ByteInt turn = vp9_of(d, square, 1) & 3;
+    // Half of the edges are inside a square of 8, where most blocks have none.
+    if (part == 0 && (edge & 1) == 1 && turn > 0) { return; }
+    ByteInt size = vp9_of(d, square, 2);
     if (part == 1) {
         if (size < 3) { turn = 0; } else { turn = video_at_most(turn, video_at(d.small, VP9_BLOCKS + size * 8 + 5) & 3); }
     }
@@ -203,7 +205,7 @@ void smooth_piece(Vp9 d, ByteInt base, int part, Tainted bool down, ByteInt x, B
     ByteInt step = 1;
     ByteInt next = stride;
     if (down) { step = stride; next = 1; }
-    for (int i = 0; i < 4; i += 1) { smooth_line(d.frames, at + i * next, step, level, d.head.sharp, turn); }
+    for (int i = 0; i < 8 && i < long; i += 1) { smooth_line(d.frames, at + i * next, step, level, d.head.sharp, turn); }
 }
 
 // Smooths the picture that begins at `base`.
@@ -218,16 +220,17 @@ export void vp9_smooth(Vp9 d, ByteInt base) {
                 int part = 1;
                 int edges = 8;
                 int each = 8;
+                int many = 1;
                 ByteInt from = base + all;
-                if (plane == 0) { part = 0; edges = 16; each = 4; from = base; }
+                if (plane == 0) { part = 0; edges = 16; each = 4; many = 2; from = base; }
                 if (plane == 2) { from = base + all + (all >>> 2); }
                 for (int pass = 0; pass < 2; pass += 1) {
                     for (int edge = 0; edge < edges; edge += 1) {
-                        for (int k = 0; k < edges; k += 1) {
+                        for (int k = 0; k < 8; k += 1) {
                             int near = edge * each;
-                            int far = k * each;
-                            if (pass == 0) { smooth_piece(d, from, part, false, col * 8 + near, row * 8 + far, edge); }
-                            if (pass == 1) { smooth_piece(d, from, part, true, col * 8 + far, row * 8 + near, edge); }
+                            int far = k * 8;
+                            if (pass == 0) { smooth_piece(d, from, part, false, col * 8 + near, row * 8 + far, edge, 4 * many); }
+                            if (pass == 1) { smooth_piece(d, from, part, true, col * 8 + far, row * 8 + near, edge, 4 * many); }
                         }
                     }
                 }

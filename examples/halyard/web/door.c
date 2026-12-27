@@ -51,6 +51,8 @@ API(film_end) void film_end(void) { cv_fn_film_end(film); }
 /* 0 more bytes, 1 a picture, 2 ask again, 3 over, 4 wrong, 5 sound. */
 API(film_next) int film_next(void) { return (int)cv_fn_film_next(film); }
 API(film_picture) const char *film_picture(void) { cv_fn_film_rgba(film, dots); return dots->s->data; }
+API(film_half) const char *film_half(void) { cv_fn_film_rgba_half(film, dots); return dots->s->data; }
+API(film_rest) void film_rest(void) { cv_fn_film_rest(film); }
 API(film_width) int film_width(void) { return (int)cv_fn_film_width(film); }
 API(film_height) int film_height(void) { return (int)cv_fn_film_height(film); }
 API(film_time) double film_time(void) { return (double)cv_fn_film_time(film); }
@@ -69,3 +71,9 @@ API(film_place_for) double film_place_for(double time) { return time >= 0 && tim
 API(film_restart) int film_restart(double place) { return place >= 0 && place < 1e15 && cv_fn_film_restart(film, (int64_t)place); }
 API(film_why) const char *film_why(void) { return cv_fn_film_why(film)->data; }
 API(film_why_long) int film_why_long(void) { return (int)cv_fn_film_why(film)->len; }
+/* How much this machine can do. It lives in an instance of its own, because a film's may be given up for a new one. */
+static cv_St_Pace *pace;
+API(pace_begin) void pace_begin(int sizes) { cap_top = ((uintptr_t)&__heap_base + 15) & ~(uintptr_t)15; cap_init_globals(); pace = cv_fn_pace_open(sizes); }
+API(pace_took) int pace_took(double took, double shown) { return cv_fn_pace_took(pace, (int64_t)took, (int64_t)shown); }
+API(pace_size) int pace_size(void) { return (int)cv_fn_pace_size(pace); }
+API(pace_half) int pace_half(void) { return cv_fn_pace_half(pace); }

@@ -67,7 +67,7 @@ which claims hold and for which decoder.
    A note may also set limits on every item a list holds; then each write to that list is shown to keep it.
 4. The reading uses 17 laws of arithmetic: how large a product, a quotient, a remainder, a shift or the
    bits of two numbers can be. Each is proved in general form in the same file.
-5. `tests/hol_halyard_mutants.py` breaks the decoders on purpose in 207 ways, one at a time (a check left
+5. `tests/hol_halyard_mutants.py` breaks the decoders on purpose in 213 ways, one at a time (a check left
    out, a limit one too high, a loop that stands still). Each must be refused, or the test fails.
 
 A decoder's functions are read one at a time. Each states what it needs and what it gives back; every
@@ -76,7 +76,7 @@ caller is shown to give it what it needs. A function that calls itself is refuse
 **What is trusted.** The proof kernel checks the statements. It does not check that they are the right
 statements: that is the reading, about 1,850 lines of Python. The reading decides which operations can
 fail, follows the paths and loops, multiplies out products and puts numbers into the 17 laws. A mistake
-there could leave out a statement that is needed. The 207 broken decoders and the damaged files are the
+there could leave out a statement that is needed. The 213 broken decoders and the damaged files are the
 evidence that it does not; they are not a proof.
 
 ## Where it stands
@@ -93,12 +93,12 @@ evidence that it does not; they are not a proof.
 | Writing the clean copy (`pack.cap`, `png_write.cap`, `jpeg_write.cap`, `flac_write.cap`, `rebuild.cap`) | proved | in part | in part | by the reading | - | - |
 | VP9 film (`video.cap`, `vp9_*.cap`) | proved | in part | in part | by the reading | in part | not yet |
 | Opus, the sound in film (`opus_*.cap`, `voice_*.cap`) | proved | in part | in part | by the reading | - | not yet |
-| WebM, in pieces as it arrives (`webm_read.cap`), and the player (`film.cap`) | proved | in part | in part | by the reading | - | not yet |
+| WebM, in pieces as it arrives (`webm_read.cap`), the player (`film.cap`) and its pace (`pace.cap`) | proved | in part | in part | by the reading | - | not yet |
 | WAV, BMP, MP4 structure (November's code) | not yet | not yet | not yet | not yet | not yet | not yet |
 
-- **HP-1** covers 699 functions, all that `deadeye_still`, `deadeye_still_size`, `halyard_inflate`,
-  the three `shanty_flac` functions, the `vp9_`, `opus_`, `webm_` and `film_` calls can reach, and the writers behind
-  `halyard_rebuild_picture` and `halyard_rebuild_music`: 7,410 different statements. It takes for granted that there is memory for the lists and buffers.
+- **HP-1** covers 710 functions, all that `deadeye_still`, `deadeye_still_size`, `halyard_inflate`,
+  the three `shanty_flac` functions, the `vp9_`, `opus_`, `webm_`, `film_` and `pace_` calls can reach, and the writers behind
+  `halyard_rebuild_picture` and `halyard_rebuild_music`: 7,449 different statements. It takes for granted that there is memory for the lists and buffers.
 - **HP-2, in part.** Proved: what is unpacked from a PNG is exactly as long as was agreed, no buffer passes 1 GiB, and
   no picture has more than 67,108,864 pixels. Not proved: that the caller's own smaller limit holds (the
   code checks it), and how long the lists of codes grow.
