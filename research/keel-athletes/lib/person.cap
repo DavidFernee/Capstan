@@ -120,3 +120,11 @@ export int a_dot_at(Camera_ c,P3 p){return far_apart(c.from,p)*3/(m_max(c.lens,1
 export bool near_view(Camera_ c,P3 p,int mm){P3 way=one_long(less(c.to,c.from));P3 v=less(p,c.from);int on=(v.x*way.x+v.y*way.y+v.z*way.z)>>20;int off=far_apart(v,p3((way.x*on)>>20,(way.y*on)>>20,(way.z*on)>>20));return off<m_max(on,0)*36/m_max(c.lens,1)+mm*PER_MM;}
 // The wrist in its fine mesh, which joins arm and hand.
 export Cast wrist_skin(Clay q,Physique b,Rig r,int i,OwnSkin own,int per,int cell,int flush){Cast m=wrist_cast(q,r,i,per,cell);relieved(m,b,r);return creased_(m,b,r,i,own,per,cell,flush,THE_WRIST);}
+// The same behind the lips of a new face (lib/own_face), which may lie a little before or behind those the teeth were made for.
+export void mouth_behind(Camera_ c,Sculptor s,FaceSheet front){int from=c.l.len();show_mouth(c,s);if(!front.open||c.l.len()==from){return;}P3 by_=teeth_to_sheet(c.l[from].f,front,s.f,s.u);List<Carved> in_=new List<Carved>();while(c.l.len()>from){if(let t=c.l.pop()){in_.push(t.f);}}for(int i=in_.len()-1;i>=0;i-=1){mouth_moved_(in_[i],s.f,by_);c.stand(in_[i]);}}
+// A head made and coloured by whoever calls, given its own new face: the skin of all of it, and then the eyes, lashes and brows. For those who draw a head without an athlete's `enter`.
+export struct Faced { FaceSheet front;Cast head;List<Carved> rest;List<SkullPull_> after;          // after: how the skull was drawn to the face, for the hair
+    void hair_with(Carved mane,Sculptor s){for(int i=0;i<self.after.len();i+=1){self.after[i].carry(mane,s.f,s.u);}}
+}
+export Faced with_new_face(Cast face,Sculptor s,OwnSkin own,int mine,int fat,bool woman,int eyes,int rgb,int fine){FaceSheet front=own_face(s.face.who,s.face.p,fat,woman);settled(face.f,s,true);own.sheet=front;own.sheet_u=s.u;List<SkullPull_> after=skull_follows_(face,front,s.f,s.u);Cast head=sheeted(face,front,s.f,s.u,fine);own_parts(head.f,head.near,mine,own);
+    List<Carved> l=new List<Carved>();Carved balls=eyes_of(s,eyes);eyes_to_sheet(balls,front,s);l.push(balls);l.push(lashes_on(head,front,s.f,s.u,lash_hair_(rgb),(70+s.face.who.mane.lash/4)*PER_MM/10));l.push(brows_on_sheet(front,s.f,s.u,brow_hair_(rgb),100,s.face.who.shape.brow_thick,s.l.seed));return new Faced{front:front,head:head,rest:l,after:after};}
