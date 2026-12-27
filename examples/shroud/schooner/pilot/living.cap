@@ -198,6 +198,7 @@ export void print_rows(Living l, int p, int y0, int y1) {
     }
 }
 
+const int OVER = 9151315473609981952;            // the bits of a dot that is brighter than a screen can show
 Tainted int shown(Tainted int p) {
     Tainted int r = p >> 48; Tainted int g = (p >> 28) & 4095; Tainted int b = (p >> 8) & 4095;
     if (r > 255) { r = 255; } if (g > 255) { g = 255; } if (b > 255) { b = 255; }
@@ -254,10 +255,13 @@ export void back_at(Living l, Pixmap out, int t, int x0, int y0, int x1, int y1)
         if (m.kind == MOVE_RAIN) { rain_at(l, m, t, x0, y0, x1, y1); }
         if (m.kind == MOVE_SNOW) { snow_at(l, m, t, x0, y0, x1, y1); }
     }
-    for (int y = y0; y < y1; y += 1) { for (int x = x0; x < x1; x += 1) {
-        Tainted int p = l.back[y * w + x];
-        out.px[y * w + x] = shown(p * 256 + l.grain[(y & 31) * 32 + (x & 31)]);
-    } }
+    for (int y = y0; y < y1; y += 1) { show_row(l.back, out.px, l.grain, (y & 31) * 32, y * w + x0, y * w + x1, y * w); }
+}
+void show_row(List<Tainted int> back, List<Tainted int> px, List<int> grain, int first, int from, int to, int row) {
+    for (int i = from; i < to; i += 1) {
+        Tainted int p = back[i] * 256 + grain[first + ((i - row) & 31)];
+        if ((p & OVER) == 0) { px[i] = 0xFF000000 | ((p >> 32) & 0xFF0000) | ((p >> 20) & 0xFF00) | ((p >> 8) & 0xFF); } else { px[i] = shown(p); }
+    }
 }
 
 // Clouds drift by two pictures of the same sky, each carried along and fading as the other
@@ -270,11 +274,16 @@ void sky_at(Living l, Move m, int t, int x0, int y0, int x1, int y1) {
         int up = (l.hz - y) * 1024 / l.k; int row = clamp(q.h - up * q.dots / 2, 0, q.h - 1) * q.w;
         int go = m.v[1] * q.dots * up / PLATE_SKY * 32;                // half the reach, in 1/65536 of a dot, over 1024
         int start = q.w * 32768 + (x0 - l.cx) * step; int sa = start - go * (a - 512) * 2; int sb = start - go * (b - 512) * 2; int most = (q.w - 2) * 65536;
-        for (int x = x0; x < x1; x += 1) {
-            int pa = clamp(sa, 0, most); int pb = clamp(sb, 0, most); int fa = (pa >> 11) & 31; int fb = (pb >> 11) & 31; int ia = row + (pa >> 16); int ib = row + (pb >> 16);
-            l.back[y * l.w + x] = (((q.px[ia] * (32 - fa) + q.px[ia + 1] * fa) * ka + (q.px[ib] * (32 - fb) + q.px[ib + 1] * fb) * (64 - ka)) >> 11) & FINE;
-            sa += step; sb += step;
-        }
+        drift_row(l.back, y * l.w + x0, y * l.w + x1, q.px, row, sa, sb, step, most, ka);
+    }
+}
+void drift_row(List<Tainted int> back, int from, int to, List<Tainted int> px, int row, int at_a, int at_b, int step, int most, int ka) {
+    int sa = at_a; int sb = at_b; int kb = 64 - ka;
+    for (int i = from; i < to; i += 1) {
+        int pa = sa; if (pa < 0) { pa = 0; } if (pa > most) { pa = most; } int pb = sb; if (pb < 0) { pb = 0; } if (pb > most) { pb = most; }
+        int fa = (pa >> 11) & 31; int fb = (pb >> 11) & 31; pa = row + (pa >> 16); pb = row + (pb >> 16);
+        back[i] = (((px[pa] * (32 - fa) + px[pa + 1] * fa) * ka + (px[pb] * (32 - fb) + px[pb + 1] * fb) * kb) >> 11) & FINE;
+        sa += step; sb += step;
     }
 }
 // Pictures drawn ahead, one under another, shown in turn over the whole sky.
@@ -371,13 +380,69 @@ export Lie lie_of(Living l, Move m, int t) {
 int mod_(int a, int n) { int r = a % n; if (r < 0) { r += n; } return r; }
 
 // Every row of the water is a distance; every dot of it is a small mirror, tilted.
+// Waves of one size, added to a row's tilts: worked out at every `gap`th dot, and evenly between those. A tilt is two in
+// one number, towards and away over 2^32 and across below it, so that one addition does for both.
+const int HALF = 2147483648; const int LOW = 4294967295;
+void swell(List<int> tilt, int w, int gap, int k, List<int> mixed, List<int> flat, int last_place, int at, int du, bool begins) {
+    int u = at; int last = 0; int last2 = 0; int most = (last_place + 1) * 4096; int o = 0;
+    for (int x = 0; x <= w + gap - 1; x += gap) {
+        int u0 = u >> 12; int u1 = (u0 + 1) & last_place; int fu = (u >> 4) & 255;
+        int s = ((mixed[u0] * (256 - fu) + mixed[u1] * fu) >> 16) * k;
+        if (x > 0) {
+            int now = last * (LOW + 1) + last2; int go = (s - last) / gap * (LOW + 1);
+            if (begins) { while (o < x) { tilt[o] = now; now += go; o += 1; } } else { while (o < x) { tilt[o] = tilt[o] + now; now += go; o += 1; } }
+        }
+        last = s; last2 = ((flat[u0] * (256 - fu) + flat[u1] * fu) >> 8) * k;
+        u += du; while (u >= most) { u -= most; }
+    }
+}
+// Dots x0 to x1 of a row that mirror nothing but the sky and the shore; otherwise as in water_rows().
+void glisten(Living l, List<Tainted int> px, int row, List<int> tilt, int x0, int x1, int p, int rough, int soft, int deep, int grains) {
+    List<Tainted int> back = l.back; List<int> bright = l.bright; List<int> grain = l.grain; int k = l.k; int w = l.w; int top = l.hz - 1; int least = p * 9 / 16 + 8;
+    for (int x = x0; x < x1; x += 1) {
+        int both = tilt[x] + HALF; int n = p + (((both >> 32) * FAR) >> 24) + rough; if (n < least) { n = least + (least - n) / 8; }
+        int up = ((2 * n - p) * k) >> 14; if (up > top) { up = top; }
+        int mx = x + ((((both & LOW) - HALF) * p) >> 30); if (mx < 0) { mx = -mx; } if (mx >= w) { mx = 2 * w - 2 - mx; if (mx < 0) { mx = 0; } }
+        int at = (top - up) * w + mx; int higher = at - soft; if (higher < 0) { higher = 0; }
+        Tainted int seen = ((back[at] + back[higher]) >> 1) & LANE;
+        n = n >> 4; if (n > 1023) { n = 1023; }
+        int f = bright[n];
+        seen = seen * f + deep * (256 - f) + grain[grains + (x & 31)];
+        if ((seen & OVER) == 0) { px[row + x] = 0xFF000000 | ((seen >> 32) & 0xFF0000) | ((seen >> 20) & 0xFF00) | ((seen >> 8) & 0xFF); } else { px[row + x] = shown(seen); }
+    }
+}
+// Dots x0 to x1 of a row that may mirror some of those afloat as well.
+void mirrored(Living l, List<Tainted int> px, int row, List<int> tilt, int x0, int x1, int p, int rough, int soft, int deep, int grains,
+    List<Move> afloat, List<Lie> lies, List<int> near, List<int> below, List<int> share, List<int> grow, List<int> left, List<int> right) {
+    List<Tainted int> back = l.back; List<int> bright = l.bright; int k = l.k; int w = l.w; int hz = l.hz; int least = p * 9 / 16 + 8;
+    for (int x = x0; x < x1; x += 1) {
+        int s = (((tilt[x] + HALF) >> 32) * FAR) >> 24;              // sixteenths of a point
+        int n = p + s + rough; if (n < least) { n = least + (least - n) / 8; }
+        int m = 2 * n - p; int up = (m * k) >> 14; if (up >= hz) { up = hz - 1; }
+        int aside = ((((tilt[x] + HALF) & LOW) - HALF) * p) >> 30; int mx = x + aside; if (mx < 0) { mx = -mx; } if (mx >= w) { mx = 2 * w - 2 - mx; }
+        int at = (hz - 1 - up) * w + clamp(mx, 0, w - 1);
+        // Half from a little higher: no patch of water is quite flat, and edges are softer for it.
+        Tainted int seen = ((back[at] + back[int_max(0, at - soft)]) >> 1) & LANE;
+        for (int i = 0; i < near.len(); i += 1) {
+            if (x < left[i] || x >= right[i]) { continue; }
+            int by = near[i]; Lie her = lies[by]; Print q = l.b.prints[afloat[by].v[0]];
+            int high = below[i] + ((((s * share[i]) >> 8) * k) >> 6);
+            int sx = (((x + ((aside * share[i]) >> 8)) * 256 - her.x) * grow[i]) / 65536 + q.w / 2; if (sx < 0 || sx >= q.w) { continue; }
+            int sy = q.h - 1 - high * grow[i] / 65536; if (sy < 0 || sy >= q.h) { continue; }
+            Tainted int c = q.px[sy * q.w + sx]; Tainted int solid = c >> 45;
+            if (solid > 0) { seen = (((seen * (256 - solid)) >> 8) & LANE) + ((((c >> 30) & 255) << 40) | (((c >> 15) & 255) << 20) | (c & 255)); }
+        }
+        int f = bright[int_min(1023, n >> 4)];
+        px[row + x] = shown(seen * f + deep * (256 - f) + l.grain[grains + (x & 31)]);
+    }
+}
 export void water_at(Living l, Pixmap out, int t) { water_rows(l, out, t, l.hz, l.h); }
 // Rows y0 to y1 of it, counted from the top of the screen.
 export void water_rows(Living l, Pixmap out, int t, int y0, int y1) {
     int w = l.w; int deep = 0; int calm = 60; int hz = l.hz;
     List<Move> afloat = new List<Move>(); List<Lie> lies = new List<Lie>();
     for (int i = 0; i < l.b.moves.len(); i += 1) { Move m = l.b.moves[i]; if (m.kind == MOVE_SEA) { deep = lanes(m.v[0], m.v[1], m.v[2]); calm = m.v[3] * l.calm / 100; } if (m.kind == MOVE_AFLOAT) { afloat.push(m); lies.push(lie_of(l, m, t)); } }
-    List<int> tilt = new List<int>(w + 8, 0); List<int> skew = new List<int>(w + 8, 0);
+    List<int> tilt = new List<int>(w + 8, 0); List<int> mixed = new List<int>(256, 0); List<int> flat = new List<int>(256, 0);
     for (int y = y0; y < y1; y += 1) {
         int p = ((y - hz) * 2 + 1) * 8192 / l.k;                       // sixteenths of a point below the horizon
         int off = 6336 * 16 * 1000 / p;                                // mm of water away
@@ -389,21 +454,11 @@ export void water_rows(Living l, Pixmap out, int t, int y0, int y1) {
             int fade = 256; if (level == SIZES - 1 && cell < deepness) { fade = 256 * cell / deepness; }
             int n = 256 >> level; List<int> a = l.lean[level]; List<int> c = l.cant[level];
             int v = mod_(off + t * blow / 1000, size) * n * 256 / size; int v0 = (v >> 8) % n * n; int v1 = ((v >> 8) + 1) % n * n; int fv = v & 255;
-            int u = mod_(((0 - l.cx) * each / 64) + t * side / 1000 + 4000000, size) * n * 4096 / size; int du = each * n * 64 / size; int most = n * 4096;
+            int u = mod_(((0 - l.cx) * each / 64) + t * side / 1000 + 4000000, size) * n * 4096 / size; int du = each * n * 64 / size;
             int gap = 4; if (q == 2) { gap = 2; }
-            int k = amp * calm * fade / 60; int last = 0; int last2 = 0;
-            for (int x = 0; x <= w + gap - 1; x += gap) {
-                int u0 = (u >> 12) % n; int u1 = (u0 + 1) % n; int fu = (u >> 4) & 255;
-                int s = ((a[v0 + u0] * (256 - fu) + a[v0 + u1] * fu) * (256 - fv) + (a[v1 + u0] * (256 - fu) + a[v1 + u1] * fu) * fv) >> 16;
-                int s2 = (c[v0 + u0] * (256 - fu) + c[v0 + u1] * fu) >> 8;
-                s = s * k; s2 = s2 * k;
-                if (x > 0) {
-                    int go = (s - last) / gap; int now = last; int end = x;
-                    if (q == 0) { for (int o = x - gap; o < end; o += 1) { tilt[o] = now; skew[o] = last2; now += go; } }
-                    else { for (int o = x - gap; o < end; o += 1) { tilt[o] = tilt[o] + now; skew[o] = skew[o] + last2; now += go; } }
-                }
-                last = s; last2 = s2; u += du * gap; while (u >= most) { u -= most; }
-            }
+            // The row between two of the table's, so that a dot is only between two of its places.
+            for (int o = 0; o < n; o += 1) { mixed[o] = a[v0 + o] * (256 - fv) + a[v1 + o] * fv; flat[o] = c[v0 + o]; }
+            swell(tilt, w, gap, amp * calm * fade / 60, mixed, flat, n - 1, u, du * gap, q == 0);
         }
         // Which of those afloat this row can mirror, and between which columns.
         List<int> near = new List<int>(); List<int> below = new List<int>(); List<int> share = new List<int>(); List<int> grow = new List<int>(); List<int> left = new List<int>(); List<int> right = new List<int>();
@@ -412,28 +467,17 @@ export void water_rows(Living l, Pixmap out, int t, int y0, int y1) {
             int half = q.w * scale / q.dots / 1024 + 12;
             near.push(i); below.push(down); share.push(down * 256 / ((y - hz) * 256 + 1)); grow.push(q.dots * 131072 / scale); left.push(lies[i].x / 256 - half); right.push(lies[i].x / 256 + half);
         }
-        int soft = (2 + p / 160) * w;
         // tilt is now a slope, of 1/2^28; in points of the view it is FAR times that.
-        int row = (y - hz) * w; int rough = calm * 5 * int_max(0, 160 - p / 8) / 160;
-        for (int x = 0; x < w; x += 1) {
-            int s = (tilt[x] * FAR) >> 24;                               // sixteenths of a point
-            int n = p + s + rough; int least = p * 9 / 16 + 8; if (n < least) { n = least + (least - n) / 8; }
-            int m = 2 * n - p; int up = (m * l.k) >> 14; if (up >= hz) { up = hz - 1; }
-            int aside = (skew[x] * p) >> 30; int mx = x + aside; if (mx < 0) { mx = -mx; } if (mx >= w) { mx = 2 * w - 2 - mx; }
-            int at = (hz - 1 - up) * w + clamp(mx, 0, w - 1);
-            // Half from a little higher: no patch of water is quite flat, and edges are softer for it.
-            Tainted int seen = ((l.back[at] + l.back[int_max(0, at - soft)]) >> 1) & LANE;
+        int row = (y - hz) * w; int rough = calm * 5 * int_max(0, 160 - p / 8) / 160; int soft = (2 + p / 160) * w;
+        int first = 0;
+        while (first < w) {
+            int end = w; bool bare = true;
             for (int i = 0; i < near.len(); i += 1) {
-                if (x < left[i] || x >= right[i]) { continue; }
-                int by = near[i]; Lie her = lies[by]; Print q = l.b.prints[afloat[by].v[0]];
-                int high = below[i] + ((((s * share[i]) >> 8) * l.k) >> 6);
-                int sx = (((x + ((aside * share[i]) >> 8)) * 256 - her.x) * grow[i]) / 65536 + q.w / 2; if (sx < 0 || sx >= q.w) { continue; }
-                int sy = q.h - 1 - high * grow[i] / 65536; if (sy < 0 || sy >= q.h) { continue; }
-                Tainted int c = q.px[sy * q.w + sx]; Tainted int solid = c >> 45;
-                if (solid > 0) { seen = (((seen * (256 - solid)) >> 8) & LANE) + ((((c >> 30) & 255) << 40) | (((c >> 15) & 255) << 20) | (c & 255)); }
+                if (left[i] > first) { end = int_min(end, left[i]); } else if (right[i] > first) { bare = false; end = int_min(end, right[i]); }
             }
-            int f = l.bright[int_min(1023, n >> 4)];
-            out.px[row + x] = shown(seen * f + deep * (256 - f) + l.grain[(y & 31) * 32 + (x & 31)]);
+            if (bare) { glisten(l, out.px, row, tilt, first, end, p, rough, soft, deep, (y & 31) * 32); first = end; continue; }
+            mirrored(l, out.px, row, tilt, first, end, p, rough, soft, deep, (y & 31) * 32, afloat, lies, near, below, share, grow, left, right);
+            first = end;
         }
     }
 }
