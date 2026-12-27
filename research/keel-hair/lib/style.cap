@@ -1,0 +1,57 @@
+// Keel hair: style. What a hairstyle is: how long the hair is in each place, which way it goes, what was done to it, and what holds it.
+// A style says nothing of whose hair it is: any style can be put on any of the eight types of hair, and will hang as that hair hangs.
+//
+//   Haircut s=cut("Bob",WORN_LOOSE,130,190,210,200,150).level_at(1505).parted(-30);      lengths in millimetres: fringe, top, crown, sides, nape
+export const int CROPPED_CUT=0;export const int BOBS=1;export const int WORN_LOOSE=2;export const int TAILS=3;export const int BUNS=4;export const int PLAITS=5;export const int ROPES=6;export const int AFRO=7;export const int OF_THEIR_TIME=8;
+export string style_family(int f){if(f==CROPPED_CUT){return "short cuts";}if(f==BOBS){return "bobs";}if(f==WORN_LOOSE){return "worn loose";}if(f==TAILS){return "tails";}if(f==BUNS){return "buns, rolls and knots";}if(f==PLAITS){return "plaits";}if(f==ROPES){return "braids, twists, locs and rows";}if(f==AFRO){return "afros and shaped curls";}return "styles of their time";}
+export const int NONE_=9999;                     // no parting
+// Which way it is combed.
+export const int FALLS=0;export const int COMBED_BACK=1;export const int FORWARD=2;export const int UP=3;export const int ACROSS=4;export const int OUTWARD=5;export const int BRUSHED_UP=6;      // brushed up: short hair forward from the crown, standing up at the brow, and down at the sides
+// The fringe.
+export const int NO_FRINGE=0;export const int BLUNT=1;export const int CURTAIN=2;export const int SWEPT=3;export const int WISPY=4;export const int MICRO=5;
+// What was done to it.
+export const int NATURAL=0;export const int SLEEK=1;export const int BLOWN=2;export const int LOOSE_WAVES=3;export const int BARREL=4;export const int TIGHT_CURLS=5;export const int CRIMP=6;export const int TOUSLED=7;export const int WET_LOOK=8;
+// How it is gathered.
+export const int NOT_GATHERED=0;export const int IN_TAILS=1;export const int COILED_UP=2;export const int IN_CELLS=3;export const int IN_ROWS=4;export const int KNOTTED=5;export const int ROLLED=6;export const int ROUND_THE_HEAD=7;
+// What it is made into beyond the tie.
+export const int FREE=0;export const int PLAIT=1;export const int TWO_STRAND=2;export const int FISHTAIL=3;export const int FIVE=4;export const int LOC=5;export const int BUBBLES=6;
+export struct Haircut {
+    string name;int family;List<int> long_;int level;int part;int comb;int lift;int fringe;int finish;int hold;
+    int fade_low;int fade_high;int clipped;                      // below fade_low, y as #1219 has it, it is clipped to so many tenths; from there to fade_high it grows out
+    int narrow;                                                  // a crest: half its width, tenths of a millimetre; 0 for none
+    int gather;int rope;int many;int tie_y;int tie_turn;int above;int tail;int wide;int yaw;bool meets_;    // above: only what grows above it is gathered; tail: mm beyond the tie; wide: of a coil or a rope, tenths; yaw: which way rows run
+    int temples;int burns;                                       // temples: how far the hair is set back over them, tenths of a millimetre; burns: how low it comes before the ears, tenths above the eyes, 0 for as low as that person's does
+    Haircut level_at(int y){self.level=y;return self;}             // cut to a line so high, millimetres above the ground on somebody 1770 tall
+    Haircut parted(int side){self.part=side;return self;}
+    Haircut combed(int way,int lift){self.comb=way;self.lift=lift;return self;}
+    Haircut fringed(int f){self.fringe=f;return self;}
+    Haircut finished(int f){self.finish=f;return self;}
+    Haircut held(int thousandths){self.hold=thousandths;return self;}
+    Haircut faded(int low,int high,int tenths){self.fade_low=low;self.fade_high=high;self.clipped=tenths;return self;}
+    Haircut crested(int half){self.narrow=half;return self;}
+    Haircut tied(int many,int y,int turn_,int rope,int tail){self.gather=IN_TAILS;self.many=many;self.tie_y=y;self.tie_turn=turn_;self.rope=rope;self.tail=tail;return self;}
+    Haircut coiled(int many,int y,int turn_,int rope,int wide){self.gather=COILED_UP;self.many=many;self.tie_y=y;self.tie_turn=turn_;self.rope=rope;self.wide=wide;self.tail=420;return self;}
+    Haircut celled(int many,int rope,int tail){self.gather=IN_CELLS;self.many=many;self.rope=rope;self.tail=tail;return self;}
+    Haircut rowed(int many,int yaw,bool meets_,int rope,int tail){self.gather=IN_ROWS;self.many=many;self.yaw=yaw;self.meets_=meets_;self.rope=rope;self.tail=tail;return self;}
+    Haircut knotted(int many){self.gather=KNOTTED;self.many=many;self.rope=TWO_STRAND;self.wide=130;self.tail=200;return self;}
+    Haircut rolled(int many,int wide){self.gather=ROLLED;self.many=many;self.wide=wide;self.tail=300;return self;}
+    Haircut tied_at(int y,int turn_){self.tie_y=y;self.tie_turn=turn_;return self;}
+    Haircut crowned(int y,int rope){self.gather=ROUND_THE_HEAD;self.tie_y=y;self.rope=rope;self.many=1;self.tail=300;return self;}
+    Haircut half_up(int y){self.above=y;return self;}
+    Haircut thick_as(int tenths){self.wide=tenths;return self;}
+    Haircut set_back(int tenths){self.temples=tenths;return self;}
+    Haircut burned(int y){self.burns=y;return self;}
+    Haircut named(string n){self.name=n;return self;}
+    Haircut copy(){List<int> l=new List<int>();for(int i=0;i<5;i+=1){l.push(self.long_[i]);}return new Haircut{name:self.name,family:self.family,long_:l,level:self.level,part:self.part,comb:self.comb,lift:self.lift,fringe:self.fringe,finish:self.finish,hold:self.hold,fade_low:self.fade_low,fade_high:self.fade_high,clipped:self.clipped,narrow:self.narrow,gather:self.gather,rope:self.rope,many:self.many,tie_y:self.tie_y,tie_turn:self.tie_turn,above:self.above,tail:self.tail,wide:self.wide,yaw:self.yaw,meets_:self.meets_,temples:self.temples,burns:self.burns};}
+    // How long hair is that grows at y and turn_, tenths of a millimetre.
+    int long_at(int y,int turn_){
+        int f=turn_&4095;if(f>2048){f=4096-f;}int low=0;if(f<1250){low=self.long_[3];}else{low=self.long_[3]+(self.long_[4]-self.long_[3])*m_min(f-1250,350)/350;}
+        int high=self.long_[1];if(f<520){high=self.long_[0]+(self.long_[1]-self.long_[0])*m_clamp((y-17250)*1024/330,0,1024)/1024;if(f>420){high=high+(self.long_[1]-high)*(f-420)/100;}}else if(f>1200){high=self.long_[1]+(self.long_[2]-self.long_[1])*m_min(f-1200,400)/400;}
+        int up=m_clamp((y-16900)*1024/350,0,1024);up=m_max(up,m_clamp((700-f)*5,0,1024));int l=(low*(1024-up)+high*up)/1024*10;
+        if(self.narrow>0){return l;}
+        if(y<self.fade_low){return self.clipped;}if(y<self.fade_high){int g=(y-self.fade_low)*1024/m_max(self.fade_high-self.fade_low,1);return self.clipped+m_max(l-self.clipped,0)*(g*g/1024)/1024;}return l;}
+    bool gathers(int y){return self.gather!=NOT_GATHERED&&y>=self.above;}
+    string says(){return self.name;}
+}
+export Haircut cut(string name,int family,int fringe,int top,int crown,int sides,int nape){List<int> l=new List<int>();l.push(fringe);l.push(top);l.push(crown);l.push(sides);l.push(nape);
+    return new Haircut{name:name,family:family,long_:l,level:0,part:NONE_,comb:FALLS,lift:18,fringe:NO_FRINGE,finish:NATURAL,hold:0,fade_low:0,fade_high:0,clipped:0,narrow:0,gather:NOT_GATHERED,rope:FREE,many:0,tie_y:0,tie_turn:0,above:0,tail:0,wide:0,yaw:0,meets_:false,temples:0,burns:0};}

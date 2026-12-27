@@ -1,0 +1,51 @@
+// How each of the nine stands and walks, told in rows for research/keel-outback/strides.py to pack:     strides WHICH
+//   KIND MS ACROSS AHEAD FACING and then where eleven joints are and which way the head looks, 1/32 mm, x to the left, y up, z ahead.
+// KIND 0 stands, 1 walks a beat, and 2 to 5 walk briskly, each a little less so than the last: not everybody keeps up the first. Nothing is made up here: it is keel-athletes' lib/afoot, the rules everybody in Keel stands and walks by.
+void a_row_(Physique b, Afoot a, int kind, int ms) {
+    Rig r = boned(b, a.stance());
+    r.breathes(a.breath());
+    string s = $"{kind} {ms} {a.across()} {a.ahead()} {a.facing()}";
+    List<P3> l = new List<P3>();
+    l.push(r.pelvis.o);
+    for (int i = 0; i < 2; i += 1) {
+        l.push(r.thigh[i].o);
+        l.push(r.foot[i].o);
+        l.push(r.toes[i].o);
+        l.push(r.upper[i].o);
+        l.push(r.hand[i].o);
+    }
+    l.push(r.head.z);
+    for (int i = 0; i < l.len(); i += 1) { s = s + $" {l[i].x} {l[i].y} {l[i].z}"; }
+    println(s);
+}
+int main() {
+    List<Tainted> l = args(2, 8, 48);
+    if (l.len() != 1) { return 2; }
+    int who = -1;
+    for (int i = 0; i < 9; i += 1) {
+        if (l[0] == $"{i}") { who = i; }
+    }
+    if (who < 0) { return 2; }
+    Role_ q = role_(who);
+    Grown g = Grown.Man;
+    if (q.she) { g = Grown.Woman; }
+    Physique b = adult_of(g, q.tall, q.kg, q.age).trained(q.fit);
+    OwnWalk own = own_walk(b);
+    println($"tall {b.tall}");
+    Afoot still = afoot(b, own, 0, 0, 0, 31 + who);
+    for (int t = 0; t < 40000; t += 100) {
+        a_row_(b, still, 0, t);
+        still.lives(100);
+    }
+    for (int k = 1; k < 6; k += 1) {
+        int pace = 1200;
+        if (k > 1) { pace = 1900 - k * 100; }
+        Afoot a = afoot(b, own, 0, 0, 0, 31 + who);
+        a.goes_to(0, 60000, pace);
+        for (int t = 0; t < 14000; t += 20) {
+            if (t > 4000) { a_row_(b, a, k, t); }
+            a.lives(20);
+        }
+    }
+    return 0;
+}

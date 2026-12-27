@@ -9,6 +9,8 @@
 // both agree on. That is why a berthing at walking pace is tonnes and not thousands of tonnes.
 // THE MARKS. A map of the side, 4 mm along by a forty-eighth of a strake (about 4 mm) up and down, holds how deep each spot is
 // scored, another how deep it is crushed, and a third how much smooth rubbing has worn away, in mm. Each bay of each strake holds the worst it has been bent, whether it broke, and how far it stays pushed in.
+// THE PLANKS. No two are alike. Each has its own strength, stiffness and hardness, spread as clear timber of one species is, and its own slope of grain; here and there a bay has a knot. They come from dice, so the same ship has the
+// same planks every time; s.pick(7) builds her again from other trees. s.alike() makes them all the average again, clear and straight.
 // Lengths metres, forces newtons, in science/real's numbers. Ship's axes: -x ahead, y up from the water, z to the side.
 export const int ROWS_=24;export const int ALL_=27;     // 24 strakes; then the rail cap, the wale and the rubbing strake, which stand out from them and take the first touch
 export const int ACROSS=48;const int STEP_=100;export const int X0_=-8200;export const int STATIONS_=165;
@@ -18,6 +20,10 @@ export const int THICK=12079596;                  // 0.045 m: ASSUMED, no figure
 const int RUB=80530637;                           // 0.3: friction of wet wood on a pile or rock, ASSUMED
 const int POINTS=161061274;                       // 0.6 of the load is on hard points, the rest on smooth wood: ASSUMED
 const int GIVEN_BACK=161061274;                   // 0.6: what a pressed side gives back as it is let go, ASSUMED
+// Clear green timber's standard deviation over its average: Wood Handbook table 5-6, for bending, stiffness and Janka hardness.
+const int STRAYS_STRONG=42949673;const int STRAYS_STIFF=59055801;const int STRAYS_HARD=53687091;      // 0.16, 0.22, 0.20
+// One bay in KNOTTY has a knot, up to a quarter of its strake across, anywhere over it; a plank's grain slopes one in 12 to one in 36. ASSUMED, as a shipwright's fair choice: nothing was found on the Enterprize's own timber.
+const int KNOTTY=8;
 const int LEFT_=26843546;                         // 0.1 of its stiffness is left in a broken plank: ASSUMED
 export struct Post { int x;int y;int z;int r;bool ball;int stiff;int top;List<int> up;List<int> along;List<int> share;List<int> tan;List<int> stands;List<int> was_x;List<int> was_v;int load;int pressed; }   // hard points: place from the middle of the touch, share of the load, sharpness; how far it stands out, m; where each last cut
 Post post_(int x,int y,int z,int r,bool round,int stiff,int top){return new Post{x:x,y:y,z:z,r:r,ball:round,stiff:stiff,top:top,up:new List<int>(),along:new List<int>(),share:new List<int>(),tan:new List<int>(),stands:new List<int>(),was_x:new List<int>(),was_v:new List<int>(),load:0,pressed:0};}
@@ -34,6 +40,16 @@ export struct Siding {
     Hull h;int side;List<int> ey;List<int> ez;List<List<int>> butts;                             // heights and half breadths of the edges of the strakes at each station; where the planks end
     List<int> map;List<int> dents;List<int> rubbed;List<int> rub_x;List<int> worst;List<bool> broke;List<int> into;int bays;                                     // m scored; share of the breaking stress; broken; m it stays pushed in
     List<int> pen;List<int> at_x;List<int> nx;List<int> ny;List<int> nz;List<int> k;List<int> f;                // working room, a number a strake
+    List<int> strong;List<int> stiff;List<int> hard_;List<int> knot;                                            // for each bay of each strake: shares of the timber's average strength, stiffness and hardness; and how wide its knot is, m, or nought
+    void alike(){for(int o=0;o<self.strong.len();o+=1){self.strong[o]=Q_ONE;self.stiff[o]=Q_ONE;self.hard_[o]=Q_ONE;self.knot[o]=0;}}
+    // Picks every plank. The same dice throw gives a plank's strength and its stiffness, for a stiff one is mostly a strong one; really they go together only loosely.
+    // which: another number is another ship, the same but for the trees she came from.
+    void pick(int which){
+        for(int j=0;j<ALL_;j+=1){for(int b=0;b<self.bays;b+=1){int mid=b*BAY+BAY/2-qn(82,10);int n=0;while(n+2<self.butts[j].len()&&self.butts[j][n+1]<=mid){n+=1;}
+            int o=j*self.bays+b;int plank_=which*1000000+(self.side+2)*100000+j*1000+n*10;int share=one_piece(Q_ONE,STRAYS_STRONG,plank_);int wide=self.tall_at(j,mid);int slope=slope_leaves(q_int(12)+die(plank_,3)*24*Q_ONE/1023);int left=Q_ONE;
+            if(die(plank_+b*7,11)%KNOTTY==0){int w=q_mul(wide,qn(50+die(plank_+b*7,12)*200/1023,1000));self.knot[o]=w;left=knot_in_timber(w,wide,die(plank_+b*7,13)%3==0);}
+            self.strong[o]=q_mul(share,real_timber(size_leaves(self.thick[j]),left,slope));self.stiff[o]=q_mul(one_piece(Q_ONE,STRAYS_STIFF,plank_),real_stiffness(q_min(left,slope)));self.hard_[o]=one_piece(Q_ONE,STRAYS_HARD,plank_+5);}}}
+    int spot(int j,int x){return j*self.bays+self.bay_of(x);}
     int hardest;int work;int scored;int cut_out;                                                                // newtons; joules taken from her; m of groove; ml ploughed
     Timber wood(int row){if(row<ROWS_*4/7||row>=ROWS_){return self.above;}return self.below;}Timber above;Timber below;
     int bay_of(int x){return f_least(f_most((x+qn(82,10))/BAY,0),self.bays-1);}
@@ -52,9 +68,9 @@ export struct Siding {
     }
     // How wide a strake is at a place: they taper towards the ends.
     int tall_at(int j,int x){int gy=self.edge(self.ey,2*j,x)-self.edge(self.ey,2*j+1,x);int gz=self.edge(self.ez,2*j,x)-self.edge(self.ez,2*j+1,x);return q_max(q_sqrt(q_mul(gy,gy)+q_mul(gz,gz)),qn(2,100));}
-    int stiffness(int j,int x){Timber t=self.wood(j);int b=self.bay_of(x);int along=x+qn(82,10)-b*BAY;int s=bay_share(along,BAY);int k=q_div(yields_by(t,self.tall_at(j,x),self.thick[j],BAY),q_max(q_mul(s,s),qn(9,100)));if(self.broke[j*self.bays+b]){k=q_mul(k,LEFT_);}return k;}
+    int stiffness(int j,int x){Timber t=self.wood(j);int b=self.bay_of(x);int along=x+qn(82,10)-b*BAY;int s=bay_share(along,BAY);int k=q_div(q_mul(yields_by(t,self.tall_at(j,x),self.thick[j],BAY),self.stiff[j*self.bays+b]),q_max(q_mul(s,s),qn(9,100)));if(self.broke[j*self.bays+b]){k=q_mul(k,LEFT_);}return k;}
     // Newtons from a strake pressed d. A broken one pushes back with half of what broke it at the most: ASSUMED.
-    int push_of(int j,int d){int f=q_mul(self.k[j],d);int x=self.at_x[j];int bay=self.bay_of(x);int most=breaks_at(self.wood(j),self.tall_at(j,x),self.thick[j],BAY);if(self.broke[j*self.bays+bay]){return q_min(f,most/2);}
+    int push_of(int j,int d){int f=q_mul(self.k[j],d);int x=self.at_x[j];int bay=self.bay_of(x);int most=q_mul(breaks_at(self.wood(j),self.tall_at(j,x),self.thick[j],BAY),self.strong[j*self.bays+bay]);if(self.broke[j*self.bays+bay]){return q_min(f,most/2);}
         return q_min(f,q_div(q_mul(most,qn(1001,1000)),bay_share(x+qn(82,10)-bay*BAY,BAY)));}             // a sound one can bear just what breaks it, and then it is broken
     int edge(List<int> t,int j,int x){int e=x+qn(82,10);int i=f_least(f_most(e/(Q_ONE/10),0),STATIONS_-2);int s=(e-i*(Q_ONE/10))*10;int o=j*STATIONS_+i;return t[o]+q_mul(s,t[o+1]-t[o]);}
     int height_at(int j,int x){return (self.edge(self.ey,2*j,x)+self.edge(self.ey,2*j+1,x))/2;}
@@ -67,10 +83,10 @@ export struct Siding {
         int lo=0;int hi=most;for(int g=0;g<26;g+=1){int u=(lo+hi)/2;int all=0;for(int j=0;j<ALL_;j+=1){int d=self.pen[j]-u-self.kept(j);if(d>0){all+=self.push_of(j,d);}}if(all>q_mul(p.stiff,u)){lo=u;}else{hi=u;}}
         int back=Q_ONE;if(most<p.pressed){back=GIVEN_BACK;}p.pressed=most;int total=0;
         for(int j=0;j<ALL_;j+=1){int d=self.pen[j]-hi-self.kept(j);if(self.pen[j]<=0||d<=0){continue;}int f=self.push_of(j,d);self.f[j]=f;total+=f;
-            int x=self.at_x[j];int bay=self.bay_of(x);int o=j*self.bays+bay;Timber t=self.wood(j);int s=q_div(q_mul(strain_on(f,self.tall_at(j,x),self.thick[j],BAY),bay_share(x+qn(82,10)-bay*BAY,BAY)),t.rupture);
+            int x=self.at_x[j];int bay=self.bay_of(x);int o=j*self.bays+bay;Timber t=self.wood(j);int s=q_div(q_mul(strain_on(f,self.tall_at(j,x),self.thick[j],BAY),bay_share(x+qn(82,10)-bay*BAY,BAY)),q_mul(t.rupture,self.strong[o]));
             if(!self.broke[o]){self.worst[o]=q_max(self.worst[o],s);if(s>=Q_ONE){self.broke[o]=true;}}
             if(self.broke[o]){self.into[o]=q_max(self.into[o],q_mul(d,qn(7,10)));}
-            if(p.ball){int dent=q_min(dent_depth(f,p.r,t.crush),self.thick[j]/2);if(dent>qn(1,10000)){self.press_in(j,x,f_least(f_most(self.across_of(j,x,cy,cz),0),ACROSS-1),dent,q_sqrt(q_mul(2*p.r,dent)));}}
+            if(p.ball){int dent=q_min(dent_timber(f,p.r,q_mul(hardness(t),self.hard_[o]),q_mul(t.crush,self.hard_[o])),self.thick[j]/2);if(dent>qn(1,10000)){self.press_in(j,x,f_least(f_most(self.across_of(j,x,cy,cz),0),ACROSS-1),dent,q_sqrt(q_mul(2*p.r,dent)));}}
             // The push on the ship, and the rub.
             int gx=q_mul(q_mul(f,back),-self.nx[j]);int gy=0;if(p.ball){gy=q_mul(q_mul(f,back),-self.ny[j]);}int gz=q_mul(q_mul(f,back),-self.nz[j])*self.side;
             b.arm(q_to_f(x),q_to_f(self.height_at(j,x)),q_to_f(self.half_at(j,x)*self.side));int ax=b.h1;int ay=b.h2;int az=b.h3;b.speed_at(ax,ay,az);int wx=f_to_q(b.h1);int wy=f_to_q(b.h2);int wz=f_to_q(b.h3);
@@ -90,8 +106,8 @@ export struct Siding {
     // The smooth face of a pile. It flattens the grain a little where it bears, and wears the surface: Archard's law, volume = K f s / H, with
     // K = 0.005 ASSUMED for painted wood on wood. It goes over the whole height of the timber, and is mostly paint.
     void rub(int j,int f,int x,int r){
-        int wide=self.tall_at(j,x);int last=self.rub_x[j];self.rub_x[j]=x;if(last==NEVER||q_abs(x-last)>qn(1,10)){return;}Timber t=self.wood(j);int c=q_div(f/1000000,q_mul(wide,t.crush));int flat=q_div(q_mul(c,c),16*r);
-        int worn=q_div(q_mul(q_div(f/200,hardness(t)),q_abs(x-last)*1000),wide*4000);int u=q_div(x+qn(82,10),qn(4,1000))>>28;if(u<0||u>=LONG){return;}
+        int wide=self.tall_at(j,x);int last=self.rub_x[j];self.rub_x[j]=x;if(last==NEVER||q_abs(x-last)>qn(1,10)){return;}Timber t=self.wood(j);int own=self.hard_[self.spot(j,x)];int c=q_div(f/1000000,q_mul(wide,q_mul(t.crush,own)));int flat=q_div(q_mul(c,c),16*r);
+        int worn=q_div(q_mul(q_div(f/200,q_mul(hardness(t),own)),q_abs(x-last)*1000),wide*4000);int u=q_div(x+qn(82,10),qn(4,1000))>>28;if(u<0||u>=LONG){return;}
         for(int v=0;v<ACROSS;v+=1){int o=(j*ACROSS+v)*LONG+u;self.rubbed[o]+=worn;self.dents[o]=q_max(self.dents[o],flat);}}
     // Each hard point that bears on a strake cuts its own groove from where it was to where it is, and goes no
     // deeper than it stands out: then the smooth face round it bears.
@@ -101,7 +117,7 @@ export struct Siding {
                 if(p.ball){int off=q_mul(p.up[i],p.up[i])+q_mul(p.along[i],p.along[i]);int room=self.pen[j]*3+qn(4,1000)-q_div(off,2*p.r);if(room<=0){if(pass==1){p.was_x[i]=NEVER;}continue;}v=self.across_of(j,hx,cy,cz)-((q_div(p.up[i],wide)*ACROSS)>>28);if(v<0||v>=ACROSS){continue;}}
                 else{int y=p.up[i]-self.sits;int hy=self.height_at(j,x);int half_=wide/2;if(y>=hy+half_||y<hy-half_){continue;}v=((q_div(hy+half_-y,wide)*ACROSS)>>28);}
                 if(pass==0){all+=part;continue;}
-                int d=q_min(score_depth(q_mul(q_mul(f,POINTS),q_div(part,all)),p.tan[i],hardness(self.wood(j))),p.stands[i]);if(d<qn(5,100000)){p.was_x[i]=NEVER;continue;}
+                int d=q_min(score_depth(q_mul(q_mul(f,POINTS),q_div(part,all)),p.tan[i],q_mul(hardness(self.wood(j)),self.hard_[self.spot(j,x)])),p.stands[i]);if(d<qn(5,100000)){p.was_x[i]=NEVER;continue;}
                 int row=j*ACROSS+v;if(p.was_x[i]!=NEVER&&q_abs(hx-p.was_x[i])<qn(1,10)&&f_abs(row-p.was_v[i])<ACROSS){int far=q_abs(hx-p.was_x[i]);self.scored+=far;self.cut_out+=ploughed(d,p.tan[i],far);self.score(p.was_x[i],p.was_v[i],hx,row,d,q_div(d,p.tan[i]));}
                 p.was_x[i]=hx;p.was_v[i]=row;}}}
     }
@@ -117,10 +133,10 @@ export struct Siding {
     List<string> survey(){
         List<string> l=new List<string>();for(int j=0;j<ALL_;j+=1){for(int n=0;n+1<self.butts[j].len();n+=1){int a=self.butts[j][n];int b=self.butts[j][n+1];int deep=0;int len=0;int c0=f_most((q_div(a+qn(82,10),qn(4,1000)))>>28,0);int c1=f_least((q_div(b+qn(82,10),qn(4,1000)))>>28,LONG);
             for(int u=c0;u<c1;u+=1){int m=0;for(int v=0;v<ACROSS;v+=1){m=f_most(m,self.deep_at((j*ACROSS+v)*LONG+u));}deep=f_most(deep,m);if(m>qn(2,10000)){len+=1;}}
-            int worst=0;int gone_=0;int in_=0;for(int k=self.bay_of(a);k<=self.bay_of(b-1);k+=1){int o=j*self.bays+k;int mid=k*BAY+BAY/2-qn(82,10);if(mid<a||mid>=b){continue;}worst=q_max(worst,self.worst[o]);if(self.broke[o]){gone_+=1;}in_=q_max(in_,self.into[o]);}
+            int worst=0;int gone_=0;int in_=0;int knots_=0;for(int k=self.bay_of(a);k<=self.bay_of(b-1);k+=1){int o=j*self.bays+k;int mid=k*BAY+BAY/2-qn(82,10);if(mid<a||mid>=b){continue;}worst=q_max(worst,self.worst[o]);if(self.broke[o]){gone_+=1;if(self.knot[o]>0){knots_+=1;}}in_=q_max(in_,self.into[o]);}
             if(deep<qn(2,10000)&&gone_==0&&worst<qn(3,10)){continue;}
             string where_=$"strake {j+1} from the rail, plank {n+1} from the bow, ";if(j==ROWS_){where_="rail cap, ";}if(j==ROWS_+1){where_="wale, ";}if(j==ROWS_+2){where_="rubbing strake, ";}string s=where_+self.wood(j).name+$": scored or dented over {len*4} mm, {q_to(deep,10000)/10}.{q_to(deep,10000)%10} mm at the deepest";
-            if(gone_>0){s+=$"; BROKEN in {gone_} bays, stove in {q_to(in_,1000)} mm";}else{s+=$"; bent to {q_to(worst,100)}% of breaking";}l.push(s);}}
+            if(gone_>0){s+=$"; BROKEN in {gone_} bays, stove in {q_to(in_,1000)} mm";if(knots_>0){s+=$", {knots_} of them at a knot";}}else{s+=$"; bent to {q_to(worst,100)}% of breaking";}l.push(s);}}
         return l;}
     int deep_at(int o){return self.map[o]+self.dents[o];}
     int broken(){int n=0;for(int i=0;i<self.broke.len();i+=1){if(self.broke[i]){n+=1;}}return n;}
@@ -140,7 +156,7 @@ export Siding siding(Hull h,int side){
     for(int j=0;j<ALL_;j+=1){if(j>=ROWS_){List<int> whole=new List<int>();int bl=belt[(j-ROWS_)*5];whole.push(qn(curve8(h.stem,bl),1000));whole.push(qn(curve8(h.post,bl),1000));butts.push(whole);continue;}int l=(2*j+1)*7168/(2*ROWS_);
         // Where #1219's strakes() butts its planks, by the same dice, so that a mark lies on the plank that is drawn.
         List<int> e=new List<int>();int at_=0;int n=0;int sa=curve8(h.stem,l);int sb=curve8(h.post,l);e.push(qn(sa,1000));while(at_<10240){int to=at_+2600+dice(j*7+side*3+40,n)*900/1023;if(n==0){to=700+((j*3)%5)*560+dice(j,90)/6;}if(to>10240-900){to=10240;}e.push(qn(sa+(sb-sa)*to/10240,1000));at_=to;n+=1;}butts.push(e);}
-    int bays=qn(164,10)/BAY+1;return new Siding{thick:thick,h:h,side:side,ey:ey,ez:ez,butts:butts,map:new List<int>(LONG*ALL_*ACROSS,0),dents:new List<int>(LONG*ALL_*ACROSS,0),rubbed:new List<int>(LONG*ALL_*ACROSS,0),rub_x:new List<int>(ALL_,NEVER),worst:new List<int>(ALL_*bays,0),broke:new List<bool>(ALL_*bays,false),into:new List<int>(ALL_*bays,0),bays:bays,pen:new List<int>(ALL_,0),at_x:new List<int>(ALL_,0),nx:new List<int>(ALL_,0),ny:new List<int>(ALL_,0),nz:new List<int>(ALL_,0),k:new List<int>(ALL_,0),f:new List<int>(ALL_,0),hardest:0,work:0,scored:0,cut_out:0,above:huon_pine(),below:jarrah(),sits:0};
+    int bays=qn(164,10)/BAY+1;Siding s=new Siding{thick:thick,h:h,side:side,ey:ey,ez:ez,butts:butts,map:new List<int>(LONG*ALL_*ACROSS,0),dents:new List<int>(LONG*ALL_*ACROSS,0),rubbed:new List<int>(LONG*ALL_*ACROSS,0),rub_x:new List<int>(ALL_,NEVER),worst:new List<int>(ALL_*bays,0),broke:new List<bool>(ALL_*bays,false),into:new List<int>(ALL_*bays,0),bays:bays,pen:new List<int>(ALL_,0),at_x:new List<int>(ALL_,0),nx:new List<int>(ALL_,0),ny:new List<int>(ALL_,0),nz:new List<int>(ALL_,0),k:new List<int>(ALL_,0),f:new List<int>(ALL_,0),hardest:0,work:0,scored:0,cut_out:0,above:huon_pine(),below:jarrah(),sits:0,strong:new List<int>(ALL_*bays,Q_ONE),stiff:new List<int>(ALL_*bays,Q_ONE),hard_:new List<int>(ALL_*bays,Q_ONE),knot:new List<int>(ALL_*bays,0)};s.pick(0);return s;
 }
 // The ship as a body afloat. 72 tonnes: published. Her turning inertia is that of a box 13 by 3 by 4.4 m, ASSUMED.
 export Rigid afloat(){return solid_block(si(72000,1),si(65,10),si(15,10),si(22,10));}

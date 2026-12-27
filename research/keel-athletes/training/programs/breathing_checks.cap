@@ -1,0 +1,23 @@
+// Checks on breathing, beside what has been measured (README, "Breathing").
+struct Tally { int good;int bad;void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}}
+    void near(int v,int low,int high,string what){self.that(v>=low&&v<=high,$"{what}: {v}, wanted {low} to {high}");}}
+void spent_(Able p){for(int i=0;i<4;i+=1){p.runs(flat_out(),60000);}}
+int main(){Tally t=new Tally{good:0,bad:0};
+    Able q=comer(adult_of(Grown.Man,1800,75,25).trained(320),0);t.near(q.breaths_a_minute(),9,18,"a man at rest, breaths a minute");t.near(q.one_breath(),400,800,"each of them, ml");t.near(q.vital(),4800,6200,"all he can breathe out from full, ml");
+    Able s=comer(adult_of(Grown.Man,1790,75,28).trained(320),0);spent_(s);t.near(s.puffing(),930,1000,"four minutes as hard as he can, how hard he breathes, thousandths");t.near(s.breaths_a_minute(),42,56,"a man who does not train, at his hardest, breaths a minute (49 measured)");t.near(s.air_a_minute()/1000,105,150,"litres a minute (136 measured)");
+    Able a=key_athlete(Grown.Man,DISTANCE_RUNNER,0);spent_(a);t.near(a.breaths_a_minute(),50,70,"a man who runs far, at his hardest, breaths a minute (63 measured in elite cyclists)");t.near(a.air_a_minute()/1000,140,200,"litres a minute (183 measured)");
+    Able f=key_athlete(Grown.Woman,DISTANCE_RUNNER,0);spent_(f);t.near(f.breaths_a_minute(),45,62,"a woman who runs far, at her hardest, breaths a minute (52 measured)");t.near(f.one_breath(),1700,2350,"each of them, ml (2050 measured)");
+    int hard=f.air_a_minute();f.rests(30000);t.that(f.air_a_minute()>hard/2,"half a minute later she still breathes more than half as hard");f.rests(210000);t.near(f.air_a_minute()*100/hard,8,40,"four minutes later, hundredths of that");
+    // ---- in step
+    for(int k=0;k<3;k+=1){Able r=key_athlete(Grown.Woman,MIDFIELDER,1);int v=2800+k*1200;r.runs(effort(v*1000/r.top_speed()),240000);Movement m=run_at(r.body(),v);List<int> feet=feet_down(m);int step=(feet[feet.len()-1]-feet[0])/(feet.len()-1);Breath w=breath_running(r,m,12000);List<int> at=w.starts();int off=0;int least=99;int most=0;
+        for(int i=1;i<at.len();i+=1){int n=(at[i]-at[i-1]+step/2)/step;off=m_max(off,m_abs(at[i]-at[i-1]-n*step));least=m_min(least,n);most=m_max(most,n);}
+        t.that(off<=40,$"running at {v} mm a second, a breath begins as a foot lands, to {off} ms");t.that(least>=2&&most<=8,$"with {least} to {most} steps to each breath (3 to 8 are common, and 4 the most common)");}
+    // ---- a move
+    List<int> which=new List<int>();which.push(DROP_PUNT);which.push(THROW);which.push(SPIKE);which.push(SERVE);
+    for(int i=0;i<which.len();i+=1){Able p=key_athlete(Grown.Woman,MIDFIELDER,2);Movement m=sport(which[i]);p.played_before(m.name,family_of(m),900);Doing d=does(p,m,flat_out(),3);Breath w=breath_of(p,d,flat_out());int hit=d.strikes();
+        t.that(w.litres(hit-250)>=w.litres(hit-600)+300,$"{m.name}: she breathes in before it, {w.litres(hit-600)} to {w.litres(hit-250)} ml");int held=0;for(int ms=hit-700;ms<hit+900;ms+=10){if(m_abs(w.litres(ms+10)-w.litres(ms))<=8){held+=10;}else if(ms>hit-250&&ms<hit+200){held-=1000;}}t.near(held,400,900,$"{m.name}: holds it, ms (about 500 measured in tennis)");
+        Lungs l=p.lungs();int apart=0;for(int ms=0;ms<d.lasts();ms+=50){w.fills(l,ms);apart=m_max(apart,m_abs(l.shows()-w.air(ms)));}t.that(apart<=2&&l.air<=l.total,$"{m.name}: her own lungs, which her chest is drawn by, fill with the same breath, to {apart} thousandths");
+        t.that(w.firm(hit)>900&&w.firm(hit-400)<400,$"{m.name}: and is firm as the ball is met");int fast=0;for(int ms=0;ms<d.lasts();ms+=10){fast=m_max(fast,m_abs(w.litres(ms+20)-w.litres(ms))*50);t.good+=0;}t.that(fast<9000,$"{m.name}: no breath moves faster than people can, {fast} ml a second");
+        int best=d.could();spent_(p);p.rests(5000);int now=p.best_of(family_of(m),m.name,0,0,1000);Able z=key_athlete(Grown.Woman,MIDFIELDER,2);z.played_before(m.name,family_of(m),900);int then=z.best_of(family_of(m),m.name,0,0,1000);t.near(now*1000/then,890,985,$"{m.name}: out of breath, how fast it can be beside fresh, thousandths");t.that(best>0,"and it was a blow");
+        Breath u=breath_of(p,does(p,m,flat_out(),3),flat_out());t.that(u.firm(does(p,m,flat_out(),3).strikes())<w.firm(hit),$"{m.name}: out of breath, she is held less firm");}
+    println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}

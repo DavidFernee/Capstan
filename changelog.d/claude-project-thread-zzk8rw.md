@@ -1,0 +1,20 @@
+- **Research prototype: Keel athletes, muscle and fat.** Every muscle and motion of the athletes'
+  bodies was looked at again in plain clay, on twelve builds in nineteen poses. Fat now lies where
+  men and women carry it, hangs, folds and can sway, and girths from 51 to 128 kg are held to
+  measured people. Chests, abs, backs and buttocks are reshaped, and shoulders, thighs, hamstrings
+  and buttocks thicken as they shorten. The lower back is broad and flat, not two ribbons. Calves bunch on the toes, and triceps and forearms change
+  with the arm and hand. People made once and carried by their bones, as games do, now bulge, and
+  sway when told how time passes. `dancer_of` builds a ballerina to published measurements.
+  A third look close to mended square abs, hard chests, ribs like a comb, stepped knees and shins,
+  and the hip's fold on carried people. Everybody has lungs that hold what measured people's do and
+  can blow only as hard; ribs, belly and shoulders move as they fill, and an instrument can use them
+  by themselves (`lib/lungs`). `footballer_of` and `player_of` give a list of footballers, each
+  with their own build; the women's girths are held to 173 professionals. Women's bellies are
+  softer and show fewer veins.
+  Muscle, fat and skin can now be drawn as three layers (`lib/layers`, `lib/muscles`, `programs/peeled`):
+  fat as thick at each place as ultrasound studies found, each muscle by name, and fat inside the
+  belly that makes waists grow with age. `programs/layered` photographs them.
+  `lib/brawn` gives each muscle of the leg, hip, waist and arm its force, length, speed and lever from published studies,
+  scaled to the person, for movement made by muscles. A deep breath straightens the back and lifts
+  the shoulders, and a shirt goes with it. A muscle stands out by how hard it pulls, as scans found.
+  `research/keel-athletes/`, Capstan only. The language is unchanged.

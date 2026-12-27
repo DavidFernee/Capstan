@@ -1,0 +1,30 @@
+- **Research prototype: Keel athletes, one body and one head.** The athletes, their muscled neck and their
+  new chin are joined. Their face is now one shared head, `research/keel-visage/`, which has no neck of
+  its own, so a new face cannot thicken a neck or drag the shoulders. The neck leans further forward.
+  Invented faces now differ in cheekbones, jaw, nose and mouth about as much as surveyed people do.
+  Mouths no longer pout, brows and temples are smooth, and a head is sculpted in less than half the
+  time. Each invented person now has skin, veins, moles, a navel, a belly and a share of each muscle of
+  their own, and a body can say how far anything is from its skin. A person can be made once and carried
+  by 64 bones. Brows no longer stand too far in front of the eyes, which had made every face look archaic,
+  shoulders hang at their published height instead of being shrugged, and lean chests and middles are reshaped.
+  Eyes are now as open as people's are, the hollows under the brow and beside the nose are filled, and skin
+  is redder where blood is near. One athlete, `david`, is a likeness given by the person it is of.
+  Everybody wears hair from `research/keel-hair/`, singlets end short of the shoulder, and mouths no longer look pursed. Their hands are now those of `research/keel-hands/`,
+  with nails, creases and a grip that closes on the shape of what is held.
+  Every head is now carried the last few millimetres to measured proportions, and by a number of its own to a
+  shape nobody else has. Skin colours follow published measurements, and the sun no longer turns them orange.
+  Hair, brows and stubble grow out of the skin; muscles bulge, fat sways, chests breathe, and women's muscle
+  edges are softer than men's. Shorts hang in broad folds, and each hand closes on the thing nearest it.
+  Rough cloth and grass no longer bleach to white when the light rakes across them. Background, face, hair, skin and eyes are now picked together from published measurements, in place of a skin
+  picked apart from the features. Skin takes its colour from melanin and blood, and has pores, fine creases,
+  freckles and uneven oil. A person made once and carried is now called `MovingPerson`. Women's faces have a
+  correction of their own, with higher brows, more open eyes and finer jaws; faces are no longer pinker than the arms
+  beside them; knees have a kneecap that slides as they bend;
+  elbows have three points of bone, ankles a tendon that stands clear of the shin, and collarbones curve; raised arms no
+  longer push a collar of flesh up behind the neck; shorts have no peaks at the hips;
+  fat lies on the face as thickly as it was measured, place by place; and skin is blotched, faintly dented and, on men's
+  arms and legs, hairy, so it no longer looks like clay from across a room;
+  men no longer look heavy-browed, noses are level underneath with nostrils that open downwards, eyes are longer and have
+  no gap beside the ball, lips are redder and free of stubble, the palest skin is as light as was measured and
+  no lighter; and skulls differ in length, breadth and slope, so that two people are no longer taken for brothers;
+  eyes stay behind their lids; and feet and shoes bend at the ball. `research/keel-athletes/`, Capstan only. The language is unchanged.

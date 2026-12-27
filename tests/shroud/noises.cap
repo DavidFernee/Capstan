@@ -1,0 +1,113 @@
+// The menus' sounds against formulas and published numbers: pitches, how fast a raindrop falls, what
+// a bubble rings at, how a propeller's tones are shared out, how long a cell echoes. Built with the
+// files of examples/shroud/menus/sound and run by tests/shroud/check.py.
+
+struct Count {
+    int failed;
+    int passed;
+}
+
+// Within so many parts in ten thousand.
+void near(Count c, int got, int expected, int parts, string name) {
+    if (int_abs(got - expected) * 10000 <= int_abs(expected) * parts) { c.passed += 1; } else {
+        c.failed += 1;
+        println($"FAIL {name}: got {got}, want {expected}");
+    }
+}
+
+// Goes up through nought so many times.
+int cycles(List<int> s) {
+    int n = 0;
+    for (int i = 1; i < s.len(); i += 1) { if (s[i - 1] < 0 && s[i] >= 0) { n += 1; } }
+    return n;
+}
+
+int loudest(List<int> s, int from, int to) {
+    int m = 0;
+    for (int i = from; i < to; i += 1) { m = int_max(m, int_abs(s[i])); }
+    return m;
+}
+
+void between(Count c, int got, int least, int most, string name) {
+    if (got >= least && got <= most) { c.passed += 1; } else {
+        c.failed += 1;
+        println($"FAIL {name}: got {got}, want {least} to {most}");
+    }
+}
+
+// Kurtosis: the mean fourth power over the square of the mean square, to the nearest whole.
+int peaky(List<int> s, int from, int n) {
+    int two = 0;
+    int four = 0;
+    for (int i = from; i < from + n; i += 1) {
+        int v = s[i] / 16;
+        two += v * v;
+        four += v * v * v * v / 1024;
+    }
+    int mean = int_max(1, two / n);
+    return (four / n * 1024 + mean * mean / 2) / (mean * mean);
+}
+
+// How far the strengths of stretches of `step` lie from their mean, hundredths of it.
+int uneven(List<int> s, int step) {
+    List<int> l = new List<int>();
+    int sum = 0;
+    for (int i = 2; i + step <= s.len(); i += step) {
+        int e = 0;
+        for (int k = 0; k < step; k += 1) { e += s[i + k] * s[i + k]; }
+        l.push(isqrt(e / step));
+        sum += isqrt(e / step);
+    }
+    int mean = sum / l.len();
+    int off = 0;
+    for (int i = 0; i < l.len(); i += 1) { off += int_abs(l[i] - mean); }
+    return off * 100 / l.len() / mean;
+}
+
+int main() {
+    Count c = new Count{failed: 0, passed: 0};
+    // Steel, 1 by 0.5 m, 5 mm: D = 2289.4 N m, 39.25 kg/m2, so pi/2 x 7.6373 x (1 + 4) = 59.98 Hz, and
+    // for one half wave along and two across x (1 + 16) = 203.9.
+    Ringing p = plate_rings(q_int(200000), qn(3, 10), q_int(7850), qn(1, 1000), Q_ONE, Q_ONE / 2, qn(5, 1000), qn(3, 10), qn(3, 10), qn(4, 10), qn(4, 10), 4000, 32000);
+    near(c, q_to(p.hz[0], 100), 5998, 10, "lowest pitch of a steel plate, 1/100 Hz");
+    near(c, q_to(p.hz[1], 100), 20394, 10, "the next across, 1/100 Hz");
+    // One pitch, struck once: 440 cycles in a second, and e^(-2 pi 440 / 1000 / 2) of it left after half.
+    Ringing one = new Ringing{hz: new List<int>(), dies: new List<int>(), loud: new List<int>()};
+    one.hz.push(q_int(440));
+    one.dies.push(qn(1, 1000));
+    one.loud.push(Q_ONE);
+    List<int> s = new List<int>(32000, 0);
+    ring_into(s, one, new List<int>(1, 100000), 32000, 1, false);
+    near(c, cycles(s), 440, 30, "cycles in a second");
+    near(c, loudest(s, 30000, 32000) * 1000 / loudest(s, 14000, 16000), 251, 100, "left of it half a second later, thousandths");
+    // Gunn and Kinzer measured 6.49 m/s for a drop of 2 mm and 8.83 for 4 mm. The formula is good to 2 in 100.
+    near(c, q_to(drop_speed(q_int(2)), 100), 649, 200, "a 2 mm drop, cm/s");
+    near(c, q_to(drop_speed(q_int(4)), 100), 883, 200, "a 4 mm drop, cm/s");
+    near(c, bubble_hz(1000), 3260, 1, "a bubble 1 mm in radius");
+    // Recordings of thunder have a kurtosis of 7 to 32 over five seconds: neither one bang nor a hiss, which has 3.
+    List<int> t = noise(NOISE_THUNDER, 1);
+    between(c, peaky(t, 2, 24000 * 5), 7, 32, "how peaky thunder is");
+    // A pure hum has 1.5. The propeller beats 100 times a second, and each beat is unlike the last.
+    List<int> b = noise(NOISE_BLADES, 1);
+    between(c, peaky(b, 2, 24000 * 4), 2, 5, "how peaky a propeller is");
+    between(c, uneven(b, 24000 / 100), 8, 60, "how much its beats differ, hundredths");
+    // 0.161 x 23.328 / (49.68 x 0.02 + 0.8) = 2.0941 s.
+    near(c, q_to(cell_seconds(), 1000), 2094, 10, "how long the cell echoes, ms");
+    // All of them: as loud as they may be and no louder, the same each time, and no seam where one goes round.
+    for (int k = 1; k <= NOISE_CELL; k += 1) {
+        List<int> n = noise(k, 3);
+        if (n.len() < 100) { continue; }
+        near(c, loudest(n, 2, n.len()), 32000, 0, $"loudest of {k}");
+        if (noise_goes_round(k)) {
+            int step = 0;
+            for (int i = 3; i < n.len(); i += 1) { step = int_max(step, int_abs(n[i] - n[i - 1])); }
+            if (int_abs(n[2] - n[n.len() - 1]) <= step) { c.passed += 1; } else {
+                c.failed += 1;
+                println($"FAIL a seam in {k}");
+            }
+        }
+    }
+    println($"{c.passed} checks passed");
+    if (c.failed > 0) { return 1; }
+    return 0;
+}

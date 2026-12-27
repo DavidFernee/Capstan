@@ -1,0 +1,29 @@
+// Keel hair: ways. Every way that each style of lib/catalogue can sensibly be worn. Kept apart from it, so that a program that only puts hair on people
+// need not carry this.
+//
+//   Haircut s=style_number(4211);                  one of the thousands: the same number is always the same style
+//
+// A style in the thousands is a named one with its own parting, fringe, length and finish. Only ways that make sense for the cut are counted:
+// a buzz cut has no parting, a plait no fringe finish, and a style that is defined by its fringe keeps it. programs/checks makes sure that no two are
+// the same, and programs/sweep makes every one of them on a head.
+bool can_part(Haircut s){return s.comb==FALLS&&s.gather!=IN_ROWS&&s.gather!=KNOTTED&&s.gather!=ROUND_THE_HEAD&&s.long_[1]>=90&&s.fringe!=CURTAIN&&(s.gather!=IN_CELLS||s.tail>=250)&&!(s.many==2);}
+bool can_fringe(Haircut s){return s.fringe==NO_FRINGE&&s.gather==NOT_GATHERED&&s.comb==FALLS&&s.long_[0]>=130;}
+bool can_finish(Haircut s){return (s.finish==NATURAL||s.finish==BLOWN)&&s.long_[1]>=90&&s.gather!=IN_CELLS&&s.gather!=IN_ROWS&&s.gather!=KNOTTED&&s.gather!=ROUND_THE_HEAD&&s.family!=AFRO&&s.family!=OF_THEIR_TIME&&s.comb!=UP&&(s.gather==NOT_GATHERED||s.rope==FREE||s.above>0);}
+int partings(Haircut s){if(can_part(s)){return 5;}return 1;}
+int fringes(Haircut s){if(can_fringe(s)){return 5;}return 1;}
+int lengths(Haircut s){if(s.clipped>0&&s.fade_low>=18000){return 1;}return 3;}
+int finishes(Haircut s){if(can_finish(s)){return 7;}return 1;}
+export int ways(Haircut s){return partings(s)*fringes(s)*lengths(s)*finishes(s);}
+export int how_many_styles(){int n=0;List<Haircut> l=named_styles();for(int i=0;i<l.len();i+=1){n+=ways(l[i]);}return n;}
+export Haircut style_number(int number){List<Haircut> l=named_styles();int k=m_max(number,0);for(int i=0;i<l.len();i+=1){int w=ways(l[i]);if(k<w){return worn_so(l[i],k);}k-=w;}return worn_so(l[l.len()-1],0);}
+// One way of wearing a named style: 0 is the style itself.
+export Haircut worn_so(Haircut named,int way){
+    Haircut s=named.copy();int k=way;int f=k%finishes(s);k=k/finishes(s);int p=k%partings(s);k=k/partings(s);int g=k%fringes(s);k=k/fringes(s);int l=k%lengths(s);string says=s.name;
+    if(l>0){int by=118;string how=", longer";if(l==1){by=82;how=", shorter";}for(int i=0;i<5;i+=1){s.long_[i]=m_max(s.long_[i]*by/100,1);}if(s.level>0){s.level=s.level+(100-by)*2;}if(s.gather!=NOT_GATHERED&&s.gather!=KNOTTED){s.tail=s.tail*by/100;}if(s.gather==KNOTTED){s.many=s.many*(200-by)/100;how=", more of them";if(l==1){how=", fewer of them";}}if(s.gather==COILED_UP||s.gather==ROLLED){s.wide=s.wide*by/100;how=", fuller";if(l==1){how=", smaller";}}if(s.gather==IN_ROWS&&s.tail==0){s.many=s.many+4-l*2+m_min(l-1,1)*0;how=", finer rows";if(l==2){s.many=named.many-3;how=", wider rows";}}says=says+how;}
+    if(p>0){List<int> at_=new List<int>();List<string> say=new List<string>();at_.push(0);say.push("centre parting");at_.push(-32);say.push("parted on the right");at_.push(32);say.push("parted on the left");at_.push(-54);say.push("deep side parting");at_.push(NONE_);say.push("no parting");int skip=0;for(int i=0;i<at_.len();i+=1){if(at_[i]==s.part||(m_abs(at_[i]-s.part)<9&&s.part!=NONE_)){continue;}skip+=1;if(skip==p){s.part=at_[i];says=says+", "+say[i];break;}}}
+    if(g>0){s.fringe=g;if(g==5){s.fringe=MICRO;}List<string> say=new List<string>();say.push("");say.push("blunt fringe");say.push("curtain fringe");say.push("swept fringe");say.push("wispy fringe");say.push("micro fringe");says=says+", "+say[s.fringe];s.long_[0]=m_min(s.long_[0],120);if(s.fringe==CURTAIN){s.long_[0]=160;}if(s.fringe==SWEPT){s.long_[0]=130;}}
+    if(f>0){List<int> to=new List<int>();List<string> say=new List<string>();to.push(NATURAL);say.push("left as it grows");to.push(SLEEK);say.push("straightened");to.push(BLOWN);say.push("blow-dried");to.push(LOOSE_WAVES);say.push("loose waves");to.push(BARREL);say.push("big curls");to.push(TIGHT_CURLS);say.push("tight curls");to.push(CRIMP);say.push("crimped");to.push(TOUSLED);say.push("tousled");int skip=0;for(int i=0;i<to.len();i+=1){if(to[i]==named.finish){continue;}skip+=1;if(skip==f){s.finish=to[i];says=says+", "+say[i];break;}}}
+    s.name=says;return s;
+}
+// Everything about a style in one line, so that two can be told apart.
+export string mark_of(Haircut s){return $"{s.long_[0]}.{s.long_[1]}.{s.long_[2]}.{s.long_[3]}.{s.long_[4]}/{s.level}/{s.part}/{s.comb}.{s.lift}/{s.fringe}/{s.finish}.{s.hold}/{s.fade_low}.{s.fade_high}.{s.clipped}.{s.narrow}/{s.gather}.{s.rope}.{s.many}.{s.tie_y}.{s.tie_turn}.{s.above}.{s.tail}.{s.wide}.{s.yaw}.{s.meets_}";}

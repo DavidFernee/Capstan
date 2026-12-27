@@ -1,0 +1,8 @@
+// Driven to the airstrip with no page. Prints what was pressed and what came of it, so that check.sh can press the same in WebAssembly and look for the
+// same game.
+int main(){Sum s=new Sum{ok:0,bad:0};Game g=live_open(7,1);List<int> tape=new List<int>();int h=17;int most=0;int wet=0;bool stood=true;
+    for(int i=0;i<60*240&&g.done==0;i+=1){pilot(g,0,tape);live_step(g);if(i%60==0){h=digest(g,h);}most=m_max(most,live_get(g,0,0));wet=m_max(wet,live_get(g,0,4));if(!upright(g,0)){stood=false;}}
+    println($"track driven in {live_get(g,0,3)} tenths of a second, {live_get(g,0,1)} m left, fastest {most} km/h, wheels in the water {wet}");
+    expect(s,g.done>0,"the track can be driven to the airstrip");expect(s,stood,"she stays on her wheels all the way");expect(s,wet==4,"the creek is forded, not bridged");
+    println($"tape {g.ticks} {h&0xFFFFFFFFFFFF}");for(int i=0;i<tape.len();i+=4){println($"press {tape[i]} {tape[i+1]} {tape[i+2]} {tape[i+3]}");}println("end");
+    println($"{s.ok} ok, {s.bad} failed");if(s.bad>0){return 1;}return 0;}

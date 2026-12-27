@@ -1,0 +1,21 @@
+// Heads on necks, in plain clay, turned every way: to be looked at, not a picture of anybody.      turns WHO     0 a man, 1 a woman, 2 a heavy man; writes turns.png
+// Across: from the front, from three quarters, from the side, from behind. Down: level, turned, turned and tipped, bowed, back, leaned.
+const int WIDE_=216;const int HIGH_=200;const int DOT_=46;         // a dot is 1.4 mm
+int whole_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+Stance turned_(int i){Stance p=standing_pose();if(i==1){p.head(70,0,0);}if(i==2){p.head(-50,-20,0);}if(i==3){p.head(0,45,0);}if(i==4){p.head(0,-50,0);}if(i==5){p.head(0,0,35);}return p;}
+void clay_seen_(Pixmap x,Cast s,P3 mid,int turn,int left,int top){
+    int si=turn_sine_(turn*WHOLE_TURN/360);int co=turn_cosine_(turn*WHOLE_TURN/360);List<int> deep=new List<int>(WIDE_*HIGH_,-(1<<40));List<int> q=s.f.pos;List<int> m=s.f.nor;
+    for(int t=0;t<s.f.tri.len();t+=3){List<int> u=new List<int>();List<int> v=new List<int>();List<int> w=new List<int>();int tag=0;int nx=0;int ny=0;int nz=0;
+        for(int e=0;e<3;e+=1){int o=s.f.tri[t+e]*3;int a=q[o]-mid.x;int b=q[o+1]-mid.y;int c=q[o+2]-mid.z;u.push((a*co-c*si)>>20);v.push(b);w.push((a*si+c*co)>>20);nx+=(m[o]*co-m[o+2]*si)>>20;ny+=m[o+1];nz+=(m[o]*si+m[o+2]*co)>>20;tag=s.near[s.f.tri[t]];}
+        if(nz<=0){continue;}int l=m_max(whole_root_(nx*nx+ny*ny+nz*nz),1);int light=m_clamp((nx*-45+ny*55+nz*70)*200/(l*100),0,200)+50;
+        int r=light;int g=light;int b_=light;if(tag==110){b_=light*70/100;}if(tag==100){r=light*80/100;}if(tag==200){g=light*88/100;}
+        int x0=m_max(m_min(u[0],m_min(u[1],u[2]))/DOT_+WIDE_/2-1,0);int x1=m_min(m_max(u[0],m_max(u[1],u[2]))/DOT_+WIDE_/2+1,WIDE_-1);int y0=m_max(HIGH_/2-m_max(v[0],m_max(v[1],v[2]))/DOT_-1,0);int y1=m_min(HIGH_/2-m_min(v[0],m_min(v[1],v[2]))/DOT_+1,HIGH_-1);
+        int area=(u[1]-u[0])*(v[2]-v[0])-(u[2]-u[0])*(v[1]-v[0]);if(area==0){continue;}
+        for(int y=y0;y<=y1;y+=1){for(int i=x0;i<=x1;i+=1){int a=(i-WIDE_/2)*DOT_;int b=(HIGH_/2-y)*DOT_;int e0=(u[1]-a)*(v[2]-b)-(u[2]-a)*(v[1]-b);int e1=(u[2]-a)*(v[0]-b)-(u[0]-a)*(v[2]-b);int e2=area-e0-e1;if(area<0){e0=-e0;e1=-e1;e2=-e2;}if(e0<0||e1<0||e2<0){continue;}
+            int d=(w[0]+w[1]+w[2])/3;int k=y*WIDE_+i;if(d<=deep[k]){continue;}deep[k]=d;x.px[(top+y)*x.w+left+i]=(255<<24)|(r<<16)|(g<<8)|b_;}}}}
+int main(){List<Tainted> a=args(1,1,8);if(a.len()!=1){return 2;}int who=whole_(a[0],2);if(who<0){return 2;}
+    Physique b=weighed(adult_of(Grown.Man,1860,87,25).trained(880));if(who==1){b=weighed(adult_of(Grown.Woman,1690,60,26).trained(800));}if(who==2){b=weighed(adult_of(Grown.Man,1760,104,46).trained(420));}
+    println(tape_line(girths(b)));Pixmap x=new_pixmap(WIDE_*4,HIGH_*6);
+    for(int i=0;i<6;i+=1){Rig r=rigged(b,turned_(i));Clay q=body_clay_(b,r,false);headed(q,b,r,looks(5),plain_looks(27).mane);P3 n=r.neck.o;P3 mid=p3(n.x,n.y+55*PER_MM,n.z+20*PER_MM);Cast s=q.mould(72,0,p3(n.x-8000,n.y-5600,n.z-7000),p3(n.x+8000,n.y+11000,n.z+8000));
+        clay_seen_(x,s,mid,0,0,i*HIGH_);clay_seen_(x,s,mid,45,WIDE_,i*HIGH_);clay_seen_(x,s,mid,90,WIDE_*2,i*HIGH_);clay_seen_(x,s,mid,180,WIDE_*3,i*HIGH_);}
+    if(let here=host_start_directory("write,create")){if(!png_write(here,"turns.png",x)){return 1;}}return 0;}
