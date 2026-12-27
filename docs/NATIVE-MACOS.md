@@ -107,6 +107,7 @@ byte changed; `run`, `build`, `check` and `fmt` worked from it. `capstan run` of
 - `tests/mac/mac.py`: every program of `tests/runtime` and `tests/accept` that builds for x86-64 must say the same and end
   the same as there; each file and fingerprint is read again; 13 faults must each be refused at the start. With
   `--compiler`, the compiler for a Mac compiles itself to the very same file.
+- `tests/mac/made_up.py`: 64 made-up programs, aimed at what is done only for speed, end the same as on x86-64.
 - `tests/mac/launch.py`: the two launchers pass the same.
 - `tests/mac/install.py`: the install script and `capstan`, with programs for this machine in place of the Mac's.
 - `tests/helm/arm_words.py`: every hand-written instruction is what the assembler makes of its text.
