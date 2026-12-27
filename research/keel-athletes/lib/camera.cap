@@ -87,7 +87,7 @@ export struct Camera_ { P3 from;P3 to;int lens;int stop;List<Thing> l;Thing? law
                 if(k.through>0&&gl<0){ // light through a blade, or thin cloth
                     int fx_=px-((self.gx*12)>>14);int fy_=py-((self.gy*12)>>14);int fz_=pz-((self.gz*12)>>14);if(!self.dark(fx_,fy_,fz_,lx,ly,lz)){int e=-gl*k.through/1024;self.add(into,((self.sun_r*e)>>14)*ar/4096,((self.sun_g*e)>>14)*ag/4096,((self.sun_b*e)>>14)*ab/4096,tr,tg,tb,depth);}}
                 else if(nl>0&&gl>0){if(!self.dark(ox,oy,oz,lx,ly,lz)){int e=(16384-fr)*nl/16384;if(k.sheen>0){e+=k.sheen*q5/16384*nl/16384;}self.add(into,((self.sun_r*e)>>14)*ar/4096,((self.sun_g*e)>>14)*ag/4096,((self.sun_b*e)>>14)*ab/4096,tr,tg,tb,depth);
-                    int hx=(lx>>6)-vx;int hy=(ly>>6)-vy;int hz=(lz>>6)-vz;int l=m_max(whole_root_(hx*hx+hy*hy+hz*hz),1);int nh=(nx*hx+ny*hy+nz*hz)/l;if(nh>0){int al=m_max(rough*rough/1000,20);int a2=m_max(al*al*16384/1000000,8);int q=(nh*nh)>>14;int den=16384-((q*(16384-a2))>>14);int dd=a2*5215/m_max((den*den)>>14,1);if(k.through==-1){int b2=m_max(a2*18/100,8);int den2=16384-((q*(16384-b2))>>14);dd=(dd*78+b2*5215/m_max((den2*den2)>>14,1)*22)/100;}int cap=90000;      // skin gleams twice over: broadly from its furrowed surface, and more tightly from the oil on it
+                    int hx=(lx>>6)-vx;int hy=(ly>>6)-vy;int hz=(lz>>6)-vz;int l=m_max(whole_root_(hx*hx+hy*hy+hz*hz),1);int nh=(nx*hx+ny*hy+nz*hz)/l;if(nh>0){int al=m_max(rough*rough/1000,20);int a2=m_max(al*al*16384/1000000,8);int q=(nh*nh)>>14;int den=16384-((q*(16384-a2))>>14);int dd=((a2*5215)<<14)/m_max(den*den,1);if(k.through==-1){int b2=m_max(a2*18/100,8);int den2=16384-((q*(16384-b2))>>14);dd=(dd*78+((b2*5215)<<14)/m_max(den2*den2,1)*22)/100;}int cap=400000;      // skin gleams twice over: broadly from its furrowed surface, and more tightly from the oil on it
                         if(depth>0){cap=900;}int e2=m_min(((dd*fr)>>14)*4096/m_max(4*(nv+(16384-nv)*al/2000),2400),cap)*nl/16384;int go2=2;if(depth>0){go2=first;}self.add(go2,(self.sun_r*e2)>>12,(self.sun_g*e2)>>12,(self.sun_b*e2)>>12,tr,tg,tb,depth);}}}
                 if(depth==3){return;}
                 // On from here: mirrored off the surface, or in and out again anywhere.
@@ -119,7 +119,10 @@ export struct Camera_ { P3 from;P3 to;int lens;int stop;List<Thing> l;Thing? law
     }
     // Everything a finished picture needs, as numbers, so that a picture may be taken in bands on several processors and joined.
     Pixmap develop(int wide,int tall){
-        List<int> light=polished(self.fell,self.aside,wide,8);List<int> gleam=polished(self.gleam,self.aside,wide,9);int mm=far_apart(self.to,self.from)/PER_MM*36*1024/(self.lens*wide);for(int i=0;i<light.len();i+=1){light[i]=(light[i]*7+self.fell[i]*3)/10;}light=soaked(light,self.aside,wide,mm);       // a little of the grain is left in, as film leaves it: polish takes the pores out with it
+        List<int> light=polished(self.fell,self.aside,wide,8);List<int> gleam=polished(self.gleam,self.aside,wide,9);int mm=far_apart(self.to,self.from)/PER_MM*36*1024/(self.lens*wide);for(int i=0;i<light.len();i+=1){light[i]=(light[i]*7+self.fell[i]*3)/10;}light=soaked(light,self.aside,wide,mm);
+        // What is as smooth as an eye mirrors the sun in one dot or two. That glint is what makes an eye look alive, and polish takes it for a speck of chance: there the light is left as it fell. On skin a fifth of it is.
+        for(int i=0;i<wide*tall;i+=1){int keep=2;int gloss=self.aside[i*ASIDE+7];if(gloss==0){keep=0;}else if(gloss<150){keep=10;}for(int c=0;c<3;c+=1){gleam[i*3+c]=(gleam[i*3+c]*(10-keep)+self.gleam[i*3+c]*keep)/10;}}
+       // a little of the grain is left in, as film leaves it: polish takes the pores out with it
                // mm: size of a dot at the subject, 1/1024 mm
         List<int> film=film_tones();Pixmap p=new_pixmap(wide,tall);for(int i=0;i<wide*tall;i+=1){int u=(i%wide*2-wide)*1000/tall;int v=(i/wide*2-tall)*1000/tall;int e=1024*(1000-(u*u+v*v)/1000*70/1000)/1000;
             int r=(light[i*3]*(self.aside[i*ASIDE]+30)/4096+gleam[i*3])*e/1024;int g=(light[i*3+1]*(self.aside[i*ASIDE+1]+30)/4096+gleam[i*3+1])*e/1024;int b=(light[i*3+2]*(self.aside[i*ASIDE+2]+30)/4096+gleam[i*3+2])*e/1024;
@@ -135,11 +138,13 @@ export int tone_of_(List<int> film,int v,int noise){return m_clamp((film[m_clamp
 // Light that enters skin comes out a little way off: red about 1.6 mm on average, green 0.6, blue 0.35 (after Jensen and others 2001). A little way
 // through the skin, that is, so how much further off one place is than another counts as well: a lit jaw does not lighten the throat behind it.
 export List<int> soaked(List<int> light,List<int> aside,int wide,int mm){
-    int n=light.len()/3;int tall=n/wide;List<int> o=light;List<int> reach=new List<int>();reach.push(1700);reach.push(700);reach.push(400);
+    int n=light.len()/3;int tall=n/wide;List<int> o=light;List<int> reach=new List<int>();List<int> kind=new List<int>();for(int i=0;i<n;i+=1){int e=0;if(aside[i*ASIDE+10]>=300){e=1;}else if(aside[i*ASIDE+7]>0&&aside[i*ASIDE+7]<300){e=2;}kind.push(e);}   // 1: skin. 2: an eye, whose white and clear front carry light a long way, so that the lid's shadow on it is soft and never black
+   reach.push(1150);reach.push(560);reach.push(350);   // the long tail of red below makes up the rest of its way; with more, every crease has an orange rim
+   
     for(int pass=0;pass<2;pass+=1){List<int> p=new List<int>();int sx=1;int sy=wide;if(pass==1){sx=0;}
-        for(int i=0;i<n;i+=1){if(aside[i*ASIDE+10]<300){for(int c=0;c<3;c+=1){p.push(o[i*3+c]);}continue;}int x=i%wide;int y=i/wide;int d0=aside[i*ASIDE+6];
-            for(int c=0;c<3;c+=1){int r=reach[c]*1024/m_max(mm,1);int k=m_clamp(r*5/2048+1,1,24);int s=o[i*3+c]*1024;int w=1024;
-                for(int j=1;j<=k;j+=1){int t=j*1024*1000/m_max(r,1);int e0=1024*1000/(1000+t*t/1000*(1000+t/2)/1000);if(e0<12){break;}for(int q=-1;q<=1;q+=2){int a=x;int b=y;if(sx==1){a+=q*j;}else{b+=q*j;}if(a<0||b<0||a>=wide||b>=tall){continue;}int at_=b*sy+a;if(aside[at_*ASIDE+10]<300){continue;}int deep=m_abs(aside[at_*ASIDE+6]-d0);if(deep>500){continue;}int e=e0;if(deep>8){int z=deep*31250/reach[c];int far=whole_root_(t*t+z*z);e=1024*1000/(1000+far*far/1000*(1000+far/2)/1000);}s+=o[at_*3+c]*e;w+=e;}}
+        for(int i=0;i<n;i+=1){int own=kind[i];if(own==0){for(int c=0;c<3;c+=1){p.push(o[i*3+c]);}continue;}int x=i%wide;int y=i/wide;int d0=aside[i*ASIDE+6];
+            for(int c=0;c<3;c+=1){int far_=reach[c];if(own==2){far_=2300-c*150;}int r=far_*1024/m_max(mm,1);int k=m_clamp(r*5/2048+1,1,24);int s=o[i*3+c]*1024;int w=1024;
+                for(int j=1;j<=k;j+=1){int t=j*1024*1000/m_max(r,1);int e0=1024*1000/(1000+t*t/1000*(1000+t/2)/1000);if(e0<12){break;}for(int q=-1;q<=1;q+=2){int a=x;int b=y;if(sx==1){a+=q*j;}else{b+=q*j;}if(a<0||b<0||a>=wide||b>=tall){continue;}int at_=b*sy+a;if(kind[at_]!=own){continue;}int deep=m_abs(aside[at_*ASIDE+6]-d0);if(deep>500){continue;}int e=e0;if(deep>8){int z=deep*31250/far_;int far=whole_root_(t*t+z*z);e=1024*1000/(1000+far*far/1000*(1000+far/2)/1000);}s+=o[at_*3+c]*e;w+=e;}}
                 p.push(s/w);}}
         o=p;}
     return o;}
