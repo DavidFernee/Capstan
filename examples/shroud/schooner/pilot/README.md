@@ -121,7 +121,7 @@ drawn within 250, on one core about six times slower than a cloud machine's and 
 Measured in Chromium at 1440 by 860, slowed six times: on a plain screen windows open in 40 to 80 milliseconds and close
 in 40 to 50, and the menu shows its frame in about 70 and is full in 120. The frame is a little over the limit. On a
 fine screen with no graphics chip, windows open in about 190 and close in 110 to 140, and the menu takes about 600: over it. A letter typed in the
-menu shows in 40 to 170 on a plain screen and 100 to 270 on a fine one, but the first letter, whose words are all new, in 730.
+menu shows in 40 to 130 on a plain screen and 100 to 290 on a fine one, a little over there.
 
 ## Running it somewhere else
 
