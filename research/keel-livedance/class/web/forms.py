@@ -40,7 +40,10 @@ def person(folder, who):
         for k in range(h.one()):
             if k >= CREASES: t['gives'].append(h.all().reshape(-1, 7)); continue
             n = h.one() // 7; g = was[k] if k < len(was) else np.zeros((0, 7), int); assert n in (0, len(g)); t['gives'].append(g[:n])
-    at_ease(d, h.all()); assert h.done(); return d
+    at_ease(d, h.all()); d['hip'] = [(h.all().reshape(-1, 3), h.all()) for _ in range(h.one())]
+    for t in items: t['dye'] = h.one()
+    d['top'] = next((i for i, t in enumerate(items) if t['parts'][0, 0] == 83 and t['pos'][:, 1].max() > d['foot'][0][0, 1] + 1100 * 32), -1) if len(d['hip']) > 3 else -1      # whose cloth is drawn straight between the legs
+    assert h.done(); return d
 
 CREASES = 92                                                                                                 # which of what gives is the first of the folds of close knit
 def at_ease(d, does):
@@ -116,6 +119,7 @@ def forms(d, i, base, loose=False):
     t = d['items'][i]; X = bare(d, i)
     if len(t['on'][0]): X = clung(X, t, laid(X, base, t) + field(shares(t, ALL), t['on'][2] / 16., 0) - X, loose)
     if t['parts'][0, 0] == 71 and len(d['even']): X = together(X, d['even'][0][0], d['even'][0][1] / 1024, 0, 30)
+    if i == d['top']: X = together(X, d['hip'][3][0], d['hip'][3][1] / 1024, 0, 40)
     return X
 def base_form(d): t = d['base']; w = arched(d, 1, arched(d, 0, shares(t, ALL), t['pos'], True), t['pos'], True); X = field(w, t['pos']); return eased(eased(X, d['give'][0], w, t['pos']), d['give'][1], w, t['pos'])
 def base_gives(d):
@@ -128,7 +132,20 @@ def gives(d, i, base, loose=False):
     t = d['items'][i]; X = np.zeros((len(t['pos']), base.shape[1], 3), np.float32)
     if len(t['on'][0]): X = eased(X, d['give'][i + 2]); X = clung(X, t, laid(X, base, t) - X, loose)
     if t['parts'][0, 0] == 71 and len(d['even']): X = together(X, d['even'][0][0], d['even'][0][1] / 1024, 0, 30)
+    if i == d['top']: X = together(X, d['hip'][3][0], d['hip'][3][1] / 1024, 0, 40)
     return X
+def filled(d, turn, shift, base, G, pairs, by, every=4, many=12):
+    """What fills the hollow where a thigh leaves the hips (keel-studio's `filled_out`): only what lies too far in is moved, so it isn't a sum. Told from the hips, as `strapped` tells what straps do; G: what gives in the base."""
+    use = [h for h in d['hip'][:3] if len(h[0])]; who = np.unique(np.concatenate([h[0].reshape(-1) for h in use])); new = np.full(len(base), -1); new[who] = np.arange(len(who)); X = base[who]; G = G[who]; skin = np.unique(new[np.concatenate([h[0] for h in use])], axis=0); f = np.cross(d['base']['pos'][who][skin[:, 1]] - d['base']['pos'][who][skin[:, 0]], d['base']['pos'][who][skin[:, 2]] - d['base']['pos'][who][skin[:, 0]]).astype(float); side = np.sign((f * d['base']['nor'][who][skin[:, 0]]).sum(1).mean()); bones = np.flatnonzero(np.abs(X).max((0, 2)) > 0); at = np.unique(np.r_[np.arange(0, len(turn), every), len(turn) - 1]); D = np.zeros((len(at), len(who), 3), np.float32); parts = [(i32(new[tri]), np.ascontiguousarray(b[who] / 1024, np.float32), 260 - k // 2 * 200) for k, (tri, b) in enumerate(d['hip'][:3]) if len(tri)]
+    for n, k in enumerate(at):
+        p = placed(X[:, bones], turn[k][bones], shift[k][bones]); u = by[k][pairs[:, 0]] / 1024; on = np.flatnonzero(np.abs(u) > .005)
+        if len(on): p += np.einsum('nkc,kdc->nd', G[:, on], turn[k][pairs[on, 1]] * u[on][:, None, None])
+        face = np.cross(p[skin[:, 1]] - p[skin[:, 0]], p[skin[:, 2]] - p[skin[:, 0]]); out = np.stack([np.bincount(skin.reshape(-1), np.repeat(face[:, c], 3), len(p)) for c in range(3)], 1) * side; out = np.ascontiguousarray(out / np.maximum(np.linalg.norm(out, axis=1), 1e-6)[:, None], np.float32)
+        q = np.ascontiguousarray(p, np.float32).copy(); was = q.copy()
+        for tri, much, times in parts: lib().outward(_f(q), _f(out), _l(len(q)), _i(tri), _l(len(tri)), _f(much), times); q = together(q, tri, much, 0, 5)
+        D[n] = (q - was) @ turn[k][0]
+    C = (D.reshape(len(at), -1) @ D.reshape(len(at), -1).T).astype(float); s, u = np.linalg.eigh(C); u = u[:, ::-1][:, :many]; left = D - np.einsum('nk,mk,mvc->nvc', u, u, D, optimize=True); print('hips', len(who), 'filled at most, mm', np.linalg.norm(D, axis=2).max() / 32, 'left out', np.linalg.norm(left, axis=2).max() / 32)
+    size = np.abs(u).max(0); shapes = np.zeros((len(base), many, 3), np.float32); shapes[who] = np.einsum('mk,mvc->vkc', u * size, D, optimize=True); return shapes, np.stack([np.interp(np.arange(len(turn)), at, u[:, k] / size[k]) for k in range(many)], 1) * 1024
 def by_straps(t): s = t['cling']; like = s['like']; on = np.zeros(len(like), bool); on[s['tie'].reshape(-1)] = True; tri = like[t['tri']]; tri = tri[on[tri].any(1)]; return np.unique(tri), on, tri
 def strapped(t, turn, shift, bare_, X, G, pairs, by, every=4, many=8):
     """What a strap's threads hold back of it. bare_, X and G: the field its bones alone give it, the loose one, and what gives, of the corners `by_straps` names; pairs, by: what those are and how much of each there is at every moment.

@@ -18,3 +18,11 @@ void together(float *x, long n, long k, I tri, long tris, const float *by, int s
 void strapped(float *p, I tie, const float *most, long m, int times) {
     for (int t = 0; t < times; t++) for (long i = 0; i < m; i++) { float *a = p + tie[i * 2] * 3, *b = p + tie[i * 2 + 1] * 3, x = b[0] - a[0], y = b[1] - a[1], z = b[2] - a[2], s = x * x + y * y + z * z; if (s <= most[i] * most[i]) continue; s = __builtin_sqrtf(s); s = (s - most[i]) / s / 2; a[0] += x * s; a[1] += y * s; a[2] += z * s; b[0] -= x * s; b[1] -= y * s; b[2] -= z * s; }
 }
+/* Hollows filled: each corner to the middle of those beside it, but only as far as that is outward. */
+void outward(float *p, const float *nor, long n, I tri, long tris, const float *by, int times) {
+    float *s = malloc(n * 3 * sizeof *s), *many = calloc(n, sizeof *many); for (long i = 0; i < tris * 3; i++) many[tri[i]] += 2;
+    for (int t = 0; t < times; t++) { memset(s, 0, n * 3 * sizeof *s);
+        for (long i = 0; i < tris; i++) { int a = tri[i * 3] * 3, b = tri[i * 3 + 1] * 3, c = tri[i * 3 + 2] * 3; for (int k = 0; k < 3; k++) { float x = p[a + k], y = p[b + k], z = p[c + k]; s[a + k] += y + z; s[b + k] += x + z; s[c + k] += x + y; } }
+        for (long i = 0; i < n; i++) if (many[i] > 0 && by[i] > 0) { float *o = p + i * 3, *q = s + i * 3, w = 1 / many[i], out = 0; const float *u = nor + i * 3; for (int k = 0; k < 3; k++) out += (q[k] * w - o[k]) * u[k]; if (out > 0) for (int k = 0; k < 3; k++) o[k] += u[k] * out * by[i]; } }
+    free(s); free(many);
+}

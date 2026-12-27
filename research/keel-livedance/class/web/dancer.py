@@ -4,7 +4,7 @@ import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); 
 import numpy as np, meshoptimizer as mo, forms as F, pack as P
 from boxed import boxed, two, octa, coloured, looked
 SKIN, EYE, HAIR, NAIL, JERSEY, HOSE, SLIPPER, STRETCH = 1, 2, 3, 18, 70, 71, 72, 83; KIND = {SKIN: 1, EYE: 2, HAIR: 3, HOSE: 4, JERSEY: 5}
-EYES = F.ALL; B = EYES + 2; HEAD = 9; FOLDS = F.CREASES; LIDS = 110; STRAPS = 112; STRANDS = 5000; THINGS = 120; CUTS = (.2, .6, 3.)                  # two bones more for the eyes; the lids give twice over, once for half shut and once for shut; how far wrong each cut may be, mm
+EYES = F.ALL; B = EYES + 2; HEAD = 9; FOLDS = F.CREASES; LIDS = 110; STRAPS = 112; HIPS = 120; STRANDS = 5000; THINGS = 132; CUTS = (.2, .6, 3.)                  # two bones more for the eyes; the lids give twice over, once for half shut and once for shut; how far wrong each cut may be, mm
 def shut_to(p, by, about, eye, s):
     """The face with the lids so far shut, 1 for all the way: a lid goes round the eye and not through it (keel-swan's lib/acting)."""
     q = p + by * s; k = about > 0
@@ -82,8 +82,10 @@ def knitted(t, m, keep):
     if o[:, 1].any(): o[:, 0] = two(*np.clip(t['grain'][keep][:, :2] >> 1, -32767, 32767).T)
     return o
 def main(folder, who, out, coarser=1):
-    d = F.person(folder, who); tucked(d); base = F.base_form(d); pairs, bg = giving(d); mv = F.moves(folder, who); eye = d['eye'].astype(float); R, S = F.with_toes(d, mv['turn'], mv['shift'], mv['toes'], mv['arch']); print('ready', len(pairs))
-    V, terms, count, gv, gcount, tris, wrong, turned = [], [], [], [], [], [[], [], []], [], []; at = 0; held = np.zeros((len(R), THINGS - STRAPS)); rest_all, nor_all, area_all, col_all = [], [], [], []
+    d = F.person(folder, who); tucked(d); base = F.base_form(d); pairs, bg = giving(d); mv = F.moves(folder, who); eye = d['eye'].astype(float); R, S = F.with_toes(d, mv['turn'], mv['shift'], mv['toes'], mv['arch']); by = np.zeros((len(R), THINGS)); by[:, :mv['by'].shape[1]] = mv['by']
+    if d['hip']: shapes, by[:, HIPS:] = F.filled(d, R, S, base, bg, pairs, by); bg = np.concatenate([bg, shapes], 1); pairs = np.r_[pairs, [[HIPS + k, 0] for k in range(THINGS - HIPS)]]; del shapes
+    mv['by'] = by; print('ready', len(pairs))
+    V, terms, count, gv, gcount, tris, wrong, turned = [], [], [], [], [], [[], [], []], [], []; at = 0; held = by[:, STRAPS:HIPS]; rest_all, nor_all, area_all, col_all = [], [], [], []
     for i, t in enumerate(d['items']):
         if i == 0: continue
         hairs = short_hairs(t, (0, 2, 4) if i == 1 else (0, 4)) if t['parts'][0, 0] == HAIR else None
@@ -113,7 +115,7 @@ def main(folder, who, out, coarser=1):
         heavy = np.abs(full[:, :, 3]) * 6000 + np.linalg.norm(full[:, :, :3] - full[:, :, 3:] * pp[:, None], axis=2); top = np.argsort(-heavy, 1)[:, :8]; ok = np.take_along_axis(heavy, top, 1) > 9; ok[:, 0] = True; r = np.arange(n)[:, None]; some = full[r, top] * ok[:, :, None]; some[:, 0] += full.sum(1) - some.sum(1)
         a, b = np.nonzero(ok); terms.append(np.c_[top[a, b], some[a, b]]); count.append(ok.sum(1)); q = np.linalg.norm(G, axis=2) > 9; a, b = np.nonzero(q); gv.append(np.c_[names[b], G[a, b]]); gcount.append(q.sum(1)); wrong.append(np.linalg.norm(G * ~q[:, :, None], axis=2).max() if G.size else 0)
         g = np.zeros(n, np.uint32); s = t['parts'][0]
-        if m == HOSE: g[:] = int(np.clip(s[3], 0, 1023)) | int(np.clip(s[2], 0, 1023)) << 10; g |= np.clip(t['grain'][keep][:, 2], 0, 4000).astype(np.uint32) << 20
+        if m == HOSE: g[:] = (1000 if 0 < t['dye'] <= 1001 else int(np.clip(s[3], 0, 1023))) | int(np.clip(s[2], 0, 1023)) << 10; g |= np.clip(t['grain'][keep][:, 2], 0, 4000).astype(np.uint32) << 20
         if m == EYE: gr = t['grain'][keep]; g = two(gr[:, 0] + 1024, gr[:, 1] + 1024 + 32768 * (gr[:, 2] < 0))
         if m == JERSEY: g = np.clip(t['grain'][keep][:, 2], 0, 4000).astype(np.uint32)
         sewn = knitted(t, m, keep); turned.append(np.full(n, not len(t['on'][0]) and not len(d['give'][i + 2]['who'])) & (gcount[-1] == 0))
@@ -138,7 +140,7 @@ def main(folder, who, out, coarser=1):
     from scipy.spatial.transform import Rotation
     U, _, Vt = np.linalg.svd(R.reshape(-1, 3, 3)); q = Rotation.from_matrix(U @ Vt).as_quat().reshape(n, B, 4)
     for k in range(1, n): q[k] *= np.where((q[k] * q[k - 1]).sum(1) < 0, -1, 1)[:, None]
-    hips = mv['hips'].astype(float); go = np.round((pl - hips[:, None]) * .5); print('furthest from the hips', np.abs(go).max() / 16); assert np.abs(go).max() < 32768; s = mv['shut'] / 1024; by = np.zeros((n, THINGS), np.int16); by[:, :mv['by'].shape[1]] = np.clip(mv['by'], -32767, 32767); by[:, LIDS], by[:, LIDS + 1] = 4096 * s * (1 - s), 1024 * s * (2 * s - 1); by[:, STRAPS:] = np.round(held)
+    hips = mv['hips'].astype(float); go = np.round((pl - hips[:, None]) * .5); print('furthest from the hips', np.abs(go).max() / 16); assert np.abs(go).max() < 32768; s = mv['shut'] / 1024; by = np.round(np.clip(mv['by'], -32767, 32767)).astype(np.int16); by[:, LIDS], by[:, LIDS + 1] = 4096 * s * (1 - s), 1024 * s * (2 * s - 1)
     # Hair: every strand a row of places along its middle, the strands in no order, so that any first part of them is thinner hair of the same shape.
     t = d['items'][0]; p = t['pos']; m = (p[0::2] + p[1::2]) / 2; wide = np.linalg.norm(p[0::2] - p[1::2], axis=1); a, b = t['tri'].min(1) // 2, t['tri'].max(1) // 2; link = np.zeros(len(m), bool); link[a[b == a + 1]] = True; ends = np.flatnonzero(~link); begins = np.r_[0, ends[:-1] + 1]; ok = ends - begins >= 2; all_ = ok.sum(); pick = np.random.default_rng(3).permutation(np.flatnonzero(ok))[:STRANDS]; rows = [np.arange(begins[s], ends[s] + 1) for s in pick]; many = np.array([len(r) for r in rows]); k = np.concatenate(rows); z = np.cumsum(many) - many; stay = P.thinned(m[k] / 32, z, z + many - 1, 1.5); many = np.add.reduceat(stay.astype(int), z); k = k[stay]; mid = np.round(d['head'][0]).astype(int); x = np.round((m[k] - mid) * 4); hair = np.stack([two(x[:, 0], x[:, 1]), two(x[:, 2], np.round(wide[k] * 16)), coloured(t['look'][0::2][k].astype(float)), under_hair(m, k, rest)], 1)
     on = np.flatnonzero((V[:, 1] & 255) == KIND[SKIN]); V[on, 2] = coloured(scalped(rest[on], np.concatenate(col_all)[on].astype(float), m[k], t['look'][0::2][k][:, :3].astype(float)))

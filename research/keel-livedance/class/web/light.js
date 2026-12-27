@@ -17,7 +17,7 @@ const GLOW = vec3f(62.0, 58.0, 52.0); const LIT = 8192.0;
 `;
 // ---- carrying somebody: where each corner is, a sum over bones whose terms never change (forms.py); then which way it faces: bare skin that only follows bones is turned by them, and the rest goes by the faces round it ----
 export const CARRY = SMALL + /* wgsl */`
-struct Body { base: u32, many: u32, me: u32, pad: u32, hips: vec4f, by: array<vec4f, 30> }
+struct Body { base: u32, many: u32, me: u32, pad: u32, hips: vec4f, by: array<vec4f, 33> }
 @group(0) @binding(0) var<uniform> P: Body;
 @group(0) @binding(1) var<storage, read> first: array<u32>;
 @group(0) @binding(2) var<storage, read> terms: array<array<u32, 3>>;
@@ -68,7 +68,7 @@ fn probe(p: vec3f, n: vec3f) -> vec3f { let lo = vec3f(F.probe0.x, F.probe1.x, F
 `;
 // ---- the light on every corner of everybody, once for the picture and the mirror both ----
 const LIGHT_IN = SMALL + FRAME + /* wgsl */`
-struct Body { base: u32, many: u32, me: u32, spots: u32, hips: vec4f, by: array<vec4f, 30> }
+struct Body { base: u32, many: u32, me: u32, spots: u32, hips: vec4f, by: array<vec4f, 33> }
 struct Lit { broad: vec3f, hidden: f32, sees: vec3u, pad: u32 }
 @group(0) @binding(1) var sheet_: texture_depth_2d;
 @group(0) @binding(2) var close: sampler_comparison;

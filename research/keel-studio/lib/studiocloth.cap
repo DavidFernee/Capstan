@@ -31,8 +31,13 @@ export int pleat_at(int x,int y,int z,int big,int side){int dz=z-big*500/1000;if
 int loops_(int u,int v,int wale,int course){int h=u%wale*1024/wale;int side=m_abs(h-512);int y=(v+side*course/1400)%course*1024/course;int groove=m_max(side-400,0);return 1035+(256-m_abs(side-230))*220/1024-groove*2-m_max(m_abs(y-512)-330,0)/2;}
 // How much of what is smaller than a dot of the picture is still to be seen, of 1024.
 int seen_(int foot,int cell){return m_clamp((cell*7/8-foot)*1024/m_max(cell*5/8,1),0,1024);}
+// Tights and slippers dyed to match whoever wears them: the colour of their own skin, by the shared table (keel-athletes' lib/skin_tone), and not one chosen by eye. A colour
+// this small says so: it is one more than their melanin. A leg has as little blood near its surface as an arm has, or it looks pinker than the arms do. The slippers are a shade deeper and pinker, or the feet look bare.
+export const int MATCHED=0;               // in a cast: match them
+export int dyed_for(int melanin){return 1+m_clamp(melanin,0,1000);}
+bool is_dyed_(int c){return c>0&&c<=1001;}
 export void studio_look(Paints p,Look_ k,Stock_ s,int g0,int g1,int g2,int px,int py,int pz,int foot,bool near,int see){
-    int m=s.matter;if(m==OF_STRETCH){stretch_look(p,k,strip_of_stretch(s.which),s,g0,g1,g2,foot,near);return;}p.rgb(k,s.which);int u=g0+4000000;int v=g1+4000000;
+    int m=s.matter;if(m==OF_STRETCH){stretch_look(p,k,strip_of_stretch(s.which),s,g0,g1,g2,foot,near);return;}if((m==OF_HOSE||m==OF_SLIPPER||m==OF_LEOTARD)&&is_dyed_(s.which)){skin_tone(k,s.which-1,-190);if(m==OF_SLIPPER){k.r=k.r*93/100;k.g=k.g*82/100;k.b=k.b*80/100;}}else{p.rgb(k,s.which);}int u=g0+4000000;int v=g1+4000000;
     if(m==OF_LEOTARD){
         set_(k,820,340,3400,260);k.through=30;int far=(soft(u,v/2,900)-512)*44/512;times_all_(k,1000+far);
         int pull=(soft(u/3,v,150)-512)*30/512+(soft(u,v/12,46)-512)*46/512;times_all_(k,1000+pull);
@@ -43,8 +48,8 @@ export void studio_look(Paints p,Look_ k,Stock_ s,int g0,int g1,int g2,int px,in
         return;}
     if(m==OF_HOSE){ // `extra`: how close the knit is, thousandths of the light it stops where it is looked at squarely; `seed`: how dark the skin beneath, thousandths
         int thread_=m_clamp(s.extra,100,1000);int through=(1000-thread_)*1000/1000;int c=m_clamp(see*1024/16384,120,1024);int bare=through*c/1024;bare=bare*(1300-300*1024/c)/1000;bare=m_clamp(bare,0,through);
-        int dark_=s.seed;int sr=2700-dark_*2300/1000;int sg=1760-dark_*1640/1000;int sb=1330-dark_*1270/1000;towards_rgb_(k,sr,sg,sb,bare);
-        int pale=m_clamp(((s.which>>8)&255)*1000/170,0,1000);set_(k,560,300+pale*170/1000,500+pale*1600/1000,60);int far=(soft(u,v/6,500)-512)*26/512;   // black hardly blooms along its sides, or it looks dusty
+        if(is_dyed_(s.which)){bare=0;}int dark_=s.seed;int sr=2700-dark_*2300/1000;int sg=1760-dark_*1640/1000;int sb=1330-dark_*1270/1000;towards_rgb_(k,sr,sg,sb,bare);
+        int pale=m_clamp(((s.which>>8)&255)*1000/170,0,1000);if(is_dyed_(s.which)){pale=250;}set_(k,560,300+pale*170/1000,500+pale*1600/1000,60);int far=(soft(u,v/6,500)-512)*26/512;   // black hardly blooms along its sides, or it looks dusty
         times_all_(k,1000+far);if(!near){return;}int seen=seen_(foot,9);int line=(soft(u,v/40,16)-512)*26/512;times_all_(k,1000+line);if(seen>0){times_all_(k,1000+(loops_(u,v,9,9)-1000)*seen/1600);}
         if(g2>=0&&g2<900){if(g2>860){times_all_(k,800);}k.sheen=1200;k.through=0;}return;}
     if(m==OF_SLIPPER){ // here grain is a place in the foot's own frame, x across, y up and z towards the toes, with 90000 added
