@@ -1456,7 +1456,7 @@ void emit_lists(NGen g) {
     alu_ri(g, 7, RAX, 0);
     jcc_l(g, CC_E, empty);
     alu_ri(g, 5, RAX, 1);
-    store(g, R8, 0, RAX);                       // heap-store: scalar (length)
+    store(g, R8, 0, RAX);   // heap-store: scalar (length)
     load(g, RDX, R8, 16);
     shift_ri(g, 4, RAX, 3);
     op_rr(g, 1, RDX, RAX);
@@ -1477,7 +1477,7 @@ void emit_lists(NGen g) {
     alu_ri(g, 7, RAX, 0);
     jcc_l(g, CC_E, empty2);
     alu_ri(g, 5, RAX, 1);
-    store(g, R8, 0, RAX);                       // heap-store: scalar (length)
+    store(g, R8, 0, RAX);   // heap-store: scalar (length)
     load(g, RDX, R8, 16);
     shift_ri(g, 4, RAX, 3);
     op_rr(g, 1, RDX, RAX);
@@ -2040,7 +2040,7 @@ void emit_intrinsic(NGen g, string name) {
         alu_ri(g, 7, RAX, 0);
         jcc_l(g, CC_E, empty3);
         alu_ri(g, 5, RAX, 1);
-    store(g, R8, 0, RAX);                       // heap-store: scalar (length)
+        store(g, R8, 0, RAX);   // heap-store: scalar (length)
         bind(g, empty3);
     } else if (name == "rt_stdin_byte" || name == "rt_stdin_take" || name == "rt_stdin_line") {
         int have = new_label(g);
@@ -4632,7 +4632,7 @@ void emit_kernel_syscalls(NGen g) {
         nhex(g, "ec a8 20 74 fb");           // wait: in al, dx; test al, 0x20; jz wait
         nhex(g, "66 ba f8 03");              // mov dx, 0x3f8
         loadb(g, RAX, RCX, 0);
-    nhex(g, "ee");             // out dx, al
+        nhex(g, "ee");                       // out dx, al
     }
     alu_ri(g, 0, RCX, 1);
     alu_ri(g, 5, RBX, 1);
@@ -4778,8 +4778,8 @@ void emit_kernel_syscalls(NGen g) {
         return;
     }
     nhex(g, "89 f8");                        // mov eax, edi
-    nhex(g, "66 ba f4 00");    // mov dx, 0xf4
-    nhex(g, "ef");             // out dx, eax
+    nhex(g, "66 ba f4 00");                  // mov dx, 0xf4
+    nhex(g, "ef");                           // out dx, eax
     nhex(g, "fa f4 eb fc");                  // halt: cli; hlt; jmp halt
 }
 
@@ -5920,8 +5920,10 @@ NxActors nx_actor_tables(NGen g, List<Node> decls) {
 void nx_step(NGen g, int loc) {
     int left = new_label(g);
     words_base(g, R11);
-    if (g.arm) { arm_count_down(g, R11, ND_STEPS); } else {
-    rex(g, 1, 5, 0, R11);                       // sub qword [r11 + ND_STEPS], 1
+    if (g.arm) {
+        arm_count_down(g, R11, ND_STEPS);
+    } else {
+        rex(g, 1, 5, 0, R11);                   // sub qword [r11 + ND_STEPS], 1
         nb(g, 131);
         mem(g, 5, R11, ND_STEPS);
         nb(g, 1);
@@ -6044,7 +6046,7 @@ void nx_new_enum(NGen g, string name, int variant, int tag_at) {
     } else {
         mov_ri(g, RCX, variant);
     }
-        store(g, RAX, 0, RCX);                  // heap-store: scalar (tag of a block just allocated)
+    store(g, RAX, 0, RCX);                      // heap-store: scalar (tag of a block just allocated)
 }
 
 // The arguments of a send or a spawn as handler h's record, in a new slot, whose place this gives.

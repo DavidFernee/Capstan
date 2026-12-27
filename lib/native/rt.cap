@@ -4991,6 +4991,7 @@ bool rt_actor_worker_start(RtWorld w) {
     int base = rt_actor_map(size + 8192);
     if (base < 0) { return false; }
     int at = 0;
+    // A Mac guards its whole first page, 16,384 bytes: the rest of those come out of RT_ACT_STACK_MARGIN.
     if (rt_actor_guard(base, 4096) == 0) { at = rt_actor_worker_new(w, w.heap); }
     if (at == 0) {
         rt_actor_unmap(base, size + 8192);
@@ -7357,6 +7358,9 @@ RtHost? rt_shm_create(RtHost a, int n) {
     return h;
 }
 
+// Bytes [off, off + len) to the shared memory at `at`, which the caller has checked: how many, or -errno.
+int rt_shm_put(int fd, string bytes, int off, int len, int at) { return rt_sys_pwrite(fd, bytes, off, len, at); }
+
 // cap_shm_write_pixels.
 int rt_shm_write_pixels(RtHost m, int offset, List<int> px, int first, int count) {
     rt_host_kind(m, RT_HK_SHM);
@@ -7370,7 +7374,7 @@ int rt_shm_write_pixels(RtHost m, int offset, List<int> px, int first, int count
         string bytes = rt_pack_px(px, first + done, k);
         int put = 0;
         while (put < bytes.len()) {
-            int r = rt_sys_pwrite(m.fd, bytes, put, bytes.len() - put, offset + done * 4 + put);
+            int r = rt_shm_put(m.fd, bytes, put, bytes.len() - put, offset + done * 4 + put);
             if (r == -RT_EINTR) { continue; }
             if (r < 0) { return rt_host_errno(r); }
             if (r == 0) { return RT_HE_PLATFORM_FAILURE; }

@@ -23,15 +23,17 @@ const int MX_GUARD = 65536;                 // below the stack, memory that noth
 const int MX_STACK_LEAST = 524288;
 
 // The functions of libSystem, in the order of their addresses in the image (the "got").
-const string MX_IMPORTS = "_exit write read close open openat fstat fstatat __getdirentries64 mmap munmap mprotect fsync getrlimit sysctlbyname getentropy clock_gettime fcntl mkdirat unlinkat renameat linkat renameatx_np poll ftruncate pwrite __error getpid geteuid issetugid csops _dyld_image_count _dyld_get_image_header _dyld_get_image_vmaddr_slide _dyld_get_image_name _NSGetMachExecuteHeader strcmp mach_vm_region_recurse mach_task_self_ fstatfs socket connect setsockopt getsockopt send recvmsg";
+const string MX_IMPORTS = "_exit write read close open openat fstat fstatat __getdirentries64 mmap munmap mprotect fsync getrlimit sysctlbyname getentropy clock_gettime fcntl mkdirat unlinkat renameat linkat renameatx_np poll ftruncate pwrite __error getpid geteuid issetugid csops _dyld_image_count _dyld_get_image_header _dyld_get_image_vmaddr_slide _dyld_get_image_name _NSGetMachExecuteHeader strcmp mach_vm_region_recurse mach_task_self_ fstatfs socket connect setsockopt getsockopt send recvmsg shm_open shm_unlink";
 // ... and those that only a program with actors asks for. The last three are there from macOS 14.4 on.
 const string MX_IMPORTS_ACTORS = " pause kqueue kevent pthread_create pthread_detach pthread_exit os_sync_wait_on_address os_sync_wake_by_address_any os_sync_wake_by_address_all";
 const int MX_SYSTEM = 851968;               // macOS 13
 const int MX_SYSTEM_ACTORS = 918528;        // macOS 14.4
 
-// Requests that Linux has nothing like, for the actor runtime.
+// Requests that Linux has nothing like: for the actor runtime, and rt_shm_put.
 export const int MAC_THREAD = 1000;         // rt_actor_thread
 export const int MAC_WAKE_READ = 1002;      // rt_actor_wake_read, and one more: rt_actor_wake_write
+
+const int MAC_SHM_PUT = 1004;
 
 const int MR0 = 0;                          // x0 to x5: the arguments of a function of libSystem
 const int MR1 = 1;
@@ -63,7 +65,7 @@ export bool mac_has_own(string name) { return name == "rt_sys_openat2" || name =
 
 // What the language offers and this target does not have yet. Refused when the program is built.
 export bool mac_lacks(string builtin) {
-    return builtin == "host_display" || builtin == "host_shm";
+    return builtin == "host_display";
 }
 
 List<string> mac_imports(NGen g) {
@@ -375,6 +377,20 @@ export void emit_mac_syscalls(NGen g) {
     jcc_l(g, CC_E, known);
     alu_ri(g, 7, RSI, 1030);
     jcc_l(g, CC_E, again);
+    // F_ADD_SEALS: shared memory whose size was set keeps it, which is tried
+    int seals = new_label(g);
+    alu_ri(g, 7, RSI, 1033);
+    jcc_l(g, CC_NE, seals);
+    m_mov(g, MR0, RDI);
+    a_number(g, MR1, 1);
+    m_call(g, "ftruncate");
+    alu_ri(g, 0, RAX, 1);                       // refused is -1
+    arm_code(g, "93407c00");                    // sxtw x0, w0
+    alu_ri(g, 7, RAX, 0);
+    jcc_l(g, CC_E, over);
+    a_number(g, MR0, -1);                       // EPERM
+    jmp_l(g, over);
+    bind(g, seals);
     jmp_l(g, invalid);
     bind(g, again);
     a_number(g, MR1, 67);
@@ -431,6 +447,7 @@ export void emit_mac_syscalls(NGen g) {
     bind(g, next);
 
     mac_network(g, answer32, answer, number, invalid);
+    mac_shared_memory(g, answer32, answer, failed, over);
     if (g.actors) { mac_actors(g, answer32, answer, number, failed, over); }
 
     // exit_group: the program ends
@@ -818,6 +835,112 @@ void mac_network(NGen g, int answer32, int answer, int number, int invalid) {
 
 const int MAC_INET6 = 30;
 
+// Shared memory. macOS has no memory without a name, so it is made under one that nobody can guess (80 bits from
+// getentropy) and that is taken away before anything else happens. It is never a file, and its size can be set only
+// once: that is what sealing it is on Linux.
+void mac_shared_memory(NGen g, int answer32, int answer, int failed, int over) {
+    // memfd_create
+    int next = mac_case(g, 319);
+    int undo = new_label(g);
+    m_room(g, 48);
+    m_sp(g, MR0);
+    alu_ri(g, 0, MR0, 24);
+    a_number(g, MR1, 16);
+    m_call(g, "getentropy");
+    arm_code(g, "6b1f001f");                    // cmp w0, wzr
+    arm_compared(g);
+    int random = new_label(g);
+    jcc_l(g, CC_E, random);
+    m_room_back(g, 48);
+    jmp_l(g, failed);
+    bind(g, random);
+    a_number(g, 1, 7953766456068498223);        // "/capstan"
+    m_str(g, 1, 31, 16);
+    for (int at = 24; at < 40; at += 8) {       // five bits of each byte, as one of the 32 characters from A on
+        m_ldr(g, 0, 31, at);
+        a_number(g, 1, 2242545357980376863);
+        arm_code(g, "8a010000");                // and x0, x0, x1
+        a_number(g, 1, 4702111234474983745);
+        arm_code(g, "8b010000");                // add x0, x0, x1
+        m_str(g, 0, 31, at);
+    }
+    m_str(g, 31, 31, 40);
+    a_number(g, 1, 384);                        // for its owner alone
+    m_str(g, 1, 31, 0);
+    m_sp(g, MR0);
+    alu_ri(g, 0, MR0, 16);
+    a_number(g, MR1, 2562);                     // O_RDWR|O_CREAT|O_EXCL
+    m_call(g, "shm_open");
+    arm_code(g, "93407c13");                    // sxtw x19, w0
+    m_sp(g, MR0);
+    alu_ri(g, 0, MR0, 16);
+    int made = new_label(g);
+    alu_ri(g, 7, MK0, 0);
+    jcc_l(g, CC_GE, made);
+    m_room_back(g, 48);
+    jmp_l(g, failed);
+    bind(g, made);
+    m_call(g, "shm_unlink");
+    mac_or(g, undo);
+    a_number(g, 1, 1);                          // FD_CLOEXEC
+    m_str(g, 1, 31, 0);
+    m_mov(g, MR0, MK0);
+    a_number(g, MR1, 2);                        // F_SETFD
+    m_call(g, "fcntl");
+    mac_or(g, undo);
+    m_room_back(g, 48);
+    m_mov(g, MR0, MK0);
+    jmp_l(g, over);
+    bind(g, undo);
+    m_room_back(g, 48);
+    m_mov(g, MR0, MK0);
+    m_call(g, "close");
+    a_number(g, MR0, -5);                       // EIO
+    jmp_l(g, over);
+    bind(g, next);
+
+    // rt_shm_put(memory, bytes, how many, where): the pages there are mapped for as long as it takes. macOS cannot
+    // write to shared memory as to a file. What is past its end is not there to be mapped.
+    next = mac_case(g, MAC_SHM_PUT);
+    m_room(g, 48);
+    m_str(g, RSI, 31, 0);
+    m_str(g, RDX, 31, 8);
+    m_mov(g, 11, R10);
+    alu_ri(g, 4, 11, MX_PAGE - 1);
+    m_mov(g, MR5, R10);
+    op_rr(g, 41, MR5, 11);
+    m_mov(g, MR4, RDI);
+    m_mov(g, MR1, 11);
+    op_rr(g, 1, MR1, RDX);
+    m_str(g, 11, 31, 16);
+    m_str(g, MR1, 31, 24);
+    a_number(g, MR0, 0);
+    a_number(g, MR2, 3);                        // PROT_READ|PROT_WRITE
+    a_number(g, MR3, 1);                        // MAP_SHARED
+    m_call(g, "mmap");
+    int mapped = new_label(g);
+    alu_ri(g, 7, RAX, -1);
+    jcc_l(g, CC_NE, mapped);
+    m_room_back(g, 48);
+    jmp_l(g, failed);
+    bind(g, mapped);
+    m_mov(g, MK0, MR0);
+    m_ldr(g, 11, 31, 16);
+    m_mov(g, RDI, MR0);
+    op_rr(g, 1, RDI, 11);
+    m_ldr(g, RSI, 31, 0);
+    m_ldr(g, RCX, 31, 8);
+    rep_movsb(g);   // heap-copy: nonheap (shared memory)
+    m_mov(g, MR0, MK0);
+    m_ldr(g, MR1, 31, 24);
+    m_call(g, "munmap");
+    m_ldr(g, MR0, 31, 8);
+    m_room_back(g, 48);
+    jmp_l(g, answer);
+    bind(g, next);
+}
+
+
 // On to `other` unless the function of libSystem said 0.
 void mac_or(NGen g, int other) {
     arm_code(g, "6b1f001f");                    // cmp w0, wzr
@@ -1035,12 +1158,23 @@ int mac_decimal(string s) {
 
 // ---- what lib/native/rt_mac.cap asks ----
 
-export bool is_mac_intrinsic(string name) { return name == "rt_mac_ask" || name == "rt_mac_region" || name == "rt_mac_statfs"; }
+export bool is_mac_intrinsic(string name) { return name == "rt_mac_ask" || name == "rt_mac_region" || name == "rt_mac_statfs" || name == "rt_shm_put"; }
 
 export void emit_mac_intrinsic(NGen g, string name) {
     prologue(g);
     for (int i = 0; i < 4; i += 1) { push_r(g, 12 + i); }       // variables of the caller's: libSystem may change them
-    if (name == "rt_mac_ask") {
+    if (name == "rt_shm_put") {
+        // (memory, bytes, from, how many, where)
+        load(g, RDI, RBP, arg_disp(0, 5));
+        load(g, RSI, RBP, arg_disp(1, 5));
+        alu_ri(g, 0, RSI, 8);
+        load(g, RCX, RBP, arg_disp(2, 5));
+        op_rr(g, 1, RSI, RCX);
+        load(g, RDX, RBP, arg_disp(3, 5));
+        load(g, R10, RBP, arg_disp(4, 5));
+        mov_ri(g, RAX, MAC_SHM_PUT);
+        call_l(g, rt_label(g, "ksys"));
+    } else if (name == "rt_mac_ask") {
         // (what, i): rt_mac.cap names the questions
         int done = new_label(g);
         load(g, R8, RBP, arg_disp(0, 2));

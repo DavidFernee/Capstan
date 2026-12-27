@@ -35,7 +35,7 @@ FAULTS = [
     ("deep", "nest too deeply"), ("noregions", "the address space cannot be listed"),
 ]
 # Builtins this target does not have: the compiler must say so.
-LACKS = ["host_display()", "host_shm(64)"]
+LACKS = ["host_display()"]
 # Programs that fill whatever memory they may have, given less of it so that the emulator is done in a moment.
 LITTLE_MEMORY = {"runtime/heap_limit.cap": "64M"}
 # Programs that collect at every allocation on the Mac, with nothing freed used again.
@@ -147,6 +147,19 @@ class Checks:
                 return "%s: %r" % (call, wrong)
         return ""
 
+    def shared_memory(self):
+        """tests/shroud/host_io.cap; and where macOS gives no such memory, or lets its size change, the program gets none."""
+        whole = ""
+        for name in ("lib/shroud/host_errors.cap", "tests/shroud/host_io.cap"):
+            with open(os.path.join(self.root, name), encoding="utf-8") as f:
+                whole += f.read()
+        made, wrong = self.text("shared", whole)
+        for fault, checks in (("", 15), ("noshm", 4), ("noseal", 4)):
+            said = wrong or self.start(made, fault)
+            if said != (0, "host io: %d checks passed\n" % checks):
+                return "shared memory with %r: %r" % (fault, said)
+        return ""
+
     def tests(self):
         """A program made with --tests lists its tests, and runs the one it is asked for."""
         made, wrong = self.text("tested", 'int main() { println("main"); return 9; }\nint half(int n) { return n / 2; }\n'
@@ -253,7 +266,7 @@ def main():
             problem = c.compiler(sources)
             print(problem or "the compiler for a Mac compiles itself there to the very same file")
             return 1 if problem else 0
-        work = [] if sys.argv[3:] else [pool.submit(c.refusals), pool.submit(c.lacks), pool.submit(c.tests), pool.submit(c.twice), pool.submit(c.stopped)]
+        work = [] if sys.argv[3:] else [pool.submit(c.refusals), pool.submit(c.lacks), pool.submit(c.shared_memory), pool.submit(c.tests), pool.submit(c.twice), pool.submit(c.stopped)]
         work += [pool.submit(c.same, p) for p in programs]
         problems = [p for p in (w.result() for w in work) if p]
     if not sys.argv[3:] and len(c.compared) < AT_LEAST:

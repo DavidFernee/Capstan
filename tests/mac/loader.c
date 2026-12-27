@@ -120,7 +120,21 @@ static long f_getdirentries64(long fd, uint8_t *out, long n, int64_t *base) {
     free(tmp);
     return at;
 }
+/* Shared memory: its size can be set once, and it is not written as a file is. */
+static struct { dev_t dev; ino_t ino; } shared[64];
+static int nshared;
+static int is_shared(long fd) {
+    struct stat s;
+    if (fstat((int)fd, &s)) return 0;
+    for (int i = 0; i < nshared; i++) if (shared[i].dev == s.st_dev && shared[i].ino == s.st_ino) return 1;
+    return 0;
+}
 static long f_mmap(void *a, long n, long prot, long flags, long fd, long off) {
+    if (!a && fd >= 0 && prot == 3 && flags == 1 && !(off & 16383) && is_shared(fd)) {
+        struct stat s;
+        if (fstat((int)fd, &s) || off + n > ((s.st_size + 16383) & ~16383L)) { d_errno = 22; return -1; }
+        return ret((long)mmap(NULL, (size_t)n, 3, MAP_SHARED, (int)fd, off));
+    }
     if (a || fd != -1 || off || (prot & 4) || (flags & ~0x40L) != 0x1002) bad("mmap() asked for something else than new memory");
     return ret((long)mmap(NULL, (size_t)n, (int)prot, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0));
 }
@@ -159,8 +173,21 @@ static long f_renameatx_np(long a, const char *p, long b, const char *q, long f)
     return ret(syscall(SYS_renameat2, (int)a, p, (int)b, q, f == 4 ? 1 : 2));
 }
 static long f_poll(struct pollfd *p, long n, long t) { return ret(poll(p, (nfds_t)n, (int)t)); }
-static long f_ftruncate(long fd, long n) { return ret(ftruncate((int)fd, n)); }
-static long f_pwrite(long fd, const void *p, long n, long o) { return ret(pwrite((int)fd, p, (size_t)n, o)); }
+static long f_shm_open(const char *n, long flags, long mode) {
+    if (flags != 0xa02 || mode != 0600 || n[0] != '/' || strlen(n) > 30 || strchr(n + 1, '/')) bad("shm_open()");
+    if (fault("noshm")) { d_errno = 24; return -1; }
+    return ret(shm_open(n, O_RDWR | O_CREAT | O_EXCL, 0600));
+}
+static long f_shm_unlink(const char *n) { return ret(shm_unlink(n)); }
+static long f_ftruncate(long fd, long n) {
+    struct stat s;
+    if (fstat((int)fd, &s) == 0 && s.st_nlink == 0) {
+        if (s.st_size && !fault("noseal")) { d_errno = 22; return -1; }
+        if (nshared < 64) { shared[nshared].dev = s.st_dev; shared[nshared++].ino = s.st_ino; }
+    }
+    return ret(ftruncate((int)fd, n));
+}
+static long f_pwrite(long fd, const void *p, long n, long o) { if (is_shared(fd)) { d_errno = 6; return -1; } return ret(pwrite((int)fd, p, (size_t)n, o)); }
 static long f_error(void) { return (long)&d_errno; }
 static long f_getpid(void) { return getpid(); }
 static long f_geteuid(void) { return geteuid(); }
@@ -327,7 +354,7 @@ static const struct { const char *name; void *f; int stack; } functions[] = {
     {"getentropy", f_getentropy, 0}, {"clock_gettime", f_clock_gettime, 0}, {"fcntl", f_fcntl, 2}, {"mkdirat", f_mkdirat, 0},
     {"unlinkat", f_unlinkat, 0}, {"renameat", f_renameat, 0}, {"linkat", f_linkat, 0}, {"renameatx_np", f_renameatx_np, 0}, {"poll", f_poll, 0},
     {"socket", f_socket, 0}, {"connect", f_connect, 0}, {"setsockopt", f_setsockopt, 0}, {"getsockopt", f_getsockopt, 0}, {"send", f_send, 0},
-    {"recvmsg", f_recvmsg, 0},
+    {"recvmsg", f_recvmsg, 0}, {"shm_open", f_shm_open, 2}, {"shm_unlink", f_shm_unlink, 0},
     {"pause", f_pause, 0}, {"kqueue", f_kqueue, 0}, {"kevent", f_kevent, 0}, {"pthread_create", f_pthread_create, 0},
     {"pthread_detach", f_pthread_detach, 0}, {"pthread_exit", f_pthread_exit, 0}, {"os_sync_wait_on_address", f_wait, 0},
     {"os_sync_wake_by_address_any", f_wake_any, 0}, {"os_sync_wake_by_address_all", f_wake_all, 0},

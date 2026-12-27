@@ -65,7 +65,14 @@ The signature is "ad hoc": it says that the file is as it was made, not who made
 
 ## What is refused
 
-Windows and shared memory (`host_display`, `host_shm`), when the program is built.
+Windows (`host_display`), when the program is built.
+
+## Shared memory
+
+macOS has no memory without a name, as Linux has. The runtime makes it under a name that nobody can guess (`shm_open`, 80
+random bits) and takes the name away at once. It is never a file, and macOS lets its size be set only once, which the
+runtime tries before the program gets it: what cannot be shown to keep its size is given back. Pixels are written through
+a map of the pages they are in, for as long as that takes.
 
 ## Actors
 
