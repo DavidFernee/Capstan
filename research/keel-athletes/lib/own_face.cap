@@ -46,28 +46,29 @@ struct FaceShaper_ { List<int> was;List<int> at;
         for(int v=0;v<self.was.len();v+=3){int x=self.was[v];int ax=m_abs(x)-cx;int ay=self.was[v+1]-cy;int az=self.was[v+2]-cz;int d=ax*ax+ay*ay+az*az;if(d>=far){continue;}int w=1024-d/each;w=w*w/1024;w=w*w/1024;int side=m_clamp(x*1024/(6*MARK_),-1024,1024);
             self.at[v]=self.at[v]+dx*MARK_/10*w/1024*side/1024;int b=v+1;self.at[b]=self.at[b]+dy*MARK_/10*w/1024;int c=v+2;self.at[c]=self.at[c]+dz*MARK_/10*w/1024;}}
 }
+int off_usual_(int a,int b,int c){return a-(b+c)/2;}
 // The numbers of a face, less those of the mean of a plain man and a plain woman, which is what the usual face is.
 void shaped_(FaceShaper_ s,Shaping q,Shaping m,Shaping w,int fat){
-    int nw=q.nose_wide-(m.nose_wide+w.nose_wide)/2;int no=q.nose_out-(m.nose_out+w.nose_out)/2;int nl=q.nose_long-(m.nose_long+w.nose_long)/2;int hp=q.hump-(m.hump+w.hump)/2;int up=q.tip_up-(m.tip_up+w.tip_up)/2;int tf=q.tip_full-(m.tip_full+w.tip_full)/2;int rt=q.root-(m.root+w.root)/2;int rw=q.ridge_wide-(m.ridge_wide+w.ridge_wide)/2;
+    int nw=off_usual_(q.nose_wide,m.nose_wide,w.nose_wide);int no=off_usual_(q.nose_out,m.nose_out,w.nose_out);int nl=off_usual_(q.nose_long,m.nose_long,w.nose_long);int hp=off_usual_(q.hump,m.hump,w.hump);int up=off_usual_(q.tip_up,m.tip_up,w.tip_up);int tf=off_usual_(q.tip_full,m.tip_full,w.tip_full);int rt=off_usual_(q.root,m.root,w.root);int rw=off_usual_(q.ridge_wide,m.ridge_wide,w.ridge_wide);
     s.both(48,10,nw/2,0,-m_abs(nw)/12);s.both(98,7,nw/4,0,0);s.both(4,12,0,-nl+up,no);s.both(2,8,0,-nl*9/10+up/2,no*6/10);s.both(48,9,0,-nl*7/10,no/3);s.both(195,11,0,-nl/3,no/2+hp);s.both(45,7,tf*6/20,0,tf/10);
     s.both(6,12,0,0,-rt+hp/2);s.both(168,10,0,0,-rt*7/10);s.both(122,8,rw/8,0,0);s.both(198,8,rw/7+tf/12,0,0);
-    int jw=q.jaw_wide-(m.jaw_wide+w.jaw_wide)/2;int jl=q.jaw_low-(m.jaw_low+w.jaw_low)/2;int cl=q.chin_long-(m.chin_long+w.chin_long)/2;int cw=q.chin_wide-(m.chin_wide+w.chin_wide)/2;int sq=q.jaw_square;
-    int jn=m_max(jw*4/10+sq/4,-60);s.both(172,27,0,-jl-sq/4,-q.jaw_back/3);s.under(172,46,jn*9/10);s.both(136,20,jw/5+sq/6,-sq/8,0);int she=0;if(cw<0){she=m_min(-cw,120);}s.both(150,16,-she/8,she/5,0);s.both(152,24,0,-cl,q.chin_out-(m.chin_out+w.chin_out)/2);s.both(176,16,cw*4/10,-cw/12,0);s.both(149,16,cw*3/10,-cw/6,0);if(q.cleft>0){s.both(199,4,0,0,-q.cleft/10);}
-    int rg=q.ridge-(m.ridge+w.ridge)/2;int bh=q.brow_high-(m.brow_high+w.brow_high)/2;int ba=q.brow_arch-(m.brow_arch+w.brow_arch)/2;int bt=q.brow_tilt-(m.brow_tilt+w.brow_tilt)/2;int bg=q.brow_gap-(m.brow_gap+w.brow_gap)/2;
-    s.both(105,17,0,bh/2,rg*8/10);s.both(107,13,bg/3,bh/2,rg);s.both(9,14,0,0,rg*6/10);s.both(63,10,0,ba/2,0);s.both(70,12,0,bt/2,0);s.both(10,46,0,0,(q.brow_out-(m.brow_out+w.brow_out)/2)*8/10);
-    int eo=q.eye_open-(m.eye_open+w.eye_open)/2;int ew=q.eye_wide-(m.eye_wide+w.eye_wide)/2;int et=q.eye_tilt-(m.eye_tilt+w.eye_tilt)/2;
-    s.both(159,17,q.eye_apart/2,0,-(q.eye_deep-(m.eye_deep+w.eye_deep)/2)/2);s.both(159,7,0,eo/3,0);s.both(145,7,0,-eo/7,0);s.both(33,9,ew/4+95,et/2,-30);s.both(133,6,-ew/6-60,-et/5,0);s.both(159,9,0,22,0);s.both(145,9,0,-12,0);
+    int jw=off_usual_(q.jaw_wide,m.jaw_wide,w.jaw_wide);int jl=off_usual_(q.jaw_low,m.jaw_low,w.jaw_low);int cl=off_usual_(q.chin_long,m.chin_long,w.chin_long);int cw=off_usual_(q.chin_wide,m.chin_wide,w.chin_wide);int sq=q.jaw_square;
+    int jn=m_max(jw*4/10+sq/4,-60);s.both(172,27,0,-jl-sq/4,-q.jaw_back/3);s.under(172,46,jn*9/10);s.both(136,20,jw/5+sq/6,-sq/8,0);int she=0;if(cw<0){she=m_min(-cw,120);}s.both(150,16,-she/8,she/5,0);s.both(152,24,0,-cl,off_usual_(q.chin_out,m.chin_out,w.chin_out));s.both(176,16,cw*4/10,-cw/12,0);s.both(149,16,cw*3/10,-cw/6,0);if(q.cleft>0){s.both(199,4,0,0,-q.cleft/10);}
+    int rg=off_usual_(q.ridge,m.ridge,w.ridge);int bh=off_usual_(q.brow_high,m.brow_high,w.brow_high);int ba=off_usual_(q.brow_arch,m.brow_arch,w.brow_arch);int bt=off_usual_(q.brow_tilt,m.brow_tilt,w.brow_tilt);int bg=off_usual_(q.brow_gap,m.brow_gap,w.brow_gap);
+    s.both(105,17,0,bh/2,rg*8/10);s.both(107,13,bg/3,bh/2,rg);s.both(9,14,0,0,rg*6/10);s.both(63,10,0,ba/2,0);s.both(70,12,0,bt/2,0);s.both(10,46,0,0,(off_usual_(q.brow_out,m.brow_out,w.brow_out))*8/10);
+    int eo=off_usual_(q.eye_open,m.eye_open,w.eye_open);int ew=off_usual_(q.eye_wide,m.eye_wide,w.eye_wide);int et=off_usual_(q.eye_tilt,m.eye_tilt,w.eye_tilt);
+    s.both(159,17,q.eye_apart/2,0,-(off_usual_(q.eye_deep,m.eye_deep,w.eye_deep))/2);s.both(159,7,0,eo/3,0);s.both(145,7,0,-eo/7,0);s.both(33,9,ew/4+95,et/2,-30);s.both(133,6,-ew/6-60,-et/5,0);s.both(159,9,0,22,0);s.both(145,9,0,-12,0);
     // A fold that hangs over the lid fills the hollow above it; one over the inner corner covers that.
     s.both(27,8,0,-q.hood/5,q.hood/3);s.both(29,8,0,-q.hood/6,q.hood/4);s.both(190,6,-q.fold/14,-q.fold/12,q.fold/8);
-    int bn=q.bone-(m.bone+w.bone)/2;s.both(117,18,bn/4+q.bone_wide/4,q.bone_high/3,bn/2);s.both(116,18,q.bone_wide/2,q.bone_high/3,0);s.both(205,17,-q.hollow/4,0,-q.hollow/3);
+    int bn=off_usual_(q.bone,m.bone,w.bone);s.both(117,18,bn/4+q.bone_wide/4,q.bone_high/3,bn/2);s.both(116,18,q.bone_wide/2,q.bone_high/3,0);s.both(205,17,-q.hollow/4,0,-q.hollow/3);
     s.both(205,19,fat*2/10,-fat/14,fat*22/100);s.both(214,20,fat*3/10,-fat/12,fat/10);s.both(149,20,fat/12,-fat/7,fat/16);
-    int lu=q.lip_up-(m.lip_up+w.lip_up)/2;int ll=q.lip_low-(m.lip_low+w.lip_low)/2;int mw=q.mouth_wide-(m.mouth_wide+w.mouth_wide)/2;int bow=q.bow-(m.bow+w.bow)/2;
+    int lu=off_usual_(q.lip_up,m.lip_up,w.lip_up);int ll=off_usual_(q.lip_low,m.lip_low,w.lip_low);int mw=off_usual_(q.mouth_wide,m.mouth_wide,w.mouth_wide);int bow=off_usual_(q.bow,m.bow,w.bow);
     s.both(37,9,0,lu*3/10,lu/6);s.both(13,7,0,0,(lu+ll)/9);s.both(17,9,0,-ll*3/10,ll/6);s.both(61,10,mw/2,0,-mw/6);s.both(0,4,0,-bow/12,0);s.both(37,5,0,bow/14,0);
     // The red of the lips, row by row from the skin above to the skin below, as high and as full as measured (lib/folk): the line between them sinks a little for a full upper lip.
     int up_=m_clamp(lu,-24,110);int lo_=m_clamp(ll,-24,90);List<int> red=marks_of(LIP_ROWS_);List<int> go=marks_of(LIP_GOES_);
     for(int i=0;i<red.len();i+=1){int r=i/9*4;int v=red[i]*3+1;int by=go[40+i%9]*MARK_/100;s.at[v]=s.at[v]+((go[r]-60)*up_+(go[r+1]-60)*lo_)*by/1000;v+=1;s.at[v]=s.at[v]+(go[r+2]*up_+go[r+3]*lo_)*by/1000;}
-    s.both(13,20,0,0,q.jut-(m.jut+w.jut)/2);s.both(203,13,0,0,q.flat-(m.flat+w.flat)/2);
-    int fw=q.face_wide-(m.face_wide+w.face_wide)/2;int fl=q.face_long-(m.face_long+w.face_long)/2;for(int v=0;v<s.at.len();v+=3){int x=s.at[v];int far=m_clamp(m_abs(x)-30*MARK_,0,30*MARK_);s.at[v]=x*(6000*MARK_+fw*far)/(6000*MARK_);int b=v+1;int y=s.at[b];if(y<-14*MARK_){s.at[b]=y+(y+14*MARK_)*fl/100;}}
+    s.both(13,20,0,0,off_usual_(q.jut,m.jut,w.jut));s.both(203,13,0,0,off_usual_(q.flat,m.flat,w.flat));
+    int fw=off_usual_(q.face_wide,m.face_wide,w.face_wide);int fl=off_usual_(q.face_long,m.face_long,w.face_long);for(int v=0;v<s.at.len();v+=3){int x=s.at[v];int far=m_clamp(m_abs(x)-30*MARK_,0,30*MARK_);s.at[v]=x*(6000*MARK_+fw*far)/(6000*MARK_);int b=v+1;int y=s.at[b];if(y<-14*MARK_){s.at[b]=y+(y+14*MARK_)*fl/100;}}
 }
 // Ten rows of marks across the lips, from the skin above to the skin below: from the middle to one corner, then to the other. Then how each row goes, hundredths: up, 60 being nought, and out, by how full the
 // upper lip is and the lower; and at the end how much less it is towards the corners.
@@ -76,8 +77,11 @@ const string LIP_GOES_="76 60 0 0 96 60 8 0 72 60 16 0 54 60 12 0 42 60 0 0 42 6
 const string LIDS_="33 7 163 144 145 153 154 155 133 173 157 158 159 160 161 246";
 const string LIDS_LEFT_="362 382 381 380 374 373 390 249 263 466 388 387 386 385 384 398";
 // The edges of the lids, laid on the ball of the eye, and all about them with them.
-void lids_laid_(FaceMesh_ m,P3 right,P3 left){for(int go=0;go<3;go+=1){List<int> now=landed_(m);for(int e=0;e<2;e+=1){List<int> l=marks_of(LIDS_);P3 c=right;if(e==1){l=marks_of(LIDS_LEFT_);c=left;}List<int> by=new List<int>();
-        for(int i=0;i<l.len();i+=1){int o=l[i]*3;P3 v=p3(now[o]-c.x,now[o+1]-c.y,now[o+2]-c.z);int far=m_max(whole_root_(v.x*v.x+v.y*v.y+v.z*v.z),1);int d=1235*MARK_/100-far;by.push(v.x*d/far);by.push(v.y*d/far);by.push(v.z*d/far);}
+void lids_laid_(FaceMesh_ m,P3 right,P3 left,int fold){List<P3> on=new List<P3>();for(int go=0;go<3;go+=1){List<int> now=landed_(m);for(int e=0;e<2;e+=1){List<int> l=marks_of(LIDS_);P3 c=right;if(e==1){l=marks_of(LIDS_LEFT_);c=left;}List<int> by=new List<int>();
+        for(int i=0;i<l.len();i+=1){int o=l[i]*3;
+            // The lids meet beyond the ball, which is 24 mm across where the opening is 30: there they lie on what fills its corners (lib/person_parts, eyes_of). A fold over the inner corner hides much of that one.
+            if(go==0){P3 v=along_by(c,one_long(less(p3(now[o],now[o+1],now[o+2]),c)),1235*MARK_/100);bool out_=v.x<c.x;int past=m_max(m_abs(v.x-c.x)*10/MARK_-66,0);past=past*past*46/2916*MARK_/10;if(out_==(e==1)){past=past*(100-fold)/100;}v.z+=past*32/100;if(out_){past=-past;}v.x+=past;on.push(v);}
+            P3 to=on[e*16+i];by.push(to.x-now[o]);by.push(to.y-now[o+1]);by.push(to.z-now[o+2]);}
         for(int v=0;v<FROM_MARKS_*3;v+=3){P3 d=p3(m.at[v]-c.x,m.at[v+1]-c.y,m.at[v+2]-c.z);int far=(d.x*d.x+d.y*d.y+(d.z-12*MARK_)*(d.z-12*MARK_))/(MARK_*MARK_);if(far>900){continue;}int w=1024-far*1024/900;w=w*w/1024;int a=0;int b=0;int f=0;int sum=0;
             for(int i=0;i<l.len();i+=1){int o=l[i]*3;int ex=now[o]-now[v];int ey=now[o+1]-now[v+1];int ez=now[o+2]-now[v+2];int near=(ex*ex+ey*ey+ez*ez)*16/(MARK_*MARK_);int k=4096/(near*near/64+1);if(near==0){k=4096000;}a+=by[i*3]*k;b+=by[i*3+1]*k;f+=by[i*3+2]*k;sum+=k;}
             if(sum==0){continue;}m.at[v]=m.at[v]+a/sum*w/1024;int v1=v+1;m.at[v1]=m.at[v1]+b/sum*w/1024;int v2=v+2;m.at[v2]=m.at[v2]+f/sum*w/1024;}}}}
@@ -106,7 +110,7 @@ void laid_flat_(FaceMesh_ m,FacePaper_ p,List<int> hue){int n=m.at.len()/3;int w
         int x0=m_max((ax+m_min(0,m_min(bx,cx)))/1024,0);int x1=m_min((ax+m_max(0,m_max(bx,cx)))/1024+1,w-1);int y0=m_max((ay+m_min(0,m_min(by,cy)))/1024,0);int y1=m_min((ay+m_max(0,m_max(by,cy)))/1024+1,w-1);int slack_=m_abs(all_)/64;
         for(int j=y0;j<=y1;j+=1){for(int i=x0;i<=x1;i+=1){int qx=i*1024-ax;int qy=j*1024-ay;int wb=qx*cy-qy*cx;int wc=bx*qy-by*qx;if(all_<0){wb=-wb;wc=-wc;}int whole=m_abs(all_);if(wb< -slack_||wc< -slack_||wb+wc>whole+slack_){continue;}int o=j*w+i;p.far[o]=m_max(p.far[o],r[a]+((r[b]-r[a])*(wb/16)+(r[c]-r[a])*(wc/16))/m_max(whole/16,1));hue[o]=1;}}}}
 // An eye goes where its lids went, all but their opening.
-P3 eye_behind_(FaceShaper_ s,List<int> l,P3 was){P3 d=p3(0,0,0);for(int i=0;i<l.len();i+=1){int o=l[i]*3;d=p3(d.x+s.at[o]-s.was[o],d.y+s.at[o+1]-s.was[o+1],d.z+s.at[o+2]-s.was[o+2]);}int n=l.len();return p3(was.x+d.x/n,was.y+d.y/n,was.z+d.z/n);}
+P3 eye_behind_(FaceShaper_ s,List<int> l,P3 was){for(int i=0;i<16;i+=1){int o=l[i]*3;was.x+=(s.at[o]-s.was[o])/16;was.y+=(s.at[o+1]-s.was[o+1])/16;was.z+=(s.at[o+2]-s.was[o+2])/16;}return was;}
 // Blood nearer the skin on the nose, cheeks and chin; thin skin round the eyes; the red of the lips; the creases, sunk and shaded; and the dark of the nostrils and of the line between the lips.
 void face_coloured_(FacePaper_ p,Looks_ k,bool open,int smile){int dark=m_clamp((k.hide.melanin-90)*1000/160,0,1000);
     p.about(1,0,0,20,15,1000,1000,850,870);p.about(129,0,0,8,8,600,1000,850,870);p.about(358,0,0,8,8,600,1000,850,870);p.about(50,0,0,31,24,1000,1000,915,935);p.about(280,0,0,31,24,1000,1000,915,935);p.about(175,0,0,24,15,1000,1000,945,955);
@@ -152,7 +156,7 @@ export FaceSheet own_face(Looks_ k,Pulls pull,int fat,bool woman){FaceMesh_ m=ne
     List<int> eye=marks_of(FACE_EYE);int apart=k.shape.eye_apart*MARK_/20;P3 right=p3(eye[0]*MARK_/100-apart,eye[1]*MARK_/100,eye[2]*MARK_/100);
     List<Setting> sets=new List<Setting>();sets.push(home_setting(k.shape));sets.push(fat_setting(woman,fat));sets.push(build_setting(k.seed));sets.push(own_setting(k.seed));P3 left=p3(-right.x,right.y,right.z);
     for(int v=0;v<m.at.len();v+=3){for(int i=0;i<sets.len();i+=1){P3 d=sets[i].off(s.was[v]*1000/MARK_,s.was[v+1]*1000/MARK_,s.was[v+2]*1000/MARK_);m.at[v]=m.at[v]+d.x*MARK_/1000;int b=v+1;m.at[b]=m.at[b]+d.y*MARK_/1000;int c=v+2;m.at[c]=m.at[c]+d.z*MARK_/1000;}}
-    right=eye_behind_(s,marks_of(LIDS_),p3(right.x+apart,right.y,right.z));left=eye_behind_(s,marks_of(LIDS_LEFT_),p3(left.x-apart,left.y,left.z));pulled_(s,pull);lids_laid_(m,right,left);
+    right=eye_behind_(s,marks_of(LIDS_),p3(right.x+apart,right.y,right.z));left=eye_behind_(s,marks_of(LIDS_LEFT_),p3(left.x-apart,left.y,left.z));pulled_(s,pull);lids_laid_(m,right,left,m_clamp(k.shape.fold,0,70));
     // The lips meet.
     List<int> meet=marks_of("13 14 82 87 312 317 81 178 311 402 80 88 310 318 191 95 415 324");for(int i=0;i<meet.len();i+=2){int a=meet[i]*3;int b=meet[i+1]*3;for(int c=0;c<3;c+=1){int mid=(m.at[a+c]+m.at[b+c])/2;m.at[a+c]=mid;m.at[b+c]=mid;}int a1=a+1;m.at[a1]=m.at[a1]+26;int b1=b+1;m.at[b1]=m.at[b1]-26;}
     bool open=mouth_opened_(m,pull);FaceMesh_ gap=new FaceMesh_{at:m.at,of_:new List<int>()};if(open){m=lips_apart_(m,gap);}FaceMesh_ f=face_finer_(face_finer_(face_finer_(m)));int w=FACE_WIDE;int n=w*w;FacePaper_ p=new FacePaper_{wide:w,far:new List<int>(n,0),r:new List<int>(n,4096),g:new List<int>(n,4096),b:new List<int>(n,4096),px:new List<int>(),py:new List<int>()};List<int> there=new List<int>(n,0);laid_flat_(f,p,there);if(open){laid_flat_(face_finer_(face_finer_(face_finer_(gap))),p,there);}jaw_rounded_(p,there,marks_of("172 136 150 149 176 148 152 377 400 378 379 365 397"));
@@ -168,9 +172,9 @@ export FaceSheet own_face(Looks_ k,Pulls pull,int fat,bool woman){FaceMesh_ m=ne
 // The brows, hair by hair. Each grows from the skin between the brow's upper edge and its lower: upwards at the inner end, then outwards, and at the last downwards, those
 // below leaning up and those above leaning down so that they meet in a ridge. `full`: hundredths of the usual.
 export Carved brows_on_sheet(FaceSheet s,At_ h,int u,int rgb,int full,int thick,int seed){Carved o=carved();int part=o.part(OF_HAIR,rgb,7);if(s.brow.len()<40){return o;}
-    for(int e=0;e<2;e+=1){int from=e*20;int many=m_clamp(330*full/100*(140+thick)/140,120,640);for(int k=0;k<many;k+=1){int roll=dice(seed*31+k*2+e,3);int t=roll*roll/1024;t=(roll*7+t*3)/10*4;int i=m_min(t/1024,3);int f=t-i*1024;
+    for(int e=0;e<2;e+=1){int from=e*20;int many=m_clamp(430*full/100*(120+thick)/120,120,760);for(int k=0;k<many;k+=1){int roll=dice(seed*31+k*2+e,3);int t=roll*roll/1024;t=(roll*7+t*3)/10*4;int i=m_min(t/1024,3);int f=t-i*1024;
         int ux=s.brow[from+i*2]*(1024-f)+s.brow[from+i*2+2]*f;int uy=s.brow[from+i*2+1]*(1024-f)+s.brow[from+i*2+3]*f;int lx=s.brow[from+10+i*2]*(1024-f)+s.brow[from+12+i*2]*f;int ly=s.brow[from+11+i*2]*(1024-f)+s.brow[from+13+i*2]*f;
-        int up=512+((dice(k*3+e,7)+dice(k*3+e,8)-1023)*(390+thick*2)/1024)*(4096-m_max(t-2400,0)*3/4)/4096;int x=(lx+(ux-lx)/1024*up)/16;int y=(ly+(uy-ly)/1024*up)/16;         // 1/1024 of a dot
+        int up=512+((dice(k*3+e,7)+dice(k*3+e,8)-1023)*(500+thick*3)/1024)*(4096-m_max(t-2400,0)*3/4)/4096;int x=(lx+(ux-lx)/1024*up)/16;int y=(ly+(uy-ly)/1024*up)/16;         // 1/1024 of a dot
         int ax=s.brow[from+8]-s.brow[from];int ay=s.brow[from+9]-s.brow[from+1];int al=m_max(whole_root_(ax*ax+ay*ay),1);int bx=(ux-lx)/1024;int by=(uy-ly)/1024;int bl=m_max(whole_root_(bx*bx+by*by),1);
         int turn=m_clamp(72-t*24/1024,-22,72)-(up-512)*52/1024+(dice(k,11)-512)*26/1024;int cs=turn_cosine_((turn*WHOLE_TURN/360)&65535)>>10;int sn=turn_sine_((turn*WHOLE_TURN/360)&65535)>>10;int dx=ax*cs/al+bx*sn/bl;int dy=ay*cs/al+by*sn/bl;int long_=(5+dice(k,13)*5/1024)*1024-m_max(t-2600,0);int first=o.pos.len()/3;int thin=6+dice(k,17)*5/1024;
         for(int j=0;j<=4;j+=1){int w=j*256;int px=x+dx*long_/1024*w/1024+ax*(w*w/1024)*2/al;int py=y+dy*long_/1024*w/1024+ay*(w*w/1024)*2/al;P3 q=place_between_(s,px,py);P3 n=one_long(p3(q.x,q.y+20*PER_MM*256,q.z));int lift=(w*(1024-w)/1024*3/1024+(w*w/1024)*5/1024+2)*256;q=p3((q.x+(((n.x>>10)*lift)>>10))*u/PER_MM/256,(q.y+(((n.y>>10)*lift)>>10))*u/PER_MM/256,(q.z+(((n.z>>10)*lift)>>10))*u/PER_MM/256);
