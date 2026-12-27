@@ -1,6 +1,6 @@
 # RFC: Signing in to Schooner with a phone, and on machines without a keyboard
 
-- **Status:** Draft. PH-D1 to PH-D5 are David's decisions; everything else is proposed. The exchange of §4 is implemented and tested in software, both ends ([`lib/schooner/phone.cap`](../../lib/schooner/phone.cap)). PH-O1 to PH-O5 are proved for a model of it, not for the code (§4.5). There is no radio or app
+- **Status:** Draft. PH-D1 to PH-D5 are David's decisions; everything else is proposed. The exchange of §4 is implemented and tested in software, both ends ([`lib/schooner/phone.cap`](../../lib/schooner/phone.cap)). PH-O1 to PH-O6 are proved for a model of it, not for the code (§4.5). There is no radio or app
 - **Date:** 27 December 2026
 - **Programme:** Schooner
 - **Amends:** [identity](RFC-schooner-identity.md) (§4 stages 2 and 4, §5, §6 factor R3, §8)
