@@ -4,6 +4,7 @@
 #
 #   capstan run   file.cap... [--release] [--strict] [-- program args]
 #   capstan build file.cap... -o program [--release] [--strict]
+#   capstan test  file.cap... [--release] [--strict]
 #   capstan check file.cap... [--release] [--strict]
 #   capstan fmt   file.cap... [--check]
 #   capstan lsp
@@ -15,18 +16,18 @@ home=${0:A:h:h}
 launch=$home/bin/capstan-launch
 stop() { print -ru2 -- "capstan: $1"; exit 2 }
 
-(( $# )) || stop "usage: capstan (run|build|check|fmt|lsp|version) file.cap... [-o program] [--release] [--strict]"
+(( $# )) || stop "usage: capstan (run|build|test|check|fmt|lsp|version) file.cap... [-o program] [--release] [--strict]"
 cmd=$1
 shift
 case $cmd in
   version|--version) exec $launch $home/libexec/capstanc --version ;;
   fmt) exec $launch $home/libexec/capstanfmt "$@" ;;
   lsp) exec $launch $home/libexec/capstan-lsp --stdlib $home/lib/std "$@" ;;
-  run|build|check) ;;
-  *) stop "$cmd is not one of the commands here: run, build, check, fmt, lsp, version" ;;
+  run|build|test|check) ;;
+  *) stop "$cmd is not one of the commands here: run, build, test, check, fmt, lsp, version" ;;
 esac
 
-typeset -a files flags given
+typeset -a files flags given tests
 out=
 while (( $# )); do
   case $1 in
@@ -41,6 +42,7 @@ while (( $# )); do
 done
 (( $#files )) || stop "no .cap file was named"
 [[ $cmd != build || -n $out ]] || stop "capstan build needs -o program"
+[[ $cmd != test ]] || tests=(--tests)
 [[ $cmd != check ]] || exec $launch $home/libexec/capstanc check --stdlib $home/lib/std "${(@)flags}" "${(@)files}"
 
 # The program records each source's name for its messages, as a path beneath this directory, so that the same sources
@@ -61,7 +63,7 @@ trap 'rm -rf -- $made' EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
-$launch $home/libexec/capstanc native --macos -o $made/program --rt $home/lib/native/rt.cap --stdlib $home/lib/std \
+$launch $home/libexec/capstanc native --macos "${(@)tests}" -o $made/program --rt $home/lib/native/rt.cap --stdlib $home/lib/std \
   --root $here "${(@)flags}" "${(@)sources}" || exit
 chmod 755 $made/program || exit 1
 if [[ $cmd == build ]]; then
@@ -69,5 +71,17 @@ if [[ $cmd == build ]]; then
   # written over.
   mv -f -- $made/program "$out" || exit 1
   exit 0
+fi
+if [[ $cmd == test ]]; then
+  # The program lists its tests, and runs the one whose number is in CAPSTAN_TEST: each in a process of its own.
+  typeset -i i=0 failed=0
+  unset CAPSTAN_TEST
+  names=$($launch $made/program) || stop "the tests cannot be listed"
+  for name in "${(@f)names}"; do
+    if CAPSTAN_TEST=$i $launch $made/program; then print -r -- "  pass  $name"; else print -r -- "  FAIL  $name"; failed+=1; fi
+    i+=1
+  done
+  print -- "$i test(s), $failed failed"
+  exit $(( failed > 0 ))
 fi
 $launch $made/program "${(@)given}"

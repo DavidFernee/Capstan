@@ -71,7 +71,11 @@ zsh install.zsh capstan-macos-arm64.tar.gz
 
 Everything goes into `~/.capstan`; it needs no administrator's password and changes nothing else. A pack that does not
 work on the Mac is not installed, and an older one is replaced only by one that does. `capstan` has `run`, `build`,
-`check`, `fmt`, `lsp` and `version` there; `test` needs the C backend for now.
+`test`, `check`, `fmt`, `lsp` and `version` there.
+
+`capstan test` makes its program with `--tests`: it lists the tests' names, or with `CAPSTAN_TEST=N` runs test N and ends
+with 0 if it passes. Each test runs in a process of its own, where the C backend runs them all in one, so constants that
+hold state begin afresh for each. Files without a test are an error, where the C backend says "0 test(s)".
 
 With `make mac-pack MAC_ADDRESS=https://...` the script fetches the pack from there itself. Nothing is published yet, so
 there is no such address. The SHA-256 is worth as much as the way the script itself came.

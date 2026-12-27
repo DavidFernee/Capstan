@@ -295,3 +295,19 @@ int rt_image_word(int k) {
     if (k >= 0) { rt_mem_fault("a read outside the executable's headers", "CWE-125"); }
     return 0;
 }
+
+// ---- A program built to run its tests (--tests) ---------------------------------
+
+// Whether to run test i: CAPSTAN_TEST is its number. Without CAPSTAN_TEST each test's name is listed, one to a line,
+// and none is run. Each test has a process of its own, so one that fails, or runs out of memory, takes no other along.
+bool rt_mac_test(int i, string name) {
+    if (let wanted = rt_env("CAPSTAN_TEST")) { return wanted == int_to_str(i); }
+    println(name);
+    return false;
+}
+
+// No test has that number, or the tests have been listed.
+void rt_mac_tests_end() {
+    if (let _wanted = rt_env("CAPSTAN_TEST")) { rt_panic("CAPSTAN_TEST is not the number of a test", "CWE-1284", 0); }
+    rt_end(0);
+}

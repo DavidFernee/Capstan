@@ -118,11 +118,11 @@ class Checks:
             env["MAC_FAULT"] = fault
         return run(QEMU, self.loader, made, env=env)
 
-    def text(self, name, body):
+    def text(self, name, body, *flags):
         source = os.path.join(self.tmp, name + ".cap")
         with open(source, "w") as f:
             f.write(body)
-        return self.build(source, name, "--macos")
+        return self.build(source, name, "--macos", *flags)
 
     def refusals(self):
         made, wrong = self.text("hello", 'int main() { println("hello"); return 3; }\n')
@@ -142,6 +142,19 @@ class Checks:
             if "on macOS" not in wrong:
                 return "%s: %r" % (call, wrong)
         return ""
+
+    def tests(self):
+        """A program made with --tests lists its tests, and runs the one it is asked for."""
+        made, wrong = self.text("tested", 'int main() { println("main"); return 9; }\nint half(int n) { return n / 2; }\n'
+                                'test "a \\"b\\" c" { assert(half(4) == 2); println("in it"); }\ntest "fails" { assert(half(5) == 3); }\n', "--tests")
+        if wrong:
+            return wrong
+        for wanted, status, word in ((None, 0, 'a "b" c\nfails\n'), ("0", 0, "in it\n"), ("1", 101, "assertion failed"), ("2", 101, "not the number of a test"), ("00", 101, "not the number of a test")):
+            ended, said = self.start(made, more={"CAPSTAN_TEST": wanted} if wanted else {})
+            if ended != status or word not in said or "main" in said:
+                return "with CAPSTAN_TEST %s, tests ended with %d and said %r" % (wanted, ended, said)
+        _, wrong = self.text("untested", "int main() { return 0; }\n", "--tests")
+        return "" if "there are no tests" in wrong else "a program without tests: %r" % wrong
 
     def twice(self):
         """The same program is the same file."""
@@ -217,7 +230,7 @@ def main():
             problem = c.compiler(sources)
             print(problem or "the compiler for a Mac compiles itself there to the very same file")
             return 1 if problem else 0
-        work = [] if sys.argv[3:] else [pool.submit(c.refusals), pool.submit(c.lacks), pool.submit(c.twice)]
+        work = [] if sys.argv[3:] else [pool.submit(c.refusals), pool.submit(c.lacks), pool.submit(c.tests), pool.submit(c.twice)]
         work += [pool.submit(c.same, p) for p in programs]
         problems = [p for p in (w.result() for w in work) if p]
     if not sys.argv[3:] and len(c.compared) < AT_LEAST:

@@ -163,7 +163,7 @@ string dir_of(string path) {
 export void usage() {
     println("Capstan " + VERSION);
     println("usage: capstanc (check|build|test) [-o out.c] [--sendable] [--strict] [--release] [--keep-checks] [--stdlib DIR] [--root DIR] [--net-ipv4] file.cap...");
-    println("       capstanc native -o program --rt lib/native/rt.cap [--map symbols.txt] [--root DIR] [(--kernel | --program) [--arm64] | --macos] [--strict] [--release] [--net-ipv4] file.cap...");
+    println("       capstanc native -o program --rt lib/native/rt.cap [--map symbols.txt] [--root DIR] [(--kernel | --program) [--arm64] | --macos [--tests]] [--strict] [--release] [--net-ipv4] file.cap...");
     println("       capstanc check (--blocks | --blocks-as-actor FUNCTION | --blocks-as-main-new FUNCTION) file.cap...");
     println("       capstanc check (--const-reads | --const-reads-as-actor FUNCTION) file.cap...");
 }
@@ -203,6 +203,7 @@ int main() {
     bool program = false;
     bool arm = false;
     bool mac = false;
+    bool tests = false;
     bool net_ipv4 = false;
     bool privileged_tests = false;
     string query = "";
@@ -235,6 +236,8 @@ int main() {
             arm = true;
         } else if (arg == "--macos") {
             mac = true;
+        } else if (arg == "--tests") {
+            tests = true;
         } else if (arg == "--const-reads" || arg == "--const-reads-as-actor") {
             // Concurrency A5: report which constants are confined and which functions read them,
             // or apply A9's rule to one function as if it were an actor's behaviour (check only).
@@ -362,6 +365,10 @@ int main() {
         println("capstanc: --macos applies to native only, and not together with --kernel, --program or --arm64");
         return 2;
     }
+    if (tests && !mac) {
+        println("capstanc: --tests applies only to native with --macos; `capstanc test` makes the tests of every other program");
+        return 2;
+    }
     if (arm && !kernel && !program) {
         println("capstanc: --arm64 applies only to native with --kernel or --program, for Schooner; --macos makes programs for Macs");
         return 2;
@@ -430,7 +437,7 @@ int main() {
     Emitted em = new Emitted{c_source: new List<CChunk>(), image: "", map: new List<string>()};
     int privileged_named = 0;
     if (privileged_tests) { privileged_named = operands; }
-    int status = compile(ctx, cmd, sources, rt_path, map_file, kernel, stdlib, std_dir, net_ipv4, privileged_named, query, program_name, arm, mac, em);
+    int status = compile(ctx, cmd, sources, rt_path, map_file, kernel, stdlib, std_dir, net_ipv4, privileged_named, query, program_name, arm, mac, tests, em);
     if (status != 0 || cmd == "check") { return status; }
     // The symbol map (--map) and a native executable are the code generator's FileBytes, written
     // to the files the operator named (arg_write); C is its CSource, from the emitter to the file
@@ -514,7 +521,7 @@ string recorded_name(Source s) {
 // goes into em, for main to write. 0 on success.
 // privileged_named: under --privileged-tests, the number of leading sources (the files the operator
 // named, not --rt) that have every privilege; 0 otherwise.
-export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Source map_file, bool kernel, string stdlib, Directory? std_dir, bool net_ipv4, int privileged_named, string query, string program_name, bool arm, bool mac, Emitted em) {
+export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Source map_file, bool kernel, string stdlib, Directory? std_dir, bool net_ipv4, int privileged_named, string query, string program_name, bool arm, bool mac, bool tests, Emitted em) {
     CompileBudget budget = new_compile_budget();
     List<Node> decls = new List<Node>();
     Map<int> loaded = new Map<int>();
@@ -697,7 +704,7 @@ export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Sour
     c.privileged_files = privileges;
     c.privileged_named = named_privileges;
     c.net_ipv4 = net_ipv4;
-    check_program(c, decls, cmd == "build" || cmd == "native");
+    check_program(c, decls, cmd == "build" || (cmd == "native" && !tests));
     print_diags(ctx);
     int errors = error_count(ctx);
     if (errors > 0) {
@@ -747,6 +754,10 @@ export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Sour
     List<string> names = new List<string>();
     for (int f2 = 0; f2 < read.len(); f2 += 1) { names.push(recorded_name(read[f2])); }
     c.run_names = names;
+    if (tests && mac_tests(decls) == 0) {
+        println("capstanc: there are no tests in these files");
+        return 1;
+    }
     // The code generators read the checked tree and never change a type: equal ones are shared.
     share_types(decls);
     // The test toolchain checks that code generation changed no type (share_types is sound

@@ -1080,6 +1080,53 @@ void mac_sign(List<int> file, MacPlan p) {
     for (int i = 0; i < o.len(); i += 1) { file.push(o[i]); }
 }
 
+// `test "name" { ... }` in a program built to run its tests (--tests): from here on each is a function that no source
+// can name, with the test's name after its body. How many there are.
+export int mac_tests(List<Node> decls) {
+    int n = 0;
+    for (int i = 0; i < decls.len(); i += 1) {
+        Node d = decls[i];
+        if (d.k == N_TEST) {
+            Node name = mk_node_s(N_STR, d.s, d.file, d.line);
+            name.ty = mk_type(TY_STR);
+            d.kids.push(name);
+            d.k = N_FN;
+            d.s = "test " + int_to_str(n);
+            d.ty = mk_type(TY_VOID);
+            n += 1;
+        }
+    }
+    return n;
+}
+
+// The end of the start of such a program, in place of main: rt_mac_test(i, name) says whether test i is the one to
+// run. False if the program has no tests to run.
+export bool emit_mac_tests(NGen g, List<Node> decls) {
+    int n = 0;
+    for (int i = 0; i < decls.len(); i += 1) {
+        Node d = decls[i];
+        if (d.k == N_FN && d.s == "test " + int_to_str(n)) {
+            int next = new_label(g);
+            mov_ri(g, RAX, n);
+            push_r(g, RAX);
+            nx_expr(g, d.kids[1]);
+            push_r(g, RAX);
+            call_l(g, fn_label(g, "rt_mac_test"));
+            alu_ri(g, 0, RSP, 16);
+            alu_ri(g, 7, RAX, 0);
+            jcc_l(g, CC_E, next);
+            call_l(g, fn_label(g, d.s));
+            mov_ri(g, RAX, 0);
+            push_r(g, RAX);
+            call_l(g, fn_label(g, "rt_end"));
+            bind(g, next);
+            n += 1;
+        }
+    }
+    if (n > 0) { call_l(g, fn_label(g, "rt_mac_tests_end")); }
+    return n > 0;
+}
+
 export string? native_mac(Checker c, List<Node> decls, int rt_file, string map_path, List<string> map_out, List<string> file_names) {
     if (let g = linked_twice(c, decls, rt_file, map_path, map_out, file_names, false, 3, true)) {
         if (g.rel_code.len() > 0) {

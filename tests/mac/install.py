@@ -17,9 +17,17 @@ import tempfile
 COMPILER = """#!/bin/sh
 for word; do
   shift
-  case $word in --macos) ;; *) set -- "$@" "$word" ;; esac
+  case $word in --macos) ;; --tests) tests=1 ;; *) set -- "$@" "$word" ;; esac
 done
+if [ "$tests" ]; then
+  while [ "$1" != -o ]; do shift; done
+  exec cp "%s" "$2"
+fi
 exec "%s" "$@"
+"""
+# Stands for a program made to run its tests (mac.py has a real one).
+TESTS = """#!/bin/sh
+case ${CAPSTAN_TEST-list} in list) printf 'one * two\\nthe -n second\\nlast\\n' ;; 0) echo hello ;; 1) echo why >&2; exit 101 ;; 2) ;; *) exit 9 ;; esac
 """
 
 
@@ -64,7 +72,8 @@ def main():
                 wrong.append("%s left %s behind" % (what, left))
 
         # The pack: pack.py asks the "compiler" for three programs; the compiler's is the stand-in, the others are real.
-        script(tmp + "/stand-in", COMPILER % (root + "/build/capstanc"))
+        script(tmp + "/stand-in", COMPILER % (tmp + "/tests", root + "/build/capstanc"))
+        script(tmp + "/tests", TESTS)
         script(tmp + "/packer", """#!/bin/sh
 case " $* " in
   *" -o "*"/capstanc "*) cp "%s/stand-in" "$4" ;;
@@ -154,14 +163,17 @@ cp "%s" "$2"
         expect("fmt --check", run(capstan, "fmt", "--check", "bad.cap"), 1)
         expect("fmt", run(capstan, "fmt", "bad.cap"), 0)
         expect("fmt --check again", run(capstan, "fmt", "--check", "bad.cap"), 0)
+        got = run(capstan, "test", "a file.cap", CAPSTAN_TEST="2")
+        if got != (1, "hello\n  pass  one * two\nwhy\n  FAIL  the -n second\n  pass  last\n3 test(s), 1 failed\n"):
+            wrong.append("test ended with %d and said: %s" % got)
         expect("version", run(capstan, "version"), 0, "Capstan ")
-        for command in ((), ("test", "a file.cap"), ("run",), ("build", "a file.cap"), ("run", "a file.cap", "-o", "x"), ("run", "--nothing", "a file.cap"), ("build", "/etc/passwd", "-o", "x")):
+        for command in ((), ("debug", "a file.cap"), ("test", "a file.cap", "--", "x"), ("run",), ("build", "a file.cap"), ("run", "a file.cap", "-o", "x"), ("run", "--nothing", "a file.cap"), ("build", "/etc/passwd", "-o", "x")):
             expect("capstan " + " ".join(command), run(capstan, *command), 2, "capstan: ")
         nothing_left("a command")
     if wrong:
         print("the Mac's install script and command:\n  " + "\n  ".join(wrong))
         return 1
-    print("the Mac's install script takes only its own pack, on a Mac, into a folder of its own, and all or nothing; run, build, check and fmt work from it")
+    print("the Mac's install script takes only its own pack, on a Mac, into a folder of its own, and all or nothing; run, build, test, check and fmt work from it")
     return 0
 
 

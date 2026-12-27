@@ -352,7 +352,7 @@ export int rt_label(NGen g, string name) {
     return l2;
 }
 
-int fn_label(NGen g, string name) {
+export int fn_label(NGen g, string name) {
     if (let l = g.fn_lab.get(name)) { return l; }
     int l2 = new_label(g);
     g.fn_lab.set(name, l2);
@@ -3089,7 +3089,7 @@ void nx_peek_poke(NGen g, Node e, string f) {
     }
 }
 
-void nx_expr(NGen g, Node e) {
+export void nx_expr(NGen g, Node e) {
     int k = e.k;
     if (k == N_INT) {
         mov_ri(g, RAX, e.n);
@@ -4489,6 +4489,7 @@ void emit_start(NGen g, List<Node> decls) {
     // rbp = 0 ends the frame chain the collector walks.
     mov_ri(g, RBP, 0);
     call_l(g, rt_label(g, "init_globals"));
+    if (emit_mac_tests(g, decls)) { return; }
     call_l(g, fn_label(g, "main"));
     bool int_main = false;
     int main_loc = 0;

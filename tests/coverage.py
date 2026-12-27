@@ -281,6 +281,7 @@ def compiler(work, counts, branches=None):
     # Programs for a Mac, as tests/mac/mac.py builds them, with the two builtins that target refuses.
     jobs += [["native", "--macos", "-o", out, "--rt", nrt, f] for f in tests("tests/accept", "tests/runtime")]
     lacks = []
+    jobs += [["native", "--macos", "--tests", "--stdlib", STDLIB, "-o", out, "--rt", nrt] + files for files in LIBRARY_TESTS]
     for name, use in (("display", "host_display()"), ("shm", "host_shm(64)")):
         lacks.append(["native", "--macos", "-o", out, "--rt", nrt, os.path.join(work, "mac_%s.cap" % name)])
         with open(lacks[-1][-1], "w") as f:
@@ -302,6 +303,7 @@ def compiler(work, counts, branches=None):
     must_refuse = [["native", "--program", "--kernel", "-o", os.path.join(work, "both.cap"), "--rt", nrt, r42],
                    ["native", "--program", "-o", os.path.join(work, "Not-a-name.cap"), "--rt", nrt, r42],
                    ["native", "--arm64", "-o", out, "--rt", nrt, r42],
+                   ["native", "--tests", "-o", out, "--rt", nrt, r42],
                    ["native", "--macos", "--kernel", "-o", out, "--rt", nrt, r42],
                    ["check", uses_std, "--stdlib"], ["check", "--stdlib", "", uses_std], ["build", "--kernel", "-o", out, r42],
                    ["native", "-o", out, "--rt", nrt, r42, "--root"], ["native", "-o", out, "--rt", nrt, "--root", "", r42],
