@@ -429,6 +429,16 @@ def laid(parts, cloth, near=11000, pose=None):
         if not len(i): continue
         from_ = P[i] + N[i] * -12; ray = casts(cloth); k = ray.intersects_first(from_, N[i]); ok = k >= 0; on_ = cloth['p'][cloth['f'][np.maximum(k, 0)]].mean(1); ok &= np.linalg.norm(on_ - P[i], axis=1) < 70; bare_at = cKDTree(P[i[~ok]]) if (~ok).any() else None; deep_ = bare_at.query(P[i], distance_upper_bound=20., workers=-1)[0] > 12 if bare_at else np.ones(len(i), bool); g = np.flatnonzero(ok & deep_); rgb[i[g]] = cloth['rgb'][cloth['f'][k[g], 0]]
         say('trunk under cloth', len(g), 'of', len(i))
+    # A waistband that comes out through the shirt hanging over it: a strip of the trousers' colour with shirt above it and below. The shirt goes on over it.
+    b_ = np.flatnonzero(np.isin(mine, [j for j, q in enumerate(o) if q.get('falls')]) & (P[:, 1] > .40 * level) & (P[:, 1] < .74 * level) & (np.abs(P[:, 2]) < 230)); leg_ = b_[P[b_, 1] < .46 * level]
+    if len(leg_) > 2000:
+        tone_ = np.median(rgb[leg_], 0); like_ = np.abs(rgb[b_] - tone_).max(1) < .05 + .25 * tone_.max(); plain_ = like_[P[b_, 1] < .46 * level].mean() > .8; turn_ = ((np.arctan2(P[b_, 2], -P[b_, 0]) + np.pi) * 24).astype(int); hem_ = np.full(152, 9e9)
+        if plain_:
+            for w_ in np.unique(turn_):          # how low the shirt comes here, if it does
+                y_ = P[b_[(turn_ == w_) & ~like_], 1]
+                if len(y_) > 300: hem_[w_] = np.quantile(y_, .04)
+            strip_ = like_ & (P[b_, 1] > hem_[turn_] + 45) & (P[b_, 1] < .68 * level); ok_ = np.flatnonzero(~like_ & (P[b_, 1] > hem_[turn_] + 10))
+            if 200 < strip_.sum() < .3 * len(b_) and len(ok_) > 500: t_ = b_[strip_]; far_, k_ = cKDTree(P[b_[ok_]]).query(P[t_], 8, workers=-1); g_ = b_[ok_[k_]]; rgb[t_] = rgb[g_[:, 0]] * .5 + np.median(rgb[g_], 1) * .5; slope[t_] = N[t_]; real[t_] = P[t_]; say('shirt laid over a waistband,', len(t_), 'points')
     say('colours'); fewfold = np.flatnonzero((x % K == 0) & (y % K == 0)); sky = lit(all_, real[fewfold], slope[fewfold]); thin = np.flatnonzero((sky < .4) & np.isin(mine[fewfold], [j for j, q in enumerate(o) if q.get('falls')])); sky[thin] = np.maximum(sky[thin], lit(all_, real[fewfold[thin]], -slope[fewfold[thin]]) * .9)          # a collar is seen from both sides: whichever is outside
     neck = np.flatnonzero(np.isin(mine[fewfold], np.arange(len(heads), len(heads) + len(limbs)))); d = top_.query(P[fewfold[neck]], workers=-1)[0]; sky[neck[d < 16]] = np.maximum(sky[neck[d < 16]], .7); sky[neck] = np.maximum(sky[neck], .42); neck = np.flatnonzero(np.isin(mine[fewfold], np.arange(len(heads)))); d = cKDTree(join(limbs)['p'][::3]).query(P[fewfold[neck]], distance_upper_bound=16., workers=-1)[0]; sky[neck[d < 16]] = np.maximum(sky[neck[d < 16]], .7); say('light')
     grid = np.zeros((SIDE, SIDE)); has = np.zeros((SIDE, SIDE), bool); grid[y[fewfold] // K, x[fewfold] // K] = sky; has[y[fewfold] // K, x[fewfold] // K] = True; near_ = ndimage.distance_transform_edt(~has, return_distances=False, return_indices=True); grid = grid[near_[0], near_[1]]
