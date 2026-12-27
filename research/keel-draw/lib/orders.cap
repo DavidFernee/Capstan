@@ -1,0 +1,228 @@
+// The picture list: what a card is asked to do, as plain whole numbers. web/screen.js does what it says in a browser, and lib/exact.cap
+// does the same in Capstan. README.md gives every order and its numbers.
+//
+// A shape, a picture, a program and rows are things that only this file can make. A list can be asked to use only what it was asked to make,
+// so there is no number to get wrong (CWE-822), and none of them can be used for another (CWE-843).
+//
+// Constants, and only they, are in 2^-32: `exactly(thousandths)` gives one. A card rounds what it is given to 24 bits; lib/exact.cap does not.
+
+export const int DR_ONE = 4294967296;
+const int DR_BEHIND = 64;                 // constants from here on are for one drawing
+
+export int exactly(int thousandths) { return thousandths * DR_ONE / 1000; }
+
+export opaque struct KeelProgram { int id; }
+export opaque struct KeelShape {
+    int id;
+    int indices;
+    int triangles() { return self.indices / 3; }
+}
+export opaque struct KeelPicture {
+    int id;
+    int wide;
+    int high;
+    int deep;
+    int number() { return self.id; }              // for the page, which may bring a photograph to it
+    int across() { return self.wide; }
+    int up() { return self.high; }
+    int sheets() { return self.deep; }
+}
+export opaque struct KeelRows { int id; int count; }
+// Which numbers a card already has, for the next list to go on from.
+export opaque struct KeelUsed { List<int> used; }
+
+// How a picture is kept.
+export enum KeelForm { Colours, Bright, BrightBare, Depth, Grey, Heights }
+// How a drawing is laid over what is there.
+export enum KeelLay { Solid, Over, OverHidden, Added, Sky, Shadow, Thin, Finish }
+
+export opaque struct KeelOrders {
+    List<int> list;
+    List<int> used;            // the next number for shapes, pictures, programs, rows
+
+    // ---- making things, before the first picture ----
+    // Nothing, where either shade has a fault.
+    KeelProgram? program(KeelShade corners, KeelShade pixels) {
+        if (let c = corners.told()) {
+            if (let p = pixels.told()) {
+                if (!corners.fits(pixels)) { return none; }
+                int id = dr_next(self, 2);
+                self.list.push(1);
+                self.list.push(id);
+                dr_all(self.list, c);
+                dr_all(self.list, p);
+                return new KeelProgram{id: id};
+            }
+        }
+        return none;
+    }
+    // Corners in five numbers each: place (whole numbers of any size the shader knows), way and code in four signed bytes, colour and stuff
+    // in four bytes. Then three numbers for each triangle.
+    KeelShape shape(List<int> corners, List<int> indices) {
+        int id = dr_next(self, 0);
+        self.list.push(2);
+        self.list.push(id);
+        self.list.push(corners.len() / 5);
+        self.list.push(indices.len());
+        dr_all(self.list, corners);
+        dr_all(self.list, indices);
+        return new KeelShape{id: id, indices: indices.len()};
+    }
+    // One that the page holds packed, so that its numbers need not come through here.
+    KeelShape packed(int block, int corners, int indices) {
+        int id = dr_next(self, 0);
+        dr_four(self, 3, 4, id, block, corners, indices);
+        return new KeelShape{id: id, indices: indices};
+    }
+    // wrap: 1 across, 2 up, 4 deep. smooth: 0 the nearest dot, 1 blended, 3 blended and sharp when seen edge on.
+    KeelPicture picture(KeelForm form, int wide, int high, int levels, int wrap, int smooth) { return dr_picture(self, 0, form, wide, high, 1, levels, wrap, smooth); }
+    KeelPicture sheets(KeelForm form, int side, int count, int levels, int wrap, int smooth) { return dr_picture(self, 1, form, side, side, count, levels, wrap, smooth); }
+    KeelPicture solid(KeelForm form, int side, int levels) { return dr_picture(self, 2, form, side, side, side, levels, 7, 1); }
+    // The depth of what the light sees, to be asked about by see_shade, and the depth of what the eye sees, to be read as numbers.
+    KeelPicture shadow(int side) { return dr_picture(self, 3, KeelForm.Depth, side, side, 1, 1, 0, 1); }
+    KeelPicture depth(int wide, int high) { return dr_picture(self, 0, KeelForm.Depth, wide, high, 1, 1, 0, 2); }
+    // Colours: 0xAABBGGRR for each dot, from the bottom left. Heights: 1/65536.
+    void fill(KeelPicture p, List<int> dots) { dr_four(self, 5, 2, p.id, dots.len(), 0, 0); dr_all(self.list, dots); }
+    void smaller(KeelPicture p) { dr_four(self, 6, 1, p.id, 0, 0, 0); }          // works out its smaller levels
+    // Sixteen numbers a row, which stay as they are.
+    KeelRows rows(List<int> sixteens) {
+        int id = dr_next(self, 3);
+        dr_four(self, 7, 2, id, sixteens.len() / 16, 0, 0);
+        dr_all(self.list, sixteens);
+        return new KeelRows{id: id, count: sixteens.len() / 16};
+    }
+    // Rows for this picture alone.
+    KeelRows passing(List<int> sixteens) {
+        dr_four(self, 7, 2, 0, sixteens.len() / 16, 0, 0);
+        dr_all(self.list, sixteens);
+        return new KeelRows{id: 0, count: sixteens.len() / 16};
+    }
+    void forget_picture(KeelPicture p) { dr_four(self, 8, 2, 1, p.id, 0, 0); }
+    void forget_shape(KeelShape s) { dr_four(self, 8, 2, 0, s.id, 0, 0); }
+    void forget_rows(KeelRows r) { dr_four(self, 8, 2, 2, r.id, 0, 0); }
+
+    // ---- drawing ----
+    // What is drawn from here on goes to the screen, or to part of it.
+    void to_screen(int x, int y, int wide, int high) { dr_ten(self, 9, 10, -1, 0, 0, -1, 1, x, y, wide, high, 0); }
+    // To one sheet and one level of a picture, or to `high` of its rows from y on.
+    void to_picture(KeelPicture p, int sheet, int level) { dr_ten(self, 9, 10, p.id, sheet, level, -1, 1, 0, 0, dr_most(p.wide >> level, 1), dr_most(p.high >> level, 1), 0); }
+    void to_strip(KeelPicture p, int sheet, int y, int high) { dr_ten(self, 9, 10, p.id, sheet, 0, -1, 1, 0, y, p.wide, high, 0); }
+    void to_part(KeelPicture p, int x, int y, int wide, int high) { dr_ten(self, 9, 10, p.id, 0, 0, -1, 1, x, y, wide, high, 0); }
+    // To part of a picture and its depth, each dot worked out from so many places within it. `settle` makes them readable.
+    void to_scene(KeelPicture colour, KeelPicture depth, int samples, int x, int y, int wide, int high, bool fresh) {
+        int clear = 0;
+        if (fresh) { clear = 3; }
+        dr_ten(self, 9, 10, colour.id, 0, 0, depth.id, samples, x, y, wide, high, clear);
+    }
+    void to_shadow(KeelPicture p) { dr_ten(self, 9, 10, -1, 0, 0, p.id, 1, 0, 0, p.wide, p.high, 2); }
+    void settle() { self.list.push(10); }
+
+    // Constants from number `first` on, four parts each, in 2^-32.
+    void constants(int first, List<int> parts) {
+        dr_four(self, 11, 2, first, parts.len() / 4, 0, 0);
+        for (int i = 0; i < parts.len() / 4 * 4; i += 1) { dr_wide(self.list, parts[i]); }
+    }
+    void constant(int i, int x, int y, int z, int w) {
+        dr_four(self, 11, 2, i, 1, 0, 0);
+        dr_wide(self.list, x);
+        dr_wide(self.list, y);
+        dr_wide(self.list, z);
+        dr_wide(self.list, w);
+    }
+    // Two at once: all four parts of the first, and the first part of the next.
+    void constants_two(int i, int x, int y, int z, int w, int next) {
+        dr_four(self, 11, 2, i, 2, 0, 0);
+        dr_wide(self.list, x);
+        dr_wide(self.list, y);
+        dr_wide(self.list, z);
+        dr_wide(self.list, w);
+        dr_wide(self.list, next);
+        for (int j = 0; j < 6; j += 1) { self.list.push(0); }
+    }
+    void look(int place, KeelPicture p) { dr_four(self, 12, 2, place, p.id, 0, 0); }
+    void look_away(int place) { dr_four(self, 12, 2, place, -1, 0, 0); }
+
+    // Copies of a shape, one for each of `count` rows from `from` on.
+    void draw(KeelProgram p, KeelShape s, KeelRows r, int from, int count, KeelLay lay) { self.draw_part(p, s, s, 0, s.indices, r, from, count, lay, false); }
+    // Held close to the eye, in front of all else.
+    void draw_close(KeelProgram p, KeelShape s, KeelRows r, int from, int count, KeelLay lay) { self.draw_part(p, s, s, 0, s.indices, r, from, count, lay, true); }
+    // The corners of one shape, joined up as part of another says.
+    void draw_part(KeelProgram p, KeelShape s, KeelShape joined, int first, int indices, KeelRows r, int from, int count, KeelLay lay, bool close) {
+        int how = dr_lay(lay);
+        if (close) { how = how | 64; }
+        if (count > 0 && indices > 0) { dr_ten(self, 13, 9, p.id, s.id, joined.id, first, indices, r.id, from, count, how, 0); }
+    }
+    // Copies told apart only by their number, with no rows.
+    void draw_many(KeelProgram p, KeelShape s, int count, KeelLay lay) { if (count > 0) { dr_ten(self, 13, 9, p.id, s.id, s.id, 0, s.indices, -1, 0, count, dr_lay(lay), 0); } }
+    // A square from corner to corner of where it goes, by three corners that hold it.
+    void fill_with(KeelProgram p, KeelLay lay) { dr_ten(self, 13, 9, p.id, -1, -1, 0, 3, 0, 0, 1, dr_lay(lay), 0); }
+    // Shapes with no corners of their own: the shader works out where each is from its number. Squares of four corners, or lines of two.
+    void squares(KeelProgram p, int count, KeelLay lay) { if (count > 0) { dr_ten(self, 13, 9, p.id, -1, -1, 0, 4, 0, 0, count, dr_lay(lay) | 128, 0); } }
+    void lines(KeelProgram p, int count, KeelLay lay) { if (count > 0) { dr_ten(self, 13, 9, p.id, -1, -1, 0, count * 2, 0, 0, 1, dr_lay(lay) | 256, 0); } }
+
+    List<int> told() { return self.list; }
+    KeelUsed so_far() { return new KeelUsed{used: self.used}; }
+}
+
+export KeelOrders keel_orders() {
+    List<int> used = new List<int>(4, 0);
+    used[3] = 1;                                  // rows 0 are the passing ones
+    return new KeelOrders{list: new List<int>(), used: used};
+}
+// Another list for the same card, once the last has been sent: it goes on from the numbers that have been used.
+export KeelOrders keel_orders_after(KeelUsed u) { return new KeelOrders{list: new List<int>(), used: u.used}; }
+
+int dr_most(int a, int b) { if (a > b) { return a; } return b; }
+int dr_next(KeelOrders o, int kind) { int n = o.used[kind]; o.used[kind] = n + 1; return n; }
+void dr_all(List<int> l, List<int> more) { for (int i = 0; i < more.len(); i += 1) { l.push(more[i]); } }
+// An order and its first n numbers.
+void dr_four(KeelOrders o, int what, int n, int a, int b, int c, int d) {
+    o.list.push(what);
+    o.list.push(a);
+    if (n > 1) { o.list.push(b); }
+    if (n > 2) { o.list.push(c); }
+    if (n > 3) { o.list.push(d); }
+}
+void dr_ten(KeelOrders o, int what, int n, int a, int b, int c, int d, int e, int f, int g, int h, int i, int j) {
+    dr_four(o, what, 4, a, b, c, d);
+    o.list.push(e);
+    if (n > 5) { o.list.push(f); }
+    if (n > 6) { o.list.push(g); }
+    if (n > 7) { o.list.push(h); }
+    if (n > 8) { o.list.push(i); }
+    if (n > 9) { o.list.push(j); }
+}
+KeelPicture dr_picture(KeelOrders o, int kind, KeelForm form, int wide, int high, int deep, int levels, int wrap, int smooth) {
+    int f = 0;
+    match (form) { case Colours { f = 0; } case Bright { f = 1; } case BrightBare { f = 2; } case Depth { f = 3; } case Grey { f = 4; } case Heights { f = 5; } }
+    int id = dr_next(o, 1);
+    dr_ten(o, 4, 9, id, kind, f, wide, high, deep, levels, wrap, smooth, 0);
+    return new KeelPicture{id: id, wide: wide, high: high, deep: deep};
+}
+// 1 laid over, 2 added; 4 hidden by what is nearer, 8 hides what is further; 16 pushed back; 32 thin edges.
+int dr_lay(KeelLay lay) {
+    match (lay) {
+        case Solid { return 12; } case Over { return 1; } case OverHidden { return 5; } case Added { return 6; }
+        case Sky { return 4; } case Shadow { return 28; } case Thin { return 44; } case Finish { return 0; }
+    }
+}
+
+// ---- shaders that most lists want ----
+// Corners for fill_with: the first tone handed on is the place, 0 to 1 across and up.
+export void dr_corner_to_corner(KeelShade c) {
+    KeelTone k = c.where().x();
+    KeelTone right = k.under(1500).times(k.above(500)).by(2000);
+    KeelTone up = k.above(1500).by(2000);
+    c.carry(0, c.join(right, up, c.number(0), c.number(0)));
+    c.place(c.join(right.by(2000).add(-1000), up.by(2000).add(-1000), c.number(1000), c.number(1000)));
+}
+// Shows picture 0 as it is.
+export KeelProgram? keel_shown(KeelOrders o) {
+    KeelShade c = keel_corners(0, 1);
+    dr_corner_to_corner(c);
+    List<KeelSeen> see = new List<KeelSeen>();
+    see.push(KeelSeen.Flat);
+    KeelShade p = keel_pixels(1, 0, see);
+    p.colour(p.see_level(0, p.input(0), p.number(0)));
+    return o.program(c, p);
+}

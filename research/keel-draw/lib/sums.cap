@@ -1,0 +1,180 @@
+// The sums a shader needs, in whole numbers that count 2^-32: the same answer on every machine, to the last bit.
+// What would be too large stays at the largest there is, as a card's numbers do, and nothing here can stop a program.
+// The long rows of numbers are the parts of short sums that lie closest to each curve, fitted for these; how far out they are is beside each.
+
+export const int DR_BIG = 4611686018427387904;     // 2^62
+const int DR_HALF_TURN = 13493037705;       // pi
+
+export int dr_bare_(int a) { if (a < 0) { return -a; } return a; }
+export int dr_held_(int a, int lo, int hi) { if (a < lo) { return lo; } if (a > hi) { return hi; } return a; }
+// How many bits a number that is not less than nothing needs.
+export int dr_bits(int a) {
+    int n = 0;
+    if (a >= 4294967296) { n += 32; a = a >> 32; }
+    if (a >= 65536) { n += 16; a = a >> 16; }
+    if (a >= 256) { n += 8; a = a >> 8; }
+    if (a >= 16) { n += 4; a = a >> 4; }
+    while (a > 0) { n += 1; a = a >> 1; }
+    return n;
+}
+export int dr_plus(int a, int b) { return dr_held_(dr_held_(a, -DR_BIG, DR_BIG - 1) + dr_held_(b, -DR_BIG, DR_BIG - 1), -DR_BIG, DR_BIG); }
+export int dr_mul(int a, int b) {
+    if (a < 2147483648 && a > -2147483648 && b < 4294967296 && b > -4294967296) { return (a * b) >> 32; }
+    if (a < 140737488355328 && a > -140737488355328 && b < 140737488355328 && b > -140737488355328) {      // each under 32768
+        int bl = b & 4294967295;
+        int al = a & 4294967295;
+        return (a >> 32) * b + al * (b >> 32) + (((al >> 1) * bl) >> 31);
+    }
+    if (a == 0 || b == 0) { return 0; }
+    int x = dr_bare_(dr_held_(a, -DR_BIG, DR_BIG));
+    int y = dr_bare_(dr_held_(b, -DR_BIG, DR_BIG));
+    bool turned = (a < 0) != (b < 0);
+    int r = DR_BIG;
+    if (dr_bits(x) + dr_bits(y) < 94) {
+        int xl = x & 4294967295;
+        r = (x >> 32) * y + xl * (y >> 32) + (((xl >> 1) * (y & 4294967295)) >> 31);
+    }
+    if (turned) { return -r; }
+    return r;
+}
+// One over it; nothing for nothing.
+export int dr_inverse(int a) {
+    if (a == 0) { return 0; }
+    int x = dr_bare_(dr_held_(a, -DR_BIG, DR_BIG));
+    int up = 31 - dr_bits(x);
+    int m = 0;
+    if (up >= 0) { m = x << up; } else { m = x >> -up; }       // 2^30 to 2^31
+    int q = DR_BIG / m;
+    int r = 0;
+    int s = up + 2;                                             // 2^64 / x
+    if (s >= 30) { r = DR_BIG; } else { if (s >= 0) { r = q << s; } else { r = q >> -s; } }
+    if (a < 0) { return -r; }
+    return r;
+}
+export int dr_whole_root(int v) {
+    if (v < 1) { return 0; }
+    int r = 1 << ((dr_bits(v) + 1) / 2);
+    while (true) { int n = (r + v / r) >> 1; if (n >= r) { return r; } r = n; }
+}
+export int dr_root(int a) {
+    if (a <= 0) { return 0; }
+    int up = (62 - dr_bits(a)) / 2;
+    if (up < 0) { up = 0; }
+    int r = dr_whole_root(a << (2 * up));                       // root(a) is this over 2^up, and the root of 2^-32 is 2^-16
+    if (up <= 16) { return r << (16 - up); }
+    return r >> (up - 16);
+}
+int dr_exp2_part(int f) {                                       // 0 to 1; out by 6e-11
+    int r = 92993;
+    r = 614155 + ((r * f) >> 32);
+    r = 5768060 + ((r * f) >> 32);
+    r = 41289822 + ((r * f) >> 32);
+    r = 238393414 + ((r * f) >> 32);
+    r = 1031764350 + ((r * (f >> 1)) >> 31);
+    r = 2977044503 + ((r * (f >> 1)) >> 31);
+    return 4294967296 + dr_mul(r, f);
+}
+export int dr_exp2(int a) {
+    if (a >= 30 * DR_ONE) { return DR_BIG; }
+    if (a < -33 * DR_ONE) { return 0; }
+    int whole = a >> 32;
+    int r = dr_exp2_part(a & 4294967295);
+    if (whole >= 0) { return r << whole; }
+    return r >> -whole;
+}
+export int dr_log2(int a) {                                     // out by 2e-10
+    int x = dr_held_(a, 4, DR_BIG);
+    int n = dr_bits(x) - 33;
+    int f = 0;
+    if (n >= 0) { f = (x >> n) - DR_ONE; } else { f = (x << -n) - DR_ONE; }
+    int r = -7961135;
+    r = 56411932 + ((r * f) >> 32);
+    r = -187298237 + ((r * f) >> 32);
+    r = 397067299 + ((r * f) >> 32);
+    r = -627715631 + ((r * f) >> 32);
+    r = 832152857 + ((r * f) >> 32);
+    r = -1019542208 + dr_mul(r, f);
+    r = 1237130051 + dr_mul(r, f);
+    r = -1548873910 + dr_mul(r, f);
+    r = 2065432054 + dr_mul(r, f);
+    r = -3098163795 + dr_mul(r, f);
+    r = 6196328018 + dr_mul(r, f);
+    return n * DR_ONE + dr_mul(r, f);
+}
+export int dr_power(int a, int b) {
+    if (b == 0) { return DR_ONE; }
+    if (a <= 0) { return 0; }
+    return dr_exp2(dr_mul(dr_log2(a), b));
+}
+export int dr_sine(int a) {
+    int x = dr_held_(a, -DR_BIG / 2, DR_BIG / 2) + DR_HALF_TURN;
+    int all = 2 * DR_HALF_TURN;
+    x = x % all;
+    if (x < 0) { x += all; }
+    x = x - DR_HALF_TURN;
+    if (x > DR_HALF_TURN / 2) { x = DR_HALF_TURN - x; }
+    if (x < -DR_HALF_TURN / 2) { x = -DR_HALF_TURN - x; }
+    int y = dr_mul(x, x);
+    int r = 11822 + dr_mul(-103, y);
+    r = -852159 + dr_mul(r, y);
+    r = 35791384 + dr_mul(r, y);
+    r = -715827881 + dr_mul(r, y);
+    return dr_mul(DR_ONE + dr_mul(r, y), x);
+}
+export int dr_cosine(int a) { return dr_sine(dr_held_(a, -DR_BIG / 2, DR_BIG / 2) + DR_HALF_TURN / 2); }
+export int dr_ratio(int a, int b) { return dr_mul(a, dr_inverse(b)); }
+// The angle of a place `y` up and `x` across. Out by 3e-9.
+export int dr_angle(int y, int x) {
+    int u = dr_bare_(y);
+    int v = dr_bare_(x);
+    if (u == 0 && v == 0) { return 0; }
+    // Both made large, so that small ones lose nothing.
+    int most = u;
+    if (v > u) { most = v; }
+    int up = 40 - dr_bits(most);
+    if (up > 0) { u = u << up; v = v << up; }
+    bool steep = u > v;
+    if (steep) { int w = u; u = v; v = w; }
+    int t = dr_ratio(u, v);
+    int s = dr_mul(t, t);
+    int r = 45873340 + dr_mul(-7489139, s);
+    r = -131930696 + dr_mul(r, s);
+    r = 246804101 + dr_mul(r, s);
+    r = -359577408 + dr_mul(r, s);
+    r = 469877968 + dr_mul(r, s);
+    r = -612529925 + dr_mul(r, s);
+    r = 858917466 + dr_mul(r, s);
+    r = -1431653573 + dr_mul(r, s);
+    r = dr_mul(DR_ONE - 11 + dr_mul(r, s), t);
+    if (steep) { r = DR_HALF_TURN / 2 - r; }
+    if (x < 0) { r = DR_HALF_TURN - r; }
+    if (y < 0) { return -r; }
+    return r;
+}
+export int dr_arcsine(int a) {
+    int x = dr_held_(a, -DR_ONE, DR_ONE);
+    return dr_angle(x, dr_root(dr_mul(DR_ONE - x, DR_ONE + x)));
+}
+// Jarzynski and Olano's pcg3d: three numbers out of three. `which` of them, 0 to 1.
+export int dr_dice(int a, int b, int c, int which) {
+    int m = 4294967295;
+    int x = ((((a + 2147483648) >> 32) & m) * 1664525 + 1013904223) & m;
+    int y = ((((b + 2147483648) >> 32) & m) * 1664525 + 1013904223) & m;
+    int z = ((((c + 2147483648) >> 32) & m) * 1664525 + 1013904223) & m;
+    x = (x + dr_low(y, z)) & m;
+    y = (y + dr_low(z, x)) & m;
+    z = (z + dr_low(x, y)) & m;
+    x = x ^ (x >> 16);
+    y = y ^ (y >> 16);
+    z = z ^ (z >> 16);
+    x = (x + dr_low(y, z)) & m;
+    y = (y + dr_low(z, x)) & m;
+    if (which == 0) { return dr_die(x); }
+    if (which == 1) { return dr_die(y); }
+    return dr_die((z + dr_low(x, y)) & m);
+}
+// The low 32 bits of two numbers of 32 multiplied.
+int dr_low(int a, int b) { return ((a >> 16) * (b & 65535) % 65536 * 65536 + (a & 65535) * b) & 4294967295; }
+int dr_die(int v) { return (v >> 8) * DR_ONE / 16777215; }
+export int dr_less(int a, int b) { if (a < b) { return a; } return b; }
+export int dr_greater(int a, int b) { if (a > b) { return a; } return b; }

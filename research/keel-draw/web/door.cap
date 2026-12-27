@@ -1,0 +1,53 @@
+// What a page may ask of a scene, in whole numbers: web/door.c has one function for each of these. A list that is too short is left alone.
+KeelScene draw_open(int light, int near, int far) {
+    KeelFineness f = keel_full();
+    if (light == 1) { f = keel_light(); }
+    return keel_scene(f, near, far);
+}
+void draw_begin(KeelScene s) { s.begin(); }
+List<int> draw_told(KeelScene s) { return s.told(); }
+string draw_wrong(KeelScene s) { return s.wrong(); }
+int draw_triangles(KeelScene s) { return s.triangles(); }
+void draw_size(KeelScene s, int wide, int high) { s.size(wide, high); }
+void draw_weather(KeelScene s, List<int> l) {
+    if (l.len() < 29) { return; }
+    s.weather(new KeelWeather{sun_x: l[0], sun_y: l[1], sun_z: l[2], red: l[3], green: l[4], blue: l[5], cover: l[6], storm: l[7], dust: l[8], under: l[9], gap: l[10], strength: l[11],
+        lift_red: l[12], lift_green: l[13], lift_blue: l[14], ground_red: l[15], ground_green: l[16], ground_blue: l[17], thick: l[18], exposure: l[19], glow: l[20], contrast: l[21], wet_air: l[22],
+        rain: l[23], mud: l[24], tide: l[25], wind_x: l[26], wind_y: l[27], wind_z: l[28]});
+}
+// 0 lightning, 1 how far indoors, 2 how much to ease a slow machine by, 3 a photograph from above has come.
+void draw_now(KeelScene s, int what, int much) {
+    if (what == 0) { s.lightning(much); }
+    if (what == 1) { s.inside(much); }
+    if (what == 2) { s.ease(much); }
+    if (what == 3) { s.brought(much); }
+}
+void draw_grass(KeelScene s, int shape, List<int> oblongs) { s.bare_ground(shape, oblongs); }
+void draw_country(KeelScene s, int near_side, int far_side, int near, int far, int middle, int out) { s.country(near_side, far_side, near, far, middle, out); }
+int draw_photograph(KeelScene s, int which) { return s.photograph(which); }
+void draw_cleared(KeelScene s) { s.cleared(); }
+void draw_model(KeelScene s, int k, int reach, List<int> l) { if (l.len() >= 8 && l.len() == 8 + l[6] * 8 + l[7] * 3) { s.model(k, l, reach); } }
+// Corners as they are packed, three numbers each: the least and the greatest of their places.
+List<int> draw_bounds(List<int> l) {
+    List<int> b = new List<int>(6, 0);
+    for (int i = 0; i + 2 < l.len(); i += 3) {
+        for (int j = 0; j < 3; j += 1) {
+            int v = draw_short(l[i + j / 2] >> (16 * (j % 2)));
+            if (i == 0 || v < b[j]) { b[j] = v; }
+            if (i == 0 || v > b[3 + j]) { b[3 + j] = v; }
+        }
+    }
+    return b;
+}
+int draw_short(int v) { int a = v & 65535; if (a > 32767) { return a - 65536; } return a; }
+// Name, block, corners, joins, scale, whether it has bones, and its bounds.
+void draw_packed(KeelScene s, List<int> l) {
+    if (l.len() < 12) { return; }
+    List<int> b = new List<int>();
+    for (int i = 6; i < 12; i += 1) { b.push(l[i]); }
+    s.packed(l[0], l[1], l[2], l[3], l[4], l[5] == 1, b);
+}
+void draw_standing(KeelScene s, List<int> l) { s.standing(l); }
+void draw_settled(KeelScene s) { s.settled(); }
+void draw_picture(KeelScene s, int wide, int high, List<int> was, List<int> now, int between, int clock) { s.picture(wide, high, was, now, between, clock); }
+void main() { }

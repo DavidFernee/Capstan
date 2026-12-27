@@ -1,0 +1,958 @@
+// KeelScene: draws a game's picture list. A game says where its eye is, what is where and how each person's bones stand; this decides what can be
+// seen, how finely each thing is drawn and what the light does, and writes the orders for a card. Nothing it works out goes back to the game.
+//
+//   KeelScene s = keel_scene(keel_full());            or keel_light(), for a phone: the same list, a lighter picture
+//   s.weather(w);                                     when the weather changes
+//   s.model(k, numbers, reach); s.standing(numbers); s.settled();       what the game made of its country
+//   s.size(wide, high);                               when the picture's size changes
+//   s.picture(wide, high, was, now, between, clock);  one picture, `between` 65536ths of the way from one step of the game to the next
+//   s.told();                                         the orders since s.begin()
+//
+// Places are in 1/16000 m and directions in 2^-24, as games give them (README.md has the whole list); sums here are in 2^-32.
+
+const int DR_METRE = 16000;
+const int DR_KEYS = 4096;                  // a shape's number is under this
+const int DR_PATCH = 1024000;              // 64 m: copies that stand are drawn or left out by squares of this side
+const int DR_PATCH_ROW = 6;                // shape, first, count, and the middle
+
+// How much a picture costs. Everything here can be turned down, and what can be left out is marked; none of it changes what happens in a game.
+export struct KeelFineness {
+    int samples;                           // places worked out for the edge of each dot, 1 to 8
+    int shadow; bool two_shadows;          // dots to a side of the shadow; whether there is a wide one besides the close one
+    int slices; int steps;                 // of the hollows between things: 0 for none
+    bool glow;
+    int mirror;                            // steps to follow what a puddle mirrors: 0 for the sky alone
+    int lamps;                             // the most that light one place, up to 8
+    int unders;                            // things close overhead that darken the ground, up to 4
+    int sky; int sky_steps; int grain; int leaf; int cloud;       // dots to a side of pictures made at the start
+    int grass;                             // tufts to a side of the mat about the eye: 0 for none
+    int streaks;                           // lines of rain
+    int fullness;                          // thousandths of how far off things are still drawn, and drawn finely
+    int person;                            // metres beyond which a person is drawn by a lighter body
+}
+export KeelFineness keel_full() {
+    return new KeelFineness{samples: 4, shadow: 2048, two_shadows: true, slices: 3, steps: 6, glow: true, mirror: 22, lamps: 8, unders: 4, sky: 1024, sky_steps: 88, grain: 1024, leaf: 512, cloud: 64,
+        grass: 176, streaks: 3400, fullness: 1000, person: 14};
+}
+export KeelFineness keel_light() {
+    return new KeelFineness{samples: 2, shadow: 1024, two_shadows: false, slices: 0, steps: 0, glow: true, mirror: 0, lamps: 4, unders: 2, sky: 512, sky_steps: 64, grain: 512, leaf: 256, cloud: 32,
+        grass: 96, streaks: 1200, fullness: 700, person: 6};
+}
+
+struct DrModel { KeelShape shape; int key; int scale; int x; int y; int z; int hx; int hy; int hz; int round; int reach; bool bones; bool leaves; int first_stuff; bool placed; int ox; int oy; int oz; }
+struct DrTile { KeelShape shape; int x; int y; int z; int round; }
+struct DrPrograms { KeelProgram thing; KeelProgram dark; KeelProgram dark_leaves; KeelProgram body; KeelProgram body_dark; KeelProgram grass; KeelProgram ground; KeelProgram water; KeelProgram dome; KeelProgram puff; KeelProgram mark; KeelProgram rain; }
+struct DrFinish { KeelProgram hollow; KeelProgram first; KeelProgram shrink; KeelProgram film; KeelProgram fewer; }
+// The pictures that a picture is drawn in, made again when its size changes.
+struct DrCanvas { int wide; int high; KeelPicture colour; KeelPicture depth; KeelPicture hollow; List<KeelPicture> glow; }
+// One eye, for one picture. Sides are the four planes that hold what it sees.
+struct DrEye {
+    int x; int y; int z; List<int> right; List<int> up; List<int> ahead; List<int> sides; int lens_x; int lens_y;
+    int px; int py; int pw; int ph; int who;
+}
+// A run of rows: one shape, one colour, so many copies.
+struct DrRun { DrModel model; int first; int count; int tint; bool close; bool shadeless; }
+struct DrPerson { DrModel model; DrModel far; List<int> rows; int tint; bool away; bool shadeless; bool close; int x; int y; int z; }
+
+export opaque struct KeelScene {
+    KeelFineness fine;
+    KeelOrders orders; KeelUsed used;
+    KeelShape square; KeelShape corner;
+    KeelWeather now;
+    DrBakes bakes; DrHeaven heaven; KeelPicture close_dark; KeelPicture wide_dark; KeelPicture blank;
+    List<DrPrograms> programs; List<DrFinish> finish;
+    List<DrCanvas> canvas;
+    List<DrModel> models; List<int> by_key;
+    List<DrTile> tiles; List<int> heights; List<int> paints; int side; List<KeelShape> strides;
+    List<KeelPicture> land;                // heights and paint for the grass; then the two photographs from above
+    int land_near; int land_far; int land_middle; int land_out; int photographs;
+    List<KeelRows> stood; List<int> patches;
+    int grass; List<int> floors; int edge_x; int edge_z; int cell; int most;
+    int near; int far;                     // thousandths of a metre
+    int bolt; int indoors; int fuller;
+    int drawn;
+    string fault;
+
+    string wrong() { return self.fault; }
+    int triangles() { return self.drawn; }
+    // The orders since `begin`: call that, then what is to be done, then this. Two pictures need not share a list.
+    void begin() { self.orders = keel_orders_after(self.used); }
+    List<int> told() { return self.orders.told(); }
+    // Makes the pictures that a picture this size is drawn in, if it has not got them.
+    void size(int wide, int high) { dr_canvas(self, wide, high); }
+    // Another country is to come: all the game made of this one goes. What the page holds packed stays.
+    void cleared() { dr_emptied(self); }
+    void weather(KeelWeather w) { self.now = w; dr_paint(self.orders, self.heaven, self.bakes.puffs, w, self.fine.sky_steps, 0); }
+    void lightning(int thousandths) { self.bolt = thousandths; }
+    // How dark the place is that the eye has grown used to: 0 outside, 1000 in a room.
+    void inside(int thousandths) { self.indoors = thousandths; }
+    // Farther, or not so far, to be kept up with by a slower machine: thousandths.
+    void ease(int thousandths) { self.fuller = thousandths; }
+    // Where no grass grows: up to eight oblongs, each four numbers in tenths of a metre.
+    void bare_ground(int shape, List<int> oblongs) { self.grass = shape; self.floors = oblongs; }
+    // Two photographs from above will be laid over the ground: how many dots wide each is, half their widths in metres, and how much of them shows, in thousandths, by the middle and further out.
+    void country(int near_side, int far_side, int near, int far, int middle, int out) { dr_country_of(self, near_side, far_side, near, far, middle, out); }
+    // The page has brought one of them: 0 near, 1 far. Neither shows until both have come.
+    void brought(int which) { self.photographs = self.photographs | (1 << which); }
+    // Which picture that is, for the page to bring it to.
+    int photograph(int which) { return self.land[2 + which].number(); }
+    void model(int k, List<int> numbers, int reach) { dr_model(self, k, numbers, reach); }
+    // A shape that the page holds packed: its bounds are in the shape's own numbers, of which `scale` 1/16000 m are one.
+    void packed(int k, int block, int corners, int indices, int scale, bool bones, List<int> bounds) {
+        dr_add(self, k, self.orders.packed(block, corners, indices), scale, bones, false, bounds, 100000);
+    }
+    void standing(List<int> l) { dr_standing(self, l); }
+    // When all of the country is here.
+    void settled() { dr_settle(self); }
+    void picture(int wide, int high, List<int> was, List<int> now, int between, int clock) { dr_picture_of(self, wide, high, was, now, between, clock); }
+}
+
+// ---- making it ----
+export KeelScene keel_scene(KeelFineness f, int near, int far) {
+    KeelOrders o = keel_orders();
+    DrBakes b = dr_bakes(o, f.grain, f.leaf, f.cloud);
+    int wide_side = f.shadow;
+    if (!f.two_shadows) { wide_side = 1; }
+    KeelScene s = new KeelScene{fine: f, orders: o, used: o.so_far(), square: o.shape(dr_flat_corners(4), dr_flat_joins(4)), corner: o.shape(dr_flat_corners(3), dr_flat_joins(3)), now: keel_fair(), bakes: b, heaven: dr_heaven(o, f.sky), close_dark: o.shadow(f.shadow), wide_dark: o.shadow(wide_side), blank: o.picture(KeelForm.Colours, 1, 1, 1, 0, 0),
+        programs: new List<DrPrograms>(), finish: new List<DrFinish>(), canvas: new List<DrCanvas>(), models: new List<DrModel>(), by_key: new List<int>(DR_KEYS, -1),
+        tiles: new List<DrTile>(), heights: new List<int>(), paints: new List<int>(), side: 0, strides: new List<KeelShape>(), land: new List<KeelPicture>(), land_near: 0, land_far: 0, land_middle: 0, land_out: 0, photographs: 0,
+        stood: new List<KeelRows>(), patches: new List<int>(), grass: -1, floors: new List<int>(), edge_x: 0, edge_z: 0, cell: 1, most: 0, near: near, far: far, bolt: 0, indoors: 0, fuller: 1000, drawn: 0, fault: ""};
+    // Until there is a country, one dot of everything it would have.
+    s.land.push(o.picture(KeelForm.Heights, 1, 1, 1, 0, 0));
+    for (int i = 0; i < 3; i += 1) { s.land.push(o.picture(KeelForm.Colours, 1, 1, 1, 0, 1)); }
+    dr_programs(s);
+    return s;
+}
+void dr_programs(KeelScene s) {
+    KeelOrders o = s.orders;
+    KeelFineness f = s.fine;
+    int n = DR_SCALE + 1;
+    int m = DR_BONES + 75;
+    KeelShade things = dr_thing_pixels(n, f.lamps, f.two_shadows, false);
+    if (let thing = o.program(dr_thing_corners(), things)) { if (let dark = o.program(dr_thing_corners(), dr_dark_pixels(n, false))) { if (let dark_leaves = o.program(dr_thing_corners(), dr_dark_pixels(n, true))) {
+    if (let body = o.program(dr_body_corners(25), dr_thing_pixels(m, f.lamps, f.two_shadows, true))) { if (let body_dark = o.program(dr_body_corners(25), dr_dark_pixels(m, false))) {
+    if (let grass = o.program(dr_grass_corners(), dr_grass_pixels(f.lamps, f.two_shadows))) { if (let ground = o.program(dr_ground_corners(), dr_ground_pixels(f.lamps, f.unders, f.two_shadows, f.mirror))) {
+    if (let water = o.program(dr_ground_corners(), dr_water_pixels(f.lamps, f.two_shadows))) { if (let dome = o.program(dr_dome_corners(), dr_dome_pixels())) { if (let puff = o.program(dr_puff_corners(), dr_puff_pixels(f.lamps))) {
+    if (let mark = o.program(dr_mark_corners(), dr_mark_pixels())) { if (let rain = o.program(dr_rain_corners(), dr_rain_pixels())) {
+        s.programs.push(new DrPrograms{thing: thing, dark: dark, dark_leaves: dark_leaves, body: body, body_dark: body_dark, grass: grass, ground: ground, water: water, dome: dome, puff: puff, mark: mark, rain: rain});
+    } } } } } } } } } } } }
+    if (s.programs.len() == 0) { s.fault = "a shader has a fault: " + things.wrong(); }
+    if (let hollow = o.program(dr_plain_corners(), dr_hollow_pixels(dr_at_least_one(f.slices), dr_at_least_one(f.steps)))) { if (let first = o.program(dr_plain_corners(), dr_shrink_pixels(true))) { if (let shrink = o.program(dr_plain_corners(), dr_shrink_pixels(false))) {
+    if (let film = o.program(dr_plain_corners(), dr_film_pixels(f.slices > 0, f.glow))) { if (let fewer = o.program(dr_plain_corners(), dr_film_pixels(false, false))) {
+        s.finish.push(new DrFinish{hollow: hollow, first: first, shrink: shrink, film: film, fewer: fewer});
+    } } } } }
+}
+int dr_at_least_one(int n) { if (n < 1) { return 1; } return n; }
+KeelShade dr_plain_corners() { KeelShade c = keel_corners(0, 1); dr_corner_to_corner(c); return c; }
+void dr_country_of(KeelScene s, int near_side, int far_side, int near, int far, int middle, int out) {
+    for (int i = 2; i < 4; i += 1) {
+        int side = near_side;
+        if (i == 3) { side = far_side; }
+        s.orders.forget_picture(s.land[i]);
+        s.land[i] = s.orders.picture(KeelForm.Colours, side, side, dr_levels(side), 0, 1);
+    }
+    s.land_near = near;
+    s.land_far = far;
+    s.land_middle = middle;
+    s.land_out = out;
+}
+
+// ---- shapes ----
+int dr_abs(int a) { if (a < 0) { return -a; } return a; }
+int dr_length3(int x, int y, int z) { return dr_whole_root(x * x + y * y + z * z); }
+// bounds: least x y z, then greatest.
+DrModel dr_add(KeelScene s, int k, KeelShape shape, int scale, bool bones, bool leaves, List<int> bounds, int reach) {
+    int hx = (bounds[3] - bounds[0]) * scale / 2;
+    int hy = (bounds[4] - bounds[1]) * scale / 2;
+    int hz = (bounds[5] - bounds[2]) * scale / 2;
+    DrModel m = new DrModel{shape: shape, key: k, scale: scale, x: (bounds[0] + bounds[3]) * scale / 2, y: (bounds[1] + bounds[4]) * scale / 2, z: (bounds[2] + bounds[5]) * scale / 2,
+        hx: hx, hy: hy, hz: hz, round: dr_length3(hx, hy, hz), reach: reach * DR_METRE, bones: bones, leaves: leaves, first_stuff: 0, placed: false, ox: 0, oy: 0, oz: 0};
+    if (k < 0 || k >= DR_KEYS) { s.fault = "a shape's number is too large"; return m; }
+    if (s.by_key[k] >= 0) { s.orders.forget_shape(s.models[s.by_key[k]].shape); s.models[s.by_key[k]] = m; return m; }
+    s.by_key[k] = s.models.len();
+    s.models.push(m);
+    return m;
+}
+int dr_four_bytes(int a, int b, int c, int d) { return dr_signed((a & 255) | ((b & 255) << 8) | ((c & 255) << 16) | ((d & 255) << 24)); }
+// A way of any length, in the two bytes a corner has for it, and the code of its card.
+int dr_packed_way(int x, int y, int z, int code) {
+    int sum = dr_abs(x) + dr_abs(y) + dr_abs(z);
+    if (sum == 0) { return dr_four_bytes(0, 0, code, 0); }
+    int a = x * 1270 / sum;
+    int b = z * 1270 / sum;
+    if (y < 0) {
+        int c = 1270 - dr_abs(b);
+        int d = 1270 - dr_abs(a);
+        if (a < 0) { c = -c; }
+        if (b < 0) { d = -d; }
+        a = c;
+        b = d;
+    }
+    return dr_four_bytes(dr_tenth(a), dr_tenth(b), code, 0);
+}
+int dr_tenth(int a) { if (a < 0) { return -((5 - a) / 10); } return (a + 5) / 10; }
+// Numbers as a game gives them: kind, where it stands (3), how fine, squares to a side if it is ground, corners, triangles; eight for each corner;
+// three for each triangle.
+void dr_model(KeelScene s, int k, List<int> l, int reach) {
+    int kind = l[0];
+    int scale = l[4];
+    int side = l[5];
+    int n = l[6];
+    int stuff = 0;
+    if (n > 0) { stuff = l[15]; }
+    bool world = side > 0 || stuff == DR_RIPPLE;                 // its corners are given where they are in the world
+    List<int> c = new List<int>();
+    List<int> b = new List<int>(6, 0);
+    bool leaves = false;
+    for (int i = 0; i < n; i += 1) {
+        int q = 8 + i * 8;
+        for (int j = 0; j < 3; j += 1) {
+            int v = l[q + j];
+            if (i == 0 || v < b[j]) { b[j] = v; }
+            if (i == 0 || v > b[3 + j]) { b[3 + j] = v; }
+            if (world) { v = v * scale; if (kind == 1) { v += l[1 + j]; } }
+            c.push(v);
+        }
+        int h = l[q + 6];
+        int code = (h >> 24) & 255;
+        if (code != 0 && l[q + 7] == DR_LEAF) { leaves = true; }
+        c.push(dr_packed_way(l[q + 3], l[q + 4], l[q + 5], code));
+        c.push(dr_four_bytes(h >> 16, h >> 8, h, l[q + 7]));
+    }
+    if (side > 0) { dr_tile(s, k, l, c, b); return; }
+    List<int> x = new List<int>();
+    for (int i = 0; i < l[7] * 3; i += 1) { x.push(l[8 + n * 8 + i]); }
+    DrModel m = dr_add(s, k, s.orders.shape(c, x), scale, false, leaves, b, reach);
+    m.first_stuff = stuff;
+    if (kind == 1) { m.ox = l[1]; m.oy = l[2]; m.oz = l[3]; }
+}
+// A square of ground. They are drawn plainer with distance, each with a skirt let down round it so that no gap shows between two that differ.
+void dr_tile(KeelScene s, int k, List<int> l, List<int> c, List<int> b) {
+    int side = l[5];
+    int n = side - 1;
+    if (s.strides.len() == 0) {
+        s.side = side;
+        int step = 1;
+        while (step <= 8) { s.strides.push(s.orders.shape(new List<int>(), dr_stride(side, step))); step = step * 2; }
+    }
+    List<int> rim = dr_rim(side);
+    for (int i = 0; i < rim.len(); i += 1) { int a = rim[i] * 5; c.push(c[a]); c.push(c[a + 1] - 6 * DR_METRE); c.push(c[a + 2]); c.push(c[a + 3]); c.push(c[a + 4]); }
+    for (int i = 0; i < side * side; i += 1) { s.heights.push(c[i * 5 + 1]); s.paints.push(l[8 + i * 8 + 6]); }
+    int scale = l[4];
+    int hx = (b[3] - b[0]) * scale / 2;
+    int hy = (b[4] - b[1]) * scale / 2;
+    int hz = (b[5] - b[2]) * scale / 2;
+    DrTile t = new DrTile{shape: s.orders.shape(c, new List<int>()), x: c[0], y: 0, z: c[2], round: dr_length3(hx, hy, hz)};
+    if (s.tiles.len() == 0) { s.edge_x = c[0]; s.edge_z = c[2]; s.cell = 2 * hx / n; }
+    if (c[0] < s.edge_x) { s.edge_x = c[0]; }
+    if (c[2] < s.edge_z) { s.edge_z = c[2]; }
+    t.x = c[0] + hx;
+    t.z = c[2] + hz;
+    t.y = c[1] - l[9] * scale + (b[1] + b[4]) * scale / 2;
+    s.tiles.push(t);
+}
+List<int> dr_rim(int side) {
+    int n = side - 1;
+    List<int> r = new List<int>();
+    for (int i = 0; i < n; i += 1) { r.push(i); }
+    for (int i = 0; i < n; i += 1) { r.push(i * side + n); }
+    for (int i = n; i > 0; i -= 1) { r.push(n * side + i); }
+    for (int i = n; i > 0; i -= 1) { r.push(i * side); }
+    return r;
+}
+List<int> dr_stride(int side, int s) {
+    int n = side - 1;
+    List<int> l = new List<int>();
+    for (int k = 0; k < n; k += s) {
+        for (int i = 0; i < n; i += s) {
+            int a = k * side + i;
+            int c = a + s * side;
+            l.push(a); l.push(c + s); l.push(a + s); l.push(a); l.push(c); l.push(c + s);
+        }
+    }
+    List<int> rim = dr_rim(side);
+    int all = side * side;
+    for (int i = 0; i < rim.len(); i += s) {
+        int j = (i + s) % rim.len();
+        l.push(rim[i]); l.push(rim[j]); l.push(all + i); l.push(rim[j]); l.push(all + j); l.push(all + i);
+    }
+    return l;
+}
+// Copies that stand about: shape, place in thousandths of a metre, turn, size; six numbers each. Sorted by shape and by square of ground.
+void dr_standing(KeelScene s, List<int> l) {
+    int n = l.len() / 6;
+    List<int> order = new List<int>();
+    for (int i = 0; i < n; i += 1) {
+        int px = dr_square_of(l[i * 6 + 1] * 16) + 2048;
+        int pz = dr_square_of(l[i * 6 + 3] * 16) + 2048;
+        order.push((((((l[i * 6] << 12) | px) << 12) | pz) << 24) | i);
+    }
+    dr_sort(order);
+    List<int> rows = new List<int>();
+    int last = -1;
+    for (int i = 0; i < n; i += 1) {
+        int a = (order[i] & 16777215) * 6;
+        int patch = order[i] >> 24;
+        int k = l[a];
+        int slot = -1;
+        if (k >= 0 && k < DR_KEYS) { slot = s.by_key[k]; }
+        if (slot < 0) { continue; }
+        if (patch != last) {
+            s.patches.push(slot);
+            s.patches.push(rows.len() / 16);
+            s.patches.push(0);
+            s.patches.push((((patch >> 12) & 4095) - 2048) * DR_PATCH + DR_PATCH / 2);
+            s.patches.push(l[a + 2] * 16);
+            s.patches.push(((patch & 4095) - 2048) * DR_PATCH + DR_PATCH / 2);
+            last = patch;
+        }
+        s.patches[s.patches.len() - 4] = s.patches[s.patches.len() - 4] + 1;
+        s.models[slot].placed = true;
+        rows.push(l[a + 1] * 16); rows.push(l[a + 2] * 16); rows.push(l[a + 3] * 16); rows.push(l[a + 4]);
+        rows.push(l[a + 5]);
+        for (int j = 0; j < 11; j += 1) { rows.push(0); }
+    }
+    if (rows.len() > 0) { s.stood.push(s.orders.rows(rows)); }
+}
+int dr_square_of(int v) { if (v < 0) { return -((DR_PATCH - 1 - v) / DR_PATCH); } return v / DR_PATCH; }
+// Sorts by halves, laid together again.
+void dr_sort(List<int> l) {
+    int n = l.len();
+    List<int> from = l;
+    List<int> to = new List<int>(n, 0);
+    int run = 1;
+    bool back = false;
+    while (run < n) {
+        int at = 0;
+        while (at < n) {
+            int i = at;
+            int mid = dr_less(at + run, n);
+            int j = mid;
+            int end = dr_less(at + 2 * run, n);
+            for (int k = at; k < end; k += 1) { if (i < mid && (j >= end || from[i] <= from[j])) { to[k] = from[i]; i += 1; } else { to[k] = from[j]; j += 1; } }
+            at = end;
+        }
+        List<int> t = from; from = to; to = t;
+        back = !back;
+        run = run * 2;
+    }
+    if (back) { for (int i = 0; i < n; i += 1) { l[i] = from[i]; } }
+}
+// The ground's heights and colours as pictures, for the grass to stand on.
+void dr_settle(KeelScene s) {
+    int count = dr_whole_root(s.tiles.len());
+    if (count == 0 || count * count != s.tiles.len()) { return; }
+    int n = s.side - 1;
+    int w = count * n + 1;
+    if (w > 4096) { return; }
+    List<int> h = new List<int>(w * w, 0);
+    List<int> p = new List<int>(w * w, 0);
+    for (int t = 0; t < s.tiles.len(); t += 1) {
+        for (int k = 0; k < s.side; k += 1) {
+            for (int i = 0; i < s.side; i += 1) {
+                int from = t * s.side * s.side + k * s.side + i;
+                int to = (t / count * n + k) * w + t % count * n + i;
+                int c = s.paints[from];
+                h[to] = s.heights[from] * 512 / 125;                       // 1/16000 m to 1/65536 m
+                p[to] = dr_signed(((c >> 16) & 255) | (c & 65280) | ((c & 255) << 16) | 4278190080);
+            }
+        }
+    }
+    s.orders.forget_picture(s.land[0]);
+    s.orders.forget_picture(s.land[1]);
+    s.land[0] = s.orders.picture(KeelForm.Heights, w, w, 1, 0, 0);
+    s.land[1] = s.orders.picture(KeelForm.Colours, w, w, 1, 0, 1);
+    s.orders.fill(s.land[0], h);
+    s.orders.fill(s.land[1], p);
+    s.most = w - 1;
+    s.heights = new List<int>();
+    s.paints = new List<int>();
+}
+
+void dr_emptied(KeelScene s) {
+    KeelOrders o = s.orders;
+    for (int i = 0; i < s.tiles.len(); i += 1) { o.forget_shape(s.tiles[i].shape); }
+    for (int i = 0; i < s.strides.len(); i += 1) { o.forget_shape(s.strides[i]); }
+    for (int i = 0; i < s.stood.len(); i += 1) { o.forget_rows(s.stood[i]); }
+    List<DrModel> kept = new List<DrModel>();
+    for (int i = 0; i < s.models.len(); i += 1) {
+        DrModel m = s.models[i];
+        if (m.key < 1000) { o.forget_shape(m.shape); s.by_key[m.key] = -1; } else { s.by_key[m.key] = kept.len(); m.placed = false; kept.push(m); }
+    }
+    s.models = kept;
+    s.tiles = new List<DrTile>();
+    s.strides = new List<KeelShape>();
+    s.stood = new List<KeelRows>();
+    s.patches = new List<int>();
+    s.heights = new List<int>();
+    s.paints = new List<int>();
+    s.most = 0;
+}
+
+// ---- one picture ----
+int dr_metres(int v) { return v * 268435 + v * 456 / 1000; }              // from 1/16000 m to 2^-32 m
+int dr_dot3(List<int> a, List<int> b) { return dr_mul(a[0], b[0]) + dr_mul(a[1], b[1]) + dr_mul(a[2], b[2]); }
+List<int> dr_three(int x, int y, int z) { List<int> l = new List<int>(3, x); l[1] = y; l[2] = z; return l; }
+List<int> dr_unit3(int x, int y, int z) { int k = dr_inverse(dr_root(dr_mul(x, x) + dr_mul(y, y) + dr_mul(z, z))); return dr_three(dr_mul(x, k), dr_mul(y, k), dr_mul(z, k)); }
+List<int> dr_cross3(List<int> a, List<int> b) { return dr_unit3(dr_mul(a[1], b[2]) - dr_mul(a[2], b[1]), dr_mul(a[2], b[0]) - dr_mul(a[0], b[2]), dr_mul(a[0], b[1]) - dr_mul(a[1], b[0])); }
+// How far a place is along a way, both as games give them: in 1/16000 m.
+int dr_along(List<int> way, int x, int y, int z) { return (x * (way[0] >> 8) + y * (way[1] >> 8) + z * (way[2] >> 8)) >> 24; }
+int dr_toward(int a, int b, int k) { return a + (((b - a) * k) >> 16); }
+bool dr_leapt(List<int> a, List<int> b, int i, int j) { return dr_abs(a[i] - b[j]) + dr_abs(a[i + 1] - b[j + 1]) + dr_abs(a[i + 2] - b[j + 2]) > 160000; }
+bool dr_sees(DrEye e, int x, int y, int z, int round) {
+    for (int i = 0; i < 4; i += 1) { if (((x * (e.sides[i * 3] >> 8) + y * (e.sides[i * 3 + 1] >> 8) + z * (e.sides[i * 3 + 2] >> 8)) >> 24) < -round) { return false; } }
+    return true;
+}
+DrModel? dr_known(KeelScene s, int k) { if (k >= 0 && k < DR_KEYS && s.by_key[k] >= 0) { return s.models[s.by_key[k]]; } return none; }
+
+// Where each part of a game's list begins.
+struct DrParts { int views; int things; int puffs; int marks; int people; int lamps; }
+int dr_count(List<int> l, int at) { if (at < l.len()) { return l[at]; } return 0; }
+DrParts dr_parts(List<int> l) {
+    int things = 1 + dr_count(l, 0) * 13;
+    int puffs = things + 1 + dr_count(l, things) * 14;
+    int marks = puffs + 1 + dr_count(l, puffs) * 5;
+    int people = marks + 1 + dr_count(l, marks) * 11;
+    return new DrParts{views: 0, things: things, puffs: puffs, marks: marks, people: people, lamps: people + 1 + dr_count(l, people) * 302};
+}
+void dr_picture_of(KeelScene s, int wide, int high, List<int> was, List<int> now, int k, int clock) {
+    if (s.programs.len() == 0 || s.finish.len() == 0 || wide < 16 || high < 16) { return; }
+    if (s.canvas.len() == 0 || s.canvas[0].wide != wide || s.canvas[0].high != high) { return; }
+    s.drawn = 0;
+    DrParts a = dr_parts(was);
+    DrParts b = dr_parts(now);
+    int eyes = dr_held_(dr_count(now, 0), 0, 2);
+    List<DrEye> all = new List<DrEye>();
+    for (int i = 0; i < eyes; i += 1) {
+        // Two eyes: side by side where the picture is wide, and else one over the other.
+        int px = 0; int py = 0; int pw = wide; int ph = high;
+        if (eyes == 2) { if (wide * 10 > high * 19) { pw = wide / 2 - 1; px = i * (wide / 2 + 1); } else { ph = high / 2 - 1; py = (1 - i) * (high / 2 + 1); } }
+        int va = 1 + i * 13;
+        List<int> before = was;
+        if (dr_count(was, 0) <= i || dr_leapt(was, now, va, va)) { before = now; }
+        DrEye e = dr_eye_of(before, now, va, k, px, py, pw, ph, i);
+        all.push(e);
+        dr_see(s, e, was, now, a, b, k, clock, i == 0);
+    }
+    dr_finish(s, all, clock);
+}
+DrEye dr_eye_of(List<int> a, List<int> b, int at, int k, int px, int py, int pw, int ph, int who) {
+    List<int> v = new List<int>();
+    for (int i = 0; i < 13; i += 1) { v.push(dr_toward(a[at + i], b[at + i], k)); }
+    List<int> ahead = dr_unit3(v[9] << 8, v[10] << 8, v[11] << 8);
+    List<int> right = dr_cross3(ahead, dr_unit3(v[6] << 8, v[7] << 8, v[8] << 8));
+    List<int> up = dr_cross3(right, ahead);
+    // The lens is for a wide picture. A narrow one sees less to the sides, but not so little as it would.
+    int ratio = pw * DR_ONE / ph;
+    int lens = exactly(v[12]);
+    if (ratio <= DR_ONE * 6 / 5) { lens = dr_mul(lens, dr_mul(dr_greater(ratio, exactly(620)), DR_ONE * 25 / 24)); }
+    int hx = dr_ratio(ratio, lens);
+    int hy = dr_inverse(lens);
+    List<int> sides = new List<int>();
+    for (int i = 0; i < 4; i += 1) {
+        List<int> to = right;
+        int h = hx;
+        int sign = 1;
+        if (i > 1) { to = up; h = hy; }
+        if (i % 2 == 1) { sign = -1; }
+        List<int> n = dr_unit3(dr_mul(ahead[0], h) + sign * to[0], dr_mul(ahead[1], h) + sign * to[1], dr_mul(ahead[2], h) + sign * to[2]);
+        for (int j = 0; j < 3; j += 1) { sides.push(n[j]); }
+    }
+    return new DrEye{x: v[0], y: v[1], z: v[2], right: right, up: up, ahead: ahead, sides: sides, lens_x: dr_ratio(lens, ratio), lens_y: lens, px: px, py: py, pw: pw, ph: ph, who: who};
+}
+void dr_canvas(KeelScene s, int wide, int high) {
+    KeelOrders o = s.orders;
+    if (s.canvas.len() > 0) {
+        DrCanvas c = s.canvas[0];
+        if (c.wide == wide && c.high == high) { return; }
+        o.forget_picture(c.colour); o.forget_picture(c.depth); o.forget_picture(c.hollow);
+        for (int i = 0; i < c.glow.len(); i += 1) { o.forget_picture(c.glow[i]); }
+        s.canvas.remove_at(0);
+    }
+    List<KeelPicture> glow = new List<KeelPicture>();
+    for (int i = 1; i < 6; i += 1) { glow.push(o.picture(KeelForm.BrightBare, dr_at_least_one(wide >> i), dr_at_least_one(high >> i), 1, 0, 1)); }
+    s.canvas.push(new DrCanvas{wide: wide, high: high, colour: o.picture(KeelForm.BrightBare, wide, high, 1, 0, 1), depth: o.depth(wide, high), hollow: o.picture(KeelForm.Grey, wide >> 1, high >> 1, 1, 0, 1), glow: glow});
+}
+// A row of constants for a place's part along a way: the way, and what is added.
+void dr_row(KeelOrders o, int i, List<int> way, int scale, int more) { o.constant(i, dr_mul(way[0], scale), dr_mul(way[1], scale), dr_mul(way[2], scale), more); }
+
+// A square of shadow: across, up and toward the sun; where its middle is from the eye along each, in 1/16000 m; and half its width.
+struct DrCast { List<int> across; List<int> up; List<int> sun; int a; int b; int c; int half; }
+// Kept to whole dots, so that edges do not crawl as the eye moves.
+DrCast dr_cast(DrEye e, List<int> across, List<int> up, List<int> sun, int x, int y, int z, int half, int side) {
+    int a = dr_whole_dot(dr_along(across, x, y, z), half * 2, side) - dr_along(across, e.x, e.y, e.z);
+    int b = dr_whole_dot(dr_along(up, x, y, z), half * 2, side) - dr_along(up, e.x, e.y, e.z);
+    return new DrCast{across: across, up: up, sun: sun, a: a, b: b, c: dr_along(sun, x - e.x, y - e.y, z - e.z), half: half};
+}
+int dr_whole_dot(int v, int wide, int side) { int n = v * side; int q = n / wide; if (n < 0) { q = q - 1; } return q * wide / side; }
+void dr_cast_rows(KeelOrders o, DrCast c, int at, bool eye) {
+    int over = dr_inverse(dr_metres(c.half * 2));
+    int deep = dr_inverse(dr_metres(c.half * 2) + 60 * DR_ONE);
+    int half = DR_ONE / 2;
+    // 0 to 1 across the shadow; or, where the light is the eye, twice that less one.
+    int k = 1;
+    if (eye) { k = 2; }
+    int less = (k - 1) * DR_ONE;
+    dr_row(o, at, c.across, over * k, (half - dr_mul(dr_metres(c.a), over)) * k - less);
+    dr_row(o, at + 1, c.up, over * k, (half - dr_mul(dr_metres(c.b), over)) * k - less);
+    dr_row(o, at + 2, c.sun, -(deep / 2) * k, (half + dr_mul(dr_metres(c.c), deep) / 2) * k - less);
+    if (eye) { o.constant(at + 3, 0, 0, 0, DR_ONE); }
+}
+bool dr_under_cast(DrCast c, int x, int y, int z, int round) { return dr_abs(dr_along(c.across, x, y, z) - c.a) < c.half + round && dr_abs(dr_along(c.up, x, y, z) - c.b) < c.half + round; }
+
+void dr_see(KeelScene s, DrEye e, List<int> was, List<int> now, DrParts a, DrParts b, int k, int clock, bool fresh) {
+    KeelOrders o = s.orders;
+    KeelFineness f = s.fine;
+    KeelWeather w = s.now;
+    DrCanvas canvas = s.canvas[0];
+    DrPrograms p = s.programs[0];
+    // ---- what is where, from the eye ----
+    List<int> rows = new List<int>();
+    List<DrRun> runs = dr_things(s, e, was, now, a, b, k, rows);
+    List<DrPerson> people = dr_people(s, e, was, now, a, b, k);
+    int puffs = rows.len() / 16;
+    int puff_count = dr_puffs(e, now, b, rows);
+    int marks = rows.len() / 16;
+    int mark_count = dr_marks(e, now, b, rows);
+    int origin = rows.len() / 16;
+    dr_moved_row(rows, -e.x, -e.y, -e.z);
+    int stays = origin;
+    for (int i = 0; i < s.models.len(); i += 1) { DrModel m = s.models[i]; if (dr_stays(m)) { dr_moved_row(rows, m.ox - e.x, m.oy - e.y, m.oz - e.z); } }
+    KeelRows passing = o.passing(rows);
+
+    // ---- what all of it shares ----
+    List<int> sun = dr_three(dr_sun_part(w, 0), dr_sun_part(w, 1), dr_sun_part(w, 2));
+    List<int> across = dr_cross3(dr_three(0, DR_ONE, 0), sun);
+    List<int> sun_up = dr_three(dr_mul(sun[1], across[2]) - dr_mul(sun[2], across[1]), dr_mul(sun[2], across[0]) - dr_mul(sun[0], across[2]), dr_mul(sun[0], across[1]) - dr_mul(sun[1], across[0]));
+    int cx = e.x + ((e.ahead[0] * 20 * DR_METRE) >> 32);
+    int cy = e.y + ((e.ahead[1] * 20 * DR_METRE) >> 32);
+    int cz = e.z + ((e.ahead[2] * 20 * DR_METRE) >> 32);
+    int things = dr_count(now, b.things);
+    if (things > 0) {
+        int first = b.things + 1 + dr_less(e.who * things / dr_count(now, 0), things - 1) * 14;
+        int away = dr_length3(now[first + 1] - e.x, now[first + 2] - e.y, now[first + 3] - e.z);
+        if (away < 60 * DR_METRE && (people.len() == 0 || away <= 7 * DR_METRE)) { cx = now[first + 1]; cy = now[first + 2]; cz = now[first + 3]; }
+    }
+    DrCast close = dr_cast(e, across, sun_up, sun, cx, cy, cz, 22 * DR_METRE, f.shadow);
+    DrCast wide = dr_cast(e, across, sun_up, sun, e.x + ((e.ahead[0] * 110 * DR_METRE) >> 32), e.y, e.z + ((e.ahead[2] * 110 * DR_METRE) >> 32), 150 * DR_METRE, f.shadow);
+    dr_shared(s, e, now, b, clock, close, wide);
+    o.look(DR_SEE_DICE, s.bakes.dice); o.look(DR_SEE_SKY, s.heaven.map); o.look(DR_SEE_SOFT, s.heaven.soft); o.look(DR_SEE_LOOK, s.bakes.look); o.look(DR_SEE_FEEL, s.bakes.feel);
+
+    // ---- shadows ----
+    dr_shadow(s, e, close, s.close_dark, runs, people, passing, true);
+    if (f.two_shadows) { dr_shadow(s, e, wide, s.wide_dark, runs, people, passing, false); }
+    o.look(0, s.bakes.dice);
+    o.look(DR_SEE_CLOSE, s.close_dark); o.look(DR_SEE_WIDE, s.wide_dark); o.look(DR_SEE_LEAVES, s.bakes.leaves); o.look(DR_SEE_LAND, s.land[2]); o.look(DR_SEE_LAND + 1, s.land[3]);
+
+    // ---- what the eye sees ----
+    int far = s.far * 1000;
+    int near = s.near * 1000;
+    dr_row(o, DR_VIEW, e.right, e.lens_x, 0);
+    dr_row(o, DR_VIEW + 1, e.up, e.lens_y, 0);
+    int flat = dr_ratio((far + near) * 4294, (far - near) * 4294);
+    dr_row(o, DR_VIEW + 2, e.ahead, flat, -dr_mul(exactly(2 * s.near), dr_ratio(far * 4294, (far - near) * 4294)));
+    dr_row(o, DR_VIEW + 3, e.ahead, DR_ONE, 0);
+    o.to_scene(canvas.colour, canvas.depth, f.samples, e.px, e.py, e.pw, e.ph, fresh);
+    for (int i = 0; i < runs.len(); i += 1) {
+        DrRun r = runs[i];
+        dr_colour(o, r.tint, false, r.model.scale);
+        if (((r.tint >> (24 + e.who)) & 1) == 1) { continue; }
+        dr_draw_run(s, e, r, rows, passing, p.thing, dr_solid(r.model), 0, wide);
+    }
+    dr_stand(s, e, p.thing, KeelLay.Solid, KeelLay.Thin, 0, wide);
+    for (int i = 0; i < people.len(); i += 1) { DrPerson q = people[i]; if (!q.away && dr_sees(e, q.x, q.y, q.z, 24 * DR_METRE / 10)) { dr_body(s, p.body, q, KeelLay.Solid, passing, origin, false); } }
+    dr_mat(s, p);
+    int n = 0;
+    for (int i = 0; i < s.models.len(); i += 1) {
+        DrModel m = s.models[i];
+        if (!dr_stays(m)) { continue; }
+        n += 1;
+        if (m.first_stuff == DR_RIPPLE) { continue; }
+        dr_colour(o, 16777215, false, m.scale);
+        o.draw(p.thing, m.shape, passing, stays + n, 1, dr_solid(m));
+    }
+    dr_ground(s, e, runs, rows, passing, origin, p);
+    o.fill_with(p.dome, KeelLay.Sky);
+
+    // ---- what can be seen through ----
+    n = 0;
+    dr_colour(o, 16777215, false, 1);
+    for (int i = 0; i < s.models.len(); i += 1) { if (dr_stays(s.models[i])) { n += 1; if (s.models[i].first_stuff == DR_RIPPLE) { o.draw(p.water, s.models[i].shape, passing, origin, 1, KeelLay.OverHidden); } } }
+    if (puff_count > 0) { o.draw(p.puff, s.square, passing, puffs, puff_count, KeelLay.OverHidden); }
+    if (mark_count > 0) { o.draw(p.mark, s.corner, passing, marks, mark_count, KeelLay.OverHidden); }
+    if (w.rain > 0 && s.indoors < 500) { o.look(DR_SEE_SOFT + 1, s.close_dark); o.lines(p.rain, f.streaks * w.rain / 1000 * s.fuller / 1000, KeelLay.OverHidden); }
+    o.settle();
+}
+bool dr_stays(DrModel m) { return m.key < 1000 && !m.placed; }
+KeelLay dr_solid(DrModel m) { if (m.leaves) { return KeelLay.Thin; } return KeelLay.Solid; }
+// A square from -1 to 1, for puffs, and three corners numbered 0, 1, 2, for marks.
+List<int> dr_flat_corners(int n) {
+    List<int> l = new List<int>();
+    for (int i = 0; i < n; i += 1) {
+        if (n == 3) { l.push(i); l.push(0); } else { l.push((i % 2) * 2 - 1); l.push(i / 2 * 2 - 1); }
+        for (int j = 0; j < 3; j += 1) { l.push(0); }
+    }
+    return l;
+}
+List<int> dr_flat_joins(int n) {
+    List<int> l = new List<int>();
+    for (int i = 0; i < n - 2; i += 1) { l.push(i); l.push(i + 1); l.push(i + 2); }
+    return l;
+}
+void dr_colour(KeelOrders o, int tint, bool stands, int scale) {
+    int on = 0;
+    if (stands) { on = DR_ONE; }
+    o.constants_two(DR_TINT, ((tint >> 16) & 255) * DR_ONE / 255, ((tint >> 8) & 255) * DR_ONE / 255, (tint & 255) * DR_ONE / 255, on, scale * DR_ONE / DR_METRE);
+}
+void dr_shared(KeelScene s, DrEye e, List<int> now, DrParts b, int clock, DrCast close, DrCast wide) {
+    KeelOrders o = s.orders;
+    KeelWeather w = s.now;
+    dr_cast_rows(o, close, DR_CLOSE_DARK, false);
+    dr_cast_rows(o, wide, DR_WIDE_DARK, false);
+    List<int> lamps = dr_lamps(s, e, now, b);
+    o.constant(DR_SUN, dr_sun_part(w, 0), dr_sun_part(w, 1), dr_sun_part(w, 2), exactly(w.rain));
+    o.constant(DR_LIGHT, exactly(w.red), exactly(w.green), exactly(w.blue), exactly(s.bolt));
+    o.constant(DR_AIR, exactly(clock), w.thick * 4295, exactly(w.wet_air), lamps.len() / 8 * DR_ONE);
+    o.constant(DR_EYE, dr_metres(e.x), dr_metres(e.y), dr_metres(e.z), exactly(w.tide));
+    o.constant(DR_SET_, exactly(w.mud), DR_ONE, DR_ONE * 7 / 10 / s.fine.shadow, DR_ONE);
+    int shows = 0;
+    if (s.photographs == 3) { shows = 1; }
+    o.constant(DR_LAND, s.land_near * shows * DR_ONE, s.land_far * shows * DR_ONE, exactly(s.land_middle), exactly(s.land_out));
+    o.constant(DR_WIND, exactly(w.wind_x), exactly(w.wind_y), exactly(w.wind_z), s.fine.leaf * DR_ONE);
+    dr_row(o, DR_RIGHT, e.right, DR_ONE, 0);
+    dr_row(o, DR_UP, e.up, DR_ONE, 0);
+    DrCanvas c = s.canvas[0];
+    o.constant(DR_PANE, e.px * DR_ONE / c.wide, e.py * DR_ONE / c.high, e.pw * DR_ONE / c.wide, e.ph * DR_ONE / c.high);
+    int mirrors = 0;
+    if (s.fine.mirror > 0 && s.fine.samples > 1) { mirrors = DR_ONE; }
+    o.constant(DR_RANGE, exactly(s.near), exactly(s.far), mirrors, 0);
+    dr_row(o, DR_RAY, e.ahead, DR_ONE, 0);
+    dr_row(o, DR_RAY + 1, e.right, dr_inverse(e.lens_x), 0);
+    dr_row(o, DR_RAY + 2, e.up, dr_inverse(e.lens_y), 0);
+    for (int i = 0; i < lamps.len() / 8; i += 1) {
+        o.constant(DR_LAMP + i, lamps[i * 8], lamps[i * 8 + 1], lamps[i * 8 + 2], lamps[i * 8 + 3]);
+        o.constant(DR_LAMP_COLOUR + i, lamps[i * 8 + 4], lamps[i * 8 + 5], lamps[i * 8 + 6], 0);
+    }
+    for (int i = 0; i < 8; i += 1) {
+        if (i * 4 + 3 < s.floors.len()) { o.constant(DR_FLOOR_ + i, exactly(s.floors[i * 4] * 100), exactly(s.floors[i * 4 + 1] * 100), exactly(s.floors[i * 4 + 2] * 100), exactly(s.floors[i * 4 + 3] * 100)); }
+        else { o.constant(DR_FLOOR_ + i, 0, 0, 0, 0); }
+    }
+}
+// Lamps that can light what is seen, nearest first: place and reach, colour; eight numbers each.
+List<int> dr_lamps(KeelScene s, DrEye e, List<int> now, DrParts b) {
+    List<int> order = new List<int>();
+    int n = dr_count(now, b.lamps);
+    for (int i = 0; i < n; i += 1) {
+        int at = b.lamps + 1 + i * 5;
+        int x = now[at] - e.x;
+        int y = now[at + 1] - e.y;
+        int z = now[at + 2] - e.z;
+        int reach = now[at + 3] * 16;
+        int d = dr_length3(x, y, z);
+        if (reach > 0 && d < reach + 90 * DR_METRE && dr_sees(e, x, y, z, reach)) { order.push(((d * 256 / reach) << 16) | i); }
+    }
+    dr_sort(order);
+    List<int> l = new List<int>();
+    for (int i = 0; i < order.len() && i < s.fine.lamps; i += 1) {
+        int at = b.lamps + 1 + (order[i] & 65535) * 5;
+        l.push(dr_metres(now[at] - e.x)); l.push(dr_metres(now[at + 1] - e.y)); l.push(dr_metres(now[at + 2] - e.z)); l.push(exactly(now[at + 3]));
+        for (int j = 2; j >= 0; j -= 1) { l.push(dr_mul(dr_power(((now[at + 4] >> (8 * j)) & 255) * DR_ONE / 255, exactly(2200)), exactly(3400))); }
+        l.push(0);
+    }
+    return l;
+}
+
+// ---- things ----
+void dr_moved_row(List<int> rows, int x, int y, int z) {
+    rows.push(x); rows.push(y); rows.push(z); rows.push(0);
+    for (int i = 0; i < 12; i += 1) { if (i % 5 == 0) { rows.push(16777216); } else { rows.push(0); } }
+}
+// A way between two, one long, in 2^-24, onto the rows.
+void dr_way_between(List<int> rows, List<int> a, List<int> b, int i, int j, int k) {
+    List<int> u = dr_unit3(dr_toward(a[i], b[j], k) << 8, dr_toward(a[i + 1], b[j + 1], k) << 8, dr_toward(a[i + 2], b[j + 2], k) << 8);
+    rows.push(u[0] >> 8); rows.push(u[1] >> 8); rows.push(u[2] >> 8); rows.push(0);
+}
+// Things with their own place and turn. Those of one shape and one colour follow one another, to be drawn at one go.
+List<DrRun> dr_things(KeelScene s, DrEye e, List<int> was, List<int> now, DrParts a, DrParts b, int k, List<int> rows) {
+    List<DrRun> runs = new List<DrRun>();
+    int n = dr_count(now, b.things);
+    List<bool> done = new List<bool>(n, false);
+    for (int i = 0; i < n; i += 1) {
+        if (done[i]) { continue; }
+        int at = b.things + 1 + i * 14;
+        if (let m = dr_known(s, now[at])) {
+            int tint = now[at + 13];
+            DrRun r = new DrRun{model: m, first: rows.len() / 16, count: 0, tint: tint, close: ((tint >> 27) & 1) == 1, shadeless: ((tint >> 26) & 1) == 1};
+            for (int j = i; j < n; j += 1) {
+                int to = b.things + 1 + j * 14;
+                if (now[to] != now[at] || now[to + 13] != tint) { continue; }
+                done[j] = true;
+                List<int> before = now;
+                int from = to;
+                if (j < dr_count(was, a.things)) { int q = a.things + 1 + j * 14; if (was[q] == now[to] && !dr_leapt(was, now, q + 1, to + 1)) { before = was; from = q; } }
+                rows.push(dr_toward(before[from + 1], now[to + 1], k) - e.x); rows.push(dr_toward(before[from + 2], now[to + 2], k) - e.y); rows.push(dr_toward(before[from + 3], now[to + 3], k) - e.z); rows.push(0);
+                for (int q = 0; q < 3; q += 1) { dr_way_between(rows, before, now, from + 4 + q * 3, to + 4 + q * 3, k); }
+                r.count += 1;
+            }
+            runs.push(r);
+        }
+    }
+    return runs;
+}
+// Draws those of a run that can be seen, or that can throw a shadow into a square: which is 0 for the eye, 1 for the light.
+void dr_draw_run(KeelScene s, DrEye e, DrRun r, List<int> rows, KeelRows passing, KeelProgram p, KeelLay lay, int which, DrCast cast) {
+    int from = -1;
+    for (int i = 0; i <= r.count; i += 1) {
+        bool seen = false;
+        if (i < r.count) {
+            int at = (r.first + i) * 16;
+            if (which == 0) { seen = dr_sees(e, rows[at], rows[at + 1], rows[at + 2], r.model.round + dr_length3(r.model.x, r.model.y, r.model.z)); }
+            else { seen = dr_under_cast(cast, rows[at], rows[at + 1], rows[at + 2], r.model.round + dr_length3(r.model.x, r.model.y, r.model.z)); }
+        }
+        if (seen && from < 0) { from = i; }
+        if (!seen && from >= 0) {
+            if (r.close && which == 0) { s.orders.draw_close(p, r.model.shape, passing, r.first + from, i - from, lay); } else { s.orders.draw(p, r.model.shape, passing, r.first + from, i - from, lay); }
+            s.drawn += r.model.shape.triangles() * (i - from);
+            from = -1;
+        }
+    }
+}
+// Copies that stand. limit: how far off they are worth drawing for a shadow, 0 for the eye, which has each shape's own.
+void dr_stand(KeelScene s, DrEye e, KeelProgram p, KeelLay lay, KeelLay thin, int limit, DrCast cast) {
+    if (s.stood.len() == 0) { return; }
+    int from = 0;
+    int count = 0;
+    int last = -1;
+    for (int i = 0; i <= s.patches.len() / DR_PATCH_ROW; i += 1) {
+        int slot = -1;
+        int first = 0;
+        int n = 0;
+        if (i < s.patches.len() / DR_PATCH_ROW) {
+            int at = i * DR_PATCH_ROW;
+            DrModel m = s.models[s.patches[at]];
+            int x = s.patches[at + 3] - e.x;
+            int y = s.patches[at + 4] - e.y;
+            int z = s.patches[at + 5] - e.z;
+            int reach = m.reach / 1000 * dr_mul_thousandths(s.fuller, s.fine.fullness);
+            bool wanted = true;
+            if (limit > 0) { reach = dr_less(reach, limit * DR_METRE); if (limit > 100 && m.reach < 200 * DR_METRE) { wanted = false; } }
+            int far = reach + DR_PATCH * 7 / 10;
+            int round = DR_PATCH * 3 / 4 + m.round * 3 / 2;
+            if (wanted && x * x + z * z <= far * far) {
+                if (limit > 0) { wanted = dr_under_cast(cast, x, y, z, round); } else { wanted = dr_sees(e, x, y, z, round); }
+                if (wanted) { slot = s.patches[at]; first = s.patches[at + 1]; n = s.patches[at + 2]; }
+            }
+        }
+        // Squares that follow one another in the rows are drawn at one go.
+        if (slot >= 0 && slot == last && first == from + count) { count += n; continue; }
+        if (count > 0) {
+            DrModel m = s.models[last];
+            KeelLay how = lay;
+            if (m.leaves) { how = thin; }
+            dr_colour(s.orders, 16777215, true, m.scale);
+            s.orders.draw(p, m.shape, s.stood[0], from, count, how);
+            s.drawn += m.shape.triangles() * count;
+        }
+        last = slot;
+        from = first;
+        count = n;
+    }
+}
+int dr_mul_thousandths(int a, int b) { return a * b / 1000; }
+void dr_shadow(KeelScene s, DrEye e, DrCast c, KeelPicture onto, List<DrRun> runs, List<DrPerson> people, KeelRows passing, bool close) {
+    KeelOrders o = s.orders;
+    DrPrograms p = s.programs[0];
+    dr_cast_rows(o, c, DR_VIEW, true);
+    o.look(0, s.bakes.leaves);
+    o.to_shadow(onto);
+    for (int i = 0; i < runs.len(); i += 1) {
+        DrRun r = runs[i];
+        if (r.shadeless) { continue; }
+        KeelProgram q = p.dark;
+        if (r.model.leaves) { q = p.dark_leaves; }
+        dr_colour(o, 16777215, false, r.model.scale);
+        o.draw(q, r.model.shape, passing, r.first, r.count, KeelLay.Shadow);
+        s.drawn += r.model.shape.triangles() * r.count;
+    }
+    int limit = 330;
+    if (close) { limit = 90; }
+    dr_stand(s, e, p.dark_leaves, KeelLay.Shadow, KeelLay.Shadow, limit, c);
+    if (close) { for (int i = 0; i < people.len(); i += 1) { DrPerson q = people[i]; if (!q.shadeless && dr_under_cast(c, q.x, q.y, q.z, 24 * DR_METRE / 10)) { dr_body(s, p.body_dark, q, KeelLay.Shadow, passing, 0, true); } } }
+}
+
+// ---- people ----
+List<DrPerson> dr_people(KeelScene s, DrEye e, List<int> was, List<int> now, DrParts a, DrParts b, int k) {
+    List<DrPerson> l = new List<DrPerson>();
+    int n = dr_count(now, b.people);
+    bool same = n == dr_count(was, a.people);
+    for (int i = 0; i < n; i += 1) {
+        int to = b.people + 1 + i * 302;
+        List<int> before = now;
+        int from = to;
+        if (same) { int q = a.people + 1 + i * 302; if (was[q] == now[to] && !dr_leapt(was, now, q + 2, to + 2)) { before = was; from = q; } }
+        // A person's lighter body has the number after their own. Until the finer one has come it does for near as well.
+        DrModel? fine = dr_known(s, now[to]);
+        DrModel? plain = dr_known(s, now[to] + 1);
+        if (let one = dr_either(fine, plain)) { if (let two = dr_either(plain, fine)) {
+            List<int> rows = new List<int>();
+            for (int bone = 0; bone < 25; bone += 1) {
+                int q = 2 + bone * 12;
+                for (int r = 0; r < 3; r += 1) {
+                    for (int c = 0; c < 3; c += 1) { rows.push(dr_toward(before[from + q + 3 + c * 3 + r], now[to + q + 3 + c * 3 + r], k) << 8); }
+                    int place = dr_toward(before[from + q + r], now[to + q + r], k);
+                    if (r == 0) { place -= e.x; }
+                    if (r == 1) { place -= e.y; }
+                    if (r == 2) { place -= e.z; }
+                    rows.push(dr_metres(place));
+                }
+            }
+            int tint = now[to + 1];
+            int top = (tint >> 24) & 255;
+            // About the middle: 1.1 along the second bone from where it begins.
+            int x = now[to + 14] - e.x + ((now[to + 14 + 6] * DR_METRE * 11 / 10) >> 24);
+            int y = now[to + 15] - e.y + ((now[to + 14 + 7] * DR_METRE * 11 / 10) >> 24);
+            int z = now[to + 16] - e.z + ((now[to + 14 + 8] * DR_METRE * 11 / 10) >> 24);
+            l.push(new DrPerson{model: one, far: two, rows: rows, tint: tint, away: ((top >> e.who) & 1) == 1, shadeless: ((top >> 2) & 1) == 1, close: ((top >> 3) & 1) == 1, x: x, y: y, z: z});
+        } }
+    }
+    return l;
+}
+DrModel? dr_either(DrModel? a, DrModel? b) { if (let one = a) { return one; } return b; }
+void dr_body(KeelScene s, KeelProgram p, DrPerson q, KeelLay lay, KeelRows passing, int row, bool plain) {
+    KeelOrders o = s.orders;
+    DrModel m = q.model;
+    if ((plain || dr_length3(q.x, q.y, q.z) > s.fine.person * DR_METRE * s.fuller / 1000) && !q.close) { m = q.far; }
+    dr_colour(o, q.tint, false, m.scale);
+    o.constants(DR_BONES, q.rows);
+    if (q.close && !plain) { o.draw_close(p, m.shape, passing, row, 1, lay); } else { o.draw(p, m.shape, passing, row, 1, lay); }
+    s.drawn += m.shape.triangles();
+}
+
+// ---- ground and grass ----
+void dr_mat(KeelScene s, DrPrograms p) {
+    int side = s.fine.grass * dr_whole_root(s.fuller * 1000) / 1000;
+    if (s.grass < 0 || s.most == 0 || side < 2) { return; }
+    if (let m = dr_known(s, s.grass)) {
+        KeelOrders o = s.orders;
+        int step = exactly(460) * 176 / s.fine.grass;                      // fewer tufts stand further apart
+        if (step > exactly(620)) { step = exactly(620); }
+        o.constant(DR_GRASS, dr_metres(s.edge_x), dr_metres(s.edge_z), dr_metres(s.cell), step);
+        o.constant(DR_GRASS + 1, side * DR_ONE, s.most * DR_ONE, 0, 0);
+        o.look(DR_SEE_LEAVES + 1, s.land[0]);
+        o.look(DR_SEE_LEAVES + 2, s.land[1]);
+        dr_colour(o, 16777215, true, m.scale);
+        o.draw_many(p.grass, m.shape, side * side, KeelLay.Thin);
+        s.drawn += m.shape.triangles() * side * side;
+        o.look(DR_SEE_LAND, s.land[2]);
+        o.look(DR_SEE_LAND + 1, s.land[3]);
+    }
+}
+void dr_ground(KeelScene s, DrEye e, List<DrRun> runs, List<int> rows, KeelRows passing, int origin, DrPrograms p) {
+    KeelOrders o = s.orders;
+    if (s.tiles.len() == 0) { return; }
+    // What stands close over it: the largest things near by, each as an oblong of its own.
+    int most = s.fine.unders;
+    int found = 0;
+    for (int i = 0; i < runs.len() && found < most; i += 1) {
+        DrRun r = runs[i];
+        if (r.model.round < 2 * DR_METRE || ((r.tint >> (24 + e.who)) & 1) == 1) { continue; }
+        for (int j = 0; j < r.count && found < most; j += 1) {
+            int at = (r.first + j) * 16;
+            if (dr_length3(rows[at], rows[at + 1], rows[at + 2]) > 150 * DR_METRE) { continue; }
+            List<int> middle = dr_three(r.model.x, r.model.y, r.model.z);
+            for (int q = 0; q < 3; q += 1) {
+                List<int> way = dr_three(rows[at + 4 + q * 4] << 8, rows[at + 5 + q * 4] << 8, rows[at + 6 + q * 4] << 8);
+                dr_row(o, DR_UNDERS + found * 4 + q, way, DR_ONE, -dr_metres(dr_along(way, rows[at], rows[at + 1], rows[at + 2]) + middle[q]));
+            }
+            o.constant(DR_UNDERS + found * 4 + 3, dr_metres(r.model.hx * 92 / 100), dr_metres(r.model.hy), dr_metres(r.model.hz * 84 / 100), 0);
+            found += 1;
+        }
+    }
+    for (int i = found; i < most; i += 1) { for (int j = 0; j < 4; j += 1) { o.constant(DR_UNDERS + i * 4 + j, 0, 0, 0, 0); } }
+    DrCanvas c = s.canvas[0];
+    if (s.fine.mirror > 0) {
+        if (s.fine.samples > 1 && s.now.rain > 0) { o.settle(); o.look(DR_SEE_DRAWN, c.colour); o.look(DR_SEE_DRAWN + 1, c.depth); } else { o.look(DR_SEE_DRAWN, s.blank); o.look(DR_SEE_DRAWN + 1, s.blank); }
+    }
+    for (int i = 0; i < s.tiles.len(); i += 1) {
+        DrTile t = s.tiles[i];
+        int x = t.x - e.x;
+        int y = t.y - e.y;
+        int z = t.z - e.z;
+        if (!dr_sees(e, x, y, z, t.round)) { continue; }
+        int d = (dr_length3(x, y, z) - t.round) / DR_METRE * 1000;
+        int plain = 3;
+        if (d < 620 * s.fuller) { plain = 2; }
+        if (d < 260 * s.fuller) { plain = 1; }
+        if (d < 90 * s.fuller) { plain = 0; }
+        KeelShape j = s.strides[plain];
+        o.draw_part(p.ground, t.shape, j, 0, j.triangles() * 3, passing, origin, 1, KeelLay.Solid, false);
+        s.drawn += j.triangles();
+    }
+    if (s.fine.mirror > 0) { o.look_away(DR_SEE_DRAWN); o.look_away(DR_SEE_DRAWN + 1); }
+}
+
+// ---- dust, smoke and marks ----
+int dr_puffs(DrEye e, List<int> now, DrParts b, List<int> rows) {
+    int n = dr_count(now, b.puffs);
+    List<int> order = new List<int>();                     // the furthest first
+    for (int i = 0; i < n; i += 1) { int at = b.puffs + 1 + i * 5; order.push(((536870912 - dr_along(e.ahead, now[at] - e.x, now[at + 1] - e.y, now[at + 2] - e.z)) << 20) | i); }
+    dr_sort(order);
+    for (int i = 0; i < n; i += 1) {
+        int at = b.puffs + 1 + (order[i] & 1048575) * 5;
+        rows.push(now[at] - e.x); rows.push(now[at + 1] - e.y); rows.push(now[at + 2] - e.z); rows.push(now[at + 3]);
+        dr_colour_row(rows, now[at + 4]);
+        for (int j = 0; j < 8; j += 1) { rows.push(0); }
+    }
+    return n;
+}
+void dr_colour_row(List<int> rows, int h) { rows.push((h >> 16) & 255); rows.push((h >> 8) & 255); rows.push(h & 255); rows.push((h >> 24) & 255); }
+int dr_marks(DrEye e, List<int> now, DrParts b, List<int> rows) {
+    int n = dr_count(now, b.marks);
+    int kept = 0;
+    for (int i = 0; i < n; i += 1) {
+        int at = b.marks + 1 + i * 11;
+        if (((now[at] >> e.who) & 1) == 0) { continue; }
+        for (int j = 0; j < 3; j += 1) { rows.push(now[at + 2 + j * 3] - e.x); rows.push(now[at + 3 + j * 3] - e.y); rows.push(now[at + 4 + j * 3] - e.z); rows.push(0); }
+        dr_colour_row(rows, now[at + 1]);
+        kept += 1;
+    }
+    return kept;
+}
+
+// ---- the finish ----
+void dr_finish(KeelScene s, List<DrEye> eyes, int clock) {
+    KeelOrders o = s.orders;
+    KeelFineness f = s.fine;
+    KeelWeather w = s.now;
+    DrCanvas c = s.canvas[0];
+    DrFinish p = s.finish[0];
+    if (f.slices > 0) {
+        o.look(0, c.depth);
+        for (int i = 0; i < eyes.len(); i += 1) {
+            DrEye e = eyes[i];
+            o.constant(0, e.px * DR_ONE / c.wide, e.py * DR_ONE / c.high, e.pw * DR_ONE / c.wide, e.ph * DR_ONE / c.high);
+            o.constant(1, exactly(s.near), exactly(s.far), dr_inverse(e.lens_x), dr_inverse(e.lens_y));
+            o.constant(2, 2 * DR_ONE / e.pw, 2 * DR_ONE / e.ph, 0, 0);
+            o.to_part(c.hollow, e.px / 2, e.py / 2, e.pw / 2, e.ph / 2);
+            o.fill_with(p.hollow, KeelLay.Finish);
+        }
+    }
+    if (f.glow) {
+        KeelPicture from = c.colour;
+        KeelProgram q = p.first;
+        for (int i = 0; i < 5; i += 1) {
+            o.look(0, from);
+            o.constant(2, DR_ONE / from.across(), DR_ONE / from.up(), 0, 0);
+            o.to_picture(c.glow[i], 0, 0);
+            o.fill_with(q, KeelLay.Finish);
+            from = c.glow[i];
+            q = p.shrink;
+        }
+    }
+    o.look(0, c.colour); o.look(1, c.hollow); o.look(2, c.depth);
+    for (int i = 0; i < 4; i += 1) { o.look(3 + i, c.glow[1 + i]); }
+    o.constant(2, DR_ONE / c.wide, DR_ONE / c.high, clock * 60 / 1000 * DR_ONE, exactly(9));
+    o.constant(3, exactly(w.exposure) / 1000 * (1000 + 900 * s.indoors / 1000), exactly(w.glow), exactly(w.contrast), 0);
+    o.to_screen(0, 0, c.wide, c.high);
+    o.fill_with(p.film, KeelLay.Finish);
+}
