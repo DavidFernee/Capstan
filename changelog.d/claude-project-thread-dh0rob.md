@@ -14,4 +14,5 @@
 - Schooner: the desktop has the design's menu, its icons and its photographs. Escape or the right button opens the menu, and all of
   it can be used from the keyboard. A card on the home screen can be put away. A typed letter shows at once: the rest of its window is drawn when the typing stops.
 - Schooner's virtual machine on a Mac can have storage (`board -d FILE`): the two flash chips that its driver knows, kept in one file.
-  They say that they are busy until macOS has the changes on the disk. Tried on Linux, not yet on a Mac.
+  They say that they are busy until macOS has the changes on the disk. Tried on Linux, not yet on a Mac. Where the key should come
+  from is proposed in `docs/schooner/RFC-schooner-mac-key.md`; none of that is built.
