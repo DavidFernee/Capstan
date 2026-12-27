@@ -27,6 +27,7 @@ A garment's file is written by `programs/loose.cap`: `loose jeans M 0 0 25 > jea
 | `lib/sports.cap` | `playing_singlet`, `playing_shirt`, `training_top`, `playing_shorts`, `long_playing_shorts`, `playing_vest` (basketball), `playing_dress` and `under_dress_shorts` (netball), `guernsey` and `close_playing_shorts` (women's football); `numbered(7)` puts a number on the back |
 | `lib/socks.cap` | `ankle_sock`, `crew_sock`, `long_sock` |
 | `lib/gloves.cap` | `knitted_glove`, `leather_glove` |
+| `lib/leathers.cap` | what is worn on a motorcycle: `motorcycle_kit()`, put on anybody with `in_leathers(athlete,kit,paints)`. Unfinished, see below |
 | `lib/hats.cap` | nine hats to put on a person: see `HATS.md` |
 | `lib/hat_hair.cap` | presses the hair of whoever puts a hat on; `lib/hat_no_hair.cap` stands in for it where nobody has any |
 | `lib/headwear.cap` | `cap`, `flat_peaked_cap`, `soft_cap`, `sun_hat`, `bucket_hat`, `beanie`, by themselves |
@@ -47,6 +48,8 @@ A kit, a uniform or an outfit is a list of these garments, and nothing else. The
 
 What is pulled on is cut in `research/keel-athletes/lib/tailor.cap` and what opens down the front in `research/keel-modern/lib/shirt.cap`. The sports that call `cut_top`, `cut_shorts`, `cut_vest`, `cut_guernsey` and `close_shorts` are given the same cuts, so a better cut reaches everybody.
 By itself, for physics, a garment is laid out by `lib/by_itself.cap`.
+
+Motorcycle clothes (`lib/leathers.cap`) are not garments that `dress` can take: a jacket, trousers, gloves, boots, a neck tube and a helmet are cut from the body in its rest pose and carried by its bones. Take `$LEATHERED`; `programs/leathered.cap` pictures them on `anyone`. It was written and looked at on people number 4 (b9e0b19c2), on four of them. Known faults, 27 December 2026: when an ankle bends, a dark patch shows through the front of the boot; without a helmet the neck tube goes up over the mouth and nose; and the end of a sleeve flares at a bent wrist. No program uses it yet, and it needs people number 4 or later: with the older people on this branch it does not build (`Athlete` there has no `clothes`).
 
 ## What the figures rest on
 

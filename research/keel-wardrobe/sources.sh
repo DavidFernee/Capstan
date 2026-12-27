@@ -11,3 +11,4 @@ UNDERWEAR="$GARMENTS $D/lib/underwear.cap"             # to cut underwear or swi
 STRETCH="$(bald $CUTTING $KINDS) $D/lib/underwear.cap $D/lib/stretch.cap $M/lib/positions.cap $M/lib/fewer.cap"      # to cut stretch clothes and photograph them
 DANCED=""; for f in $PICTURED $D/lib/underwear.cap $D/lib/stretch.cap $D/lib/over_dancewear.cap $M/lib/fewer.cap; do case $f in */socks.cap|*/gloves.cap|*/jackets.cap|*/sports.cap|*/trousers.cap|*/wardrobe.cap|*/scenes.cap|*/hats.cap) ;; *) DANCED="$DANCED $f";; esac; done      # and to put them on people
 LOOSE="lib/std/text.cap $N/lib/figures.cap $D/lib/loose.cap $D/lib/loose_read.cap"; SENT="$N/lib/sender.cap $D/lib/loose_sent.cap"                                                                                  # to read one, and nothing else of Keel; and what to add to write one
+LEATHERED="$PEOPLE $D/lib/leathers.cap"                                         # to dress somebody for a motorcycle: nothing of keel-modern's
