@@ -117,7 +117,8 @@ const hands=L=>{const box=L.box;
 let waiting=0;const wait=()=>{if(!waiting)waiting=setInterval(()=>{const more=m.later();see();if(!more){clearInterval(waiting);waiting=0}},110)};
 let due=false;
 // A card on the home screen shows its x while the mouse or the keyboard is on it; where nothing points, always.
-const over=n=>{m.press(OVER,n);soon()},card=e=>{const el=e.target?.closest?.('button[data-card]');return el?+el.dataset.card:-1};
+// A card's x stays a little after the pointer has left, so that it can be reached and pressed.
+let leaving=0;const over=n=>{if(n<0){leaving||=setTimeout(()=>{leaving=0;m.press(OVER,-1);soon()},1200);return}clearTimeout(leaving);leaving=0;m.press(OVER,n);soon()},card=e=>{const el=e.target?.closest?.('button[data-card]');return el?+el.dataset.card:-1};
 stage.addEventListener('pointerover',e=>{if(e.pointerType==='mouse'&&hovers.matches)over(card(e))});stage.addEventListener('pointerleave',()=>{if(hovers.matches)over(-1)});
 stage.addEventListener('focusin',e=>{if(hovers.matches&&e.target.matches(':focus-visible'))over(card(e))});
 const pointing=()=>over(hovers.matches?-1:3);hovers.addEventListener('change',pointing);
