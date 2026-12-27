@@ -37,6 +37,7 @@ def skin(path):
     ink = c[:, 15:19].copy().view('<u4')[:, 0]; rgb = np.stack([(ink >> k) & 1023 for k in (0, 10, 20)], 1) / 1023; v[:, 12:15] = np.round(np.clip(rgb, 0, 1) ** (1 / 2.2) * 255)
     v[:, 16:22] = (c[:, 20:26].copy().view('<u2').astype(int) - 32768).astype('<i2').view(np.uint8).reshape(n, 6); v[:, 24:32] = c[:, 27:35]
     plain = ~np.isin(c[:, 19], (1, 6)); v[plain, 16:18] = open_to_the_sky(p, s, tri)[plain].astype('<i2').view(np.uint8).reshape(-1, 2)      # cloth says where on a top it is there
+    hair = c[:, 19] == 3; seen = v[hair, 16].astype(int); v[hair, 16] = 128 + seen * 127 // 255      # light goes through hair and round it: the inside of a ponytail is a little darker than its outside, not black
     v[:, 12:15] = np.round(under_hair(p, rgb, c[:, 19]) ** (1 / 2.2) * 255); return rest, v, tri, p, s
 # One corner for all that share a cell, a material, the bone that carries them most and the side they face; the one nearest their middle, with their mean slope and colour.
 def fewer(rest, v, tri, p, s, cell=15 * 32):
