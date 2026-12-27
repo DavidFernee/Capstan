@@ -33,6 +33,15 @@ for card in "$K"/libraries/*; do
     then pass "$name builds from its card"; else fail "$name does not build from its card"; head -5 "$scratch/said"; fi
 done
 
+# The list of published people, held against one that is newer, one that is the same and one that is missing.
+mkdir -p "$scratch/store"; { echo "9999 | some day | something new"; cat "$K/published"; } > "$scratch/store/published"; echo 0123456789 > "$scratch/store/published.at"
+if KEEL_STORE="$scratch/store" "$K/keel" current > "$scratch/said"; then fail "people who are out of date are taken for the newest"; elif grep -q '^OUT OF DATE.*number 9999' "$scratch/said" && grep -q 'something new' "$scratch/said"; then pass "a copy whose people are out of date says so, and what it has not got"; else fail "keel current: $(cat "$scratch/said")"; fi
+cp "$K/published" "$scratch/store/published"
+if KEEL_STORE="$scratch/store" "$K/keel" current > "$scratch/said"; then pass "and one whose people are the newest says that"; else fail "keel current: $(cat "$scratch/said")"; fi
+if "$K/keel" bodies > "$scratch/said"; then pass "nobody draws skin but the shared people and those on the list"; else fail "somebody draws skin of their own"; cat "$scratch/said"; fi
+printf '// uses: people\nint main(){Look l=stock_of(OF_SKIN,300,1,0);return 0;}\n' > "$scratch/own_skin.cap"
+if "$K/keel" check "$scratch/own_skin.cap" > "$scratch/said" 2>&1; then fail "a program that draws skin of its own passes"; else grep -q "draws somebody's skin itself" "$scratch/said" && pass "a program that draws skin of its own is refused" || { fail "keel check"; head -3 "$scratch/said"; }; fi
+
 for example in people physics; do
     if "$K/keel" build "$K/examples/$example.cap" "$scratch/$example" > /dev/null; then pass "the $example example builds"; else fail "the $example example"; fi
 done

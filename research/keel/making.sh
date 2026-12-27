@@ -2,6 +2,8 @@
 #   . research/keel/making.sh;  made OUT FILE...            OUT: the program, written into a folder that is there already. False, and why, if it does not build.
 # A program is built whole. One past the compiler's limit on size is built again without what it never uses (keel-athletes/whittle.py), and if it is too large
 # even so it goes through C, which has a little more room. `keel build` does the same. ONLY_C=1 goes through C from the start, for work where that is much quicker.
+# Says so, and goes on, if the people here are out of date: whatever is made is then not to be shown as the newest.
+[ -n "${CI:-}" ] || old_=$(research/keel/keel current 2>/dev/null) || case "$old_" in "OUT OF DATE"*) echo "$old_" >&2;; esac
 in_native_() { build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$made_" "$@"; }
 through_c_() { build/capstanc build --release -o "$made_.c" "$@" && cc -O3 -std=gnu11 -w -Iruntime "$made_.c" -o "$made_" -lm; }
 made() {
