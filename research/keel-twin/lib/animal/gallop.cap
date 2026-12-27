@@ -3,8 +3,12 @@
 //   HorseHeave w=heaved(h.gaits(v),kilograms_,height_mm,jockey_of(55));     w.up_at(phase)  w.on_at(phase)  w.tip_at(phase)
 //   h.heaves(v,jockey_of(55));                                         from then on that horse gallops so, whoever poses it
 //
-// Two bodies. The horse is one stiff body that four feet push up, on and back, and tip. The rider is a weight on two bent legs over the irons, which push down as hard as they
+// Two bodies, to begin with. The horse is one stiff body that four feet push up, on and back, and tip. The rider is a weight on two bent legs over the irons, which push down as hard as they
 // hold the rider up; so the horse is moved by the rider and the rider by the horse, and they are worked out over and over until neither changes. Nothing here is drawn by eye.
+//
+// Then what the horse is made of. Its legs, neck, head and hindquarters are more than half its weight, and swing. The feet settle only where the middle of all the weight goes and how fast the whole of it
+// turns; so when the legs go forward the trunk goes back. `carries` is told where every piece is at 64 moments of the stride, by whoever poses the horse (animal/horse's `weighed`), and moves the trunk until
+// middle and turning are what the feet make them. It is done over and over, because the legs go where the trunk takes them.
 //
 // MEASURED, and taken from the papers:
 //   when each foot comes down and how long it stays: animal/gait (Witte, Hirst and Wilson, J. Exp. Biol. 209, 2006, nine Thoroughbreds)
@@ -12,11 +16,11 @@
 //   how hard each foot pushes at its hardest (the same): so hard, and for so long, that the push has to be flatter on top than half a sine wave. Ours is as flat as a sine and a tenth of its third make it
 //   that a foot pushes back as it lands and on as it leaves, along the leg (the same)
 // OURS, set so that the answers agree with what was measured, which programs/gallop_checks looks at:
-//   TURNS_AS, how the horse's weight is spread along it; no measurement of that was found that we could read
+//   TURNS_AS, how the horse's weight is spread along it while it is one stiff body. When it is in pieces its trunk turns as the one that was hung up and swung did (Buchner and others 1997, 55.6 kg m2)
 //   how stiff the rider's legs are and how much they give. They come out hardly springing at all and mostly soaking up, which is what Pfau and others (Science 325, 2009) say jockeys do
 //   LEG_LEAN, so that it speeds up and slows down no more than was measured
 //   MIDDLE_HIGH and FEET_APART, where its middle is and how far fore feet stand from hind, from our own drawn horse
-// LEFT OUT: the bending of the back, the neck as a weight of its own, rolling from side to side, and the little a rider pushes the horse forward and back.
+// LEFT OUT: what holds the back up and how it springs (how far it bends is as measured, not worked out), the belly swinging in it, rolling from side to side, and the little a rider pushes the horse forward and back.
 const int GALLOP_MOMENTS=1024;                      // in one stride
 const int FRONT_SHARE=490;                   // thousandths of the weight on the front feet
 const int TURNS_AS=650;                        // mm: the horse turns as if all its weight were this far from its middle
@@ -25,16 +29,53 @@ const int LEG_LEAN=850;                         // thousandths: how nearly the p
 const int MIDDLE_HIGH=1150;                        // mm, for a horse of PATTERN height
 const int FEET_APART=1180;                       // the same
 const int PULL_OF_EARTH=9807;                        // mm a second a second
-export struct Aboard { int kilos;int springs;int slows; }          // springs: a second a second for each mm the legs are folded, by the mm; slows: a second (35 and 14 fit Walker best of those tried)
-export Aboard jockey_of(int kilos){return new Aboard{kilos:kilos,springs:35,slows:14};}
+export struct Aboard { int kilos;int springs;int slows; }          // springs: a second a second for each mm the legs are folded, by the mm; slows: a second (60 and 17 fit Walker best of those tried)
+export Aboard jockey_of(int kilos){return new Aboard{kilos:kilos,springs:60,slows:17};}
 export Aboard nobody_up(){return new Aboard{kilos:0,springs:0,slows:0};}
 // up, on: how high and how far forward the horse's middle is, thousandths of a mm; tip: forehand raised, millionths of a radian; hung: how high the rider is; push: on the irons, thousandths of a newton;
 // feet: the greatest push of each foot, thousandths of a newton; all but the last two from the middle of their swing.
-export struct HorseHeave { int ms;List<int> up;List<int> on;List<int> tip;List<int> hung;List<int> push;List<int> feet;
+export struct HorseHeave { int ms;int low;List<int> lift;List<int> turn_;List<int> middle;List<int> ahead;int kilos;List<int> up;List<int> on;List<int> tip;List<int> hung;List<int> push;List<int> feet;
     int up_at(int phase){return between_moments(self.up,phase);}
     int on_at(int phase){return between_moments(self.on,phase);}
     int tip_at(int phase){return between_moments(self.tip,phase);}
+    // Move the trunk so that all of the horse together does what the feet make it do. iron: how far before the middle the irons hang, mm.
+    void carries(Weighing w,Aboard r,int iron){
+        // The rider first, on the trunk as it is now, because the rider's weight comes back through the irons.
+        if(r.kilos>0){up_with_it(r,self,iron);}
+        List<int> hurry=new List<int>(GALLOP_MOMENTS,0);for(int i=0;i<GALLOP_MOMENTS;i+=1){hurry[i]=(self.lift[i]-self.push[i])*1000/self.kilos;}ridden_out(hurry,self.ms);self.middle=hurry;
+        List<int> y=evened(w.y,0);List<int> x=evened(w.x,0);List<int> h=evened(w.turning(self.ms),w.y.len()/2);
+        // spin: mm2 a second for each kilogram; what turns it is the feet and the rider's weight on the irons
+        List<int> s=new List<int>(GALLOP_MOMENTS,0);for(int i=0;i<GALLOP_MOMENTS;i+=1){s[i]=(self.turn_[i]-self.push[i]*iron)/self.kilos;}centred(s);heaped(s);centred(s);
+        List<int> d=new List<int>(GALLOP_MOMENTS,0);for(int i=0;i<GALLOP_MOMENTS;i+=1){d[i]=(s[i]*self.ms/GALLOP_MOMENTS/1000-h[i])*1000/(WHOLE_TURNS*WHOLE_TURNS/1000);}centred(d);heaped(d);centred(d);
+        for(int i=0;i<GALLOP_MOMENTS;i+=1){
+            self.up[i]=self.up[i]+(self.middle[i]-y[i])*3/4;self.on[i]=self.on[i]+(self.ahead[i]-x[i])*3/4;self.tip[i]=self.tip[i]+d[i]*self.ms/GALLOP_MOMENTS/1000*3/4;}
+    }
 }
+// ---- a horse in pieces ----
+export const int WEIGHED=64;                         // moments of the stride at which it is taken to pieces
+const int WHOLE_TURNS=600;                           // mm: only how far each step goes towards the answer, not the answer
+// Every piece at every moment: its share of the weight in ten thousandths, how it turns as if so far from its own middle, where it is, mm (on: forward), and how it is turned, 65536ths of a turn.
+export struct Weighing { List<int> share;List<int> round_;List<int> px;List<int> py;List<int> an;List<int> x;List<int> y;int each;
+    void put(int share,int round_,P3 p,int angle){self.share.push(share);self.round_.push(round_);self.px.push(-p.x);self.py.push(p.y);self.an.push(angle);}
+    // One moment is finished: the middle of all of it, thousandths of a mm.
+    void next(){int from=self.each*self.x.len();if(self.x.len()==0){self.each=self.share.len();}int all_=0;int sx=0;int sy=0;for(int i=from;i<self.share.len();i+=1){all_+=self.share[i];sx+=self.px[i]*self.share[i];sy+=self.py[i]*self.share[i];}self.x.push(sx*1000/all_);self.y.push(sy*1000/all_);}
+    // How fast it all turns about its middle, forehand going up: mm2 a second for each kilogram. From one moment to the next.
+    List<int> turning(int ms){int n=self.x.len();List<int> l=new List<int>();
+        for(int m=0;m<n;m+=1){int o=(m+1)%n;int all_=0;int sum=0;
+            for(int i=0;i<self.each;i+=1){int a=m*self.each+i;int b=o*self.each+i;int k=self.share[a];all_+=k;
+                int rx=(self.px[a]+self.px[b])*500-(self.x[m]+self.x[o])/2;int ry=(self.py[a]+self.py[b])*500-(self.y[m]+self.y[o])/2;
+                int vx=(self.px[b]-self.px[a])*1000-(self.x[o]-self.x[m]);int vy=(self.py[b]-self.py[a])*1000-(self.y[o]-self.y[m]);
+                sum+=k*((rx/10*vy-ry/10*vx)/100000);sum+=k*self.round_[a]*self.round_[a]*(self.an[b]-self.an[a])/10430;}
+            l.push(sum/all_*n*1000/ms);}
+        return l;}
+}
+export Weighing weighing(){return new Weighing{share:new List<int>(),round_:new List<int>(),px:new List<int>(),py:new List<int>(),an:new List<int>(),x:new List<int>(),y:new List<int>(),each:0};}
+// A list from evenly spread moments of a stride, drawn smooth through all of it: its first seven waves, which leaves out the steps of whole millimetres. late: more than nothing if each was taken half way to the next.
+List<int> evened(List<int> l,int late){
+    int n=l.len();List<int> r=new List<int>(GALLOP_MOMENTS,0);int off=0;if(late>0){off=65536/n/2;}
+    for(int k=1;k<8;k+=1){int c=0;int s=0;for(int i=0;i<n;i+=1){int a=k*(i*65536/n+off);c+=l[i]*cos_fine(a&65535)/16384;s+=l[i]*sin_fine(a&65535)/16384;}
+        c=c*2/n;s=s*2/n;for(int i=0;i<GALLOP_MOMENTS;i+=1){int a=(k*i*(65536/GALLOP_MOMENTS))&65535;r[i]=r[i]+(c*cos_fine(a)+s*sin_fine(a))/16384;}}
+    return r;}
 int between_moments(List<int> l,int phase){int p=phase&65535;int i=p*GALLOP_MOMENTS/65536;int part_=p-i*65536/GALLOP_MOMENTS;int a=l[i];return a+(l[(i+1)%GALLOP_MOMENTS]-a)*part_/(65536/GALLOP_MOMENTS);}
 void centred(List<int> l){int all_=0;for(int i=0;i<GALLOP_MOMENTS;i+=1){all_+=l[i];}all_=all_/GALLOP_MOMENTS;for(int i=0;i<GALLOP_MOMENTS;i+=1){l[i]=l[i]-all_;}}
 void heaped(List<int> l){int sum=0;for(int i=0;i<GALLOP_MOMENTS;i+=1){sum+=l[i];l[i]=sum;}}
@@ -43,10 +84,10 @@ void heaped(List<int> l){int sum=0;for(int i=0;i<GALLOP_MOMENTS;i+=1){sum+=l[i];
 void ridden_out(List<int> l,int ms){centred(l);heaped(l);centred(l);heaped(l);centred(l);for(int i=0;i<GALLOP_MOMENTS;i+=1){l[i]=l[i]*ms/GALLOP_MOMENTS*ms/GALLOP_MOMENTS/1000000;}}
 const int STRIDES_FIRST=12;                        // ridden before any is written down
 // The rider on the horse's back as it rises and falls.
-void up_with_it(Aboard r,HorseHeave w){
+void up_with_it(Aboard r,HorseHeave w,int before){
     int y=0;int v=0;
     for(int t=0;t<(STRIDES_FIRST+1)*GALLOP_MOMENTS;t+=1){
-        int i=t%GALLOP_MOMENTS;int iron=w.up[i];int rising=(w.up[(i+1)%GALLOP_MOMENTS]-iron)*GALLOP_MOMENTS*1000/w.ms;
+        int i=t%GALLOP_MOMENTS;int o=(i+1)%GALLOP_MOMENTS;int iron=w.up[i]+w.tip[i]*before/1000;int rising=(w.up[o]+w.tip[o]*before/1000-iron)*GALLOP_MOMENTS*1000/w.ms;
         int hurry=(iron-y)*r.springs+(rising-v)*r.slows;if(hurry< -PULL_OF_EARTH*1000){hurry=-PULL_OF_EARTH*1000;}       // legs can push on the irons and never pull
         if(t>=STRIDES_FIRST*GALLOP_MOMENTS){w.hung[i]=y;w.push[i]=r.kilos*(PULL_OF_EARTH*1000+hurry)/1000;}
         v+=hurry*w.ms/1000/GALLOP_MOMENTS;y+=v*w.ms/1000/GALLOP_MOMENTS;
@@ -55,7 +96,7 @@ void up_with_it(Aboard r,HorseHeave w){
 }
 export HorseHeave heaved(Gait g,int kilos,int height,Aboard r){
     int ms=1000000/m_max(g.milli,1);int stride=g.stride().as_mm();int high=MIDDLE_HIGH*height/PATTERN;int apart=FEET_APART*height/PATTERN;int round_=TURNS_AS*height/PATTERN;
-    HorseHeave w=new HorseHeave{ms:ms,up:new List<int>(GALLOP_MOMENTS,0),on:new List<int>(GALLOP_MOMENTS,0),tip:new List<int>(GALLOP_MOMENTS,0),hung:new List<int>(GALLOP_MOMENTS,0),push:new List<int>(GALLOP_MOMENTS,r.kilos*PULL_OF_EARTH),feet:new List<int>(4,0)};
+    HorseHeave w=new HorseHeave{ms:ms,low:0,kilos:kilos,lift:new List<int>(),turn_:new List<int>(),middle:new List<int>(),ahead:new List<int>(),up:new List<int>(GALLOP_MOMENTS,0),on:new List<int>(GALLOP_MOMENTS,0),tip:new List<int>(GALLOP_MOMENTS,0),hung:new List<int>(GALLOP_MOMENTS,0),push:new List<int>(GALLOP_MOMENTS,r.kilos*PULL_OF_EARTH),feet:new List<int>(4,0)};
     // Newtons in thousandths, and mm.
     List<int> lift=new List<int>(GALLOP_MOMENTS,0);List<int> drive=new List<int>(GALLOP_MOMENTS,0);List<int> turn_=new List<int>(GALLOP_MOMENTS,0);
     for(int f=0;f<4;f+=1){
@@ -72,13 +113,14 @@ export HorseHeave heaved(Gait g,int kilos,int height,Aboard r){
     for(int i=0;i<GALLOP_MOMENTS;i+=1){
         drive[i]=drive[i]-lift[i]/1000*goes/all_;
         w.on[i]=drive[i]*1000/kilos;
-        w.tip[i]=(turn_[i]-lift[i]/1000*turns/all_*1000+drive[i]*high)/(kilos*round_/1000*round_/1000);
+        turn_[i]=turn_[i]-lift[i]/1000*turns/all_*1000+drive[i]*high;w.tip[i]=turn_[i]/(kilos*round_/1000*round_/1000);
     }
     ridden_out(w.on,ms);ridden_out(w.tip,ms);
     int rounds=1;if(r.kilos>0){rounds=8;}
     for(int k=0;k<rounds;k+=1){
         for(int i=0;i<GALLOP_MOMENTS;i+=1){w.up[i]=(lift[i]-w.push[i])*1000/kilos;}
-        ridden_out(w.up,ms);if(r.kilos>0){up_with_it(r,w);}
+        ridden_out(w.up,ms);if(r.kilos>0){up_with_it(r,w,0);}
     }
+    w.lift=lift;w.turn_=turn_;for(int i=0;i<GALLOP_MOMENTS;i+=1){w.ahead.push(w.on[i]);w.middle.push(w.up[i]);}
     return w;
 }

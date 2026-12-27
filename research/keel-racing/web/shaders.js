@@ -303,9 +303,9 @@ void main(){
       // short hair lies along the body and down the legs, and shines in a band across itself
       vec3 lay=normalize(mix(vec3(1.,-.25,0.),vec3(.12,-1.,0.),leg)),hv=normalize(sun+v);lay=normalize(lay-n*dot(lay,n)+(hair-.5)*.22*up_);
       float th=dot(lay,hv),band=pow(max(1.-th*th,0.),36.)*max(dot(n,sun)+.15,0.)*sh;
-      sheen=(c*2.6+.035)*band*(.55+.7*sweat)*(.7+.6*hair);
+      sheen=(c*2.6+.012)*band*(.55+.7*sweat)*(.7+.6*hair);
       spec=.03+.05*sweat;gloss=14.+16.*sweat;
-      float lather=sweat*smoothstep(.62,.80,fbm(L.xy*vec2(21.,17.)+5.))*smoothstep(.25,.0,abs(L.x+.62))*smoothstep(1.55,1.1,L.y);
+      float lather=sweat*.55*smoothstep(.50,.74,fbm(L.xy*vec2(9.,7.)+5.))*smoothstep(.35,.75,fbm(vec2(L.x*150.+L.y*40.,L.y*55.)))*smoothstep(.25,.0,abs(L.x+.62))*smoothstep(1.55,1.1,L.y);
       c=mix(c,vec3(.6),lather*.35);
     }
     else if(K<46.5){c=mix(c,vec3(.11,.095,.08),.5);spec=.25;}
@@ -331,9 +331,9 @@ void main(){
   vec3 a=(pos*part.x+pos1*part.y+pos2*part.z+pos3*part.w)*.000125,n=normalize(open(nor)*part.x+open(nor1)*part.y+open(nor2)*part.z+open(nor3)*part.w);
   K=int(col.x*255.+.5);T=0.;
   if(K==4){                                     // silk fills with air over the back and shakes
-    float back=max(n.y,0.)*mix(1.,.45,col.y);
+    float back=max(n.y,0.)*mix(1.,.45,smoothstep(.12,.2,abs(col.w-.5)));
     float f=sin(time*47.+a.x*38.+a.z*9.)*.5+sin(time*71.-a.x*61.+a.z*27.)*.3+sin(time*33.+a.z*44.)*.3;
-    a+=n*wind*back*(.012+.008*f);T=f*wind;
+    a+=n*wind*back*(.004+.006*f);T=f*wind;
   }
   vec4 p=model*vec4(a,1.);P=p.xyz;L=a;N=mat3(model)*n;C=vec4(col.yzw,1.);gl_Position=view*p;
 }`;
@@ -351,10 +351,10 @@ void main(){
   if(K==2){gloss=200.;spec=.8;}
   else if(K==3){spec=.08;}
   else if(K==4){
-    vec2 q=C.gb;bool arm=C.r>.5;
+    float x=(C.b-.5)*1.3;vec2 q=vec2(C.g,abs(x)-.19);bool arm=q.y>0.&&q.x>.45-q.y*.9;      // x: metres from the middle with the arms held out
     c=arm?sleeve:silk;
     if(!arm){
-      float x=L.z*2.43,y=q.x;                     // y: from the hips to the neck
+      float y=q.x;x*=2.43;                     // y: from the hips to the neck
       if(pattern==1)c=mix(c,mark,step(.5,fract(y*3.6+.1)));
       else if(pattern==2)c=mix(c,mark,step(.5,fract(x*5.+.25)));
       else if(pattern==3)c=mix(c,mark,step(abs(y-.62+abs(x)*.9),.085));
@@ -365,17 +365,17 @@ void main(){
       else if(pattern==8)c=mix(c,mark,step(abs(x)*.9+abs(y-.56),.20));
       else if(pattern==9)c=mix(c,mark,step(.66,y));
     }
-    else if(pattern==1||pattern==10)c=mix(c,mark,step(.5,fract(q.y*5.2)));
+    else if(pattern==1||pattern==10)c=mix(c,mark,step(.5,fract(q.y*5.8)));
     // thin satin, pulled tight over the shoulders and loose at the waist and the arms: long ridges that run with the pull, and small creases across them
     vec3 along=arm?vec3(.35,-.94,0.):vec3(-.92,.38,0.);along=normalize(along-n*dot(along,n));vec3 over=cross(n,along);
-    float slack=arm?1.:mix(1.,.45,smoothstep(.45,.95,q.x));
+    float slack=arm?.5:mix(.5,.25,smoothstep(.45,.95,q.x));       // the big folds are in the cloth itself; these are the small ones
     vec2 w=vec2(dot(L,along)*4.,dot(L,over)*13.)+vec2(T*.5,0.);w.y+=1.1*fbm(w*vec2(.7,.3)+3.);
     float f=pleat(w),fx=pleat(w+vec2(.12,0.))-f,fy=pleat(w+vec2(0.,.12))-f;
     n=normalize(n-(over*fy*1.7+along*fx*.7)*slack);
     float sv=dot(normalize(sun+v),along),satin=pow(max(1.-sv*sv,0.),26.)*pow(max(dot(n,normalize(sun+v)),0.),5.);
-    c*=mix(1.,.76+.36*f,slack);spec=.04;gloss=30.;extra=(c*1.1+.05)*satin*sh*.75;
+    c*=mix(1.,.76+.36*f,slack)*mix(.55,1.,smoothstep(.3,.78,C.r));spec=.04;gloss=30.;extra=(c*1.1+.05)*satin*sh*.75;
   }
-  else if(K==5){float f=pleat(vec2(L.x*9.+L.y*5.,L.y*24.-L.x*9.)),fy=pleat(vec2(L.x*9.+L.y*5.,L.y*24.-L.x*9.+.12))-f;n=normalize(n-vec3(0.,1.,0.)*fy*1.3);c=vec3(.78,.78,.76)*(.80+.24*f);}
+  else if(K==5){float f=pleat(vec2(L.x*9.+L.y*5.,L.y*24.-L.x*9.)),fy=pleat(vec2(L.x*9.+L.y*5.,L.y*24.-L.x*9.+.12))-f;n=normalize(n-vec3(0.,1.,0.)*fy*.45);c=vec3(.66,.66,.64)*(.90+.12*f);}
   else if(K==6){c=vec3(.014,.013,.014);spec=.55;gloss=46.;}
   else if(K==10){c=vec3(.16,.085,.040);spec=.3;}
   else if(K==11){c=vec3(.82,.82,.80);}
@@ -397,7 +397,8 @@ const WORN = `
 vec3 worn(vec3 c,float kind,vec4 seed){
   if(kind<.5||kind>1.5)return c;
   float a=seed.w<.3?0.:seed.y*6.2832,k=cos(a),s=sin(a);vec3 w=vec3(.57735);
-  return max(c*k+cross(w,c)*s+w*dot(w,c)*(1.-k),0.)*(.75+.45*seed.z);
+  vec3 r=max(c*k+cross(w,c)*s+w*dot(w,c)*(1.-k),0.);
+  float l=dot(r,vec3(.30,.55,.15));return mix(vec3(l)*vec3(1.05,1.,.93),r,.30+.45*seed.z*seed.z)*(.72+.45*seed.w);      // dyed cloth is seldom as strong as the brightest of the sixteen
 }`;
 const FAN_FS = LIGHT + WORN + `in vec3 P,N;in vec4 C;out vec4 o;uniform vec4 seed;
 void main(){vec3 v=normalize(eye-P),n=normalize(N);if(dot(n,v)<0.)n=-n;vec3 c=worn(pow(C.rgb,vec3(2.2)),C.a*255.,seed);o=vec4(seen(lit(c,n,v,shade(P,n),14.,.05),P),1.);}`;
@@ -469,6 +470,6 @@ void main(){
 }`;
 const BLADE_FS = LIGHT + `in vec3 P;in float up,tone;out vec4 o;void main(){vec3 c=mix(vec3(.030,.064,.014),vec3(.088,.142,.038),up*.8+tone*.25);float sh=shade(P,vec3(0,1,0));o=vec4(seen(lit(c,vec3(0,1,0),normalize(eye-P),sh,16.,.03)+c*SUNLIGHT*.25*up*sh,P),1.);}`;
 const CLOD_VS = `in vec4 inst;in vec2 pos;uniform mat4 view;uniform vec3 right,above;out vec3 P;out vec2 U;out float T;void main(){U=pos;T=fract(inst.w*7.);P=inst.xyz+(right*pos.x+above*pos.y)*fract(inst.w)*.062;gl_Position=view*vec4(P,1.);}`;
-const CLOD_FS = LIGHT + `in vec3 P;in vec2 U;in float T;out vec4 o;void main(){float r=length(U)+.5*(noise(U*3.+T*50.)-.5);if(r>.8)discard;vec3 n=normalize(vec3(U.x,.6,U.y));vec3 c=mix(vec3(.050,.032,.018),vec3(.055,.105,.022),step(.62,T+.25*U.y));o=vec4(seen(lit(c,n,normalize(eye-P),1.,8.,.01),P),0.);}`;
+const CLOD_FS = LIGHT + `in vec3 P;in vec2 U;in float T;out vec4 o;void main(){float e=noise(U*2.3+T*50.),b=noise(U*7.+T*90.),turf=smoothstep(.15,.45,U.y+.5*(e-.5)+(T-.6));vec2 q=U*vec2(1.,1.35+T*.6);float r=length(q)+.55*(e-.5)+.22*(b-.5)-turf*.22*step(.5,noise(vec2(U.x*13.+T*30.,1.)));if(r>.66)discard;vec3 n=normalize(vec3(U.x+(b-.5)*1.4,.7,U.y+(e-.5)));vec3 c=mix(vec3(.040,.026,.015)*(.6+.8*b),vec3(.040,.080,.018)*(.6+.7*b),turf);o=vec4(seen(lit(c,n,normalize(eye-P),1.,8.,.01),P),0.);}`;
 const SKY_VS = `in vec2 pos;uniform vec3 rx,ry,rz;out vec3 D;void main(){D=rx*pos.x+ry*pos.y+rz;gl_Position=vec4(pos,.99999,1.);}`;
 const SKY_FS = LIGHT + `in vec3 D;out vec4 o;void main(){vec3 c=sky(normalize(D))*.88;c=clamp((c*(2.51*c+.03))/(c*(2.43*c+.59)+.14),0.,1.);o=vec4(pow(c,vec3(1./2.2)),1.);}`;

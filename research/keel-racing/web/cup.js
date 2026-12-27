@@ -143,8 +143,8 @@ async function begin() {
     };
     return { sort, with: list => { own = list; }, draw: (u, dark) => { gl.uniformMatrix4fv(u.model, false, ONE); for (const s of stalls_) s.forEach((g, i) => { if (g.n && !(dark && i === 3)) { gl.bindVertexArray(g.a); gl.drawElementsInstanced(gl.TRIANGLES, g.count, gl.UNSIGNED_SHORT, g.at, g.n); } }); } };
   })();
-  // An ambulance and a car go round after the field, on the grass inside the rail.
-  const followers = [['rescue5', 26, 0xf4f3ee], ['road5', 40, 0xf4f3ee]].map(([n, back, c]) => ({ n, back, c: linear(c) }));
+  // An ambulance goes round after the field, on the grass inside the rail, far enough back that it is seen to follow and not to chase.
+  const followers = [['rescue5', 120, 0xf4f3ee]].map(([n, back, c]) => ({ n, back, c: linear(c) }));
 
   // ---- horses and jockeys ----
   const both = b => [buffer(gl, b), (gl.bindVertexArray(null), buffer(gl, b, E))];

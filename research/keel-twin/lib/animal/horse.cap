@@ -43,7 +43,12 @@ export struct Horse { Breed breed;Stamp kind;Age age;Length size;Growth growth;C
     Gait gaits(Speed v){Gait g=gait_for(v,self.stands());g.milli=g.milli*(1000+self.pep)/1000;
         if(self.left){match(g.pace){case Canter{g.other_way();}case Gallop{g.other_way();}case Halt{}case Walk{}case Trot{}}}return g;}
     // Work out how it goes at this speed with this rider, and gallop so from now on.
-    void heaves(Speed v,Aboard up){self.thrown=new List<HorseHeave>();self.thrown.push(heaved(self.gaits(v),self.expected().as_kg(),self.now,up));}
+    void heaves(Speed v,Aboard up){Gait g=self.gaits(v);HorseHeave w=heaved(g,self.expected().as_kg(),self.now,up);self.thrown=new List<HorseHeave>();self.thrown.push(w);if(!pace_is_gallop(g)){return;}
+        int iron=-self.on_trunk(-250,0,0).x;
+        for(int k=0;k<6;k+=1){Weighing all=weighing();int off=0;
+            for(int i=0;i<WEIGHED;i+=1){Bones b=self.posed(g,i*65536/WEIGHED);weighed(all,b);for(int f=0;f<4;f+=1){if(b.legs[f].down){off=m_max(off,b.legs[f].short_);}}}
+            // Its trunk is carried just low enough for every foot that is down to be reached.
+            w.low=m_clamp(w.low+(off-2)*3/2,0,60);w.carries(all,up,iron);}}
     // A place on the trunk, from the pattern horse's own measurements.
     P3 on_trunk(int x,int y,int z){
         // An old back sinks between the withers and the loin.
@@ -71,18 +76,41 @@ int ease_(int f){return f*f/65536*(196608-2*f)/65536;}
 // ---- the skeleton ----
 // A leg from the top down. For a foreleg: shoulder blade, shoulder, elbow, knee, fetlock, coffin; for a hind: hip, hip, stifle, hock, fetlock, coffin.
 export struct Leg { P3 root;P3 a;P3 b;P3 c;P3 d;P3 e;int tip;int cannon;bool down;int load;int short_; }     // tip: turn of the hoof, heel up; load 0 to 65536; short_: mm by which the leg could not reach
-export struct Bones { Horse h;List<Leg> legs;int rise;int pitch;int tuck;int neck;int nose;int wind;int fro;P3 pin;P3 saddle;P3 near_iron;P3 off_iron;P3 bit;P3 poll;Gait g;int phase;Manner how;int clock;      // fro: how far back in its stride it is, mm; clock: ms it has been going, so that the air is not the same at every stride
+export struct Bones { Horse h;List<Leg> legs;int rise;int pitch;int tuck;int neck;int nose;int wind;int fro;int back;P3 pin;P3 saddle;P3 near_iron;P3 off_iron;P3 bit;P3 poll;Gait g;int phase;Manner how;int clock;      // fro: how far back in its stride it is, mm; back: how far the back is bowed between the saddle and the loin, before the tuck at the loin itself; clock: ms it has been going, so that the air is not the same at every stride
     P3 foot(int f){return self.legs[f].e;}
     // Bone lengths in thousandths of the height at the withers: humerus, radius, fore cannon, femur, tibia, hind cannon.
     List<int> long_bones(){Leg a=self.legs[LF];Leg p=self.legs[LH];List<int> l=new List<int>();l.push(gap_(a.a,a.b));l.push(gap_(a.b,a.c));l.push(gap_(a.c,a.d));l.push(gap_(p.root,p.b));l.push(gap_(p.b,p.c));l.push(gap_(p.c,p.d));for(int i=0;i<l.len();i+=1){l[i]=l[i]*1000/self.h.now;}return l;}
     Leg limb(int f){return self.legs[f];}
     // The trunk as it is carried: lifted, tipped about its middle, and for the hindquarters tucked under at the loin.
-    P3 body(int x,int y,int z){return self.tipped(self.h.on_trunk(x,y,z));}
-    P3 rump(int x,int y,int z){P3 l=self.h.on_trunk(250,1450,0);P3 p=self.h.on_trunk(x,y,z);int c=cos_fine(self.tuck);int s=sin_fine(self.tuck);int dx=p.x-l.x;int dy=p.y-l.y;return self.tipped(p3(l.x+(dx*c+dy*s)/16384,l.y+(dy*c-dx*s)/16384,p.z));}
+    P3 body(int x,int y,int z){return self.tipped(self.bowed(self.h.on_trunk(x,y,z)));}
+    P3 rump(int x,int y,int z){P3 l=self.h.on_trunk(250,1450,0);P3 p=self.h.on_trunk(x,y,z);int c=cos_fine(self.tuck+self.back);int s=sin_fine(self.tuck+self.back);int dx=p.x-l.x;int dy=p.y-l.y;l=self.bowed(l);return self.tipped(p3(l.x+(dx*c+dy*s)/16384,l.y+(dy*c-dx*s)/16384,p.z));}
+    // The back between the saddle and the loin gives a little at every joint, so it bows evenly, and what is behind the loin goes with its end. A place on the trunk before the horse is tipped, both ways.
+    int bow_at(int x){int a=self.h.on_trunk(BOWS_FROM,0,0).x;int all_=self.h.on_trunk(250,0,0).x-a;return self.back*m_clamp(x-a,0,all_)/all_;}
+    int bow_sinks(int x){int a=self.h.on_trunk(BOWS_FROM,0,0).x;if(x<=a){return 0;}int e=self.h.on_trunk(250,0,0).x;return (sin_fine(self.bow_at(x))*(m_min(x,e)-a)/2+sin_fine(self.back)*m_max(x-e,0))/16384;}
+    P3 bowed(P3 p){if(self.back==0){return p;}int y=self.h.on_trunk(0,1430,0).y;return p3(p.x+(p.y-y)*sin_fine(self.bow_at(p.x))/16384,p.y-self.bow_sinks(p.x),p.z);}
+    P3 unbowed(P3 q){if(self.back==0){return q;}int y=self.h.on_trunk(0,1430,0).y;int x=q.x;for(int i=0;i<3;i+=1){x=q.x-(q.y+self.bow_sinks(x)-y)*sin_fine(self.bow_at(x))/16384;}return p3(x,q.y+self.bow_sinks(x),q.z);}
+    // Where on a horse that stands straight a place on this one is.
+    P3 at_rest(P3 o){return self.unbowed(self.untipped(o));}
     // The same, undone.
     P3 untipped(P3 o){P3 q=p3(o.x-self.how.sway_x-self.fro,o.y,o.z-self.how.sway_z);int mid=self.pin.y;int c=cos_fine(self.pitch);int s=sin_fine(self.pitch);int dy=q.y-mid-self.rise-self.h.settle;return p3((q.x*c-dy*s)/16384,mid+(dy*c+q.x*s)/16384,q.z);}
     P3 tipped(P3 p){int mid=self.pin.y;int c=cos_fine(self.pitch);int s=sin_fine(self.pitch);int dy=p.y-mid;return p3((p.x*c+dy*s)/16384+self.how.sway_x+self.fro,mid+(dy*c-p.x*s)/16384+self.rise+self.h.settle,p.z+self.how.sway_z);}
 }
+// ---- what each part of it weighs ----
+// Parts in ten thousand of the whole horse, from the pieces of one Dutch Warmblood of 523 kg weighed by Buchner and others (J. Biomech. 30, 1997), as listed in a thesis of the University of Kentucky;
+// left and right are averaged. How the trunk's weight is shared between the ribs and the hindquarters, and where in a piece its middle is, are OURS.
+void weighed(Weighing w,Bones b){
+    P3 a=b.body(-120,1215,0);w.put(4920,350,a,b.pitch);w.put(1835,260,b.rump(480,1300,0),b.pitch+b.tuck+b.back);
+    P3 n=neck_at(b,30000);w.put(543,180,n,0);w.put(413,170,in_head(b,230,70,0),0);
+    for(int f=0;f<4;f+=1){Leg l=b.legs[f];
+        if(f<LH){w.put(232,130,p_mix(l.root,l.a,1,2),0);w.put(172,90,p_mix(l.a,l.b,1,2),0);w.put(124,120,p_mix(l.b,l.c,2,5),0);w.put(28,90,p_mix(l.c,l.d,1,2),0);w.put(14,40,p_mix(l.d,l.e,1,2),0);w.put(22,30,l.e,0);}
+        else{w.put(322,140,p_mix(l.root,l.b,2,5),0);w.put(143,130,p_mix(l.b,l.c,2,5),0);w.put(52,110,p_mix(l.c,l.d,2,5),0);w.put(16,40,p_mix(l.d,l.e,1,2),0);w.put(18,30,l.e,0);}}
+    w.next();
+}
+const int BOWS_FROM=-150;                    // pattern mm: behind the saddle, about the thirteenth rib
+// Thousandths of the bending that the back does, the rest being at the loin's last joint. From withers to eighteenth rib to croup a galloping horse's back closes and opens by 9 to 10 degrees (Hatrisse and others, Sensors 23,
+// 2023), and between the last joint of the loin and the croup by 7 to 9 (Johnson and Moore-Colyer, Equine Vet. J. 41, 2009, six Thoroughbreds at 8 m/s; Faber and others, Am. J. Vet. Res. 62, 2001, five Warmbloods at 7).
+const int BACK_SHARE=470;
+const int BENDS_MOST=330;                    // degrees of the stride, nought being when the first hind foot lands: when it is most bowed, the hind legs reaching forward. OURS: of those tried the one whose girth, croup and pelvis go most nearly as measured
 Curve wave_(string s){return curve(nums(s));}
 // How the trunk and neck are carried at each pace, and how high and how folded a leg swings.
 // Canter and gallop are set by horses that were filmed and by horses that carried a sensor; HORSES.md has the sources. The body rises and falls through about
@@ -111,14 +139,15 @@ Carriage carriage_(Pace p,int turn_1,int leg){Carriage b=new Carriage{rise:0,pit
 export struct Tread { bool on;int go;List<int> part;List<int> ax;List<int> az;List<int> bx;List<int> bz;List<int> share;int up;int tip;List<bool> over;List<int> ay;List<int> by; }      // ay, by: how high the ground is under each foot, where it was and where it comes down, from the ground the horse is measured from, mm
 export Tread no_tread(){return new Tread{on:false,go:1000,part:new List<int>(),ax:new List<int>(),az:new List<int>(),bx:new List<int>(),bz:new List<int>(),share:new List<int>(),up:0,tip:0,over:new List<bool>(),ay:new List<int>(),by:new List<int>()};}
 Bones posed_(Horse h,Gait g,int phase,Manner m,Tread way){
-    Bones b=new Bones{h:h,legs:new List<Leg>(),rise:0,pitch:0,tuck:0,neck:deg(52),nose:deg(48),wind:0,fro:0,pin:h.on_trunk(0,1200,0),saddle:p3(0,0,0),near_iron:p3(0,0,0),off_iron:p3(0,0,0),bit:p3(0,0,0),poll:p3(0,0,0),g:g,phase:phase,how:m,clock:0};
+    Bones b=new Bones{h:h,legs:new List<Leg>(),rise:0,pitch:0,tuck:0,neck:deg(52),nose:deg(48),wind:0,fro:0,back:0,pin:h.on_trunk(0,1200,0),saddle:p3(0,0,0),near_iron:p3(0,0,0),off_iron:p3(0,0,0),bit:p3(0,0,0),poll:p3(0,0,0),g:g,phase:phase,how:m,clock:0};
     int long_=g.stride().as_mm();Carriage q=carriage_(g.pace,phase,h.leg);
     if(way.on){ // changing pace: something of each
         long_=1;List<int> all=new List<int>(9,0);for(int k=0;k<5;k+=1){int w=way.share[k];if(w>0){List<int> c=carriage_(pace_(k),phase,h.leg).listed();for(int i=0;i<9;i+=1){all[i]=all[i]+c[i]*w;}}}q=new Carriage{rise:all[0]/1000,pitch:all[1]/1000,tuck:all[2]/1000,neck:all[3]/1000,nose:all[4]/1000,high:all[5]/1000,fold:all[6]/1000,bend:all[7]/1000,wind:all[8]/1000};
         int fm=m_max(m.low_fore,0);int hm=m_max(m.low_hind,0);q.rise-=(fm*fm+hm*hm)/3000*way.share[0]/1000;q.pitch-=(fm*fm-hm*hm)/1500*9*way.share[0]/1000;q.rise+=way.up;q.pitch+=way.tip;}
     if(h.thrown.len()>0){ // the gallop that was worked out, in place of the table's, by how much of a gallop it is
         int much=0;if(way.on){much=way.share[4];}else if(pace_is_gallop(g)){much=1000;}
-        HorseHeave t=h.thrown[0];q.rise+=(-GALLOP_SINKS*h.leg/1000+t.up_at(phase)/1000-gallop_rise(phase,h.leg))*much/1000;q.pitch+=(t.tip_at(phase)*10430/1000000-gallop_pitch(phase))*much/1000;b.fro=-t.on_at(phase)/1000*much/1000;}
+        HorseHeave t=h.thrown[0];q.rise+=(-GALLOP_SINKS*h.leg/1000-t.low+t.up_at(phase)/1000-gallop_rise(phase,h.leg))*much/1000;q.pitch+=(t.tip_at(phase)*10430/1000000-gallop_pitch(phase))*much/1000;b.fro=-t.on_at(phase)/1000*much/1000;
+        int bends=deg(7)*cos_fine(phase-deg(BENDS_MOST))/16384;b.back=bends*BACK_SHARE/1000*much/1000;q.tuck+=(bends-deg(7)*cos_fine(phase-deg(350))/16384)*much/1000-b.back;}
     b.rise=q.rise;b.pitch=q.pitch;b.tuck=q.tuck;b.neck=q.neck;b.nose=q.nose;b.wind=q.wind;int high=q.high;int fold=q.fold;int bend=q.bend;
     b.neck+=m.neck;b.nose+=m.nose;if(m.graze>0){b.neck+=(GRAZING-b.neck)*m.graze/1000;b.nose+=(deg(78)-b.nose)*m.graze/1000;}
     if(long_==0){int fm=m_min(m_max(m_abs(m.step[LF]),m_abs(m.step[RF])),270);int hm=m_min(m_max(m_abs(m.step[LH]),m_abs(m.step[RH])),270);if(m.low_fore>=0){fm=m.low_fore;hm=m.low_hind;}b.rise-=(fm*fm+hm*hm)/3000;b.pitch-=(fm*fm-hm*hm)/1500*9;}      // feet apart, it stands lower at that end

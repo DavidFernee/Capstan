@@ -12,7 +12,7 @@ from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 from meshoptimizer._loader import lib
 
-FINE, MIDDLE, COARSE = 5200, 1300, 480
+EARS, HEAD, FINE, MIDDLE, COARSE = 700, 1900, 4900, 1700, 480
 HAIR = 48                                   # manes and tails are ribbons of twelve rows, two corners to a row
 ROWS = 12
 
@@ -116,7 +116,11 @@ def moment(path):
     # the saddle, the bridle and the cloth with its number have few corners to begin with, and an edge anyone can see, so but for far off they keep them all
     worn = tack[t[:, 0]]
     keep = t[worn]
-    lists = [np.concatenate([fewer(place, extra, [.12, .12, .12, .25, .25, .25, 1, 1, 1], t[~worn], FINE), keep])]
+    # the head and the ears are small and somebody rides behind them, so each has triangles of their own; the edge between is left as it is, or it would open
+    skin = t[~worn]
+    head_ = place[skin].mean(1)[:, 0] < place[skin[:, 0], 0].min() + .72
+    ears = head_ & (place[skin].mean(1)[:, 1] > place[skin[head_]][:, :, 1].max() - .125)
+    lists = [np.concatenate([fewer(place, extra, [.12, .12, .12, .25, .25, .25, 1, 1, 1], f, n, how=1) for f, n in ((skin[ears], EARS), (skin[head_ & ~ears], HEAD), (skin[~head_], FINE))] + [keep])]
     body = lists[0][:len(lists[0]) - len(keep)]
     for want, tack_ in ((MIDDLE, keep), (COARSE, None)):
         from_ = body if tack_ is not None else lists[-1]

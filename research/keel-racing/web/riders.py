@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """One jockey as the page reads it, from what programs/jockey_down prints.   riders.py OUT PERSON.txt
-Keel gives a whole person in light kit. Here that body is dressed to race: silks over the trunk and arms, breeches, boots, a skull cap with a coloured cover, and goggles.
-The silks and breeches are the body's own skin let out and smoothed, so they go where the body goes in every pose.
+Keel gives a whole person in a close suit, and silks sewn and worn through the stride. Here the lower half of the suit, let out a little, becomes the breeches, with the silks tucked into them;
+the boots are drawn round the shins and shoes; and a skull cap with a coloured cover, goggles and a strap are put on.
 OUT: a line of JSON, then what each corner is (a kind and three bytes), three lists of triangles, and the corners in every pose: places in 1/8 mm in the horse's axes (x behind, y up, z to its left), and a slope in two bytes.
-Kinds: 1 skin (its colour), 2 eye, 3 hair, 4 silks (how much of it is sleeve, along the body, along the arm), 5 breeches, 6 boot, 7 cap (across, along, 0), 8 goggles, 9 strap, 10 boot top, 11 collar.
+Kinds: 1 skin (its colour), 2 eye, 3 hair, 4 silks (how open it lies, 200 where it is flat and less in a crease, from hips to neck, from side to side with the arms held out), 5 breeches, 6 boot, 7 cap (across, along, 0), 8 goggles, 9 strap, 10 boot top, 11 cuff.
 Needs numpy, scipy and meshoptimizer."""
 import json
 import os
@@ -15,13 +15,12 @@ import numpy as np
 from scipy.sparse import coo_matrix, diags
 from scipy.spatial import cKDTree
 
-from hems import evened, ways
 from horses import fewer, folded
 
-SKIN_M, EYE_M, HAIR_M, CLOTH_M = 1, 2, 3, 4
-SKIN, EYE, HAIR, SILK, BREECH, BOOT, CAP, GOGGLE, STRAP, TOP, COLLAR = range(1, 12)
+SKIN_M, EYE_M, HAIR_M, SUIT_M, STUD_M, SHOE_M, SOCK_M, SILK_M = 1, 2, 3, 4, 5, 9, 11, 30     # what programs/jockey_down calls things
+SKIN, EYE, HAIR, SILK, BREECH, BOOT, CAP, GOGGLE, STRAP, TOP, CUFF = range(1, 12)
 HEAD, FIRST, EACH = 9, 10, 27
-WANT = {EYE: 200, HAIR: 260, 'face': 3000, 'hands': 1700, 'dress': 7600}
+WANT = {EYE: 200, HAIR: 260, 'face': 3000, 'hands': 1700, 'scalp': 1000, SILK: 6800, BREECH: 2300, CUFF: 240, BOOT: 1960, TOP: 200}
 
 
 def read(path):
@@ -130,13 +129,149 @@ def headgear(skull):
     return np.array(v, float), np.array(k), np.array(t)
 
 
+def rigid(a, b):
+    """The turn and the step that take the corners a to b: how one bone went."""
+    m, n = a.mean(0), b.mean(0)
+    u, _, w = np.linalg.svd((a - m).T @ (b - n))
+    u[:, 2] *= np.sign(np.linalg.det(u @ w))
+    r = u @ w
+    return r, n - m @ r
+
+
+def smooth(x):
+    x = np.clip(x, 0, 1)
+    return x * x * (3 - 2 * x)
+
+
+def around(c, across, out, p, many):
+    """How far the outside of what p is part of lies from c, in each of so many ways round. across, out: the two ways of the slice."""
+    d = p - c
+    x, y = d @ across, d @ out
+    k = np.floor((np.arctan2(x, y) / (2 * np.pi) + .5) * many).astype(int) % many
+    r = np.zeros(many)
+    np.maximum.at(r, k, np.hypot(x, y))
+    have = np.nonzero(r > 1)[0]
+    if len(have) < 4:
+        return None
+    return np.interp(np.arange(many), np.r_[have - many, have, have + many], np.tile(r[have], 3))
+
+
+def boot(sock, shoe):
+    """A riding boot over a leg and the shoe on its foot, one skin from below the knee to the toes: rings of corners, how much each goes with the foot rather than the shin, and triangles."""
+    many = 24
+    s = np.linalg.svd(sock[::3] - sock.mean(0), full_matrices=False)[2][0]
+    s *= -np.sign(s[1])                                                     # down the shin
+    f = np.linalg.svd(shoe[::3] - shoe.mean(0), full_matrices=False)[2][0]
+    f *= np.sign(f[2])                                                      # to the toes
+    side = np.cross(s, f)
+    side /= np.linalg.norm(side)
+    q = sock @ s
+    top, whole = np.percentile(q, 1), np.concatenate([sock, shoe])
+    heel, toe = np.percentile(shoe @ f, [.5, 99.8])
+    # the front of the ankle: slices turn about a place a little before it
+    ankle = shoe[shoe @ f < heel + .45 * (toe - heel)].mean(0)
+    up = np.cross(f, side)
+    up *= -np.sign(up @ s)
+    hinge = ankle + f * 62 + up * 40
+    rows, goes = [], []
+    ends = hinge @ s
+    slices = [(None, s, x) for x in np.linspace(top, ends - 8, 9)]
+    slices += [(hinge, np.cos(a) * s + np.sin(a) * f, 0) for a in np.linspace(.16, np.pi / 2 - .1, 7)]
+    slices += [(None, f, x) for x in np.linspace(hinge @ f + 6, toe - 14, 7)]
+    for at, n, x in slices:
+        n = n / np.linalg.norm(n)
+        d = (whole - at) @ n if at is not None else whole @ n - x
+        near = whole[np.abs(d) < 7]
+        if at is None:                                                      # only the shin round the shin, and only the shoe along the foot
+            l = sock if n @ s > .9 else shoe
+            near = l[np.abs(l @ n - x) < 7]
+        else:
+            back = np.cross(side, n)
+            back *= np.sign(back @ (ankle - hinge))
+            far = (near - hinge) @ back
+            near = near[(far > 0) & (far < 190)]
+        if len(near) < 12:
+            continue
+        c = (near.max(0) + near.min(0)) / 2
+        c = c - n * ((c - at) @ n if at is not None else c @ n - x)
+        out = np.cross(side, n)
+        r = around(c, side, out, near, many)
+        if r is None:
+            continue
+        for _ in range(2):
+            r = r * .5 + (np.roll(r, 1) + np.roll(r, -1)) * .25
+        a = (np.arange(many) + .5) / many * 2 * np.pi - np.pi
+        rows.append(c + (np.outer(np.sin(a), side) + np.outer(np.cos(a), out)) * (r + 3.5)[:, None])
+        goes.append(1. if n @ f > .93 else 0. if at is None else float(smooth(np.arccos(np.clip(n @ s, -1, 1)) / (np.pi / 2))))
+    rows = np.array(rows)
+    # evened from slice to slice, so that laces and the shoe's own edges do not show; the sole stays flat
+    for _ in range(3):
+        rows[1:-1] = rows[1:-1] * .5 + (rows[2:] + rows[:-2]) * .25
+    rows[0] += (rows[0] - rows[0].mean(0)) * .05
+    # the toe is closed by two smaller rings and a point
+    last = rows[-1]
+    c = last.mean(0)
+    rows = np.concatenate([rows, [c + (last - c) * .84 + f * 8, c + (last - c) * .5 + f * 13]])
+    p = np.concatenate([rows.reshape(-1, 3), [c + f * 14.5]])
+    goes = np.repeat(goes + [1., 1.], many)
+    g, h = np.mgrid[0:len(rows) - 1, 0:many]
+    a, b = g * many + h, g * many + (h + 1) % many
+    t = np.concatenate([np.stack([a, b, b + many], -1).reshape(-1, 3), np.stack([a, b + many, a + many], -1).reshape(-1, 3)])
+    e = (len(rows) - 1) * many
+    t = np.concatenate([t, np.stack([e + np.arange(many), e + (np.arange(many) + 1) % many, np.full(many, len(p) - 1)], 1)])
+    n = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])
+    if (n * (p[t].mean(1) - rows[g.ravel()[0]].mean(0)))[:many].sum() < 0:
+        t = t[:, ::-1]
+    row = np.r_[np.repeat(np.arange(len(rows)), many), len(rows)]
+    goes = np.r_[goes, 1.]
+    # a low heel, round behind and straight in front, and a thin sole
+    sole = np.percentile(shoe @ up, 2)
+    back, wide = heel + 10, np.percentile(np.abs((shoe - ankle) @ side), 90)
+    a = np.linspace(-np.pi / 2, np.pi / 2, 9)
+    ring = np.concatenate([np.outer(wide * .92 * np.sin(a), side) + np.outer(back + 34 - 34 * np.cos(a), f), [side * wide * .9 + f * (back + 62), -side * wide * .9 + f * (back + 62)]])
+    ring = ring + side * (ankle @ side)
+    k = len(ring)
+    b = np.concatenate([ring + up * (sole + 34), ring + up * (sole - 5), [ring.mean(0) + up * (sole - 5)]])
+    i, j = np.arange(k), (np.arange(k) + 1) % k
+    h = np.concatenate([np.stack([i, j, j + k], 1), np.stack([i, j + k, i + k], 1), np.stack([i + k, j + k, np.full(k, 2 * k)], 1)])
+    n = np.cross(b[h[:, 1]] - b[h[:, 0]], b[h[:, 2]] - b[h[:, 0]])
+    if (n * (b[h].mean(1) - b.mean(0))).sum() < 0:
+        h = h[:, ::-1]
+    t = np.concatenate([t, h + len(p)])
+    return np.concatenate([p, b]), np.r_[goes, np.ones(len(b))], t, np.r_[row, np.full(len(b), 99)]
+
+
+def band(body, c, along, rows_at=(-26, -8, 8)):
+    """A waistband or a collar: three rings round the body, square to `along`, over the edge of a garment."""
+    many = 36
+    side = np.array([1., 0, 0]) - along[0] * along
+    side /= np.linalg.norm(side)
+    out, rows = np.cross(side, along), []
+    a = (np.arange(many) + .5) / many * 2 * np.pi - np.pi
+    for x in rows_at:
+        near = body[np.abs((body - c) @ along - x) < 9]
+        o = (near.max(0) + near.min(0)) / 2
+        o = o - along * ((o - c) @ along - x)
+        r = around(o, side, out, near, many)
+        for _ in range(3):
+            r = r * .5 + (np.roll(r, 1) + np.roll(r, -1)) * .25
+        rows.append(o + (np.outer(np.sin(a), side) + np.outer(np.cos(a), out)) * (r + (4. if x == rows_at[-1] else 5.))[:, None])
+    p = np.concatenate(rows)
+    g, h = np.mgrid[0:2, 0:many]
+    i, j = (g * many + h).ravel(), (g * many + (h + 1) % many).ravel()
+    t = np.concatenate([np.stack([i, j, j + many], 1), np.stack([i, j + many, i + many], 1)])
+    n = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])
+    return p, t[:, ::-1] if (n * (p[t].mean(1) - p.mean(0))).sum() < 0 else t
+
+
 def dressed(path):
     v, t, poses = read(path)
     places = [p for _, _, p in poses]
     first, far = places[0], places[8 + 3]
     matter, bone = v[:, 9], v[:, 10]
     # one corner where there are several within about a millimetre, in two very different poses
-    key = np.column_stack([np.round(first * .9), np.round(far * .9), np.where(matter == HAIR_M, 3, np.where(matter == EYE_M, 2, np.where(matter == SKIN_M, 1, np.where(matter == CLOTH_M, 4, 9))))]).astype(np.int64)
+    own = np.select([matter == HAIR_M, matter == EYE_M, matter == SKIN_M, matter == SUIT_M, matter == SOCK_M, matter == SHOE_M, matter == SILK_M], [3, 2, 1, 4, 5, 6, 7], 9)
+    key = np.column_stack([np.round(first * .9), np.round(far * .9), own]).astype(np.int64)
     _, lead, back = np.unique(key, axis=0, return_index=True, return_inverse=True)
     t = lead[back.ravel()][t]
     t = t[(t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) & (t[:, 0] != t[:, 2])]
@@ -146,157 +281,194 @@ def dressed(path):
     places = [p[used] for p in places]
     limb = np.where(bone >= FIRST, (bone - FIRST) % EACH, -1)
     limb[bone >= FIRST + 2 * EACH] = 99                                     # toes
-    arm, leg, foot = (limb >= 0) & (limb <= 4), (limb >= 6) & (limb <= 9), ((limb >= 10) & (limb <= 11)) | (limb == 99)
+    left = np.where(bone >= FIRST + 2 * EACH, bone == FIRST + 2 * EACH, (bone - FIRST) // EACH == 0)
     p0 = places[0]
     turn = lambda h: (h[:3] / 32., h[3:].reshape(3, 3) / 2**20)
     o, axes = turn(poses[0][1])
     in_head = (p0 - o) @ axes.T
-    # how far down a shin somebody is: from the knee, by where the shin's own skin lies
-    down = np.zeros(len(p0))
-    for s in (0, 1):
-        m = (bone >= FIRST + s * EACH) & (bone < FIRST + (s + 1) * EACH) & (limb >= 8) & (limb <= 10) & (matter == SKIN_M)
-        if m.any():
-            axis = np.linalg.svd(p0[m][::7] - p0[m].mean(0), full_matrices=False)[2][0]
-            axis *= -np.sign(axis[1])
-            q = (p0 - p0[m].mean(0)) @ axis
-            lo, hi = np.percentile(q[m], [2, 98])
-            side = (bone >= FIRST + s * EACH) & (bone < FIRST + (s + 1) * EACH) & ((limb == 8) | (limb == 9) | (limb == 10))
-            down[side] = np.clip((q[side] - lo) / (hi - lo), 0, 1)
-    kind = np.full(len(p0), SKIN)
+    suit, silk, sock, shoe = matter == SUIT_M, matter == SILK_M, matter == SOCK_M, matter == SHOE_M
+    trunk, arm = bone <= 2, (limb >= 0) & (limb <= 4)
+    neck = (bone >= 3) & (bone < HEAD)
+    leg = (limb >= 6)
+    a_, b_ = (p0[(bone == k) & suit].mean(0) for k in (0, 2))
+    rise = (p0 - a_) @ (b_ - a_) / np.linalg.norm(b_ - a_)
+    waist = (np.percentile(rise[suit & (bone == 0)], 80) + np.percentile(rise[suit & (bone == 1)], 20)) / 2
+    kind = np.zeros(len(p0), int)
+    kind[matter == SKIN_M] = SKIN
     kind[matter == EYE_M] = EYE
     kind[matter == HAIR_M] = HAIR
-    # Keel leaves out the skin that light kit hides, so the kit is kept: with the skin round it, it is what silks and breeches are made from
-    kit = matter == CLOTH_M
-    skin = (matter == SKIN_M) | kit
-    trunk = bone <= 2
-    a, b = (p0[(bone == k) & skin].mean(0) for k in (0, 2))
-    rise = (p0 - a) @ (b - a) / np.linalg.norm(b - a)
-    waist = (np.percentile(rise[skin & (bone == 0)], 80) + np.percentile(rise[skin & (bone == 1)], 20)) / 2
-    neck = (bone >= 3) & (bone < HEAD)
-    low = neck & (in_head[:, 1] < np.percentile(in_head[bone == HEAD][:, 1], 3) - 34)
-    kind[skin & arm] = SILK
-    kind[skin & trunk] = np.where(rise > waist, SILK, BREECH)[skin & trunk]
-    kind[skin & neck & low] = COLLAR
-    kind[skin & leg] = BREECH
-    kind[skin & leg & (down > .30)] = TOP
-    kind[skin & leg & (down > .38)] = BOOT
-    kind[skin & foot] = BOOT
-    shoe = ~np.isin(matter, (SKIN_M, EYE_M, HAIR_M, CLOTH_M)) & (foot | leg)
-    kind[shoe] = BOOT
-    other = ~np.isin(matter, (SKIN_M, EYE_M, HAIR_M, CLOTH_M)) & ~shoe
-    # a face is all one: what is inside the mouth and the lids keeps its colour
-    kind[other] = np.where(bone[other] >= 3, SKIN, 0)
-    # where one garment ends and the next begins is made an even line: each piece of skin goes the way of what is round it
-    even = np.isin(kind, (SILK, BREECH, TOP, BOOT, COLLAR, SKIN)) & skin & ~(bone == HEAD)
-    share = np.stack([(kind == k) * w for k, w in ((SILK, 1.), (BREECH, 1.), (TOP, 1.8), (BOOT, 1.), (COLLAR, 3.), (SKIN, 1.))], 1)
-    blur, held = smoother(len(p0), t), share.copy()
-    for _ in range(50):
-        share = blur @ share
-        share[~even] = held[~even]
-    kind[even] = np.array([SILK, BREECH, TOP, BOOT, COLLAR, SKIN])[share.argmax(1)][even]
-    kind[kit & ((kind == SKIN) | (kind == COLLAR))] = SILK
-    keep = ~(kind[t] == 0).any(1)
-    # skin inside a shoe
-    if shoe.any():
-        tree = cKDTree(p0[shoe])
-        near = tree.query(p0, distance_upper_bound=26)[0] < 26
-        hidden = skin & foot & near
-        keep &= ~hidden[t].all(1)
+    # nails, and what is inside the mouth and the lids, keep their colour
+    kind[~np.isin(matter, (SKIN_M, EYE_M, HAIR_M, SUIT_M, SILK_M, SOCK_M, SHOE_M, STUD_M))] = SKIN
+    kind[silk] = SILK
+    # of the close suit under it all there shows the lower half, which is the breeches, with what the socks hide; the neck; and the wrists
+    kind[suit & leg | sock] = BREECH
+    kind[suit & trunk & (rise < waist)] = BREECH
+    # the neck shows above the collar: there the suit is taken for the skin it lies on
+    bare = suit & (neck | (bone == 2) & (rise > np.percentile(rise[suit & (bone == 2)], 74)))
+    kind[bare] = SKIN
+    reach = np.zeros(len(p0))
+    for s in (True, False):
+        m = suit & arm & (left == s)
+        hand = p0[(matter == SKIN_M) & (left == s) & (limb >= 0)]
+        reach[m] = cKDTree(hand).query(p0[m])[0]
+        kind[m & (reach < 45)] = CUFF
+    # the silks are tucked in: they come down inside the band of the breeches, and what is further down is not seen
+    kind[silk & (rise < waist - 14)] = 0
+    # and end at the foot of the neck, where a collar stands
+    root, nape = p0[suit & (bone == 3)].mean(0), p0[suit & np.isin(bone, (4, 5))].mean(0)
+    to_head = o + np.array([0, -40, 0]) @ axes - (root + nape) / 2
+    to_head /= np.linalg.norm(to_head)
+    root = (root + nape) / 2
+    kind[silk & ((p0 - root) @ to_head > 4) & (np.linalg.norm(p0 - root, axis=1) < 200)] = 0
+    tuck = np.where(silk, 1 - smooth((rise - waist - 4) / 60), 0)
+    # what a boot hides goes
+    boots = []
+    for s in (True, False):
+        g, bind, f, row = boot(p0[sock & (left == s)], p0[shoe & (left == s)])
+        ring = g[row == 0]
+        down = np.linalg.svd(ring - ring.mean(0))[2][2]
+        down *= -np.sign(down[1])
+        kind[(suit | sock) & (limb >= 8) & (left == s) & ((p0 - ring.mean(0)) @ down > 12)] = 0
+        boots.append((s, g, bind, f, row))
+    body = t[suit[t].all(1)]
+    keep = (kind[t] != 0).all(1)
     t = t[keep]
-    # which list each triangle goes in: that of most of its corners
     of = np.sort(kind[t], axis=1)[:, 1]
-    # across and along the body and the sleeves
+    # what each corner is painted: on the silks, where on the garment it is, laid out flat
     lies = np.zeros((len(p0), 3))
     lies[:] = np.clip(np.sqrt(np.clip(paint, 0, 4096) / 4096.) * 255, 0, 255)
-    body = (kind == SILK) & (bone <= 2)
-    if body.any():
-        c = p0[body]
-        axis = np.linalg.svd(c[::11] - c.mean(0), full_matrices=False)[2][0]
-        axis *= np.sign(axis[2]) or 1                                       # towards the head, which is forward
-        q = (c - c.mean(0)) @ axis
-        lies[body] = np.column_stack([np.zeros(body.sum()), np.clip(127 + c[:, 0] * .62, 0, 255), np.clip(255 * (q - q.min()) / np.ptp(q), 0, 255)])
-    for s in (0, 1):
-        m = (kind == SILK) & arm & (bone < FIRST + EACH if s == 0 else bone >= FIRST + EACH)
-        if m.any():
-            c = p0[m]
-            a, b = c[limb[m] <= 1].mean(0), c[limb[m] >= 3].mean(0)
-            lies[m] = np.column_stack([np.ones(m.sum()), np.full(m.sum(), 127), np.clip(60 + 120 * ((c - a) @ (b - a)) / ((b - a) @ (b - a)), 0, 255)])
-    # let out and smoothed: silks most, breeches less, boots a little
-    out = np.select([kind == SILK, kind == BREECH, kind == BOOT, kind == TOP, kind == COLLAR], [11., 5., 4., 4., 7.], 0.)
-    out[kit] -= 2.5
-    cloth = out > 0
-    rim = edge_of(len(p0), t)
+    flat = paint[silk] / 32.
+    low, high = np.percentile(flat[rise[silk] > waist][np.abs(flat[rise[silk] > waist][:, 0]) < 120, 1], [.5, 99.5])
+    known = np.nonzero((matter == SKIN_M) & (bone < HEAD) & (bone >= 3))[0]
+    lies[bare] = np.median(lies[known], axis=0) if len(known) else np.median(lies[matter == SKIN_M], axis=0)
+    lies[silk] = np.column_stack([np.full(silk.sum(), 255), 255 * (flat[:, 1] - low) / (high - low), 127.5 + flat[:, 0] * 255 / 1300])
+    out = np.select([kind == BREECH, bare & ~neck, bare], [2.5, -4., -1.], 0.)
+    out[kind == CUFF] = -4 * smooth((reach[kind == CUFF] - 16) / 14)            # and goes up inside the sleeve
+    out[(kind == BREECH) & trunk] += 3 * smooth((rise - waist + 45) / 40)[(kind == BREECH) & trunk]     # over the tail of the silks
+    out[sock] = -3
+    m, rim = smoother(len(p0), t), edge_of(len(p0), t)
+    # where the seat meets the thighs the skin folds deepest; stretched cloth goes straight across
+    seat = trunk.astype(float)
+    for _ in range(14):
+        seat = m @ seat
+    seat = (kind == BREECH) & (seat > .04) & (seat < .96)
+    # the collar lies against the neck, and skin that the silks cover is not wanted
+    ends = np.nonzero(silk & edge_of(len(p0), t))[0]
+    ends = ends[np.linalg.norm(p0[ends] - root, axis=1) < 170]
+    from_neck = np.full(len(p0), 1e9)
+    from_neck[silk] = cKDTree(p0[ends]).query(p0[silk])[0]
+    tuck = np.maximum(tuck, np.where(silk, 1 - smooth(from_neck / 60), 0))
+    near, what = cKDTree(p0[silk]).query(p0[bare])
+    covered = np.zeros(len(p0), bool)
+    covered[bare] = (near < 26) & (from_neck[silk][what] > 22)
+    t = t[~covered[t].any(1)]
+    of = np.sort(kind[t], axis=1)[:, 1]
     m = smoother(len(p0), t)
-    cloth &= ~shoe & ~rim
-    out[shoe] = 0
+    under = np.nonzero(suit & (trunk | neck))[0]
+    loose = np.nonzero(silk & (tuck > 0) & (kind != 0))[0]
     kept = []
     for p in places:
         n = slopes(p, t)
         q = p + n * out[:, None]
-        for i in range(26):
+        # the silks are drawn in where the band holds them, against the body there
+        near = cKDTree(p[under]).query(p[loose], k=6)
+        w = 1 / (near[0] + 2)
+        w /= w.sum(1)[:, None]
+        at, up = (p[under][near[1]] * w[..., None]).sum(1), (slopes(p, body)[under][near[1]] * w[..., None]).sum(1)
+        up /= np.maximum(np.linalg.norm(up, axis=1), 1e-9)[:, None]
+        off = ((p[loose] - at) * up).sum(1)
+        q[loose] -= up * ((off - 2.) * tuck[loose])[:, None]
+        for i in range(30):
             r = m @ q
-            who = cloth & ((kind == SILK) | (i < 7))
-            q[who] += .6 * (r[who] - q[who])
+            who = ~rim & (seat | (kind == BREECH) & (i < 6) | (kind == SILK) & (i < 1) | (bare | (kind == CUFF)) & (i < 8))
+            q[who] += .5 * (r[who] - q[who])
         kept.append(q)
-    places = kept
-    extra = np.column_stack([slopes(places[0], t), lies / 255.])
-    both = np.column_stack([places[0], places[11]])
+    # how deep in a crease each corner of the silks lies, over the whole stride: it is darker there
+    deep = np.mean([((m @ q - q) * slopes(q, t)).sum(1) for q in kept], axis=0)
+    for _ in range(2):
+        deep = m @ deep
+    lies[silk, 0] = np.clip(200 - 160 * deep[silk], 60, 255)
+    # the boots go where the shin and the shoe go
+    base = len(p0)
+    shod = [[] for _ in places]
+    faces, kinds, count = [], [], base
+    for s, g, bind, f, row in boots:
+        faces.append(f + count)
+        kinds.append(np.where(row[f].max(1) <= 1, TOP, BOOT))
+        count += len(g)
+        a, b = sock & (left == s), shoe & (left == s)
+        for l, p in zip(shod, places):
+            (ra, da), (rb, db) = rigid(p0[a], p[a]), rigid(p0[b], p[b])
+            l.append((g @ ra + da) * (1 - bind[:, None]) + (g @ rb + db) * bind[:, None])
+    hips = suit & (bone == 0)
+    spine = (b_ - a_) / np.linalg.norm(b_ - a_)
+    g, f = band(p0[suit & trunk], a_ + spine * waist, spine)
+    faces.append(f + count)
+    kinds.append(np.full(len(f), BREECH))
+    count += len(g)
+    for l, p in zip(shod, places):
+        r, d = rigid(p0[hips], p[hips])
+        l.append(g @ r + d)
+    g, f = band(p0[suit & (neck | (bone == 2) & (np.linalg.norm(p0 - root, axis=1) < 150))], root, to_head, (-46, -20, 6))
+    faces.append(f + count)
+    kinds.append(np.full(len(f), SILK))
+    collar = (count, count + len(g))
+    count += len(g)
+    held = suit & neck
+    for l, p in zip(shod, places):
+        r, d = rigid(p0[held], p[held])
+        l.append(g @ r + d)
+    boot_f, boot_k = np.concatenate(faces), np.concatenate(kinds)
+    whole = (bone == HEAD) & (matter == SKIN_M)
+    hv, hk, ht = headgear(in_head[whole])
+    hat = count
+    every = [np.concatenate([q, *l]) for q, l in zip(kept, shod)]
+    lies = np.concatenate([lies, np.zeros((hat - base, 3))])
+    lies[collar[0]:collar[1]] = 200, 250, 127.5
+    extra = np.column_stack([slopes(every[0], np.concatenate([t, boot_f])), lies / 255.])
     lists, whose = [[], [], []], [[], [], []]
-    # what he or she wears is thinned as one, so that no garment comes away from the next; the face, the hands and the brows each by themselves
     face = in_head[t].mean(1)
     face = (of == SKIN) & (face[:, 2] > 10) & (np.linalg.norm(face, axis=1) < 260)
-    hand = (of == SKIN) & ~face & (arm[t].any(1) | (limb[t] > 11).any(1))
+    hand = (of == SKIN) & ~face & (limb[t] >= 0).any(1)
     brow = in_head[t].mean(1)[:, 2] > 60
-    dress = ~np.isin(of, (EYE, HAIR)) & ~face & ~hand
-    stuff = np.stack([(kind == k) * 1. for k in (SILK, BREECH, TOP, BOOT, COLLAR, SKIN)], 1)
-    for k, parts in ((SKIN, [(t[face], WANT['face']), (t[hand], WANT['hands'])]), (EYE, [(t[of == EYE], WANT[EYE])]), (HAIR, [(t[(of == HAIR) & brow], 160), (t[(of == HAIR) & ~brow], 260)]), (0, [(t[dress], WANT['dress'])])):
-        more = np.column_stack([extra, stuff]) if k == 0 else extra
-        heed = [.5] * 6 if k == 0 else []
-        for g, want in parts:
-            if not len(g):
-                continue
-            a = fewer(places[0], more, [.4, .4, .4, .5, .5, .5] + heed, g, want)
-            if len(a) > want * 1.5:
-                a = fewer(places[0], extra, [], g, want, True)
-            lists[0].append(a)
-            b = fewer(places[0], more, [.2, .2, .2, .2, .2, .2] + heed, a, want // 5)
-            if len(b) > want // 5 * 1.5 + 8:
-                b = fewer(places[0], extra, [], a, max(want // 5, 8), True)
-            lists[1].append(b)
-            c = fewer(places[0], extra, [], b, max(want // 20, 4), True)
-            lists[2].append(c)
-            for w, l in zip(whose, (a, b, c)):
-                w.append(np.sort(kind[l], axis=1)[:, 1] if k == 0 else np.full(len(l), k))
-    lists = [np.concatenate(l) for l in lists]
+    parts = [(SKIN, t[face], WANT['face']), (SKIN, t[hand], WANT['hands']), (SKIN, t[(of == SKIN) & ~face & ~hand], WANT['scalp']), (EYE, t[of == EYE], WANT[EYE]), (HAIR, t[(of == HAIR) & brow], 160), (HAIR, t[(of == HAIR) & ~brow], 260)]
+    parts += [(k, t[of == k], WANT[k]) for k in (SILK, BREECH, CUFF)] + [(k, boot_f[boot_k == k], WANT[k]) for k in (BOOT, TOP, BREECH, SILK)]
+    for k, g, want in parts:
+        if not len(g):
+            continue
+        cloth = k in (SILK, BREECH)
+        shape = every[15] if k == BREECH else every[0]                      # the seat is most stretched when the hips are folded most
+        a = fewer(shape, extra, [.4, .4, .4, .05, .05, .05] if cloth else [.4, .4, .4, .5, .5, .5], g, want)
+        if len(a) > want * 1.5:
+            a = fewer(shape, extra, [], g, want, True)
+        b = fewer(shape, extra, [.2] * 6, a, want // 5)
+        if len(b) > want // 5 * 1.5 + 8:
+            b = fewer(shape, extra, [], a, max(want // 5, 8), True)
+        c = fewer(shape, extra, [], b, max(want // 20, 4), True)
+        for w, l, x in zip(whose, lists, (a, b, c)):
+            l.append(x)
+            w.append(np.full(len(x), k))
     # headgear goes with the head
-    whole = (bone == HEAD) & skin
-    hv, hk, ht = headgear(in_head[whole])
-    base = len(p0)
-    # a corner that two garments share is made twice, once for each, so that each keeps its own colour to its edge
-    kinds = np.concatenate([lies, hk[:, 1:]])
-    silk = kind == SILK
-    lends = np.arange(len(p0))
-    lends[~silk] = np.nonzero(silk)[0][cKDTree(places[0][silk]).query(places[0][~silk])[1]]
-    small = []
-    for l, w in zip(lists, whose):
-        w = np.concatenate(w)
-        small.append(np.concatenate([l * 16 + w[:, None], (ht + base) * 16 + hk[ht[:, 0], 0][:, None]]))
+    paints = np.concatenate([lies, hk[:, 1:]])
+    small = [np.concatenate([np.concatenate(l) * 16 + np.concatenate(w)[:, None], (ht + hat) * 16 + hk[ht[:, 0], 0][:, None]]) for l, w in zip(lists, whose)]
     u, i = np.unique(np.concatenate(small), return_inverse=True)
     i = i.reshape(-1, 3)
     cut = np.cumsum([0] + [len(l) for l in small])
     u, of_ = u // 16, u % 16
-    own = np.where((of_ == SILK) & (u < base), lends[np.minimum(u, base - 1)], u)
-    kinds = np.column_stack([of_, kinds[own]])
-    blob = np.clip(kinds, 0, 255).astype(np.uint8).tobytes()
+    blob = np.clip(np.round(np.column_stack([of_, paints[u]])), 0, 255).astype(np.uint8).tobytes()
     e = dict(v=len(u), c=0, f=[], poses=[])
     for a, b in zip(cut, cut[1:]):
         e['f'].append([len(blob), int((b - a) * 3)])
         blob += i[a:b].astype('<u2').tobytes() + b'\0' * ((b - a) * 3 % 2 * 2)
-    mesh = i[cut[0]:cut[1]]
-    for (what, h, _), p in zip(poses, places):
+    fine = np.concatenate([t, boot_f, ht + hat])                            # slopes are those of the cloth as it was made, so that its folds still show
+    for (what, h, _), p in zip(poses, every):
         o, axes = turn(h)
-        q = np.concatenate([p, o + hv @ axes])[u]
-        n = slopes(q, mesh)
+        q = np.concatenate([p, o + hv @ axes])
+        n = slopes(q, fine)
+        for _ in range(3):                                                  # but not creases finer than its corners here are apart
+            n[:base][silk] = (m @ n[:base])[silk]
+        n = n[u] / np.maximum(np.linalg.norm(n[u], axis=1), 1e-9)[:, None]
+        q = q[u]
         lost = np.linalg.norm(n, axis=1) < .5
         n[lost] = [0, 1, 0]
         r = np.column_stack([-q[:, 2], q[:, 1], q[:, 0]])
@@ -306,12 +478,12 @@ def dressed(path):
         z['n'] = folded(n)
         e['poses'].append([*what, len(blob)])
         blob += z.tobytes()
-    return e, blob, {int(k): int((of == k).sum()) for k in np.unique(of)}
+    had = np.concatenate(whose[0])
+    return e, blob, {int(k): int((had == k).sum()) for k in np.unique(had)}
 
 
 if __name__ == '__main__':
     e, blob, had = dressed(sys.argv[2])
-    e, blob = ways(*evened(e, blob))
     top = json.dumps(e, separators=(',', ':')).encode()
     top += b' ' * (-(len(top) + 1) % 4) + b'\n'
     open(sys.argv[1], 'wb').write(top + blob)
