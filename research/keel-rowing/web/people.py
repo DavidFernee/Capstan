@@ -52,7 +52,7 @@ def beneath(v, f, P, low, high):                                                
         for k in range(3): np.add.at(n, g[:, k], a)
         n = n[low]; n /= np.maximum(np.linalg.norm(n, axis=1), 1e-9)[:, None]; t = cKDTree(q[high]); hit = np.zeros(len(low), bool)
         for out in (-3., 2., 7., 13., 20., 28., 36.): hit |= t.query(q[low] + n * out, distance_upper_bound=9.)[0] < 9.
-        hit = hit[cKDTree(q[low]).query(q[low], 24)[1]].mean(1) > .5; w = cKDTree(q[low][~hit]); hit &= ~(w.query(q[low], distance_upper_bound=14.)[0] < 14.) if (~hit).any() else True; both &= hit             # and a margin is kept beneath every hem
+        hit = hit[cKDTree(q[low]).query(q[low], 24)[1]].mean(1) > .5; w = cKDTree(q[low][~hit]); hit &= ~(w.query(q[low], distance_upper_bound=26.)[0] < 26.) if (~hit).any() else True; both &= hit             # and a margin is kept beneath every hem
     return low[both]
 def nets(d, iso):                                                                           # the surface where a block of numbers passes `iso`: a corner in each cell it goes through, and a face across each edge
     s = d > iso; X = np.stack(np.meshgrid(*[np.arange(n - 1) for n in d.shape], indexing='ij'), -1).reshape(-1, 3); C = np.array([[i, j, k] for i in (0, 1) for j in (0, 1) for k in (0, 1)]); at = lambda b, o: b[X[:, 0] + o[0], X[:, 1] + o[1], X[:, 2] + o[2]]
@@ -89,6 +89,23 @@ def evened(f, poses, rounds=60):
         for by in (.5, -.52) * 5: q = by * (even @ p - p); q[edge] = 0; p += q
         o = o.copy(); o[used] = np.round(p * 32); out.append(o)
     return out
+def lipless(f, cloth):
+    """The cut edge of a suit is turned under to the skin. That lip is two millimetres deep, too small to be seen from a boat's length, and thinned with the rest it frays the edge: it is left off, by the corners that only it has."""
+    lip = np.zeros(len(cloth), bool); lip[joins(f[cloth[f[:, 0]]])[1]] = True; return f[~(cloth[f[:, 0]] & lip[f].any(1))]
+def drawn(f, poses, rounds=24):
+    """The hems of a suit, each made smooth along itself, in and out by turns so that none shrinks. The cloth for a centimetre beside goes with it.
+    Over the shoulders a tight knit does not crumple when an arm comes forward, and there the whole of it is evened, over a few centimetres."""
+    used, i = np.unique(f, return_inverse=True); e, rim = joins(i.reshape(-1, 3)); n = len(used); two = np.concatenate([rim, rim[:, ::-1]]); deg = np.bincount(two[:, 0], minlength=n); edge = deg == 2; along = diags(1 / np.maximum(deg, 1)) @ coo_matrix((np.ones(len(two)), (two[:, 0], two[:, 1])), shape=(n, n)).tocsr()
+    near = coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(n, n)).tocsr(); even = diags(1 / np.maximum(np.asarray(near.sum(1)).ravel(), 1)) @ near; out = []; y = poses[0][used, 1] / 32.; low, top = np.percentile(y, [1, 99.5]); high = np.clip(((y - low) / (top - low) - .66) / .12, 0, 1)[:, None]
+    for o in poses:
+        p = o[used] / 32.; was = p.copy()
+        for by in (.5, -.515) * rounds: p[edge] += by * (along @ p - p)[edge]
+        go = p - was
+        for _ in range(6): go = np.where(edge[:, None], go, even @ go)
+        p = was + go
+        for by in (.5, -.51) * 60: p += by * high * (np.where(edge[:, None], along @ p, even @ p) - p)
+        o = o.copy(); o[used] = np.round(p * 32); out.append(o)
+    return out
 def met(f, p):
     """A body is made in pieces of finer and coarser net, and where two of them end their rims lie half a centimetre apart. The rim with more corners is sewn to the other, so that no step or gap shows at an elbow or the neck."""
     _, rim = joins(f); n = len(p); loop = connected_components(coo_matrix((np.ones(len(rim)), (rim[:, 0], rim[:, 1])), shape=(n, n)), directed=False)[1]; many = np.bincount(loop[rim[:, 0]], minlength=loop.max() + 1); c = np.unique(rim); to = np.arange(n); sewn = 0; seam = [np.zeros(0, int)]
@@ -111,6 +128,19 @@ def eased(f, seam, poses, reach=60.):
         for _ in range(25): q += .9 * w * (even @ q - q)
         for by in (.6, -.615) * 160: q += by * w * (even @ q - q)                              # out and in again, or the arm would grow thin
         o = o.copy(); o[used] = np.round(q * 32); out.append(o)
+    return out
+def unfolded(f, poses, but, short=2.2):
+    """Inside a bent elbow or knee the skin of a body carried by its bones folds over itself, and shows as a hard corner. There it is laid evenly between what is round it, in each pose for itself.
+    `but`: corners to leave alone. So are places with a fine net, which is hands and feet: between fingers there are real folds."""
+    used, i = np.unique(f, return_inverse=True); g = i.reshape(-1, 3); n = len(used); e, rim = joins(g); near = coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(n, n)).tocsr(); deg = np.maximum(np.asarray(near.sum(1)).ravel(), 1); even = diags(1 / deg) @ near; p0 = poses[0][used] / 32.
+    ok = np.bincount(e[:, 0], np.linalg.norm(p0[e[:, 0]] - p0[e[:, 1]], axis=1), n) / deg > short; ok &= ~but[used]; ok[rim] = False; ok = even @ (even @ ok.astype(float)) > .97
+    q = np.sort(np.concatenate([g[:, [0, 1]], g[:, [1, 2]], g[:, [2, 0]]]), 1); face = np.tile(np.arange(len(g)), 3); k = np.lexsort((q[:, 1], q[:, 0])); q, face = q[k], face[k]; two = np.flatnonzero((q[1:] == q[:-1]).all(1)); q, a, b = q[two], face[two], face[two + 1]; out = []
+    for o in poses:
+        p = o[used] / 32.; m = np.cross(p[g[:, 1]] - p[g[:, 0]], p[g[:, 2]] - p[g[:, 0]]); m /= np.maximum(np.linalg.norm(m, axis=1), 1e-9)[:, None]; bad = np.zeros(n); bad[q[(m[a] * m[b]).sum(1) < .35]] = 1; bad *= ok
+        bad = np.where(even @ bad > .15, 1., 0.) * ok                                         # one sharp edge alone is no fold
+        for _ in range(9): bad = np.maximum(bad, .9 * np.minimum(even @ bad * 2.5, 1)) * ok
+        for _ in range(70): p += (.8 * bad)[:, None] * (even @ p - p)
+        o = o.copy(); o[used] = np.round(p * 32); out.append(o)
     return out
 def over(skin, cloth, f, poses, by=2.5):
     """Cloth that has sunk into the skin beneath it is lifted out."""
@@ -144,10 +174,13 @@ def person(path):
     # skin is sewn before its corners are joined loosely: the two rims at a wrist lie a millimetre apart, and joined first they ran into each other here and there, and were no rims any more
     ours = mat[f[:, 0]] == 1; g = f[ours]; u = np.unique(g); _, first, back = np.unique(np.round(np.column_stack([p0[u], P[unlike(P)][1][u] / 32.]) * 5).astype(np.int64), axis=0, return_index=True, return_inverse=True); to = np.arange(len(v)); to[u] = u[first[back.ravel()]]; g = to[g]
     g = g[(g[:, 0] != g[:, 1]) & (g[:, 1] != g[:, 2]) & (g[:, 0] != g[:, 2])]; g, seam = met(np.unique(g, axis=0), p0); f = np.concatenate([f[~ours], g])
-    for loose, those in ((1., (mat != 3) & (mat != 4)), (5., mat == 4), (.3, (mat == 3) & ~brow), (1.5, brow)):
+    f = lipless(f, mat == 4)
+    for loose, those in ((1., (mat != 3) & (mat != 4)), (.3, mat == 4), (.3, (mat == 3) & ~brow), (1.5, brow)):
         key = np.round(np.column_stack([p0 / loose, P[unlike(P)][1] / 32. / loose, mat * 100.])).astype(np.int64); key[~those] = -1; _, first, back = np.unique(key, axis=0, return_index=True, return_inverse=True); to = np.where(those, first[back.ravel()], np.arange(len(v))); f = to[f]; seam = to[seam]
     f = f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])]; f = np.unique(f, axis=0); used = np.unique(f); cloth = used[(mat[used] == 4) | (mat[used] == 11)]; skin = used[mat[used] == 1]
-    sewn = f[mat[f[:, 0]] == 1]; seam = np.unique(seam); wear = f[(mat[f[:, 0]] == 4) | (mat[f[:, 0]] == 11)]; whole = evened(wear, eased(sewn, seam, [o for _, o in P])); used = np.unique(f); whole = evened(wear, over(used[mat[used] == 1], np.unique(wear), f, whole), 10)
+    sewn = f[mat[f[:, 0]] == 1]; seam = np.unique(seam); wear = f[(mat[f[:, 0]] == 4) | (mat[f[:, 0]] == 11)]; but = np.linalg.norm(p0 - mid, axis=1) < 240; but[skin] |= cKDTree(p0[cloth]).query(p0[skin])[0] < 22 if len(cloth) else False
+    whole = evened(wear, unfolded(sewn, eased(sewn, seam, [o for _, o in P]), but)); used = np.unique(f); whole = evened(wear, over(used[mat[used] == 1], np.unique(wear), f, whole), 10)
+    if (mat[wear[:, 0]] == 4).any(): suit = wear[mat[wear[:, 0]] == 4]; whole = over(used[mat[used] == 1], np.unique(suit), f, drawn(suit, whole)); whole = drawn(suit, whole, 8)
     # only below the ribs: a reaching arm really does stretch the cloth of the armpit, which must not be evened away
     worn = np.unique(wear); low, high = np.percentile(p0[worn[mat[worn] == 4], 1], [1, 99]) if (mat[worn] == 4).any() else (0., 1.); up = np.where(mat[worn] == 4, np.clip((.62 - (p0[worn, 1] - low) / (high - low)) / .12, 0, 1), 1.)[:, None]
     for (_, o), q in zip(P, whole): q[worn] = np.round(o[worn] + (q[worn] - o[worn]) * up)

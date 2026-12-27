@@ -11,6 +11,7 @@ the crew's own weight moves up and down the slide. Nothing sets her speed.
   The suits are cut from each body (keel-athletes `lib/suit`, `SINGLET`), and take the relief of the back as stretched knit does, over what stands out and most of the way across what dips. In every place of the stroke skin and suit are asked how far
   off the body they are and brought back where they strayed (`lib/fitted`); `programs/fit_checks WHO` counts what is astray before and after, and still fails: on two men a tenth as many
   corners are off the body, but as many are drawn out as before, up to 12 in 100 more in half the poses, and more are crushed in creases. The longest thread, on one, came down from 68 mm to 59. `web/people.py` evens out most of what is left; armholes are still a little frayed close to.
+  For the page (`web/people.py`) a suit's hems and straps are evened along themselves in every pose, and the folds inside a bent elbow or knee are laid even; a crease still shows there close up.
   They wear rowing shoes (`kind:4` in `keel-athletes`' `lib/shod`: a thin flat sole, two straps in place of laces) on a foot plate that hangs on two tubes from the boat's rails; the sizes of both, and how far apart the feet stand (closer in a single), are supposed.
 - `lib/boathouses`, `lib/university`, `lib/yarra`, `lib/banks`, `lib/grammar`, `lib/mercantile`, `lib/melbourne`, `lib/richmond`, `lib/boats`, `lib/timbers`: what is drawn. `web/`: the page. `page.sh` makes it all; `check.sh` runs the measurements and the training.
 
