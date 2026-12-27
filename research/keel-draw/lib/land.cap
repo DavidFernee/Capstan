@@ -1,0 +1,702 @@
+// Real country seen from the air and from the ground: photographs from above laid over measured heights, with trees, buildings and grass standing on them.
+// These are the shaders and what they are drawn from; a game's own scene says what is where (research/keel-flight/lib/drawn.cap draws First Solo so).
+// Ported from research/keel-flight/web/land.js. Places are in metres, x and z along the ground and y up, and everything is drawn from the eye.
+//
+// The grain of the ground close to, how a building looks and which grass grows are INVENTED: the photographs do not show them.
+
+// ---- which constants hold what, besides those of lib/knacks.cap ----
+export const int DR_GRID = 40;             // the heights: the first's place (2), how far apart, how many across
+export const int DR_FAR_BOX = 41;          // each photograph's first corner (2), and one over how wide and how high it is
+export const int DR_WIDE_BOX = 42;
+export const int DR_FIELD_BOX = 43;
+export const int DR_TILED = 44;            // the close photographs: the first one's number (2), one over how wide each is, 1 where the eye is low enough for grain
+export const int DR_WOODS = 45;            // where trees stop being made of leaves, and where they stop
+export const int DR_TUFTED = 46;           // grass: the first tuft's number (2), how far apart, how many to a side
+export const int DR_RING = 64;             // for one ring of ground: its middle (2), how far apart its corners are, how many from the middle to its side
+export const int DR_HOLE = 65;             // what the ring inside it covers
+export const int DR_CELL = 64;             // for one square of trees: its first tree's number, and its corner from the eye (2)
+
+// ---- which pictures, after the six that lib/knacks.cap names ----
+export const int DR_SEE_FAR = 6;           // the country, and further out
+export const int DR_SEE_WIDER = 7;
+export const int DR_SEE_WATER = 8;
+export const int DR_SEE_FIELD = 9;
+export const int DR_SEE_RUNWAY = 10;
+export const int DR_SEE_LEAN = 11;
+export const int DR_SEE_TILES = 12;
+export const int DR_SEE_WHERE = 13;
+export const int DR_SEE_HIGH = 14;
+export List<KeelSeen> dr_land_seen(int count) {
+    List<KeelSeen> l = dr_seeing(DR_SEE_CLOSE + 1);
+    for (int i = l.len(); i < count; i += 1) { if (i == DR_SEE_TILES) { l.push(KeelSeen.Sheets); } else { l.push(KeelSeen.Flat); } }
+    return l;
+}
+List<KeelSeen> dr_flats(int count) {
+    List<KeelSeen> l = new List<KeelSeen>();
+    for (int i = 0; i < count; i += 1) { l.push(KeelSeen.Flat); }
+    return l;
+}
+
+// ---- the lie of the land ----
+const int DR_SEA_FLOOR = -8600;            // thousandths of a metre: the sea, beyond the heights that there are
+KeelTone dr_along_ground(KeelTone p) { return p.part("xzzz").times(p.from_shade().three(1000, 1000, 0)); }
+// How high the ground stands at x and y of p: the four heights about it, joined as the game's own rules join them. Past their edge it goes level.
+export KeelTone dr_high(KeelShade c, int picture, KeelTone p) {
+    KeelTone grid = c.constant(DR_GRID);
+    KeelTone u = p.minus(grid).over(grid.z());
+    KeelTone v = u.at_least(0).least(grid.w().minus(c.millionths(1001000)));
+    KeelTone i = v.floor().add(100);
+    KeelTone f = v.fraction();
+    KeelTone near = c.see_dot(picture, i).x().mixed(c.see_dot(picture, i.plus(c.three(1000, 0, 0))).x(), f.x());
+    KeelTone far = c.see_dot(picture, i.plus(c.three(0, 1000, 0))).x().mixed(c.see_dot(picture, i.plus(c.three(1000, 1000, 0))).x(), f.x());
+    KeelTone h = near.mixed(far, f.y());
+    KeelTone past = u.minus(v).times(c.three(1000, 1000, 0)).length().times(grid.z());
+    KeelTone level = c.number(DR_SEA_FLOOR).mixed(c.number(12000), h.above(-8000));
+    return h.mixed(level, past.ramp(0, 16000000));
+}
+// Air between the eye and a place: thin and blue, thicker low down.
+export KeelTone dr_hazed(KeelTone c, KeelTone way, KeelTone far) {
+    KeelShade s = c.from_shade();
+    KeelTone a = s.constant(DR_EYE).y().times(s.millionths(667));
+    KeelTone rise = way.y().times(far).times(s.millionths(667));
+    KeelTone level = rise.bare().under(1);
+    KeelTone k = a.turned().exp().times(s.number(1000).minus(rise.turned().exp()).over(rise.plus(level)).mixed(s.number(1000), level));
+    KeelTone t = far.times(k).by(-100).times(s.three_millionths(155, 215, 330)).exp();
+    KeelTone sky = dr_sky_seen(s.join(way.x(), way.y().at_least(0).add(35), way.z(), s.number(0)).unit(), s.number(5000));
+    return sky.mixed(c, t);
+}
+// The shade that broken cloud throws, by where on the ground.
+export KeelTone dr_clouded(KeelTone p) {
+    KeelShade s = p.from_shade();
+    KeelTone n = dr_rough2(s, p.times(s.millionths(420))).x().by(650).plus(dr_rough2(s, p.times(s.millionths(1700)).add(5000)).x().by(350));
+    return s.number(1000).minus(n.ramp(500, 740).by(300));
+}
+// How much sun gets past what the near shadow holds. back: how much nearer the light a place is taken to be, in millionths of how deep that shadow is.
+export KeelTone dr_past(KeelTone p, int back) {
+    KeelShade s = p.from_shade();
+    KeelTone here = dr_whole(s, p);
+    KeelTone a = s.join(s.constant(DR_CLOSE_DARK).dot4(here), s.constant(DR_CLOSE_DARK + 1).dot4(here), s.constant(DR_CLOSE_DARK + 2).dot4(here), s.number(0));
+    KeelTone e = a.add(-500).bare();
+    KeelTone o = s.hold(s.number(1000));
+    s.when(e.x().most(e.y()).under(498).times(a.z().under(1000)));
+    s.set(o, dr_taps(s, DR_SEE_CLOSE, a, s.millionths(back)));
+    s.close();
+    return o;
+}
+
+// ---- the ground: one net of corners, drawn in rings that are each twice as coarse as the one inside ----
+export List<int> dr_net_corners(int half) {
+    List<int> l = new List<int>();
+    for (int j = -half; j <= half; j += 1) { for (int i = -half; i <= half; i += 1) { l.push(i); l.push(j); l.push(0); l.push(0); l.push(0); } }
+    return l;
+}
+export List<int> dr_net_joins(int half) {
+    int wide = half * 2 + 1;
+    List<int> l = new List<int>();
+    for (int j = 0; j + 1 < wide; j += 1) {
+        for (int i = 0; i + 1 < wide; i += 1) {
+            int k = j * wide + i;
+            l.push(k); l.push(k + wide);
+            if ((i + j) % 2 == 1) { l.push(k + 1); l.push(k + 1); l.push(k + wide); } else { l.push(k + wide + 1); l.push(k); }
+            l.push(k + wide + 1);
+            if ((i + j) % 2 == 0) { l.push(k + 1); }
+        }
+    }
+    return l;
+}
+// Towards its edge a ring's odd corners slide onto its even ones, so that it meets the next with no crack and nothing jumps.
+export KeelShade dr_land_corners() {
+    KeelShade c = keel_corners_seeing(DR_HOLE + 1, 2, dr_flats(1));
+    KeelTone ring = c.constant(DR_RING);
+    KeelTone cell = c.input(0).times(c.three(1000, 1000, 0));
+    KeelTone eye = c.constant(DR_EYE);
+    KeelTone p0 = ring.times(c.three(1000, 1000, 0)).plus(cell.times(ring.z()));
+    KeelTone d = p0.minus(dr_along_ground(eye)).bare();
+    KeelTone k = d.x().most(d.y()).over(ring.z().times(ring.w())).add(-720).times(c.millionths(4545455)).held();
+    KeelTone p = p0.minus(cell.by(500).fraction().by(2000).times(ring.z()).times(k));
+    KeelTone at = c.join(p.x(), dr_high(c, 0, p), p.y(), c.number(0)).minus(eye);
+    c.carry(0, at);
+    c.carry(1, p);
+    c.place(dr_seen_from(c, at));
+    return c;
+}
+KeelTone dr_well_in(KeelTone f, int soft) { KeelTone e = f.least(f.from_shade().number(1000).minus(f)).by(soft); return e.x().least(e.y()).held(); }
+KeelTone dr_spun(KeelTone p, int cosine, int sine) { return dr_flat(p.x().by(cosine).minus(p.y().by(sine)), p.x().by(sine).plus(p.y().by(cosine))); }
+struct DrLaidOver { KeelTone inside; KeelTone at; KeelTone across; KeelTone down; }
+DrLaidOver dr_box(KeelTone p, KeelTone px, KeelTone py, int box, int soft) {
+    KeelShade s = p.from_shade();
+    KeelTone b = s.constant(box);
+    KeelTone one = b.part("zwzw");
+    KeelTone at = p.minus(b).times(one);
+    return new DrLaidOver{inside: dr_well_in(at, soft), at: at, across: px.times(one), down: py.times(one)};
+}
+KeelTone dr_ripples(KeelShade s, KeelTone q) { return dr_rough2(s, q).x().plus(dr_rough2(s, q.by(2300).add(9000)).x().by(500)).plus(dr_rough2(s, q.by(5100).add(-4000)).x().by(250)); }
+// half_long, half_wide: of the runway, in thousandths of a metre; its own photograph is four rows of 800 m.
+export KeelShade dr_land_pixels(int half_long, int half_wide) {
+    KeelShade s = keel_pixels(2, DR_HOLE + 1, dr_land_seen(DR_SEE_WHERE + 1));
+    KeelTone one = s.number(1000);
+    KeelTone zero = s.number(0);
+    KeelTone at = s.input(0);
+    KeelTone p = s.input(1).times(s.three(1000, 1000, 0));
+    KeelTone px = p.across();
+    KeelTone py = p.down();
+    KeelTone hole = s.constant(DR_HOLE);
+    s.drop(hole.x().below(p.x()).times(hole.y().below(p.y())).times(p.x().below(hole.z())).times(p.y().below(hole.w())));
+    KeelTone far = at.length();
+    KeelTone e = at.over(far).turned();
+    KeelTone sun = s.constant(DR_SUN);
+    KeelTone sunlight = s.constant(DR_LIGHT);
+    // The photographs, each over the last where it is there: far out, the country, close, and the airfield.
+    DrLaidOver wide = dr_box(p, px, py, DR_WIDE_BOX, 30000);
+    DrLaidOver mid = dr_box(p, px, py, DR_FAR_BOX, 30000);
+    DrLaidOver field = dr_box(p, px, py, DR_FIELD_BOX, 24000);
+    KeelTone c = s.hold(s.see_spread(DR_SEE_WIDER, wide.at, wide.across, wide.down));
+    s.when(mid.inside);
+    s.set(c, c.mixed(s.see_spread(DR_SEE_FAR, mid.at, mid.across, mid.down), mid.inside));
+    s.close();
+    KeelTone near = one.minus(far.ramp(3400000, 4600000));
+    s.when(near);
+    KeelTone tiled = s.constant(DR_TILED);
+    KeelTone t = p.times(tiled.z());
+    KeelTone w = s.see_dot(DR_SEE_WHERE, t.floor().minus(tiled).add(500));
+    KeelTone in_ = t.floor().minus(tiled).above(-500);
+    KeelTone seat = w.x().by(255000).add(500).floor();
+    s.when(seat.above(500).times(in_.x()).times(in_.y()));
+    KeelTone u = t.fraction();
+    s.set(c, c.mixed(s.see_spread(DR_SEE_TILES, s.join(u.x(), u.y(), seat.add(-1000), zero), px.times(tiled.z()), py.times(tiled.z())), near.times(w.y())));
+    s.close();
+    s.close();
+    s.when(field.inside);
+    s.set(c, c.mixed(s.see_spread(DR_SEE_FIELD, field.at, field.across, field.down), field.inside));
+    s.close();
+    s.set(c, c.times(c).by(450));
+    KeelTone b = p.bare();
+    KeelTone hard = b.x().under(half_long).times(b.y().under(half_wide));
+    s.when(b.x().under(1599900).times(b.y().under(30000)));
+    KeelTone q = p.x().add(1600000).times(s.millionths(1250));
+    KeelTone strip = dr_flat(q.fraction(), q.floor().plus(p.y().add(50000).by(10)).by(250));
+    KeelTone thin = dr_flat(s.millionths(1250), s.millionths(2500));
+    KeelTone r = s.see_spread(DR_SEE_RUNWAY, strip, px.times(thin), py.times(thin));
+    s.set(c, c.mixed(r.times(r), s.number(half_wide + 1500).minus(b.y()).by(500).held().times(b.x().under(half_long + 3000))));
+    s.close();
+    KeelTone here = mid.inside.above(0);
+    KeelTone wet = at.y().plus(s.constant(DR_EYE).y()).under(-8200).mixed(s.see_spread(DR_SEE_WATER, mid.at, mid.across, mid.down).x().ramp(400, 620), here);
+    KeelTone grid = s.constant(DR_GRID);
+    KeelTone over = grid.z().times(grid.w());
+    KeelTone g = s.see_spread(DR_SEE_LEAN, p.minus(grid).over(over).plus(s.number(500).over(grid.w())), px.over(over), py.over(over)).by(2000).add(-1000).times(here);
+    KeelTone n = s.hold(s.join(g.x(), one, g.y(), zero).unit());
+    // What ten metres, or two, cannot show: clods and tufts, each size only while it can be told from a blur.
+    KeelTone lx = px.length();
+    KeelTone ly = py.length();
+    KeelTone broad = lx.most(ly);
+    KeelTone blur = broad.times(lx.least(ly)).root().most(broad.by(111)).by(1500);
+    KeelTone rough = s.hold(zero);
+    KeelTone turned = dr_spun(p, 800, 600);
+    int size = 14000;
+    while (size > 120) {
+        KeelTone shows = one.minus(blur.ramp(size * 22 / 100, size * 60 / 100));
+        s.when(shows);
+        s.set(rough, rough.plus(dr_rough2(s, turned.times(s.millionths(1000000000 / size)).add(size)).x().add(-500).times(shows).by(460)));
+        s.close();
+        turned = dr_spun(turned, 800, 600);
+        size = size * 43 / 100;
+    }
+    KeelTone green = c.y().minus(c.x().by(920)).ramp(-20, 30);
+    s.set(c, c.times(rough.times(one.mixed(s.number(220), hard)).times(green.by(800).add(1000)).exp()));
+    // Close to, what it is made of; and the same again larger, further out, so that it never goes from sharp to smooth at a line.
+    s.when(s.constant(DR_TILED).w().times(far.under(1500000)));
+    KeelTone k = one.minus(far.ramp(60000, 170000)).times(one.minus(wet));
+    KeelTone k2 = one.minus(far.ramp(500000, 1500000)).times(far.ramp(12000, 50000)).times(one.minus(wet));
+    KeelTone dry = c.x().ramp(100, 240).by(600);
+    KeelTone v = dr_spun(p, 860, 510);
+    KeelTone vx = dr_spun(px, 860, 510);
+    KeelTone vy = dr_spun(py, 860, 510);
+    s.when(hard);
+    dr_grained_ground(s, c, n, dr_ground_grain(p, px, py, 2600, 4), dr_ground_grain(v, vx, vy, 11000, 4), dr_mean(s, 4), k, k2, 350, 200);
+    s.otherwise();
+    DrGrain close = dr_blend(dr_ground_grain(p, px, py, 1900, 2), dr_ground_grain(p, px, py, 3100, 0), dry);
+    DrGrain large = dr_blend(dr_ground_grain(v, vx, vy, 9700, 2), dr_ground_grain(v, vx, vy, 15000, 0), dry);
+    dr_grained_ground(s, c, n, close, large, dr_mean(s, 2).mixed(dr_mean(s, 0), dry), k, k2, 850, 800);
+    s.close();
+    s.close();
+    KeelTone dark = dr_past(at, 600).times(dr_clouded(p));
+    KeelTone o = s.hold(c.times(sunlight.times(n.dot(sun).at_least(0)).times(dark).plus(dr_sky_light(n))));
+    s.when(wet.above(10));
+    dr_sea_over(s, o, c, p, e, far, dark, wet);
+    s.close();
+    KeelTone seen = dr_hazed(o, e.turned(), far);
+    s.colour(s.join(seen.x(), seen.y(), seen.z(), one));
+    return s;
+}
+KeelTone dr_mean(KeelShade s, int kind) { return s.see_level(DR_SEE_LOOK, s.three(500, 500, kind * 1000), s.number(12000)).by(2000); }
+DrGrain dr_ground_grain(KeelTone p, KeelTone px, KeelTone py, int size, int kind) {
+    KeelTone by = p.from_shade().millionths(1000000000 / size);
+    return dr_grain_by(p.times(by), px.times(by), py.times(by), kind);
+}
+void dr_grained_ground(KeelShade s, KeelTone c, KeelTone n, DrGrain a, DrGrain b, KeelTone mean, KeelTone k, KeelTone k2, int much, int lean) {
+    KeelTone one = s.number(1000);
+    s.set(c, c.times(one.mixed(a.tint.over(mean).times(one.mixed(a.hollow, s.number(500))), k)).times(one.mixed(b.tint.over(mean).times(one.mixed(b.hollow, s.number(600))), k2.by(much))));
+    s.set(n, n.plus(a.lean.part("xzyz").times(s.three(1000, 0, 1000)).times(k).by(900)).plus(b.lean.part("xzyz").times(s.three(1000, 0, 1000)).times(k2).by(lean)).unit());
+}
+// Water: small waves by noise, the sky in them, and the sun's glitter, broader the further off it lies.
+void dr_sea_over(KeelShade s, KeelTone o, KeelTone c, KeelTone p, KeelTone e, KeelTone far, KeelTone dark, KeelTone wet) {
+    KeelTone one = s.number(1000);
+    KeelTone zero = s.number(0);
+    KeelTone sun = s.constant(DR_SUN);
+    KeelTone sunlight = s.constant(DR_LIGHT);
+    KeelTone q = p.by(110).plus(s.constant(DR_AIR).x().times(s.three(350, 220, 0)));
+    KeelTone a = s.three(350, 0, 0);
+    KeelTone b = s.three(0, 350, 0);
+    KeelTone k = one.over(far.times(s.millionths(2381)).add(1000)).by(160);
+    KeelTone w = s.join(dr_ripples(s, q.plus(a)).minus(dr_ripples(s, q.minus(a))).times(k), one, dr_ripples(s, q.plus(b)).minus(dr_ripples(s, q.minus(b))).times(k), zero).unit();
+    KeelTone r0 = w.times(w.dot(e).by(2000)).minus(e);
+    KeelTone r = s.join(r0.x(), r0.y().bare().add(50), r0.z(), zero).unit();
+    KeelTone fresh = one.minus(w.dot(e).at_least(0)).raised(5000).by(706).add(20);
+    KeelTone h = sun.plus(e).unit();
+    KeelTone m = s.millionths(4500).mixed(s.number(30), far.times(s.millionths(111)).held());
+    KeelTone ct = w.dot(h).at_least(0);
+    KeelTone c2 = ct.times(ct).most(s.millionths(100));
+    KeelTone tan2 = one.minus(ct.times(ct)).over(c2);
+    KeelTone shine = tan2.over(m).turned().exp().over(m.by(3142).times(ct.at_least(50).raised(4000))).times(one.minus(h.dot(e).at_least(0)).raised(5000).by(980).add(20)).over(e.y().at_least(60).by(4000).at_least(200));
+    KeelTone body = c.times(s.three(800, 1000, 1050)).times(sunlight.times(sun.y()).plus(dr_sky_light(s.three(0, 1000, 0)))).by(920);
+    s.set(o, o.mixed(body.mixed(dr_sky_seen(r, s.number(3500)), fresh).plus(sunlight.times(shine.at_most(14000)).times(dark)), wet));
+}
+// Which way the ground leans, from its heights: worked out once by the card. Constants 1: how many dots, and one over twice how far apart they are.
+export KeelShade dr_lean_pixels() {
+    KeelShade s = dr_baker(dr_flats(1), 2);
+    KeelTone set = s.constant(1);
+    KeelTone i = s.input(0).times(set.x()).floor().add(100);
+    KeelTone a = s.three(1000, 0, 0);
+    KeelTone b = s.three(0, 1000, 0);
+    KeelTone x = s.see_dot(0, i.minus(a)).x().minus(s.see_dot(0, i.plus(a)).x()).times(set.y());
+    KeelTone y = s.see_dot(0, i.minus(b)).x().minus(s.see_dot(0, i.plus(b)).x()).times(set.y());
+    s.colour(s.join(x.by(500).add(500).held(), y.by(500).add(500).held(), s.number(0), s.number(1000)));
+    return s;
+}
+
+// ---- gums ----
+// How sprays of leaves are lit: through them as well as off them. deep: 1 at the crown's outside, 0 where nothing but leaves is about.
+KeelTone dr_leafed(KeelTone c0, KeelTone n, KeelTone e, KeelTone id, KeelTone deep, KeelTone dark) {
+    KeelShade s = c0.from_shade();
+    KeelTone sun = s.constant(DR_SUN);
+    KeelTone c = c0.times(s.three(500, 560, 500)).times(id.by(13100).fraction().by(500).add(780)).times(s.join(id.by(31700).fraction().by(300).add(880), s.number(1000), s.number(1000), s.number(0)));
+    KeelTone through = e.turned().dot(sun).at_least(0).raised(3000).by(350);
+    KeelTone direct = s.constant(DR_LIGHT).times(n.dot(sun).by(820).add(180).at_least(0).plus(through)).times(dark).times(deep.by(650).add(350));
+    return c.times(direct.plus(dr_sky_light(n).times(deep.by(650).add(400))));
+}
+// A tree near by, limb and leaf. Its rows: place from the eye in 1/16000 m and which tree, 0 to 65536; then which way its own x, y and z go and how long each is, in 2^-20 m.
+export KeelShade dr_gum_corners() {
+    KeelShade c = keel_corners(DR_SCALE + 1, 3);
+    KeelTone a = c.input(0).times(c.constant(DR_SCALE).x());
+    KeelTone id = c.input(4).w().times(c.finest(65536));
+    KeelTone sway = c.constant(DR_AIR).x().by(1300).plus(id.by(40000)).plus(a.y().by(3000)).sine().by(12).times(a.y());
+    KeelTone p = a.plus(c.three(1000, 0, 600).times(sway));
+    KeelTone unit = c.finest(4096);
+    KeelTone x = c.input(5).times(unit);
+    KeelTone y = c.input(6).times(unit);
+    KeelTone z = c.input(7).times(unit);
+    KeelTone n = c.input(1);
+    KeelTone at = dr_sixteenths(c.input(4)).plus(x.times(p.x())).plus(y.times(p.y())).plus(z.times(p.z()));
+    KeelTone faced = x.times(n.x()).plus(y.times(n.y())).plus(z.times(n.z())).unit();
+    c.carry(0, c.join(at.x(), at.y(), at.z(), c.number(0)));
+    c.carry(1, c.join(faced.x(), faced.y(), faced.z(), id));
+    c.carry(2, c.input(2));
+    c.place(dr_seen_from(c, at));
+    return c;
+}
+// Leaf (across, up, 1 for leaf and 0 for bark, how deep): its colour, and how much of the dot it covers.
+KeelTone dr_spray_at(KeelShade s, int picture, KeelTone leaf) {
+    KeelTone t = s.see(picture, leaf);
+    KeelTone wide = leaf.spread().times(s.three(1000, 1000, 0)).length();
+    KeelTone k = t.w().times(wide.by(256000).add(1000).log2().by(250).add(1000));
+    KeelTone cover = k.add(-400).over(k.spread().at_least(50)).add(500).held();
+    KeelTone bark = s.three(520, 470, 400).times(dr_rough2(s, leaf.times(s.three(9000, 40000, 0))).x().by(500).add(700));
+    KeelTone is = leaf.z().above(500);
+    KeelTone c = bark.mixed(t, is);
+    return s.join(c.x(), c.y(), c.z(), s.number(1000).mixed(cover, is));
+}
+export KeelShade dr_gum_pixels() {
+    KeelShade s = keel_pixels(3, DR_SCALE + 1, dr_land_seen(DR_SEE_CLOSE + 2));
+    KeelTone p = s.input(0);
+    KeelTone t = dr_spray_at(s, DR_SEE_CLOSE + 1, s.input(2));
+    s.drop(t.w().under(50));
+    KeelTone far = p.length();
+    KeelTone e = p.over(far).turned();
+    KeelTone c = dr_leafed(t.times(t), s.input(1).unit(), e, s.input(1).w(), s.input(2).w(), dr_clouded(dr_along_ground(p.plus(s.constant(DR_EYE)))));
+    KeelTone o = dr_hazed(c, e.turned(), far);
+    s.colour(s.join(o.x(), o.y(), o.z(), t.w()));
+    return s;
+}
+// The same tree seen square on, to make the pictures that far ones are: constants 0 to 2 are the three rows that place it. facing: which way it faces, and how deep, in place of colour.
+export KeelShade dr_gum_flat_corners() {
+    KeelShade c = keel_corners(DR_SCALE + 1, 2);
+    KeelTone a = dr_whole(c, c.input(0).times(c.constant(DR_SCALE).x()));
+    c.carry(0, c.input(1));
+    c.carry(1, c.input(2));
+    c.place(c.join(c.constant(0).dot4(a), c.constant(1).dot4(a), c.constant(2).dot4(a), c.number(1000)));
+    return c;
+}
+export KeelShade dr_gum_flat_pixels(bool facing) {
+    KeelShade s = keel_pixels(2, DR_SCALE + 1, dr_land_seen(DR_SEE_CLOSE + 2));
+    KeelTone t = dr_spray_at(s, DR_SEE_CLOSE + 1, s.input(1));
+    s.drop(t.w().under(500));
+    if (facing) {
+        KeelTone n = s.input(0).unit();
+        s.colour(s.join(n.dot(s.constant(0)).by(250).add(500), n.dot(s.constant(1)).by(250).add(500), n.dot(s.constant(2)).by(-1000).add(500), s.input(1).w()));
+    } else { s.colour(s.join(t.x(), t.y(), t.z(), s.number(1000))); }
+    return s;
+}
+// One colour all over, constant 0.
+export KeelShade dr_even_pixels() { KeelShade s = keel_pixels(1, 1, new List<KeelSeen>()); s.colour(s.constant(0)); return s; }
+// Trees far enough off to be a picture: each faces the eye, and shows more of its top the more it is seen from above. They are told apart by their number alone; pictures 0 and 1 of
+// the corners hold, for each, its place in its square with how tall it is, and how high the ground is under it, 256 to a row.
+export KeelShade dr_far_tree_corners() {
+    KeelShade c = keel_corners_seeing(DR_CELL + 1, 5, dr_flats(2));
+    KeelTone corner = c.where().x();
+    KeelTone right = corner.by(500).fraction().by(2000);
+    KeelTone up = corner.above(1500);
+    KeelTone cell = c.constant(DR_CELL);
+    KeelTone n = cell.x().plus(c.where().y());
+    KeelTone row = n.add(500).times(c.millionths(3906)).floor();
+    KeelTone dot = dr_flat(n.minus(row.by(256000)), row).add(100);
+    KeelTone t = c.see_dot(0, dot).by(255000).add(500).floor();
+    KeelTone high = t.z().by(250).floor();
+    KeelTone seat = dr_flat(t.x().plus(t.z().minus(high.by(4000)).by(256000)), t.y().plus(high.by(256000))).by(500);
+    KeelTone foot = c.join(cell.y().plus(seat.x()), c.see_dot(1, dot).x().minus(c.constant(DR_EYE).y()), cell.z().plus(seat.y()), c.number(0));
+    KeelTone dice = c.join(seat.x().by(2000), seat.y().by(2000), cell.x(), c.number(0)).dice();
+    KeelTone far = foot.length();
+    KeelTone reach = c.constant(DR_WOODS);
+    KeelTone h = t.w().by(125).times(c.number(1000).minus(far.ramp_to(reach.y().by(720), reach.y()))).times(c.number(1000).minus(far.below(reach.x())));
+    KeelTone mid = foot.plus(c.three(0, 500, 0).times(h));
+    KeelTone d = mid.unit();
+    KeelTone r = c.join(d.z().turned(), c.number(0), d.x(), c.number(0)).unit();
+    KeelTone u = r.cross(d);
+    KeelTone e = d.y().bare();
+    KeelTone tall = h.times(c.number(1000).minus(e.times(e)).root().plus(e)).by(500);
+    KeelTone flip = dice.x().above(500).by(2000).add(-1000);
+    KeelTone at = mid.plus(r.times(right.by(2000).add(-1000)).times(h.by(500)).times(flip)).plus(u.times(up.by(2000).add(-1000)).times(tall));
+    c.carry(0, at);
+    c.carry(1, c.join(right, up, e.ramp(450, 850), c.number(0)));
+    c.carry(2, c.join(dice.y().by(3999).floor(), dice.x(), flip, c.number(0)));
+    c.carry(3, r);
+    c.carry(4, u);
+    c.when(h.above(0));
+    c.place(dr_seen_from(c, at));
+    c.otherwise();
+    c.place(c.four(2000, 2000, 2000, 1000));
+    c.close();
+    return c;
+}
+export KeelShade dr_far_tree_pixels() {
+    KeelShade s = keel_pixels(5, DR_CELL + 1, dr_land_seen(DR_SEE_CLOSE + 3));
+    KeelTone p = s.input(0);
+    KeelTone u = s.input(1);
+    KeelTone kind = s.mark(2);
+    KeelTone a = dr_flat(kind.x().plus(u.x().at_least(10).at_most(990)).by(250), u.y().at_least(10).at_most(990).by(500));
+    KeelTone b = a.plus(s.three(0, 500, 0));
+    KeelTone c = s.see(DR_SEE_CLOSE + 1, a).mixed(s.see(DR_SEE_CLOSE + 1, b), u.z());
+    KeelTone f = s.see(DR_SEE_CLOSE + 2, a).mixed(s.see(DR_SEE_CLOSE + 2, b), u.z());
+    KeelTone wide = u.times(s.three(1000, 1000, 0));
+    KeelTone k0 = c.w().times(wide.across().length().most(wide.down().length()).by(256000).add(1000).log2().by(220).add(1000));
+    KeelTone k = k0.add(-450).over(k0.spread().at_least(20)).add(500).held();
+    s.drop(k.under(20));
+    KeelTone v = f.by(2000).add(-1000);
+    KeelTone far = p.length();
+    KeelTone e = p.over(far).turned();
+    KeelTone n = s.mark(3).times(v.x().times(kind.z())).plus(s.mark(4).times(v.y())).plus(e.times(v.z())).unit();
+    KeelTone o = dr_hazed(dr_leafed(c.times(c), n, e, kind.y(), f.w(), dr_clouded(dr_along_ground(p.plus(s.constant(DR_EYE))))), e.turned(), far);
+    s.colour(s.join(o.x(), o.y(), o.z(), k));
+    return s;
+}
+// Four sprays of gum leaves, long, hanging and a little curved, two across and two up. Leaves' own colour lies under the clear parts, so that edges do not go dark when it is made small.
+export KeelShade dr_spray_pixels() {
+    KeelShade s = dr_baker(new List<KeelSeen>(), 1);
+    KeelTone u = s.input(0).by(2000);
+    KeelTone which = u.floor();
+    KeelTone at = u.fraction().by(256000);
+    KeelTone zero = s.number(0);
+    KeelTone best = s.hold(s.four(227, 251, 149, 0));
+    KeelTone turn = s.repeat(3);
+    KeelTone i = s.repeat(100).plus(turn.by(100000));
+    KeelTone seed = which.x().plus(which.y().by(2000)).by(7000);
+    KeelTone a = s.join(i, seed, s.number(1000), zero).dice();
+    KeelTone b = s.join(i, seed, s.number(2000), zero).dice();
+    KeelTone c = s.join(i, seed, s.number(3000), zero).dice();
+    KeelTone around = a.x().by(6283);
+    KeelTone r = a.y().root().by(104000);
+    KeelTone foot = dr_flat(around.cosine().times(r), around.sine().times(r).by(900)).add(128000);
+    KeelTone long = a.z().by(20000).add(17000);
+    KeelTone t = b.x().add(-500).by(2100).add(1571);
+    KeelTone d = at.minus(foot);
+    KeelTone x = d.x().times(t.cosine()).plus(d.y().times(t.sine())).over(long);
+    KeelTone y = d.y().times(t.cosine()).minus(d.x().times(t.sine()));
+    s.when(x.above(0).times(x.under(1000)));
+    KeelTone arc = x.times(s.number(1000).minus(x)).by(2000);
+    KeelTone cover = arc.times(b.z().by(1800).add(2600)).minus(y.minus(arc.times(b.y().add(-500).by(9000))).bare()).by(1000).add(500).held();
+    KeelTone v = i.times(s.millionths(3333)).times(c.x().by(400).add(600)).by(620).add(500);
+    KeelTone hue = s.three(298, 329, 196).times(v).plus(s.three(55, 0, 0).times(c.y()));
+    s.set(best, s.join(best.x().mixed(hue.x(), cover), best.y().mixed(hue.y(), cover), best.z().mixed(hue.z(), cover), best.w().most(cover)));
+    s.close();
+    s.close();
+    s.close();
+    KeelTone edge = at.least(s.number(256000).minus(at));
+    s.colour(s.join(best.x(), best.y(), best.z(), best.w().times(edge.x().least(edge.y()).above(3000))));
+    return s;
+}
+
+// ---- grass round about the eye when it is low: tufts on a net that goes with it, each always in the same place, coloured by the ground it stands in ----
+// None grows on the runway, on water, or where the ground is pale or grey, as roads and yards are.
+export List<int> dr_tuft_corners() {
+    List<int> l = new List<int>();
+    for (int i = 0; i < 9; i += 1) {
+        for (int j = 0; j < 3; j += 1) {
+            l.push((j % 2 * 2 - 1) * (1 - j / 2) * 1000); l.push(j / 2 * 1000); l.push((i * 2 + 1) * 1000 / 18);
+            l.push(0); l.push(0);
+        }
+    }
+    return l;
+}
+export List<int> dr_tuft_joins() { List<int> l = new List<int>(); for (int i = 0; i < 27; i += 1) { l.push(i); } return l; }
+// Its pictures: dice, heights, the country, the airfield and the water.
+export KeelShade dr_tuft_corner_shade() {
+    List<KeelSeen> see = new List<KeelSeen>();
+    see.push(KeelSeen.Solid);
+    for (int i = 0; i < 4; i += 1) { see.push(KeelSeen.Flat); }
+    KeelShade c = keel_corners_seeing(DR_TUFTED + 1, 2, see);
+    KeelTone zero = c.number(0);
+    KeelTone one = c.number(1000);
+    KeelTone net = c.constant(DR_TUFTED);
+    KeelTone eye = c.constant(DR_EYE);
+    KeelTone blade = c.input(0).times(c.millionths(1000));
+    KeelTone row = c.where().y().add(500).over(net.w()).floor();
+    KeelTone seat = net.plus(dr_flat(c.where().y().minus(row.times(net.w())), row)).times(c.three(1000, 1000, 0));
+    KeelTone dice = seat.dice();
+    KeelTone p = seat.plus(dice).times(c.three(1000, 1000, 0)).times(net.z());
+    KeelTone id = dice.z();
+    KeelTone half = net.w().times(net.z()).by(500);
+    KeelTone off = p.minus(dr_along_ground(eye)).length();
+    KeelTone box = c.constant(DR_FAR_BOX);
+    KeelTone f = p.minus(box).times(box.part("zwzw"));
+    KeelTone near = c.constant(DR_FIELD_BOX);
+    KeelTone a = p.minus(near).times(near.part("zwzw"));
+    KeelTone photo = c.see_level(2, f, zero).mixed(c.see_level(3, a, zero), dr_well_in(a, 24000));
+    KeelTone hue = photo.times(photo).by(450);
+    KeelTone patchy = dr_rough2(c, p.by(130)).x().by(600).plus(dr_rough2(c, p.by(31).add(4000)).x().by(600));
+    KeelTone tall = patchy.times(patchy).by(300).add(100).times(id.by(800).add(600)).times(one.minus(off.ramp_to(half.by(550), half.by(980))));
+    KeelTone paved = p.x().bare().under(1600000).times(p.y().bare().under(25500));
+    KeelTone good = one.minus(paved).times(c.see_level(4, f, zero).x().under(300)).times(hue.z().below(hue.x().by(860))).times(patchy.above(300)).times(tall.above(10));
+    KeelTone t = blade.z().plus(id).by(6283);
+    KeelTone out = blade.z().by(7130).plus(id.by(3700)).fraction();
+    KeelTone h = tall.times(blade.z().by(3310).plus(id).fraction().by(600).add(550)).times(blade.y());
+    KeelTone d = dr_flat(t.cosine(), t.sine());
+    KeelTone foot = c.join(p.x(), dr_high(c, 1, p), p.y(), zero).minus(eye).plus(c.join(d.x(), zero, d.y(), zero).times(out).by(220));
+    KeelTone side = c.join(foot.z().turned(), zero, foot.x(), zero).unit();
+    KeelTone wide = foot.length().times(c.millionths(550)).at_least(7);
+    KeelTone sway = c.constant(DR_AIR).x().by(2100).plus(p.x().by(310)).plus(p.y().by(230)).sine().by(50).add(100);
+    KeelTone lean = d.times(id.by(500).add(250)).plus(dr_flat(sway, sway.by(500)));
+    KeelTone at = foot.plus(side.times(blade.x()).times(wide)).plus(c.join(lean.x().times(h), h.add(-10), lean.y().times(h), zero));
+    KeelTone tip = c.three(1300, 1220, 1050).mixed(c.three(1050, 1180, 850), id);
+    c.carry(0, at);
+    c.carry(1, hue.times(c.number(620).mixed(tip, blade.y())).times(id.by(17000).fraction().by(400).add(800)));
+    c.when(good);
+    c.place(dr_seen_from(c, at));
+    c.otherwise();
+    c.place(c.four(2000, 2000, 2000, 1000));
+    c.close();
+    return c;
+}
+export KeelShade dr_tuft_pixels() {
+    KeelShade s = keel_pixels(2, DR_TUFTED + 1, dr_seeing(DR_SEE_CLOSE + 1));
+    KeelTone p = s.input(0);
+    KeelTone up = s.three(0, 1000, 0);
+    KeelTone dark = dr_past(p, 600).times(dr_clouded(dr_along_ground(p.plus(s.constant(DR_EYE)))));
+    KeelTone o = s.input(1).times(s.constant(DR_LIGHT).times(s.constant(DR_SUN).y()).by(1080).times(dark).plus(dr_sky_light(up)));
+    KeelTone far = p.length();
+    KeelTone c = dr_hazed(o, p.over(far), far);
+    s.colour(s.join(c.x(), c.y(), c.z(), s.number(1000)));
+    return s;
+}
+
+// ---- buildings: each outline's best oblong, with walls and a gable ----
+// Corners: which side, 0 the ground 1 the eaves 2 the ridge, which side, and in the colour whether it is roof.
+export List<int> dr_house_corners() {
+    List<int> l = new List<int>();
+    for (int s = -1; s < 2; s += 2) {
+        dr_wall(l, -1, 0, s, 1, 0, s, 1, 1, s, -1, 1, s, 0);
+        dr_wall(l, s, 0, -1, s, 0, 1, s, 1, 1, s, 1, -1, 0);
+        dr_wall(l, s, 1, -1, s, 1, 1, s, 2, 0, s, 1, -1, 0);
+        dr_wall(l, -1, 1, s, 1, 1, s, 1, 2, 0, -1, 2, 0, 255);
+    }
+    return l;
+}
+export List<int> dr_house_joins() {
+    List<int> l = new List<int>();
+    for (int i = 0; i < 8; i += 1) { int k = i * 4; l.push(k); l.push(k + 1); l.push(k + 2); if (i % 4 != 2) { l.push(k); l.push(k + 2); l.push(k + 3); } }
+    return l;
+}
+void dr_wall(List<int> l, int a, int b, int c, int d, int e, int f, int g, int h, int i, int j, int k, int m, int roof) { dr_corner_of(l, a, b, c, roof); dr_corner_of(l, d, e, f, roof); dr_corner_of(l, g, h, i, roof); dr_corner_of(l, j, k, m, roof); }
+void dr_corner_of(List<int> l, int x, int y, int z, int roof) { l.push(x); l.push(y); l.push(z); l.push(0); l.push(roof); }
+// Their rows: place in 1/16000 m and how tall in 1/1000 m; half how long and half how wide in 1/1000 m, the cosine and the sine of its turn in 2^-20; its roof's colour, 0 to 255, and 1 for
+// a house, 0 for a shed or a works; its number. DR_CELL holds two numbers that are left out, being broken and drawn in pieces.
+export KeelShade dr_house_corner_shade() {
+    KeelShade c = keel_corners(DR_CELL + 1, 4);
+    KeelTone at = c.input(0);
+    KeelTone roof = c.input(2).x();
+    KeelTone seat = dr_sixteenths(c.input(4));
+    KeelTone size = c.input(5).times(c.millionths(1000));
+    KeelTone turn = c.input(5).times(c.finest(4096));
+    KeelTone h = c.input(4).w().times(c.millionths(1000));
+    KeelTone small = c.input(6).w();
+    KeelTone eave = h.times(c.number(860).mixed(c.number(600), small));
+    KeelTone hang = c.number(150).mixed(c.number(450), small).times(roof);
+    KeelTone y = c.number(-1500).mixed(eave.minus(hang.by(250)), at.y().above(500)).mixed(h, at.y().above(1500));
+    KeelTone x = at.x().times(size.x().plus(hang));
+    KeelTone z = at.z().times(size.y().plus(hang)).times(at.y().under(1500));
+    KeelTone p = seat.plus(c.join(x.times(turn.z()).minus(z.times(turn.w())), y, x.times(turn.w()).plus(z.times(turn.z())), c.number(0))).minus(c.constant(DR_EYE)).times(c.three(1000, 1000, 1000));
+    KeelTone hue = c.input(6).times(c.millionths(3922));
+    KeelTone id = c.input(7).x();
+    c.carry(0, p);
+    c.carry(1, c.join(x, y, z, c.number(0)));
+    c.carry(2, hue.times(hue));
+    c.carry(3, c.join(small, dr_flat(id, c.number(9000)).dice().x(), eave, roof));
+    KeelTone gone = id.minus(c.constant(DR_CELL)).bare();
+    c.when(gone.x().least(gone.y()).above(500));
+    c.place(dr_seen_from(c, p));
+    c.otherwise();
+    c.place(c.four(2000, 2000, 2000, 1000));
+    c.close();
+    return c;
+}
+// Takes: place from the eye, its own place, its roof's colour, and what sort it is (as above).
+export KeelShade dr_house_pixels() {
+    KeelShade s = keel_pixels(4, DR_CELL + 1, dr_seeing(DR_SEE_SOFT + 1));
+    KeelTone one = s.number(1000);
+    KeelTone p = s.input(0);
+    KeelTone own = s.input(1);
+    KeelTone hue = s.mark(2);
+    KeelTone sort = s.mark(3);
+    KeelTone far = p.length();
+    KeelTone e = p.over(far).turned();
+    KeelTone n0 = p.across().cross(p.down()).unit();
+    KeelTone n = n0.times(n0.dot(e).under(0).by(-2000).add(1000));
+    KeelTone on = own.across().cross(own.down()).bare();
+    KeelTone near = one.minus(far.ramp(150000, 700000));
+    KeelTone c = s.hold(hue);
+    KeelTone shine = s.hold(s.number(30));
+    KeelTone house = sort.x().above(500);
+    s.when(sort.w().above(500));
+    KeelTone ribs = own.x().times(s.number(8000).mixed(s.number(21000), house)).sine().times(near).by(100).add(1000);
+    s.set(c, c.times(ribs).times(dr_rough2(s, own.part("xzzz").by(600)).x().by(200).add(900)));
+    s.otherwise();
+    KeelTone along = own.x().mixed(own.z(), on.z().below(on.x()));
+    KeelTone id = sort.y();
+    KeelTone brick = s.three(420, 430, 420).mixed(s.three(550, 510, 430), id.under(750)).mixed(s.three(330, 170, 120), id.under(450));
+    KeelTone wall = hue.mixed(s.three(420, 430, 430), s.number(450)).mixed(brick, house);
+    s.set(c, wall.times(dr_rough2(s, dr_flat(own.x().by(1700).plus(own.z()), own.y().by(1700).plus(own.z()))).x().by(160).add(920)));
+    s.when(house);
+    KeelTone x = along.times(s.millionths(294118)).plus(id).fraction().add(-500).bare().by(3400);
+    KeelTone y = own.y();
+    KeelTone pane = x.under(750).times(y.above(800)).times(y.under(2100));
+    KeelTone frame = x.under(860).times(y.above(700)).times(y.under(2200));
+    s.set(c, c.mixed(s.number(600), frame).mixed(s.three(30, 40, 45), pane));
+    s.set(shine, shine.mixed(s.number(350), pane));
+    s.otherwise();
+    KeelTone door = along.times(s.millionths(90909)).add(500).fraction().add(-500).bare().by(11000).under(2400).times(own.y().below(sort.z().by(800).at_most(4400)));
+    s.set(c, c.times(one.mixed(own.y().by(14000).sine().times(near).by(80).add(450), door)).times(along.by(12000).sine().times(near).by(120).add(1000)));
+    s.close();
+    s.set(c, c.times(own.y().ramp(-1200, 1600).by(350).add(650)));
+    s.close();
+    KeelTone r = n.times(n.dot(e).by(2000)).minus(e);
+    KeelTone lit = s.constant(DR_LIGHT).times(n.dot(s.constant(DR_SUN)).at_least(0)).times(dr_clouded(dr_along_ground(p.plus(s.constant(DR_EYE)))));
+    KeelTone o = c.times(lit.plus(dr_sky_light(n))).plus(dr_sky_seen(s.join(r.x(), r.y().bare(), r.z(), s.number(0)), s.number(4000)).times(shine).times(r.y().above(0).by(600).add(400)));
+    KeelTone seen = dr_hazed(o, e.turned(), far);
+    s.colour(s.join(seen.x(), seen.y(), seen.z(), one));
+    return s;
+}
+
+// ---- the four gums' own shapes ----
+// A leaning trunk, limbs, and sprays of leaves on cards that take the light as a rounded crown does. Places in 1/DR_GUM of the tree's height; the colour of each corner is its place in the
+// spray's picture, whether it is leaf, and how deep.
+export const int DR_GUM = 65536;
+export struct DrGum { List<int> corners; List<int> joins; int seed; }
+int dr_luck(DrGum g) { g.seed = g.seed * 16807 % 2147483647; return g.seed * 2; }          // 0 to 1, in 2^-32
+int dr_thousandths(int a, int k) { return dr_mul(a, exactly(k)); }
+int dr_gum_corner(DrGum g, List<int> at, List<int> n, int across, int up, int leaf, int deep) {
+    for (int i = 0; i < 3; i += 1) { g.corners.push(at[i] >> 16); }
+    int k = dr_inverse(dr_root(dr_mul(n[0], n[0]) + dr_mul(n[1], n[1]) + dr_mul(n[2], n[2])));
+    int way = 0;
+    for (int i = 0; i < 3; i += 1) { way = way | ((((dr_mul(n[i], k) * 127) >> 32) & 255) << (8 * i)); }
+    g.corners.push(dr_signed(way));
+    g.corners.push(dr_signed(dr_one_byte(across) | (dr_one_byte(up) << 8) | (leaf << 16) | (dr_one_byte(deep) << 24)));
+    return g.corners.len() / 5 - 1;
+}
+int dr_one_byte(int a) { return dr_held_((a * 255 + DR_ONE / 2) >> 32, 0, 255); }
+List<int> dr_point(int x, int y, int z) { List<int> l = new List<int>(3, x); l[1] = y; l[2] = z; return l; }
+List<int> dr_added(List<int> a, List<int> b, int k) { return dr_point(a[0] + dr_mul(b[0], k), a[1] + dr_mul(b[1], k), a[2] + dr_mul(b[2], k)); }
+List<int> dr_crossed(List<int> a, List<int> b) { return dr_point(dr_mul(a[1], b[2]) - dr_mul(a[2], b[1]), dr_mul(a[2], b[0]) - dr_mul(a[0], b[2]), dr_mul(a[0], b[1]) - dr_mul(a[1], b[0])); }
+List<int> dr_one_long(List<int> a) { int k = dr_inverse(dr_root(dr_mul(a[0], a[0]) + dr_mul(a[1], a[1]) + dr_mul(a[2], a[2]))); return dr_point(dr_mul(a[0], k), dr_mul(a[1], k), dr_mul(a[2], k)); }
+void dr_bough(DrGum g, List<int> a, List<int> b, int wide, int thin) {
+    List<int> d = dr_one_long(dr_added(b, a, -DR_ONE));
+    List<int> by = dr_point(0, DR_ONE, 0);
+    if (dr_bare_(d[1]) > exactly(900)) { by = dr_point(DR_ONE, 0, 0); }
+    List<int> u = dr_one_long(dr_crossed(d, by));
+    List<int> w = dr_crossed(d, u);
+    int first = g.corners.len() / 5;
+    for (int i = 0; i <= 5; i += 1) {
+        int t = i * 2 * DR_HALF_TURN / 5;
+        List<int> q = dr_added(dr_added(dr_point(0, 0, 0), u, dr_cosine(t)), w, dr_sine(t));
+        dr_gum_corner(g, dr_added(a, q, exactly(wide)), q, i * DR_ONE / 5, a[1], 0, exactly(700));
+        dr_gum_corner(g, dr_added(b, q, exactly(thin)), q, i * DR_ONE / 5, b[1], 0, exactly(800));
+    }
+    for (int i = 0; i < 5; i += 1) { int k = first + i * 2; g.joins.push(k); g.joins.push(k + 1); g.joins.push(k + 2); g.joins.push(k + 2); g.joins.push(k + 1); g.joins.push(k + 3); }
+}
+int dr_about(DrGum g, int wide) { return dr_thousandths(dr_luck(g) - DR_ONE / 2, wide); }      // as much under nothing as over it
+export DrGum dr_gum(int seed) {
+    DrGum g = new DrGum{corners: new List<int>(), joins: new List<int>(), seed: seed};
+    int lean_x = dr_about(g, 160);
+    List<int> lean = dr_point(lean_x, exactly(420), dr_about(g, 160));
+    List<int> heart = dr_point(dr_thousandths(lean[0], 1200), exactly(660), dr_thousandths(lean[2], 1200));
+    dr_bough(g, dr_point(0, exactly(-30), 0), lean, 26, 17);
+    List<List<int>> ends = new List<List<int>>();
+    int n = 5 + ((dr_luck(g) * 3) >> 32);
+    for (int i = 0; i < n; i += 1) {
+        int a = (i * DR_ONE + dr_thousandths(dr_luck(g), 700)) / n * 2;
+        a = dr_mul(a, DR_HALF_TURN);
+        int r = exactly(160) + dr_thousandths(dr_luck(g), 200);
+        int y = exactly(580) + dr_mul(dr_thousandths(dr_luck(g), 320), exactly(1250) - r);
+        List<int> e = dr_point(lean[0] + dr_mul(dr_cosine(a), r), y, lean[2] + dr_mul(dr_sine(a), r));
+        dr_bough(g, lean, e, 13, 4);
+        ends.push(e);
+    }
+    List<int> top = dr_point(dr_thousandths(lean[0], 1600), exactly(880), dr_thousandths(lean[2], 1600));
+    dr_bough(g, lean, top, 14, 4);
+    ends.push(top);
+    for (int j = 0; j < ends.len(); j += 1) { for (int i = 0; i < 9; i += 1) { dr_leaf_spray(g, ends[j], heart); } }
+    return g;
+}
+void dr_leaf_spray(DrGum g, List<int> e, List<int> heart) {
+    int x = dr_about(g, 240);
+    int y = dr_thousandths(dr_luck(g) - exactly(420), 170);
+    List<int> c = dr_added(e, dr_point(x, y, dr_about(g, 240)), DR_ONE);
+    int size = exactly(85) + dr_thousandths(dr_luck(g), 55);
+    int t = dr_mul(dr_luck(g), 2 * DR_HALF_TURN);
+    int tip = dr_about(g, 1500);
+    List<int> r = dr_point(dr_cosine(t), 0, dr_sine(t));
+    List<int> u = dr_point(-dr_mul(dr_sine(t), dr_sine(tip)), dr_cosine(tip), dr_mul(dr_cosine(t), dr_sine(tip)));
+    List<int> out = dr_added(c, heart, -DR_ONE);
+    List<int> m = dr_one_long(dr_point(dr_thousandths(out[0], 1200), dr_thousandths(out[1], 1300) + exactly(70), dr_thousandths(out[2], 1200)));
+    int high = dr_thousandths(out[1], 1300);
+    int deep = dr_held_(dr_thousandths(dr_root(dr_mul(out[0], out[0]) + dr_mul(high, high) + dr_mul(out[2], out[2])), 2900) + dr_thousandths(out[1], 900), exactly(120), DR_ONE);
+    int which = (dr_luck(g) * 4) >> 32;
+    int first = g.corners.len() / 5;
+    for (int k = 0; k < 4; k += 1) {
+        int a = -DR_ONE;
+        int b = -DR_ONE;
+        if (k == 1 || k == 2) { a = DR_ONE; }
+        if (k > 1) { b = DR_ONE; }
+        List<int> at = dr_added(dr_added(c, r, dr_mul(size, a)), u, dr_mul(size, b));
+        List<int> way = dr_added(dr_added(m, r, dr_thousandths(a, 350)), u, dr_thousandths(b, 350));
+        dr_gum_corner(g, at, way, (which % 2) * DR_ONE / 2 + dr_thousandths(a + DR_ONE, 240) + exactly(10), (which / 2) * DR_ONE / 2 + dr_thousandths(b + DR_ONE, 240) + exactly(10), 255, deep);
+    }
+    g.joins.push(first); g.joins.push(first + 1); g.joins.push(first + 2); g.joins.push(first); g.joins.push(first + 2); g.joins.push(first + 3);
+}

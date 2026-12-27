@@ -44,9 +44,6 @@ export KeelFineness keel_light() {
 struct DrModel { KeelShape shape; int key; int scale; int x; int y; int z; int hx; int hy; int hz; int round; int reach; bool bones; bool leaves; int first_stuff; bool placed; int ox; int oy; int oz; }
 struct DrTile { KeelShape shape; int x; int y; int z; int round; }
 struct DrPrograms { KeelProgram thing; KeelProgram dark; KeelProgram dark_leaves; KeelProgram body; KeelProgram body_dark; KeelProgram grass; KeelProgram ground; KeelProgram water; KeelProgram dome; KeelProgram puff; KeelProgram mark; KeelProgram rain; List<KeelProgram> sea; List<KeelProgram> figure; }
-struct DrFinish { KeelProgram hollow; KeelProgram first; KeelProgram shrink; KeelProgram film; KeelProgram fewer; }
-// The pictures that a picture is drawn in, made again when its size changes.
-struct DrCanvas { int wide; int high; KeelPicture colour; KeelPicture depth; KeelPicture hollow; List<KeelPicture> glow; }
 // One eye, for one picture. Sides are the four planes that hold what it sees.
 struct DrEye {
     int x; int y; int z; List<int> right; List<int> up; List<int> ahead; List<int> sides; int lens_x; int lens_y;
@@ -61,7 +58,7 @@ export opaque struct KeelScene {
     KeelOrders orders; KeelUsed used;
     KeelShape square; KeelShape corner; KeelShape sea;
     KeelWeather now;
-    DrBakes bakes; DrHeaven heaven; KeelPicture close_dark; KeelPicture wide_dark; KeelPicture blank;
+    DrBakes bakes; DrHeaven heaven; KeelPicture close_dark; KeelPicture wide_dark; KeelPicture roof_dark; KeelPicture blank;
     List<DrPrograms> programs; List<DrFinish> finish;
     List<DrCanvas> canvas;
     List<DrModel> models; List<int> by_key;
@@ -121,7 +118,7 @@ export KeelScene keel_scene(KeelFineness f, int near, int far) {
     DrBakes b = dr_bakes(o, f.grain, f.leaf, f.cloud);
     int wide_side = f.shadow;
     if (!f.two_shadows) { wide_side = 1; }
-    KeelScene s = new KeelScene{fine: f, orders: o, used: o.so_far(), square: o.shape(dr_flat_corners(4), dr_flat_joins(4)), corner: o.shape(dr_flat_corners(3), dr_flat_joins(3)), sea: o.shape(dr_sea_mesh(f.sea_rings, f.sea_spokes), dr_sea_joins(f.sea_rings, f.sea_spokes)), now: keel_fair(), bakes: b, heaven: dr_heaven(o, f.sky), close_dark: o.shadow(f.shadow), wide_dark: o.shadow(wide_side), blank: o.picture(KeelForm.Colours, 1, 1, 1, 0, 0),
+    KeelScene s = new KeelScene{fine: f, orders: o, used: o.so_far(), square: o.shape(dr_flat_corners(4), dr_flat_joins(4)), corner: o.shape(dr_flat_corners(3), dr_flat_joins(3)), sea: o.shape(dr_sea_mesh(f.sea_rings, f.sea_spokes), dr_sea_joins(f.sea_rings, f.sea_spokes)), now: keel_fair(), bakes: b, heaven: dr_heaven(o, f.sky), close_dark: o.shadow(f.shadow), wide_dark: o.shadow(wide_side), roof_dark: o.shadow(dr_roof_side(f)), blank: o.picture(KeelForm.Colours, 1, 1, 1, 0, 0),
         programs: new List<DrPrograms>(), finish: new List<DrFinish>(), canvas: new List<DrCanvas>(), models: new List<DrModel>(), by_key: new List<int>(DR_KEYS, -1),
         tiles: new List<DrTile>(), heights: new List<int>(), paints: new List<int>(), side: 0, strides: new List<KeelShape>(), land: new List<KeelPicture>(), land_near: 0, land_far: 0, land_middle: 0, land_out: 0, photographs: 0,
         figures: new List<DrFigure>(), stood: new List<KeelRows>(), patches: new List<int>(), grass: -1, floors: new List<int>(), edge_x: 0, edge_z: 0, cell: 1, most: 0, near: near, far: far, bolt: 0, indoors: 0, fuller: 1000, drawn: 0, fault: ""};
@@ -145,13 +142,8 @@ void dr_programs(KeelScene s) {
         s.programs.push(new DrPrograms{thing: thing, dark: dark, dark_leaves: dark_leaves, body: body, body_dark: body_dark, grass: grass, ground: ground, water: water, dome: dome, puff: puff, mark: mark, rain: rain, sea: dr_sea_programs(o, f), figure: dr_figure_programs(o, f)});
     } } } } } } } } } } } }
     if (s.programs.len() == 0) { s.fault = "a shader has a fault: " + things.wrong(); }
-    if (let hollow = o.program(dr_plain_corners(), dr_hollow_pixels(dr_at_least_one(f.slices), dr_at_least_one(f.steps)))) { if (let first = o.program(dr_plain_corners(), dr_shrink_pixels(true))) { if (let shrink = o.program(dr_plain_corners(), dr_shrink_pixels(false))) {
-    if (let film = o.program(dr_plain_corners(), dr_film_pixels(f.slices > 0, f.glow))) { if (let fewer = o.program(dr_plain_corners(), dr_film_pixels(false, false))) {
-        s.finish.push(new DrFinish{hollow: hollow, first: first, shrink: shrink, film: film, fewer: fewer});
-    } } } } }
+    if (let p = dr_finish_of(o, f.slices, f.steps, f.glow)) { s.finish.push(p); }
 }
-int dr_at_least_one(int n) { if (n < 1) { return 1; } return n; }
-KeelShade dr_plain_corners() { KeelShade c = keel_corners(0, 1); dr_corner_to_corner(c); return c; }
 void dr_country_of(KeelScene s, int near_side, int far_side, int near, int far, int middle, int out) {
     for (int i = 2; i < 4; i += 1) {
         int side = near_side;
@@ -230,9 +222,93 @@ void dr_model(KeelScene s, int k, List<int> l, int reach) {
     if (side > 0) { dr_tile(s, k, l, c, b); return; }
     List<int> x = new List<int>();
     for (int i = 0; i < l[7] * 3; i += 1) { x.push(l[8 + n * 8 + i]); }
+    dr_outward(l, c, x);
     DrModel m = dr_add(s, k, s.orders.shape(c, x), scale, false, leaves, b, reach);
     m.first_stuff = stuff;
     if (kind == 1) { m.ox = l[1]; m.oy = l[2]; m.oz = l[3]; }
+}
+// A game may have made part of a shape inside out: every part that is closed is made to face out of itself. Its corners' places are in l, as the game gave
+// them; what is changed is the way each corner in c faces. A part is closed if its faces, each a way as long as the face is large, come to nothing.
+// And a flat face that can only be seen from one side is marked so: one of a closed part, or one of two back to back. Turned from the eye it is not drawn:
+// along an outline it would show for a fraction of a dot, and of two back to back now one would show and now the other.
+int dr_root_of(List<int> up, int i) { int a = i; while (up[a] != a) { up[a] = up[up[a]]; a = up[a]; } return a; }
+bool dr_is_closed(List<int> sums, int at) { return (dr_abs(sums[at]) + dr_abs(sums[at + 1]) + dr_abs(sums[at + 2])) * 1000 < sums[at + 3]; }
+void dr_outward(List<int> l, List<int> c, List<int> x) {
+    int n = c.len() / 5;
+    // Corners at one place are one, found by a table of 2n places or more.
+    int size = 16;
+    while (size < n * 2) { size = size * 2; }
+    List<int> table = new List<int>(size, -1);
+    List<int> up = new List<int>();
+    List<int> place = new List<int>();
+    for (int i = 0; i < n; i += 1) {
+        int q = 8 + i * 8;
+        int at = (l[q] * 73856093 + l[q + 1] * 19349663 + l[q + 2] * 83492791) & (size - 1);
+        int same = i;
+        while (table[at] >= 0) {
+            int o = 8 + table[at] * 8;
+            if (l[o] == l[q] && l[o + 1] == l[q + 1] && l[o + 2] == l[q + 2]) { same = table[at]; break; }
+            at = (at + 1) & (size - 1);
+        }
+        if (same == i) { table[at] = i; }
+        up.push(same);
+        place.push(same);
+    }
+    for (int i = 0; i + 2 < x.len(); i += 3) {
+        int a = dr_root_of(up, x[i]);
+        up[dr_root_of(up, x[i + 1])] = a;
+        up[dr_root_of(up, x[i + 2])] = a;
+    }
+    // For each part: its faces' ways together (3), how large they are, six times what it holds, and how far its corners' ways go along with its faces.
+    List<int> sums = new List<int>(n * 6, 0);
+    for (int i = 0; i + 2 < x.len(); i += 3) {
+        int p = 8 + x[i] * 8;
+        int q = 8 + x[i + 1] * 8;
+        int r = 8 + x[i + 2] * 8;
+        int ax = l[q] - l[p]; int ay = l[q + 1] - l[p + 1]; int az = l[q + 2] - l[p + 2];
+        int bx = l[r] - l[p]; int by = l[r + 1] - l[p + 1]; int bz = l[r + 2] - l[p + 2];
+        int gx = ay * bz - az * by; int gy = az * bx - ax * bz; int gz = ax * by - ay * bx;
+        int to = dr_root_of(up, x[i]) * 6;
+        int along = (l[p + 3] + l[q + 3] + l[r + 3]) * gx + (l[p + 4] + l[q + 4] + l[r + 4]) * gy + (l[p + 5] + l[q + 5] + l[r + 5]) * gz;
+        sums[to] = sums[to] + gx; sums[to + 1] = sums[to + 1] + gy; sums[to + 2] = sums[to + 2] + gz;
+        sums[to + 3] = sums[to + 3] + dr_abs(gx) + dr_abs(gy) + dr_abs(gz);
+        int root = 8 + to / 6 * 8;
+        sums[to + 4] = sums[to + 4] + (l[p] - l[root]) * gx + (l[p + 1] - l[root + 1]) * gy + (l[p + 2] - l[root + 2]) * gz;
+        sums[to + 5] = sums[to + 5] + along / 16384;
+    }
+    // Faces back to back have the same places and face opposite ways, though they may be cut into triangles otherwise.
+    List<int> first = new List<int>(n, -1);
+    List<int> after = new List<int>(n, -1);
+    for (int i = 0; i < n; i += 1) { after[i] = first[place[i]]; first[place[i]] = i; }
+    List<bool> backed = new List<bool>(n, false);
+    for (int i = 0; i < n; i += 1) {
+        int q = 8 + i * 8;
+        int o = first[place[i]];
+        while (o >= 0 && !backed[i]) {
+            int e = 8 + o * 8;
+            // Both ways are 2^14 long, or near it.
+            if (l[e + 3] * l[q + 3] + l[e + 4] * l[q + 4] + l[e + 5] * l[q + 5] < -268000000) { backed[i] = true; backed[o] = true; }
+            o = after[o];
+        }
+    }
+    List<bool> single = new List<bool>(n, true);
+    for (int i = 0; i + 2 < x.len(); i += 3) {
+        int q = 8 + x[i] * 8;
+        bool flat = true;
+        for (int j = 1; j < 3; j += 1) { int o = 8 + x[i + j] * 8; for (int k = 3; k < 6; k += 1) { if (l[o + k] != l[q + k]) { flat = false; } } }
+        bool twin = backed[x[i]] && backed[x[i + 1]] && backed[x[i + 2]];
+        if (!flat || !(twin || dr_is_closed(sums, dr_root_of(up, x[i]) * 6))) { for (int j = 0; j < 3; j += 1) { single[x[i + j]] = false; } }
+    }
+    for (int i = 0; i < n; i += 1) {
+        int at = dr_root_of(up, i) * 6;
+        int known = 0;
+        if (single[i]) { known = 129; } else if (dr_is_closed(sums, at)) { known = 127; }
+        c[i * 5 + 3] = dr_signed((c[i * 5 + 3] & 16777215) | (known << 24));
+        if (dr_is_closed(sums, at) && ((sums[at + 4] > 0 && sums[at + 5] < 0) || (sums[at + 4] < 0 && sums[at + 5] > 0))) {
+            int q = 8 + i * 8;
+            c[i * 5 + 3] = dr_signed((dr_packed_way(-l[q + 3], -l[q + 4], -l[q + 5], (l[q + 6] >> 24) & 255) & 16777215) | ((c[i * 5 + 3] & 4278190080)));
+        }
+    }
 }
 // A square of ground. They are drawn plainer with distance, each with a skirt let down round it so that no gap shows between two that differ.
 void dr_tile(KeelScene s, int k, List<int> l, List<int> c, List<int> b) {
@@ -473,17 +549,13 @@ DrEye dr_eye_of(List<int> a, List<int> b, int at, int k, int px, int py, int pw,
     return new DrEye{x: v[0], y: v[1], z: v[2], right: right, up: up, ahead: ahead, sides: sides, lens_x: dr_ratio(lens, ratio), lens_y: lens, px: px, py: py, pw: pw, ph: ph, who: who};
 }
 void dr_canvas(KeelScene s, int wide, int high) {
-    KeelOrders o = s.orders;
     if (s.canvas.len() > 0) {
         DrCanvas c = s.canvas[0];
         if (c.wide == wide && c.high == high) { return; }
-        o.forget_picture(c.colour); o.forget_picture(c.depth); o.forget_picture(c.hollow);
-        for (int i = 0; i < c.glow.len(); i += 1) { o.forget_picture(c.glow[i]); }
+        dr_canvas_gone(s.orders, c);
         s.canvas.remove_at(0);
     }
-    List<KeelPicture> glow = new List<KeelPicture>();
-    for (int i = 1; i < 6; i += 1) { glow.push(o.picture(KeelForm.BrightBare, dr_at_least_one(wide >> i), dr_at_least_one(high >> i), 1, 0, 1)); }
-    s.canvas.push(new DrCanvas{wide: wide, high: high, colour: o.picture(KeelForm.BrightBare, wide, high, 1, 0, 1), depth: o.depth(wide, high), hollow: o.picture(KeelForm.Grey, wide >> 1, high >> 1, 1, 0, 1), glow: glow});
+    s.canvas.push(dr_canvas_of(s.orders, wide, high));
 }
 // A row of constants for a place's part along a way: the way, and what is added.
 void dr_row(KeelOrders o, int i, List<int> way, int scale, int more) { o.constant(i, dr_mul(way[0], scale), dr_mul(way[1], scale), dr_mul(way[2], scale), more); }
@@ -496,6 +568,7 @@ DrCast dr_cast(DrEye e, List<int> across, List<int> up, List<int> sun, int x, in
     int b = dr_whole_dot(dr_along(up, x, y, z), half * 2, side) - dr_along(up, e.x, e.y, e.z);
     return new DrCast{across: across, up: up, sun: sun, a: a, b: b, c: dr_along(sun, x - e.x, y - e.y, z - e.z), half: half};
 }
+int dr_roof_side(KeelFineness f) { return f.shadow / 4; }
 int dr_whole_dot(int v, int wide, int side) { int n = v * side; int q = n / wide; if (n < 0) { q = q - 1; } return q * wide / side; }
 void dr_cast_rows(KeelOrders o, DrCast c, int at, bool eye) {
     int over = dr_inverse(dr_metres(c.half * 2));
@@ -549,26 +622,24 @@ void dr_see(KeelScene s, DrEye e, List<int> was, List<int> now, DrParts a, DrPar
     DrCast close = dr_cast(e, across, sun_up, sun, cx, cy, cz, 22 * DR_METRE, f.shadow);
     DrCast wide = dr_cast(e, across, sun_up, sun, e.x + ((e.ahead[0] * 110 * DR_METRE) >> 32), e.y, e.z + ((e.ahead[2] * 110 * DR_METRE) >> 32), 150 * DR_METRE, f.shadow);
     dr_shared(s, e, now, b, clock, close, wide);
-    o.look(DR_SEE_DICE, s.bakes.dice); o.look(DR_SEE_SKY, s.heaven.map); o.look(DR_SEE_SOFT, s.heaven.soft); o.look(DR_SEE_LOOK, s.bakes.look); o.look(DR_SEE_FEEL, s.bakes.feel);
+    dr_seen_first(s);
 
     // ---- shadows ----
+    DrCast roof = dr_cast(e, dr_three(DR_ONE, 0, 0), dr_three(0, 0, DR_ONE), dr_three(0, DR_ONE, 0), e.x, e.y, e.z, 10 * DR_METRE, dr_roof_side(f));
+    if (w.rain > 0 && s.indoors < 500) { dr_shadow(s, e, roof, s.roof_dark, runs, people, figures, passing, false); }
     dr_shadow(s, e, close, s.close_dark, runs, people, figures, passing, true);
     if (f.two_shadows) { dr_shadow(s, e, wide, s.wide_dark, runs, people, figures, passing, false); }
     o.look(0, s.bakes.dice);
     o.look(DR_SEE_CLOSE, s.close_dark); o.look(DR_SEE_WIDE, s.wide_dark); o.look(DR_SEE_LEAVES, s.bakes.leaves); o.look(DR_SEE_LAND, s.land[2]); o.look(DR_SEE_LAND + 1, s.land[3]);
 
     // ---- what the eye sees ----
-    int far = s.far * 1000;
-    int near = s.near * 1000;
-    dr_row(o, DR_VIEW, e.right, e.lens_x, 0);
-    dr_row(o, DR_VIEW + 1, e.up, e.lens_y, 0);
-    int flat = dr_ratio((far + near) * 4294, (far - near) * 4294);
-    dr_row(o, DR_VIEW + 2, e.ahead, flat, -dr_mul(exactly(2 * s.near), dr_ratio(far * 4294, (far - near) * 4294)));
-    dr_row(o, DR_VIEW + 3, e.ahead, DR_ONE, 0);
+    int turn = canvas.turn;
+    dr_view_rows(s, e, dr_aside(turn, false) * 2 * DR_ONE / 1000 / e.pw, dr_aside(turn, true) * 2 * DR_ONE / 1000 / e.ph);
+    o.constant(DR_SHAKE, turn * DR_ONE / 8, DR_ONE, 0, 0);
     o.to_scene(canvas.colour, canvas.depth, f.samples, e.px, e.py, e.pw, e.ph, fresh);
     for (int i = 0; i < runs.len(); i += 1) {
         DrRun r = runs[i];
-        dr_colour(o, r.tint, false, r.model.scale);
+        dr_colour_held(o, r.tint, false, r.model.scale, r.close);
         if (((r.tint >> (24 + e.who)) & 1) == 1) { continue; }
         dr_draw_run(s, e, r, rows, passing, p.thing, dr_solid(r.model), 0, wide);
     }
@@ -594,10 +665,48 @@ void dr_see(KeelScene s, DrEye e, List<int> was, List<int> now, DrParts a, DrPar
     dr_colour(o, 16777215, false, 1);
     for (int i = 0; i < s.models.len(); i += 1) { if (dr_stays(s.models[i])) { n += 1; if (s.models[i].first_stuff == DR_RIPPLE) { o.draw(p.water, s.models[i].shape, passing, origin, 1, KeelLay.OverHidden); } } }
     dr_sea(s, e, was, now, a, b, k, clock, p);
+    o.settle();
+
+    // ---- made steady with the last picture; then what flies, falls or hangs in the air is laid over it ----
+    DrSight sight = new DrSight{x: dr_metres(e.x), y: dr_metres(e.y), z: dr_metres(e.z), right: e.right, up: e.up, ahead: e.ahead, lens_x: e.lens_x, lens_y: e.lens_y};
+    DrPane pane = new DrPane{x: e.px, y: e.py, wide: e.pw, high: e.ph, lens_x: e.lens_x, lens_y: e.lens_y};
+    DrDepths deep = new DrDepths{near: s.near, far: s.far, held_near: s.near, held_far: s.far};
+    dr_steadied(o, canvas, s.finish[0], pane, deep, sight, e.who);
+    dr_shared(s, e, now, b, clock, close, wide);
+    dr_roof_rows(o, roof);
+    dr_view_rows(s, e, 0, 0);
+    dr_seen_first(s);
+    o.to_scene(canvas.colour, canvas.depth, 1, e.px, e.py, e.pw, e.ph, false);
     if (puff_count > 0) { o.draw(p.puff, s.square, passing, puffs, puff_count, KeelLay.OverHidden); }
     if (mark_count > 0) { o.draw(p.mark, s.corner, passing, marks, mark_count, KeelLay.OverHidden); }
-    if (w.rain > 0 && s.indoors < 500) { o.look(DR_SEE_SOFT + 1, s.close_dark); o.lines(p.rain, f.streaks * w.rain / 1000 * s.fuller / 1000, KeelLay.OverHidden); }
-    o.settle();
+    if (w.rain > 0 && s.indoors < 500) { o.look(DR_SEE_SOFT + 1, s.roof_dark); o.lines(p.rain, f.streaks * w.rain / 1000 * s.fuller / 1000, KeelLay.OverHidden); }
+}
+void dr_seen_first(KeelScene s) {
+    KeelOrders o = s.orders;
+    o.look(DR_SEE_DICE, s.bakes.dice); o.look(DR_SEE_SKY, s.heaven.map); o.look(DR_SEE_SOFT, s.heaven.soft); o.look(DR_SEE_LOOK, s.bakes.look); o.look(DR_SEE_FEEL, s.bakes.feel);
+}
+// Where a place is in the picture, moved aside by part of a dot.
+void dr_view_rows(KeelScene s, DrEye e, int right, int up) {
+    KeelOrders o = s.orders;
+    int far = s.far * 1000;
+    int near = s.near * 1000;
+    List<int> a = new List<int>();
+    List<int> b = new List<int>();
+    for (int i = 0; i < 3; i += 1) { a.push(dr_mul(e.right[i], e.lens_x) + dr_mul(e.ahead[i], right)); b.push(dr_mul(e.up[i], e.lens_y) + dr_mul(e.ahead[i], up)); }
+    dr_row(o, DR_VIEW, a, DR_ONE, 0);
+    dr_row(o, DR_VIEW + 1, b, DR_ONE, 0);
+    int flat = dr_ratio((far + near) * 4294, (far - near) * 4294);
+    dr_row(o, DR_VIEW + 2, e.ahead, flat, -dr_mul(exactly(2 * s.near), dr_ratio(far * 4294, (far - near) * 4294)));
+    dr_row(o, DR_VIEW + 3, e.ahead, DR_ONE, 0);
+}
+// What is overhead, seen from straight above: rain falls on that and not through it.
+void dr_roof_rows(KeelOrders o, DrCast c) {
+    int over = dr_inverse(dr_metres(c.half * 2));
+    int deep = dr_inverse(dr_metres(c.half * 2) + 60 * DR_ONE);
+    int half = DR_ONE / 2;
+    dr_row(o, DR_ROOF, c.across, over, half - dr_mul(dr_metres(c.a), over));
+    dr_row(o, DR_ROOF + 1, c.up, over, half - dr_mul(dr_metres(c.b), over));
+    dr_row(o, DR_ROOF + 2, c.sun, -(deep / 2), half + dr_mul(dr_metres(c.c), deep) / 2);
 }
 bool dr_stays(DrModel m) { return m.key < 1000 && !m.placed; }
 KeelLay dr_solid(DrModel m) { if (m.leaves) { return KeelLay.Thin; } return KeelLay.Solid; }
@@ -615,10 +724,14 @@ List<int> dr_flat_joins(int n) {
     for (int i = 0; i < n - 2; i += 1) { l.push(i); l.push(i + 1); l.push(i + 2); }
     return l;
 }
-void dr_colour(KeelOrders o, int tint, bool stands, int scale) {
+void dr_colour(KeelOrders o, int tint, bool stands, int scale) { dr_colour_held(o, tint, stands, scale, false); }
+// held: close to the eye, where grain laid for a wall would look coarse.
+void dr_colour_held(KeelOrders o, int tint, bool stands, int scale, bool held) {
     int on = 0;
+    int fine = 0;
+    if (held) { fine = DR_ONE; }
     if (stands) { on = DR_ONE; }
-    o.constants_two(DR_TINT, ((tint >> 16) & 255) * DR_ONE / 255, ((tint >> 8) & 255) * DR_ONE / 255, (tint & 255) * DR_ONE / 255, on, scale * DR_ONE / DR_METRE);
+    o.constants_two(DR_TINT, ((tint >> 16) & 255) * DR_ONE / 255, ((tint >> 8) & 255) * DR_ONE / 255, (tint & 255) * DR_ONE / 255, on, scale * DR_ONE / DR_METRE, fine);
 }
 void dr_shared(KeelScene s, DrEye e, List<int> now, DrParts b, int clock, DrCast close, DrCast wide) {
     KeelOrders o = s.orders;
@@ -630,7 +743,8 @@ void dr_shared(KeelScene s, DrEye e, List<int> now, DrParts b, int clock, DrCast
     o.constant(DR_LIGHT, exactly(w.red), exactly(w.green), exactly(w.blue), exactly(s.bolt));
     o.constant(DR_AIR, exactly(clock), w.thick * 4295, exactly(w.wet_air), lamps.len() / 8 * DR_ONE);
     o.constant(DR_EYE, dr_metres(e.x), dr_metres(e.y), dr_metres(e.z), exactly(w.tide));
-    o.constant(DR_SET_, exactly(w.mud), DR_ONE, DR_ONE * 7 / 10 / s.fine.shadow, DR_ONE);
+    o.constant(DR_SET_, exactly(w.mud), DR_ONE, DR_ONE * 16 / 10 / s.fine.shadow, DR_ONE);
+    o.constant(DR_SHAKE, s.canvas[0].turn * DR_ONE / 8, 0, 0, 0);
     int shows = 0;
     if (s.photographs == 3) { shows = 1; }
     o.constant(DR_LAND, s.land_near * shows * DR_ONE, s.land_far * shows * DR_ONE, exactly(s.land_middle), exactly(s.land_out));
@@ -944,40 +1058,9 @@ int dr_marks(DrEye e, List<int> now, DrParts b, List<int> rows) {
 
 // ---- the finish ----
 void dr_finish(KeelScene s, List<DrEye> eyes, int clock) {
-    KeelOrders o = s.orders;
-    KeelFineness f = s.fine;
-    KeelWeather w = s.now;
     DrCanvas c = s.canvas[0];
-    DrFinish p = s.finish[0];
-    if (f.slices > 0) {
-        o.look(0, c.depth);
-        for (int i = 0; i < eyes.len(); i += 1) {
-            DrEye e = eyes[i];
-            o.constant(0, e.px * DR_ONE / c.wide, e.py * DR_ONE / c.high, e.pw * DR_ONE / c.wide, e.ph * DR_ONE / c.high);
-            o.constant(1, exactly(s.near), exactly(s.far), dr_inverse(e.lens_x), dr_inverse(e.lens_y));
-            o.constant(2, 2 * DR_ONE / e.pw, 2 * DR_ONE / e.ph, e.pw * DR_ONE, e.ph * DR_ONE);
-            o.to_part(c.hollow, e.px / 2, e.py / 2, e.pw / 2, e.ph / 2);
-            o.fill_with(p.hollow, KeelLay.Finish);
-        }
-    }
-    if (f.glow) {
-        KeelPicture from = c.colour;
-        KeelProgram q = p.first;
-        for (int i = 0; i < 5; i += 1) {
-            o.look(0, from);
-            o.constant(2, DR_ONE / from.across(), DR_ONE / from.up(), 0, 0);
-            o.to_picture(c.glow[i], 0, 0);
-            o.fill_with(q, KeelLay.Finish);
-            from = c.glow[i];
-            q = p.shrink;
-        }
-    }
-    o.look(0, c.colour); o.look(1, c.hollow); o.look(2, c.depth);
-    for (int i = 0; i < 4; i += 1) { o.look(3 + i, c.glow[1 + i]); }
-    o.constant(2, DR_ONE / c.wide, DR_ONE / c.high, clock * 60 / 1000 * DR_ONE, exactly(9));
-    o.constant(3, exactly(w.exposure) / 1000 * (1000 + 900 * s.indoors / 1000), exactly(w.glow), exactly(w.contrast), 0);
-    o.to_screen(0, 0, c.wide, c.high);
-    o.fill_with(p.film, KeelLay.Finish);
+    dr_next_turn(c, eyes.len());
+    dr_finished(s.orders, c, s.finish[0], s.now, 1000 - 100 * s.indoors / 1000, clock);
 }
 
 // ---- open water ----

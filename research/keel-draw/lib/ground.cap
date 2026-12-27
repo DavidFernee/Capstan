@@ -286,20 +286,29 @@ export KeelShade dr_puff_pixels(int lamps) {
 }
 // ---- marks: flat triangles of one colour, their corners from the eye in 1/16000 m, one row to a triangle ----
 export KeelShade dr_mark_corners() {
-    KeelShade c = keel_corners(DR_SCALE, 1);
+    KeelShade c = keel_corners(DR_SCALE, 2);
     KeelTone k = c.input(0).x();
     KeelTone a = c.input(4).mixed(c.input(5), k.above(500)).mixed(c.input(6), k.above(1500));
+    // A slip, long and thin, thins out toward its tail, which is its first corner; anything broader is a burst, and thins out away from it.
+    KeelTone thin = c.input(6).minus(c.input(5)).length().below(c.input(5).minus(c.input(4)).length().by(200));
+    KeelTone first = k.under(500);
+    KeelTone much = first.mixed(c.number(1000).minus(first), thin);
     c.carry(0, c.input(7).times(c.millionths(3922)));
+    // And both soften to their sides: how far from the first corner, and how far to one side of the middle.
+    c.carry(1, c.join(much, c.number(1000).minus(first), k.above(500).minus(k.above(1500).by(2000)), c.number(0)));
     c.place(dr_seen_from(c, dr_sixteenths(a)));
     return c;
 }
 export KeelShade dr_mark_pixels() {
-    KeelShade s = keel_pixels(1, DR_SCALE, new List<KeelSeen>());
-    KeelTone c = s.input(0).raised(2200).by(2200);
-    s.colour(s.join(c.x(), c.y(), c.z(), s.input(0).w()));
+    KeelShade s = keel_pixels(2, DR_SCALE, new List<KeelSeen>());
+    KeelTone much = s.input(1).x();
+    KeelTone side = s.input(1).z().over(s.input(1).y().at_least(1));
+    KeelTone soft = s.number(1000).minus(side.times(side)).held();
+    KeelTone c = s.input(0).raised(2200).times(much.times(much).by(5000).add(1200));
+    s.colour(s.join(c.x(), c.y(), c.z(), s.input(0).w().times(much.raised(1500)).times(soft)));
     return s;
 }
-// ---- rain: short lines in a box that goes with the eye, each falling its own line and wrapped round; none under a roof, by the shadow it casts ----
+// ---- rain: short lines in a box that goes with the eye, each falling its own line and wrapped round; none under a roof, by what is seen from straight above ----
 export KeelShade dr_rain_corners() {
     List<KeelSeen> see = new List<KeelSeen>();
     see.push(KeelSeen.Shadow);
@@ -315,7 +324,7 @@ export KeelShade dr_rain_corners() {
     KeelTone p = at.times(c.three_millionths(55556, 76923, 55556)).fraction().add(-500).times(box);
     KeelTone d = p.length();
     KeelTone here = dr_whole(c, p);
-    KeelTone u = c.join(c.constant(DR_CLOSE_DARK).dot4(here), c.constant(DR_CLOSE_DARK + 1).dot4(here), c.constant(DR_CLOSE_DARK + 2).dot4(here), c.number(0));
+    KeelTone u = c.join(c.constant(DR_ROOF).dot4(here), c.constant(DR_ROOF + 1).dot4(here), c.constant(DR_ROOF + 2).dot4(here), c.number(0));
     KeelTone dry = c.number(1000).minus(c.see_shade(0, u.minus(c.three(0, 0, 1)))).times(c.constant(DR_SET_).w());
     c.carry(0, dr_fading(d, 9000, 3000).times(d.ramp(500, 1400)).times(dry.under(500)));
     c.place(dr_seen_from(c, p.plus(v.times(end).by(34))));

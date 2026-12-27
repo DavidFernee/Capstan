@@ -22,6 +22,8 @@ export const int DR_LAMP = 24;             // where, reach
 export const int DR_LAMP_COLOUR = 32;
 export const int DR_FLOOR_ = 40;           // squares where no grass grows
 export const int DR_GRASS = 48;            // edge of the heights (2), a cell's side, a step's length; then tufts to a side
+export const int DR_ROOF = 58;             // three rows: where a place is in what is seen from straight above
+export const int DR_SHAKE = 61;            // which of eight pictures this is, 0 to 1: what is picked by chance is picked otherwise in each; and 1 where it is the eye that looks, not a light
 export const int DR_TINT = 64;             // from here for one drawing: tint; 1 if it stands on the ground
 export const int DR_SCALE = 65;            // how large a shape's own numbers are, in metres; pictures' code
 export const int DR_BONES = 66;            // three rows a bone
@@ -173,15 +175,25 @@ KeelTone dr_dark_at(KeelShade s, int rows, KeelTone p) {
     KeelTone here = dr_whole(s, p);
     return s.join(s.constant(rows).dot4(here), s.constant(rows + 1).dot4(here), s.constant(rows + 2).dot4(here), s.number(0));
 }
-KeelTone dr_taps(KeelShade s, int picture, KeelTone at, KeelTone back) {
+// Four looks at a shadow picture about one place, each blended, on a round that is turned otherwise at each dot and in each picture, so that eight
+// pictures together give an edge that is soft and even; `back` keeps a face from shading itself.
+export KeelTone dr_taps(KeelShade s, int picture, KeelTone at, KeelTone back) {
     KeelTone o = s.number(0);
     KeelTone wide = s.constant(DR_SET_).z();
+    KeelTone dot = s.where();
+    KeelTone turn = dot.x().times(s.millionths(67111)).plus(dot.y().times(s.millionths(5837))).fraction().times(s.millionths(52982919)).plus(s.constant(DR_SHAKE).x().by(5000)).fraction().times(s.millionths(6283185));
+    KeelTone c = turn.cosine();
+    KeelTone k = turn.sine();
+    // Four places of a sunflower's round.
+    List<int> x = dr_four_numbers(354, -451, 69, 569);
+    List<int> y = dr_four_numbers(0, 413, -788, 742);
     for (int i = 0; i < 4; i += 1) {
-        KeelTone off = s.three((i & 1) * 2000 - 1000, (i >> 1) * 2000 - 1000, 0).times(wide);
+        KeelTone off = s.join(c.by(x[i]).minus(k.by(y[i])), k.by(x[i]).plus(c.by(y[i])), s.number(0), s.number(0)).times(wide);
         o = o.plus(s.see_shade(picture, at.plus(off).minus(back.times(s.three(0, 0, 1000)))));
     }
     return o.by(250);
 }
+List<int> dr_four_numbers(int a, int b, int c, int d) { List<int> l = new List<int>(4, a); l[1] = b; l[2] = c; l[3] = d; return l; }
 KeelTone dr_within(KeelTone a) {
     KeelTone e = a.add(-500).bare();
     return e.x().under(490).times(e.y().under(490)).times(a.z().under(1000));
@@ -225,6 +237,12 @@ export DrGrain dr_grain(KeelTone u, int kind) {
     KeelShade s = u.from_shade();
     KeelTone at = s.join(u.x(), u.y(), s.number(kind * 1000), s.number(0));
     return dr_grained(s.see(DR_SEE_LOOK, at), s.see(DR_SEE_FEEL, at));
+}
+// The same, given how the place changes from one dot to the next, for use within a `when`.
+export DrGrain dr_grain_by(KeelTone u, KeelTone x, KeelTone y, int kind) {
+    KeelShade s = u.from_shade();
+    KeelTone at = s.join(u.x(), u.y(), s.number(kind * 1000), s.number(0));
+    return dr_grained(s.see_spread(DR_SEE_LOOK, at, x, y), s.see_spread(DR_SEE_FEEL, at, x, y));
 }
 KeelTone dr_faced(KeelTone q, KeelTone top, KeelTone front) { return q.part("zyxx").mixed(q.part("xzyy"), top).mixed(q.part("xyzz"), front); }
 export struct DrWrapped { DrGrain grain; KeelTone facing; }

@@ -19,6 +19,17 @@ scene.draw(was, now, between, seconds);              // two of the game's lists,
 
 `research/keel/examples/drawing.cap` is a whole one, and needs no graphics card. A shader is written as sums on `KeelTone`s, in thousandths.
 
+## What a shape must be
+
+- **Ways point outward.** The way at each corner of a solid points out of it. Shine at an outline is decided by it: a way that points inward leaves the part dull. Shapes that come in the game's list are put right as they load, where they are closed; shapes packed by the page are not.
+- **Two sheets back to back are fine.** Each is drawn only from its own side, so they don't fight for the same place. A single open sheet is drawn from both sides.
+
+## Steadiness
+
+Each picture is taken from an eighth of a dot further on, and laid over those before it, moved to where things now are (`dr_steadied` in `lib/finish.cap`). That smooths edges and fine grain without more samples. A dot that has changed takes the new colour at once, as far as its neighbours allow. Things held close to the eye go with the screen. Rain, smoke and flashes are drawn after it, so they leave no trail. Two players each have their own.
+
+What must last from one picture to the next has to be made before the first: `web/door.c` clears whatever a picture allocates.
+
 ## What goes to the card
 
 A list of whole numbers. There are fourteen orders and no others:
@@ -61,8 +72,10 @@ The compiler refuses the programs in `refused/`. `screen.js` checks every list a
 | grain of materials | 0.45% |
 | open water | 0.82% |
 | what the shared people wear, on posts | 0.18% |
-| The Big Wet, a hut | 0.09% |
-| The Big Wet, a valley in a storm | 0.67% |
+| The Big Wet, a hut | 0.16% |
+| The Big Wet, a valley in a storm | 1.37% |
+
+Of the valley's 1.37%, all but 0.02% lie at an outline, where the card is no further out than the next dot of the exact drawing.
 
 The first five are in `tests/check.sh`. The Big Wet's were drawn at 480 by 270 with small pictures of grain and sky, one sample to a dot and no sharpening of slanting pictures, because the exact drawing has neither. A whole shared person has not been compared, only seen. All of these used a card simulated by the processor.
 
@@ -78,6 +91,7 @@ The same engine with a lighter picture: `keel_light()` in place of `keel_full()`
 
 - The picture differs from the old one in where puddles, camouflage and grass lie, because the noise is worked out another way.
 - The phone's grass is paler and coarser.
-- A few streaks of rain show inside the hut.
+- A few faint streaks of rain can show under a roof.
+- An outline that comes into sight from behind something is rough for a few pictures, until it is steadied.
 - The shared people take one dye for two parts that `figures.js` dyes separately.
 - The renderer holds about 100 MB in a page with The Big Wet's country, beside what the card holds. It stays level when the country changes.
