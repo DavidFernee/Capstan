@@ -1,5 +1,6 @@
 #!/bin/sh
-# Build Schooner's desktop as a kernel for the board: the design, Shroud, kernel/helm/desktop.cap and desktop_kernel.cap.
+# Build Schooner's desktop for the board: a kernel (kernel/desktop_image.cap) with one program in it, which has the
+# design, Shroud and kernel/helm/desktop.cap.
 # Usage: desktop.sh CAPSTANC DESIGN ART DOTS OUTPUT
 #     DESIGN   examples/shroud/schooner, from the pull request that has the design
 #     ART      assets/branding/Aldis-Tableau.png, for the sample faces (needs Pillow)
@@ -25,4 +26,5 @@ for f in kit things flags previews pilot/brush pilot/harbour pilot/desk pilot/sc
     set -- "$@" "$design/$f.cap"
 done
 cd "$root"
-"$capstanc" native --kernel --arm64 -o "$out" --rt "$@" "$tmp/built_in.cap" kernel/helm/machine.cap kernel/helm/desktop.cap kernel/helm/desktop_kernel.cap
+"$capstanc" native --program --arm64 -o "$tmp/desktop_program.cap" --rt "$@" "$tmp/built_in.cap" kernel/desktop_program.cap
+"$capstanc" native --kernel --arm64 -o "$out" --rt lib/native/rt.cap "$tmp/dots.cap" kernel/desktop_image.cap "$tmp/desktop_program.cap"

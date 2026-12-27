@@ -45,7 +45,6 @@ export struct Desktop {
     bool by_keys;                                           // it was reached with the keyboard: show the ring
     Field words;                                            // what is in the box the keyboard is on
     bool more;                                              // the design has something under way, such as a message going
-    bool touched;                                           // it did something since the last refresh
 }
 
 const int HOVER = 0x7FB4C4;
@@ -69,7 +68,7 @@ export Desktop? open_desktop(int w, int h, Tainted sans, Tainted bold, Tainted p
     if (let s = open_screen(w, h, 1120 * 760, sans, bold, prose, faces)) {
         Desktop d = new Desktop{s: s, kept: new List<Kept>(), back: new List<Tainted int>(), scene: -1, hurt: new List<Box>(), px: -1, py: -1,
             over_id: -1, over_spot: -1, held_id: -1, held_spot: -1, drag: -1, drag_x: 0, drag_y: 0, on_id: -1, on_spot: -1, by_keys: false,
-            words: no_words(), more: false, touched: false};
+            words: no_words(), more: false};
         return d;
     }
     return none;
@@ -200,7 +199,6 @@ export void refresh(Desktop d) {
         }
     }
     d.kept = next;
-    d.touched = false;
     settled(d.s);
     int scene = d.s.d.scene();
     if (scene != d.scene && scene < HARBOURS) {
@@ -461,9 +459,9 @@ void read_field(Desktop d) {
 
 // While something is under way, call this about ten times a second.
 export void later_on(Desktop d) {
-    if (d.more) { d.more = later(d.s); d.touched = true; }
+    if (d.more) { d.more = later(d.s); }
 }
-export bool unsettled(Desktop d) { return d.touched; }
+export bool busy(Desktop d) { return d.more; }
 
 // Tell the design what is in the box and where the next letter goes, or that the keyboard has left it.
 void tell_field(Desktop d, bool on) {

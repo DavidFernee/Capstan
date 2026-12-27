@@ -54,7 +54,7 @@ export const int NKW_DEVICES = 104;            // on ARM: where the board's devi
 const int NKW_BYTES = 112;
 
 const int NK_FIRST_FRAME = 16384;           // the pages set aside for programs: 64 MiB
-const int NK_FRAMES = 49152;                // to 256 MiB
+const int NK_FRAMES = 49152;                // to 256 MiB, where the kernel's own data begins
 const int NK_OWN_TABLES = 22;               // from NK_SHUT on, copied to the end of those for kernel/helm/home.cap to check
 
 // The words of a program's registers, in NK_CONTEXT. The processor writes the last five itself.
@@ -819,7 +819,7 @@ int machine_args(string name) {
 // The same for a program's functions.
 int program_args(string name) {
     if (name == "schooner_word") { return 1; }
-    if (name == "schooner_set_word") { return 2; }
+    if (name == "schooner_set_word" || name == "schooner_show") { return 2; }
     if (name == "schooner_ask") { return 5; }
     if (name == "schooner_least_room") { return 0; }
     return -1;
@@ -926,6 +926,8 @@ const int NP_HEAP_END = 8;
 const int NP_LEAST_ROOM = 8192;             // bytes; see least_room
 const int NP_HEAP_SIZE = 16;
 const int NP_STACK = 24;
+const int NP_SCREEN = 32;                   // where its screen is and how many words it has, which the kernel says; 0 if none
+const int NP_SCREEN_WORDS = 40;
 const int NP_MESSAGE = 64;                  // the words of a message
 const int NP_TEXT = 1088;                   // text to print, or bytes of chance
 const int NP_BUFFER = 1024;
@@ -971,7 +973,7 @@ void own_words(NGen g, int reg) {
 //   write(1 or 2)       in pieces of NP_BUFFER bytes, through the text buffer
 //   getrandom           the same, the other way
 //   mmap                the next part of the heap, which the kernel gave zeroed; -ENOMEM at its end
-//   getrlimit, sysinfo  the stack's size; half the heap's as total memory
+//   getrlimit, sysinfo  the stack's size; as total memory, three quarters of the heap less 256 KiB
 //   exit, exit_group    ends the program
 //   anything else       -ENOSYS
 export void emit_program_syscalls(NGen g) {
@@ -1062,7 +1064,12 @@ export void emit_program_syscalls(NGen g) {
     for (int off = 0; off < 112; off += 8) { store(g, RDI, off, RCX); }
     own_words(g, R11);
     load(g, RCX, R11, NP_HEAP_SIZE);
-    shift_ri(g, 5, RCX, 1);
+    // The runtime lets a program use three quarters of this, and needs about half as much again beside it.
+    alu_ri(g, 5, RCX, 262144);
+    shift_ri(g, 5, RCX, 2);
+    mov_rr(g, R11, RCX);
+    op_rr(g, 1, RCX, R11);
+    op_rr(g, 1, RCX, R11);
     store(g, RDI, 32, RCX);
     mov_ri(g, RCX, 1);
     store(g, RDI, 104, RCX);
@@ -1151,6 +1158,21 @@ void emit_program_function(NGen g, string name) {
     }
     int n = program_args(name);
     int ok = new_label(g);
+    if (name == "schooner_show") {
+        own_words(g, RAX);
+        load(g, RCX, RBP, arg_disp(0, 2));
+        load(g, RDX, RAX, NP_SCREEN_WORDS);
+        op_rr(g, 57, RCX, RDX);
+        jcc_l(g, CC_B, ok);
+        stop_i(g);                           // the kernel stops the program
+        bind(g, ok);
+        shift_ri(g, 4, RCX, 3);
+        load(g, RAX, RAX, NP_SCREEN);
+        op_rr(g, 1, RCX, RAX);
+        load(g, RAX, RBP, arg_disp(1, 2));
+        store(g, RCX, 0, RAX);   // heap-store: scalar
+        return;
+    }
     load(g, RCX, RBP, arg_disp(0, n));
     alu_ri(g, 7, RCX, NP_BUFFER / 8);
     jcc_l(g, CC_B, ok);

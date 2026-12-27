@@ -209,7 +209,7 @@ def layout(home):
 
 def no_other_way(root, home):
     start = open(os.path.join(root, START)).read()
-    if start.count("export Begun start_programs(List<string> images) {\n" + ENTER) != 1:
+    if start.count("export Begun start_in_rooms(List<string> images, List<Room> rooms) {\n" + ENTER) != 1:
         raise Refused(f"{START}: programs must start only after the check of the kernel's own map")
     if start.count("programs_end: first_frame() + MACHINE_FRAMES - HOME_TABLES,") != 1 or start.count("programs_end") != 1:
         raise Refused(f"{START}: no program may be given the pages with the copy of the kernel's own map, which tells where the kernel is")
@@ -225,6 +225,9 @@ def no_other_way(root, home):
         raise Refused(f"{COMPILER} makes more tables, or fewer")
     if (numbers["NK_FIRST_FRAME"], numbers["NK_FRAMES"], c["HOME_DATA"]) != (numbers["MACHINE_FIRST_FRAME"], numbers["MACHINE_FRAMES"], numbers["NK_FIRST_FRAME"]):
         raise Refused(f"{COMPILER} sets other pages aside for programs")
+    data = re.search(r"^export const int NX_DATA_BASE = (\d+);", open(os.path.join(root, "compiler/native.cap")).read(), re.M)
+    if (numbers["NK_FIRST_FRAME"] + numbers["NK_FRAMES"]) * 4096 > int(data[1]):
+        raise Refused(f"{COMPILER}: the pages for programs reach into the kernel's own data")
     copy = """    mov_ri(g, RSI, ram(g) + NK_SHUT);
     mov_ri(g, RDI, ram(g) + (NK_FIRST_FRAME + NK_FRAMES - NK_OWN_TABLES) * 4096);
     mov_ri(g, RCX, NK_OWN_TABLES * 4096);

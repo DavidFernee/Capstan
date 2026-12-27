@@ -132,23 +132,36 @@ test "the places come from chance, in every part of the address" {
     }
 }
 
-test "the largest part fits wherever chance puts it, with empty pages around it" {
+void check_large(int pages, int lasts) {
     List<Part> parts = new List<Part>();
-    parts.push(new Part{use: Use.Data, first: 8192, pages: SPACE_MAX_PART});
+    parts.push(new Part{use: Use.Data, first: 8192, pages: pages});
     List<Image> images = new List<Image>();
     images.push(new Image{parts: parts});
-    // 254 is the largest draw there is for the last table; -1 has every bit set
-    for (int c = -1; c < 256; c += 1) {
-        match (spaces_build(images, machine(false, 4), new List<int>(SPACE_CHANCE, c))) {
+    // -1 has every bit set
+    for (int n = -1; n < 40; n += 1) {
+        int c = n * 13;
+        if (n < 0) { c = n; }
+        match (spaces_build(images, machine(false, 3 + lasts), new List<int>(SPACE_CHANCE, c))) {
             case Refused(why) { assert(why == "built"); }
             case Safe(s) {
                 int at = s.places[0][0];
-                assert(at % SPACE_ENTRIES >= 1 && at % SPACE_ENTRIES + SPACE_MAX_PART < SPACE_ENTRIES);
+                assert(at % SPACE_ENTRIES >= 1 || at / SPACE_ENTRIES % SPACE_ENTRIES > 0);
+                assert(at / SPACE_ENTRIES % SPACE_ENTRIES + lasts <= SPACE_ENTRIES);
                 assert(walk(s, 0, at - 1) == 0 && walk(s, 0, at) != 0);
-                assert(walk(s, 0, at + SPACE_MAX_PART - 1) != 0 && walk(s, 0, at + SPACE_MAX_PART) == 0);
+                assert(walk(s, 0, at + pages - 1) != 0 && walk(s, 0, at + pages) == 0);
+                for (int i = 0; i < pages; i += 127) { assert(page_of(walk(s, 0, at + i)) == 8192 + i); }
             }
         }
     }
+    assert(refusal(spaces_build(images, machine(false, 2 + lasts), new List<int>(SPACE_CHANCE, 5))) == "no memory for the tables");
+}
+
+test "a large part fits wherever chance puts it, with empty pages around it" {
+    check_large(256, 1);
+    check_large(257, 2);
+    check_large(768, 2);
+    check_large(769, 3);
+    check_large(5000, 11);
 }
 
 test "programs that would share a page, or hold the kernel's or a table, are refused" {

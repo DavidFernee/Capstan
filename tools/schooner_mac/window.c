@@ -1,7 +1,7 @@
 /* The window that shows Schooner's screen on a Mac, and what is pressed and typed there. `board -w` uses it.
  *
- * The screen is a part of the machine's memory. Where it is, the machine says itself, in its first page for programs
- * (kernel/helm/desktop_kernel.cap describes the page and the events), so nothing of that is believed: a screen that does
+ * The screen is a part of the machine's memory. Where it is, the kernel says, in a page of its own (kernel/desktop_image.cap
+ * describes the page and the events), so nothing of that is believed: a screen that does
  * not lie in the machine's memory ends the board. Only what is pressed, typed or scrolled in this window is passed on,
  * and the time of day. Nothing goes the other way but pixels.
  *
@@ -40,7 +40,7 @@ static void tell_yes(id to, const char *what, _Bool v) { SAY(void, _Bool)(to, SE
 static id words(const char *text) { return SAY(id, const char *)(objc_getClass("NSString"), SEL("stringWithUTF8String:"), text); }
 
 #define PAGE 4096ull
-#define SHARED 0x4000000ull /* the first page for programs, from the start of memory */
+#define SHARED 0x401e000ull /* board_page() of kernel/helm/start.cap, from the start of memory */
 #define MARK 0x5343524e30303031ull
 #define EVENTS 512u
 

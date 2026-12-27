@@ -442,6 +442,7 @@ export void arm_come_back(NGen g) {
     int known = new_label(g);
     int does = new_label(g);
     int asks = new_label(g);
+    int stopped = new_label(g);
     alu_ri(g, 7, RAX, 1);
     jcc_l(g, CC_E, timer);
     alu_ri(g, 7, RAX, 0);
@@ -467,7 +468,10 @@ export void arm_come_back(NGen g) {
     arm_code(g, "b9400c40");       // ldr w0, [x2, #12]
     arm_code(g, "b9001040");       // str w0, [x2, #16]
     mov_ri(g, RAX, NK_TIMER);
+    jmp_l(g, stopped);
     bind(g, known);
+    arm_stop_timer(g);
+    bind(g, stopped);
     arm_code(g, "910003e2");                 // mov x2, sp
     store(g, RDX, 8 * NK_REG_VECTOR, RAX);   // heap-store: scalar
 }
@@ -654,12 +658,31 @@ export void arm_clock_rate(NGen g) {
     unary(g, 6, RCX);
 }
 
+// The timer is not wanted any more, and may have run out already. A real board's line for it drops by itself. A
+// virtual machine's stays up until the kernel next touches a device, and would stop the next program at once, or let
+// the kernel spin where it should rest. So then, and only then, the kernel reads the controller's list of what waits,
+// which changes nothing. Changes rcx and rdx.
+void arm_stop_timer(NGen g) {
+    int early = new_label(g);
+    mov_ri(g, RCX, 3);                       // still counting, but silent: now it can be asked
+    arm_code(g, "d51be321");       // msr cntv_ctl_el0, x1
+    arm_code(g, "d5033fdf");       // isb
+    arm_code(g, "d53be321");       // mrs x1, cntv_ctl_el0
+    arm_code(g, "d51be33f");       // msr cntv_ctl_el0, xzr
+    alu_ri(g, 4, RCX, 4);
+    jcc_l(g, CC_E, early);
+    devices(g, RDX);
+    alu_ri(g, 0, RDX, NK_ARM_CONTROLLER);
+    arm_code(g, "b9401841");       // ldr w1, [x2, #24]
+    bind(g, early);
+}
+
 // Set the timer for rax microseconds and wait for it, or for whatever else wakes the processor. The kernel hears no
 // interrupts, so the timer only ends the wait.
 export void arm_rest(NGen g) {
     arm_set_timer(g);
     arm_code(g, "d503207f");       // wfi
-    arm_code(g, "d51be33f");       // msr cntv_ctl_el0, xzr
+    arm_stop_timer(g);
     mov_ri(g, RAX, 0);
 }
 

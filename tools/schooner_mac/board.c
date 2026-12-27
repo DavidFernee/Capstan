@@ -204,6 +204,7 @@ static u64 device_read(u64 at) {
         irq.active = 1;
         return TIMER_NUMBER;
     }
+    if (at == CONTROLLER + 0x18) { return irq.high ? TIMER_NUMBER : 1023; }  /* what waits; that the kernel asks brings the line up to date */
     stop("the kernel read a device that is not there, at", at);
     return 0;
 }
