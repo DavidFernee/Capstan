@@ -10,7 +10,7 @@
 export enum KeelUniform { ShirtAndShorts, SingletAndShorts, Guernsey, BasketballVest, NetballDress, Training }
 
 export opaque struct KeelKit {
-    KeelUniform cut;
+    int cut;             // which uniform, by keel_cut_: kept as a number, because the compiler wants a value that holds an enum asked for it before it is handed on
     int main;
     int trim;
     int shorts;
@@ -31,26 +31,30 @@ export opaque struct KeelKit {
 }
 
 export KeelKit keel_kit(KeelUniform cut, int main, int trim, int shorts) {
-    return new KeelKit{cut: cut, main: main & 0xFFFFFF, trim: trim & 0xFFFFFF, shorts: shorts & 0xFFFFFF, back: 0};
+    return new KeelKit{cut: keel_cut_(cut), main: main & 0xFFFFFF, trim: trim & 0xFFFFFF, shorts: shorts & 0xFFFFFF, back: 0};
 }
 
-PlainGarment keel_above(KeelUniform cut) {
+int keel_cut_(KeelUniform cut) {
     match (cut) {
-        case ShirtAndShorts { return playing_shirt(); }
-        case SingletAndShorts { return playing_singlet(); }
-        case Guernsey { return guernsey(); }
-        case BasketballVest { return playing_vest(); }
-        case NetballDress { return playing_dress(); }
-        case Training { return training_top(); }
+        case ShirtAndShorts { return 0; }
+        case SingletAndShorts { return 1; }
+        case Guernsey { return 2; }
+        case BasketballVest { return 3; }
+        case NetballDress { return 4; }
+        case Training { return 5; }
     }
 }
-PlainGarment keel_below(KeelUniform cut) {
-    match (cut) {
-        case ShirtAndShorts { return playing_shorts(); }
-        case SingletAndShorts { return playing_shorts(); }
-        case Guernsey { return close_playing_shorts(); }
-        case BasketballVest { return long_playing_shorts(); }
-        case NetballDress { return under_dress_shorts(); }
-        case Training { return playing_shorts(); }
-    }
+PlainGarment keel_above(int cut) {
+    if (cut == 1) { return playing_singlet(); }
+    if (cut == 2) { return guernsey(); }
+    if (cut == 3) { return playing_vest(); }
+    if (cut == 4) { return playing_dress(); }
+    if (cut == 5) { return training_top(); }
+    return playing_shirt();
+}
+PlainGarment keel_below(int cut) {
+    if (cut == 2) { return close_playing_shorts(); }
+    if (cut == 3) { return long_playing_shorts(); }
+    if (cut == 4) { return under_dress_shorts(); }
+    return playing_shorts();
 }
