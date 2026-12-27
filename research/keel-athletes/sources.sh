@@ -30,7 +30,7 @@ calm() { kept_=""; for f in "$@"; do case "$f" in */keel-hair/onto/swings.cap) f
 PEOPLE=$(without "sports ready three moments scenes likeness tape girths outline")
 #   $(bald FILES...)  $(hairless "likeness")
 # The same with nobody's hair, for a program that dresses people and draws none of them.
-bald() { bald_=""; for f in $(leaving "curl weathered rod solid skull any_head style beard groom catalogue athlete face picker barber" "$@"); do case "$f" in */tresses.cap) bald_="$bald_ $HERE_/lib/no_hair.cap";; *) bald_="$bald_ $f";; esac; done; echo "$bald_"; }
+bald() { bald_=""; for f in $(leaving "curl weathered rod solid skull any_head style beard groom catalogue athlete face picker barber" "$@"); do case "$f" in */tresses.cap) bald_="$bald_ $HERE_/lib/no_hair.cap";; */under_hat.cap) ;; */hat_hair.cap) bald_="$bald_ ${f%hat_hair.cap}hat_no_hair.cap";; *) bald_="$bald_ $f";; esac; done; echo "$bald_"; }
 hairless() { bald $(without "$1 weather"); }
 #   $(bare FILES...)                     those files, but for the furniture and materials, which are about a seventh of it, and with lib/points in place of the ships' mesh: for people and nothing round them
 bare() { kept_=""; for f in "$@"; do case "$f" in research/keel-materials/*|*/keel-k7/lib/materials/materials.cap|*/wood.cap|*/maker.cap|*/room.cap|*/grain.cap|*/no_timber.cap) ;; */darkroom.cap) kept_="$kept_ $N/lib/aside.cap";; */keel-k7/lib/core/mesh.cap) kept_="$kept_ $N/lib/points.cap";; *) kept_="$kept_ $f";; esac; done; echo "$kept_"; }
@@ -59,6 +59,7 @@ POSSIBLE="$N/lib/possible.cap $N/lib/doable.cap"                                
 PULLS="$N/lib/pulls.cap"                                                # which muscles work when: after $PHOTO
 BRAWN="$N/lib/brawn.cap"                                                # what each muscle can do: after $PHOTO, or after $MOVING with nobody drawn
 WALKED="$N/lib/stride.cap $N/lib/walked.cap"                           # walking made by the muscles, for each person: after $FOOTWORK and $BRAWN
+AFOOT="research/keel-physics/lib/footing.cap $N/lib/afoot.cap"           # anybody on their feet: standing, setting off, walking, turning, stopping, pushed: after $FOOTWORK $BRAWN $WALKED
 EASEL="$N/lib/easel.cap"                                                # a body in plain clay: after $PHOTO
 LAYERS="$N/lib/layers.cap $N/lib/muscles.cap"                                           # how thick the fat is over the muscle: after $PHOTO
 PEELED="$BODIES $EASEL $LAYERS"
