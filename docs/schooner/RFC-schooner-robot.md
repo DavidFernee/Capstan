@@ -522,8 +522,27 @@ starts the programs of a plan with that much and no other, and looks again at wh
 in the machine, none starts. A program that needs more than it has is stopped, and nobody else notices. This carries out
 §4.1a of RFC-schooner-resources.md for a fixed set of programs. It is tested, not proved.
 
-`tests/helm/screen.py` starts two programs, one with a screen and one without, on both processors. The desktop itself has
-no test in the suite yet: it needs the files of the design, which are in another pull request.
+`tests/helm/screen.py` starts two programs, one with a screen and one without, on both processors. They also
+try the two instructions below with numbers that go beyond an end.
+
+**A press is answered at once, however slow the machine.** The aims, agreed for the design: something shows within 50 ms of every
+press; a window that was drawn before is whole within 100 ms, and anything else within 250. The desktop first works out where
+everything is, which draws nothing, and then does one small piece of work at a time, what the screen shows before what lies in
+a window, and shadows last. Between any two pieces it takes what was pressed. It keeps the pixels of closed windows, and while
+nothing happens it draws the windows that nobody has opened yet, the letters of the menu, and how each title bar and each
+place on the shelf will look when another window is in front. Then it collects its garbage, so that a press seldom waits for that.
+
+Two instructions beside `schooner_show` do the copying: `schooner_show_run` shows many pixels of a list with one colour laid on them,
+and `schooner_lay_run` lays pixels of one list on those of another. Each compares all its numbers with the ends of the lists
+and of the screen before it writes anything, and stops the program otherwise. In a program the collector's pauses follow
+how much there is in small blocks, not in large ones such as pictures.
+
+`tests/helm/desktop_quick.py` holds the desktop to the limits on an emulated processor that does one instruction in each
+nanosecond, without a graphics chip, and compares what it shows after each of 32 rounds of presses with the same screen drawn slowly, dot
+by dot. It needs the files of the design, which are in another pull request, so `boot.sh` runs it only where they are. On that
+processor on 27 December 2026 the first change showed after 1 to 46 ms, a window was whole within 100 ms, and the menu within
+1,030 ms, not 250: every piece of it costs 15 ms before anything is drawn. The test holds the menu to 1,100 ms until that is mended.
+With two pixels to a point there is four times as much to draw, and the times are not held to anything.
 
 The windows on it (My things, Aldis, Letters, Drafting, Photographs and Anchor) are all drawn by that one program from sample
 data. They are kept from the rest of the machine, not from each other: each becomes a program of its own when programs can

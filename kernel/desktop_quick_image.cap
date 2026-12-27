@@ -1,0 +1,154 @@
+// Schooner's desktop with nobody at the keyboard: presses are given to the program at known times, and what it shows is
+// looked at whenever it asks for more. For tests/helm/desktop_quick.py, which runs this on a processor that does one
+// instruction in each nanosecond, without a graphics chip, however fast the machine is that emulates it.
+//
+// Time is what the program itself used: looking at its screen here costs it nothing. A press counts from when the finger
+// moved, also when the program was still busy with the one before.
+import "desktop_words.cap";
+import "helm/ask.cap";
+import "helm/machine.cap";
+import "helm/program.cap";
+import "helm/start.cap";
+
+// Limits in microseconds, agreed for the design: something is seen within the first of every press. What was seen before
+// and has not changed is whole again within the second, and anything else within the third.
+const int SEEN = 50000;
+const int WHOLE_AGAIN = 100000;
+const int WHOLE = 250000;
+const int MENU = 1100000;                   // the aim is WHOLE; the design takes long over each piece of it (robot RFC, 9.2)
+const int HAND = 100000;                    // nobody presses again sooner after seeing it whole, but for IN_HASTE
+
+const int IN_HASTE = 0;
+const int ANY_TIME = -1;                    // only what is seen first has a limit
+
+struct Press {
+    string name;
+    List<int> events;
+    int most;                               // when it must be whole; IN_HASTE: the next press comes while it is still being drawn
+    bool quiet;                             // it comes after a while in which nothing was pressed
+}
+
+struct Watch {
+    int used;                               // microseconds that the program has used
+    int from;                               // when the press now being answered was made
+    int mark;                               // what the screen held then
+    bool seen;                              // something has changed since
+    int slowest;
+    bool late;
+}
+
+int heap_pages() { if (DOTS > 1) { return 131072; } return 65536; }
+int screen_pages() { return (SCREEN_WIDE * DOTS * SCREEN_HIGH * DOTS / 2 + MACHINE_PAGE_WORDS - 1) / MACHINE_PAGE_WORDS; }
+
+// A number that changes when what is shown does: every seventh word goes into it.
+int look_at(Running r) {
+    int sum = 0;
+    for (int i = 0; i < SCREEN_WIDE * DOTS * SCREEN_HIGH * DOTS / 2; i += 7) {
+        sum = (sum * 31 + (machine_read(r.loaded.screen_first + i / MACHINE_PAGE_WORDS, i % MACHINE_PAGE_WORDS) & 0xFFFFFF00FFFFFF) % 1000003) % 1000000007;
+    }
+    return sum;
+}
+
+int at(int kind, int x, int y) { return (kind << 44) | (y << 16) | x; }
+
+void press_at(List<Press> l, string name, int x, int y, int most) {
+    List<int> down = new List<int>(); down.push(at(1, x, y)); down.push(at(2, x, y));
+    List<int> up = new List<int>(); up.push(at(3, x, y));
+    l.push(new Press{name: name + ", pressed", events: down, most: WHOLE, quiet: false});
+    l.push(new Press{name: name + ", let go", events: up, most: most, quiet: false});
+}
+void key_press(List<Press> l, string name, int code, int most) {
+    List<int> one = new List<int>(); one.push((5 << 44) | code);
+    l.push(new Press{name: name, events: one, most: most, quiet: false});
+}
+
+const int SHELF = 745;
+List<Press> presses() {
+    List<Press> l = new List<Press>();
+    List<int> hour = new List<int>(); hour.push((6 << 44) | 1122 | (27 << 14) | (11 << 19));
+    l.push(new Press{name: "a new minute", events: hour, most: ANY_TIME, quiet: false});
+    // At once after the start, when nothing could yet be drawn ahead; then after some quiet, when everything has been.
+    press_at(l, "program 2 on the shelf at once", 485, SHELF, ANY_TIME);
+    key_press(l, "the menu at once", 27, ANY_TIME);
+    key_press(l, "that closed", 27, WHOLE);
+    l[l.len() - 1].quiet = true;
+    for (int i = 0; i < 6; i += 1) { press_at(l, "program " + int_to_str(i + 1) + " on the shelf", 400 + 85 * i, SHELF, WHOLE); }
+    for (int i = 0; i < 6; i += 1) { press_at(l, "program " + int_to_str(i + 1) + " to the front", 400 + 85 * i, SHELF, WHOLE_AGAIN); }
+    key_press(l, "the menu", 27, MENU);
+    key_press(l, "a letter in the menu", 'l', MENU);
+    key_press(l, "the menu closed", 27, WHOLE_AGAIN);
+    for (int i = 0; i < 6; i += 1) { press_at(l, "program " + int_to_str(i + 1) + " in haste", 400 + 85 * i, SHELF, IN_HASTE); }
+    key_press(l, "the menu, in haste", 27, IN_HASTE);
+    key_press(l, "and closed", 27, WHOLE);
+    return l;
+}
+
+void say_time(string what, int time, int most, Watch w) {
+    string late = "";
+    if (most > 0 && time > most) { late = ", LATE: at most " + int_to_str(most / 1000) + " ms"; w.late = true; }
+    println(what + " " + int_to_str(time / 100 / 10) + "." + int_to_str(time / 100 % 10) + " ms" + late); flush();
+}
+
+int serve(Running r) {
+    int rate = machine_clock_rate();                        // counts in ten milliseconds
+    Watch w = new Watch{used: 0, from: 0, mark: 0, seen: true, slowest: 0, late: false};
+    List<Press> l = presses();
+    int next = 0; bool shown = false; bool done = true; int asked = 0; int rests = 0;
+    while (true) {
+        int from = machine_clock();
+        int why = run(r, MACHINE_LONGEST);
+        w.used += (machine_clock() - from) * 10000 / rate;
+        if (why == STOPPED_BY_TIMER) { continue; }
+        if (why != STOPPED_TO_ASK) { println("the desktop did something it may not: " + int_to_str(why)); return 1; }
+        int what = register_of(r, REG_RAX);
+        int a = register_of(r, REG_RDI);
+        set_register(r, REG_RAX, 0);
+        if (what == ASK_WRITE) { say("desktop", program_text(r.loaded, a)); }
+        else if (what == ASK_CHANCE) { give_chance(r.loaded); }
+        else if (what == ASK_TIME) { set_register(r, REG_RAX, w.used); }
+        else if (what != ASK_DESKTOP) { println("the desktop asked for " + int_to_str(what)); return 1; }
+        else {
+            if (!shown) { shown = true; println("the first picture after " + int_to_str(w.used / 1000) + " ms"); }
+            else if (w.used - asked > w.slowest) { w.slowest = w.used - asked; }
+            asked = w.used;
+            if (!w.seen && look_at(r) != w.mark) { w.seen = true; say_time(l[next - 1].name + ": seen after", w.used - w.from, SEEN, w); }
+            bool whole = register_of(r, REG_RSI) == 1;
+            if (whole && !done) {
+                done = true; rests = w.used + HAND;
+                if (!w.seen) { println(l[next - 1].name + ": nothing to see"); w.seen = true; }
+                say_time("    whole after", w.used - w.from, l[next - 1].most, w);
+            }
+            bool haste = next > 0 && l[next - 1].most == IN_HASTE && w.seen && w.used - w.from > SEEN;
+            if (done || haste) {
+                if (next == l.len()) {
+                    println("the longest between two looks at what was pressed: " + int_to_str(w.slowest / 1000) + " ms");
+                    if (w.late) { println("quick: no"); return 1; }
+                    println("quick: yes");
+                    return 0;
+                }
+                if (next > 0 && l[next - 1].quiet && a == 0) { continue; }  // it still draws what may be asked for
+                if (next > 0 && l[next - 1].quiet) { println("everything was drawn ahead " + int_to_str((w.used - w.from) / 1000) + " ms later"); }
+                if (!haste && w.used < rests) {
+                    if (a == 0) { continue; }
+                    w.used = rests; asked = w.used;         // it has nothing to do until then
+                }
+                Press p = l[next];
+                w.from = w.used; w.mark = look_at(r); w.seen = false; done = false;
+                for (int i = 0; i < p.events.len(); i += 1) { set_message_word(r.loaded, i, p.events[i]); }
+                set_register(r, REG_RAX, p.events.len());
+                next += 1;
+            }
+        }
+    }
+}
+
+int main() {
+    List<string> images = new List<string>();
+    images.push(desktop_program_image());
+    List<Room> rooms = new List<Room>();
+    rooms.push(new Room{heap: heap_pages(), screen: screen_pages(), chip: 0});
+    match (start_in_rooms(images, rooms)) {
+        case Not(why) { println("the desktop did not start: " + why); return 1; }
+        case Programs(p) { return serve(p[0]); }
+    }
+}

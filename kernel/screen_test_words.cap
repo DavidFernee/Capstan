@@ -1,3 +1,61 @@
 export const int ASK_SCREEN_WORDS = 32;     // how many words of screen the program has
 export const int ASK_LOOK = 33;             // it has filled them; the sum it made
 export const int LIST_WORDS = 1000000;      // 8 MB, where most programs have 1
+export const int ASK_WHICH = 34;            // 0 to fill the screen; from 1 on, the run in `bad_run` to try
+
+const int LAID = 0x80402010;                // half of an orange, and what the runs below lay on some words
+
+// What word i of the screen must hold: two pixels of 32 bits. The first half is written a word at a time; the rest in
+// runs, some with a colour laid on them.
+export int pixel_of(int i) { return (i * 2654435 + 12345) & 0xFFFFFFFF; }
+export int laid_on(int i) { if (i / 4096 % 2 == 1) { return LAID; } return 0; }
+
+// Whether that is what word i holds, of `words`.
+export bool as_written(int i, int words, int held) {
+    if (i < words / 2) { return held == i * 3 + 1; }
+    return (held & 0xFFFFFFFF) == over_pixel(pixel_of(2 * i), laid_on(i)) && (held >>> 32) == over_pixel(pixel_of(2 * i + 1), laid_on(i));
+}
+
+// One channel after another, as Shroud's over() has it.
+export int over_pixel(int below, int above) {
+    int left = 255 - (above >> 24); int all = 0;
+    for (int at = 0; at < 32; at += 8) {
+        int v = ((below >> at) & 255) * left + 128;
+        all = all | ((((above >> at) & 255) + ((v + (v >> 8)) >> 8)) << at);
+    }
+    return all;
+}
+
+// A run that is not all in the list, or not all on the screen: which, and the number it has to go wrong with.
+export struct BadRun { int at; int from; int words; }
+export const int BAD_RUNS = 9;
+
+// The same for laying one list on another of the same length, `n` pixels.
+export struct BadLay { int at; int start; int n; int step; }
+export const int BAD_LAYS = 13;
+export BadLay bad_lay(int which, int len) {
+    if (which == 1) { return new BadLay{at: 1, start: 0, n: len, step: 1}; }
+    if (which == 2) { return new BadLay{at: 0, start: 1, n: len, step: 1}; }
+    if (which == 3) { return new BadLay{at: -1, start: 0, n: 1, step: 1}; }
+    if (which == 4) { return new BadLay{at: 0, start: -1, n: 1, step: 1}; }
+    if (which == 5) { return new BadLay{at: 0, start: 0, n: -1, step: 1}; }
+    if (which == 6) { return new BadLay{at: 0, start: 0, n: len + 1, step: 0}; }
+    if (which == 7) { return new BadLay{at: 0, start: len, n: 1, step: 0}; }
+    if (which == 8) { return new BadLay{at: 0, start: len + 1, n: 0, step: 1}; }
+    if (which == 9) { return new BadLay{at: 0, start: 0, n: 1, step: 2}; }
+    if (which == 10) { return new BadLay{at: 0, start: 0, n: 1, step: -1}; }
+    if (which == 11) { return new BadLay{at: 1 << 61, start: 0, n: 1, step: 1}; }
+    if (which == 12) { return new BadLay{at: 0, start: 1 << 61, n: 1, step: 1}; }
+    return new BadLay{at: 0, start: 0, n: 1 << 61, step: 0};
+}
+export BadRun bad_run(int which, int words) {
+    if (which == 1) { return new BadRun{at: 1, from: 0, words: words}; }
+    if (which == 2) { return new BadRun{at: -1, from: 0, words: 1}; }
+    if (which == 3) { return new BadRun{at: 0, from: 0, words: -1}; }
+    if (which == 4) { return new BadRun{at: 0, from: 1, words: words}; }
+    if (which == 5) { return new BadRun{at: 0, from: -1, words: 1}; }
+    if (which == 6) { return new BadRun{at: 0, from: 2 * words + 1, words: 0}; }
+    if (which == 7) { return new BadRun{at: 1 << 61, from: 0, words: 1}; }
+    if (which == 8) { return new BadRun{at: 0, from: 1 << 61, words: 1}; }
+    return new BadRun{at: 0, from: 0, words: 1 << 62};
+}

@@ -1,0 +1,77 @@
+// The kernel for desktop_same_program.cap: it keeps a copy of what the program shows, and compares that with what the
+// program shows next.
+import "desktop_same_words.cap";
+import "desktop_words.cap";
+import "helm/ask.cap";
+import "helm/machine.cap";
+import "helm/program.cap";
+import "helm/start.cap";
+
+const int ROUNDING = 3;                     // of 255: colours that are laid on as one are rounded once, not one by one
+const int SCREEN_WORDS = SCREEN_WIDE * DOTS * SCREEN_HIGH * DOTS / 2;
+
+int steps() { if (DOTS > 1) { return 16; } return 32; }
+int heap_pages() { if (DOTS > 1) { return 131072; } return 65536; }
+
+int word_shown(Running r, int i) { return machine_read(r.loaded.screen_first + i / MACHINE_PAGE_WORDS, i % MACHINE_PAGE_WORDS); }
+
+// How far apart two pixels are, in the colour that differs most.
+int apart(int a, int b) {
+    int most = 0;
+    for (int at = 0; at < 24; at += 8) {
+        int by = ((a >> at) & 255) - ((b >> at) & 255);
+        if (by < 0) { by = -by; }
+        if (by > most) { most = by; }
+    }
+    return most;
+}
+
+bool compare(Running r, List<int> kept, int step) {
+    int wrong = 0; int worst = 0; int first = -1;
+    for (int i = 0; i < SCREEN_WORDS; i += 1) {
+        int now = word_shown(r, i);
+        if (now == kept[i]) { continue; }
+        for (int half = 0; half < 2; half += 1) {
+            int by = apart(now >>> (32 * half), kept[i] >>> (32 * half));
+            if (by > worst) { worst = by; }
+            if (by > ROUNDING) { wrong += 1; if (first < 0) { first = 2 * i + half; } }
+        }
+    }
+    println("step " + int_to_str(step) + ": " + int_to_str(wrong) + " pixels differ, by " + int_to_str(worst) + " at most");
+    if (wrong > 0) { println("  the first at " + int_to_str(first % (SCREEN_WIDE * DOTS)) + ", " + int_to_str(first / (SCREEN_WIDE * DOTS))); }
+    flush();
+    return wrong == 0;
+}
+
+int serve(Running r) {
+    List<int> kept = new List<int>(SCREEN_WORDS, 0); bool right = true;
+    while (true) {
+        int why = run(r, MACHINE_LONGEST);
+        if (why == STOPPED_BY_TIMER) { continue; }
+        if (why != STOPPED_TO_ASK) { println("the desktop did something it may not: " + int_to_str(why)); return 1; }
+        int what = register_of(r, REG_RAX); int a = register_of(r, REG_RDI);
+        set_register(r, REG_RAX, 0);
+        if (what == ASK_WRITE) { say("desktop", program_text(r.loaded, a)); }
+        else if (what == ASK_CHANCE) { give_chance(r.loaded); }
+        else if (what == ASK_WHICH_STEPS) { set_register(r, REG_RAX, steps()); }
+        else if (what == ASK_KEEP) { for (int i = 0; i < SCREEN_WORDS; i += 1) { kept[i] = word_shown(r, i); } }
+        else if (what == ASK_FAILED) { println("step " + int_to_str(a) + ": a layer is not what it is when it is drawn as a whole"); right = false; }
+        else if (what == ASK_COMPARE) { right = compare(r, kept, a) && right; }
+        else if (what == ASK_DONE && a == steps()) {
+            if (right) { println("same: yes"); return 0; }
+            println("same: no"); return 1;
+        }
+        else { println("the desktop asked for " + int_to_str(what)); return 1; }
+    }
+}
+
+int main() {
+    List<string> images = new List<string>();
+    images.push(desktop_same_program_image());
+    List<Room> rooms = new List<Room>();
+    rooms.push(new Room{heap: heap_pages(), screen: (SCREEN_WORDS + MACHINE_PAGE_WORDS - 1) / MACHINE_PAGE_WORDS, chip: 0});
+    match (start_in_rooms(images, rooms)) {
+        case Not(why) { println("the desktop did not start: " + why); return 1; }
+        case Programs(p) { return serve(p[0]); }
+    }
+}

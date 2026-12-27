@@ -1473,6 +1473,12 @@ void rt_verify_minor(int frame, int ret, int sp, int stack) {
 // collection takes grows with what has been allocated since the last.
 int schooner_least_room() { return 4194304; }
 
+// Whether blocks of more than 4 KiB that live on add to how much is allocated before the next collection. Not in a program
+// for Schooner: a collection takes time for each block, so what is allocated between two follows how much there is in small
+// blocks. One that holds a few large lists, such as pictures, would else make a million small blocks before the next
+// collection, and then stand still while they are looked at.
+int schooner_large_count() { return 1; }
+
 // The heap a full-only collector lets the program reach before it collects again, with L
 // the live size at the last full collection: L + max(L, schooner_least_room()). The generational
 // policy keeps within it (GENERATIONAL-GC.md §3).
@@ -1530,6 +1536,8 @@ void rt_gc_collect(int frame, int ret, int sp, bool want_full) {
         // between collections (the bound and why it is not tighter: GENERATIONAL-GC.md §3).
         // Near the limit, sooner, as rt_sweep decides.
         int room = rt_gc_budget() - rt_word(RT_D_LIVE);
+        int swept = rt_word(RT_D_TRIGGER) - rt_word(RT_D_ALLOCATED);
+        if (schooner_large_count() == 0 && room > swept) { room = swept; }
         int left = (rt_word(RT_D_HEAP_END) - rt_word(RT_D_HEAP)) / 2;
         if (room > left) { room = left; }
         if (room < schooner_least_room()) { room = schooner_least_room(); }
@@ -1581,6 +1589,7 @@ void rt_sweep(bool clear_marks, bool merge) {
     int nblk = 0;
     int smallest = 0;
     int largest = 0;
+    int large = 0;
     // A marked header is odd; the free descriptor must not look like one.
     if ((free & 1) != 0) { rt_mem_fault("a corrupted free descriptor", "CWE-787"); }
     while (end - p >= 16) {
@@ -1597,6 +1606,7 @@ void rt_sweep(bool clear_marks, bool merge) {
             // generations are off.
             if (clear_marks) { rt_poke(p, hdr - 1); }
             live += size;
+            if (size > 4096) { large += size; }
             if (run != 0) {
                 // The dead blocks [run, p) go back on the free lists. A run of 4 KiB or
                 // more becomes one large block (rt_free_block), and so, near the limit, does
@@ -1661,6 +1671,7 @@ void rt_sweep(bool clear_marks, bool merge) {
     // limit would have only the holes between live blocks to offer, and a block larger
     // than any hole could not be placed however much was free. The top stays free for it.
     int room = live;
+    if (schooner_large_count() == 0) { room = live - large; }
     int left = (rt_word(RT_D_HEAP_END) - rt_word(RT_D_HEAP)) / 2;
     if (room > left) { room = left; }
     if (room < schooner_least_room()) { room = schooner_least_room(); }

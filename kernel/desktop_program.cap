@@ -8,85 +8,28 @@
 // from bit 44, and 44 bits of what it says. It is Tainted from the moment it is read.
 import "helm/ask.cap";
 import "helm/desktop.cap";
+import "desktop_parts.cap";
 import "desktop_words.cap";
 
-// A finished part of a line, from pixel x on; both x and its length are even. A pixel is 32 bits, 0x00RRGGBB.
-export void screen_row(int x, int y, List<Tainted int> row) {
-    int at = (y * SCREEN_WIDE * DOTS + x) / 2;
-    for (int i = 0; i + 1 < row.len(); i += 2) { schooner_show(at + i / 2, (row[i] & 0xFFFFFF) | ((row[i + 1] & 0xFFFFFF) << 32)); }
-}
-
-// What an event says, from bit `from` on.
-Tainted int bits_of(Tainted int e, int from, int bits) { return (e >> from) & ((1 << bits) - 1); }
-Tainted int signed(Tainted int v, int bits) { if (v >= (1 << (bits - 1))) { return v - (1 << bits); } return v; }
-
-void take_event(Desktop d, Tainted int e) {
-    Tainted int kind = bits_of(e, 44, 4);
-    if ((kind >= 1 && kind <= 4) || kind == 7) { pointer(d, signed(bits_of(e, 0, 16), 16), signed(bits_of(e, 16, 16), 16)); }
-    if (kind == 2) { press_down(d); refresh(d); }           // a press is answered before what follows it
-    if (kind == 3) { press_up(d); refresh(d); }
-    if (kind == 4) { wheel(d, signed(bits_of(e, 32, 12), 12)); }
-    if (kind == 7) { press_other(d); }
-    if (kind == 5) { key(d, bits_of(e, 0, 21)); }
-    if (kind == 6) { hour(d, bits_of(e, 0, 11), bits_of(e, 11, 3), bits_of(e, 14, 5), bits_of(e, 19, 4)); }
-}
-
-int hex_digit(int ch) { if (ch >= 'a') { return ch - 87; } return ch - 48; }
-
-// The four fonts and the sample faces, which the build puts in as hexadecimal text.
-Tainted built_in(int which) {
-    string hex = built_in_text(which);
-    List<string> bytes = new List<string>();
-    for (int i = 0; i + 1 < hex.len(); i += 2) { bytes.push(char_str(16 * hex_digit(hex.at(i)) + hex_digit(hex.at(i + 1)))); }
-    return taint(join(bytes, ""));
-}
-
-// The pictures are text too, four letters for three bytes.
-int sixth(int ch) {
-    if (ch >= 'a') { return ch - 71; }
-    if (ch >= 'A') { return ch - 65; }
-    if (ch >= '0') { return ch + 4; }
-    if (ch == '+') { return 62; }
-    return 63;
-}
-int packed(string text, int i) {
-    int at = i / 3 * 4; int k = i % 3;
-    if (at + 3 >= text.len()) { return 0; }
-    return (((sixth(text.at(at + k)) << 6) | sixth(text.at(at + k + 1))) >> (4 - 2 * k)) & 255;
-}
-
-// A photograph: how light every pixel is, then two planes of colour, each for squares of two by two, as JPEG has them.
-Pixmap photograph(int which) {
-    string text = built_in_text(which); Pixmap pm = blank(THUMB_W, THUMB_H);
-    int half = THUMB_W / 2; int blue = THUMB_W * THUMB_H; int red = blue + half * (THUMB_H / 2);
-    for (int y = 0; y < THUMB_H; y += 1) { for (int x = 0; x < THUMB_W; x += 1) {
-        int at = y / 2 * half + x / 2;
-        int l = packed(text, y * THUMB_W + x) * 65536 + 32768;
-        int b = packed(text, blue + at) - 128; int r = packed(text, red + at) - 128;
-        pm.px[y * THUMB_W + x] = argb(255, clamp((l + 91881 * r) / 65536, 0, 255), clamp((l - 22554 * b - 46802 * r) / 65536, 0, 255), clamp((l + 116130 * b) / 65536, 0, 255));
-    } }
-    return pm;
-}
-
 int main() {
-    if (let d = open_desktop(SCREEN_WIDE, SCREEN_HIGH, built_in(0), built_in(1), built_in(2), built_in(3), built_in(4))) {
-        for (int i = 0; i < 3; i += 1) { photo_print(d.s, photograph(5 + i)); }
-        int ticked = 0;
-        bool typed = false;                                 // whether keys were all that came
+    if (let d = whole_desktop()) {
+        int ticked = 0; bool untidy = true;                 // whether much has been thrown away since it was last collected
+        refresh(d);
+        while (!settled(d)) { work(d); }                    // the first picture is shown whole
         while (true) {
-            if (typed) { show_typed(d); } else { refresh(d); }
+            int from = time_now();
             int most = 1000;
-            if (unsettled(d)) { most = 300; }
-            if (busy(d)) { most = 110; }
-            int count = schooner_ask(ASK_DESKTOP, most, 0, 0, 0);
-            typed = count > 0;
-            for (int i = 0; i < count; i += 1) {
-                Tainted int e = schooner_word(i);
-                if (bits_of(e, 44, 4) != 5) { typed = false; }
-                take_event(d, e);
-            }
+            if (work(d)) { most = 0; took(d, time_now() - from); }
+            else if (busy(d) || waiting(d)) { most = 110; }
+            else if (untidy) { schooner_tidy(); untidy = false; most = 0; }
+            // Whatever was pressed meanwhile is answered before any more is drawn.
+            int whole = 0; if (settled(d)) { whole = 1; }
+            int count = schooner_ask(ASK_DESKTOP, most, whole, 0, 0);
+            untidy = untidy || d.drew >= 0 || count > 0;
+            for (int i = 0; i < count; i += 1) { take_event(d, schooner_word(i)); }
             int now = time_now() / 1000;
-            if (now - ticked >= 110) { ticked = now; later_on(d); }
+            if (now - ticked >= 110) { passed(d, now - ticked); ticked = now; later_on(d); }
+            refresh(d);
         }
     }
     println("the fonts would not load");

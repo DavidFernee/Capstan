@@ -210,6 +210,10 @@ if "$ROOT/bin/capstan" run "$ROOT/kernel/helm/space_trace.cap" >"$tmp/space.trac
         if $PY "$ROOT/tests/helm/mine.py" "$ROOT" "$C" arm >"$tmp/mine.out" 2>&1; then pass; else fail "Mine Clearance on ARM: $(tail -25 "$tmp/mine.out")"; fi
         if $PY "$ROOT/tests/helm/seachest.py" "$ROOT" "$C" arm >"$tmp/seachest.out" 2>&1; then pass; else fail "Seachest in a program on ARM: $(tail -25 "$tmp/seachest.out")"; fi
         if $PY "$ROOT/tests/helm/screen.py" "$ROOT" "$C" arm >"$tmp/screen.out" 2>&1; then pass; else fail "a program with a screen on ARM: $(tail -25 "$tmp/screen.out")"; fi
+        # The desktop needs the files of the design, which come in a pull request of their own.
+        if grep -qs draw_place_as "$ROOT/examples/shroud/schooner/pilot/host.cap"; then
+            if $PY "$ROOT/tests/helm/desktop_quick.py" "$ROOT" "$C" "$ROOT/examples/shroud/schooner" >"$tmp/quick.out" 2>&1; then pass; else fail "the desktop on a slow processor: $(tail -60 "$tmp/quick.out")"; fi
+        fi
         if $PY "$ROOT/tests/helm/storage.py" "$ROOT" "$C" arm >"$tmp/storage.out" 2>&1; then pass; else fail "storage on ARM: $(tail -25 "$tmp/storage.out")"; fi
     elif (( status == 3 )); then missing="$(cat "$tmp/arm.out")"
     else fail "Schooner on ARM: $(tail -25 "$tmp/arm.out")"; fi

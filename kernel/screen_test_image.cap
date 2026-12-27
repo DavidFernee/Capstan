@@ -9,24 +9,28 @@ import "screen_test_words.cap";
 
 const int SCREEN_PAGES = 700;               // more than one table holds, and not a whole number of them
 
-// Whether every word of the screen is as the program was to write it.
-bool drawn(Running r) {
-    for (int i = 0; i < r.loaded.room.screen * MACHINE_PAGE_WORDS; i += 1) {
-        if (machine_read(r.loaded.screen_first + i / MACHINE_PAGE_WORDS, i % MACHINE_PAGE_WORDS) != i * 3 + 1) { return false; }
+// Whether every word of the screen is as the program was to write it: nothing but zeros, if it tries a bad run.
+bool drawn(Running r, int which) {
+    int words = r.loaded.room.screen * MACHINE_PAGE_WORDS;
+    for (int i = 0; i < words; i += 1) {
+        int held = machine_read(r.loaded.screen_first + i / MACHINE_PAGE_WORDS, i % MACHINE_PAGE_WORDS);
+        if ((which > 0 && held != 0) || (which == 0 && !as_written(i, words, held))) { return false; }
     }
     return true;
 }
 
 // Run a program until it does what it may not. Returns whether all went as it should.
-bool tried(Running r, string name) {
+bool tried(Running r, string name, int which) {
     int words = r.loaded.room.screen * MACHINE_PAGE_WORDS;
     bool looked = words == 0;
+    int sum = which;
+    if (which == 0) { sum = LIST_WORDS / 1000 * 7; }
     while (true) {
         int why = run(r, MACHINE_LONGEST);
         if (why == STOPPED_BY_TIMER) { continue; }
         if (why != STOPPED_TO_ASK) {
             println(name + " was stopped, for " + int_to_str(why));
-            return looked && (words == 0 || drawn(r));
+            return looked && (words == 0 || drawn(r, which));
         }
         int what = register_of(r, REG_RAX);
         int a = register_of(r, REG_RDI);
@@ -34,7 +38,8 @@ bool tried(Running r, string name) {
         if (what == ASK_WRITE) { say(name, program_text(r.loaded, a)); }
         else if (what == ASK_CHANCE) { give_chance(r.loaded); }
         else if (what == ASK_SCREEN_WORDS) { set_register(r, REG_RAX, words); }
-        else if (what == ASK_LOOK && !looked && a == LIST_WORDS / 1000 * 7 && drawn(r)) { looked = true; }
+        else if (what == ASK_WHICH) { set_register(r, REG_RAX, which); }
+        else if (what == ASK_LOOK && !looked && a == sum && drawn(r, which)) { looked = true; }
         else {
             println(name + " went on, or its screen is not what it drew: " + int_to_str(what) + ", " + int_to_str(a));
             return false;
@@ -76,12 +81,17 @@ int main() {
     List<Room> rooms = new List<Room>();
     rooms.push(new Room{heap: heap, screen: SCREEN_PAGES, chip: 0});
     rooms.push(new Room{heap: second_heap, screen: 0, chip: 0});
+    for (int i = 0; i < BAD_RUNS + BAD_LAYS; i += 1) {
+        images.push(screen_test_program_image());
+        rooms.push(new Room{heap: 256, screen: 1, chip: 0});
+    }
     match (start_in_rooms(images, rooms)) {
         case Not(why) { println("not started: " + why); }
         case Programs(p) {
-            bool first = tried(p[0], "with a screen");
-            bool second = tried(p[1], "without");
-            if (first && second && drawn(p[0])) {
+            bool first = tried(p[0], "with a screen", 0);
+            bool second = tried(p[1], "without", 0);
+            for (int i = 1; i <= BAD_RUNS + BAD_LAYS; i += 1) { second = tried(p[1 + i], "with bad run " + int_to_str(i), i) && second; }
+            if (first && second && drawn(p[0], 0)) {
                 println("screen: passed");
                 return 0;
             }
