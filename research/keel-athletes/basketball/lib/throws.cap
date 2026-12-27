@@ -1,0 +1,42 @@
+// Keel basketball: throws. What is basketball's own when lib/bodies of netball moves its players: which move each way of sending the ball is, how low they stand, and the dribble between a catch and whatever comes after it.
+//
+// Netball has a file like this with the same names in it. A dribble is two holds with a gap between them: the first ends as he puts it on the floor and the second begins as it comes up into his hands, and in between
+// the ball is lib/dribble's, bounced along the way he goes.
+export const int OFF_THE_FLOOR=3;                                              // how it came: up from his own dribble
+export Nb as_thrown_(Physique b,Span s){Nb f=two_hand_pass_();int k=s.went;if(k==A_PASS_OVER){f=over_them_pass_();}if(k==A_JUMP_SHOT||k==A_FREE_THROW){f=shoots_it_().f;}if(k==A_LAY_UP||k==A_DUNK){f=lays_up_(b,3600,b.tall*210/1000);}if(k==TO_THE_FLOOR){f=to_the_floor_();}f.rad=BB_RAD;return f;}
+export int steps_out(int kind){if(kind==A_PASS_||kind==A_PASS_BY_THEM){return 520;}if(kind==A_PASS_OVER){return 420;}return 0;}
+export int weight_on(int kind){return steps_out(kind)*30/100;}
+// The leap of a shot is in the tape, as every leap is, so that his feet know of it: his move gives only the bend before.
+export bool leaps_to_send(int kind){return kind==A_JUMP_SHOT||kind==A_LAY_UP||kind==A_DUNK;}
+// From before his chest down to his right hip, the left hand leaving it on the way.
+const int PUTS_DOWN=300;
+Nb to_the_floor_(){Movement m=movement("putting it on the floor",BY_HAND,RIGHT_SIDE,PUTS_DOWN);Stance a=waits_();Stance c=standing_pose();trunk(c,-4,24,0,-3,14,0,4,-20);arms_(c,20,84,34,20,60,16);m.beat(0,a,BOTH_FEET);m.beat(PUTS_DOWN,c,BOTH_FEET);m.beat(PUTS_DOWN+300,c,BOTH_FEET);Nb f=nb_(m);f.gets=0;f.lets=PUTS_DOWN;f.both(0,0,-90,280,38,28);
+    f.h.push(new Hold_{at:PUTS_DOWN*6/10,ball:p3(-150,-330,330),lf:way(-1000,0,200),la:way(0,-300,950),rf:way(200,-800,500),ra:way(160,300,900),left:500,wide:0});f.h.push(new Hold_{at:PUTS_DOWN,ball:p3(-300,-620,330),lf:way(-1000,0,200),la:way(0,-300,950),rf:way(0,-1000,260),ra:way(160,-260,1000),left:0,wide:0});return f;}
+export Hold_ up_from_the_floor_(P3 q){return new Hold_{at:1000,ball:q,lf:way(-1000,0,200),la:way(0,-300,950),rf:way(0,-1000,260),ra:way(160,-260,1000),left:0,wide:0};}
+// ---- how low they stand. Whoever has the ball on the floor, and whoever is between the ball and the basket with his man near, are down by as much as they were at training; the faster they go the less.
+const int LOW_WITH_IT=85;const int LOW_AGAINST=125;                                   // mm for somebody 1750 tall, as in lib/drills
+bool against_(Tape t,int w,int i){int o=t.holder[i];return o>=0&&(o<A_SIDE)!=(w<A_SIDE)&&t.state[i]==IN_HAND;}
+int low_at_(Tape t,Her h,int i){int w=h.who;int by=0;if(t.busy.len()>w&&t.bounced[i]&&t.holder[i]==w){by=LOW_WITH_IT;}else if(against_(t,w,i)){by=LOW_AGAINST*m_clamp(6500-apart_flat_(t.path[w][i],t.path[t.holder[i]][i]),1200,4000)/4000;}return by*m_clamp(5200-h.t.fast[i],1000,3400)/3400;}
+int lowest_(Tape t,Her h,int i){int s=0;int n=0;for(int j=-7;j<=7;j+=1){int by=8-m_abs(j);s+=low_at_(t,h,m_clamp(i+j,0,t.many-1))*by;n+=by;}return s/n;}
+export int crouches_(Tape t,Her h,int i,int near){int own=h.t.high[i]*(m_max(1400-h.t.fast[i],0)*near/1024*50/1400)/1000;return m_max(own,lowest_(t,h,i)*(h.b.tall*PER_MM/1750));}
+// How much room there is about him to lean and hold his arms out in, to 1024: he stands up straight, and draws them in, in a crowd.
+int with_room_(Tape t,int w,int i){int s=0;for(int j=-5;j<=5;j+=1){int e=m_clamp(i+j,0,t.many-1);int near=1<<40;for(int o=0;o<t.path.len();o+=1){if(o!=w){near=m_min(near,apart_flat_(t.path[o][e],t.path[w][e]));}}s+=m_clamp((near-850)*1024/500,0,1024);}return s/11;}
+// Arms out for somebody defending, wider the nearer the ball; and for whoever is bouncing it, the other arm up between it and them.
+export void stands_ready_(Tape t,Her h,int i,Stance p){int low=lowest_(t,h,i);if(low<=0){return;}int free=with_room_(t,h.who,i);low=low*free/1024;bends_by_(p,1,low*64*5/100);bends_by_(p,4,low*64*7/100);bends_by_(p,7,-low*64*10/100);if(!against_(t,h.who,i)){return;}
+    int much=m_clamp(low*1024/LOW_AGAINST,0,1024)*m_clamp(4600-h.t.fast[i],0,2600)/2600*free/1024;int lead=LEFT_SIDE;if(h.who%2==1){lead=RIGHT_SIDE;}Stance q=turned_round(spread_(lead,24,24),h.face[i]/10);for(int s=0;s<2;s+=1){arms_like_(p,q,s,much);}}
+// ---- the dribble
+export const int A_BOUNCE_TAKES=720;                                                         // ms from one meeting of hand and ball to the next, or nearly
+struct Along_ { Bounced_ f;int from_;int picked; }                                     // from_: ms; picked: ms after that
+List<P3> way_from_(Her h,int from_,int all_){List<P3> q=new List<P3>();for(int ms=0;ms<=all_;ms+=EVERY_){q.push(path_at_(h.path,TAPE_MS,from_+ms));}return q;}
+// Which hand: the one further from the nearest of the others, once the first bounce has been made with the right; and the right again at the end, for whatever comes next begins there.
+List<int> hands_for_it_(Tape t,Her h,int from_,int all_){List<int> l=new List<int>();int hand=RIGHT_SIDE;int kept=0;for(int ms=0;ms<=all_;ms+=EVERY_){int i=m_clamp((from_+ms)/TAPE_MS,0,t.many-1);int near=1<<40;int side=0;for(int o=0;o<t.path.len();o+=1){if((o<A_SIDE)==(h.who<A_SIDE)){continue;}P3 d=less(t.path[o][i],h.path[i]);int far=long_flat_(d);if(far<near){near=far;side=(d.x*(tenths_cosine_(h.face[i])>>10)-d.z*(tenths_sine_(h.face[i])>>10))/1024;}}
+        kept+=EVERY_;if(near<2600&&m_abs(side)>250&&kept>1500){int want=LEFT_SIDE;if(side>0){want=RIGHT_SIDE;}if(want!=hand){hand=want;kept=0;}}if(ms<700||ms>all_-A_BOUNCE_TAKES*3){hand=RIGHT_SIDE;}l.push(hand);}return l;}
+Along_ along_(Tape t,Her h,Span a,int until){int from_=a.gone_ms;int all_=until-from_;List<P3> q=way_from_(h,from_,all_+900);List<int> face=new List<int>();for(int ms=0;ms<=all_+900;ms+=EVERY_){face.push(face_in_(h.face,TAPE_MS,from_+ms));}List<int> want=hands_for_it_(t,h,from_,all_);while(want.len()<q.len()){want.push(RIGHT_SIDE);}
+    Bounced_ f=handled_(h.b,q,face,want,0,170);int best=-1;for(int i=1;i<f.has.len();i+=1){if(f.has[i]==1+RIGHT_SIDE&&f.has[i-1]==0&&(i<=all_||best<0)){best=i;}}return new Along_{f:f,from_:from_,picked:m_max(best,1)};}
+P3 mm_each_second_(List<P3> l,int i,int ms){P3 a=l[m_max(i-ms,0)];P3 c=l[m_min(m_max(i-ms,0)+ms,l.len()-1)];return p3((c.x-a.x)*1000/ms/PER_MM,(c.y-a.y)*1000/ms/PER_MM,(c.z-a.z)*1000/ms/PER_MM);}
+export void bounces_it_(Tape t,Her h){while(t.busy.len()<t.path.len()){t.busy.push(new List<int>(t.many,0));}for(int k=0;k+1<h.spans.len();k+=1){Span a=h.spans[k];Span c=h.spans[k+1];if(a.went!=TO_THE_FLOOR||c.came!=OFF_THE_FLOOR){continue;}Along_ g=along_(t,h,a,c.latest);
+        a.sent=g.f.ball[0];a.left_at=mm_each_second_(g.f.ball,10,10);int at_=a.gone_ms+g.picked;c.at_ms=at_;c.got=g.f.ball[g.picked];c.came_at=mm_each_second_(g.f.ball,g.picked,8);c.from_=(at_+TAPE_MS/2)/TAPE_MS;c.live=c.from_;h.spans[k]=a;h.spans[k+1]=c;
+        for(int j=(a.gone_ms+BALL_MS-1)/BALL_MS;j*BALL_MS<at_&&j<t.ten.len();j+=1){t.ten[j]=g.f.ball[j*BALL_MS-a.gone_ms];}
+        for(int i=(a.gone_ms+TAPE_MS-1)/TAPE_MS;i*TAPE_MS<at_&&i<t.many;i+=1){int has=g.f.has[i*TAPE_MS-a.gone_ms];if(has==0){has=4;}t.busy[h.who][i]=has;}}}
+export void hands_that_bounce_(Tape t,Her h){for(int k=0;k+1<h.spans.len();k+=1){Span a=h.spans[k];Span c=h.spans[k+1];if(a.went!=TO_THE_FLOOR||c.came!=OFF_THE_FLOOR){continue;}Along_ g=along_(t,h,a,c.latest);
+        for(int i=(a.gone_ms+TAPE_MS-1)/TAPE_MS;i*TAPE_MS<c.at_ms&&i<t.many;i+=1){on_the_dribble_(h.b,g.f,h.l[i],i*TAPE_MS-a.gone_ms,h.face[i]);}}}

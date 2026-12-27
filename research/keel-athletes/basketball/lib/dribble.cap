@@ -1,0 +1,34 @@
+// Keel basketball: dribble. A ball bounced along any path, with either hand and from one to the other, and the hands that do it.
+//
+//   Bounced_ f=handled_(b,path,face,want,0,170);   f.ball[ms]        where it is every ms;   on_the_dribble_(b,f,p,ms,yaw);        his hands put where it is
+//
+// The ball is keel-ball's: a hand pushes it, and it falls, bounces and comes up by itself, to the same hand or across to the other. The drills and the match are both on this.
+export struct Bounced_ { List<P3> ball;List<List<P3>> hand;List<List<int>> near;List<List<int>> tilt;List<int> has; }   // every ms: the ball; for each hand where the ball is or will be for it, how much it goes there, and how far its palm looks across, to 1024
+export P3 hip_side_(List<P3> path,List<int> face,int ms,int left,int on,int high){P3 a=path_at_(path,EVERY_,ms);return to_her_side_(p3(a.x*PER_MM,high,a.z*PER_MM),face_in_(face,EVERY_,ms),left*PER_MM,on*PER_MM);}
+const int LETS_GO=260;                                                                          // ms for a hand to leave off
+// out_by, on_by: mm further to the side and ahead than somebody has it who stands with one foot in front, and how far ahead it crosses. want: which hand he would have it in, every EVERY_. The ball goes over when a dribble begins that would come back to the other.
+export Bounced_ handled_(Physique b,List<P3> path,List<int> face,List<int> want,int out_by,int on_by){Bounced_ o=new Bounced_{ball:new List<P3>(),hand:new List<List<P3>>(),near:new List<List<int>>(),tilt:new List<List<int>>(),has:new List<int>()};for(int s=0;s<2;s+=1){o.hand.push(new List<P3>());o.near.push(new List<int>());o.tilt.push(new List<int>());}
+    int lasts=(path.len()-1)*EVERY_;int k=b.tall*1000/1750;int h=want[0];int t=0;P3 v0=p3(0,1500,0);P3 met=p3(0,0,0);bool first=true;bool came=false;int since=1<<20;P3 rel=p3(0,0,0);
+    while(t<=lasts){int off=t+IN_CONTACT;int next=want[m_clamp((off+330)/EVERY_,0,want.len()-1)];bool over=next!=h;int v=long_flat_(speed_at_(path,EVERY_,m_clamp(off,0,lasts)));int quick=m_clamp(v,0,4600);int side=330+out_by-30*quick/4600;int ahead=330-30*quick/4600;int up_to=403+67*quick/4600;int down_to=325+65*quick/4600;int push=3700+300*quick/4600;
+        int a=1-2*h;int out=side;int meet=side;int front=ahead;if(over){out=110;meet=230;front=ahead+on_by;down_to=290+40*quick/4600;up_to=330+50*quick/4600;push-=300;}int h1=b.tall*down_to/1000*PER_MM;int h2=b.tall*up_to/1000*PER_MM;P3 begins=hip_side_(path,face,t,a*side*k/1000,ahead*k/1000,b.tall*(403+67*quick/4600)/1000*PER_MM);if(!first){begins=met;}
+        P3 c=hip_side_(path,face,off,a*out*k/1000,front*k/1000,h1);P3 q=hip_side_(path,face,off+40,a*out*k/1000,front*k/1000,h1);P3 along=p3((q.x-c.x)*25/PER_MM,0,(q.z-c.z)*25/PER_MM);P3 v1=p3(along.x,-push,along.z);int flies=330;int e=1-2*next;
+        for(int go=0;go<5;go+=1){Ball s=basketball();s.put(metres_of_(c));s.going(p3(qn(v1.x,1000),qn(v1.y,1000),qn(v1.z,1000)));int ms=0;while(ms<900&&(s.bounces==0||s.down||(q_to(s.at_.y,1000*PER_MM)<h2&&s.speed.y>0))){s.live(boards());ms+=1;}flies=ms;P3 g=units_of_(s.at_);P3 w=hip_side_(path,face,off+ms,e*meet*k/1000,(ahead+front*3)/4*k/1000,h2);v1=p3(v1.x+(w.x-g.x)*1000/ms/PER_MM,v1.y,v1.z+(w.z-g.z)*1000/ms/PER_MM);}
+        if(first){v0=p3(v1.x,1500,v1.z);}
+        for(int i=0;i<IN_CONTACT;i+=1){P3 r=p3(hermite_(begins.x,v0.x,c.x,v1.x,i,IN_CONTACT),hermite_(begins.y,v0.y,c.y,v1.y,i,IN_CONTACT),hermite_(begins.z,v0.z,c.z,v1.z,i,IN_CONTACT));int to=0;if(over){to=eased_in_(i*1024/IN_CONTACT);}int was=0;if(came){was=1024-eased_in_(i*1024/IN_CONTACT);}
+            o.ball.push(r);o.hand[h].push(r);o.near[h].push(1024);o.tilt[h].push(m_max(to,was));o.has.push(1+h);resting_(o,1-h,path,face,t+i,since,rel);since+=1;}
+        Ball s=basketball();s.put(metres_of_(c));s.going(p3(qn(v1.x,1000),qn(v1.y,1000),qn(v1.z,1000)));List<P3> way_=new List<P3>();for(int i=0;i<flies;i+=1){way_.push(units_of_(s.at_));s.live(boards());}met=units_of_(s.at_);v0=p3(q_to(s.speed.x,1000),q_to(s.speed.y,1000),q_to(s.speed.z,1000));
+        if(over){since=0;rel=p3(a*out*k/1000,front*k/1000,h1);}
+        for(int i=0;i<flies;i+=1){o.ball.push(way_[i]);o.has.push(0);P3 ready=p3(hermite_(c.x,along.x,met.x,v0.x,i,flies),hermite_(c.y,v1.y/6,met.y,v0.y,i,flies)+rests_(i,flies)*k/1000,hermite_(c.z,along.z,met.z,v0.z,i,flies));
+            if(!over){o.hand[h].push(ready);o.near[h].push(1024);int was=0;o.tilt[h].push(was);resting_(o,1-h,path,face,off+i,since,rel);}
+            else{// the other hand comes to meet it, moving at the end as the ball does
+                resting_(o,h,path,face,off+i,since,rel);int left_=flies-i;P3 w=hip_side_(path,face,off+i,e*(meet+60*left_/flies)*k/1000,((ahead+front*3)/4+20)*k/1000,h2+70*PER_MM*left_/flies);int u=eased_in_(m_clamp((160-left_)*1024/160,0,1024));P3 z=p3(met.x-v0.x*left_/1000*PER_MM,met.y-v0.y*left_/1000*PER_MM/2,met.z-v0.z*left_/1000*PER_MM);o.hand[next].push(partly_to(w,z,u));o.near[next].push(eased_in_(i*1024/flies));o.tilt[next].push(1024);}
+            since+=1;}
+        t=off+flies;first=false;came=over;h=next;}
+    return o;}
+// The hand that has not got it: on from where it let the ball go, and away.
+void resting_(Bounced_ o,int s,List<P3> path,List<int> face,int ms,int since,P3 rel){int u=m_clamp(since*1024/LETS_GO,0,1024);o.hand[s].push(hip_side_(path,face,ms,rel.x,rel.y,rel.z+eased_in_(u)*60*PER_MM/1024));o.near[s].push(1024-eased_in_(u));o.tilt[s].push(1024);}
+P3 way_facing_(int left,int up,int on,int yaw){return one_long(to_her_side_(p3(0,up<<10,0),yaw,left<<10,on<<10));}
+// His hands put where the ball is.
+export void on_the_dribble_(Physique b,Bounced_ f,Stance p,int ms,int yaw){for(int s=0;s<2;s+=1){int i=m_clamp(ms,0,f.ball.len()-1);int near=f.near[s][i];if(near<=0){continue;}int a=1-2*s;int t=f.tilt[s][i];int _s=hand_to_(b,p,s,f.hand[s][i],way_facing_(-a*620*t/1024,-1000,260,yaw),way_facing_(-a*160,-260,1000,yaw),BB_RAD,180,near);}}
+// The arms of somebody who has it in one hand: that arm ready over the ball and the other up between it and whoever wants it.
+export void guards_it_(Stance p,int hand,int much,int yaw){Stance q=standing_pose();if(hand==RIGHT_SIDE){arms_(q,20,84,34,20,50,16);}else{arms_(q,20,50,16,20,84,34);}q=turned_round(q,yaw/10);for(int s=0;s<2;s+=1){for(int k=0;k<4;k+=1){P3 v=p.w(s,k);P3 u=q.w(s,k);P3 e=one_long(partly_to(one_long(v),one_long(u),much));p.way_(s,k,e.x>>10,e.y>>10,e.z>>10);}}}

@@ -9,10 +9,13 @@ WHOM_="$(undrawn $WHO_ $TRAINING $BALL_) $NET_/lib/squad.cap"
 HOOPERS="$WHOM_ $NET_/lib/match.cap $OURS_"                                                      # what players can do
 GAME="$HOOPERS $N/lib/match.cap"                                                              # and playing
 MOVES="$WHOM_ $SHOOTS_ $MADE_/form.cap $NET_/lib/moves.cap $OURS_ $N/lib/holds.cap $N/lib/moves.cap $N/lib/low.cap $ATHLETES_/lib/footwork.cap $ATHLETES_/lib/bearing.cap $ATHLETES_/lib/rising.cap $ATHLETES_/lib/errand.cap"                 # their bodies doing it
-STEPS_="$POSSIBLE $ATHLETES_/football/match/footing.cap $NET_/lib/play.cap $N/lib/play.cap"
+STEPS_="$POSSIBLE $ATHLETES_/football/match/footing.cap $NET_/lib/play.cap $N/lib/play.cap $N/lib/dribble.cap"
 DRILLED="$MOVES $STEPS_ $N/lib/drills.cap $MADE_/sketch.cap"                      # the training they do
 SET="$MOVES $STEPS_"                                                                          # four of them in a drawn play
 SKETCHED="$MOVES $MADE_/sketch.cap"
+# A stretch of the match with real bodies: how netball moves whoever plays with a ball in the hands, on this court and with what is basketball's own.
+PLAYED_OUT="$MOVES $POSSIBLE $NET_/lib/match.cap $N/lib/match.cap $NET_/lib/tape.cap $N/lib/dribble.cap $N/lib/throws.cap $NET_/lib/bodies.cap $NET_/lib/giving_way.cap $N/lib/taped.cap"
+PLAYED_SEEN="$PLAYED_OUT $MADE_/sketch.cap"
 SETTLED="$SET $MADE_/sketch.cap"
 S=research/keel-sport; KEEP_=$N; N=research/keel-twin; . "$S/sources.sh"; N=$KEEP_; ARENA="$SPORT research/keel-athletes/tennis/lib/court.cap research/keel-athletes/tennis/venues/rod_laver.cap $N/lib/court.cap $N/venues/arenas.cap $N/venues/outsides.cap $N/venues/surroundings.cap"
 READS_="lib/std/text.cap $ATHLETES_/lib/figures.cap $MADE_/form.cap $MADE_/taken.cap $ATHLETES_/football/game/acted.cap"                       # what somebody does, written down by one program for another to draw

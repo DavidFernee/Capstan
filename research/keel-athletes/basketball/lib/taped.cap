@@ -1,0 +1,49 @@
+// Keel basketball: taped. A stretch of the match written down as it is played, for bodies to follow, as netball's lib/tape has it.
+//
+//   Hoops g=hoops_match(7,false);  Tape t=a_play(g,3);  makes_room(t);  List<Her> l=everybody(t);         the fourth time somebody gets the ball to begin play with, until play stops
+//
+// In flight the ball is the match's own, from where it left a hand to where it came to one. The match says only that a dribble is going on: here it is given its beginning and its latest end, so that whatever he does next has
+// the time his arms take for it, and lib/throws puts the bounces in.
+const int KEEPS_APART=870;                                                     // mm from middle to middle: more than netball's people, since these are bigger, stand wider and lean further
+const int WINDS_UP=470;const int UP_WITH_IT=560;const int TWO_STEPS=620;const int STAYS_AFTER=900;               // ms before the ball goes that it must be in both hands, for a pass, a jump shot and a lay-up; and how long bodies go on after play stops
+int needs_(int kind){if(kind==A_JUMP_SHOT||kind==A_FREE_THROW){return UP_WITH_IT;}if(kind==A_LAY_UP||kind==A_DUNK){return TWO_STEPS;}return WINDS_UP;}
+struct Bounces_ { int who;int from_;int until; }
+export Tape no_tape_(List<Able> able){Tape t=new Tape{many:0,path:new List<List<P3>>(),up:new List<List<bool>>(),hands:new List<List<P3>>(),ball:new List<P3>(),ten:new List<P3>(),lies:new List<Seat_>(),free:new List<bool>(),state:new List<int>(),holder:new List<int>(),shooting:new List<bool>(),clock:new List<int>(),spans:new List<Span>(),leaps:new List<NbLeap>(),touches:new List<Touch>(),said:new List<Said>(),calls:new List<Called>(),able:able,pins:new List<List<Pin_>>(),settled:false,room:KEEPS_APART,rad:BB_RAD,keeps_off:80,posts:new List<BodyRod>(),eyes:new List<P3>(),busy:new List<List<int>>(),bounced:new List<bool>()};
+    for(int i=0;i<able.len();i+=1){t.path.push(new List<P3>());t.up.push(new List<bool>());t.hands.push(new List<P3>());}return t;}
+// How high his hands are when he stands and reaches, mm.
+int reach_up_(Pl_ q){return stands_and_reaches(q.p)-90;}
+export Tape a_play(Hoops g,int skip){int seen=0;int was=g.state;int guard_=0;while(guard_<200000){guard_+=1;g.step();if(was==DEAD&&g.state==IN_HAND){if(seen==skip){break;}seen+=1;}was=g.state;}return taped_hoops(g,40000);}
+// From now until play stops, or for so long.
+export Tape taped_hoops(Hoops g,int most){List<Able> able=new List<Able>();for(int i=0;i<10;i+=1){able.push(g.c[i].p);}Tape t=no_tape_(able);g.taping=true;g.changed=new List<Changed_>();int t0=g.now;List<Bounces_> rolls=new List<Bounces_>();int first=g.holder;P3 got0=mm32_(g.metres_(g.c[m_max(first,0)].mx(),g.c[m_max(first,0)].chest,g.c[m_max(first,0)].mz()));int stop=-1;List<int> fumbled=new List<int>(10,0);int told=g.said.len();P3 last=mm32_(g.b.at_);bool on=false;
+    while(g.now-t0<most&&(stop<0||g.now-stop<STAYS_AFTER)){int now=g.now-t0;
+        if(now%TAPE_MS==0){for(int i=0;i<10;i+=1){Pl_ q=g.c[i];t.path[i].push(p3(q.mx(),0,q.mz()));t.up[i].push(false);t.hands[i].push(p3(0,0,0));}t.state.push(g.state);t.holder.push(g.holder);t.shooting.push(false);t.clock.push(g.now);t.bounced.push(g.state==IN_HAND&&g.how==ON_THE_FLOOR);int e=1;if(g.holder>=0){e=g.way(g.holder);}t.eyes.push(p3(0,2600,BASKET_FAR*e));}
+        for(int i=0;i<10;i+=1){fumbled[i]=g.c[i].fumbled;}int had=g.holder;bool before=on;g.step();P3 b=mm32_(g.b.at_);if(g.state==IN_FLIGHT||g.state==LOOSE_BALL||g.state==DEAD){t.ten.push(partly_to(last,b,512));}else{t.ten.push(last);}t.ten.push(b);last=b;
+        if(g.state==DEAD){for(int i=0;i<STEP_MS;i+=1){int near=0;if(g.b.at_.z<0){near=1;}with_hoop(g.b,g.h[near]);}}
+        on=g.state==IN_HAND&&g.how==ON_THE_FLOOR;if(on&&(!before||g.holder!=had)){rolls.push(new Bounces_{who:g.holder,from_:now,until:-1});}if(before&&!on&&rolls.len()>0){rolls[rolls.len()-1].until=now+STEP_MS;}
+        int turn=(now+STEP_MS)/TAPE_MS;for(int i=0;i<10;i+=1){Pl_ q=g.c[i];if(q.fumbled==300&&fumbled[i]<300){t.touches.push(new Touch{who:i,at_:turn,where_:b});}if(q.up&&q.jumps_at>g.now-STEP_MS&&q.jumps_at<=g.now){int air=whole_root_(2*q.leap*1000000/EARTH);t.leaps.push(new NbLeap{who:i,at_:now+air,up:q.leap});}}
+        while(told<g.said.len()){t.said.push(new Said{at_:turn,text:g.said[told],a:g.r.points[0],b:g.r.points[1],goal:-1});told+=1;}
+        if(g.state==DEAD&&stop<0){stop=g.now;}}
+    if(rolls.len()>0&&rolls[rolls.len()-1].until<0){rolls[rolls.len()-1].until=g.now-t0;}
+    t.many=t.path[0].len();int end=(t.many-1)*TAPE_MS;while(t.ten.len()>(t.many-1)*4+1){t.ten.pop();}while(t.ten.len()<(t.many-1)*4+1){t.ten.push(last);}for(int i=0;i<t.ten.len();i+=1){t.free.push(true);}g.taping=false;
+    // Who had it from when to when; the first of them has it already.
+    List<Span> l=new List<Span>();if(first>=0){l.push(comes_to_(first,0,BY_FETCHING,got0,p3(0,0,0),end));}
+    for(int i=0;i<g.changed.len();i+=1){Changed_ h=g.changed[i];int ms=h.ms-t0;if(!h.gone){int how=BY_CATCH;l.push(comes_to_(h.who,ms,how,mm32_(h.at_),mm1_(h.speed),end));continue;}int k=l.len()-1;if(k<0||l[k].went!=TO_KEEP||h.kind==KNOCKED_OUT){if(k>=0){l[k].gone_ms=ms;l[k].went=A_PASS_;l[k].sent=mm32_(h.at_);l[k].left_at=mm1_(h.speed);l[k].to=mm1_(h.aim);}continue;}Span s=l[k];s.gone_ms=ms;s.went=h.kind;s.sent=mm32_(h.at_);s.left_at=mm1_(h.speed);s.to=mm1_(h.aim);l[k]=s;leaps_for_it_(t,g,s);}
+    // Each dribble makes two holds of one.
+    for(int k=0;k<l.len();k+=1){Span s=l[k];int from_=-1;int until=-1;for(int r=0;r<rolls.len();r+=1){if(rolls[r].who==s.who&&rolls[r].from_>=s.at_ms-STEP_MS&&rolls[r].from_<s.gone_ms){from_=rolls[r].from_;until=rolls[r].until;}}
+        P3 basket=p3(0,2600,BASKET_FAR*g.way(s.who));if(from_<0){t.spans.push(timed_(t,s));continue;}int soonest=m_max(from_,s.at_ms+settles_(able[s.who],s));int latest=m_min(until+120,s.gone_ms-needs_(s.went));if(s.went==TO_KEEP){latest=m_min(until,end-200);}int many=(latest-soonest)/A_BOUNCE_TAKES;if(many<1){t.spans.push(timed_(t,s));continue;}
+        // What is over is shared: some before he begins, some after he has picked it up.
+        int begins=soonest+m_min((latest-soonest-many*A_BOUNCE_TAKES)/2,260);Span a=spans_twin_(s);Span c=spans_twin_(s);P3 mid=chest_of_(t,s.who,begins/TAPE_MS);a.gone_ms=begins;a.went=TO_THE_FLOOR;a.sent=mid;a.left_at=p3(0,0,0);a.to=basket;c.at_ms=latest;c.latest=latest;c.came=OFF_THE_FLOOR;c.got=mid;c.came_at=p3(0,0,0);t.spans.push(timed_(t,a));t.spans.push(timed_(t,c));}
+    for(int k=0;k<t.spans.len();k+=1){Span s=t.spans[k];for(int i=(s.at_ms+BALL_MS-1)/BALL_MS;i<t.ten.len()&&i*BALL_MS<=s.gone_ms;i+=1){t.ten[i]=chest_of_(t,s.who,i/4);t.free[i]=false;}}
+    for(int i=0;i<t.many;i+=1){if(t.holder[i]>=0){t.ball.push(chest_of_(t,t.holder[i],i));}else{t.ball.push(t.ten[i*4]);}}
+    roomy_(t);return t;}
+Span comes_to_(int who,int ms,int how,P3 got,P3 speed,int end){return new Span{who:who,from_:0,until:0,came:how,went:TO_KEEP,got:got,sent:p3(0,0,0),to:p3(0,0,0),marked:false,at_ms:ms,gone_ms:end,came_at:speed,left_at:p3(0,0,0),live:0,came_on:p3(0,0,0),went_on:p3(0,0,0),latest:0};}
+Span spans_twin_(Span s){return new Span{who:s.who,from_:s.from_,until:s.until,came:s.came,went:s.went,got:s.got,sent:s.sent,to:s.to,marked:s.marked,at_ms:s.at_ms,gone_ms:s.gone_ms,came_at:s.came_at,left_at:s.left_at,live:s.live,came_on:s.came_on,went_on:s.went_on,latest:s.latest};}
+// How long until it can be at his hip: longer for a ball taken high.
+int settles_(Able a,Span s){return 300+m_clamp((m_abs(s.got.y/PER_MM-a.tall()*620/1000)-300)/3,0,240);}
+Span timed_(Tape t,Span s){s.gone_ms=m_min(s.gone_ms,(t.many-1)*TAPE_MS);s.from_=m_clamp((s.at_ms+TAPE_MS/2)/TAPE_MS,0,t.many-2);s.until=m_min(m_max((s.gone_ms+TAPE_MS/2)/TAPE_MS,s.from_+1),t.many-1);s.live=s.from_;s.came_on=t.path[s.who][s.from_];s.went_on=t.path[s.who][s.until];
+    // From where a dunk goes in, his hand is over the ring and he is under it.
+    if(s.went==A_DUNK){P3 v=less(p3(s.sent.x/PER_MM,0,s.sent.z/PER_MM),s.went_on);int d=m_max(long_flat_(v),1);int by=m_clamp(d-420,0,900);s.went_on=p3(s.went_on.x+v.x*by/d,0,s.went_on.z+v.z*by/d);}return s;}
+// He goes up with a shot, and those near him go up at it, a hand as high as it gets, between him and the ring.
+void leaps_for_it_(Tape t,Hoops g,Span s){if(!leaps_to_send(s.went)){return;}Pl_ q=g.c[s.who];int up=m_min(q.leap*62/100,310)+20;if(s.went!=A_JUMP_SHOT){up=q.leap*85/100;}t.leaps.push(new NbLeap{who:s.who,at_:s.gone_ms+10,up:up});
+    int i0=m_clamp(s.gone_ms/TAPE_MS,0,t.many-1);for(int o=0;o<10;o+=1){if((o<A_SIDE)==(s.who<A_SIDE)||apart_flat_(t.path[o][i0],t.path[s.who][i0])>2600){continue;}int rises=-1;for(int k=0;k<t.leaps.len();k+=1){NbLeap u=t.leaps[k];if(u.who==o&&m_abs(u.at_-s.gone_ms)<600){rises=k;}}
+        for(int i=m_max(i0-7,0);i<i0+7&&i<t.many;i+=1){P3 me=t.path[o][i];P3 it=t.path[s.who][i];int d=m_max(apart_flat_(me,it),1);int high=reach_up_(g.c[o]);if(rises>=0){NbLeap u=t.leaps[rises];int half=whole_root_(2*u.up*1000000/EARTH);int e=m_abs(i*TAPE_MS-u.at_);if(e<half){high+=u.up-u.up*e/half*e/half;}}t.up[o][i]=true;t.hands[o][i]=p3(me.x+(it.x-me.x)*330/d,high,me.z+(it.z-me.z)*330/d);}}}

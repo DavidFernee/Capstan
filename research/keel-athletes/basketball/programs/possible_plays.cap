@@ -1,0 +1,13 @@
+// Looks for what no body can do, and for anybody inside anybody, in one play of the match with real bodies: from somebody getting the ball to begin with until play stops.       possible_plays SEED WHICH [MOST]
+int main(){List<Tainted> l=args(3,8,32);List<int> n=new List<int>();for(int i=0;i<l.len();i+=1){if(let v=validate_int(l[i])){n.push(v);}}if(n.len()<2){return 2;}while(n.len()<3){n.push(40);}
+    Hoops g=hoops_match(m_clamp(n[0],1,9999),false);Tape t=a_play(g,m_clamp(n[1],0,60));makes_room(t);List<Her> all_=everybody(t);Watch w=watching();for(int i=0;i<10;i+=1){int _k=w.player($"{i} {plays_at(i%A_SIDE)}",all_[i].b,t.able[i].top_fresh());}
+    w.thing(0,"the ball",p3(0,90000,0),p3(0,90000,0),BB_RAD*PER_MM);w.now=new List<Stood_>();w.together(0);int off=0;int off_at=0;int off_who=0;int looks=0;
+    for(int i=0;i<t.many;i+=1){int ms=i*TAPE_MS;List<Rig> rigs=new List<Rig>();for(int q=0;q<10;q+=1){Rig r=rigged(all_[q].b,all_[q].l[i]);rigs.push(r);w.sees(q,ms,r);}P3 b=t.ten[m_min(i*4,t.ten.len()-1)];int near=-1;
+        for(int q=0;q<10;q+=1){int has=t.busy[q][i];for(int s=0;s<all_[q].spans.len();s+=1){Span p=all_[q].spans[s];if(ms>=p.at_ms&&ms<=p.gone_ms){has=3;}if(ms>=p.at_ms-120&&ms<=p.gone_ms+80){near=q;}}
+            if(has!=0){near=q;}if((has&3)!=0){looks+=1;int least=100000;for(int s=0;s<2;s+=1){least=m_min(least,long_(less(rigs[q].hand[s].put(0,-90*PER_MM,0),b))/PER_MM-BB_RAD);}if(least>off){off=least;off_at=ms;off_who=q;}}}
+        if(near<0){w.thing(ms,"the ball",b,b,BB_RAD*PER_MM);}w.together(ms);
+        if(near>=0){List<BodyRod> mine=rods_of(all_[near].b,rigs[near]);BodyRod ball=new BodyRod{a:b,b:b,rad:BB_RAD*PER_MM};for(int q=0;q<RODS_;q+=1){if(q>=5&&(q-5)%6<3&&(q-5)%6>0){continue;}int deep=deep_in(mine[q],ball)/PER_MM;if(deep>25){w.wrong(Wrong.InsideAThing,ms,near,0,ROD_NAMES[q],deep,25);}}}}
+    List<Fault> kept=new List<Fault>();for(int i=0;i<w.faults.len();i+=1){Fault f=w.faults[i];if(f.kind==Wrong.FootSlides&&f.much*1000/(f.until-f.at+400)<60){continue;}kept.push(f);}w.faults=kept;
+    for(int i=0;i<t.said.len();i+=1){println($"{t.said[i].at_*TAPE_MS} ms: {t.said[i].text}");}
+    for(int k=0;k<10;k+=1){for(int s=0;s<all_[k].spans.len();s+=1){Span p=all_[k].spans[s];println($"  {k} has it {p.at_ms} to {p.gone_ms}, came {p.came}, went {p.went}");}}
+    println($"{t.many*TAPE_MS} ms, a hand no further than {off} mm from the ball it has, {off_who} at {off_at}, in {looks} looks: "+w.says(m_clamp(n[2],1,400)));if(w.faults.len()>0||off>60){return 1;}return 0;}
