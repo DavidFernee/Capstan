@@ -68,10 +68,19 @@ export struct Received {
 export Received received(Tainted text) {
     List<int> all = new List<int>();
     if (!text_ends_with(text, taint("\n"))) { return new Received{all: all, at_: 0, bad: true}; }
-    if (let rows = figures_in(text, 32, 32)) {
-        for (int i = 0; i < rows.len(); i += 1) {
-            List<int> row = rows[i];
-            for (int k = 0; k < row.len(); k += 1) { all.push(row[k]); }
+    if (let lines = text_split(text, 10, MOST_LINES_OF_FIGURES)) {
+        for (int i = 0; i + 1 < lines.len(); i += 1) {
+            if (let words = text_split(lines[i], 32, 32)) {
+                for (int k = 0; k < words.len(); k += 1) {
+                    if (let n = validate_int(words[k])) {
+                        all.push(n);
+                    } else {
+                        return new Received{all: new List<int>(), at_: 0, bad: true};
+                    }
+                }
+            } else {
+                return new Received{all: new List<int>(), at_: 0, bad: true};
+            }
         }
         return new Received{all: all, at_: 0, bad: false};
     }

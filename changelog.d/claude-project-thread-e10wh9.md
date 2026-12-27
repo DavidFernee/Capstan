@@ -6,3 +6,4 @@
   Programs that write people down for each other send numbers as text and read them with one shared reader, so that they
   meet the compiler's rules on untrusted text. Every library's checks build
   programs the same way, whatever their size (`research/keel/making.sh`).
+  The Luna Park work's light people, for pages and crowds, are made here from the same classes (`research/keel-people`).
