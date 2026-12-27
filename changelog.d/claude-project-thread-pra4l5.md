@@ -39,3 +39,5 @@
   copied; and shut solids in models made for a page have their corners face outwards (`research/keel-live/bake.cap`).
 - Keel, research: in the outback game everybody stands and walks by Keel's own rules for people on their feet, each in their own way: weight shifts, heads
   turn, and a foot that is down stays where it is (the check measures it). Steps are heard as each foot lands. Fingers close on a grip of a grip's own thickness.
+- Keel, research: in the outback game faces keep the corners Keel gave them round the mouth, the nostrils and the lids, and the steps where skin folds on
+  itself are evened out, so that lips meet along a line and nothing looks torn. Hairlines are finer.
