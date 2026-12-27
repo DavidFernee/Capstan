@@ -11,7 +11,7 @@ E=research/keel-eating/lib; FLOSS="research/keel-hands/lib/pinch.cap research/ke
 # This asks for bodies alone, with nothing on them, and the compiler takes a program of a certain size and no more.
 { sed -n '/^int chance_of_/,/^    return b;}/p;/^export struct Bend_/,/return new Bend_/p;/^export P3 mm_at_/p' build/fair/fan.cap; grep -v '^export Athlete' $N/lib/hometown.cap; sed -n '/^export const int BORNE_BONES/,/^\/\/ Which bones a place/p' $N/lib/borne.cap; grep '^export Stance fitting_pose' $N/lib/tailor.cap; grep '^export void send_\(moves\|place\)_' $N/crowd/lib/bundle.cap; } > build/fair/bodies.cap
 HAIRS=$(for f in $HAIR; do case "$f" in */fibre.cap) ;; *) basename "$f" .cap;; esac; done)
-"$R/build/capstanc" build --strict --release --root . -o "$O/fairgoer_ways.c" $(without "sports tape outline likeness feeling borne scenes anyone viewing girths three touch oval person tailor shod gear barber tresses tail belly relief person_parts felt $(echo $HAIRS)") $N/lib/sender.cap $N/lib/footwork.cap build/fair/bodies.cap $FLOSS build/fair/fairgoer_ways.cap
+"$R/build/capstanc" build --strict --release --root . -o "$O/fairgoer_ways.c" $(without "sports tape outline likeness feeling borne scenes anyone viewing girths three touch oval person tailor shod gear swim_cap suit barber tresses tail blade belly relief person_parts felt $(echo $HAIRS)") $N/lib/sender.cap $N/lib/footwork.cap build/fair/bodies.cap $FLOSS build/fair/fairgoer_ways.cap
 cc -O2 -std=gnu11 -w "-I$R/runtime" "$O/fairgoer_ways.c" -o "$O/fairgoer_ways" -lm)
 grep -E '^[0-9]' "$H/fairgoers.txt" | (cd "$O"; xargs -P"${WORKERS:-2}" -L1 sh -c './fairgoer_ways $1 $2 > ways/$1.kfg' make)
 [ -n "${WAYS:-}" ] || WAYS="$O/ways" sh "$R/research/keel-people/people.sh" "$B" "$O" < "$H/fairgoers.txt"

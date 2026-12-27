@@ -10,19 +10,15 @@ from PIL import Image
 
 BONES = 66
 to_page = lambda a: np.stack([-a[..., 2], a[..., 1], a[..., 0]], -1)
-class Text:
-    def __init__(self, b): self.b, self.at = b, 0
-    def take(self, n): self.at += n; return self.b[self.at - n:self.at]
-    def whole(self, n): return int.from_bytes(self.take(n), 'little')
-def told(b):
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'keel-people')); from told import Text
+def told(path):
     """Every way of holding oneself, how long a stride is, where the floss is in each, and when a mouthful comes away."""
-    poses, stride, hold, comes = [], 0, {}, {}; t = Text(b); assert t.take(4) == b'KFG1'
+    poses, stride, hold, comes = [], 0, {}, {}; t = Text(path); assert t.named(b'KFG1')
     while what := t.whole(1):
-        if what == 2: name = t.take(t.whole(1)).decode(); poses.append((name, (np.frombuffer(t.take(BONES * 48), '<u4').astype(np.int64) - 2 ** 31).reshape(BONES, 12)))
+        if what == 2: name = bytes(t.many([1], t.whole(1)).ravel().tolist()).decode(); poses.append((name, t.many([4] * 12, BONES) - 2 ** 31))
         elif what == 3: stride = t.whole(2)
         elif what == 4: hold[len(poses) - 1] = np.array([t.whole(3) - 8388608 for _ in range(9)]).reshape(3, 3) / np.array([32000., 8192., 32000.])[:, None]          # where the floss is, which way the stick points, and a tuft in the other hand
         elif what == 5: name = ('', 'bite', 'tuft')[t.whole(1)]; comes[name] = t.whole(2)
-        elif what == 6: t.take(t.whole(4) * 18)
         else: raise ValueError(what)
     return poses, stride, [np.round(to_page(hold[k]), 4).ravel().tolist() if k in hold else 0 for k in range(len(poses))], comes
 def bones_of(m):
@@ -40,7 +36,7 @@ def main(people, ways, list_, page):
     for line in list_.read_text().split('\n'):
         v = line.split()
         if not v or not (people / f'{v[0]}.klp').exists(): continue
-        n = v[0]; whole = (people / f'{n}.klp').read_bytes(); small, h = front(whole); poses, stride, hold, comes = told((ways / f'{n}.kfg').read_bytes()); index['poses'] = [p for p, _ in poses]; bones += [bones_of(m) for _, m in poses]
+        n = v[0]; whole = (people / f'{n}.klp').read_bytes(); small, h = front(whole); poses, stride, hold, comes = told(ways / f'{n}.kfg'); index['poses'] = [p for p, _ in poses]; bones += [bones_of(m) for _, m in poses]
         index['people'].append(dict(of=n, tall=round(h['tall'] / 1000, 3), stride=stride, hold=hold, comes=comes, works=len(v) > 4, at=put(small), n=len(small))); shape = gzip.compress(whole, 9, mtime=0); k = len(index['people']) - 1
         for name, side in (('who', 1024), ('small', 512)): l = [shape, picture(people / f'{n}.webp', side), picture(people / f'{n}-slope.webp', side // 2)]; (page / f'{name}_{k}.bin').write_bytes(struct.pack('<3I', *map(len, l)) + b''.join(l))
         print(n, len(poses), 'poses', stride, len(small), [len(x) for x in l], flush=True)

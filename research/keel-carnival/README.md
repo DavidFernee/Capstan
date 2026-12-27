@@ -21,7 +21,7 @@ fairy floss. By day, dusk or night. It is not made or approved by Luna Park Melb
 ```sh
 make native
 sh research/keel-carnival/check.sh                              # the rides' rules, and the page if it has been made
-sh research/keel-people/make.sh TREE BUILT                      # TREE is a checkout with keel-eating (#1400), the newest people (#1367) and the crowd (#1381) merged into it
+sh research/keel-people/make.sh TREE BUILT                      # TREE is a checkout of the shared people (claude/project-thread-e10wh9, 69b0809d0 or newer), with keel-eating (#1400) in it
 sh research/keel-carnival/people/fairgoers.sh TREE BUILT FOLDER # the people: some hours on four cores for all of them, up to 6 GB each
 sh research/keel-carnival/web/bake.sh FOLDER FLOSS              # shapes, people and floss for the page 
 python3 research/keel-carnival/web/ground.py SURFACES           # the ground's pictures (SOURCES.md)

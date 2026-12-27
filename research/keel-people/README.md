@@ -22,6 +22,8 @@ That gives `PEOPLE/3104.klp`, `3104.webp` and `3104-slope.webp`. HOME and OTHER 
 
 [FORMAT.md](FORMAT.md) says what is in a file.
 
+`research/keel/keel rebuild light-people` builds the programs again when the people or the clothes have changed.
+
 Needs: Python 3 with numpy, scipy, scikit-image, Pillow, trimesh, embreex, xatlas, fast-simplification, pymeshlab and meshoptimizer. pymeshlab also needs the system's libOpenGL (Debian and Ubuntu: `libopengl0`).
 
 Known limits: hair is one closed shape with its strands painted on, and tufts and single locks over it; braids and locs have not been looked at. Clothes follow the body but don't swing. Each garment is made again as one closed skin, 3 mm fine, so what is thinner or smaller than that (a drawstring, a lace) is only in the picture. Give `people.sh` how your people hold themselves (`WAYS`), and sleeves are let fall as they fall with the arms down; without it they stay as they were cut. Skin and under layers that clothes hide are drawn as if a few centimetres farther off (FORMAT.md, byte 7), so they stay behind the clothes however somebody moves. A light person takes about seven minutes of one core to make, and the whole one up to 6 GB of memory. Not made yet: a face for each feeling, one size finer than the first, and one program that takes who, what they wear and what they do together.
