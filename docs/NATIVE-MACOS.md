@@ -11,7 +11,11 @@ its signature itself: no clang, assembler, linker or `codesign` is involved. It 
 **State.** It works on a real Mac: on 27 December 2026 `tests/mac/on_a_mac.zsh` passed on a MacBook Pro (Apple M2, macOS
 27.2.1) that has no developer tools. macOS accepts the file and its signature, a changed file is killed, the compiler
 built on Linux compiles itself there to the very same file in about 3 seconds, and all 234 test programs, built there, end
-as on x86-64. That is one Mac and one version of macOS. The faults at the start (below) were tried only in the stand-in for
+as on x86-64. On 28 December 2026 it passed there again, with 235 test programs and with what was added since: 6,278 runs of
+actor and network programs, none wrong; shared memory at six offsets; a window that drew 124 frames in four seconds; and the
+test of memory order, five times, with no order seen that the runtime forbids, while its two controls, which leave the order
+out, were seen to go wrong each time (3 to 16 and 73 to 122 times). That is one Mac and one version of macOS, and evidence,
+not a proof. The faults at the start (below) were tried only in the stand-in for
 macOS, on an emulated processor, which is also what the automatic tests use (`tests/mac/`).
 
 ## How it is made
@@ -90,7 +94,8 @@ connection: it does as much of a compositor's work as one window with a pointer 
 
 Not there yet: the keyboard (nor has the Linux client one), more than one window, and the full sharpness of a Retina
 screen: a frame has one pixel for each point and macOS enlarges it. Command-Q and Command-W close the window. While the
-user drags an edge, the last frame is stretched. It has been tried only in the stand-in, not yet on a Mac.
+user drags an edge, the last frame is stretched. On a Mac it has
+been opened, drawn in and closed by the program itself; clicks, the wheel and a new size were tried only in the stand-in.
 
 ## Actors
 
