@@ -1109,7 +1109,12 @@ export struct World {
             for (int g = 0; g < ground; g += 1) {
                 if (self.either(i, 0, g, round)) { bad += 1; }
             }
+            // Most are nowhere near, and are passed over here, before anything is asked of them.
             for (int j = 1; j < nb; j += 1) {
+                Rigid a = self.bodies[i];
+                Rigid b = self.bodies[j];
+                int r = (a.reach + b.reach) * FINE_PER_F;
+                if (f_abs(a.py - b.py) >= r || f_abs(a.px - b.px) >= r || f_abs(a.pz - b.pz) >= r) { continue; }
                 if (j == i || (self.stir_[j] && j < i)) { continue; }
                 if (self.either(i, j, -1, round)) { bad += 1; }
             }
