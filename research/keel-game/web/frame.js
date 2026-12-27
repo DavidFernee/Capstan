@@ -29,7 +29,10 @@ async function staged() {
   if (!SCENE) return; const { x } = game, n = x.shapes(); if (n <= 0) return;
   try {
     const s = await Scene.open({ canvas: $('scene'), wasm: unpacked(SCENE), light: game.x.ask(6, 0) > 0, near: .3, far: 2500 }); s.weather(SKY); s.cleared();
-    for (let i = 0; i < n; i++) { const l = list(x, x.shape(i)); s.model(l[0], l[1], l.subarray(2)); } s.settled(); scene = s;
+    for (let i = 0; i < n; i++) { const l = list(x, x.shape(i)); s.model(l[0], l[1], l.subarray(2)); } s.settled();
+    const drawn = (b, side) => createImageBitmap(new Blob([unpacked(b)], { type: 'image/webp' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none', resizeWidth: side, resizeHeight: side });
+    for (const [key, file, colour, slope] of PEOPLE) { const side = game.x.ask(6, 0) ? 512 : 1024; s.person(key, unpacked(file), await drawn(colour, side), await drawn(slope, side / 2)); }
+    scene = s;
     $('scene').addEventListener('webglcontextlost', () => { scene = null; $('scene').hidden = true; });
   } catch (e) { console.log('Drawn as a sketch: ' + e.message); $('scene').hidden = true; }
 }

@@ -1,6 +1,7 @@
 // Flotsam: seen. Where everything is, tick by tick, for the shared renderer. It reads the game and changes nothing in it.
 const int F_PIN_OUT = 700;             // a rowlock from the middle of the boat, and above the water, mm
 const int F_PIN_UP = 360;
+const int F_SHIRT = 0xC8472F;         // red, to be found on the water
 const int F_ROWS_UP = 130;             // how much higher a dinghy's seat and rowlocks are than lib/seated has them
 export const int F_STROKES = 8;
 export const int F_ROWER = 1200;
@@ -18,7 +19,6 @@ export void flotsam_stage(KeelGame<Flotsam> game, KeelStage s) {
     s.dry(0, 690, 340, 1640, 165, 520);
     seen_oar(s, f, boat, 1, f.starboard);
     seen_oar(s, f, boat, -1, f.port);
-    if (s.ways_known() == 0) { s.ways(flotsam_stroke()); }
     if (s.ways_known() == F_STROKES * 2) { seen_rower(s, f, boat); }
     // What has been picked up lies across the bow.
     for (int i = 0; i < gf_least(f.crates, 2); i += 1) {
@@ -67,7 +67,7 @@ void seen_rower(KeelStage s, Flotsam f, List<int> boat) {
         l.push(much);
     }
     List<int> at = seen_from(f, boat, 0, F_ROWS_UP, 0);
-    s.person(F_ROWER, at[0], at[1], at[2], boat, l);
+    s.person(F_ROWER, at[0], at[1], at[2], boat, l, F_SHIRT);
 }
 // A place in the dinghy, in the game's world, 1/16 mm.
 List<int> seen_from(Flotsam f, List<int> boat, int x, int y, int z) {
