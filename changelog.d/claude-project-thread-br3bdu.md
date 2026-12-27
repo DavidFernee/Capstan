@@ -32,3 +32,4 @@
   Spectators who cheer open their mouths, and inside it is dark; they used to grin with their jaws all but shut.
   Hats are fitted to the head as it is drawn, so that no temple comes through a cap, and sunglasses have a bridge between the glasses.
   Two players who have been up for a mark are kept out of each other as soon as they come apart.
+  A spectator's hat is cut for the head of the spectator who wears it, and its crown meets its brim: smoothing meant for ragged hems had drawn the crown in, and forehead and hair showed between the two.
