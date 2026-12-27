@@ -69,5 +69,7 @@
   and only once for each press by the person. Tested on both of QEMU's boards (`tests/helm/front.py`).
 - HOL: `lib/hol/front_time.cap` proves that every program keeps its own time, whoever is in front. The proof is about the
   scheduler's source, which `tools/hol_sched_check.py` compares with the text that it is about.
-- Schooner: a design draft for more than one processor core (`docs/schooner/RFC-schooner-cores.md`): a whole kernel on each core, which
-  share nothing but messages and windows.
+- Schooner: more than one processor core, with a whole kernel on each (`docs/schooner/RFC-schooner-cores.md`). Two cores work at the same
+  time on QEMU's ARM board, each with its own kernel, memory and programs (`tests/helm/cores.py`). They cannot send each other messages yet.
+- `capstanc native --kernel --arm64 --core=K/N/GIB` makes the kernel for one core of several; `scripts/join-cores.py` joins them into one file.
+- HOL: `lib/hol/home.cap` proves that every page in a kernel's own map is a device's or lies in its core's part of memory.

@@ -39,13 +39,20 @@ export const int NK_ARM_REGISTERS = 40;
 const int NK_TRNG_VERSION = 2214592592;     // 0x84000050
 const int NK_TRNG_RND64 = 3288334419;       // 0xc4000053
 
+// ... and to start and stop a core.
+const int NK_CPU_ON = 3288334339;           // 0xc4000003
+const int NK_CPU_OFF = 2214592514;          // 0x84000002
+
 const int NK_ARM_CLASS = 64;                // vectors from here on: the processor's class of an exception
 
-// Where memory begins: the kernel's places in memory are counted from there.
+// Where the kernel's memory begins: its places in memory are counted from there.
 export int ram(NGen g) {
-    if (g.arm) { return NK_ARM_RAM; }
+    if (g.arm) { return NK_ARM_RAM + g.c.share.core * share_bytes(g); }
     return 0;
 }
+
+// How much memory each core has, or 0 if there is one core.
+export int share_bytes(NGen g) { return g.c.share.gib * NK_MAPPED; }
 
 // The entry for the first of the pages of 4 KiB that hold the kernel's code.
 export int arm_code_page(int at) { return at + A_ORDINARY + 2 + A_READ_ONLY + A_PROGRAMS_NEVER; }
@@ -70,11 +77,11 @@ export void arm_kernel_entry(NGen g) {
     arm_vectors(g);
     g.k_entry = g.code.len();
     arm_code(g, "d5034fdf");       // msr daifset, #15
-    a_number(g, 27, NK_ARM_RAM + NX_DATA_BASE);
+    a_number(g, 27, ram(g) + NX_DATA_BASE);
     arm_code(g, "aa1f03fa");       // mov x26, xzr
-    mov_ri(g, RSP, NK_ARM_RAM + NK_STACK_TOP);
+    mov_ri(g, RSP, ram(g) + NK_STACK_TOP);
     arm_code(g, "d50041bf");       // msr spsel, #1
-    arm_serial_on(g);
+    if (g.c.share.core == 0) { arm_serial_on(g); }
     arm_code(g, "d5384240");       // mrs x0, CurrentEL
     alu_ri(g, 7, RAX, 4);
     jcc_l(g, CC_NE, other_level);
@@ -85,12 +92,29 @@ export void arm_kernel_entry(NGen g) {
     arm_find_memory(g, no_memory);
     arm_no_cached(g);
     arm_settings(g);
+    int no_core = new_label(g);
+    if (g.c.share.core == 0) { arm_other_cores(g, no_core); }
     jmp_l(g, over);
+    refuse(g, no_core, "Helm: a core of this machine did not start; halted\n", 2);
     refuse(g, other_level, "Helm: the board did not start at the kernel's level (EL1); halted\n", 2);
     refuse(g, too_old, "Helm: this CPU lacks PAN, CSV2 or CSV3; halted\n", 2);
     refuse(g, no_chance, "Helm: this CPU gives no random numbers; halted\n", 2);
     refuse(g, no_memory, "Helm: the board's description has no usable memory for the kernel; halted\n", 4);
     bind(g, over);
+}
+
+// Core 0 has the firmware start the others, each in its own kernel, which was loaded with this one. All of them begin at the
+// same place in their image (scripts/join-cores.py checks that), and each finds its own memory as this one does.
+void arm_other_cores(NGen g, int no_core) {
+    for (int core = 1; core < g.c.share.cores; core += 1) {
+        a_number(g, 0, NK_CPU_ON);
+        a_number(g, 1, core);
+        a_number(g, 2, NK_ARM_RAM + core * share_bytes(g) + NX_TEXT_BASE + NX_HDR + g.k_entry);
+        a_number(g, 3, 0);
+        arm_code(g, "d4000002");             // hvc #0
+        op_rr(g, 133, RAX, RAX);
+        jcc_l(g, CC_NE, no_core);
+    }
 }
 
 // The processor's exception vectors, where they are now.
@@ -158,7 +182,7 @@ void arm_find_memory(NGen g, int bad) {
     int skip = new_label(g);
     int end_node = new_label(g);
     int within = new_label(g);
-    mov_ri(g, RDI, NK_ARM_RAM);
+    mov_ri(g, RDI, NK_ARM_RAM);              // the same for every core
     arm_big(g, RAX, RDI, 0);
     mov_ri(g, RCX, 3490578157);              // 0xd00dfeed
     op_rr(g, 57, RAX, RCX);
@@ -258,6 +282,12 @@ void arm_find_memory(NGen g, int bad) {
     arm_big(g, RCX, RSI, 12);
     shift_ri(g, 4, RAX, 32);
     op_rr(g, 9, RAX, RCX);
+    if (g.c.share.cores > 1) {
+        // Every core has its part, or none starts. This one's ends where the next one's begins: at most_memory.
+        mov_ri(g, RCX, g.c.share.cores * share_bytes(g));
+        op_rr(g, 57, RAX, RCX);
+        jcc_l(g, CC_B, bad);
+    }
     mov_ri(g, RCX, most_memory(g));
     op_rr(g, 57, RAX, RCX);
     jcc_l(g, CC_BE, within);
@@ -266,8 +296,9 @@ void arm_find_memory(NGen g, int bad) {
     mov_ri(g, RCX, NK_REGION + NK_REGION_MIN);
     op_rr(g, 57, RAX, RCX);
     jcc_l(g, CC_B, bad);
-    op_rr(g, 1, RAX, RDI);
-    mov_ri(g, RCX, NK_ARM_RAM + NK_STATE);
+    mov_ri(g, RCX, ram(g));
+    op_rr(g, 1, RAX, RCX);
+    mov_ri(g, RCX, ram(g) + NK_STATE);
     store(g, RCX, 8, RAX);   // heap-store: scalar
     int found = new_label(g);
     jmp_l(g, found);
@@ -284,7 +315,7 @@ void arm_find_memory(NGen g, int bad) {
 // and not after, or the kernel would then read what was there earlier. These are the first maps and NK_STATE.
 void arm_no_cached(NGen g) {
     int next = new_label(g);
-    mov_ri(g, RDI, NK_ARM_RAM + NK_TABLES);
+    mov_ri(g, RDI, ram(g) + NK_TABLES);
     mov_ri(g, RCX, NK_PAGES_USED * 4096 / 16);          // the shortest line that a cache may have is 16 bytes
     arm_code(g, "d5033f9f");                            // dsb sy
     bind(g, next);
@@ -298,23 +329,23 @@ void arm_no_cached(NGen g) {
 // The first map shows devices and memory as they are: the kernel's code to run, and the rest of memory to
 // read and write. The kernel uses it only until it has moved.
 void arm_first_map(NGen g) {
-    mov_ri(g, RDI, NK_ARM_RAM + NK_TABLES);
+    mov_ri(g, RDI, ram(g) + NK_TABLES);
     mov_ri(g, RAX, 0);
     mov_ri(g, RCX, NK_PAGES_USED * 512);
     rep_stosq(g);   // heap-copy: nonheap (tables)
-    mov_ri(g, RDI, NK_ARM_RAM + NK_TABLES);
-    mov_ri(g, RAX, NK_ARM_RAM + NK_TABLES + 4096 + 3);
+    mov_ri(g, RDI, ram(g) + NK_TABLES);
+    mov_ri(g, RAX, ram(g) + NK_TABLES + 4096 + 3);
     store(g, RDI, 0, RAX);   // heap-store: scalar
     mov_ri(g, RAX, arm_device_block(0));
     store(g, RDI, 4096, RAX);   // heap-store: scalar
-    mov_ri(g, RAX, NK_ARM_RAM + NK_TABLES + 8192 + 3);
-    store(g, RDI, 4096 + 8, RAX);   // heap-store: scalar
+    mov_ri(g, RAX, ram(g) + NK_TABLES + 8192 + 3);
+    store(g, RDI, 4096 + ram(g) / NK_MAPPED * 8, RAX);   // heap-store: scalar
     alu_ri(g, 0, RDI, 8192);
-    mov_ri(g, RAX, arm_private_block(NK_ARM_RAM));
+    mov_ri(g, RAX, arm_private_block(ram(g)));
     mov_ri(g, RCX, 512);
     table_fill(g, NK_PAGE_2M);
-    mov_ri(g, RDI, NK_ARM_RAM + NK_TABLES + 8192 + 8 * (NX_TEXT_BASE / NK_PAGE_2M));
-    mov_ri(g, RAX, arm_code_page(NK_ARM_RAM + NX_TEXT_BASE) - 2);
+    mov_ri(g, RDI, ram(g) + NK_TABLES + 8192 + 8 * (NX_TEXT_BASE / NK_PAGE_2M));
+    mov_ri(g, RAX, arm_code_page(ram(g) + NX_TEXT_BASE) - 2);
     kernel_words(g, RCX);
     load(g, RCX, RCX, NKW_CODE_PAGES);
     alu_ri(g, 0, RCX, 511);
@@ -329,7 +360,7 @@ void arm_settings(NGen g) {
     // addresses leads nowhere, and what an upper table forbids stays forbidden below it.
     mov_ri(g, RAX, 8598336784);              // 0x200803510
     arm_code(g, "d5182040");                 // msr tcr_el1, x0
-    mov_ri(g, RAX, NK_ARM_RAM + NK_TABLES);
+    mov_ri(g, RAX, ram(g) + NK_TABLES);
     arm_code(g, "d5182000");       // msr ttbr0_el1, x0
     arm_forget_maps(g);
     // SCTLR_EL1: maps (M), caches (C, I), a stack pointer that is a multiple of 16 (SA, SA0), and no
@@ -378,7 +409,7 @@ export void arm_go_there(NGen g) {
     moved_label(g, RAX, there);
     arm_code(g, "d61f0000");       // br x0
     bind(g, there);
-    mov_ri(g, RAX, NK_ARM_RAM + NK_HOME);
+    mov_ri(g, RAX, ram(g) + NK_HOME);
     arm_code(g, "d5182000");                 // msr ttbr0_el1, x0
     arm_forget_maps(g);                      // the old places are gone
     arm_code(g, "aa0803fb");                 // mov x27, x8
@@ -432,7 +463,7 @@ export void arm_come_back(NGen g) {
     arm_kept(g, 1, NK_REG_FAULT, false);
     arm_code(g, "d5385203");       // mrs x3, esr_el1
     arm_kept(g, 3, NK_REG_VECTOR + 1, false);
-    mov_ri(g, RCX, NK_ARM_RAM + NK_HOME);
+    mov_ri(g, RCX, ram(g) + NK_HOME);
     arm_code(g, "d5182001");       // msr ttbr0_el1, x1
     arm_code(g, "d5033fdf");       // isb
     arm_code(g, "d538d09b");       // mrs x27, tpidr_el1
@@ -566,6 +597,15 @@ export void arm_print(NGen g) {
 export void arm_emit_off(NGen g) {
     int text = k_message(g, "Helm: off ");
     bind(g, rt_label(g, "machine_off"));
+    int all = new_label(g);
+    if (g.c.share.core > 0) {
+        // A core whose work is done stops by itself. One that failed takes the machine with it, as below.
+        op_rr(g, 133, RDI, RDI);
+        jcc_l(g, CC_NE, all);
+        a_number(g, 0, NK_CPU_OFF);
+        arm_code(g, "d4000002");             // hvc #0
+    }
+    bind(g, all);
     arm_code(g, "d280003a");       // mov x26, #1
     mov_ri(g, RSI, g.text_base + NX_HDR + text);
     arm_print(g);

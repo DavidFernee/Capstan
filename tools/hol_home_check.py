@@ -11,7 +11,8 @@ WORLD:
   - mk p u: the entry that gives page p for use u; md p: what is left of p when divided by the size of a large page;
   - nt, es, bl: HOME_TABLES, SPACE_ENTRIES and HOME_BLOCK; st, sh: the tables HOME_START and HOME_SHUT;
   - wl, wn: how many words the copy has, and should have;
-  - cs ce ga cx sg ls ds de: the pages HOME_CODE to HOME_DATA_END, counted from the first address;
+  - cs ce ga cx sg ls ds: the pages HOME_CODE to HOME_DATA, counted from the first address, and de the page where what this
+    kernel may use ends;
   - dv, ve: home_devices and home_devices_end.
 
 What an entry lets the kernel or a program do is worked out here from the constants of the source, for both
@@ -44,10 +45,28 @@ COMPILER = "compiler/native_schooner.cap"
 OUTPUT = "lib/hol/home_check.cap"
 WORLD = "en pg mk lt ta lv md nt es bl st sh wl wn cs ce ga cx sg ls ds de dv ve"
 PLACES = {"HOME_CODE": "cs", "HOME_CODE_END": "ce", "HOME_GATES": "ga", "HOME_CONTEXT": "cx", "HOME_SEGMENTS": "sg", "HOME_LAST_STACK": "ls",
-          "HOME_DATA": "ds", "HOME_DATA_END": "de"}
+          "HOME_DATA": "ds"}
 NAMES = {"HOME_TABLES": "nt", "SPACE_ENTRIES": "es", "HOME_BLOCK": "bl", "HOME_START": "st"}
 MEMORY = ("field", ("name", "home"), "memory")
+MOST = ("field", ("name", "home"), "most")
+GIB = 262144            # in pages
+SHARES = (GIB, 8 * GIB)     # the least and the most that a kernel may use, in pages
 ENTER = '    if (!home_safe(home_map(this_machine(1).processor))) { return Begun.Not("the kernel\'s own map is not as it should be"); }\n'
+
+
+# What makes `memory` and `most` the bounds of this kernel's part of the memory, and of no other core's: where the compiler puts
+# everything, where it lets the memory end, and what it tells the check.
+SHARING = [
+    ("home", "Home home = new Home{processor: processor, memory: memory_first(), most: machine_share(), words: new List<int>()};"),
+    ("compiler", "        mov_ri(g, RAX, ram(g) / 4096);\n    } else if (name == \"machine_share\") {\n        mov_ri(g, RAX, most_memory(g) / 4096);\n"),
+    ("compiler", "    if (g.c.share.cores > 1) { return share_bytes(g); }\n    if (g.hosts) { return NK_MOST_MEMORY; }\n    return NK_MAPPED;\n"),
+    ("arm", "    if (g.arm) { return NK_ARM_RAM + g.c.share.core * share_bytes(g); }\n    return 0;\n"),
+    ("arm", "export int share_bytes(NGen g) { return g.c.share.gib * NK_MAPPED; }\n"),
+]
+
+
+def home_text(root):
+    return open(os.path.join(root, SOURCE)).read()
 
 
 def plus(a, b):
@@ -100,6 +119,8 @@ class Home(Maps):
         if e[0] == "bin" and e[1] == "+":
             if e[2] == MEMORY and e[3][0] == "name" and e[3][1] in PLACES:
                 return ("int", PLACES[e[3][1]])
+            if e == plus(MEMORY, MOST):
+                return ("int", "de")
             if e[3] == name("ARM_LEADS") and e[2][0] == "bin" and e[2][1] == "*" and e[2][3] == name("SPACE_PAGE"):
                 page = e[2][2]
                 if page[:2] == ("bin", "+") and page[2] == plus(MEMORY, name("HOME_FIRST")):
@@ -198,12 +219,13 @@ def layout(home):
         raise Refused("the map does not start from the first of four tables")
     if any(home.level(t) not in (1, 2, 3, 4) for t in range(c["HOME_TABLES"])):
         raise Refused("a table at no level")
-    for on, memory in (("X86", 0), ("Arm", 262144)):
+    # On ARM a kernel for a later core begins up to 7 parts of 8 GiB further on. Of these only `de` and `memory` change.
+    for on, memory, most in [("X86", 0, m) for m in SHARES] + [("Arm", GIB * (1 + n), m) for n in (0, 1, 56) for m in SHARES]:
         at = {short: memory + c[long] for long, short in PLACES.items()}
         first, end = memory + c["HOME_FIRST"], memory + c["HOME_FIRST"] + c["HOME_TABLES"]
         dv, ve = (bits(home, f, {"on": on}) for f in ("home_devices", "home_devices_end"))
-        order = [ve, at["cs"], at["ce"], at["ga"], at["ga"] + 1, at["cx"], at["cx"] + 1, at["sg"], at["sg"] + 1, at["ls"], at["ls"] + 1, first, end, at["ds"], at["de"]]
-        if order != sorted(order) or dv > ve or at["de"] > bit(35):
+        order = [ve, at["cs"], at["ce"], at["ga"], at["ga"] + 1, at["cx"], at["cx"] + 1, at["sg"], at["sg"] + 1, at["ls"], at["ls"] + 1, first, end, at["ds"], memory + most]
+        if order != sorted(order) or dv > ve or memory + most > bit(35):
             raise Refused(f"{on}: two parts of memory overlap")
 
 
@@ -228,10 +250,14 @@ def no_other_way(root, home):
     if after != (c["HOME_FIRST"] + c["HOME_PROGRAMS"]) * 4096 or after + 4096 * (1 + numbers["NK_WINDOW_TABLES"]) != (c["HOME_FIRST"] + c["HOME_TABLES"]) * 4096:
         raise Refused(f"{COMPILER} makes more tables, or fewer")
     if numbers["NK_FIRST_FRAME"] != numbers["MACHINE_FIRST_FRAME"] or numbers["NK_FIRST_FRAME"] * 4096 != numbers["NK_REGION"] or numbers["NK_LOWER"] != c["HOME_DATA"] * 4096 or \
-            numbers["NK_MOST_MEMORY"] != c["HOME_DATA_END"] * 4096 or numbers["NK_COPY_AT"] != c["HOME_COPY"]:
+            numbers["NK_MOST_MEMORY"] != SHARES[1] * 4096 or numbers["NK_MAPPED"] != SHARES[0] * 4096 or numbers["NK_COPY_AT"] != c["HOME_COPY"]:
         raise Refused(f"{COMPILER} sets other pages aside for programs")
     if numbers["NK_LOWER"] + numbers["NK_LOWER_PAGES"] * 4096 > numbers["NX_DATA_BASE"] or numbers["NK_REGION"] < numbers["NK_STACK_TOP"]:
         raise Refused(f"{COMPILER}: the kernel's heap or the pages for programs reach into the kernel's own data or stack")
+    arm = open(os.path.join(root, "compiler/native_schooner_arm.cap")).read()
+    for where, text in SHARING:
+        if {"home": home_text(root), "compiler": compiler, "arm": arm}[where].count(text) != 1:
+            raise Refused("a kernel's part of the memory is worked out in another way than was read: " + text.strip().split("\n")[0])
     copy = """    mov_ri(g, RSI, ram(g) + NK_SHUT);
     mov_ri(g, RDI, ram(g) + frames_at(g) + NK_COPY_AT * 4096);
     mov_ri(g, RCX, NK_OWN_TABLES * 4096);

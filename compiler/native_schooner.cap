@@ -146,6 +146,7 @@ int heap_at(NGen g) {
 
 // Where the memory that a kernel uses ends at the latest.
 export int most_memory(NGen g) {
+    if (g.c.share.cores > 1) { return share_bytes(g); }
     if (g.hosts) { return NK_MOST_MEMORY; }
     return NK_MAPPED;
 }
@@ -169,7 +170,7 @@ void upper_blocks(NGen g) {
 // table has: theirs is one of 255 * 504 * (4607 - r12), and r12 is at most 3840.
 void private_place(NGen g, int part, int first) {
     int entry = NEVER_RUN + first + 131;     // present, writable, 2 MiB
-    if (g.arm) { entry = arm_private_block(NK_ARM_RAM + first); }
+    if (g.arm) { entry = arm_private_block(ram(g) + first); }
     if (part == NK_DEVICES_PART) { entry = arm_device_block(first); }
     int pdpt = NK_PARTS + 8192 * part;
     int lasts = 1;
@@ -209,12 +210,12 @@ void private_place(NGen g, int part, int first) {
     shift_ri(g, 4, RAX, 21);
 }
 
-// r8 = one of 511 places (510 on ARM) of 1 GiB that nothing has yet, in the part of the kernel that every map shows.
+// r8 = one of 511 places (510 on ARM, or fewer for a core after the first) of 1 GiB that nothing has yet, in the part of the kernel that every map shows.
 void shared_place(NGen g) {
     int again = new_label(g);
     bind(g, again);
     int taken = 1;                           // where the first map shows memory as it is
-    if (g.arm) { taken = 2; }
+    if (g.arm) { taken = 1 + ram(g) / NK_MAPPED; }
     draw(g, 512 - taken);
     alu_ri(g, 0, RAX, taken);
     mov_rr(g, R8, RAX);
@@ -270,7 +271,7 @@ export void emit_kernel_move(NGen g) {
     shift_ri(g, 4, RDI, 3);
     alu_ri(g, 0, RDI, ram(g) + NK_CODE_PT);
     int code_page = NX_TEXT_BASE + 1;        // present; neither writable nor for programs
-    if (g.arm) { code_page = arm_code_page(NK_ARM_RAM + NX_TEXT_BASE); }
+    if (g.arm) { code_page = arm_code_page(ram(g) + NX_TEXT_BASE); }
     mov_ri(g, RAX, code_page);
     mov_rr(g, RCX, R12);
     table_fill(g, 4096);
@@ -295,7 +296,7 @@ export void emit_kernel_move(NGen g) {
         int may = 1;
         if (page == 1 || page == 3) { may = 3; }
         int entry = NEVER_RUN + NK_IDT + 4096 * page + may;
-        if (g.arm) { entry = arm_private_page(NK_ARM_RAM + NK_CONTEXT); }
+        if (g.arm) { entry = arm_private_page(ram(g) + NK_CONTEXT); }
         if (g.arm && page != 1) { continue; }    // ARM has no such tables, and only needs the registers' page
         mov_ri(g, RAX, entry);
         table_word(g, NK_GATES_PT + 8 * page, R10, true);
@@ -871,7 +872,7 @@ void copy_registers(NGen g) {
 
 // The number of whole-number arguments a kernel's machine function takes, or -1.
 int machine_args(string name) {
-    if (name == "machine_clock" || name == "machine_clock_rate" || name == "machine_random" || name == "machine_arm" || name == "machine_made" || name == "machine_frames") { return 0; }
+    if (name == "machine_clock" || name == "machine_clock_rate" || name == "machine_random" || name == "machine_arm" || name == "machine_memory" || name == "machine_share" || name == "machine_made" || name == "machine_frames") { return 0; }
     if (name == "machine_clear" || name == "machine_rest") { return 1; }
     if (name == "machine_read") { return 2; }
     if (name == "machine_enter" || name == "machine_write" || name == "machine_show") { return 3; }
@@ -936,6 +937,10 @@ void emit_kernel_function(NGen g, string name) {
         load(g, RAX, RDX, ND_ALLOCATED);
     } else if (name == "machine_arm") {
         if (g.arm) { mov_ri(g, RAX, 1); } else { mov_ri(g, RAX, 0); }
+    } else if (name == "machine_memory") {
+        mov_ri(g, RAX, ram(g) / 4096);
+    } else if (name == "machine_share") {
+        mov_ri(g, RAX, most_memory(g) / 4096);
     } else if (name == "machine_clock_rate" && g.arm) {
         arm_clock_rate(g);
     } else if (name == "machine_clock_rate") {
