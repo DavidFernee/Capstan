@@ -331,7 +331,7 @@ are charged to the limit of 250,000 syntax nodes.
 
 | Item | Shown by |
 |---|---|
-| 1, twins | `tests/inheritance/run.py`: each `tests/accept/extends*.cap` and its twin give the same C, apart from generated names and line directives, and byte for byte the same native program |
+| 1, twins | `tests/inheritance/run.py`: each `tests/accept/extends*.cap` and its twin give the same C, apart from generated names and line directives, and byte for byte the same native program. Stage 0, which has no inheritance, runs the twins and prints the same output |
 | 2, 3 and 6, refusals | `tests/reject/extends_*.cap`, one program for each rule, hole and way of keeping the parent; `tests/actors/extends_*.cap` for actors |
 | 3, accepted mixtures | `tests/accept/extends_mixture.cap` |
 | 4, two files | `tests/accept/extends_two_files.cap`, both backends. **Not yet in the CCAM corpus**, which arrives with #1398 |

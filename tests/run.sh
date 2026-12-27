@@ -1997,7 +1997,9 @@ for f in "$ROOT"/tests/accept/*.cap "$ROOT"/tests/gc/*.cap; do
   if ! "$CC" $WFLAGS "$tmp/a.c" -o "$tmp/a" 2>"$tmp/cc"; then bad "$n" "generated C has warnings: $(head -3 "$tmp/cc")"; continue; fi
   "$tmp/a" >"$tmp/native" 2>/dev/null
   if ! diff -u "${f%.cap}.out" "$tmp/native" >"$tmp/diff"; then bad "$n" "output differs"; cat "$tmp/diff"; continue; fi
-  $PY "$ROOT/bootstrap/capstan0.py" "$tmp/s0.py" "$f" && $PY "$tmp/s0.py" >"$tmp/s0" 2>/dev/null
+  # Stage 0 has no inheritance (tests/inheritance/limits.py), so it runs the twin with the parent held by hand.
+  s0f="$ROOT/tests/inheritance/twins/$(basename "$f")"; [[ "$n" == accept/* && -f "$s0f" ]] || s0f="$f"
+  $PY "$ROOT/bootstrap/capstan0.py" "$tmp/s0.py" "$s0f" && $PY "$tmp/s0.py" >"$tmp/s0" 2>/dev/null
   if [[ "$n" == accept/untrusted.cap ]] || cmp -s "$tmp/native" "$tmp/s0"; then ok "$n"; else bad "$n" "stage 0 disagrees"; diff "$tmp/native" "$tmp/s0" | head; fi
 done
 
