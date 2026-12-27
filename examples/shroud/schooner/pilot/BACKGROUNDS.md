@@ -22,6 +22,15 @@ leading noughts. At most 40 lines beside the first and the pictures.
 | `afloat P WIDE TALL LINE SIZE ROLL BOB SECONDS SHEER` | 0 to 7, ±720, ±720, 1 to 300, 10 to 200, 0 to 60, 0 to 60, 2 to 60, 0 to 40 | Something at anchor, WIDE across, SIZE hundredths of its own size. LINE is how far below the horizon its waterline is. TALL replaces WIDE on a screen taller than it is wide |
 | `light X Y R RED GREEN BLUE BRIGHT CORE BEAT ON` | ±1080, -200 to 600, 1 to 400, 0 to 255 three times, 0 to 1000, 0 to 60, 0 to 60, -1 to 39 | A sun, moon or lamp with a glow R points wide. BEAT is the seconds it takes to come round, 0 for steady. ON is -1, or the line that carries it: an `afloat` line above it, counting from 0 and leaving out the pictures |
 | `frames P N TENTHS` | 0 to 7, 1 to 72, 1 to 50 | Pictures drawn ahead, N of them one under another in picture P, fill the screen, or everything above the horizon if there is a sea, and are shown in turn, each for TENTHS of a second |
+| `figure P ACROSS DOWN TENTHS X UP TALL` | 0 to 7, 1 to 16, 1 to 16, 1 to 50, ±1080, -200 to 600, 8 to 600 | Someone or something that moves in one place. Picture P holds ACROSS by DOWN pictures of one size, at most 72, dividing exactly and each at least 8 dots a side; they are shown row by row, each for TENTHS of a second. X is the middle of its bottom edge, UP the height of that edge, TALL its own height |
+| `rain N SLANT` | 0 to 400, ±60 | Rain, blown SLANT points across for each 100 it falls |
+| `snow N` | 0 to 400 | Snow |
+
+On a screen taller than it is wide a figure is kept wholly on the screen, and at most six tenths as wide as it.
+
+Figures, rain and snow are seen only above the horizon, and are mirrored in the water; without a sea that is
+the whole screen. They are drawn at one dot to a point, as the sky is. A shore with one of
+them in front of it is drawn that way too, a little softer than usual on a sharp screen.
 
 Places are in points of a view 1,440 across, from its middle and up from the horizon. Lines are drawn
 in order, back to front, and whatever is above the horizon is mirrored in the water. A picture must be named
@@ -31,7 +40,7 @@ A still picture needs none of this: Schooner shows it as it is.
 
 ## The pictures
 
-Rows from the top left. `shore` and `afloat` pictures are clear around the edges. In a file, use WebP
+Rows from the top left. `shore`, `afloat` and `figure` pictures are clear around the edges. In a file, use WebP
 or PNG at exactly the size the list says; a program without a decoder takes blue, green, red and alpha
 bytes, colour already multiplied by alpha. Schooner has no picture decoder yet. On the trial page the
 browser reads them.

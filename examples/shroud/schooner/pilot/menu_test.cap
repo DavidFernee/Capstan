@@ -41,6 +41,11 @@ int main() {
     // Enter chooses only from what was typed.
     menu_act(d, ACT_MENU, 0); menu_act(d, ACT_FIRST, 0); bad += wrong(d.line.kind == HANG_NONE, "Enter on an empty box");
     d.line.find = taint("TIDE"); menu_act(d, ACT_FIRST, 0); bad += wrong(d.line.kind == HANG_THING && d.items[d.line.what].t.name == "Tide times", "typed");
+    // Cards on the home screen: the x takes one off, touches nothing else, and opening the thing brings it back.
+    int things = d.items.len(); int held_now = d.grants.len(); d.act(ACT_OVER, 1); bad += wrong(d.over == 1, "the card pointed at");
+    d.act(ACT_PUT_BY, 1); bad += wrong(d.cards() == 2 && d.put_by[1] && d.over == -1, "one card put away"); bad += wrong(d.items.len() == things && d.grants.len() == held_now, "and nothing else");
+    d.act(ACT_PUT_BY, 0); d.act(ACT_PUT_BY, 2); d.act(ACT_PUT_BY, 3); d.act(ACT_PUT_BY, -1); d.act(ACT_OVER, 99); bad += wrong(d.cards() == 0 && d.over == -1, "all of them, and no more");
+    d.open(AT_LETTERS); d.open(AT_DRAFTING); bad += wrong(d.cards() == 2, "two back"); d.act(ACT_PICK, 28); bad += wrong(d.cards() == 3, "and the photograph");
     d.lower_sheet();
     // Code goes to Anchor to be changed, and to nothing else.
     d.take(TIDE_CLOCK, AT_ANCHOR, ""); menu_act(d, ACT_MENU_FOR, TIDE_CLOCK); menu_act(d, ACT_VERB, DO_CHANGE);
