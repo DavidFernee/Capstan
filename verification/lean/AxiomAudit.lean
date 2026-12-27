@@ -1,3 +1,4 @@
+import CapstanVerification.PhoneSignin
 import CapstanVerification.BosunRecovery
 import CapstanVerification.TransactionIndependence
 import CapstanVerification.TransactionPrincipals
@@ -575,3 +576,12 @@ import CapstanVerification.InjectionValue
 #print axioms CapstanVerification.BosunRecovery.log_ack
 #print axioms CapstanVerification.BosunRecovery.stable_log
 #print axioms CapstanVerification.BosunRecovery.acknowledged_recovery
+
+#print axioms CapstanVerification.PhoneSignin.accepted_was_approved
+#print axioms CapstanVerification.PhoneSignin.code_taken_once
+#print axioms CapstanVerification.PhoneSignin.approval_taken_once
+#print axioms CapstanVerification.PhoneSignin.unread_code_is_safe
+#print axioms CapstanVerification.PhoneSignin.reveal_unknown
+#print axioms CapstanVerification.PhoneSignin.added_phone_is_own
+#print axioms CapstanVerification.PhoneSignin.signed_in_was_approved
+#print axioms CapstanVerification.PhoneSignin.sign_in_happens

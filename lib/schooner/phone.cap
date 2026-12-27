@@ -119,7 +119,7 @@ export opaque struct PhoneAsk {
     List<Tainted int> code;
     List<Tainted int> message;
     List<Tainted int> kem_public;
-    List<Tainted int> transcript;   // empty until approved
+    List<Tainted int> statement;    // what this phone signed; empty until approved
     bool open;
 }
 
@@ -238,10 +238,11 @@ private PhBytes ph_phone_statement(SeachestModule m, List<Tainted int> code, Lis
     }
 }
 
-// The six digits, each 0 to 9, that both ends show when a phone is added.
-private PhBytes ph_digits(SeachestModule m, List<Tainted int> transcript, List<Tainted int> reveal) {
+// The six digits, each 0 to 9, that both ends show when a phone is added. They cover the whole
+// statement the phone signed, so the phone's own key as well as everything both ends sent.
+private PhBytes ph_digits(SeachestModule m, List<Tainted int> statement, List<Tainted int> reveal) {
     List<Tainted int> t = ph_label(PH_LABEL_CHECK);
-    ph_put(t, transcript);
+    ph_put(t, statement);
     ph_put(t, reveal);
     match (ph_digest(m, t)) {
         case Ok(d) {
@@ -435,9 +436,9 @@ export PhoneEnrolResult phone_machine_enrol(PhoneMachine machine, List<Tainted i
                     for (int i = 0; i < machine.phones.len(); i += 1) {
                         if (ph_same(machine.phones[i].id, id)) { return PhoneEnrolResult.Refused("this phone is already enrolled"); }
                     }
-                    match (ph_transcript(machine.m, code, machine.message, ph_part(answer, 0, PH_KEM_CIPHERTEXT))) {
-                        case Ok(transcript) {
-                            match (ph_digits(machine.m, transcript, machine.reveal)) {
+                    match (ph_phone_statement(machine.m, code, id, machine.message, ph_part(answer, 0, PH_KEM_CIPHERTEXT))) {
+                        case Ok(statement) {
+                            match (ph_digits(machine.m, statement, machine.reveal)) {
                                 case Ok(digits) {
                                     machine.waiting.push(new PhoneKnown{name: name, since: now, key: key, id: id});
                                     return PhoneEnrolResult.Ok(digits, ph_copy(machine.reveal));
@@ -493,7 +494,7 @@ private PhoneAskResult ph_ask(PhoneApp app, PhoneRequest request, List<Tainted i
             match (seachest_verify(app.m, SEACHEST_SIG_HYBRID, machine_key, statement, ph_text(PH_LABEL_MACHINE), ph_part(message, at + PH_KEM_PUBLIC + commit, PH_MACHINE_SIG))) {
                 case Ok(valid, _a) {
                     if (!valid) { return PhoneAskResult.Refused("the message is not from the machine showing this code"); }
-                    return PhoneAskResult.Ok(new PhoneAsk{request: request, name: name, machine_key: machine_key, code: ph_copy(code), message: ph_copy(message), kem_public: kem_public, transcript: new List<Tainted int>(), open: true});
+                    return PhoneAskResult.Ok(new PhoneAsk{request: request, name: name, machine_key: machine_key, code: ph_copy(code), message: ph_copy(message), kem_public: kem_public, statement: new List<Tainted int>(), open: true});
                 }
                 case Error(why) { return PhoneAskResult.Refused(why); }
             }
@@ -577,8 +578,8 @@ private PhoneAnswerResult ph_answer(PhoneApp app, PhoneAsk ask, SeachestSigningK
         case Ok(phone_id) {
             match (seachest_kem_encapsulate_aead(app.m, SEACHEST_KEM_HYBRID, ask.kem_public, ph_key_info(ask.code))) {
                 case Ok(ciphertext, session, _a) {
-                    match (ph_transcript(app.m, ask.code, ask.message, ciphertext)) {
-                        case Ok(t) { ask.transcript = t; }
+                    match (ph_phone_statement(app.m, ask.code, phone_id, ask.message, ciphertext)) {
+                        case Ok(statement) { ask.statement = statement; }
                         case Error(why) {
                             seachest_aead_key_zeroise(session);
                             return PhoneAnswerResult.Error(why);
@@ -622,7 +623,7 @@ private PhoneAnswerResult ph_seal_answer(SeachestModule m, PhoneAsk ask, Seaches
 
 // After approving a request to add this phone: the digits to show, from what the machine revealed.
 export PhoneCheckResult phone_app_check(PhoneApp app, PhoneAsk ask, List<Tainted int> reveal) {
-    if (!ph_is_enrol(ask.request) || ask.transcript.len() != PH_DIGEST) { return PhoneCheckResult.Refused("this phone is not being added to a machine"); }
+    if (!ph_is_enrol(ask.request) || ask.statement.len() == 0) { return PhoneCheckResult.Refused("this phone is not being added to a machine"); }
     if (reveal.len() != PH_RANDOM) { return PhoneCheckResult.Refused("the machine's reply has the wrong length"); }
     match (ph_digest(app.m, reveal)) {
         case Ok(d) {
@@ -630,7 +631,7 @@ export PhoneCheckResult phone_app_check(PhoneApp app, PhoneAsk ask, List<Tainted
         }
         case Error(why) { return PhoneCheckResult.Refused(why); }
     }
-    match (ph_digits(app.m, ask.transcript, reveal)) {
+    match (ph_digits(app.m, ask.statement, reveal)) {
         case Ok(digits) { return PhoneCheckResult.Ok(digits); }
         case Error(why) { return PhoneCheckResult.Refused(why); }
     }

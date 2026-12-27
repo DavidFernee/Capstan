@@ -6,7 +6,7 @@
   2026 to build Schooner's own phone app as an extra that no machine depends on.
 - Schooner: added the exchange between a machine and an enrolled phone (`lib/schooner/phone.cap`), both
   ends, tested in software against replayed, redirected, altered and forged messages. A new phone is
-  added only after the person compares six digits on both screens. A bounded search
-  for attacks on a model of it finds none. There is no app,
-  radio or proof yet. Recorded David's decisions that Schooner has no PIN
-  anywhere, and that a television with nobody signed in plays broadcast channels only.
+  added only after the person compares six digits on both screens. Its sign-in,
+  one-use and phone-adding properties are proved in Lean for a model of it, not for the code. There is
+  no app or radio yet. Recorded David's decisions that Schooner has no PIN anywhere, and that a
+  television with nobody signed in plays broadcast channels only.

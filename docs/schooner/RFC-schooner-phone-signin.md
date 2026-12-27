@@ -1,6 +1,6 @@
 # RFC: Signing in to Schooner with a phone, and on machines without a keyboard
 
-- **Status:** Draft. PH-D1 to PH-D3 are David's decisions; everything else is proposed. The exchange of §4 is implemented and tested in software, both ends ([`lib/schooner/phone.cap`](../../lib/schooner/phone.cap)). Nothing is proved, and there is no radio or app
+- **Status:** Draft. PH-D1 to PH-D3 are David's decisions; everything else is proposed. The exchange of §4 is implemented and tested in software, both ends ([`lib/schooner/phone.cap`](../../lib/schooner/phone.cap)). PH-O1 to PH-O5 are proved for a model of it, not for the code (§4.5). There is no radio or app
 - **Date:** 27 December 2026
 - **Programme:** Schooner
 - **Amends:** [identity](RFC-schooner-identity.md) (§4 stages 2 and 4, §5, §6 factor R3, §8)
@@ -73,8 +73,8 @@ is not part of. The new phone then appears in the list of factors, and the event
 
 **The person confirms the new phone.** Somebody else in the room could read the code first and answer it
 with their own phone. So the machine and the phone each show six digits, and nothing is added until the
-person says on the trusted path that they are the same. The digits come from the whole exchange and from
-a random number. The machine commits to that number in its signed message, and reveals it only after it
+person says on the trusted path that they are the same. The digits come from the statement the phone signed (§4.4) and
+from a random number. The machine commits to that number in its signed message, and reveals it only after it
 has taken the one answer it will accept. An attacker therefore cannot try answers until the digits match:
 a wrong phone matches by chance, one time in a million. An unconfirmed phone is dropped after two minutes.
 
@@ -131,15 +131,32 @@ Over a model in which the attacker controls every message:
 | PH-O4 | No sequence of messages leads to acceptance with fewer factors. The protocol has no message that asks for one. |
 | PH-O5 | A phone is added only after the person confirms it, and a phone other than theirs shows the same six digits with a chance of at most one in a million for each attempt. |
 
-**What has been checked so far.** `tests/schooner/phone_model.py` searches a model of the exchange for
-attacks on PH-O1, PH-O2, PH-O3 and PH-O5, and finds none. The attacker replaces every message, reads
-every code, and owns both another machine the phone is paired with and another phone. Five weakened
-exchanges are each broken by the same search, so it can find attacks. **It is not a proof:** it covers one
-machine and one phone, two codes and two approvals, treats the cryptography as ideal, and is a model
-of the exchange written by hand, not derived from `lib/schooner/phone.cap`. PH-O4 is by construction:
-no request asks for fewer factors.
+**Proved, for a model.** [`PhoneSignin.lean`](../../verification/lean/CapstanVerification/PhoneSignin.lean)
+proves these in Lean, for any number of machines, phones, codes and approvals:
 
-**What a proof will not cover.** Being in radio range is a physical fact, not a property of messages: an
+| Property | Theorem |
+|---|---|
+| PH-O1 | `signed_in_was_approved`, `accepted_was_approved` |
+| PH-O2 | `code_taken_once`, `approval_taken_once` |
+| PH-O3 | `approval_taken_once`, and `unread_code_is_safe` for a code nobody else read |
+| PH-O4 | No theorem of its own: no message asks for fewer factors, and PH-O1 covers every sign-in |
+| PH-O5 | `added_phone_is_own`, and `reveal_unknown` for the number behind the digits |
+
+`sign_in_happens` shows that the model is not empty: a phone can be added and then sign in. The attacker
+reads and replaces every message, reads any code, and owns any number of other machines and phones.
+
+**What the proof does not show:**
+
+- **That the code matches the model.** `lib/schooner/phone.cap` is tested against §4, not proved.
+- **That the cryptography is sound.** The model takes signatures, sealing and digests as ideal.
+- **That six digits are enough.** The model compares the whole digest. One in a million follows from cutting
+  it to six digits, with `reveal_unknown` ruling out a search beforehand. That step is argued, not proved.
+- **That a face or finger was presented.** An approval in the model is the phone's holder approving.
+
+`tests/schooner/phone_model.py` checks the same properties by search within small bounds, and shows that
+five weakened exchanges are each broken.
+
+**What no proof of messages can cover.** Being in radio range is a physical fact, not a property of messages: an
 attacker with a radio near each person can still carry the signal between them. Showing the machine's
 name, and asking for a face or finger each time, is the remaining protection.
 
@@ -205,6 +222,10 @@ A lamp, a lock or a sensor has nobody at it to sign in. It obeys only machines i
 **Open:** a label that works again after a reset means that somebody who holds the device can take it
 over. They gain a device, never its data. A recorded owner that survives a reset would stop resale
 of stolen devices, but would also stop honest ones.
+
+**Also open: several people in one home.** This section assumes one owner. A home needs equal owners,
+residents who use a device without managing it, guests whose permission ends, and a safe way to remove a
+person, because home technology is used to control partners. The home design proposes rules for these.
 
 ## 7. Macs
 
@@ -276,8 +297,8 @@ key to hand. The installer makes the key compulsory already.
 1. **PH-1** Signature checks in Shackle joined to Seachest, against the W3C's published examples.
 2. **PH-2** The statement and exchange of §4 as a Capstan library, with both ends tested in software. *Done:
    `lib/schooner/phone.cap`, `tests/schooner/`. Recovery (§9) is not in it.*
-3. **PH-3** Proofs of PH-O1 to PH-O5, and an outside review of the protocol. *Begun: a bounded search for
-   attacks finds none (§4.5). No proof and no review yet.*
+3. **PH-3** Proofs of PH-O1 to PH-O5, and an outside review of the protocol. *Proved for a model (§4.5).
+   No outside review yet, and no proof that the code matches the model.*
 4. **PH-4** Sign-in on an emulated computer, with the root of trust and biometric simulated and labelled so.
 5. **PH-5** Security keys over USB, when Schooner has USB.
 6. **PH-6** The app, and Bluetooth in Schooner. The television's sign-in screen follows.

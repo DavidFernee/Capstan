@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Search for attacks on Schooner's phone exchange (docs/schooner/RFC-schooner-phone-signin.md §4).
 
-This is a search, not a proof. It explores every run within a fixed bound: one honest machine M
+This is a search, not a proof: verification/lean/CapstanVerification/PhoneSignin.lean proves the
+same properties without the bounds below. This one shows what goes wrong without each step. It explores every run within a fixed bound: one honest machine M
 that shows up to two codes, one honest phone P that approves up to two requests, and an attacker who
 sees and replaces every message, owns another machine E that P is also paired with, and owns a phone
 Q. Cryptography is ideal: a signature needs its key, a sealed answer needs its session key, and
@@ -55,8 +56,8 @@ def machine_statement(code, kem, commit):
     return code[:3] + (kem, commit)
 
 
-def digits(tr, reveal, weak):
-    return (None if "digits without the transcript" in weak else tr, reveal)
+def digits(signed, reveal, weak):
+    return (None if "digits without the statement" in weak else signed, reveal)
 
 
 # A state is a tuple, so it can be remembered:
@@ -125,10 +126,10 @@ def search(weak=frozenset(), seen=True):
                 go((offers, after, approvals, signed_in + (code,)))
             else:
                 reveal = "r%d" % open_
-                mine = digits(transcript(code, m1, ct, frozenset()), reveal, weak)
-                for a_code, a_m1, a_ct, _x in approvals:
+                mine = digits(statement(code, pid, m1, ct, frozenset()), reveal, weak)
+                for a_code, a_m1, a_ct, a_sealed in approvals:
                     if a_code[0] == "enrol" and a_m1[1] == "h(%s)" % reveal:
-                        if digits(transcript(a_code, a_m1, a_ct, frozenset()), reveal, weak) == mine and pid[0] != "P":
+                        if digits(statement(a_code, a_sealed[2][0], a_m1, a_ct, frozenset()), reveal, weak) == mine and pid[0] != "P":
                             raise Attack("O5: the digits matched for a phone that is not P's")
                 go((offers, after, approvals, signed_in))
     return len(known)
@@ -183,7 +184,7 @@ WEAKER = [
     ({"machine's message not signed", "no challenge or transcript"}, True, "O1"),
     ({"one phone key for all machines", "machine not signed"}, True, "O1"),
     ({"code not in the session key"}, False, "O3"),
-    ({"digits without the transcript"}, True, "O5"),
+    ({"digits without the statement"}, True, "O5"),
 ]
 
 
