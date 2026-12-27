@@ -37,6 +37,7 @@ export Screen? open_screen(int w, int h, int most, Tainted sans, Tainted bold, T
     // The harbours, small, stand for themselves in the sheet and are the photographs.
     List<Pixmap> prints = new List<Pixmap>();
     for (int i = 0; i < HARBOURS; i += 1) { prints.push(harbour(i, THUMB_W, THUMB_H, 71 * DOTS)); }
+    prints.push(blank(1, 1));               // where the lighthouse keeper goes, if there is one
     Pixmap one = blank(1, 1);
     Screen s = new Screen{d: new_desk(w, h), fonts: fonts, dots: new List<Tainted int>(most * DOTS * DOTS, 0), p: new Pen{cv: new_canvas(one), fonts: fonts}, spots: new List<Spot>(), lo: 0, hi: 0, part: none, prints: prints, photos: new List<Pixmap>(), emblems: new List<Pixmap>(), faces: faces_from(faces)};
     return s;
@@ -49,7 +50,7 @@ export List<Layer> layers(Screen s) {
     if (d.narrow()) { foot = d.h - SHELF_H + 2; }
     l.push(new Layer{id: LAYER_CLOCK, x: 0, y: RAIL_H, w: clock_w(d), h: clock_h(d), changed: d.home_dirty || d.time_dirty});
     int cx = 40; if (d.narrow()) { cx = 12; }
-    l.push(new Layer{id: LAYER_CARRY, x: cx, y: foot - carry_h(d) - 14, w: carry_w(d), h: carry_h(d), changed: d.home_dirty});
+    if (d.cards() > 0) { l.push(new Layer{id: LAYER_CARRY, x: cx, y: foot - carry_h(d) - 14, w: carry_w(d), h: carry_h(d), changed: d.home_dirty || d.cards_dirty}); }
     int dx = d.w - dress_w() - 40; if (d.narrow()) { dx = d.w - dress_w() - 12; }
     int dy = foot - 50; if (d.w < 1100) { dy = RAIL_H + 14; }
     l.push(new Layer{id: LAYER_DRESS, x: dx, y: dy, w: dress_w(), h: 36, changed: d.home_dirty});
@@ -92,7 +93,7 @@ export void draw_part(Screen s, int id, int x, int y, int w, int h) {
 }
 // Once every changed layer has been drawn.
 export void settled(Screen s) {
-    s.d.home_dirty = false; s.d.time_dirty = false; s.d.rail_dirty = false; s.d.sheet_dirty = false;
+    s.d.home_dirty = false; s.d.cards_dirty = false; s.d.time_dirty = false; s.d.rail_dirty = false; s.d.sheet_dirty = false;
 }
 
 export void press(Screen s, int act, int n) { s.d.act(act, n); }
@@ -127,7 +128,8 @@ export Tainted words_in(Screen s, int where) {
 // What stands for harbour k in the sheet and among the photographs, once whoever shows the
 // screens has the picture itself.
 export void harbour_print(Screen s, int k, Pixmap small) {
-    if (small.w != THUMB_W || small.h != THUMB_H || k < 0 || k >= HARBOURS) { return; }
+    if (small.w != THUMB_W || small.h != THUMB_H || k < 0 || k > AT_KEEPER) { return; }
+    if (k == AT_KEEPER) { s.d.keeper_ready = true; }
     s.prints[k] = small; s.d.sheet_dirty = true; s.d.home_dirty = true; s.d.wins[AT_PHOTOS].dirty = true; s.d.wins[AT_FILES].dirty = true;
 }
 // The three photographs of the house, in their order, each THUMB_W by THUMB_H. Without them, simple drawings.
@@ -165,7 +167,7 @@ export void own_picture(Screen s, Pixmap small) {
     s.d.own_light = false;
     if (all / sum > 150) { s.d.own_light = true; }
     List<Pixmap> l = new List<Pixmap>();
-    for (int i = 0; i < HARBOURS; i += 1) { l.push(s.prints[i]); }
+    for (int i = 0; i <= AT_KEEPER; i += 1) { l.push(s.prints[i]); }
     l.push(small);
     s.prints = l;
     s.d.own_ready = true; s.d.picture = PICTURE_OWN;

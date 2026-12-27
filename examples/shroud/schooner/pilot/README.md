@@ -23,11 +23,14 @@ Everything on the invented computer is made up, and nothing is really sent, hear
   press; the rail says whether Aldis can hear or see you, and its Stop ends both. Sending a thing
   goes through the system's sheet, and stopping part way takes it back. Someone is ticked only once
   the person has compared their number. Nobody answers, and the numbers are invented.
-- **Change the picture:** four harbours that move, one that follows the hour, or your own picture,
+- **Carry on:** three cards on the home screen. Point at one, or reach it with the keyboard, and an x comes up in its
+  left corner; on a phone it is always there. It takes the card off the home screen and touches nothing else, and
+  opening the thing again brings it back.
+- **Change the picture:** four harbours that move, a lighthouse keeper in the rain, one that follows the hour, or your own picture,
   GIF or video. "Keep it still" stops the movement, and it starts still for anyone whose computer is
   set to show less motion. The clock turns dark over a light picture.
 - **Describe one:** a mock-up. Capstan AI can't draw yet; for now a few words choose from the
-  harbours already here and how windy it is.
+  pictures already here and how windy it is.
 
 ## What is where
 
@@ -39,7 +42,7 @@ Everything on the invented computer is made up, and nothing is really sent, hear
 | `papers.cap` | What stands for each document: its own first words, rows or colours |
 | `keepsakes/` | The programs' objects and three photographs, and how Keel draws them |
 | `living.cap`, [`BACKGROUNDS.md`](BACKGROUNDS.md) | The moving picture, and the format anyone's background is written in: data that can draw and do nothing else. `living_test.sh` checks it |
-| `living/`, `harbour-scene/` | The four harbours as that format, and how Keel draws them |
+| `living/`, `harbour-scene/` | The four harbours as that format, and how Keel draws them; number 6 is the lighthouse keeper, made by the movie maker (pull request 1461) |
 | `harbour.cap`, `brush.cap` | The first still harbours, `harbour(which, w, h, unit)`, now used only for small prints |
 | `screen.cap` | Colours, photographs, buttons, and the band the system draws over a window |
 | `home.cap`, `lockers.cap`, `programs.cap`, `aldis.cap`, `sheets.cap` | The screens |

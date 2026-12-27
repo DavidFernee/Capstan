@@ -49,9 +49,14 @@ export const int ACT_FOUND = 26;
 export const int ACT_MOVING = 27;          // 1: the picture moves; 0: it keeps still
 export const int ACT_DESCRIBE = 28;
 export const int ACT_TRY = 29;
+export const int ACT_PUT_BY = 42;          // take a card off the home screen; what it stands for stays where it is
+export const int ACT_OVER = 43;            // the pointer, or the keyboard, is on this card: -1 none, CARDS where nothing points
+export const int CARDS = 3;
 
 export const int PICTURE_DAY = 4;          // whichever harbour suits the hour
 export const int PICTURE_OWN = 5;
+export const int AT_KEEPER = 4;            // the small picture of the next one; the harbours' come first and the person's own last
+export const int PICTURE_KEEPER = 6;       // a lighthouse keeper in the rain, offered only by a display that has it
 
 export const int LOCKERS = 5;
 export const int BY_ORIGIN = 10;           // 10 to 13: everything, by where it came from
@@ -118,6 +123,7 @@ export struct Desk {
     Tainted asked;          // what was typed to describe a picture
     int asked_caret;
     string answer;          // and what came of it
+    bool keeper_ready;      // whether the display has the lighthouse keeper
     bool own_ready;
     bool own_light;         // whether it is light behind the clock
     bool mic;               // whether Aldis can hear, and see
@@ -131,6 +137,9 @@ export struct Desk {
     int drawing;            // what Drafting has on its table
     int photo;              // what Photographs was given, or -1
     bool home_dirty;
+    List<bool> put_by;      // the cards taken off the home screen
+    int over;               // the card that shows its x
+    bool cards_dirty;
     bool time_dirty;        // only the clock and the rail show the time
     bool rail_dirty;
     bool sheet_dirty;
@@ -152,7 +161,7 @@ export struct Desk {
 
     int scene() {
         if (self.picture < HARBOURS) { return self.picture; }
-        if (self.picture == PICTURE_OWN) { return PICTURE_OWN; }
+        if (self.picture == PICTURE_OWN || self.picture == PICTURE_KEEPER) { return self.picture; }
         int h = self.minutes / 60;
         if (h >= 5 && h < 9) { return FIRST_LIGHT; }
         if (h >= 9 && h < 17) { return MIDDAY; }
@@ -227,6 +236,9 @@ export struct Desk {
         return -1;
     }
     void open(int prog) {
+        if (prog == AT_DRAFTING) { self.back_again(0); }
+        if (prog == AT_LETTERS) { self.back_again(1); }
+        if (prog == AT_FILES && self.picked == 28) { self.back_again(2); }
         Win v = self.wins[prog];
         if (!v.up || v.hidden) { v.dirty = true; }
         v.up = true; v.hidden = false;
@@ -345,6 +357,9 @@ export struct Desk {
         if (what == ACT_DROP && self.letter_has >= 0) { self.take(self.letter_has, AT_LETTERS, "You took it off the letter"); }
         if (what == ACT_FOUND && n == 0) { self.locker = EVERYTHING; self.picked = -1; self.find = taint(""); self.scroll = 0; self.wins[AT_FILES].dirty = true; self.open(AT_FILES); }
         if (what == ACT_CARRY) { self.carry(n); }
+        if (what == ACT_PUT_BY && n >= 0 && n < CARDS) { self.put_by[n] = true; self.over = -1; self.home_dirty = true; }
+        if (what == ACT_OVER && n >= -1 && n <= CARDS && n != self.over) { self.over = n; self.cards_dirty = true; }
+        if (what == ACT_PICK && n == 28) { self.back_again(2); }
         if (what == ACT_SINK && self.may_change(AT_DRAFTING, 0)) {
             self.sink = clamp(n, 12, 88);
             self.home_dirty = true; self.wins[AT_FILES].dirty = true; self.wins[AT_DRAFTING].dirty = true; self.wins[AT_ALDIS].dirty = true;
@@ -353,6 +368,10 @@ export struct Desk {
         menu_act(self, what, n);
         self.act_sheet(what, n);
     }
+
+    // A card put away comes back when what it stands for is opened again.
+    void back_again(int n) { if (self.put_by[n]) { self.put_by[n] = false; self.home_dirty = true; } }
+    int cards() { int n = 0; for (int i = 0; i < CARDS; i += 1) { if (!self.put_by[i]) { n += 1; } } return n; }
 
     void carry(int n) {
         if (n == 0) { if (self.holds(AT_DRAFTING, 0)) { self.drawing = 0; } self.wins[AT_DRAFTING].dirty = true; self.open(AT_DRAFTING); }
@@ -380,8 +399,8 @@ export struct Desk {
         if (self.sheet == SHEET_NONE) { return; }
         if (what == ACT_SHEET_LOCKER) { self.sheet_locker = n; self.sheet_pick = -1; self.sheet_dirty = true; }
         if (what == ACT_SHEET_PICK) { self.sheet_pick = n; self.sheet_dirty = true; }
-        if (what == ACT_PICTURE && n >= 0 && n <= PICTURE_OWN) {
-            if (n != PICTURE_OWN || self.own_ready) { self.picture = n; }
+        if (what == ACT_PICTURE && n >= 0 && n <= PICTURE_KEEPER) {
+            if ((n != PICTURE_OWN || self.own_ready) && (n != PICTURE_KEEPER || self.keeper_ready)) { self.picture = n; }
             self.sheet_dirty = true; self.home_dirty = true;
         }
         if (what == ACT_MOVING) { self.moving = n == 1; self.sheet_dirty = true; }
@@ -393,19 +412,21 @@ export struct Desk {
     }
 
     // A mock-up of asking for a picture. Nothing is made: a few words choose among the
-    // harbours there already are. Capstan AI is to take this place.
+    // pictures there already are. Capstan AI is to take this place.
     void describe() {
         List<Tainted int> said = tainted_bytes(self.asked); int to = -1; int calm = -1; string how = "";
         if (says_one("night moon moonlight", said)) { to = NIGHT; }
         if (says_one("midday noon", said)) { to = MIDDAY; }
         if (says_one("dawn sunrise morning", said)) { to = FIRST_LIGHT; }
         if (says_one("dusk sunset evening", said)) { to = DUSK; }
+        if (says_one("rain rainy storm lighthouse keeper", said) && self.keeper_ready) { to = PICTURE_KEEPER; }
         if (says_one("calm still flat", said)) { calm = 45; how = "calm water"; }
         if (says_one("windy rough breezy", said)) { calm = 190; how = "wind on the water"; }
         if (to < 0 && calm < 0) { self.answer = "None of those words is one it knows yet, so nothing changed."; return; }
         if (to >= 0) { self.picture = to; }
         if (calm >= 0) { self.calm = calm; }
         string which = "the picture you had"; if (to >= 0) { which = harbour_name(to); }
+        if (to == PICTURE_KEEPER) { which = "the lighthouse keeper"; how = ""; }
         if (how.len() > 0) { which = $"{which}, with {how}"; }
         self.answer = $"Chose {which}. Nothing new was drawn.";
     }
@@ -499,7 +520,7 @@ export Desk new_desk(int w, int h) {
     for (int i = 0; i < PROGRAMS; i += 1) { wins.push(new Win{x: 0, y: 0, w: 100, h: 100, up: false, hidden: false, dirty: true}); order.push(i); }
     Desk d = new Desk{w: w, h: h, items: new List<Item>(), grants: new List<Leave>(), notes: new List<Note>(), wins: wins, order: order, minutes: 1172, day: "Sunday 27 December",
         locker: 0, picked: -1, rows: false, find: taint(""), find_caret: -1, scroll: 0, scroll_side: 0, deep: 0, deep_side: 0, sheet: SHEET_NONE, sheet_for: 0, sheet_locker: 0, sheet_pick: -1, line: new_halyard(),
-        picture: DUSK, moving: true, calm: 100, asked: taint(""), asked_caret: -1, answer: "", own_ready: false, own_light: false, mic: false, cam: false, talk: new_talk(), call_from: 0, sink: 30, letter_has: -1, letter: taint(""), letter_caret: -1, drawing: 0, photo: -1, home_dirty: true, time_dirty: true, rail_dirty: true, sheet_dirty: true};
+        picture: DUSK, moving: true, calm: 100, asked: taint(""), asked_caret: -1, answer: "", own_ready: false, keeper_ready: false, own_light: false, mic: false, cam: false, talk: new_talk(), call_from: 0, sink: 30, letter_has: -1, letter: taint(""), letter_caret: -1, drawing: 0, photo: -1, home_dirty: true, put_by: new List<bool>(CARDS, false), over: -1, cards_dirty: true, time_dirty: true, rail_dirty: true, sheet_dirty: true};
     List<Thing> l = house_things();
     for (int i = 0; i < l.len(); i += 1) {
         Thing t = l[i];

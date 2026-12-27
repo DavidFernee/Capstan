@@ -65,7 +65,7 @@ API(own) void own(void) {
     for (int i = 0; i < 400000; i++) m->cv_f_px->items[i].i = 0xFF000000ll | (int64_t)out[i * 4] << 16 | (int64_t)out[i * 4 + 1] << 8 | out[i * 4 + 2];
     cv_fn_own_picture(it(), m);
 }
-/* What stands for a harbour, in the same way. */
+/* What stands for a harbour (0 to 3) or the lighthouse keeper (4), in the same way. */
 API(print_in) void print_in(int k) {
     cv_St_Pixmap *m = cv_fn_blank(800, 500);
     for (int i = 0; i < 400000; i++) m->cv_f_px->items[i].i = 0xFF000000ll | (int64_t)out[i * 4] << 16 | (int64_t)out[i * 4 + 1] << 8 | out[i * 4 + 2];
