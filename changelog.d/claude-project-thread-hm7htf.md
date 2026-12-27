@@ -32,4 +32,7 @@
   and stands out as a shield when it is straight; soles are flat and on the ground, a bare foot's too; shoulder blades
   move under the skin; and a body is shaped in half the time. Women's hips are as broad as measured women's and dancers' are,
   and every woman wears a bra that holds her shape, which no program can leave out, with swimsuits that have their own.
+  Noses have wings, lips meet in a crease, light passes through the lids, eyes are whiter with finer irises, hairlines turn a
+  corner at the temple, brows sit lower towards the nose, no pinholes are left in the skin of a face, and brown skin no
+  longer gets fair or brightly dyed hair by chance.
   `research/keel-athletes/`, Capstan only. The language is unchanged.

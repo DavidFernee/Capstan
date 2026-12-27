@@ -70,8 +70,10 @@ int temple(int f){
 export int within_hair(Mane mn,int seed,Spot p,int f,int py,int pz){
     int gone=mn.recede;bool long_=mn.style==TIED_BACK||mn.style>=FALLING;int out_=fx_max(pz-250,0);int line=790+pz*4/100-out_*out_*14/10000;
     // Under long hair the line is rounder: about 58 mm up from between the brows at the middle, as measured in women.
+    // On short hair it runs nearly level and turns a corner above the temple, squarer on some than on others: one round arch from ear to ear looks like a wig.
+    int square=0;if(!long_){square=fx_clamp(fx_noise(seed*977+311,seed*61+77,4099,9,7+seed)*70/ONE_+60,0,100);out_=fx_max(pz-250-square*2,0);line=790+pz*4/100-out_*out_*14/10000;}
     if(long_){line=775-pz*pz*9/10000;}line+=gone*fx_min(140+pz,420)*9/1000+mn.high;
-    if(f>=150){int low=-190;if(long_){low=62;}line=fx_min(line,fx_max(temple(f-gone/2),low));}
+    if(f>=150){int low=-190;if(long_){low=62;}line=fx_min(line,fx_max(temple(f-gone/2)+square*fx_clamp(f-gone/2-430,0,110)/110,low));}
     else{line=130;if(f>-130&&pz<700){line=-60;if(long_){line=20;}}}
     if(f<-130){line=60-(-130-f)*70/100;}line=fx_max(line,-620);
     int in_=py-line+fx_noise(p.x,p.y,p.z,12,7+seed)*40/ONE_+fx_noise(p.x,p.y,p.z,14,9+seed)*50/ONE_;if(f>560&&pz<460){in_=in_*8/10;}return in_;
@@ -117,7 +119,7 @@ export void sculpt_lips(Putty s,Mouth m){
 export struct OnLip { int red;int wet;bool upper; }
 export void on_lip(Mouth m,Lipline k,OnLip o,int x,int y,int z,int uneven){
     o.red=0;o.wet=0;int f=-x*10/MM_;if(f<780||f>1120||y> -36*MM_||y< -130*MM_){return;}int end=tenths(m.left.z);if(z<0){end=-tenths(m.right.z);}int t=(z<<10)/fx_max(end,1);if(fx_abs(t)>1090){return;}t=fx_clamp(t,-1024,1024);
-    Spot a=margin(m,t,1);Spot b=margin(m,t,-1);int ha=lip_high(m,k,t,1);int hb=lip_high(m,k,t,-1);int in_=fx_min(a.y+ha-y,y-(b.y-hb))+uneven;o.red=fx_step(in_,-tenths(11),tenths(17));if(o.red==0){return;}
+    Spot a=margin(m,t,1);Spot b=margin(m,t,-1);int ha=lip_high(m,k,t,1);int hb=lip_high(m,k,t,-1);int in_=fx_min(a.y+ha-y,y-(b.y-hb))+uneven;o.red=fx_step(in_,-tenths(5),tenths(12));if(o.red==0){return;}
     o.upper=y>(a.y+b.y)/2;int off=y-a.y;int h=ha;if(!o.upper){off=b.y-y;h=hb;}o.wet=ONE_-fx_step((off<<10)/fx_max(h,tenths(6)),40,760);
 }
 export const int AU_INNER=0;                                                  // 1   frontalis, inner: lifts the brows where they meet
