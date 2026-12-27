@@ -1278,6 +1278,11 @@ if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
   else
     bad "direct CCAM ELF execution" "$out"
   fi
+  if out="$($PY "$ROOT/tests/tools/record_launcher.py" "$ROOT" "$ROOT/bin/capstan-test" 2>&1)"; then
+    ok "$out"
+  else
+    bad "launcher of result records (I03)" "$out"
+  fi
 fi
 
 section "Capstan-native verification: freestanding Linux x86-64 native backend"
@@ -2558,6 +2563,8 @@ open(p, "wb").write(b)
 PYEOF
         if "$tmp/nchk" "$tmp/capnm.bad" >/dev/null 2>&1; then bad "native_check" "accepted a tampered executable ($patch)"; vfail=1; fi
       done
+      # The work one image can ask for is bounded (I06 G11), and the data minimum is the emitter's.
+      if work="$($PY "$ROOT/tests/native/check_work.py" "$tmp/nchk" 2>&1)"; then ok "$work"; else bad "native_check work limit" "$work"; fi
       (( vfail )) || ok "native_check independently validates the native executables (${out#ok: }); tampered images are rejected"
     else bad "native_check" "build failed"; fi
     # N4: the native compiler compiles itself natively, and that reproduces itself exactly.

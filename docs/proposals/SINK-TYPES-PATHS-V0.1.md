@@ -241,7 +241,7 @@ argument names (if it is one) and the directory that holds its last name (the ar
 last `/`, or `.`); it does not guess which arguments are paths, so the program's authority is
 exactly what it was when the runtime opened the argument itself. On Linux the directories are
 opened `O_PATH` (search permission is enough, as in the runtimes), elsewhere read-only; always at
-descriptor 3 or above (a closed standard descriptor is first opened on `/dev/null`). A missing
+descriptor 4 or above, since descriptor 3 is where a native image writes its result record, (a closed standard descriptor is first opened on `/dev/null`). A missing
 directory or parent gets no descriptor and the issuer gives none; a file argument's last name is
 not opened by the launcher at all, and the runtime opens it only beneath the passed directory, so
 a link there is still refused (`HOST_FS_DENIED`). The launcher is a Python script using only the

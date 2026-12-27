@@ -65,3 +65,14 @@ test "production fixup batch rejects late errors without partial patches" {
     assert(code[0] == 170 && code[1] == 5 && code[2] == 0 && code[3] == 0 && code[4] == 0);
     assert(code[5] == 0 && code[6] == 0 && code[7] == 0 && code[8] == 0 && code[9] == 170);
 }
+
+test "native image ceilings hold at their limits and refuse one more" {
+    assert(nx_over_ceiling(251658240, 0, 10000000, 65536, 1000000) == "");
+    assert(nx_over_ceiling(251658241, 0, 0, 0, 0) != "");
+    assert(nx_over_ceiling(1000, 268435456 - 4096 - 1000, 0, 0, 0) == "");
+    assert(nx_over_ceiling(1000, 268435456 - 4096 - 999, 0, 0, 0) != "");
+    assert(nx_over_ceiling(1, 9223372036854775807, 0, 0, 0) != "");
+    assert(nx_over_ceiling(232, 5184, 10000001, 0, 0) != "");
+    assert(nx_over_ceiling(232, 5184, 0, 65537, 0) != "");
+    assert(nx_over_ceiling(232, 5184, 0, 0, 1000001) != "");
+}

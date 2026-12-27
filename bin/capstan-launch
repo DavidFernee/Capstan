@@ -20,7 +20,9 @@
 # before. Every argument is treated the same way: the launcher does not guess which are paths, and
 # a program can only obtain a Directory for an argument the operator typed, never from text.
 # Directories are opened O_PATH on Linux (search permission is enough, as in the runtimes) and
-# read-only elsewhere, always at descriptor 3 or above. They are listed, by number only, in
+# read-only elsewhere, always at descriptor 4 or above: descriptor 3 is where a native image writes
+# its result record (interface I03, bin/capstan-record), so it is never a directory. It stays as the
+# launcher was given it, open or closed. The directories are listed, by number only, in
 #
 #   CAPSTAN_PREOPENS=PID:DIGEST;I:K:F,I:K:F,...
 #
@@ -111,6 +113,15 @@ def main():
             if fd != std:
                 os.dup2(fd, std)
                 os.close(fd)
+    # Descriptor 3 belongs to the result record. If it is closed, something that closes at exec
+    # holds its place while the directories are opened, and the program finds it closed.
+    try:
+        os.fstat(3)
+    except OSError:
+        fd = os.open(os.devnull, os.O_RDONLY | os.O_CLOEXEC)
+        if fd != 3:
+            os.dup2(fd, 3, inheritable=False)
+            os.close(fd)
     if hasattr(os, "O_PATH"):
         flags = os.O_PATH | os.O_DIRECTORY | os.O_CLOEXEC
     else:
@@ -127,8 +138,8 @@ def main():
             if e.errno in (errno.EMFILE, errno.ENFILE):
                 fail("too many directories to pass (%s)" % e.strerror)
             fd = -1
-        if 0 <= fd < 3:
-            fail("a directory was opened below descriptor 3")
+        if 0 <= fd < 4:
+            fail("a directory was opened below descriptor 4")
         if fd >= 0:
             os.set_inheritable(fd, True)
         opened[text] = fd
