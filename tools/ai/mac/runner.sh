@@ -41,7 +41,7 @@ train_worker() {
     (( done >= rounds )) && { echo "$(stamp) finished: $rounds rounds" >> "$dir/log.txt"; break; }
     echo "$(stamp) round $((done + 1)) of $rounds starting" >> "$dir/log.txt"
     nice -n 10 "$LAUNCH" "$BIN/capstan-ai-train" "$SRC" "$dir" 1 "$steps" "$((seed * 1000 + done))" "$rate" 2>&1 \
-      | sed "s/^round 1 of 1, /round $((done + 1)): /; s/^/$(stamp) /" >> "$dir/log.txt"
+      | sed -l "s/^round 1 of 1, /round $((done + 1)): /; s/^/$(stamp) /" >> "$dir/log.txt"
     dashboard
   done
 }

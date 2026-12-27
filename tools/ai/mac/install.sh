@@ -40,6 +40,9 @@ cp tools/ai/mac/programme.txt "$BASE/programme.txt"
 rm -f "$BASE/STOP"
 
 PLIST="$HOME/Library/LaunchAgents/au.capstan.ai.runner.plist"
+# ProcessType Standard, not Background: macOS runs Background jobs on the efficiency cores only, where
+# round 1 of week 1 took over three times as long as on the performance cores. The workers still run
+# at nice 10, so anything David runs comes first.
 mkdir -p "$HOME/Library/LaunchAgents"
 cat > "$PLIST" <<PL
 <?xml version="1.0" encoding="UTF-8"?>
@@ -50,7 +53,7 @@ cat > "$PLIST" <<PL
   <key>WorkingDirectory</key><string>$SRC</string>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
-  <key>ProcessType</key><string>Background</string>
+  <key>ProcessType</key><string>Standard</string>
   <key>LowPriorityIO</key><true/>
   <key>StandardOutPath</key><string>$BASE/runner.log</string>
   <key>StandardErrorPath</key><string>$BASE/runner.log</string>
