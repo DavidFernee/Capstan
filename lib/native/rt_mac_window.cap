@@ -218,6 +218,8 @@ struct RtWin {
 // Called where every program with a window begins. The display part never comes back from here.
 void rt_win_main() {
     if (rt_argc() != 1 || rt_argv_len(0, 16) != 15 || rt_argv_copy(0, 15) != "capstan-display") { return; }
+    // Whoever starts a program chooses its name. With rights that its starter lacks, it loads no AppKit.
+    if (rt_mac_ask(2, 0) != 0) { rt_sys_exit(1); }
     RtWin s = new RtWin{got: "", out: "", files: new List<int>(), kinds: new List<int>(), pools: new Map<RtWinPool>(),
         buffers: new Map<RtWinBuffer>(), frames: new List<int>(), serial: 0, surface: 0, shell_surface: 0, toplevel: 0,
         pointer: 0, attached: -1, configured: false, title: "", app: 0, mode: 0, window: 0, view: 0, layer: 0, colors: 0,
@@ -385,7 +387,7 @@ void rt_win_request(RtWin s, int id, int code, string p) {
         rt_win_surface(s, id, code, p);
     } else if (kind == 9 && code == 1) {
         rt_win_new(s, rt_win_arg(s, p, 0), 10);
-        if (s.toplevel != 0) { rt_win_wrong(s, id, "more than one window"); }
+        if (s.toplevel != 0 || s.closed) { rt_win_wrong(s, id, "more than one window"); }
         s.toplevel = first;
     } else if (kind == 9 && (code == 0 || code == 3 || code == 4)) {    // destroy, set_window_geometry, ack_configure
         if (code == 0) { s.shell_surface = 0; rt_win_gone(s, id); }

@@ -14,6 +14,8 @@ Usage: window.py ROOT CAPSTANC. Prints one line; exits with 0 if all is well, 1 
 import array
 import os
 import shutil
+import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -28,7 +30,7 @@ EVENTS = "\n".join(("1 2688 5248 0", "1 7808 10368 0", "2 7808 10368 0", "1 6412
 WRONG = ["", "a request to no object", "a pool without its memory", "a pool larger than its memory", "a buffer outside its pool", "a buffer outside its pool",
          "a buffer outside its pool", "no such buffer", "an object with an unexpected number", "a frame before the first configure",
          "a request that is not known here", "a malformed request", "a pool larger than its memory", "a buffer outside its pool", "an unknown format",
-         "a request that is too short"]
+         "a request that is too short", "more than one window"]
 SHARED = """int main() {
     if (let auth = host_shm(65536)) {
         if (let m = shm_create(auth, 65536)) {
@@ -65,6 +67,23 @@ class Windows:
         except subprocess.TimeoutExpired as late:
             return -1, "still running: %r" % late.stdout
         return done.returncode, done.stdout
+
+    def serves(self, made, fault):
+        """Started by somebody else as a display part: whether it answers a request, and its status."""
+        ours, theirs = socket.socketpair()
+        env = {k: v for k, v in os.environ.items() if not k.startswith("MAC_")}
+        env.update(MAC_ARGV0="capstan-display", MAC_FAULT=fault)
+        # a shell puts the socket at 3, which Python would have to do between fork and exec
+        with subprocess.Popen(["sh", "-c", 'exec "$@" 3<&0 0</dev/null', "sh", QEMU, self.loader, made], env=env, stdin=theirs) as p:
+            theirs.close()
+            ours.settimeout(60)
+            try:
+                ours.sendall(struct.pack("<3I", 1, 12 << 16, 2))            # wl_display.sync
+                answer = ours.recv(4096)
+            except OSError:
+                answer = b""
+            ours.close()
+            return answer != b"", p.wait(60)
 
     def show(self, made, steps, *args, **more):
         """The program's status and output, and the frames that were shown."""
@@ -143,6 +162,11 @@ def check(root, capstanc, tmp):
     status, said, frames, _ = w.show(mac, "", MAC_NO_APPKIT="1")
     if status != 1 or "peer_closed" not in said or frames:
         return "without AppKit it ended with %d and said %r" % (status, said)
+
+    # Whoever starts a program chooses its name: one with rights that its starter lacks must not load AppKit.
+    for fault, wanted in (("", (True, 0)), ("setuid", (False, 1))):
+        if w.serves(mac, fault) != wanted:
+            return "started as a display part with %r, it does not do as it should" % fault
 
     pixels = array.array("I", [0xFF000000 + i for i in range(6000)]).tobytes()
     for offset in OFFSETS:

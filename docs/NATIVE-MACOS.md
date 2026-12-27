@@ -80,6 +80,7 @@ connection: it does as much of a compositor's work as one window with a pointer 
 
 - AppKit is large and not ours, so it is loaded in that second process only. The program itself still has no library but
   libSystem. The display part gets one end of a socket and standard error, no other file and no `CAPSTAN_` variable.
+  A program with rights that its starter lacks (set-user-ID) has no display, and does not act as a display part either.
 - It checks each request as if a stranger had sent it: sizes, offsets, numbers of objects, and that a pool is no
   larger than its memory. For anything unexpected it sends the protocol's error and ends. A frame is copied before it
   is shown, so the program cannot change it afterwards.
@@ -146,7 +147,7 @@ byte changed; `run`, `build`, `check` and `fmt` worked from it. `capstan run` of
 - `tests/mac/litmus.py`: the order of memory accesses that actors rely on. It shows something only on a real Mac.
 - `tests/mac/net.py`: the network clients of `tests/net` end as on Linux, against the same peers.
 - `tests/mac/window.py`: a Shroud program's frames reach AppKit pixel for pixel as they reach a compositor on Linux; a click,
-  the wheel, a new size and closing arrive; 15 wrong requests each end the display part, for the right reason; and shared
+  the wheel, a new size and closing arrive; 16 wrong requests each end the display part, for the right reason; and shared
   memory holds what was written, at offsets on both sides of a page's edge. AppKit is a stand-in too (`tests/mac/window.h`).
 - `tests/mac/launch.py`: the two launchers pass the same.
 - `tests/mac/install.py`: the install script and `capstan`, with programs for this machine in place of the Mac's.
