@@ -1,0 +1,85 @@
+// spec: types.enum stmt.match
+// A `data enum` holds data, not an outcome: its values are not results (§12.4), so a program may
+// drop one unread, on an error path or by ignoring a field or a call's value, whether the data
+// enum is public, opaque, generic or recursive. `data` is a word only before `enum`, so it stays
+// free as a name: of a local, a field, a parameter and a function.
+data enum Json {
+    Null,
+    Num(int n),
+    Arr(List<Json> items)
+}
+
+public data enum Shape {
+    Dot,
+    Square(int side)
+}
+
+opaque data enum Token {
+    Word(string w),
+    End
+}
+
+data enum Pair<T> {
+    Two(T a, T b)
+}
+
+enum Result<T, E> { Ok(T value), Err(E error) }
+
+struct Box { int data; }
+
+int data(int data) { return data + 1; }
+
+// Two data enums that hold each other through lists, and neither holds a result.
+data enum Tree { Node(List<Forest> f), Leaf(int n) }
+data enum Forest { Many(List<Tree> t) }
+
+Shape shape() { return Shape.Dot; }
+Token token() { return Token.Word("w"); }
+Pair<int> pair() { return Pair.Two(1, 2); }
+Json json() { return Json.Arr(new List<Json>()); }
+List<Json> jsons() { return new List<Json>(); }
+Forest forest() { return Forest.Many(new List<Tree>()); }
+List<Tree> trees() { return new List<Tree>(); }
+
+Result<Json, string> parse_list(List<int> xs) {
+    List<Json> items = new List<Json>();
+    for (int i = 0; i < xs.len(); i += 1) {
+        if (xs[i] < 0) { return Result.Err("negative"); }
+        items.push(Json.Num(xs[i]));
+    }
+    return Result.Ok(Json.Arr(items));
+}
+
+int count(Json j) {
+    match (j) {
+        case Null { return 0; }
+        case Num(_n) { return 1; }
+        case Arr(items) { return items.len(); }
+    }
+}
+
+int main() {
+    List<int> data = new List<int>();
+    data.push(1);
+    data.push(2);
+    match (parse_list(data)) {
+        case Ok(j) { println(int_to_str(count(j))); }
+        case Err(e) { println(e); }
+    }
+    data.push(-1);
+    match (parse_list(data)) {
+        case Ok(_j) { println("unexpected"); }
+        case Err(e) { println(e); }
+    }
+    shape();
+    token();
+    pair();
+    json();
+    jsons();
+    forest();
+    trees();
+    Box b = new Box{data: data(1)};
+    println(int_to_str(b.data));
+    println("dropped");
+    return 0;
+}

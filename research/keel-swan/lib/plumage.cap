@@ -1,0 +1,9 @@
+// Keel swan: plumage. Feathers, one by one: each a curved blade, cupped across, its shaft a little to one side, its edge open between the barbs (lib/stagecloth).
+//
+// A feather lies from its root along a way, over whatever `up` points away from. Lengths are 1/32 mm. lift: how far its tip rises from that line, or, below nothing, sinks.
+export void feather(Carved f,int part,P3 root,P3 along,P3 up,int long_,int wide,int lift,int own){
+    P3 side=one_long(across_both(along,up));P3 top=one_long(across_both(side,along));int base=f.pos.len()/3;int rows=7;int bend=(dice(own,3)-512)*long_/6000;int narrow=780+dice(own,31)*180/1024;bool turned=dice(own,32)>512;int cup=150+dice(own,33)*170/1024;
+    for(int j=0;j<=rows;j+=1){int t=j*1024/rows;int rise=lift*t/1024*t/1024;P3 mid=along_by(along_by(along_by(root,along,long_*t/1024),top,rise),side,bend*t/1024*t/1024);
+        int w=wide*(400+t*3/2)/1024;if(t>520){int q=(t-520)*1024/504;w=wide*(1180-q*q/1024*980/1024)/1024;}w=w/2;
+        for(int e=-2;e<=2;e+=1){int vane=1024;if((e<0)==turned){vane=narrow;}int out=w*e/2*vane/1024;P3 p=along_by(along_by(mid,side,out),top,-m_abs(out)*m_abs(e)/2*cup/1024);f.pos.push(p.x);f.pos.push(p.y);f.pos.push(p.z);int sl=lift*2*t/1024;P3 n=one_long(along_by(along_by(p3(top.x/1024*1000,top.y/1024*1000,top.z/1024*1000),along,-WHOLE/1024*(sl*1000/m_max(long_,1))),side,e*(cup*WHOLE/1024)));f.nor.push(n.x>>6);f.nor.push(n.y>>6);f.nor.push(n.z>>6);f.grain.push(t*1000/1024);f.grain.push(e*500);f.grain.push(own);}}
+    for(int j=0;j<rows;j+=1){for(int e=0;e<4;e+=1){int a=base+j*5+e;f.face_(part,a,a+1,a+6,false);f.face_(part,a,a+6,a+5,false);}}}

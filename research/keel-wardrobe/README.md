@@ -5,7 +5,7 @@ A garment can also be had **by itself**, with nobody in it, carrying what its cl
 
 ## For physics
 
-`lib/loose.cap` stands alone: a program needs that one file and a garment's file, and no body.
+`lib/loose.cap` and `lib/loose_read.cap` need no body: a program takes the four files of `$LOOSE` in `sources.sh` and a garment's file. Files are text since 27 December 2026; older ones, of bytes, are refused and have to be made again.
 
     if(let t=dir_read(here,name,LOOSE_MOST)){if(let g=loose_from(t)){Loose h=simpler(g,25); ... }}
 
@@ -19,7 +19,7 @@ A garment's file is written by `programs/loose.cap`: `loose jeans M 0 0 25 > jea
 
 | file | what is in it |
 |---|---|
-| `lib/garment.cap` | what every garment shares: `in_cloth`, `coloured`, `looser`, `long_`, `undone`, `unzipped`; sizes `mens` and `womens`; what its seams weigh and how far it may stretch |
+| `lib/garment.cap` | what every garment shares: `in_cloth`, `coloured`, `looser`, `long_`, `undone`, `unzipped`, and for what opens down the front `fit`, `long_sleeves`, `collar_up`, `tucked`; sizes `mens` and `womens`; what its seams weigh and how far it may stretch |
 | `lib/shirts.cap` | `t_shirt`, `singlet`, `long_sleeved_top`, `jumper`, `sweatshirt`, `shirt`, `short_sleeved_shirt`, `polo` |
 | `lib/trousers.cap` | `jeans`, `plain_trousers`, `tracksuit_trousers`, `shorts` |
 | `lib/skirts.cap` | `short_skirt`, `plain_skirt`, `long_skirt`, `sleeveless_dress`, `dress_plain`, `long_dress` |
@@ -28,8 +28,14 @@ A garment's file is written by `programs/loose.cap`: `loose jeans M 0 0 25 > jea
 | `lib/socks.cap` | `ankle_sock`, `crew_sock`, `long_sock` |
 | `lib/gloves.cap` | `knitted_glove`, `leather_glove` |
 | `lib/hats.cap` | nine hats to put on a person: see `HATS.md` |
+| `lib/hat_hair.cap` | presses the hair of whoever puts a hat on; `lib/hat_no_hair.cap` stands in for it where nobody has any |
 | `lib/headwear.cap` | `cap`, `flat_peaked_cap`, `soft_cap`, `sun_hat`, `bucket_hat`, `beanie`, by themselves |
 | `lib/carried.cap` | sunglasses, hip bag, shoulder bag, backpack, drawn on a person |
+| `lib/stretch.cap` | close clothes for ballet, yoga and the gym: `leotard` (five kinds), `tights`, `leggings`, `mens_leggings`, `cycling_shorts`, `exercise_bra`, `crop_top`, `close_tank`, `close_tee` |
+| `lib/stretch_look.cap` | how cotton jersey, nylon with elastane, ribbed knit and satin take light |
+
+Stretch clothes are cut and worn as underwear is, and `sewn_stretch` finishes them: turned hems 8 mm deep, a waistband of 34 mm, a thickness, and a place on the knit for every corner, so that the ribs run down each piece and turn at its seams. `programs/stretched.cap` shows them on a plain form and Its last number is how many corners a piece may have, 0 for all: at 9,000 for a leotard, 14,000 for tights or leggings and 5,000 for a leg warmer, a dancer's clothes come to about 70,000 triangles, for a film or a live page. A top without sleeves stays against the side of the chest when the arms go up. `lib/over_dancewear.cap` has leg warmers and a short wrap skirt; call `lies_over(skirt,felt,7)` before it is drawn, so that no thigh shows through. Take `$DANCED`.
+`programs/danced.cap` on people. They are heavy, about a million triangles a piece, and are not yet garments that `dress` or `wears_kit` can take.
 
 Underwear and swimwear (`lib/underwear.cap`, by the historical fashions session) are described in `UNDERWEAR.md` and checked by `underwear.sh`. Shoes are being written by the sneakers session.
 ## On somebody
@@ -53,4 +59,4 @@ Women keep at least a bra and close shorts on under whatever they wear. The cuts
 
 A brim is as soft as the crown, a cap by itself weighs about 30 g because the board in its peak and its sweatband are left out, a jacket has no lining or wadding, and fingers of a glove are parted with a few slits, tied, where the cut had joined them.
 
-`check.sh` cuts thirty-one garments by themselves, reads them back with `lib/loose.cap` alone, and holds their weights to a range we set for ordinary ones and their openings to a count: four in a T-shirt, three in a pair of jeans. It also puts every hat on eight people's heads and fails if skin comes through one.
+`check.sh` cuts thirty-one garments by themselves, reads them back with `lib/loose_read.cap`, and holds their weights to a range we set for ordinary ones and their openings to a count: four in a T-shirt, three in a pair of jeans. It also puts every hat on eight people's heads and fails if skin comes through one, and holds the hair of two of them to staying inside.

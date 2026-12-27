@@ -1,0 +1,30 @@
+// Keel swan: headdress. One close band over the crown from ear to ear, and feathers that begin under it and lie back along the head, longest over the ears.
+//
+// The design is Keel's own, by the fashion thread. Feathers whose roots can be seen look stuck on, so the band covers every one of them.
+const int CROWN_A=40;const int CROWN_B=20;
+// How far from the middle of the head the hair reaches, whichever way one goes: a map of the ways, round and from the top down.
+struct Crown_ { At_ h;P3 mid;List<int> far;int least;
+    int cell(P3 w){int d=m_max(m_abs(w.x)+m_abs(w.z),1);int round_=(1024+w.x*1024/d);if(w.z<0){round_=4096-round_;}int a=m_clamp(round_*CROWN_A/4096,0,CROWN_A-1);int l=m_max(whole_root_(w.x*w.x+w.y*w.y+w.z*w.z),1);int b=m_clamp((1024-w.y*1024/l)*CROWN_B/2048,0,CROWN_B-1);return b*CROWN_A+a;}
+    int reach(P3 w){return m_max(self.far[self.cell(w)],self.least);}
+}
+Crown_ crowned(Carved hair,Rig r,int u){At_ h=r.head;Crown_ c=new Crown_{h:h,mid:p3(0,28*u,-14*u),far:new List<int>(CROWN_A*CROWN_B,0),least:80*u};
+    for(int i=0;i<hair.pos.len();i+=3){P3 p=h.back(p3(hair.pos[i],hair.pos[i+1],hair.pos[i+2]));P3 w=less(p,c.mid);int l=whole_root_(w.x*w.x+w.y*w.y+w.z*w.z);if(l>120*u){continue;}int k=c.cell(w);if(l>c.far[k]){c.far[k]=l;}}return c;}
+// Where the band is, n of 1024 from her right ear over the top to her left one: the way there from the middle of the head.
+P3 over_crown(int n){int a=(n-512)*WHOLE_TURN*84/(360*512);int c=turn_cosine_(a)>>4;return p3(turn_sine_(a),(c*(turn_cosine_(2600)>>4))>>12,(c*(turn_sine_(2600)>>4))>>12);}
+P3 at_far_(Crown_ c,P3 w,int far){return p3(c.mid.x+((w.x*far)>>20),c.mid.y+((w.y*far)>>20),c.mid.z+((w.z*far)>>20));}
+int smooth_reach(Crown_ c,int n){int sum=0;for(int k=-4;k<=4;k+=1){sum+=c.reach(over_crown(m_clamp(n+k*22,0,1024)));}return sum/9;}
+export List<Carved> headdress(Carved hair,Rig r,Physique b){int u=head_unit(b);Crown_ c=crowned(hair,r,u);At_ h=r.head;List<Carved> l=new List<Carved>();
+    Carved f=carved();int part=f.part(OF_FEATHER,0,13);
+    for(int row=0;row<3;row+=1){int many=44;for(int i=0;i<many;i+=1){int own=1200+row*60+i;int n=m_clamp((i*2+row%2+1)*1024/(many*2)+(dice(own,71)-512)*9/512,0,1024);P3 w=over_crown(n);int side=m_abs(n-512)*2;int far=smooth_reach(c,n)+(-3+(2-row))*u;P3 root=at_far_(c,w,far);
+            // Back, and the nearer the ear the more downwards as well.
+            P3 back_=one_long(p3(w.x/6+(dice(own,72)-512)*170,-(side*side/1024)*430+(dice(own,73)-512)*150-60000,-WHOLE*(1000-row*60)/1000));int d=dot_(back_,w);P3 along=one_long(p3(back_.x-((w.x*d)>>20),back_.y-((w.y*d)>>20),back_.z-((w.z*d)>>20)));
+            int long_=(40+side*side/1024*24/1024+row*4)*(940+dice(own,74)*130/1024)/1000*u;
+            // Its tip comes down until it lies a little above the hair there.
+            P3 tip=along_by(root,along,long_);int lift=0;for(int k=0;k<8;k+=1){P3 t=less(along_by(tip,w,lift),c.mid);int off=whole_root_(t.x*t.x+t.y*t.y+t.z*t.z)-c.reach(t)-(3+(2-row)*2)*u;lift-=off*7/10;}lift=m_clamp(lift,-long_*42/100,long_/4)+dice(own,75)*3*u/1024;
+            P3 o=h.put(root.x,root.y,root.z);feather(f,part,o,h.way(along.x>>4,along.y>>4,along.z>>4),h.way(w.x>>4,w.y>>4,w.z>>4),long_,(14+dice(own,76)*4/1024)*u,lift,own);}}
+    size_up(f);l.push(f);
+    // The band: satin, 11 mm broad, rounded over its breadth, its ends going under the lowest feathers.
+    Carved g=carved();int satin=g.part(OF_SATIN,0xE9E5DC,31);int steps=72;int across=6;for(int i=0;i<=steps;i+=1){int n=i*1024/steps;P3 w=over_crown(n);P3 before=over_crown(m_max(n-8,0));P3 after=over_crown(m_min(n+8,1024));P3 run=one_long(less(after,before));P3 wide=one_long(across_both(run,w));int far=smooth_reach(c,n)-u;
+        for(int e=0;e<=across;e+=1){int t=(e*2-across)*1024/across;P3 p=at_far_(c,w,far+u*2-t*t/1024*u*9/2048);p=along_by(p,wide,t*11*u/2048);P3 q=h.put(p.x,p.y,p.z);g.pos.push(q.x);g.pos.push(q.y);g.pos.push(q.z);P3 s=one_long(along_by(p3(w.x*1000/1024,w.y*1000/1024,w.z*1000/1024),wide,WHOLE*7/10*t/1024));P3 m=h.way(s.x>>4,s.y>>4,s.z>>4);g.nor.push(m.x>>6);g.nor.push(m.y>>6);g.nor.push(m.z>>6);g.grain.push(n*9);g.grain.push(t);g.grain.push(n*60);}}
+    for(int i=0;i<steps;i+=1){for(int e=0;e<across;e+=1){int a=i*(across+1)+e;g.face_(satin,a,a+1,a+across+2,false);g.face_(satin,a,a+across+2,a+across+1,false);}}
+    size_up(g);l.push(g);return l;}

@@ -139,7 +139,7 @@ Tried only with those three styles, and not beside a second person.
 **Under a hat (`onto/under_hat.cap`).** Hair is pressed into the room there is inside a cap, a beanie or a brimmed hat, and comes out below the edge as it would:
 
 ```
-HatPress t=hat_press(a.clay,frame,out,tall,gap,gap_tall);     // the hat's frame, and a table of the room in it as `hat_room` of research/keel-wardrobe gives
+HatPress t=hat_press(a.clay,frame,out,tall,gap,gap_tall,strap);     // the hat's frame, and a table of the room in it as `hat_room` of research/keel-wardrobe gives
 int up=t.rides(hair,own.is_);                                 // how much higher the hat sits for all that hair, 1/32 mm. Move the frame up by it and make the HatPress again
 c.stand(t.pressed(hair,goes_out_behind(own.cut_)));           // tails and plaits go out by the opening in the back of a cap; loose hair only swells there
 ```
@@ -148,18 +148,22 @@ Every place of a hair keeps its direction from a point inside the head and is br
 
 | | Places of its hairs over the edge | Through the hat | If it were not pressed | The hat rides up |
 |---|---|---|---|---|
-| Textured crop | 593,713 | 0 | 176,556 | 0 mm |
-| Long layers | 823,948 | 0 | 456,695 | 0 mm |
-| Afro | 3,839,546 | 0 | 3,392,354 | 10 mm |
-| Ponytail | 2,246,878 | 0; 52 beside the opening | 1,088,649 | not checked |
+| Textured crop | 592,695 | 0 | 179,735 | 0 mm |
+| Long layers | 831,723 | 0 | 476,209 | 0 mm |
+| Afro | 3,860,743 | 0 | 3,410,217 | 10 mm |
+| Ponytail | 2,251,203 | 0; 74 beside the opening | 1,090,142 | not checked |
 
-Looked at in the hats thread's own cap, beanie and sun hat (#1424) on an afro, long layers, a crop, a ponytail and box braids. How far a hat rides up is worked out from how much hair there is, but how closely each type packs, and that a hat finds 2 mm of room for every 3 it goes up, are judged. It is a shape and not a force: hair does not keep the hat's mark when it comes off, and a high bun or a very large style is flattened where a real one would not fit. Nobody's hat does this by itself yet; that is for the hats library to call.
+Looked at in the hats thread's own cap, beanie and sun hat (#1424) on an afro, long layers, a crop, a ponytail and box braids. How far a hat rides up is worked out from how much hair there is, but how closely each type packs, and that a hat finds 2 mm of room for every 3 it goes up, are judged. It is a shape and not a force: hair does not keep the hat's mark when it comes off, and a high bun or a very large style is flattened where a real one would not fit. `strap` is how high the strap across the foot of a cap's opening is: a tail goes out over it, and hair swells only above it. The hats library (#1435) calls this.
 
 Otherwise it keeps the hairline that their own face has. It hangs as it should from a head that is turned, bowed or leaned. All 188 named styles can be asked for; lashes and long beards are still theirs. `sources.sh` lists the files as `ONTO`, to go after their `PHOTO`; `MORE` has what only `fits` and the catalogue's numbers need.
 
 **Since `onto/face.cap`,** built against #1367 at `dfd350c9`, `fits` has been run on 28 people, a few of them again after a mend to the stubble. No hair of the head went through anybody, and brows and stubble start at the skin on all of them. **One is at fault:** on number 7, who bows and leans their head, 18 of 201 long locks of "Long hippie hair, 1960s" do not hang. The code before gives the same. Run again against `1af4743b`, whose thread moved the outer end of the brow and keeps hair off the back of the ear: none of 254,593 hairs went through, and the same person is at fault, with 16 of 202. `fits` and `heads` need that commit or later now, for its `Mane` has one field more.
 
-**Arms held up.** An arm beside the head was taken for part of the head, so long hair was laid along it and went up with it. Now it is only something to go round. With both arms overhead and long layers, 1 of 3,808 hairs goes through; with them down, none of 3,817. `fits` was run again after this and the changes to curls: none of 254,593 hairs through anybody on the same 28 people, and number 7 still at fault, with 182 of 202 long locks hanging.
+**Arms held up.** An arm beside the head was taken for part of the head, so long hair was laid along it and went up with it. Now it is only something to go round. With both arms overhead and long layers, 1 of 3,808 hairs goes through; with them down, none of 3,817. `fits` was run again after this and the changes to curls: none of 254,593 hairs through anybody on the same 28 people, and number 7 still at fault, with 182 of 202 long locks hanging. 
+
+That was still not enough with the arms straight up against the ears: what of an arm was near enough to the head was still felt as scalp, and hair caught under it was laid over it, so braids stood like horns (found by the yoga thread). An arm is now told by what lies under each corner of the skin and not by how far off it is. Hair is done with the arms down; then an arm that goes up puts what is in its way behind it, and what it presses to the head stays under it. The scalp's darkening no longer runs on to the arm. `onto/arm_checks.cap` checks both, with cornrows, box braids and long layers. It is not checked for hands behind the head. Hair may be hidden in an arm that is pressed to it.
+
+An arm held out under a bowed head, as in a kick at football, made one lock stand straight out like a wire (found by the Keel libraries thread). The arm was level with the lower part of the head and was in the table of its shape, so ends of hair were laid out along it. A lifted arm is now solid and no part of that table, and no hair is moved by the table from more than 20 mm inside it. The check has that pose too: 189 pieces of hair jumped before, by up to 186 mm, and none now.
 
 **Loose curls, twists and fringes.** After the changes to these, against #1367 at `ecaad3cd`: none of 254,634 hairs through anybody on the same 28 people, and number 7 still at fault, with 181 of 204 long locks hanging. `checks` and `checks_light` pass 105 of 105 with the native compiler; `sweep 7 100` has no style at fault, and in `through 3 12` none of 515,285 hairs went through, both with the C back end.
 

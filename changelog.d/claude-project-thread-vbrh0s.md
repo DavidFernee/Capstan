@@ -1,0 +1,18 @@
+- Keel: `research/keel-swan`, an early film of *The Dying Swan*: a dancer who follows a movement file with her feet planted, a net and
+  feather tutu that moves, a stage lit by lamps with a painted lake, and the 1929 Regent Theatre round it when its tables are there, her face acting,
+  her eyes following her hands, and her breath.
+  Her build is held against published measurements of professional ballet dancers, and she moves without jerks: feet, hips and turns are carried from one state to the next.
+  She takes the shared people as they are now, with slimmer calves, and her skirt starts at the waist as professional dancers' do.
+  She has real pointe shoes: arched, with a long vamp, a flat stitched platform, pleats, a sole, tight crossed ribbons, and satin that shines along its weave.
+  The shoes taper to the platform, their edge is drawn against the foot and tied in a small bow, and the ribbons run into the shoe and hold together where the ankle turns.
+  Her knees straighten on pointe, and her tights are drawn smooth over them. Her feathers are long and follow the skirt.
+  Her shoes are now made on a last measured from photographs of empty pointe shoes, and can be drawn with nobody in them.
+  Her arms, hands, legs and feet no longer go through each other (`programs/mend` and `lib/apart_from`), low arms are held over the skirt, and the skirt lies over a raised leg.
+  Her legs move the skirt aside and no longer fling it, and her bodice breathes with her.
+  Her tutu tilts as one stiff disc and never blows up like a loose skirt, and her tights and ribbons stay whole when she flexes her foot.
+  Her hands trail her arms as a swan's feathers do, her two arms differ, her trunk leans and her hips give with each step (`lib/alive`, `programs/enliven`), after watching
+  professionals dance the solo. She wears stage make-up, footlights light her from below, and she has the shared people's newest face, knees and bra.
+  Her make-up is lighter, her lips smaller and her eyes further open, so that they read from the stalls.
+  Her feet pass one before the other as she runs on pointe. Her hips are narrower, her shoulder blades slide under skin and bodice, and her tights fold a little where a knee closes.
+  The main lamp stands to one side of her, so her face and body have shape. No net or feather is drawn inside a leg (`programs/hems` measures it), a kneeling knee slides without a jump, and
+  on pointe her ankles stand over the tips of her shoes. She has a dancer's hands, with the thumb tucked in and fingers that trail the hand.

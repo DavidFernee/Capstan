@@ -1,0 +1,265 @@
+// Keel game: camera. Where a game is watched from: behind somebody, through their eyes, from all round, from beside the way, or from above.
+//
+//     KeelCamera eye = keel_camera().behind(11000, 3800).through_eyes(300, 1620).around(24000);     // the views, in the order a key goes through them
+//     eye.next_view();   eye.look(400, -120);   eye.closer(10);                                     // what the player asked, from KeelHands
+//     eye.follow(x, y, z, face, rate, height);                      // once a tick, after the rules; height is a function: how high the ground is at x and z
+//     eye.eye(0)   eye.right(0)   eye.top(0)   eye.ahead(0)   eye.lens()                            // for whatever draws
+//
+// Millimetres; angles 65,536 to a full turn; directions in 1/16384. It never goes below the ground, and swings round after what it follows
+// at the same speed whatever the number of ticks. A camera only looks: a game's rules should ask nothing of it.
+const int GF_BEHIND = 0;
+const int GF_EYES = 1;
+const int GF_AROUND = 2;
+const int GF_BESIDE = 3;
+const int GF_ABOVE = 4;
+export const int KEEL_ONE = 16384;
+export const int KEEL_TURN = 65536;
+const int GF_CLEAR = 900;              // how far above the ground it stays, mm
+
+export opaque struct KeelCamera {
+    List<int> views;           // four numbers each: what sort, two lengths, the lens
+    int view;
+    int turn;                  // looked round so far, and up
+    int tip;
+    int zoom;                  // per cent
+    List<int> at_;             // the eye
+    List<int> axes;            // right, top and ahead
+    int bx;                    // which way it stands from what it follows, in 1/2^24, so that it can swing slowly
+    int bz;
+    bool settled;
+
+    // From behind and above: how far, how high.
+    KeelCamera behind(int back, int up) { return gf_sees(self, GF_BEHIND, back, up, 1250); }
+    // From the head of whoever is followed: how far in front of their middle, how high.
+    KeelCamera through_eyes(int front, int up) { return gf_sees(self, GF_EYES, front, up, 1330); }
+    // From anywhere about them, wherever the player turns it.
+    KeelCamera around(int away) { return gf_sees(self, GF_AROUND, away, 0, 1250); }
+    // From one spot beside the way, until they have gone by, and then from another further on.
+    KeelCamera beside(int ahead, int aside) { return gf_sees(self, GF_BESIDE, ahead, aside, 1600); }
+    // Straight down, north (+z) at the top.
+    KeelCamera above(int high) { return gf_sees(self, GF_ABOVE, high, 0, 1250); }
+
+    void next_view() { self.show(self.view + 1); }
+    void show(int view) {
+        if (self.views.len() == 0) { return; }
+        self.view = gf_within(view, 0, 1000000) % (self.views.len() / 4);
+        self.turn = 0;
+        self.tip = 0;
+        self.zoom = 100;
+        self.settled = false;
+    }
+    int which_view() { return self.view; }
+    void look(int across, int up) {
+        self.turn = gf_round(self.turn + gf_within(across, -KEEL_TURN, KEEL_TURN));
+        self.tip = gf_within(self.tip + gf_within(up, -KEEL_TURN, KEEL_TURN), -14000, 14000);
+    }
+    void look_ahead() {
+        self.turn = 0;
+        self.tip = 0;
+    }
+    // Nearer by so many per cent, or further for less than nought.
+    void closer(int percent) { self.zoom = gf_within(self.zoom + gf_within(percent, -100, 100), 50, 500); }
+
+    void follow(int x, int y, int z, int face, int rate, fn(int, int) -> int gf_ground) {
+        if (self.views.len() == 0) { return; }
+        int k = self.view * 4;
+        int sort = self.views[k];
+        int a = self.views[k + 1] * 100 / self.zoom;
+        int b = self.views[k + 2];
+        int hz = gf_within(rate, 1, 240);
+        int ex = x;
+        int ey = y;
+        int ez = z;
+        int tx = x;                                     // what it looks at
+        int ty = y;
+        int tz = z;
+        if (sort == GF_BEHIND) {
+            // A fourteenth of the way round, sixty times a second.
+            int part = gf_least(KEEL_ONE * 60 / 14 / hz, KEEL_ONE);
+            if (!self.settled) { part = KEEL_ONE; }
+            self.bx += (keel_sin(face) * 1024 - self.bx) * part / KEEL_ONE;
+            self.bz += (keel_cos(face) * 1024 - self.bz) * part / KEEL_ONE;
+            int long_ = gf_root(self.bx * self.bx + self.bz * self.bz);
+            if (long_ < 100000) {                       // it has turned right about: any way will do
+                self.bx = keel_sin(face) * 1024;
+                self.bz = keel_cos(face) * 1024;
+                long_ = KEEL_ONE * 1024;
+            }
+            int s = keel_sin(self.turn);
+            int c = keel_cos(self.turn);
+            int dx = self.bx * KEEL_ONE / long_;
+            int dz = self.bz * KEEL_ONE / long_;
+            ex = x - (dx * c + dz * s) / KEEL_ONE * a / KEEL_ONE;
+            ez = z - (dz * c - dx * s) / KEEL_ONE * a / KEEL_ONE;
+            int high = y + b * 100 / self.zoom + keel_sin(self.tip) * a / KEEL_ONE;
+            int rise = gf_least(KEEL_ONE * 60 / 7 / hz, KEEL_ONE);
+            if (!self.settled) { rise = KEEL_ONE; }
+            ey = self.at_[1] + (high - self.at_[1]) * rise / KEEL_ONE;
+            ty = y + b / 4;
+        }
+        if (sort == GF_AROUND) {
+            int up = gf_within(self.tip + 3000, -1000, 15500);
+            ex = x + keel_sin(self.turn) * keel_cos(up) / KEEL_ONE * a / KEEL_ONE;
+            ez = z + keel_cos(self.turn) * keel_cos(up) / KEEL_ONE * a / KEEL_ONE;
+            ey = y + keel_sin(up) * a / KEEL_ONE;
+        }
+        if (sort == GF_BESIDE) {
+            int dx = self.at_[0] - x;
+            int dz = self.at_[2] - z;
+            int on = (dx * keel_sin(face) + dz * keel_cos(face)) / KEEL_ONE;
+            int side = (dx * keel_cos(face) - dz * keel_sin(face)) / KEEL_ONE;
+            ex = self.at_[0];
+            ez = self.at_[2];
+            ey = self.at_[1];
+            if (!self.settled || on < -a || gf_size(side) > a + gf_size(b) * 2) {
+                ex = x + (keel_sin(face) * a + keel_cos(face) * b) / KEEL_ONE;
+                ez = z + (keel_cos(face) * a - keel_sin(face) * b) / KEEL_ONE;
+                ey = gf_ground(ex, ez) + 1700;
+            }
+        }
+        if (sort == GF_ABOVE) { ey = y + a; }
+        if (sort == GF_EYES) {
+            ex = x + keel_sin(face) * self.views[k + 1] / KEEL_ONE;
+            ez = z + keel_cos(face) * self.views[k + 1] / KEEL_ONE;
+            ey = y + b;
+        } else {
+            int least = gf_ground(ex, ez) + GF_CLEAR;
+            if (ey < least) { ey = least; }
+        }
+        self.at_[0] = ex;
+        self.at_[1] = ey;
+        self.at_[2] = ez;
+        self.settled = true;
+        if (sort == GF_EYES) {
+            int way = face + self.turn;
+            gf_aim(self, keel_sin(way) * keel_cos(self.tip) / KEEL_ONE, keel_sin(self.tip),
+                keel_cos(way) * keel_cos(self.tip) / KEEL_ONE);
+        } else if (sort == GF_ABOVE) {
+            gf_axis(self, 0, KEEL_ONE, 0, 0);
+            gf_axis(self, 3, 0, 0, KEEL_ONE);
+            gf_axis(self, 6, 0, -KEEL_ONE, 0);
+        } else {
+            // Halved until its square can be taken.
+            int dx = tx - ex;
+            int dy = ty - ey;
+            int dz = tz - ez;
+            while (gf_size(dx) > 1000000000 || gf_size(dy) > 1000000000 || gf_size(dz) > 1000000000) {
+                dx = dx / 2;
+                dy = dy / 2;
+                dz = dz / 2;
+            }
+            int l = gf_root(dx * dx + dy * dy + dz * dz);
+            if (l == 0) {
+                gf_aim(self, keel_sin(face), 0, keel_cos(face));
+            } else {
+                gf_aim(self, dx * KEEL_ONE / l, dy * KEEL_ONE / l, dz * KEEL_ONE / l);
+            }
+        }
+    }
+
+    // 0 across, 1 up, 2 back.
+    int eye(int i) { return self.at_[i]; }
+    int right(int i) { return self.axes[i]; }
+    int top(int i) { return self.axes[3 + i]; }
+    int ahead(int i) { return self.axes[6 + i]; }
+    // How long the lens is, in thousandths of half the picture's height.
+    int lens() {
+        if (self.views.len() == 0) { return 1250; }
+        int l = self.views[self.view * 4 + 3];
+        // From where nothing can be walked up to, coming closer is a longer lens.
+        if (self.views[self.view * 4] == GF_EYES || self.views[self.view * 4] == GF_BESIDE) { l = l * self.zoom / 100; }
+        return l;
+    }
+
+    // Puts what whatever draws has to know at the end of a list, thirteen numbers: the eye in 1/16 mm, right, top and ahead in 1/2^24, and the lens.
+    void tell(List<int> list) {
+        for (int i = 0; i < 3; i += 1) { list.push(self.at_[i] * 16); }
+        for (int i = 0; i < 9; i += 1) { list.push(self.axes[i] * 1024); }
+        list.push(self.lens());
+    }
+
+    void keep(KeelSave save) {
+        save.part("camera");
+        self.view = save.number(self.view, 0, gf_within(self.views.len() / 4 - 1, 0, 1000));
+        self.turn = save.number(self.turn, 0, 65535);
+        self.tip = save.number(self.tip, -14000, 14000);
+        self.zoom = save.number(self.zoom, 50, 500);
+        save.numbers(self.at_, -2000000000000, 2000000000000);
+        save.numbers(self.axes, -20000, 20000);
+        self.bx = save.number(self.bx, -33554432, 33554432);
+        self.bz = save.number(self.bz, -33554432, 33554432);
+        self.settled = save.flag(self.settled);
+    }
+}
+
+KeelCamera gf_sees(KeelCamera me, int sort, int a, int b, int lens) {
+    List<int> v = me.views;
+    v.push(sort);
+    v.push(gf_within(a, 0, 100000000));
+    v.push(gf_within(b, -100000000, 100000000));
+    v.push(lens);
+    return me;
+}
+// Level from side to side, looking along this.
+void gf_aim(KeelCamera me, int fx, int fy, int fz) {
+    int l = gf_root(fx * fx + fz * fz);
+    int rx = KEEL_ONE;
+    int rz = 0;
+    if (l > 0) {
+        rx = fz * KEEL_ONE / l;
+        rz = -fx * KEEL_ONE / l;
+    }
+    gf_axis(me, 0, rx, 0, rz);
+    gf_axis(me, 6, fx, fy, fz);
+    // Top is ahead across right.
+    gf_axis(me, 3, fy * rz / KEEL_ONE, (fz * rx - fx * rz) / KEEL_ONE, -fy * rx / KEEL_ONE);
+}
+void gf_axis(KeelCamera me, int k, int x, int y, int z) {
+    me.axes[k] = x;
+    me.axes[k + 1] = y;
+    me.axes[k + 2] = z;
+}
+export KeelCamera keel_camera() {
+    return new KeelCamera{views: new List<int>(), view: 0, turn: 0, tip: 0, zoom: 100, at_: new List<int>(3, 0),
+        axes: new List<int>(9, 0), bx: 0, bz: KEEL_ONE * 1024, settled: false};
+}
+
+// ---- turning, in 1/16384, to within two parts in ten thousand ----
+export int keel_sin(int angle) {
+    int a = gf_round(angle);
+    int sign = 1;
+    if (a >= 32768) {
+        a -= 32768;
+        sign = -1;
+    }
+    if (a > 16384) { a = 32768 - a; }
+    int q = a * a / KEEL_ONE;                           // the square of the part of a quarter turn
+    int r = 25733 - q * 10539 / KEEL_ONE;               // 1.57063, 0.64323 and 0.07271: the best three to a quarter turn
+    r += q * q / KEEL_ONE * 1191 / KEEL_ONE;
+    return sign * gf_least(a * r / KEEL_ONE, KEEL_ONE);
+}
+export int keel_cos(int angle) { return keel_sin(angle + 16384); }
+export int gf_round(int angle) { return angle & 65535; }
+export int gf_short_way(int angle) {
+    int a = gf_round(angle);
+    if (a >= 32768) { return a - 65536; }
+    return a;
+}
+// The whole number at or below a square root.
+export int gf_root(int n) {
+    if (n <= 0) { return 0; }
+    int r = 0;
+    int bit = 1 << 62;
+    while (bit > n) { bit = bit >> 2; }
+    int left = n;
+    while (bit != 0) {
+        if (left >= r + bit) {
+            left -= r + bit;
+            r = (r >> 1) + bit;
+        } else {
+            r = r >> 1;
+        }
+        bit = bit >> 2;
+    }
+    return r;
+}
