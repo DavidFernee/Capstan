@@ -39,7 +39,7 @@ export struct Runner { Held top;Held low;Ball b;Ground g;int run_;Aim aim;int t;
             if(self.held_ms>=160){self.back=true;self.next(RETAKEN);}if(t>900||b.at_.y<qn(60,100)){self.why=2;}}
         t=self.since;                                                                  // a new part starts its own clock
         // The body: leaned and stooped towards where the ball will be, when arms alone would not get under it.
-        P3 leant=p3(0,0,0);if(self.phase==AWAY&&self.seen_in>=0){leant=p3(q_clamp(self.seen.x-qn(35,100),-qn(25,100),qn(40,100)),q_clamp(self.seen.y-qn(105,100),-qn(25,100),0),0);}if(self.phase==TAKING){leant=self.leant;}self.leant=leant;
+        P3 leant=p3(0,0,0);if(self.phase==AWAY&&self.seen_in>=0){leant=p3(q_clamp(self.seen.x-qn(35,100),-qn(50,100),qn(40,100)),q_clamp(self.seen.y-qn(105,100),-qn(25,100),0),0);}if(self.phase==TAKING){leant=self.leant;}self.leant=leant;
         P3 home_=p3(leant.x,qn(130,100)+leant.y,0);Arm ta=self.top.a;Arm la=self.low.a;P3 bp=v_on(v_by(v_sub(home_,ta.base),225*Q_ONE),ta.base_speed,-30*Q_ONE);ta.base_push=bp;la.base_push=bp;
         // The hands.
         // They close until each feels enough: the lower one what the ball weighs and the upper one's push; the upper one a dozen newtons.
@@ -106,4 +106,6 @@ export struct Practice { bool robot;int run_;int ride;Throw goal;Aim a;int tries
 }
 export Practice practice(bool robot,int run_,int ride){P3 from=p3(qn(595,1000),qn(80,100),0);Throw t=planned(run_,from,qn(29,10));     // where it leaves the hand, and how fast the hand has it turning by then
     Aim a=new Aim{at_:p3(qn(40,100),qn(112,100),0),going:t.a.going,nose:t.a.nose,turning:0};return new Practice{robot:robot,run_:run_,ride:ride,goal:t,a:a,tries:0};}
-int some_(int i,int k,int most){int h=((i*7919+k*104729+13)*7561)%2001;return (h-1000)*most/1000;}      // anything from -most to most, the same each time it is asked for
+// How far behind the top of the ball the upper hand sits, degrees: further the faster the run, to throw it further ahead. Found by trying.
+export int ride_for(bool robot,int run_){if(robot){if(run_<3){return 32;}if(run_>5){return 48;}return 38;}if(run_>4){return 44;}return 38;}
+export int some_(int i,int k,int most){int h=((i*7919+k*104729+13)*7561)%2001;return (h-1000)*most/1000;}      // anything from -most to most, the same each time it is asked for

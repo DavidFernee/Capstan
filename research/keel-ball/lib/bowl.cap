@@ -12,7 +12,9 @@ export struct Delivery { int run_up;int at_release;                             
     int from;int over;int swing_ms;                                                // the arm: degrees from hanging down, where it starts and where it lets go; and how long it takes
     int lean_back;int fold;int brace_ms;                                           // the trunk: degrees back of upright to begin with, and how far it folds while the arm swings; and how long from the foot landing until the ball goes
     int early;                                                                     // how many milliseconds before that the fingers start to open
-    P3 lies;Wish grip;Wish open_; }                                                // where the ball lies in the hand, metres from the wrist; and the two poses
+    P3 lies;Wish grip;Wish open_;
+    Delivery twin_(){return new Delivery{run_up:self.run_up,at_release:self.at_release,from:self.from,over:self.over,swing_ms:self.swing_ms,lean_back:self.lean_back,fold:self.fold,brace_ms:self.brace_ms,early:self.early,lies:self.lies,grip:self.grip,open_:self.open_};}
+}                                                // where the ball lies in the hand, metres from the wrist; and the two poses
 export struct Bowler { Held d;Ball b;Delivery p;int t;P3 left_at;P3 left_going;P3 left_spin;int most;int bend_least;int bend_most;int touch_ms;
     List<int> q;List<int> v;List<int> c;                                           // where the trunk, upper arm and forearm are meant to be, how fast going, and how that changes
     int start(){return 500;} int release(){return 500+self.p.swing_ms;} int lands(){return self.release()-self.p.brace_ms;}
@@ -47,3 +49,22 @@ export Delivery delivery_for(bool robot){if(robot){return delivery_(210,30,p3(-q
 Wish seam_grip(int kn,int mi,int en,int back){return at_rest().finger(0,kn,3,mi,en).finger(1,kn,0,mi,en).finger(2,kn+5,-3,mi+5,en).finger(3,kn+10,-6,mi+10,en).wrist(back,0).firmly(6500);}
 Delivery delivery_(int ms,int early,P3 lies,Wish grip){Wish o=at_rest().thumb(0,10,5,5).finger(0,0,6,5,3).finger(1,0,0,5,3).finger(2,0,-6,5,3).finger(3,0,-12,5,3).wrist(10,0).firmly(3000);
     return new Delivery{run_up:qn(58,10),at_release:qn(36,10),from:345,over:172,swing_ms:ms,lean_back:8,fold:43,brace_ms:102,early:early,lies:lies,grip:grip,open_:o};}
+// Practice in the nets: a ball to pitch `length` metres short of the stumps.
+//
+//   Nets n=nets(false,qn(11,1));   n.until_true(10);   n.p, n.pitches   and again, not quite the same: n.once(3)
+//
+// A slower arm lets go later in its swing and lower, and pitches the ball shorter: about 45 cm for each millisecond. The arm comes over a few degrees
+// further than in `delivery_for`, which leaves the elbow nearly as it was whatever the length.
+export struct Nets { bool robot;int length;Delivery p;int tries;int pitches;
+    Bowler once(int nth){Delivery p=self.p.twin_();
+        if(nth>0){p.lies=v_add(p.lies,p3(qn(some_(nth,1,10),10000),qn(some_(nth,2,10),10000),0));p.run_up+=qn(some_(nth,3,10),100);}
+        Bowler w=bowler(self.robot,p);w.go_on();return w;}
+    // How far short of the stumps it pitched; one that never pitched went over them, or got there on the full.
+    int short_(Bowler w){if(w.b.bounces==0){return 0;}return STUMPS-w.pitched.x;}
+    void until_true(int most){int least=1<<60;Delivery best=self.p;
+        while(self.tries<most&&least>qn(30,100)){int got=self.short_(self.once(0));int off=self.length-got;self.tries+=1;
+            if(q_abs(off)<least){least=q_abs(off);best=self.p.twin_();self.pitches=got;}
+            int by=q_to(q_div(off,qn(45,100)),1);if(by==0){by=1;if(off<0){by=-1;}}self.p.swing_ms+=m_clamp(by,-6,6);}
+        self.p=best;}
+}
+export Nets nets(bool robot,int length){Delivery p=delivery_for(robot);p.over+=4;if(robot){p.over+=4;}return new Nets{robot:robot,length:length,p:p,tries:0,pitches:0};}

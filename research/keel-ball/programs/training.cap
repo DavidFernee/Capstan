@@ -1,0 +1,96 @@
+// The skills put through training, as a player's are: easier, harder, faster, for longer, and knocked about.
+//
+//   training basketball|bounce|handball|mark|bowl person|robot START
+//
+// START picks one of a few slightly different beginnings, so that a drill is not passed by luck.
+struct Tally { int good;int bad;
+    void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}}
+}
+int mm(int q){return q_to(q,1000);}
+bool near(int v,int wanted,int off){return m_abs(v-wanted)<=off;}
+// low, high: where the ball is let go and met, thousandths of the player's height. up: how fast it should be rising as it is met, tenths of a metre a second.
+// back: the ball's bounce, percent of its own. knock: how hard it is knocked every two seconds, tenths of a metre a second.
+struct Court { string name;int low;int high;int up;int back;int knock;int lasts; }
+List<Court> on_the_court(){List<Court> l=new List<Court>();
+    l.push(new Court{name:"waist high",low:325,high:403,up:19,back:100,knock:0,lasts:10000});
+    l.push(new Court{name:"knee high",low:235,high:295,up:16,back:100,knock:0,lasts:10000});
+    l.push(new Court{name:"chest high",low:420,high:510,up:19,back:100,knock:0,lasts:10000});
+    l.push(new Court{name:"pounded hard",low:325,high:403,up:27,back:100,knock:0,lasts:10000});
+    l.push(new Court{name:"with a soft ball",low:325,high:403,up:19,back:93,knock:0,lasts:10000});
+    l.push(new Court{name:"knocked about",low:325,high:403,up:19,back:100,knock:5,lasts:12000});
+    l.push(new Court{name:"for a minute without a stop",low:325,high:403,up:19,back:100,knock:0,lasts:60000});
+    return l;}
+void basketball_drills(Tally t,bool robot,int start){
+    List<Court> l=on_the_court();
+    for(int k=0;k<l.len();k+=1){
+        Court x=l[k];
+        Dribble d=dribble_at(dribbler(robot),x.low,x.high,qn(x.up,10));
+        Ball b=d.d.b;
+        b.at_=v_add(b.at_,p3(mm_((start*7%5-2)*80),0,mm_((start*3%5-2)*80)));
+        b.speed.x+=qn(start*4%7-3,20);
+        b.back=b.back*x.back/100;
+        while(d.d.t<x.lasts&&!d.missed()){
+            if(x.knock>0&&(d.d.t+start*130)%2000==1000){knocked(b,d.d.t/2000%4,qn(x.knock,10));}
+            d.tick();
+        }
+        int n=d.done.len();int met=0;int left=0;
+        for(int i=0;i<n;i+=1){met+=mm(d.done[i].met);left+=mm(d.done[i].left_);}
+        n=m_max(n,1);met=met/n;left=left/n;
+        t.that(!d.missed()&&near(met,1850*x.high/1000,90)&&near(left,1850*x.low/1000,45),$"{x.name}: {n} bounces in {d.d.t} ms, met {met} mm up and let go {left}");
+    }}
+// From one side, then the other, then from in front and behind.
+void knocked(Ball b,int from,int by){int v=by;if(from%2==0){v=-by;}if(from<2){b.speed.z+=v;}else{b.speed.x+=v;}}
+void bounce_drills(Tally t,bool robot,int start){
+    int fastest=5;if(robot){fastest=6;}                                    // a person does not yet throw it far enough ahead at 6
+    for(int run_=2;run_<=fastest;run_+=1){
+        Practice p=practice(robot,run_,ride_for(robot,run_));Runner r=p.until_sure(14);int got=0;
+        for(int i=0;i<12;i+=1){if(p.again(start*12+i).back){got+=1;}}
+        t.that(r.back&&got>=8,$"bounced running at {run_} metres a second: right on try {p.tries}, then {got} of 12 taken back");
+    }}
+// far, high: the team-mate's hands, tenths of a metre. fast: the fist, tenths of a metre a second.
+struct Pass { string name;int far;int high;int fast; }
+void handball_drills(Tally t,bool robot,int start){
+    List<Pass> l=new List<Pass>();
+    l.push(new Pass{name:"short and soft",far:30,high:12,fast:60});
+    l.push(new Pass{name:"to somebody running past",far:60,high:12,fast:98});
+    l.push(new Pass{name:"over a tackler's arms",far:40,high:18,fast:90});
+    if(robot){l.push(new Pass{name:"long",far:70,high:12,fast:104});}      // a person's, kept clear of the holding hand, falls a metre short of this
+    for(int k=0;k<l.len();k+=1){
+        Pass x=l[k];Coach c=coach(robot,qn(x.fast,10),qn(x.far,10),qn(x.high,10));c.until_true(12);int got=0;int gap=Q_ONE;
+        for(int i=0;i<12;i+=1){Punch p=c.once(4+start*12+i);if(c.takes(p)){got+=1;}gap=q_min(gap,p.gap);}
+        t.that(got>=8&&gap>=0,$"handball {x.name}, {x.far/10} m: {c.rounds} rounds of practice leave it {mm(c.miss_up)} mm high and {mm(c.miss_aside)} right; then {got} of 12 can be taken, the fist clear of the holding hand by {q_to(gap,10000)} tenths of a millimetre");
+    }}
+void mark_drills(Tally t,bool robot,int start){
+    for(int fast=8;fast<21;fast+=3){
+        int got=0;int hardest=0;
+        for(int i=0;i<12;i+=1){Marker m=marker(robot,fast*Q_ONE,start*12+i);m.go_on();if(m.marked){got+=1;}hardest=q_max(hardest,m.hardest);}
+        t.that(got>=8,$"marked overhead at {fast} metres a second: {got} of 12, {q_to(hardest,1)} N on the two hands");
+    }}
+// length: how far short of the stumps it is to pitch, tenths of a metre.
+struct Ball_ { string name;int length; }
+void bowl_drills(Tally t,bool robot,int start){
+    List<Ball_> l=new List<Ball_>();
+    l.push(new Ball_{name:"a yorker",length:15});
+    l.push(new Ball_{name:"full",length:45});
+    l.push(new Ball_{name:"a good length",length:70});
+    l.push(new Ball_{name:"short",length:105});
+    for(int k=0;k<l.len();k+=1){
+        Ball_ x=l[k];Nets n=nets(robot,qn(x.length,10));n.until_true(12);int got=0;int bent=0;int pace=0;
+        for(int i=1;i<13;i+=1){
+            Bowler w=n.once(start*12+i);
+            if(w.b.bounces>0&&q_abs(n.short_(w)-n.length)<qn(15,10)&&q_abs(w.pitched.z)<qn(30,100)){got+=1;}
+            bent=m_max(bent,q_to(q_div(w.bend_most-w.bend_least,deg_(1)),1));pace+=mm(far_of(w.left_going))/12;
+        }
+        t.that(got>=8&&bent<=5,$"bowled {x.name}, {x.length*100} mm short of the stumps: {mm(n.pitches)} after {n.tries} tries, then {got} of 12 within a metre and a half and straight, at {pace} mm a second, the elbow never changing by more than {bent} degrees");
+    }}
+int main(){
+    List<Tainted> w=args(3,16,64);Tally t=new Tally{good:0,bad:0};bool robot=w[1]=="robot";int start=0;
+    if(let v=validate_int(w[2])){start=v;}
+    if(w[0]=="basketball"){basketball_drills(t,robot,start);}
+    if(w[0]=="bounce"){bounce_drills(t,robot,start);}
+    if(w[0]=="handball"){handball_drills(t,robot,start);}
+    if(w[0]=="mark"){mark_drills(t,robot,start);}
+    if(w[0]=="bowl"){bowl_drills(t,robot,start);}
+    println($"{t.good} passed, {t.bad} failed");
+    if(t.bad>0||t.good==0){return 1;}
+    return 0;}
