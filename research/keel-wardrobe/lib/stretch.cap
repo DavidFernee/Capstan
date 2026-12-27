@@ -64,10 +64,12 @@ export Glade beneath_all(List<Carved> on){Carved c=carved();int part=c.part(OF_C
 // there are: 9000 for a leotard and 14000 for tights still look like cloth across a room.
 // Lifts corners along their own slope until they lie `clear` over what is beneath, looked for within `reach` to either side; and their neighbours with them.
 void raised_(List<int> pos,List<int> nor,List<int> tri,int n,Glade g,int clear,int reach,int even){List<int> up=new List<int>(n,0);for(int i=0;i<n;i+=1){int x=nor[i*3]*64;int y=nor[i*3+1]*64;int z=nor[i*3+2]*64;g.nearest(pos[i*3]-((x*reach)>>20),pos[i*3+1]-((y*reach)>>20),pos[i*3+2]-((z*reach)>>20),x,y,z,reach*2);if(found_beneath(g,x,y,z)){up[i]=m_max(g.at_+clear-reach,0);}}
-    List<int> most_up=up;for(int ring=0;ring<4;ring+=1){List<int> next=new List<int>();for(int i=0;i<n;i+=1){next.push(most_up[i]);}for(int t=0;t<tri.len();t+=3){int m=m_max(most_up[tri[t]],m_max(most_up[tri[t+1]],most_up[tri[t+2]]));if(ring>1){m=m*3/4;}for(int e=0;e<3;e+=1){next[tri[t+e]]=m_max(next[tri[t+e]],m);}}most_up=next;}
+    List<int> most_up=up;int rings=4;if(even>0){rings=7;}for(int ring=0;ring<rings;ring+=1){List<int> next=new List<int>();for(int i=0;i<n;i+=1){next.push(most_up[i]);}for(int t=0;t<tri.len();t+=3){int m=m_max(most_up[tri[t]],m_max(most_up[tri[t+1]],most_up[tri[t+2]]));if(ring>=rings-2){m=m*3/4;}for(int e=0;e<3;e+=1){next[tri[t+e]]=m_max(next[tri[t+e]],m);}}most_up=next;}
     // The rise is then evened out, or a band beneath would show as a row of ripples.
     for(int pass=0;pass<even;pass+=1){List<int> sum=new List<int>(n,0);List<int> many=new List<int>(n,0);for(int t=0;t<tri.len();t+=1){int i=tri[t];int j=tri[t-t%3+(t+1)%3];sum[i]=sum[i]+most_up[j];sum[j]=sum[j]+most_up[i];many[i]=many[i]+1;many[j]=many[j]+1;}for(int i=0;i<n;i+=1){if(many[i]>0){most_up[i]=(most_up[i]+sum[i]/many[i])/2;}}}
     for(int i=0;i<n;i+=1){for(int k=0;k<3;k+=1){pos[i*3+k]=pos[i*3+k]+nor[i*3+k]*most_up[i]/16384;}}}
+// A top by itself, not a leotard or a swimsuit in one.
+bool band_only_(Underwear w){if(let _c=w.low){return false;}return true;}
 export Carved sewn_stretch(Underwear w,Sewn s,Physique b,int kit,Felt f,Glade? beneath,int most_){Carved a=s.sewn(kit,false,f,beneath,most_>0);int per=PER_MM*(b.tall*1000/1750)/1000;Rig r=s.fit;At_ p=r.pelvis;
     // Only its own surface: the thin roll the tailor puts round every edge is left out, for a hem takes its place.
     List<int> tri=new List<int>();int most=0;for(int t=0;t<a.of_.len();t+=1){if(a.of_[t]!=0){continue;}for(int e=0;e<3;e+=1){tri.push(a.tri[t*3+e]);most=m_max(most,a.tri[t*3+e]);}}int n=most+1;
@@ -93,8 +95,10 @@ export Carved sewn_stretch(Underwear w,Sewn s,Physique b,int kit,Felt f,Glade? b
     // It lies over whatever is worn beneath, a waistband with its two layers too, half a millimetre clear.
     // Its neighbours are raised with a corner, or the edge of a waistband beneath would come through between two of them.
     // A light one goes further clear: between its few corners it runs straight, and what is beneath would show through as a row of dents.
-    int clear_by=LAYER*3/4;int even=0;if(most_>0){clear_by=LAYER*5/2;even=24;}
+    int clear_by=LAYER*3/4;int even=0;if(most_>0){clear_by=LAYER*5/2;even=60;}
     if(let g=beneath){raised_(pos,nor,tri,n,g,clear_by,UNDER,even);nor=slopes_(pos,tri);}
+    // Where her straps and her band press, they sink in; lib/pressed lets the skin give way beneath and rise beside them.
+    List<StrapSpot> spots=new List<StrapSpot>();bool slides=false;if(let h=w.top){slides=h.strap>0&&h.strap<=SLIDES_UNDER&&h.back==BackKind.Straight&&h.sleeve==0&&band_only_(w);int band=0;if(let _c=w.low){}else{band=h.band;}List<int> deep=straps_sink(pos,nor,flat,tri,in_,n,b,r,h.strap,band,spots);for(int i=0;i<n;i+=1){for(int k=0;k<3;k+=1){pos[i*3+k]=pos[i*3+k]-nor[i*3+k]*deep[i]/16384;}}nor=slopes_(pos,tri);}
     // The pieces, each with a place on it for every corner. What crosses the line behind, where a piece's two sides meet, goes on past it.
     int fork=95*per;bool legs=false;bool sleeves=false;if(let c=w.low){legs=c.down>0;}if(let h=w.top){sleeves=h.sleeve>0;}Piecing_ q=new Piecing_{r:r,p:p,per:per,fork:fork,sx:b.shoulder*b.tall/2000*PER_MM,sleeves:sleeves,legs:legs};
     if(most_>0){List<int> kind=new List<int>();for(int i=0;i<n;i+=1){int deep=HEM;if(waist[i]){deep=WAISTBAND;}int own_=q.which(p3(flat[i*3],flat[i*3+1],flat[i*3+2]))*2;if(in_[i]<deep){own_+=1;}kind.push(own_);}
@@ -110,4 +114,5 @@ export Carved sewn_stretch(Underwear w,Sewn s,Physique b,int kit,Felt f,Glade? b
     // The turned edge: from the outside of the hem back under it, so that it has a thickness.
     int fold=o.part(OF_CLOTH,kit,1000);o.parts[fold].extra=STRETCH_PIECE+100;Table_ low=pairs_(rim.len());for(int e=0;e<rim.len();e+=2){List<int> v=new List<int>();for(int c=0;c<2;c+=1){int i=rim[e+c];int x=low.find(i,1);if(x<0){x=o.pos.len()/3;low.put(i,1,x);for(int ring=0;ring<2;ring+=1){int d=ring*(LAYER*3/2);for(int k=0;k<3;k+=1){o.pos.push(pos[i*3+k]-nor[i*3+k]*d/16384);o.nor.push(nor[i*3+k]*(2-ring)/2);}put3_(o.grain,0,0,ring);}}v.push(x);}
         o.face_(fold,v[1],v[0],v[0]+1,true);o.face_(fold,v[1],v[0]+1,v[1]+1,true);}
+    if(slides){strap_fittings(o,spots);}
     size_up(o);return o;}

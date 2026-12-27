@@ -1,0 +1,26 @@
+// What lib/pileup.cap must always do, whatever is run into what. How it does against real wrecks: pileup_trials.cap and CRASH.md.
+//   pileup_checks          the checks;   pileup_checks short | long     the same crash for 2 and 6 seconds, for check.sh to compare the memory taken
+Pileup two(int kmh,int bend,int other){List<int> b=new List<int>();for(int i=0;i<200;i+=1){int k=0;if(bend>0){k=Q_ONE/bend;}b.push(k);}Pileup p=pileup(new List<int>(),b);int a=xtrapolis(p,q_int(500),qn(kmh,36)*10,true,10500);if(other>0){int _b=xtrapolis(p,qn(5005,10),-qn(other,36)*10,false,10500);}else{int c=xtrapolis(p,qn(5005,10)+qn(14336,100),0,true,10500);for(int i=0;i<6;i+=1){p.brakes[c+i]=qn(11,10);}}for(int i=0;i<6;i+=1){p.brakes[a+i]=qn(12,10);}return p;}
+int along(Pileup p){int m=0;for(int c=0;c<p.kinds.len();c+=1){m+=q_mul(p.kinds[c].kg/1000,p.vx[c]);}return m;}
+// Everything that moves, turns included, what crushing took and what went into rails, brakes and ground; joules.
+int all_of(Pileup p){return p.moving()+p.taken()+p.lost;}
+int mix(Pileup p){int h=17;for(int c=0;c<p.kinds.len();c+=1){h=(h*31+p.x[c]%1000003+p.y[c]%1000003+p.yaw[c]%1000003+p.pitch[c]%1000003)%1000000007;}return h;}
+// How far a corner of carriage a, shortened by what it has lost, is inside carriage b, metres; both seen from above.
+int inside(Pileup p,int a,int b){int worst=0;Kind k=p.kinds[a];Kind o=p.kinds[b];int s=q_sin(p.yaw[a]);int c=q_cos(p.yaw[a]);int t=q_sin(p.yaw[b]);int e=q_cos(p.yaw[b]);if(q_abs(p.z[a]-p.z[b])>q_int(1)){return 0;}
+    for(int i=0;i<4;i+=1){int l=k.half-p.front[a].stays();if(i<2){l=p.rear[a].stays()-k.half;}int w=k.wide/2;if(i%2==0){w=-w;}int x=p.x[a]+q_mul(l,c)-q_mul(w,s)-p.x[b];int y=p.y[a]+q_mul(l,s)+q_mul(w,c)-p.y[b];int u=q_mul(x,e)+q_mul(y,t);int v=q_mul(y,e)-q_mul(x,t);
+        int in_=q_min(q_min(u+o.half-p.rear[b].stays(),o.half-p.front[b].stays()-u),o.wide/2-q_abs(v));worst=q_max(worst,in_);}return worst;}
+int deepest(Pileup p,int frames){int most=0;for(int i=0;i<frames;i+=1){p.run(64);if(i%4==0){for(int a=0;a<p.kinds.len();a+=1){for(int b=0;b<p.kinds.len();b+=1){if(a!=b&&q_abs(p.x[a]-p.x[b])<q_int(30)){most=q_max(most,inside(p,a,b));}}}}}return most;}
+int main(){List<Tainted> words_=args(1,8,16);if(words_.len()==1){int n=120;if(words_[0]=="long"){n=360;}Pileup p=two(80,300,0);p.run(n*64);return 0;}
+    Tester t=new Tester{passed:0,failed:0};
+    Pileup a=two(80,0,0);int was=a.moving();int m=along(a);a.run(64);int f=0;while(f<60){a.run(1);f+=1;}t.near(along(a),m,30000,"the push of two trains on each other is the same both ways: what they carry between them after a fortieth of a second, brakes and all, thousands of kg m/s");
+    a.run(64*900);t.that(a.quiet(),"80 km/h into a standing train: all still after 15 seconds");t.near(all_of(a)/1000000,was/1000000,10000,"and every joule is found again, in crushed ends, rails and brakes, MJ");
+    int crushed=0;for(int c=0;c<12;c+=1){for(int w=0;w<2;w+=1){int d=a.crushed(c,w);crushed+=d;if(d<0){crushed=-q_int(1000);}}}t.that(crushed>q_int(3)&&crushed<q_int(15),$"its ends are shorter by {q_to(crushed,100)} cm in all");
+    Pileup s=two(5,0,0);s.run(64*600);int hurt=0;for(int c=0;c<12;c+=1){hurt+=s.crushed(c,0)+s.crushed(c,1);}t.that(hurt==0&&s.links[5]==JOINED,"5 km/h: the trains couple and nothing is bent");
+    Pileup h=two(60,0,60);int hw=h.moving();h.run(64*600);t.near(all_of(h)/1000000,hw/1000000,10000,"60 km/h and 60 km/h, head on: the joules, MJ");
+    Pileup x=two(80,300,0);int xw=x.moving();int in_=deepest(x,900);t.near((x.moving()+x.taken()+x.lost)/1000000,xw/1000000,20000,"on a bend of 300 m, where carriages fold: the joules along the line, MJ");t.that(in_<qn(60,100),$"and no corner of one carriage is ever more than 60 cm inside another: {q_to(in_,100)} cm");int off=0;for(int c=0;c<24;c+=1){if(x.off[c]){off+=1;}}t.that(off>0,$"{off} of 24 bogies leave the rails there");
+    Pileup y=two(80,300,0);y.run(64*900);t.that(mix(x)==mix(y),"the same crash twice is the same to the last bit");
+    for(int i=0;i<4;i+=1){Pileup p=straight_();int c=xtrapolis(p,q_int(500),qn(800,36),true,10500);for(int j=0;j<6;j+=1){p.brakes[c+j]=qn(12,10);}int k=crossing_car(p,q_int(502),1400,qn(45,10),qn(i*9,10));int first=p.moving();int most=0;for(int n=0;n<600;n+=1){p.run(64);int turning=q_mul(q_mul(q_int(1400),qn(195,100)),q_mul(p.wy[k],p.wy[k]))/2+q_mul(q_int(1400),q_mul(p.vy[k],p.vy[k]))/2;most=q_max(most,all_of(p)+turning-first);}int thrown=q_abs(p.y[k]-qn(i*9,10));
+        t.that(most<first/500,$"a car struck {i*9} dm off its middle at 80 km/h: no joules out of nothing, at most {q_to(most,1)/1000} kJ of {q_to(first,1)/1000}");t.that(q_abs(p.yaw[k])<q_int(20)&&thrown<q_int(40)&&!p.off[2*c+11],$"it goes {q_to(thrown,10)} dm to the side, turns {q_to(q_abs(p.yaw[k])*573/10,1)} degrees, and the train stays on the rails");}
+    Pileup b=straight_();int c=xtrapolis(b,q_int(500),qn(150,36),true,10500);int _k=buffers(b,qn(5005,10),true);b.run(64*600);t.that(b.x[c+5]+b.kinds[c+5].half-b.front[c+5].stays()<qn(5015,10)&&b.crushed(c+5,1)<Q_ONE,"15 km/h into the buffers: the ram stops it short of the concrete");
+    println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;}
+Pileup straight_(){return pileup(new List<int>(),new List<int>());}

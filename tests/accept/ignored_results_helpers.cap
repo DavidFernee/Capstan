@@ -1,0 +1,344 @@
+// spec: types.enum types.list types.struct decl.function decl.generic
+// Decision 5 of 11 December 2026 (CWE-252), the follow-up to #1143: a result passed to a function
+// together with a container that can hold it goes to the container, which the caller then reads
+// whole; a helper that stores its own result in its parameter reads the parameter itself (by
+// iterating over it) or returns it. Each of these is accepted, and so are the forms #1188
+// added (B1-B6): a container that takes only a part of an argument, an optional container, a
+// container named inside another expression, a closure, and a value whose list can take a result
+// held elsewhere in it, each read after the call.
+enum Saved { Written, Unchanged }
+struct Holder {
+    Saved s;
+}
+struct Bag {
+    Saved s;
+    List<Saved> xs;
+}
+struct Report {
+    string name;
+    List<Saved> items;
+}
+struct Tree {
+    Saved s;
+    List<Tree> kids;
+}
+data enum Slot { Many(List<Saved> xs), Empty }
+data enum Colour { Red, Green }
+struct Pair {
+    Saved a;
+    Saved b;
+}
+enum Either { One(Saved s), Many(List<Saved> xs) }
+struct Pocket {
+    Saved s;
+    List<Saved> xs;
+}
+lockable struct Counter {
+    int n;
+}
+struct Deep3 {
+    Saved a;
+    Saved b;
+}
+struct Deep2 {
+    Deep3 d3;
+}
+struct Deep1 {
+    Deep2 d2;
+}
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+string describe(Saved s) {
+    match (s) {
+        case Written { return "written"; }
+        case Unchanged { return "unchanged"; }
+    }
+}
+int count_written(List<Saved> xs) {
+    int w = 0;
+    for (int i = 0; i < xs.len(); i += 1) {
+        if (xs[i] == Saved.Written) { w += 1; }
+    }
+    return w;
+}
+void store(List<Saved> q, Saved v) {
+    q.push(v);
+}
+void store_any<T>(List<T> q, T v) {
+    q.push(v);
+}
+void set_saved(Holder b, Saved v) {
+    b.s = v;
+}
+// Only logs its arguments, but the caller cannot tell: it reads the list afterwards.
+void log_both(List<Saved> q, Saved v) {
+    println($"{q.len()} " + describe(v));
+}
+// Stores its own result, then reads the parameter by iterating over it.
+int fill_and_count(List<Saved> p) {
+    p.push(save(1));
+    int w = 0;
+    for (int i = 0; i < p.len(); i += 1) {
+        if (p[i] == Saved.Written) { w += 1; }
+    }
+    return w;
+}
+// Stores its own result, then returns the parameter.
+List<Saved> fill_and_return(List<Saved> p) {
+    p.push(save(-1));
+    return p;
+}
+// A collection filled by a storing helper, and read by the caller afterwards.
+int collect_pass() {
+    List<Saved> xs = new List<Saved>();
+    store(xs, save(1));
+    store_any(xs, save(-1));
+    for (int i = 0; i < 2; i += 1) { store(xs, save(i)); }
+    return count_written(xs);
+}
+string setter() {
+    Holder b = new Holder{s: Saved.Unchanged};
+    set_saved(b, save(2));
+    return describe(b.s);
+}
+int logged() {
+    List<Saved> xs = new List<Saved>();
+    log_both(xs, save(3));
+    return count_written(xs);
+}
+// B1: a helper that stores a part of its argument, or an element, in a container read after.
+void put_part(List<Saved> q, Holder b) {
+    q.push(b.s);
+}
+void put_first(Holder b, List<Saved> ys) {
+    b.s = ys[0];
+}
+int parts() {
+    List<Saved> xs = new List<Saved>();
+    put_part(xs, new Holder{s: save(4)});
+    Holder b = new Holder{s: Saved.Unchanged};
+    List<Saved> ys = new List<Saved>();
+    ys.push(save(5));
+    put_first(b, ys);
+    if (b.s == Saved.Written) { return count_written(xs) + count_written(ys) + 10; }
+    return count_written(xs) + count_written(ys);
+}
+// B2 and B3: an optional container, and a container from another expression bound to a name.
+void put_opt(List<Saved>? o, Saved v) {
+    if (let l = o) { l.push(v); }
+}
+List<Saved> same(List<Saved> q) {
+    return q;
+}
+int unwrapped() {
+    List<Saved>? o = new List<Saved>();
+    put_opt(o, save(6));
+    List<Saved> xs = new List<Saved>();
+    List<Saved> named = same(xs);
+    store(named, save(7));
+    if (let l = o) { return count_written(l) + count_written(named) + count_written(xs); }
+    return count_written(named) + count_written(xs);
+}
+// B4: a closure passed with a result, read through the list it captured; a closure whose
+// captures cannot hold the result stores nothing.
+void apply(fn(Saved) -> void g, Saved v) {
+    g(v);
+}
+int closures() {
+    List<Saved> xs = new List<Saved>();
+    apply(|Saved s| { xs.push(s); }, save(8));
+    List<int> ns = new List<int>();
+    fn(Saved) -> void tally = |Saved s| {
+        if (s == Saved.Written) { ns.push(1); }
+    };
+    tally(save(9));
+    return count_written(xs) + ns.len();
+}
+// B5: a copy of a parameter the function stored in, read by iterating over it.
+int fill_copy(List<Saved> p) {
+    p.push(save(10));
+    List<Saved> q = p;
+    int w = 0;
+    for (int i = 0; i < q.len(); i += 1) {
+        if (q[i] == Saved.Written) { w += 1; }
+    }
+    return w;
+}
+// B6: a value whose list can take its own result, read field by field after the call; a value
+// holding only a list of results is read by passing it on, as before.
+void settle(Bag p) {
+    p.xs.push(p.s);
+}
+int count_report(Report r) {
+    return count_written(r.items);
+}
+int settled() {
+    Bag p = new Bag{s: save(11), xs: new List<Saved>()};
+    settle(p);
+    Report r = new Report{name: "r", items: new List<Saved>()};
+    r.items.push(save(12));
+    int n = count_report(r);
+    if (p.s == Saved.Written) { n += 1; }
+    return n + count_written(p.xs);
+}
+// A recursive type: a tree whose children can take its own result, read field by field (each
+// child whole) after the call.
+void grow(Tree t) {
+    t.kids.push(new Tree{s: t.s, kids: new List<Tree>()});
+}
+int count_tree(Tree t) {
+    int n = 0;
+    if (t.s == Saved.Written) { n += 1; }
+    for (int i = 0; i < t.kids.len(); i += 1) { n += count_tree(t.kids[i]); }
+    return n;
+}
+int trees() {
+    Tree t = new Tree{s: save(13), kids: new List<Tree>()};
+    grow(t);
+    int n = 0;
+    if (t.s == Saved.Written) { n += 1; }
+    for (int i = 0; i < t.kids.len(); i += 1) { n += count_tree(t.kids[i]); }
+    return n;
+}
+// Data enums: one whose payload is a list of results is a container read after the call; one
+// that holds no result is not a container.
+void stash(Slot slot, Saved v) {
+    match (slot) {
+        case Many(xs) { xs.push(v); }
+        case Empty {}
+    }
+}
+string paint(Colour c, Saved v) {
+    match (c) {
+        case Red { return "red " + describe(v); }
+        case Green { return "green " + describe(v); }
+    }
+}
+int slots() {
+    Slot slot = Slot.Many(new List<Saved>());
+    stash(slot, save(14));
+    match (slot) {
+        case Many(xs) { return count_written(xs); }
+        case Empty { return 0; }
+    }
+}
+// Values that cannot move a result within themselves are read by passing them on: two plain
+// results in a struct, and an enum whose variants hold a result or a list, never both.
+int both(Pair p) {
+    if (p.a == Saved.Written && p.b == Saved.Written) { return 2; }
+    return 0;
+}
+int either(Either e) {
+    match (e) {
+        case One(s) {
+            if (s == Saved.Written) { return 1; }
+            return 0;
+        }
+        case Many(xs) { return count_written(xs); }
+    }
+}
+int passed_whole() {
+    Pair p = new Pair{a: save(16), b: save(17)};
+    int n = both(p);
+    Either e = Either.One(save(18));
+    return n + either(e);
+}
+// A struct three levels deep is followed field by field: its results are read one by one.
+int deep() {
+    Deep1 x = new Deep1{d2: new Deep2{d3: new Deep3{a: save(19), b: save(20)}}};
+    int n = 0;
+    if (x.d2.d3.a == Saved.Written) { n += 1; }
+    if (x.d2.d3.b == Saved.Written) { n += 1; }
+    return n;
+}
+// A closure that captured a result and a list may store the one in the other when it is made, so
+// the list is read afterwards; calling it reads it. A closure literal of the same type that
+// captured nothing able to hold the result, passed with one, stores nothing.
+int captured() {
+    List<Saved> xs = new List<Saved>();
+    Saved r = save(21);
+    fn() -> void keep = || { xs.push(r); };
+    keep();
+    List<int> ns = new List<int>();
+    apply(|Saved s| {
+        if (s == Saved.Written) { ns.push(1); }
+        }, save(22));
+    return count_written(xs) + ns.len();
+}
+// A container that is a field takes the result in that field alone: the struct's other field
+// was never given one. The same list passed twice is read by passing it.
+int keyed() {
+    Pocket pk = new Pocket{s: Saved.Written, xs: new List<Saved>()};
+    store(pk.xs, save(23));
+    return count_written(pk.xs);
+}
+int count_both(List<Saved> a, List<Saved> b) {
+    return count_written(a) + count_written(b);
+}
+int same_list() {
+    List<Saved> ys = new List<Saved>();
+    ys.push(save(25));
+    return count_both(ys, ys);
+}
+// A storing helper inside a compound statement, its container read inside it.
+int compounds(Counter lk, int k) {
+    int n = 0;
+    if (k == 0) {
+        List<Saved> a = new List<Saved>();
+        store(a, save(26));
+        n += count_written(a);
+    }
+    int i = 0;
+    while (i < 1) {
+        List<Saved> b = new List<Saved>();
+        store(b, save(27));
+        n += count_written(b);
+        i += 1;
+    }
+    for (int j = 0; j < 1; j += 1) {
+        List<Saved> c = new List<Saved>();
+        store(c, save(28));
+        n += count_written(c);
+    }
+    match (save(29)) {
+        case Written {
+            List<Saved> d = new List<Saved>();
+            store(d, save(30));
+            n += count_written(d);
+        }
+        case Unchanged {}
+    }
+    {
+        List<Saved> e = new List<Saved>();
+        store(e, save(31));
+        n += count_written(e);
+    }
+    locking (lk) {
+        List<Saved> g = new List<Saved>();
+        store(g, save(32));
+        n += count_written(g);
+    }
+    return n;
+}
+// A list a call returns is a result of its own, read here before the list passed to the call is
+// given another: they are not taken to share an object, as a function value a call makes is.
+int copies() {
+    List<Saved> xs = new List<Saved>();
+    List<Saved> c2 = same(xs);
+    int k = count_written(c2);
+    xs.push(save(33));
+    return count_written(xs) + k;
+}
+int main() {
+    List<Saved> ys = new List<Saved>();
+    int filled = fill_and_count(ys);
+    List<Saved> zs = new List<Saved>();
+    int returned = count_written(fill_and_return(zs));
+    println($"{collect_pass()} " + setter() + $" {logged()} {filled} {returned}");
+    List<Saved> ws = new List<Saved>();
+    println($"{parts()} {unwrapped()} {closures()} {fill_copy(ws)} {settled()} {trees()} {slots()} " + paint(Colour.Green, save(15)));
+    println($"{passed_whole()} {deep()} {captured()} {keyed()} {same_list()} {compounds(new Counter{n: 0}, 0)} {copies()}");
+    return 0;
+}

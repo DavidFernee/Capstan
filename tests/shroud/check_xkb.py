@@ -25,7 +25,7 @@
 5. 300 seeded mutations of the keymaps (truncation, byte flips, insertions,
    deletions, duplicated spans) must each be accepted or rejected cleanly: exit 0
    with "ok" or "rejected", never a runtime stop, under the given flags (the test
-   suite also runs this with ASan and UBSan).
+   suite also runs this under UBSan in trap mode).
 """
 import ctypes, ctypes.util, hashlib, os, random, re, subprocess, sys, tempfile
 

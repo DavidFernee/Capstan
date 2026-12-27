@@ -1,0 +1,285 @@
+// Aldis desktop storyboard. All names, status and actions are local fixtures.
+struct Target {int x;int y;int w;int h;int dest;string label;}
+struct Studio {Pixmap pm;Canvas c;Font regular;Font bold;Tainted art;List<Target> actions;int page;}
+const int NAVY=0x11263B;
+const int INK=0x142538;
+const int FAINT=0x536679;
+const int BORDER=0xDCE4EA;
+const int PAPER=0xFFFFFF;
+const int TEAL=0x125467;
+const int LIGHT=0xF3F6F9;
+void slab(Studio a,int x,int y,int w,int h,int radius,int col){
+ a.c.fill_round_rect(rect_px(x,y,w,h),fx(radius),solid(hex_rgb(col)));
+}
+void label_at(Studio a,int x,int y,int size,string msg,int col,bool bold){
+ Font f=a.regular;if(bold){f=a.bold;}
+ List<int> cp=text_codepoints(msg);
+ int _w=draw_glyphs(a.c,f,fx(size),cp,0,cp.len(),fx(x),fx(y),hex_rgb(col));
+}
+void hit(Studio a,int x,int y,int w,int h,int dest,string msg){
+ a.actions.push(new Target{x:x,y:y,w:w,h:h,dest:dest,label:msg});
+}
+void action(Studio a,int x,int y,int w,string msg,int dest,int bg){
+ slab(a,x,y,w,46,10,bg);
+ int ink=PAPER;if(bg==LIGHT){ink=INK;}
+ label_at(a,x+17,y+29,16,msg,ink,true);
+ hit(a,x,y,w,46,dest,msg);
+}
+int sample_art(Studio a,int x,int y){
+ int idx=(y*1672+x)*3;
+ return hex_rgb(a.art.at(idx)*65536+a.art.at(idx+1)*256+a.art.at(idx+2));
+}
+// Reference regions use a 1200-unit design grid. Linear filtering for stills.
+void art_region(Studio a,int x,int y,int w,int h,int u,int v,int sw,int sh,bool round){
+ for(int j=0;j<h;j+=1){
+  int sy=(v*h+j*sh)*1672*256/(1200*h);
+  for(int i=0;i<w;i+=1){
+   int dx=i*2-w;int dy=j*2-h;
+   if(round && dx*dx+dy*dy>w*w){continue;}
+   int sx=(u*w+i*sw)*1672*256/(1200*w);
+   int p=sx/256;int q=sy/256;
+   int top=mix(sample_art(a,p,q),sample_art(a,p+1,q),sx%256);
+   int bot=mix(sample_art(a,p,q+1),sample_art(a,p+1,q+1),sx%256);
+   int pixel=mix(top,bot,sy%256);
+   int pos=(y+j)*1200+x+i;
+   if(x<60){
+    int opacity=clamp((ch_r(pixel)-36)*255/204,0,255);
+    int tint=PAPER;if(x==23 && i>13 && i<31 && j>12 && j<25){tint=0xFFBE48;}
+    pixel=mix(a.pm.px[pos],hex_rgb(tint),opacity);
+   }
+   a.pm.px[pos]=pixel;
+  }
+ }
+}
+string who(int i){
+ if(i==0){return "Emma Harper";}if(i==1){return "Bridge Team";}if(i==2){return "James Ward";}return "Research";
+}
+string snippet(int i){
+ if(i==0){return "Yes, I'll start them now.";}if(i==1){return "Design review at 14:00.";}if(i==2){return "Ready for testing.";}return "Aldis protocol notes.";
+}
+void avatar(Studio a,int i,int x,int y,int w){
+ if(i==0){art_region(a,x,y,w,w,301,104,31,31,true);}
+ else if(i==2){art_region(a,x,y,w,w,134,218,28,28,true);}
+ else {art_region(a,x,y,w,w,133,180,30,30,true);}
+}
+int section(int p){
+ if(p<4 || p==15){return 0;}
+ if(p==4){return 1;}if(p<8){return 2;}if(p<10){return 3;}if(p<13){return 4;}return 5;
+}
+void sidebar(Studio a){
+ slab(a,0,0,236,800,0,NAVY);
+ art_region(a,23,27,46,58,50,3,40,52,false);
+ label_at(a,82,70,35,"Aldis",PAPER,true);
+ List<string> names=new List<string>();
+ names.push("Conversations");names.push("Contacts");names.push("Calls");names.push("Files");names.push("Identity");names.push("Settings");
+ List<int> pages=new List<int>();pages.push(0);pages.push(4);pages.push(5);pages.push(8);pages.push(10);pages.push(13);
+ for(int i=0;i<6;i+=1){
+  int y=120+i*66;
+  if(section(a.page)==i){slab(a,12,y,212,54,10,0x20566E);slab(a,12,y+11,4,32,2,0x8FE0D0);}
+  int cy=148+i*28;
+  if(i==5){cy=290;}
+  art_region(a,28,y+14,26,26,553,cy-9,18,18,true);
+  label_at(a,68,y+34,18,names[i],PAPER,section(a.page)==i);
+  hit(a,12,y,212,54,pages[i],names[i]);
+ }
+ slab(a,24,676,188,1,0,0x365069);
+ label_at(a,26,716,14,"OFFLINE PROTOTYPE",0xA4DED7,true);
+ label_at(a,26,746,15,"Sample data only",PAPER,false);
+ label_at(a,26,771,14,"No secure session",0xB6CADD,false);
+}
+void title_bar(Studio a,string title,string desc){
+ label_at(a,280,66,32,title,INK,true);label_at(a,281,102,17,desc,FAINT,false);
+}
+void bubble(Studio a,int x,int y,int w,string line,string time,bool own){
+ int bg=0xEAF0F5;if(own){bg=0xD9F3E2;}
+ slab(a,x,y,w,82,17,bg);label_at(a,x+18,y+34,18,line,INK,false);label_at(a,x+w-66,y+65,14,time,FAINT,false);
+}
+void inbox(Studio a){
+ int id=a.page;if(id==15){id=0;}
+ slab(a,236,0,347,800,0,PAPER);slab(a,583,0,1,800,0,BORDER);
+ label_at(a,258,55,24,"Conversations",INK,true);
+ label_at(a,259,88,15,"4 threads",FAINT,false);
+ for(int i=0;i<4;i+=1){
+  int y=117+i*102;
+  if(i==id){slab(a,246,y,327,90,11,0xDFEEF7);}
+  avatar(a,i,259,y+17,54);
+  label_at(a,325,y+35,17,who(i),INK,true);
+  string time="Mon";if(i==0){time="10:24";if(a.page==15){time="10:25";}}if(i==1){time="09:50";}
+  label_at(a,511,y+35,14,time,FAINT,false);
+  string preview=snippet(i);if(i==0 && a.page==15){preview="You: Thanks, Emma!";}label_at(a,325,y+62,15,preview,FAINT,false);
+  hit(a,246,y,327,90,i,who(i));
+ }
+ slab(a,584,0,616,108,0,PAPER);
+ avatar(a,id,611,23,60);label_at(a,689,49,21,who(id),INK,true);
+ label_at(a,690,76,15,"Sample conversation",FAINT,false);
+ if(id==0){action(a,1040,30,133,"Video call",5,TEAL);}
+ string day="TODAY";if(id>=2){day="MONDAY";}
+ label_at(a,863,158,14,day,FAINT,true);
+ if(id==0){
+  bubble(a,610,193,337,"The build completed successfully.","10:18",false);
+  bubble(a,780,300,392,"Excellent. Shall we run the tests?","10:20",true);
+  bubble(a,610,407,285,snippet(id),"10:24",false);
+  if(a.page==15){bubble(a,916,517,256,"Thanks, Emma!","10:25",true);}
+ }else{bubble(a,610,193,326,snippet(id),"09:50",false);}
+ slab(a,584,691,616,109,0,PAPER);action(a,608,722,85,"Files",8,LIGHT);
+ if(a.page==0){label_at(a,716,751,17,"Thanks, Emma!",FAINT,false);action(a,1014,722,163,"Send sample",15,TEAL);}
+ else{label_at(a,717,751,16,"Preview only",FAINT,false);}
+}
+void people(Studio a,int start){
+ for(int i=0;i<4;i+=1){
+  int y=start+112*i;slab(a,276,y,884,96,14,PAPER);avatar(a,i,297,y+17,60);
+  label_at(a,379,y+40,21,who(i),INK,true);
+  string status="Identity not verified";if(i==1 || i==3){status="Sample group";}
+  label_at(a,380,y+68,16,status,FAINT,false);action(a,980,y+25,147,"Open chat",i,TEAL);
+ }
+}
+void identity_view(Studio a){
+ title_bar(a,"Identity","Illustrative records only. No keys have been generated or checked.");
+ for(int i=0;i<3;i+=1){
+  string title="My identity";if(i==1){title="Contacts";}if(i==2){title="My devices";}
+  int bg=PAPER;if(a.page==10+i){bg=TEAL;}
+  slab(a,278+294*i,142,282,54,10,bg);
+  int col=INK;if(bg==TEAL){col=PAPER;}
+  label_at(a,346+i*294,176,18,title,col,true);
+  hit(a,278+i*294,142,282,54,10+i,title);
+ }
+ if(a.page==11){people(a,224);return;}
+ if(a.page==10){
+  slab(a,278,224,876,195,16,PAPER);art_region(a,307,249,137,137,680,136,69,68,true);
+  label_at(a,474,287,27,"Local profile",INK,true);
+  label_at(a,475,325,18,"Fingerprint unavailable",FAINT,false);
+  label_at(a,475,366,16,"No identity verification in this preview",TEAL,true);
+ }
+ int y=246;if(a.page==10){y=474;}
+ label_at(a,278,y,21,"Devices",INK,true);
+ for(int i=0;i<2;i+=1){
+  int top=y+24+i*105;slab(a,278,top,876,91,14,PAPER);
+  string name="Workstation";string info="This device";if(i==1){name="Mobile";info="Not linked";}
+  label_at(a,307,top+54,20,name,INK,true);label_at(a,881,top+54,17,info,FAINT,false);
+ }
+}
+void show_page(Studio a,int page){
+ a.actions=new List<Target>();a.page=page;
+ slab(a,0,0,1200,800,0,LIGHT);sidebar(a);
+ if(page<4 || page==15){inbox(a);return;}
+ if(page==4){title_bar(a,"Contacts","Select a sample conversation.");people(a,148);return;}
+ if(page>=10 && page<=12){identity_view(a);return;}
+ if(page==5 || page==6 || page==7){
+  title_bar(a,"Emma Harper","Call preview   /   Still image only. Camera and microphone are off.");
+  if(page==7){label_at(a,281,254,26,"Preview ended",INK,true);action(a,280,301,190,"Back to chat",0,TEAL);return;}
+  art_region(a,276,141,884,449,94,368,258,131,false);
+  slab(a,947,155,196,151,12,PAPER);art_region(a,950,158,190,145,356,375,94,67,false);
+  int next=6;string mic="Mute";if(page==6){next=5;mic="Unmute";}
+  slab(a,276,590,884,112,0,NAVY);action(a,305,623,138,mic,next,TEAL);
+  label_at(a,475,653,17,"Simulated call",PAPER,false);
+  action(a,960,623,170,"End preview",7,0xB33940);return;
+ }
+ if(page==8 || page==9){
+  title_bar(a,"File transfer","Local storyboard   /   No files are being received or opened.");
+  slab(a,278,153,878,433,18,PAPER);
+  art_region(a,307,185,79,79,587,375,43,34,false);
+  label_at(a,410,219,27,"design-spec.pdf",INK,true);label_at(a,410,250,17,"12.4 MB   /   PDF document",FAINT,false);
+  label_at(a,310,325,18,"From",FAINT,false);label_at(a,495,325,18,"Emma Harper",INK,true);
+  label_at(a,310,373,18,"Provenance",FAINT,false);label_at(a,495,373,18,"Unverified sample",INK,true);
+  if(page==8){
+   label_at(a,310,452,18,"Receiving (simulated)",INK,true);label_at(a,737,452,16,"8.9 / 12.4 MB",FAINT,false);
+   slab(a,310,480,614,14,7,BORDER);slab(a,310,480,442,14,7,0x22845A);action(a,984,458,118,"Cancel",9,LIGHT);
+  }else{label_at(a,310,465,19,"Transfer cancelled",INK,true);action(a,897,436,222,"Restart preview",8,TEAL);}
+  action(a,277,620,188,"Back to chat",0,TEAL);return;
+ }
+ title_bar(a,"Settings","Preview preferences reset when you leave this screen.");
+ slab(a,278,152,877,130,14,PAPER);
+ label_at(a,310,204,20,"Delivery receipts",INK,true);label_at(a,310,242,16,"Simulated only. No receipts are transmitted.",FAINT,false);
+ if(page==13){action(a,1013,194,105,"Off",14,LIGHT);}else{action(a,1013,194,105,"On",13,TEAL);}
+ slab(a,278,309,877,130,14,PAPER);label_at(a,310,359,20,"Notification previews",INK,true);label_at(a,310,397,16,"Message contents hidden",FAINT,false);
+ action(a,278,479,197,"View identity",10,TEAL);
+}
+int destination_at(Studio a,int x,int y){
+ for(int i=0;i<a.actions.len();i+=1){
+  Target t=a.actions[i];if(x>=t.x && x<t.x+t.w && y>=t.y && y<t.y+t.h){return t.dest;}
+ }
+ return a.page;
+}
+bool run_checks(Directory out,Studio a){
+ for(int p=0;p<16;p+=1){
+  show_page(a,p);
+  for(int i=0;i<a.actions.len();i+=1){
+   Target t=a.actions[i];
+   if(t.dest<0 || t.dest>15 || t.x<0 || t.y<0 || t.x+t.w>1200 || t.y+t.h>800 || destination_at(a,t.x+t.w/2,t.y+t.h/2)!=t.dest){return false;}
+   println($"{p}|{t.x}|{t.y}|{t.w}|{t.h}|{t.dest}|{t.label}");
+  }
+  if(let path=validate_name($"Aldis-{p}.png")){if(!png_write(out,path,a.pm)){return false;}}else{return false;}
+ }
+ return true;
+}
+int launch( WaylandWindow w,Studio a) {
+    if (!wayland_open(w,"Aldis - Offline prototype","dev.capstan.aldis",1200,800)) { return 1; }
+    int page=0;show_page(a,page);
+    Pixmap pm=a.pm;
+    Pixmap screen=new_pixmap(w.width,w.height);
+    bool dirty=true;
+    while (!w.closed && w.error==0) {
+        if (w.resized) {
+            w.resized=false;
+            if (!pixmap_size_valid(w.width,w.height)) { wayland_close(w); return 1; }
+            screen=new_pixmap(w.width,w.height);
+            dirty=true;
+        }
+        if (dirty) {
+            show_page(a,page);
+            if (w.width==1200 && w.height==800) {
+                if (wayland_present(w,pm)) { dirty=false; }
+            } else {
+                for (int y=0;y<w.height;y+=1) {
+                    for (int x=0;x<w.width;x+=1) {
+                        screen.px[y*w.width+x]=pm.px[(y*800/w.height)*1200+x*1200/w.width];
+                    }
+                }
+                if (wayland_present(w,screen)) { dirty=false; }
+            }
+        }
+        List<Event> events=wayland_poll(w,10);
+        for (int j=0;j<events.len();j+=1) {
+            Event e=events[j];
+            if ((e.kind==EV_POINTER_DOWN || e.kind==EV_POINTER_MOVE) && w.width>0 && w.height>0) {
+                e.x=e.x*1200/w.width; e.y=e.y*800/w.height;
+            }
+            if(e.kind==EV_POINTER_DOWN){page=destination_at(a,fx_floor(e.x),fx_floor(e.y));dirty=true;break;}
+            if(e.kind==EV_KEY && e.key==KEY_ESCAPE){page=0;dirty=true;break;}
+        }
+    }
+    wayland_close(w);
+    if (w.error!=0) { return 1; }
+    return 0;
+}
+int main(){
+    if(let cwd=host_start_directory("read")){
+      if(let source=dir_read(cwd,"tableau.rgb",4720056)){
+        if(source.len()!=4720056){return 1;}
+        Font? regular=none;
+        Font? bold=none;
+        if (let raw=dir_read(cwd,"DejaVuSans-Latin.ttf",16777216)) { regular=font_load(raw); }
+        if (let raw=dir_read(cwd,"DejaVuSans-Bold-Latin.ttf",16777216)) { bold=font_load(raw); }
+        if (let f=regular) {
+            if (let b=bold) {
+                Pixmap pm=new_pixmap(1200,800);
+                Studio a1=new Studio{pm:pm,c:new_canvas(pm),regular:f,bold:b,art:source,actions:new List<Target>(),page:0};
+                List<Tainted> a=args(1,4096,4096);
+                if (a.len()==1) {
+                    if (let out=host_arg_directory(0,"write,create")) {
+                        if (run_checks(out,a1)) { println("PASS"); return 0; }
+                    }
+                    return 1;
+                }
+                if (let conn=host_display()) {
+                    if (let shm=host_shm(268435456)) {
+                        if (let clock=host_clock()) { return launch(wayland_window(conn,shm,clock),a1); }
+                    }
+                }
+            }
+        }
+    }
+    }
+    println("Run in the Aldis directory with Wayland, or supply a test directory.");
+    return 1;
+}

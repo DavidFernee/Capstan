@@ -23,7 +23,10 @@ import glob, json, math, os, platform, re, shutil, subprocess, sys, tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # Decision 18: a program reaches the directories its command line names only through bin/capstan-launch.
 LAUNCH = [sys.executable, "-I", "-S", os.path.join(ROOT, "bin", "capstan-launch")]
-GCC = os.environ.get("COVERAGE_CC", "gcc")
+# Every instrumented program is linked as Capstan programs are, static-pie against musl
+# (tests/coverage-cc, which runs COVERAGE_CC, default gcc, through tools/capstan-cc): a program
+# linked any other way refuses to run (runtime/capstan_platform.h).
+GCC = os.path.join(ROOT, "tests", "coverage-cc")
 GCOV = os.environ.get("GCOV", "gcov")
 RT = os.path.join(ROOT, "runtime")
 FLAGS = ["-O0", "--coverage", "-std=gnu11", "-w", "-I" + RT]
@@ -204,6 +207,14 @@ def gcov_json_lines(objdir, gcda, sources, counts):
     return observed
 
 
+def instrumenting(env, cc):
+    """env for a workload that builds C programs of its own with cc, an instrumenting compiler.
+    Scripts that link Capstan programs do it through tools/capstan-cc (CAPSTAN_LINK), with CC
+    naming only the compiler under it; CAPSTAN_TEST_LINK makes them link with cc instead, which
+    itself links through tools/capstan-cc (tests/coverage-cc), so their programs are measured."""
+    return dict(env, CC=cc, CAPSTAN_TEST_LINK=cc)
+
+
 def coverage_cc(d, exact=False):
     """A C compiler command that instruments what it builds, with its profile files in d
     under unique names, for workloads that build and run programs of their own. With exact, it
@@ -304,7 +315,7 @@ def compiler(work, counts, branches=None):
     checked_workload("compiler nesting probe", [exe, "check", deep], allowed=(0, 1))
     # The interval property tests run the compiler's own range analysis as a program;
     # instrument that program too, so the analysis code they exercise is counted.
-    props_env = dict(env, CC=coverage_cc(d))
+    props_env = instrumenting(env, coverage_cc(d))
     checked_workload("tests/unit/ranges_props.py (instrumented driver)",
                      [sys.executable, "-I", os.path.join(ROOT, "tests/unit/ranges_props.py")],
                      timeout=3000, env=props_env, cwd=ROOT)
@@ -351,7 +362,7 @@ def compiler(work, counts, branches=None):
     r = checked_workload("tests/unit/path_names_agree.py (instrumented compiler)",
                          [ucd_py, "-I", os.path.join(ROOT, "tests/unit/path_names_agree.py"), ROOT, exe]
                          + (["--native"] if platform.system() == "Linux" and platform.machine() == "x86_64" else []),
-                         timeout=3000, env=dict(os.environ, CC=coverage_cc(shared_runtime_dir(work), exact=True)), cwd=ROOT)
+                         timeout=3000, env=instrumenting(os.environ, coverage_cc(shared_runtime_dir(work), exact=True)), cwd=ROOT)
     expect_output("tests/unit/path_names_agree.py", r, ("literals in the compiler", "and the rule over unicodedata"))
     gcov_lines(d, counts, branches)
     production_compiler(work, counts, branches)
@@ -613,7 +624,7 @@ def runtime(work, counts, branches=None):
             WORKLOADS.append({"label": " ".join((script,) + options), "status": "excluded", "reason": "Linux only"})
             continue
         r = checked_workload(" ".join((script,) + options), [sys.executable, "-I", os.path.join(ROOT, script), ROOT] + list(options),
-                             timeout=3000, env=dict(os.environ, CC=cc_exact), cwd=ROOT)
+                             timeout=3000, env=instrumenting(os.environ, cc_exact), cwd=ROOT)
         expect_output(script, r, markers)
         if b"this volume folds names itself" in r.stdout:
             raise ValueError(f"{script}: the volume folds names, so the simulated folding lookups did not run")
@@ -625,7 +636,7 @@ def runtime(work, counts, branches=None):
             ("tests/unit/csource_tokens.py", [capstanc, "300", "1"], "compile as one token each under"),
             ("tests/crypto/password_schemes.py", [ROOT, capstanc, cc, os.path.join(tw, "pw")], "scheme tables identical in Seachest and stage 0")):
         r = checked_workload(label + " (instrumenting C compiler)", [sys.executable, "-I", os.path.join(ROOT, label)] + args,
-                             timeout=3000, env=dict(os.environ, CC=cc), cwd=ROOT)
+                             timeout=3000, env=instrumenting(os.environ, cc), cwd=ROOT)
         expect_output(label, r, (marker,))
     # The compiler's witnesses of refusal against the built tests (tests/run.sh, "policy
     # witnesses"): where the compiler finds an assert_denied granted, the test built from the file,
@@ -642,9 +653,13 @@ def runtime(work, counts, branches=None):
     # Faults made from outside the program: stdout on /dev/full, system calls failing under a
     # seccomp filter, /dev/urandom missing in a mount namespace (as tests/run.sh, Linux only).
     if platform.system() == "Linux":
+        # Its seccomp launcher is a C harness, not a Capstan program: it needs the kernel's headers,
+        # which musl's include path (and so coverage-cc's link) lacks, so it is built with the host
+        # compiler, as tests/run.sh builds it (CAPSTAN_HOST_CC, else COVERAGE_CC, else gcc).
+        host_cc = os.environ.get("CAPSTAN_HOST_CC") or os.environ.get("COVERAGE_CC") or "gcc"
         r = checked_workload("tests/unit/runtime_faults.py (instrumenting C compiler)",
                              [sys.executable, "-I", os.path.join(ROOT, "tests/unit/runtime_faults.py"), ROOT, capstanc, cc] + FLAGS,
-                             timeout=3000, cwd=ROOT)
+                             timeout=3000, env=dict(os.environ, CAPSTAN_HOST_CC=host_cc), cwd=ROOT)
         expect_output("tests/unit/runtime_faults.py", r, ("pass  runtime faults",))
     else:
         WORKLOADS.append({"label": "tests/unit/runtime_faults.py", "status": "excluded", "reason": "Linux only"})
@@ -662,7 +677,7 @@ def native_workspace(work, cc):
         WORKLOADS.append({"label": "native CLI workspace", "status": "excluded", "reason": "Linux x86-64 only"})
         return
     capstan = os.path.join(ROOT, "bin/capstan")
-    env = dict(os.environ, CC=cc)
+    env = instrumenting(os.environ, cc)
     ws, outside = os.path.join(work, "native-workspace"), os.path.join(work, "native-outside")
     os.makedirs(ws)
     os.makedirs(outside)
