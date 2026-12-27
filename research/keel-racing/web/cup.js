@@ -29,7 +29,7 @@ async function begin() {
   const canvas = $('course'), gl = canvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: !!window.STILL });
   if (!gl) throw Error('This page needs WebGL 2, which this browser does not offer.');
   const small = Math.min(screen.width, screen.height) < 700;
-  const [[C, cb], [races, rb], [fans, fb], [cars, vb], ...rest] = await Promise.all(['course.bin', 'races.bin', 'fans.bin', 'cars.bin', 'horse0.bin', 'horse1.bin', 'horse2.bin', ...FIELD.map((_, i) => 'rider_' + i + '.bin')].map(get));
+  const [[C, cb], [races, rb], [fans, fb], [cars, vb], [heard, hb], ...rest] = await Promise.all(['course.bin', 'races.bin', 'fans.bin', 'cars.bin', 'sounds.bin', 'horse0.bin', 'horse1.bin', 'horse2.bin', ...FIELD.map((_, i) => 'rider_' + i + '.bin')].map(get));
   $('wait').textContent = 'Last one going in';
   await new Promise(r => setTimeout(r, 30));
   const f32 = n => new Float32Array(cb.slice(C[n][0], C[n][0] + C[n][1]).buffer);
@@ -60,7 +60,7 @@ async function begin() {
     }
     for (let i = 0; i < n; i++) if (v.getInt8(i * 24 + 15) === 9 && tops.has(key(at(i)))) v.setFloat32(i * 24 + 4, at(i)[1] - (at(i)[1] > 2 ? .27 : .52), true);
   }
-  const near = solid('near'), far = solid('far'), stalls = solid('gates');
+  const near = solid('near'), far = solid('far'), stalls = solid('gates'), leaf = solid('leaf');
   const square = made(() => { buffer(gl, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1])); feed(gl, [['pos', 2, FL, false, 0]], 8); });
 
   // Four kinds of tree, twelve metres high as made: a plane or elm, a gum, a cypress and a shrub. Each is a trunk, and sprays of leaves on round heads. They stand in many sizes, each turned its own way.
@@ -196,6 +196,7 @@ async function begin() {
   }
   const W = f32('crowd'), people = W.length / 4, worn = new Float32Array(people * 4);
   { let s = 11; const r = () => (s = s * 48271 % 2147483647) / 2147483647; for (let i = 0; i < people; i++) { const who = Math.min(fans.length - 1, r() * fans.length | 0); worn.set([r(), (who + .5) / fans.length, r(), (fans[who].woman ? .5 : 0) + .49 * r()], i * 4); } }
+  const sound = hearing(heard, hb, W);
   const crowd = made(() => { buffer(gl, new Float32Array([-.5, 0, .5, 0, -.5, 1, .5, 1])); feed(gl, [['pos', 2, FL, false, 0]], 8); buffer(gl, W); feed(gl, [['inst', 4, FL, false, 0]], 16, true); buffer(gl, worn); feed(gl, [['inst1', 4, FL, false, 0]], 16, true); });
   const squares = new Map();
   for (let i = 0; i < people; i++) { const k = Math.floor(W[i * 4] / 8) + ',' + Math.floor(W[i * 4 + 2] / 8); (squares.get(k) || squares.set(k, []).get(k)).push(i); }
@@ -224,6 +225,13 @@ async function begin() {
   };
   const first = along(0), STALLS = M.axes([-first.u[0], 0, -first.u[1]], [0, 1, 0], [-first.r[0], 0, -first.r[1]], [first.p[0], 0, first.p[1]]);
   const horses = FIELD.map((f, i) => ({ i, f, b: builds[i % 3], w: riders[i], coat: coatOf(i), white: whiteOf(i), off: i * .618 % 1, silk: linear(f.silk), mark: linear(f.mark), sleeve: linear(f.sleeve), cap: linear(f.cap), hard: 0 }));
+  // Each stall is shut by two leaves, a little ahead of straight across. They are let go together, and springs throw them open against their stops in a fifth of a second. No horse moves sooner than that.
+  const swung = t => t <= 0 ? 0 : t < .2 ? ease(0, .2, t) : 1 - .06 * Math.exp(-(t - .2) * 9) * Math.abs(Math.sin((t - .2) * 26));
+  const leaves = t => {
+    const turn = .30 + 1.22 * swung(t), c = Math.cos(turn), s = Math.sin(turn), all = [];
+    for (let i = 0; i < 24; i++) for (const k of [1, -1]) all.push(M.mul(STALLS, M.axes([k * c, 0, s], [0, 1, 0], [-s, 0, k * c], [-.05, 0, -(.175 + i * 1.15 + (k > 0 ? 1.09 : .06))])));
+    return all;
+  };
   const seat = (m, t, n) => { const a = m[t[0]].seat, b = m[t[1]].seat; return [0, 1, 2].map(k => (a[n * 3 + k] + (b[n * 3 + k] - a[n * 3 + k]) * t[2]) / 1000); };
   const place = (h, t) => {
     Object.assign(h, row(h.i, Math.max(t, 0)));
@@ -273,7 +281,7 @@ async function begin() {
     post(F) { const eye = spot(C.distance + 6.5, -7.5, 2.4), p = spot(clamp(F.s < C.before + 500 ? F.s : Math.max(F.s, C.distance - 260), F.s < C.before + 500 ? C.before - 260 : 0, F.s < C.before + 500 ? C.before - 2 : C.distance - 2), 3, 1.1); return { eye, to: p, high: clamp(lens(eye, p, 16) / cam.away ** -1, .1, .75) }; },
     stand(F) { const eye = back(48, 104, 21.5), to = spot(F.s - 6, F.d, 1); return { eye, to: turned(eye, to), high: clamp(lens(eye, to, 26) * cam.away, .03, .9) }; },
     lawn(F) { const eye = back(56, 53, 3.35), to = spot(F.s - 4, F.d, 1.2); return { eye, to: turned(eye, to), high: clamp(lens(eye, to, 30) * cam.away, .12, .75) }; },
-    gate(F) { const eye = spot(34, 9, 1.5), to = spot(Math.max(F.s - 2, 2), 13, 1.5); return { eye, to, high: clamp(lens(eye, to, 26), .3, .95) }; }
+    gate(F) { const eye = spot(12, 1.2, 2.2), to = spot(Math.max(F.s - 3, 0), 8, 1.2); return { eye, to, high: .66 }; }
   };
   const turned = (eye, to) => { const d = V.less(to, eye), c = Math.cos(cam.turn), s = Math.sin(cam.turn); return [eye[0] + d[0] * c - d[2] * s, to[1] - cam.up * V.far(eye, to), eye[2] + d[2] * c + d[0] * s]; };
   // The coverage: what a director would cut to.
@@ -313,6 +321,7 @@ async function begin() {
 
   function draw(dt) {
     for (const h of horses) place(h, time);
+    const doors = time < 60 ? leaves(time) : [];
     order = horses.slice().sort((a, b) => race && time * 1000 > race.home[23][1] ? race.place[a.i + 1] - race.place[b.i + 1] : (a.s > C.distance || b.s > C.distance) ? (b.s > C.distance) - (a.s > C.distance) || race.place[a.i + 1] - race.place[b.i + 1] : b.s - a.s);
     const pack = horses.map(h => h.s).sort((a, b) => b - a), soft = pack.slice(0, 6).reduce((a, s) => a + s, 0) / 6;
     const lead = order[0], home = view === 'cover' && pack[0] > C.distance + 110, one = watch >= 0 ? horses[watch] : home ? horses[race.home[0][0] - 1] : null;
@@ -334,13 +343,13 @@ async function begin() {
     if (V.far(c, wideC) > R * .3 || Math.abs(R - wideR) > .25 * wideR) {
       wideC = c; wideR = R; wideAt = sunView(c, R * 1.4, 600);
       gl.bindFramebuffer(gl.FRAMEBUFFER, wide.f); gl.viewport(0, 0, wide.size, wide.size); gl.clear(gl.DEPTH_BUFFER_BIT);
-      gl.useProgram(P.solidDark.p); gl.uniformMatrix4fv(P.solidDark.u.view, false, wideAt); mesh(near, P.solidDark.u); mesh(stalls, P.solidDark.u, STALLS); setAbout(P.solidDark.u, wideAt, true); follow(P.solidDark.u, true);
+      gl.useProgram(P.solidDark.p); gl.uniformMatrix4fv(P.solidDark.u.view, false, wideAt); mesh(near, P.solidDark.u); mesh(stalls, P.solidDark.u, STALLS); if (time < 30) for (const m of doors) mesh(leaf, P.solidDark.u, m); setAbout(P.solidDark.u, wideAt, true); follow(P.solidDark.u, true);
       gl.useProgram(P.treeDark.p); gl.uniformMatrix4fv(P.treeDark.u.view, false, wideAt); treeTime(P.treeDark.u, wideAt, true);
       gl.useProgram(P.cardDark.p); gl.uniformMatrix4fv(P.cardDark.u.view, false, wideAt); cards(P.cardDark, V.plus(c, SUN, 3000), [0, 0, 0, 0]);
     }
     const nr = clamp(dist * zoom * 1.7, 9, 55), nc = what === 'jockey' ? V.plus(cam.eye, F.h.u, 8) : cam.to, nearAt = sunView([nc[0], 1, nc[2]], nr, 60);
     gl.bindFramebuffer(gl.FRAMEBUFFER, close.f); gl.viewport(0, 0, close.size, close.size); gl.clear(gl.DEPTH_BUFFER_BIT);
-    gl.useProgram(P.solidDark.p); gl.uniformMatrix4fv(P.solidDark.u.view, false, nearAt); mesh(near, P.solidDark.u); if (time < 40) mesh(stalls, P.solidDark.u, STALLS); follow(P.solidDark.u, true);
+    gl.useProgram(P.solidDark.p); gl.uniformMatrix4fv(P.solidDark.u.view, false, nearAt); mesh(near, P.solidDark.u); if (time < 40) { mesh(stalls, P.solidDark.u, STALLS); for (const m of doors) mesh(leaf, P.solidDark.u, m); } follow(P.solidDark.u, true);
     const by = horses.filter(h => V.far(h.at, nc) < nr * 1.6 + 4);
     gl.useProgram(P.horseDark.p); gl.uniformMatrix4fv(P.horseDark.u.view, false, nearAt); gl.uniform1f(P.horseDark.u.time, clock); for (const h of by) drawHorse(h, P.horseDark.u, 1);
     gl.useProgram(P.riderDark.p); gl.uniformMatrix4fv(P.riderDark.u.view, false, nearAt); gl.uniform1f(P.riderDark.u.time, clock); for (const h of by) drawRider(h, P.riderDark.u, 1);
@@ -353,7 +362,7 @@ async function begin() {
     let u = use(P.sky); const [rx, ry, rz] = M.rays(V_, high, ratio); gl.uniform3fv(u.rx, rx); gl.uniform3fv(u.ry, ry); gl.uniform3fv(u.rz, rz); gl.bindVertexArray(square.a); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     u = use(P.ground); gl.bindVertexArray(ground.a); gl.drawArrays(gl.TRIANGLES, 0, ground.n);
     gl.enable(gl.DEPTH_TEST); gl.depthMask(true);
-    u = use(P.solid); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, screenT); gl.uniform1i(u.screen, 2); mesh(near, u); mesh(far, u); if (time < 60) mesh(stalls, u, STALLS); setAbout(u, VP, false); follow(u);
+    u = use(P.solid); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, screenT); gl.uniform1i(u.screen, 2); mesh(near, u); mesh(far, u); if (time < 60) { mesh(stalls, u, STALLS); for (const m of doors) mesh(leaf, u, m); } setAbout(u, VP, false); follow(u);
     u = use(P.tree); treeTime(u, VP, false);
 
     const lod = h => { const px = hgt / 2 * 2.6 / (Math.max(V.far(h.at, cam.eye), 1) * zoom); return px > 260 ? 0 : px > 55 ? 1 : 2; };
@@ -368,6 +377,9 @@ async function begin() {
     if (zoom > .06) { const q = Math.ceil(reach / 8); for (let i = -q; i <= q; i++) for (let j = -q; j <= q; j++) for (const n of squares.get((Math.floor(cam.eye[0] / 8) + i) + ',' + (Math.floor(cam.eye[2] / 8) + j)) || []) { const d = V.far(cam.eye, [W[n * 4], W[n * 4 + 1], W[n * 4 + 2]]); if (d < reach && framed(W[n * 4], W[n * 4 + 1] + 1, W[n * 4 + 2])) found.push([d, n]); } }
     found.sort((a, b) => a[0] - b[0]); const cap = small ? 24 : 120; if (found.length > cap) { reach = found[cap][0]; found.length = cap; }
     const cheer = [lp[0], lp[2], noise, found.length ? reach : 0];
+    // Heard from where it is watched, or, when that is far off, from beside the rail as television has it: twelve metres from what is watched.
+    const own = ['stand', 'lawn', 'post', 'jockey'].includes(view), off = own ? 0 : Math.max(0, 1 - 12 / Math.max(dist, 12)), ahead = V.one(V.less(cam.to, cam.eye));
+    sound.hears(horses, V.mix(cam.eye, cam.to, off), [-ahead[2], 0, ahead[0]], dt, speed, cheer);
     u = use(P.fan);
     for (const [, n] of found) {
       const [x, y, z, a] = W.subarray(n * 4, n * 4 + 4), [r, who, tall, gown] = worn.subarray(n * 4, n * 4 + 4), i = Math.floor(who * fans.length), up = a >= 999.5, t = (a % 1000) * Math.PI / 180, s = .93 + .14 * tall;
@@ -410,6 +422,7 @@ async function begin() {
     const s = a.s, r = race.home, near2 = (r[1][1] - r[0][1]) / 1000;
     let say = time < -.2 ? 'The field of twenty-four is in the barrier.' : time < 5 ? 'They are racing.' : s < C.before - 60 ? `${a.f.name} goes forward in the long run past the stands.` : s < C.before + 250 ? `Past the post the first time, ${a.f.name} leads by ${gap} from ${b.f.name}.` : left > 1500 ? `Out of the straight and along the river side, ${a.f.name} leads by ${gap}.` : left > 1000 ? `Down the back, it is ${a.f.name} from ${b.f.name}, and ${order[2].f.name} is third.` : left > 480 ? `They race for the turn. ${a.f.name} is in front, and ${b.f.name} moves up.` : left > 200 ? `Into the straight, ${a.f.name} leads by ${gap} from ${b.f.name}.` : left > 0 ? `${a.f.name} and ${b.f.name}, with ${order[2].f.name} coming.` : `${horses[r[0][0] - 1].f.name} wins by ${lengths(near2)} from ${horses[r[1][0] - 1].f.name}, in ${mins(won)}.`;
     if ($('call').textContent !== say && (performance.now() - tell.at > 2600 || !(s < C.distance && time > 5))) { $('call').textContent = say; tell.at = performance.now(); }
+    sound.call($('call').textContent, playing && speed === 1);
     const key = $('clock').textContent + html;
     if (key !== shown) {
       shown = key; const g = board; g.fillStyle = '#0a1622'; g.fillRect(0, 0, 512, 288); g.fillStyle = '#f2ead2'; g.font = '700 46px "Arial Narrow",Arial,sans-serif'; g.textAlign = 'left'; g.fillText($('clock').textContent, 22, 54); g.textAlign = 'right'; g.font = '700 30px "Arial Narrow",Arial,sans-serif'; g.fillText($('togo').textContent, 490, 50); g.textAlign = 'left';
@@ -428,11 +441,12 @@ async function begin() {
   $('view').onchange = e => { view = e.target.value; level(); };
   $('watch').onchange = e => { watch = +e.target.value; };
   const start = n => { load(n); time = -4; order = horses.slice(); wideC = [1e9, 0, 0]; for (const h of horses) h.was = undefined; for (const c of clods) c.t = 9; pause(true); };
-  const pause = on => { playing = on; $('stop').textContent = on ? 'Pause' : 'Carry on'; };
+  const pause = on => { playing = on; if (sound.on && sound.context) sound.context[on ? 'resume' : 'suspend'](); $('stop').textContent = on ? 'Pause' : 'Carry on'; };
   $('race').onchange = e => start(+e.target.value);
   $('again').onclick = () => start(day);
   $('stop').onclick = () => pause(!playing);
   $('slow').onclick = () => { speed = speed === 1 ? .2 : 1; $('slow').setAttribute('aria-pressed', speed !== 1); };
+  $('sound').onclick = () => { sound.turn(!sound.on); $('sound').setAttribute('aria-pressed', sound.on); };
   $('turn').onclick = () => { time = (race.leads.find(l => l[0] === 2600) || [0, 165000])[1] / 1000; for (const h of horses) h.was = undefined; pause(true); };
   const down = new Map();
   canvas.onpointerdown = e => { canvas.setPointerCapture(e.pointerId); down.set(e.pointerId, [e.clientX, e.clientY]); };
@@ -458,7 +472,7 @@ async function begin() {
     fit(); draw(dt); tell(); requestAnimationFrame(frame);
   };
   $('wait').hidden = true;
-  window.CUP = { at(t, v, w = -1, n) { if (n !== undefined && n !== day) { load(n); $('race').value = n; } time = t; clock = t + 20; view = v; watch = w; for (const h of horses) h.was = undefined; tell.at = -1e9; fit(); draw(0); for (let i = 0; i < 3; i++) { for (const h of horses) throwUp(h, .12); draw(.12); } tell(); time = t - 1 / 60; draw(0); time = t; draw(1 / 60); tell.at = -1e9; tell(); return cam.what; }, cam, level, races, horses, gl };
+  window.CUP = { at(t, v, w = -1, n) { if (n !== undefined && n !== day) { load(n); $('race').value = n; } time = t; clock = t + 20; view = v; watch = w; for (const h of horses) h.was = undefined; tell.at = -1e9; fit(); draw(0); for (let i = 0; i < 3; i++) { for (const h of horses) throwUp(h, .12); draw(.12); } tell(); time = t - 1 / 60; draw(0); time = t; draw(1 / 60); tell.at = -1e9; tell(); return cam.what; }, run(dt) { clock += dt; time += dt; fit(); draw(dt); }, cam, sound, level, races, horses, gl };
   if (!window.STILL) requestAnimationFrame(t => { last = t; frame(t); });
 }
 begin().catch(e => { $('wait').hidden = false; $('wait').textContent = 'The race could not start. ' + e.message; console.error(e); });

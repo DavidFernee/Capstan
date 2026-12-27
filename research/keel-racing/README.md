@@ -20,7 +20,7 @@ breath; a page draws it. **Every horse, jockey, owner and set of silks is invent
 `check.sh` builds it all and holds the race and the riding to published figures (under a minute). `page.sh MAPS CROWD VEHICLES PEOPLE OUT` makes the page (three hours or so).
 
 The newest vehicles and people are on branches of their own that are not merged yet, so the page is made from checkouts of those: vehicles from `claude/project-thread-drl4c9` (#1412), and
-people, clothes, hats and hair from `claude/project-thread-e10wh9` (#1419, at 69b0809d0). Nothing of theirs is copied here. When they change, run `page.sh` again.
+people, clothes, hats and hair from `claude/project-thread-e10wh9` (#1419, at 5687660ff, people number 3). Nothing of theirs is copied here. When they change, run `page.sh` again.
 
 ## The race beside real ones
 
@@ -63,6 +63,18 @@ found lets a horse go faster (Science 325 (2009) 289), and push along with the n
 licensed jockeys' are (156 to 168 cm, 50 to 55 kg). The silks
 are Keel's own long-sleeved top (`keel-athletes/lib/tailor.cap`), cut to each jockey from loose cloth and worn through the whole stride in `programs/jockey_down.cap`, so they hang, fill with wind and
 crease as cloth does. `web/riders.py` tucks them into the breeches, which are the lower half of a close suit, and draws the collar, waistband, boots, cap and goggles.
+
+## What is heard
+
+The page is silent until Sound is pressed. `programs/sound_down.cap` works every sound out, a metre from where it is made, and none is a recording: a hoof on turf and a horse's breath are `keel-twin`'s
+(`lib/animal/hoofbeat.cap`, `crush.cap`, `breath.cap`), given a racehorse at the Cup's pace, and the crowd is 180 people, each with vocal cords that open and shut and a mouth that rings. `web/sound.js` plays each hoof when that
+foot lands, later by a second in 343 m and weaker the further off it is, and adds up the crowd a block at a time by how many are there. Television's cameras hear from beside the rail, twelve metres from what they show.
+
+- Cords go at 102 Hz (men) and 210 Hz (women) talking, 259 and 360 shouting ([Raitio and others, 2013](https://www.pure.ed.ac.uk/ws/files/14560064/Raitio_Suni_et_al_2013_Analysis_and_Synthesis_of_Shouted_Speech.pdf)).
+- A shout is 82.3 dB a metre in front of the mouth, and a raised voice 66.5 (ANSI S3.5, as [Rindel and Christensen, 2012](https://www.odeon.dk/pdf/C118-IN12_Paper%20209_Rindel_Christensen.pdf), give it).
+- On the lawn at the finish that comes to about 88 dB. No measurement at Flemington was found to hold it to.
+- Supposed: the figures of turf, how many shout and how many talk. Missing: words, clapping, echoes off the stands, and the wind in a jockey's ears.
+- The caller is the device's own voice, reading what the page says, so how good it is depends on the device.
 
 ## How horse and jockey throw one another about
 
@@ -119,7 +131,7 @@ horse and a little later; the back rocks, which holds the head steadier than the
 - Jockeys ride with hands and body alone: no whip, no looking round, no sway from side to side. The horse does not roll either.
 - Every stride is like the last. A real horse's differ a little.
 - How hard the wind pulls at silks is a guess (14 m/s² back), since nothing was found that measured it. Their finest creases, and the way they shake, are drawn and not worked out.
-- No sound. No falls, no protests, no late scratchings. The barrier has no front gates that swing, and is not towed away: it goes out of sight after a minute.
+- No falls, no protests, no late scratchings. The barrier is not towed away: it goes out of sight after a minute. How its front gates are made and how fast they spring open are supposed.
 - People in the crowd are sixteen, met again and again with their clothes dyed other colours, and from far off they are pictures, which show from near by. They turn to watch the race, all of them, but their dresses do not swing.
 - Houses, flats and towers round the course are simple shapes with their windows drawn on.
 - Not looked at beside real footage, frame by frame. How it runs on a telephone has not been tested.

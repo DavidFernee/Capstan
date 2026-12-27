@@ -1,6 +1,7 @@
 # Which files make up each program. Sourced by check.sh and page.sh; $R is this folder.
 racing_sources() { local mine=${N:-}; N=research/keel-twin; . "$N/sources.sh"
   STABLE="$HORSES $R/lib/stable.cap"                                     # horses in their tack, nobody on them
+  HEARD="$HOOFS $R/lib/stable.cap"                                       # and what they sound like
   N=$mine; }
 make_() { out=$1; shift; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$R/build/$out" "$@" && chmod 700 "$R/build/$out"; }
 # The team knit in keel-cloth/onto/knit.cap mixes && and || without brackets, which --strict refuses; keel-cloth builds it without, and so do we. A whole person is more than the native compiler
