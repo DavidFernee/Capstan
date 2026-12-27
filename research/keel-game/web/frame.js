@@ -8,6 +8,7 @@ async function made(seed_) { // a new copy of the game, with nothing of the last
   // The one thing it asks of the page is a secret number, with which the C compiler guards its stack. No game can see it.
   let x; const chance = { random_get(p, n) { crypto.getRandomValues(new Uint8Array(x.memory.buffer, p, n)); return 0; } };
   x = (await WebAssembly.instantiate(module_, { wasi_snapshot_preview1: chance })).exports; if (x._initialize) x._initialize(); x.open(seed_, 1, matchMedia('(pointer:coarse)').matches ? 1 : 0);
+  if (SCENE) x.shapes(); // each copy has its own stage: what a game gives with its shapes, such as how its people hold themselves, is needed after New game, Load and a replay too
   const text = (p, n) => new TextDecoder().decode(new Uint8Array(x.memory.buffer, p, n)), words = (w, i) => { const p = x.words(w, i); return text(p, x.said_()); };
   return { x, text, words, keys: Object.fromEntries([...Array(x.ask(0, 0))].map((_, i) => [words(0, i), i])) };
 }
