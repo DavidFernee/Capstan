@@ -1,0 +1,44 @@
+// Keel physics, orchestra: echo. A hall, or a hall and the wood that plays into it, heard all at once instead of step by step: the same sound, many times sooner.
+//
+//   Echo e=h.echoes();                                     a hall whose player and listener are seated: as many sounds go in as h.ways has ways
+//   Echo e=echo(1);  e.learns(0,rings,down);               or anything that never changes: what one clap gives, left and right by turns; down: the clap was 2^down
+//   e.takes(dry,out);                                      any number of samples; out gets left and right by turns, ECHO of them at a time
+//   e.ends(out);                                           whatever is still to come of what it took
+//
+// WHY IT IS THE SAME. A room and a piano's board answer twice the push with twice the sound, and the same today as tomorrow. So all they do to a sound is known from what they do to one clap: each sample
+// played starts the clap's sound again, that much louder. Added up sample by sample that would take ECHO sums for each; added up pitch by pitch (Cooley and Tukey, 1965) it takes about forty.
+// The clap is followed for ECHO samples, 2.7 seconds, when a hall that rings for two has fallen 80 dB. For a live game it is too late: sound comes out 2.7 seconds after it went in.
+//
+// Whole numbers: each block is kept as large as fits, and how often it was halved is counted, so nothing quiet is lost: about 1 part in 10,000,000 of the loudest.
+export const int ECHO=131072;const int E_ALL=262144;const int E_TOP=4294967296;                                // E_TOP: 2^32
+int half_(int x,int by){if(by>=0){return x>>q_min(by,62);}return x<<(-by);}
+export struct Echo { int ways;List<int> cos_;List<List<int>> h;List<int> he;List<List<int>> x;int at;List<int> a;List<int> y;               // h: what a clap gives, by pitch; x: what was taken, by way; pairs are cosine and sine, or left and right
+    // A block: E_ALL pairs, side by side. Makes its largest number nearly 2^32, and gives how many times it was halved.
+    int fits(List<int> a){int top=0;for(int i=0;i<2*E_ALL;i+=1){int p=a[i];top=top|(p^(p>>63));}if(top==0){return 0;}int by=0;while(half_(top,by)>=E_TOP){by+=1;}while(half_(top,by)<E_TOP/2){by-=1;}
+        if(by!=0){for(int i=0;i<2*E_ALL;i+=1){a[i]=half_(a[i],by);}}return by;}
+    // From samples to pitches, in an order of its own that `back` undoes. How far a stage must be halved is known only after it, so the next one does it.
+    int there(List<int> a){int e=self.fits(a);List<int> c=self.cos_;int step=1;int down=0;
+        for(int long_=E_ALL;long_>1;long_=long_/2){int top=0;for(int i=0;i<2*E_ALL;i+=2*long_){int w=0;for(int p=i;p<i+long_;p+=2){int q=p+long_;int ar=a[p]>>down;int ai=a[p+1]>>down;int br=a[q]>>down;int bi=a[q+1]>>down;int ur=ar+br;int ui=ai+bi;a[p]=ur;a[p+1]=ui;ar-=br;ai-=bi;
+                int cw=c[w];int sw=c[w+1];w+=2*step;br=times(ar,cw)+times(ai,sw);bi=times(ai,cw)-times(ar,sw);a[q]=br;a[q+1]=bi;top=top|(ur^(ur>>63))|(ui^(ui>>63))|(br^(br>>63))|(bi^(bi>>63));}}
+            down=0;if(long_>2){while((top>>down)>=E_TOP){down+=1;}e+=down;}step=step*2;}
+        return e;}
+    int back(List<int> a){int e=self.fits(a);List<int> c=self.cos_;int step=E_ALL/2;int down=0;
+        for(int long_=2;long_<=E_ALL;long_=long_*2){int top=0;for(int i=0;i<2*E_ALL;i+=2*long_){int w=0;for(int p=i;p<i+long_;p+=2){int q=p+long_;int ar=a[p]>>down;int ai=a[p+1]>>down;int br=a[q]>>down;int bi=a[q+1]>>down;int cw=c[w];int sw=c[w+1];w+=2*step;
+                int wr=times(br,cw)-times(bi,sw);int wi=times(bi,cw)+times(br,sw);br=ar-wr;bi=ai-wi;ar+=wr;ai+=wi;a[p]=ar;a[p+1]=ai;a[q]=br;a[q+1]=bi;top=top|(ar^(ar>>63))|(ai^(ai>>63))|(br^(br>>63))|(bi^(bi>>63));}}
+            down=0;if(long_<E_ALL){while((top>>down)>=E_TOP){down+=1;}e+=down;}step=step/2;}
+        return e;}
+    void learns(int way,List<int> rings,int down){List<int> a=self.h[way];for(int i=0;i<2*E_ALL;i+=1){a[i]=0;}for(int i=0;i<2*ECHO&&i<rings.len();i+=1){a[i]=rings[i];}
+        int e=self.there(a)-down;e+=self.fits(a);for(int i=0;i<2*E_ALL;i+=1){a[i]=a[i]>>4;}self.he[way]=e+4;}
+    void takes(List<int> dry,List<int> out){int n=dry.len()/self.ways;for(int i=0;i<n;i+=1){for(int w=0;w<self.ways;w+=1){List<int> x=self.x[w];x[ECHO+self.at]=dry[i*self.ways+w];}self.at+=1;if(self.at==ECHO){self.all(ECHO,out);}}dry.clear();}
+    void ends(List<int> out){if(self.at>0){int n=self.at;for(int w=0;w<self.ways;w+=1){List<int> x=self.x[w];for(int i=n;i<ECHO;i+=1){x[ECHO+i]=0;}}self.all(n,out);}}
+    // One block: the last and this, of which this one comes out whole.
+    void all(int n,List<int> out){List<int> y=self.y;List<int> a=self.a;int e=0;
+        for(int w=0;w<self.ways;w+=1){List<int> x=self.x[w];for(int i=0;i<E_ALL;i+=1){a[2*i]=x[i];a[2*i+1]=0;}for(int i=0;i<ECHO;i+=1){x[i]=x[ECHO+i];}int mine=self.there(a)+self.he[w];List<int> h=self.h[w];
+            int up=0;int less=0;if(w==0){e=mine;}else if(mine>e){less=q_min(mine-e,62);e=mine;}else{up=q_min(e-mine,62);}
+            for(int i=0;i<2*E_ALL;i+=2){int p=a[i];int q=a[i+1];int hr=h[i];int hi=h[i+1];int r=(times(p,hr)-times(q,hi))>>up;int s=(times(p,hi)+times(q,hr))>>up;if(w>0){r+=y[i]>>less;s+=y[i+1]>>less;}y[i]=r;y[i+1]=s;}}
+        // Each way through was E_ALL, 2^18, times too large.
+        e+=self.back(y)-18;for(int i=2*ECHO;i<2*(ECHO+n);i+=1){out.push(half_(y[i],-e));}self.at=0;}
+}
+export Echo echo(int ways){Echo e=new Echo{ways:ways,cos_:new List<int>(E_ALL,0),h:new List<List<int>>(),he:new List<int>(ways,0),x:new List<List<int>>(),at:0,a:new List<int>(2*E_ALL,0),y:new List<int>(2*E_ALL,0)};
+    for(int i=0;i<ECHO;i+=1){int w=PI_*i/ECHO;e.cos_[2*i]=q_cos(w);e.cos_[2*i+1]=q_sin(w);}
+    for(int w=0;w<ways;w+=1){e.h.push(new List<int>(2*E_ALL,0));e.x.push(new List<int>(E_ALL,0));}return e;}

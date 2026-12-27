@@ -25,12 +25,12 @@ export int by_pitch(List<int> t,int f){int n=t.len()/2;if(f<=q_int(t[0])){return
 export int decibels(int d){return q_exp(q_mul(d,qn(1151293,10000000)));}                            // 20 dB is ten times
 // What swings in the box: how fast (radians a second), how much of its swing it loses, how heavy, where it sounds from and how loudly.
 export struct Box { int used;List<int> fast;List<int> lost;List<int> heavy;List<int> spots;List<int> strong;
-    List<int> keeps;List<int> turns;List<int> kick;List<int> a;List<int> b;List<int> takes;     // takes: how easily the bridge gives, at every 5 a second
+    List<int> keeps;List<int> turns;List<int> kick;List<int> a;List<int> takes;     // a: each swing's place and speed, side by side; takes: how easily the bridge gives, at every 5 a second
     List<int> ways;List<List<int>> ha;List<List<int>> hb;List<int> straight;                    // for each listener, what a swing's place and speed are heard as, and the push itself
     // One sample: pushes what each listener hears.
-    void step(int force,List<int> out){List<int> a=self.a;List<int> b=self.b;List<int> k=self.keeps;List<int> t=self.turns;List<int> g=self.kick;int n=self.used;
-        for(int i=0;i<n;i+=1){int q=a[i];int v=b[i];a[i]=times(q,k[i])+times(v,t[i]);b[i]=times(v,k[i])-times(q,t[i])+times(force,g[i]);}
-        for(int d=0;d<self.straight.len();d+=1){List<int> x=self.ha[d];List<int> y=self.hb[d];int p=times(force,self.straight[d]);for(int i=0;i<n;i+=1){p+=times(a[i],x[i])+times(b[i],y[i]);}out.push(p);}}
+    void step(int force,List<int> out){List<int> a=self.a;List<int> k=self.keeps;List<int> t=self.turns;List<int> g=self.kick;int n=self.used;
+        for(int i=0;i<n;i+=1){int q=a[2*i];int v=a[2*i+1];int c=k[i];int s=t[i];a[2*i]=times(q,c)+times(v,s);a[2*i+1]=times(v,c)-times(q,s)+times(force,g[i]);}
+        for(int d=0;d<self.straight.len();d+=1){List<int> x=self.ha[d];List<int> y=self.hb[d];int p=times(force,self.straight[d]);for(int i=0;i<n;i+=1){p+=times(a[2*i],x[i])+times(a[2*i+1],y[i]);}out.push(p);}}
     int gives(int w){int at=q_div(w,10*PI_);int i=at/Q_ONE;if(i>=self.takes.len()-1){return self.takes[self.takes.len()-1];}return self.takes[i]+q_mul(self.takes[i+1]-self.takes[i],at%Q_ONE);}
     // The player turns by `yaw` and leans by `pitch`, radians.
     void aims(int yaw,int pitch){int c=q_cos(yaw);int s=q_sin(yaw);int cp=q_cos(pitch);int sp=q_sin(pitch);
@@ -46,7 +46,7 @@ Box box_of(int size,int hill,int seed){List<int> f=new List<int>();List<int> z=n
     int h=q_int(760);while(h<q_int(11500)&&f.len()<260){h+=q_mul(q_int(45)+h/100,qn(3,10)+q_mul(qn(14,10),l.next()));int sharp=q_int(35)+20*l.next();if(h>q_int(3000)){sharp=sharp*8/10;}f.push(h);z.push(q_div(Q_ONE,sharp));
         int lively=decibels(2*by_pitch(move,q_div(q_mul(h,q_int(2500)),q_int(hill))));m.push(q_div(q_div(qn(55,100),lively),qn(4,10)+q_mul(qn(12,10),l.next())));int loud=q_div(decibels(by_pitch(sound,h)),q_sqrt(lively));if(l.next()<Q_ONE/2){loud=-loud;}
         int sum=0;List<int> s=new List<int>();for(int j=0;j<6;j+=1){for(int a=0;a<3;a+=1){int wide=qn(34,100);if(a==0){wide=qn(6,100);}if(a==1){wide=qn(2,10);}spots.push(q_mul(l.next()-Q_ONE/2,wide));}int x=some(l);s.push(x);sum+=q_mul(x,x);}int even=q_div(loud,q_sqrt(sum));for(int j=0;j<6;j+=1){strong.push(q_mul(s[j],even));}}
-    int n=f.len();Box b=new Box{used:n,fast:f,lost:z,heavy:m,spots:spots,strong:strong,keeps:new List<int>(),turns:new List<int>(),kick:new List<int>(),a:new List<int>(n,0),b:new List<int>(n,0),takes:new List<int>(),ways:new List<int>(),ha:new List<List<int>>(),hb:new List<List<int>>(),straight:new List<int>()};
+    int n=f.len();Box b=new Box{used:n,fast:f,lost:z,heavy:m,spots:spots,strong:strong,keeps:new List<int>(),turns:new List<int>(),kick:new List<int>(),a:new List<int>(2*n,0),takes:new List<int>(),ways:new List<int>(),ha:new List<List<int>>(),hb:new List<List<int>>(),straight:new List<int>()};
     for(int i=0;i<spots.len();i+=1){spots[i]=q_mul(spots[i],size);}
     for(int i=0;i<n;i+=1){int w=q_div(q_mul(2*PI_,f[i]),size);f[i]=w;m[i]=q_mul(m[i],big);for(int j=0;j<6;j+=1){strong[6*i+j]=q_mul(strong[6*i+j],big);}int left=q_exp(-q_mul(w,z[i])/2/S_RATE);b.keeps.push(q_mul(left,q_cos(w/S_RATE)));b.turns.push(q_mul(left,q_sin(w/S_RATE)));b.kick.push(q_div(Q_ONE,m[i])/S_RATE);}
     for(int k=0;k<3600;k+=1){int w=10*PI_*q_max(k,1);int sum=0;for(int i=0;i<n;i+=1){int x=q_div(f[i],w)-q_div(w,f[i]);if(q_abs(x)>q_int(100)){continue;}sum+=q_div(q_div(z[i],q_mul(x,x)+q_mul(z[i],z[i])),q_mul(m[i],f[i]));}b.takes.push(sum);}
@@ -65,7 +65,7 @@ Rosin rosin(int wide,int heavy){List<int> t=new List<int>();for(int i=0;i<=OCTAV
     return new Rosin{most:t,heavy:heavy};}
 export struct Cord { int fine;int top;int grip;int whole;int pull;int quick;int bend;int open;int rolls;                                // length, newtons, how fast a bend runs along it, its stiffness as an area, m2
     int stop;int firm;bool bowed;bool known;int speed;int force;int place;int speed2;int force2;int place2;
-    List<int> a;List<int> b;List<int> c1;List<int> c2;List<int> sn;List<int> way;List<int> da;List<int> db;List<int> lifts;int many;int all;int gives;int bent;int warm;int slid;int hair;int hairs;bool rings;       // bent: the bristles; warm: the rosin; slid: how fast it last slid; hair: the pull in the bow's hair, and its speed
+    List<int> a;List<int> c1;List<int> c2;List<int> sn;List<int> way;List<int> da;List<int> db;List<int> lifts;int many;int all;int gives;int bent;int warm;int slid;int hair;int hairs;bool rings;       // bent: the bristles; warm: the rosin; slid: how fast it last slid; hair: the pull in the bow's hair, and its speed
     // How each swing goes at this length, with the bow where it is.
     void set_(Box box){int l=self.stop;int f=q_div(self.quick,2*l);int n=q_to(q_div(self.top,f),1);int cap=q_to(q_div(q_int(S_RATE*self.fine*45/100),f),1);if(n>cap){n=cap;}if(n>MOST_CORD-45){n=MOST_CORD-45;}
         int at=self.place;if(at>l*3/10){at=l*3/10;}int turn=q_mul(PI_,q_div(self.quick,l));int slope=q_div(q_mul(PI_,at),l);int light=q_div(q_mul(2*self.quick,self.quick),q_mul(self.pull,l));int hard=q_div(self.pull,self.quick);int y=0;int dt=S_RATE*self.fine;
@@ -76,16 +76,16 @@ export struct Cord { int fine;int top;int grip;int whole;int pull;int quick;int 
             self.swing(k,w,lost,q_sin((slope*j)%(2*PI_)),light,dt);self.lifts[k]=q_div(j*PI_,q_mul(w,l));y+=q_mul(self.way[k],self.da[k]);}
         // It rolls as well: waves of twist, 5.2 times as quick, that die fast.
         int m=n;if(self.force2>0||self.force>0){int rl=q_mul(light,q_mul(self.rolls,qn(52,10)));for(int k=0;k<40;k+=1){int j=k+1;int w=q_mul(j*turn,qn(52,10));if(w>q_int(125600)){break;}self.swing(m,w,qn(1,30),q_sin((slope*j)%(2*PI_)),rl,dt);self.lifts[m]=0;y+=q_mul(self.way[m],self.da[m]);m+=1;}}
-        for(int k=n;k<self.many&&k<MOST_CORD;k+=1){if(k>=m){self.a[k]=0;self.b[k]=0;}}self.many=n;self.all=m;self.gives=y;self.known=true;}
+        for(int k=n;k<self.many&&k<MOST_CORD;k+=1){if(k>=m){self.a[2*k]=0;self.a[2*k+1]=0;}}self.many=n;self.all=m;self.gives=y;self.known=true;}
     void swing(int k,int w,int lost,int shape,int light,int dt){int al=q_mul(w,lost)/2;int wd=q_sqrt(q_mul(w/1024,w/1024)-q_mul(al/1024,al/1024))*1024;int e=q_exp(-al/dt);int c=q_mul(e,q_cos((wd/dt)));int s=q_mul(e,q_sin(wd/dt));int g=q_mul(q_div(al,wd),s);self.c1[k]=c+g;self.c2[k]=c-g;self.sn[k]=q_mul(s,q_div(w,wd));
         self.way[k]=q_div(shape,w/dt);int per=q_mul(shape,q_div(light,w));self.da[k]=q_mul(per,Q_ONE-self.c1[k]);self.db[k]=q_mul(per,self.sn[k]);}
     // How far this much bend is above what the sliding would leave.
     int over(int size,int sign,int past,int back,int free,int most,int turn,int half,int span){int ve=sign*past-times(back,size);int go=0;if(ve>0&&size>free){go=Q_ONE;if(size<most){go=Q_ONE/2+q_sin(times(size-half,span))/2;}}return size-sign*self.bent-q_mul(4*times(ve,self.grip/4),Q_ONE-times(go,times(size,turn)));}
     // One step. Gives what the string pulls the bridge with, newtons.
-    int step(int speed,int force,Rosin rosin,int wide,int wild){List<int> a=self.a;List<int> b=self.b;List<int> c1=self.c1;List<int> c2=self.c2;List<int> sn=self.sn;int n=self.all;int bridge=0;
+    int step(int speed,int force,Rosin rosin,int wide,int wild){List<int> a=self.a;List<int> c1=self.c1;List<int> c2=self.c2;List<int> sn=self.sn;int n=self.all;int bridge=0;
         if(force<qn(1,100)){self.bent=0;self.warm=times(self.warm,qn(999,1000));self.hair=times(self.hair,qn(99,100));self.hairs=times(self.hairs,qn(99,100));
-            for(int k=0;k<n;k+=1){int q=a[k];int v=b[k];int x=times(q,c1[k])+times(v,sn[k]);a[k]=x;b[k]=times(v,c2[k])-times(q,sn[k]);bridge+=times(x,self.lifts[k]);}return q_mul(bridge,self.pull);}
-        List<int> way=self.way;int vs=0;for(int k=0;k<n;k+=1){int q=a[k];int v=b[k];int x=times(q,c1[k])+times(v,sn[k]);vs+=times(x-q,way[k]);a[k]=x;b[k]=times(v,c2[k])-times(q,sn[k]);}
+            for(int k=0;k<n;k+=1){int q=a[2*k];int v=a[2*k+1];int turn=sn[k];int x=times(q,c1[k])+times(v,turn);a[2*k]=x;a[2*k+1]=times(v,c2[k])-times(q,turn);bridge+=times(x,self.lifts[k]);}return q_mul(bridge,self.pull);}
+        List<int> way=self.way;int vs=0;for(int k=0;k<n;k+=1){int q=a[2*k];int v=a[2*k+1];int s=sn[k];int x=times(q,c1[k])+times(v,s);vs+=times(x-q,way[k]);a[2*k]=x;a[2*k+1]=times(v,c2[k])-times(q,s);}
         // The bristles bend with the sliding, and past half their most they begin to let go; found by halving, since more bend always means less sliding.
         int past=speed+self.hairs-vs;int back=q_mul(self.gives,force);int soft=softer(self.warm);int most=times(soft,rosin.grips(self.slid,force));int free=times(soft,WARM/2);int turn=q_div(Q_ONE,most);int span=q_div(PI_,most-free);int half=(most+free)/2;
         // While they all hold, the answer is plain.
@@ -97,7 +97,7 @@ export struct Cord { int fine;int top;int grip;int whole;int pull;int quick;int 
         self.bent=g;self.slid=q_abs(ve);int slide=times(self.slid,times(go,times(size,turn)));int cool=times(qn(22,100),q_sqrt(q_div(self.slid,q_div(force,wide))))+qn(1,10000);
         self.warm=q_div(self.warm+times(times(size,slide),self.grip/25),Q_ONE+times(cool,self.grip));int f=times(force,g);if(size>free){f+=times(f,wild);}
         self.hairs-=(self.hair+10*self.hairs+f)*200/(S_RATE*self.fine);self.hair+=times(self.hairs,wide*11000000/(S_RATE*self.fine));
-        List<int> da=self.da;List<int> db=self.db;List<int> up=self.lifts;for(int k=0;k<n;k+=1){int x=a[k]+times(f,da[k]);a[k]=x;b[k]=b[k]+times(f,db[k]);bridge+=times(x,up[k]);}
+        List<int> da=self.da;List<int> db=self.db;List<int> up=self.lifts;for(int k=0;k<n;k+=1){int x=a[2*k]+times(f,da[k]);a[2*k]=x;a[2*k+1]=a[2*k+1]+times(f,db[k]);bridge+=times(x,up[k]);}
         return q_mul(bridge,self.pull);}
 }
 int grips_(int fine){return qn(1000000,S_RATE*fine);}                                       // the bristles take the whole of the bow's force in a millionth of a metre; and the rosin holds a millionth of the heat: both for one step
@@ -108,7 +108,7 @@ export struct Fiddle { List<Cord> cords;Box box;Rosin rub;int wide;Lot lot;int s
     void stops(int string_,int stop,int firm){Cord c=self.cords[string_];int s=q_clamp(stop,c.whole/12,c.whole);if(firm<qn(3,10)&&s<c.whole-qn(1,1000)&&s<c.stop-qn(2,1000)){s=c.stop;firm=qn(3,10);}if(q_abs(s-c.stop)>qn(5,1000000)||q_abs(firm-c.firm)>Q_ONE/20){c.stop=s;c.firm=firm;c.known=false;}c.rings=true;}
     void bows(int string_,int speed,int force,int bridge){Cord c=self.cords[string_];c.speed2=speed;c.force2=q_max(force,0);if(q_abs(bridge-c.place)>qn(1,10000)){c.place=q_max(bridge,qn(4,1000));c.known=false;}c.rings=true;}
     void plucks(int string_,int newtons,int place,int tip){Cord c=self.cords[string_];c.set_(self.box);c.rings=true;int l=c.stop;int light=q_div(q_mul(2*c.quick,c.quick),q_mul(c.pull,l));int turn=q_mul(PI_,q_div(c.quick,l));
-        for(int k=0;k<c.many;k+=1){int j=k+1;int soft=q_mul(j*q_div(PI_,l),tip);int s=0;if(soft<q_int(6)){s=q_exp(-q_mul(soft,soft)/2);}c.a[k]=q_mul(q_mul(newtons,s),q_mul(q_sin((q_div(q_mul(PI_,place),l)*j)%(2*PI_)),q_div(light,j*turn)));c.b[k]=0;}}
+        for(int k=0;k<c.many;k+=1){int j=k+1;int soft=q_mul(j*q_div(PI_,l),tip);int s=0;if(soft<q_int(6)){s=q_exp(-q_mul(soft,soft)/2);}c.a[2*k]=q_mul(q_mul(newtons,s),q_mul(q_sin((q_div(q_mul(PI_,place),l)*j)%(2*PI_)),q_div(light,j*turn)));c.a[2*k+1]=0;}}
     void run(List<int> out){int n=S_RATE/1000;List<int> sum=self.sum;List<int> j=self.moved;for(int i=0;i<n;i+=1){sum[i]=0;}for(int i=0;i<6;i+=1){j[i]=q_mul(self.hand[i].next(self.lot),self.sways);}
         if(self.ms%32==0&&self.sways>0){self.box.aims(qn(5,10)+j[4]*16/100,qn(2,10)+j[5]*8/100);}self.ms+=1;
         for(int i=0;i<self.cords.len();i+=1){Cord c=self.cords[i];if(!c.rings){continue;}
@@ -125,7 +125,7 @@ export struct Fiddle { List<Cord> cords;Box box;Rosin rub;int wide;Lot lot;int s
 Fiddle fiddle_(int size,int hill,int whole,string pulls,string notes,string bends,string rolls,int wide,int heavy){List<int> r=numbers_(rolls);List<int> p=numbers_(pulls);List<int> n=numbers_(notes);List<int> e=numbers_(bends);Fiddle f=new Fiddle{cords:new List<Cord>(),box:box_of(size,hill,11),rub:rosin(qn(wide,1000),q_int(heavy)),wide:qn(wide,1000),lot:new Lot{seed:7},shake:0,drag:0,sways:Q_ONE,hand:new List<Drift>(),ms:0,sum:new List<int>(S_RATE/1000,0),moved:new List<int>(6,0)};
     List<int> quick=numbers_("220 300 80 250 35 27");for(int i=0;i<6;i+=1){f.hand.push(drift(quick[i]));}List<int> front=new List<int>();front.push(Q_ONE);front.push(0);front.push(Q_ONE/20);f.hears(front);
     for(int i=0;i<p.len();i+=1){int hz=q_mul(q_int(440),q_exp((n[i]-69)*15505440));int l=qn(whole,1000);f.cords.push(new Cord{fine:2,top:q_int(17000),grip:grips_(2),whole:l,pull:q_int(p[i]),quick:2*q_mul(l,hz),bend:qn(e[i],1000000000),open:n[i],rolls:qn(r[i],1000),stop:l,firm:0,bowed:false,known:false,speed:0,force:0,place:l/10,speed2:0,force2:0,place2:l/10,
-        a:new List<int>(MOST_CORD,0),b:new List<int>(MOST_CORD,0),c1:new List<int>(MOST_CORD,0),c2:new List<int>(MOST_CORD,0),sn:new List<int>(MOST_CORD,0),way:new List<int>(MOST_CORD,0),da:new List<int>(MOST_CORD,0),db:new List<int>(MOST_CORD,0),lifts:new List<int>(MOST_CORD,0),many:0,all:0,gives:Q_ONE,bent:0,warm:0,slid:0,hair:0,hairs:0,rings:false});}
+        a:new List<int>(2*MOST_CORD,0),c1:new List<int>(MOST_CORD,0),c2:new List<int>(MOST_CORD,0),sn:new List<int>(MOST_CORD,0),way:new List<int>(MOST_CORD,0),da:new List<int>(MOST_CORD,0),db:new List<int>(MOST_CORD,0),lifts:new List<int>(MOST_CORD,0),many:0,all:0,gives:Q_ONE,bent:0,warm:0,slid:0,hair:0,hairs:0,rings:false});}
     return f;}
 export Fiddle violin(){return fiddle_(Q_ONE,2500,328,"44 42 55 74","55 62 69 76","220 190 170 50","380 290 290 280",8,4);}
 export Fiddle viola(){return fiddle_(qn(118,100),2300,370,"48 48 52 62","48 55 62 69","300 260 210 170","330 300 300 300",9,5);}

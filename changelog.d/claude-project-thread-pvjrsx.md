@@ -22,3 +22,5 @@
 - Research prototype: Keel's clarinet no longer crackles: the player's sway, closing fingers and landing tongue made faint clicks.
 - Research prototype: a finger that only brushes a string of Keel's violin no longer makes it squeak, and the bow hisses about as much as a real one.
 - Research prototype: the reed of Keel's clarinet now pushes air as it moves and lands softly, so its high overtones fall away as a real player's do.
+- Research prototype: Keel's clarinet, violin and piano can play together in one room, and their sound is worked out four to five times faster, with no difference an ear could hear.
+- Research prototype: the notes of Keel's grand piano are more even from key to key, as a well kept one's are.
