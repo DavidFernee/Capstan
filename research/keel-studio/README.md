@@ -9,13 +9,14 @@ A ballet studio with a mirror and a barre, five adult dancers doing their exerci
   from, and the shared `person_from` and `person_of_both` choose face, skin, hair and eyes that belong together; none of those is set by hand here. Only what a ballet class needs is added, in
   `lib/performer.cap`: what they wear, how it lies on them (`lib/clinging.cap`), and legs that turn out from the hip (`lib/turnout.cap`). What
   any dancer needs who is made once and then carried by their bones is `keel-swan`'s `lib/carried.cap`. All six are invented adults and nobody's likeness. There is no body under the clothes at all: skin ends a finger's breadth inside each edge.
-- **What they wear** (`lib/studiocloth.cap`): leotards of a warp knit with bound edges, tights so fine that skin shows through where one looks straight at them,
+- **What they wear**: the leotards, T-shirts and leg warmers of `research/keel-wardrobe`, cut and sewn to each dancer and then carried on the body as skin is (`lib/garments.cap`), so that what is made
+  better there is better here. Ours (`lib/studiocloth.cap`) are tights so fine that skin shows through where one looks straight at them, the pianist's and the teacher's jersey and trousers,
   and slippers (`lib/slipper.cap`) grown from the foot itself, 1 to 3 mm outside it: thin leather or canvas, a split sole of two suede patches, the cloth
   gathered into pleats round them, seams, and a casing with its drawstring. The knit's sizes are a real one's; how it takes the light is judged by eye.
 - **The class** (`lib/barre.cap`) is sixteen bars of a slow three: demi-pliés with a rise, a grand plié, battements tendus and a développé. Each dancer has their own
   turnout, depth, height of leg and lateness. Every line of movement is a smooth curve, so a jolt cannot be written, and a movement fills the music it is given instead of arriving and waiting.
 - **The feet** (`lib/sole.cap`) press into the floor and through it. A leg that slides out stays straight, and how far out it is says how far its foot has had to point: the heel leaves first, then the ball,
-  and the toes straighten last, until only their tips touch; it closes by the same way. The foot bends between its own bones as well as at the ankle, and the slipper with it. The weight goes over
+  and the toes straighten last, until only their tips touch; it closes by the same way. The foot bends between its own bones as well as at the ankle, and the slipper with it. A dancer's foot is long and low, so the shared foot is brought to that shape with everything on it (`long_and_low`), its sizes by eye. The weight goes over
   the other foot first, and comes part of the way back at each closing. `plie_and_tendu` in `lib/barre.cap` is these two exercises by themselves, sixteen bars, which `rehearsal` draws.
 - **On the floor** the same dancers do the class again away from the barre (`floor_class`, shots 8 and 9): both arms go through their positions, and the hips go
   over the foot that is stood on before the other leaves the floor. The barre is no longer there to hold anybody up, so where the weight is gets worked out from the body.
@@ -92,14 +93,14 @@ What was measured of the class before the feet were made again, all five dancers
 
 Worst first, as we see it:
 
-- What they wear looks like a second skin: it has no thickness at its edges that catches the eye, few seams, and does not crease where a body bends.
-- Faces are still, and some look worried or stern: brows are high and mouths turn down. Nobody looks where they are going to move, only where their head is turned.
+- What they wear does not crease where a body bends, and tights have no seams or hems.
+- Faces are still. Close to, the corners of the eyes are too pink and an iris is one flat colour; both are the shared face's.
 - Thighs are rounder on the outside than a dancer's, the men's most of all, and meet the knee too suddenly.
 - Hair drawn back for a bun looks like a cap from in front.
-- They have been held to measurements and to how the steps are taught, not yet to photographs or films of real dancers side by side.
+- They have been held beside film of one real company's morning class by eye only, which showed the bent standing knees and thick feet mended since.
 - One note of the left hand is missed, and its first chord is played as a single note: chords are what the hands do least well.
 - The faces and hair are as good as the shared ones are, and will follow them.
-- Skirts, wraps and pointe shoes are not made. Cloth lies on the body and does not swing.
+- Nobody wears a skirt, loose trousers or pointe shoes. Cloth lies on the body and does not swing.
 - The pianist reads, breathes and plays, but does not pedal.
 - With both arms forward the pianist's muscle from neck to shoulder bunches into a hump, and the jersey breaks over it. It is the shared body's; the film's
   second shot looks at the hands.
