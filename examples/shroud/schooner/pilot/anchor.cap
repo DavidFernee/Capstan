@@ -137,7 +137,7 @@ export void draw_anchor(Screen s) {
     }
     int top = BAND + 58; int side = 336; int x = 22;
     if (d.narrow()) { side = 0; x = 14; }
-    s.fit(d.items[TIDE_CLOCK].t.name, x, BAND + 26, 260, SANS_BOLD, 180, NAVY);
+    s.fitting(taint(d.items[TIDE_CLOCK].t.name), x, BAND + 26, 260, SANS_BOLD, 180, NAVY);
     bool may = d.may_change(AT_ANCHOR, TIDE_CLOCK);
     string can = "You let Anchor read and change this"; if (!may) { can = "You let Anchor read this, not change it"; }
     int can_room = v.w - side - 2 * x - 84; if (d.narrow()) { can_room = v.w - 2 * x - 106; if (k.can_undo) { can_room -= 78; } }
@@ -188,9 +188,9 @@ void code_pane(Screen s, int x, int y, int w, int h, bool may) {
             for (int i = line; i < to; i += 1) { tall += code_rows(s, k.code[i], room, size) * lead; }
             bool on = part == k.block && k.offer_by < 0;
             if (on && tall > 0) { s.p.area(x, at - 3, w, tall + 6, 0xFFE3EEEC); s.p.area(x, at - 3, 4, tall + 6, NAVY); }
-            if (idle && tall > 0) { s.spot(x, at - 3, w, tall + 6, ACT_BLOCK, part, $"Choose {lines_named(k, part)}", on); }
+            if (idle && tall > 0) { s.spotting(x, at - 3, w, tall + 6, ACT_BLOCK, part, s.one("Choose {0}", lines_named(d.words, k, part)), on); }
             for (int i = line; i < to; i += 1) {
-                s.p.say($"{i + 1}", x + gut - 14, at + 15, SANS, 116, 0xFF8A9DA1, AT_RIGHT);
+                s.p.saying(counted(i + 1), x + gut - 14, at + 15, SANS, 116, 0xFF8A9DA1, AT_RIGHT);
                 at += code_line(s, k.code[i], x + gut, at + 15, room, lead, size) * lead;
             }
         }
@@ -202,7 +202,7 @@ void code_pane(Screen s, int x, int y, int w, int h, bool may) {
     if (k.offer_by < 0) { return; }
     int by = y + h - bar; int px = x + 20; if (d.narrow()) { px = x + 14; }
     s.flood(x, by, w, bar, LINEN); s.p.area(x, by, w, 1, RULE);
-    s.p.say($"{helper_name(k.offer_by)} suggests this change", px, by + 26, SANS_BOLD, 154, NAVY, AT_LEFT);
+    s.p.saying(s.one("{0} suggests this change", taint(helper_name(k.offer_by))), px, by + 26, SANS_BOLD, 154, NAVY, AT_LEFT);
     int bw = 104; int need = w - 40; if (!d.narrow()) { need = w - 2 * bw - 70; }
     List<Tainted int> why = utf8_decode(tainted_bytes(k.why));
     List<Tainted int> rows = wrap_lines(s.fonts[SANS], tenths(140), why, pts(need));
@@ -214,11 +214,11 @@ void code_pane(Screen s, int x, int y, int w, int h, bool may) {
     s.ring_button("Discard", "Discard the suggestion", kx + bw + 10, ky, bw, 38, RUST, ACT_DISCARD, 0);
 }
 
-string helper_line(Helpers h, int who) {
-    if (is_barred(h, who)) { return "Not allowed on this computer"; }
-    if (!is_on(h, who)) { return "Off"; }
-    if (helper_outside(who)) { return $"On. Goes to {helper_company(who)}, after you press Send"; }
-    return "On this computer. Nothing leaves it";
+Tainted helper_line(Screen s, Helpers h, int who) {
+    if (is_barred(h, who)) { return s.of("Not allowed on this computer"); }
+    if (!is_on(h, who)) { return s.of("Off"); }
+    if (helper_outside(who)) { return s.one("On. Goes to {0}, after you press Send", taint(helper_company(who))); }
+    return s.of("On this computer. Nothing leaves it");
 }
 
 void ask_pane(Screen s, int x, int y, int w, int h, bool may) {
@@ -238,23 +238,23 @@ void ask_pane(Screen s, int x, int y, int w, int h, bool may) {
         p.rounded(px, at, room, tall, 7, c); p.outline(px, at, room, tall, 7, 8, RULE);
         if (chosen) { p.outline(px, at, room, tall, 7, 18, NAVY); }
         p.say(helper_name(i), px + 13, at + 19, SANS_BOLD, 142, ink, AT_LEFT);
-        if (low) { s.fit(helper_line(hs, i), px + 92, at + 18, room - 100, SANS, 120, soft); }
-        else { s.fit(helper_line(hs, i), px + 13, at + 37, room - 24, SANS, 124, soft); }
-        if (state != REPLY_WAITING && k.offer_by < 0) { s.spot(px, at, room, tall, ACT_HELPER, i, $"{helper_name(i)}. {helper_line(hs, i)}", chosen); }
+        if (low) { s.fitting(helper_line(s, hs, i), px + 92, at + 18, room - 100, SANS, 120, soft); }
+        else { s.fitting(helper_line(s, hs, i), px + 13, at + 37, room - 24, SANS, 124, soft); }
+        if (state != REPLY_WAITING && k.offer_by < 0) { s.spotting(px, at, room, tall, ACT_HELPER, i, s.two("{0}. {1}", taint(helper_name(i)), helper_line(s, hs, i)), chosen); }
         at += tall + 6; if (low) { at -= 2; }
     }
     at += 22; if (low) { at -= 6; }
     if (k.offer_by >= 0) {
-        p.say($"{helper_name(k.offer_by)} has answered", px, at, SANS_BOLD, 150, NAVY, AT_LEFT);
+        p.saying(s.one("{0} has answered", taint(helper_name(k.offer_by))), px, at, SANS_BOLD, 150, NAVY, AT_LEFT);
         at = p.prose("Its change is shown in the code. Nothing alters until you accept it.", px, at + 22, room, 19, SANS, 138, GREY);
     } else if (state == REPLY_WAITING) {
-        p.say($"Waiting for {helper_name(asking_who(k.end))}", px, at, SANS_BOLD, 150, NAVY, AT_LEFT);
+        p.saying(s.one("Waiting for {0}", taint(helper_name(asking_who(k.end)))), px, at, SANS_BOLD, 150, NAVY, AT_LEFT);
         p.rounded(px, at + 14, room, 8, 4, RULE);
         p.rounded(px + (room - 60) * (k.waited % 15) / 14, at + 14, 60, 8, 4, NAVY);
         s.ring_button("Stop", "Stop waiting", px, at + 36, 84, 34, RUST, ACT_STOP_ASK, 0);
         at += 90;
     } else {
-        p.say($"About {lines_named(k, k.block)}", px, at, SANS_BOLD, 146, NAVY, AT_LEFT);
+        p.saying(s.one("About {0}", lines_named(d.words, k, k.block)), px, at, SANS_BOLD, 146, NAVY, AT_LEFT);
         p.say("press other lines to change", x + w - 18, at, SANS, 124, GREY, AT_RIGHT);
         at += 10;
         int bh = 84; int show = 3; if (low) { bh = 38; show = 1; }
@@ -262,11 +262,11 @@ void ask_pane(Screen s, int x, int y, int w, int h, bool may) {
         ask_box(s, px + 12, at, room - 24, show);
         s.spot(px, at, room, bh, ACT_FOUND, 4, "What to ask", false);
         at += bh + 12; if (low) { at -= 6; }
-        s.button($"Ask {helper_name(k.who)}", px, at, room, 40, NAVY, WHITE, ACT_ASKING, 0);
+        s.buttoning(s.one("Ask {0}", taint(helper_name(k.who))), px, at, room, 40, NAVY, WHITE, ACT_ASKING, 0);
         at += 64;
         if (k.told.len() > 0) { at = p.prose(k.told, px, at, room, 19, SANS_BOLD, 138, NAVY); }
         else if (!may) { at = p.prose("Anchor may only read this program, so a change can’t be accepted.", px, at, room, 19, SANS, 134, GREY); }
-        else if (helper_outside(k.who)) { at = p.prose($"Schooner shows you every word before it goes. {sends_left(hs)} sends left today.", px, at, room, 19, SANS, 134, GREY); }
+        else if (helper_outside(k.who)) { at = p.prosing(s.one("Schooner shows you every word before it goes. {0} sends left today.", counted(sends_left(hs))), px, at, room, 19, SANS, 134, GREY); }
     }
     if (y + h - at > 30) { p.prose("Sample answers, the same whatever you ask. No assistant is connected.", px, y + h - 32, room, 17, SANS, 124, GREY); }
 }
@@ -300,14 +300,14 @@ export void helpers_sheet(Screen s) {
     for (int i = 0; i < HELPERS; i += 1) {
         s.p.rounded(x, y, w - 2 * x, 66, 8, 0xFFF3F7F7);
         s.p.say(helper_name(i), x + 16, y + 27, SANS_BOLD, 156, NAVY, AT_LEFT);
-        string line = "Works on this computer. Nothing leaves it";
-        if (helper_outside(i)) { line = $"By {helper_company(i)}. Sends to {helper_address(i)}"; }
-        if (d.narrow()) { line = "Stays on this computer"; if (helper_outside(i)) { line = $"Sends to {helper_address(i)}"; } }
-        if (is_barred(hs, i)) { line = "Not allowed on this computer"; }
-        s.fit(line, x + 16, y + 48, w - 2 * x - 142, SANS, 130, GREY);
+        Tainted line = s.of("Works on this computer. Nothing leaves it");
+        if (helper_outside(i)) { line = s.two("By {0}. Sends to {1}", taint(helper_company(i)), taint(helper_address(i))); }
+        if (d.narrow()) { line = s.of("Stays on this computer"); if (helper_outside(i)) { line = s.one("Sends to {0}", taint(helper_address(i))); } }
+        if (is_barred(hs, i)) { line = s.of("Not allowed on this computer"); }
+        s.fitting(line, x + 16, y + 48, w - 2 * x - 142, SANS, 130, GREY);
         int bx = w - x - 112;
-        if (is_on(hs, i)) { s.ring_button("Turn off", $"{helper_name(i)} is on. Turn it off", bx, y + 15, 98, 36, NAVY, ACT_TURN, i * 2); }
-        else if (!is_barred(hs, i)) { s.p.rounded(bx, y + 15, 98, 36, 7, LANTERN); s.p.say("Turn on", bx + 49, y + 38, SANS_BOLD, 142, INK_DARK, AT_MIDDLE); s.spot(bx, y + 15, 98, 36, ACT_TURN, i * 2 + 1, $"Turn on {helper_name(i)}", false); }
+        if (is_on(hs, i)) { s.ringing(s.of("Turn off"), s.one("{0} is on. Turn it off", taint(helper_name(i))), bx, y + 15, 98, 36, NAVY, ACT_TURN, i * 2); }
+        else if (!is_barred(hs, i)) { s.p.rounded(bx, y + 15, 98, 36, 7, LANTERN); s.squeeze(s.of("Turn on"), bx + 49, y + 38, 88, SANS_BOLD, 142, INK_DARK); s.spotting(bx, y + 15, 98, 36, ACT_TURN, i * 2 + 1, s.one("Turn on {0}", taint(helper_name(i))), false); }
         y += 74;
     }
     s.button("Done", w - x - 120, h - 60, 120, 42, LANTERN, INK_DARK, ACT_SHEET_YES, 0);
@@ -317,23 +317,25 @@ export void turn_sheet(Screen s) {
     Desk d = s.d; int w = sheet_w(d); int h = sheet_h(d); int who = d.sheet_for; string name = helper_name(who); string firm = helper_company(who);
     white_base(s, w, h);
     int x = 28; if (d.narrow()) { x = 18; }
-    s.p.say($"Turn on {name}?", x, 46, SANS_BOLD, 230, NAVY, AT_LEFT);
-    List<string> l = new List<string>();
+    s.p.saying(s.one("Turn on {0}?", taint(name)), x, 46, SANS_BOLD, 230, NAVY, AT_LEFT);
+    List<Tainted> l = new List<Tainted>();
     if (helper_outside(who)) {
-        l.push($"What you send it leaves this computer and goes to {firm}, at {helper_address(who)}.");
-        l.push("Schooner shows you every word first. Nothing goes until you press Send, each time.");
-        l.push($"What has been sent can’t be taken back. {firm} keeps it under its own rules.");
-        l.push($"You would enter your own {firm} key here, and {firm} would charge you for use. This pilot asks for no key and sends nothing.");
+        l.push(s.two("What you send it leaves this computer and goes to {0}, at {1}.", taint(firm), taint(helper_address(who))));
+        l.push(s.of("Schooner shows you every word first. Nothing goes until you press Send, each time."));
+        l.push(s.one("What has been sent can’t be taken back. {0} keeps it under its own rules.", taint(firm)));
+        l.push(s.two("You would enter your own {0} key here, and {1} would charge you for use. This pilot asks for no key and sends nothing.", taint(firm), taint(firm)));
     }
-    else { l.push("It works on this computer. Nothing you ask it leaves."); }
+    else { l.push(s.of("It works on this computer. Nothing you ask it leaves.")); }
     int y = 82;
     for (int i = 0; i < l.len(); i += 1) {
         s.p.disc(x * 10 + 40, y * 10 - 50, 30, BRASS);
-        y = s.p.prose(l[i], x + 20, y, w - 2 * x - 20, 20, SANS, 146, NAVY) + 10;
+        y = s.p.prosing(l[i], x + 20, y, w - 2 * x - 20, 20, SANS, 146, NAVY) + 10;
     }
-    white_foot(s, "Turn it on", true, w, h);
+    white_foot(s, s.of("Turn it on"), true, w, h);
 }
 
+// What is being sent, in the chosen language. An assistant is told the same in English.
+Tainted asked_from(Desk d) { return d.words.one("tide clock, {0}", lines_named(d.words, d.work, d.work.offer_block)); }
 const int POST_CODE = 126;
 // Room for every word, worked out from how many there are.
 export int post_h(Desk d) {
@@ -351,8 +353,8 @@ export void post_sheet(Screen s) {
     white_base(s, w, h);
     if (let a = to_show(d.helpers)) {
         string name = helper_name(a.who); int room = w - 2 * x; int size = POST_CODE; if (d.narrow()) { size = 116; }
-        s.p.say($"Send this to {name}?", x, 44, SANS_BOLD, 220, NAVY, AT_LEFT);
-        int y = s.p.prose($"It leaves this computer for {helper_company(a.who)}, at {helper_address(a.who)}, and can’t be taken back.", x, 69, room, 19, SANS, 140, GREY) + 12;
+        s.p.saying(s.one("Send this to {0}?", taint(name)), x, 44, SANS_BOLD, 220, NAVY, AT_LEFT);
+        int y = s.p.prosing(s.two("It leaves this computer for {0}, at {1}, and can’t be taken back.", taint(helper_company(a.who)), taint(helper_address(a.who))), x, 69, room, 19, SANS, 140, GREY) + 12;
         int foot = h - 104;
         s.within(0, 0, w, foot);
         s.p.say("You asked", x, y, SANS_BOLD, 136, NAVY, AT_LEFT);
@@ -361,7 +363,7 @@ export void post_sheet(Screen s) {
         s.p.rounded(x, y + 10, room, rows_in(rows) * SHEET_LEAD + 16, 7, 0xFFF1F5F4);
         for (int i = 0; i + 1 < rows.len(); i += 2) { s.typed(cps, rows[i], rows[i + 1], x + 12, y + 31 + i / 2 * SHEET_LEAD, SANS, 148, N_WORDS); }
         y += rows_in(rows) * SHEET_LEAD + 50;
-        s.fit($"From {a.from}", x, y, room - 150, SANS_BOLD, 136, NAVY);
+        s.fitting(s.one("From {0}", asked_from(d)), x, y, room - 150, SANS_BOLD, 136, NAVY);
         s.p.say("OFFICIAL: Sensitive", x + room, y, SANS, 128, GREY, AT_RIGHT);
         List<Tainted> l = rows_of(a.chosen); int all = 0;
         for (int i = 0; i < l.len(); i += 1) { all += code_rows(s, l[i], room - 24, size); }
@@ -371,9 +373,9 @@ export void post_sheet(Screen s) {
         s.without();
         // Send is offered only when all of it can be seen.
         bool whole = y + 26 + all * SHEET_LEAD <= foot;
-        string note = $"That is all of it. {sends_left(d.helpers)} sends left today. In this pilot nothing is really sent.";
-        if (!whole) { note = "Too long to show you here, so it can’t be sent. Choose less."; }
-        s.p.prose(note, x, h - 82, room, 17, SANS, 132, GREY);
+        Tainted note = s.one("That is all of it. {0} sends left today. In this pilot nothing is really sent.", counted(sends_left(d.helpers)));
+        if (!whole) { note = s.of("Too long to show you here, so it can’t be sent. Choose less."); }
+        s.p.prosing(note, x, h - 82, room, 17, SANS, 132, GREY);
         int bw = 130; int bx = w - x - bw;
         if (whole) { s.button("Send", bx, h - 58, bw, 42, LANTERN, INK_DARK, ACT_SHEET_YES, 0); }
         s.ring_button("Don’t send", "Don’t send", bx - 140, h - 58, 130, 42, NAVY, ACT_SHEET_NO, 0);

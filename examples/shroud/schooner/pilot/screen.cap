@@ -24,7 +24,7 @@ export struct Spot {
     int h;
     int act;
     int n;
-    string label;
+    Tainted label;
     bool on;
 }
 
@@ -43,7 +43,7 @@ export struct Screen {
 
     void start(int w, int h) {
         Pixmap pm = new Pixmap{w: w * DOTS, h: h * DOTS, px: self.dots};
-        self.p = new Pen{cv: new_canvas(pm), fonts: self.fonts};
+        self.p = new Pen{cv: new_canvas(pm), fonts: self.fonts, words: self.d.words};
         if (let only = self.part) { self.p.cv.push_clip(only); }
         Rect c = self.p.cv.clip();
         Tainted int right = c.right(); Tainted int foot = c.bottom();
@@ -61,7 +61,14 @@ export struct Screen {
     }
     void without() { self.p.cv.pop_clip(); self.whole(); }
 
-    void spot(int x, int y, int w, int h, int act, int n, string label, bool on) {
+    // Words with something put into them, in the chosen language, for what draws or says them.
+    Tainted of(string s) { return self.d.words.of(s); }
+    Tainted one(string s, Tainted a) { return self.d.words.one(s, a); }
+    Tainted two(string s, Tainted a, Tainted b) { return self.d.words.two(s, a, b); }
+
+    // Its label is said aloud by whatever reads the screen. As in Pen, `spotting` takes words that are said already.
+    void spot(int x, int y, int w, int h, int act, int n, string label, bool on) { self.spotting(x, y, w, h, act, n, self.of(label), on); }
+    void spotting(int x, int y, int w, int h, int act, int n, Tainted label, bool on) {
         int top = int_max(y, self.lo); int foot = int_min(y + h, self.hi);
         if (foot - top < 8) { return; }
         self.spots.push(new Spot{x: x, y: top, w: w, h: foot - top, act: act, n: n, label: label, on: on});
@@ -173,8 +180,10 @@ export struct Screen {
             if (it.t.kind == KIND_FILM) { int mid = x * 10 + w * 5; int cy = y * 10 + h * 5; int r = int_min(h, 200) * 17 / 10; self.p.disc(mid, cy, r, 0xD0081820); self.p.fill(shape("M -40 -60 L 65 0 L -40 60 Z", mid, cy, r * 8 / 10), WHITE); }
             return;
         }
-        if (paper(self.p, it.t.name, it.t.kind, x, y, w, h)) { return; }
-        preview(self.p, it.t.kind, it.look, x, y, w, h);
+        // A person's own papers are never put into another language.
+        self.p.words = plain_words();
+        if (!paper(self.p, it.t.name, it.t.kind, x, y, w, h)) { preview(self.p, it.t.kind, it.look, x, y, w, h); }
+        self.p.words = self.d.words;
     }
 
     // The kitchen, with the sink where it was last put. `fine` adds what only shows when it is large.
@@ -230,8 +239,15 @@ export struct Screen {
         draw_glyphs(self.p.cv, self.fonts[font], tenths(size), cps, from, to, pts(x), pts(y), color);
     }
     // One line, cut short with dots if it will not go in `room` points.
-    void fit(string s, int x, int y, int room, int font, int size, int color) {
-        self.fit_typed(utf8_decode(string_bytes(s)), x, y, room, font, size, color);
+    void fit(string s, int x, int y, int room, int font, int size, int color) { self.fitting(self.of(s), x, y, room, font, size, color); }
+    void fitting(Tainted s, int x, int y, int room, int font, int size, int color) {
+        self.fit_typed(utf8_decode(tainted_bytes(s)), x, y, room, font, size, color);
+    }
+    // One line in the middle of `room` points, in smaller letters if it must be, down to seven tenths, and then cut short.
+    void squeeze(Tainted s, int mid, int y, int room, int font, int size, int color) {
+        int k = size;
+        while (k > size * 7 / 10) { if (self.p.wide_of(s, font, k) <= room) { break; } k -= 3; }
+        if (self.p.wide_of(s, font, k) <= room) { self.p.saying(s, mid, y, font, k, color, AT_MIDDLE); } else { self.fitting(s, mid - room / 2, y, room, font, k, color); }
     }
     void fit_typed(List<Tainted int> cps, int x, int y, int room, int font, int size, int color) {
         Font f = self.fonts[font];
@@ -256,15 +272,17 @@ export struct Screen {
 
     // ---- buttons ----------------------------------------------------------------------
 
-    void button(string s, int x, int y, int w, int h, int fill, int ink, int act, int n) {
+    void button(string s, int x, int y, int w, int h, int fill, int ink, int act, int n) { self.buttoning(self.of(s), x, y, w, h, fill, ink, act, n); }
+    void buttoning(Tainted s, int x, int y, int w, int h, int fill, int ink, int act, int n) {
         self.p.rounded(x, y, w, h, 7, fill);
-        self.p.say(s, x + w / 2, y + h / 2 + 5, SANS_BOLD, 142, ink, AT_MIDDLE);
-        self.spot(x, y, w, h, act, n, s, false);
+        self.squeeze(s, x + w / 2, y + h / 2 + 5, w - 10, SANS_BOLD, 142, ink);
+        self.spotting(x, y, w, h, act, n, s, false);
     }
-    void ring_button(string s, string label, int x, int y, int w, int h, int ink, int act, int n) {
+    void ring_button(string s, string label, int x, int y, int w, int h, int ink, int act, int n) { self.ringing(self.of(s), self.of(label), x, y, w, h, ink, act, n); }
+    void ringing(Tainted s, Tainted label, int x, int y, int w, int h, int ink, int act, int n) {
         self.p.outline(x, y, w, h, 7, 11, ink);
-        self.p.say(s, x + w / 2, y + h / 2 + 5, SANS_BOLD, 134, ink, AT_MIDDLE);
-        self.spot(x, y, w, h, act, n, label, false);
+        self.squeeze(s, x + w / 2, y + h / 2 + 5, w - 8, SANS_BOLD, 134, ink);
+        self.spotting(x, y, w, h, act, n, label, false);
     }
 
     // A program's mark. The system chooses it from the program's own signed name: a porthole it draws
@@ -290,9 +308,9 @@ export struct Screen {
         self.p.say(program_name(prog), 43, 25, SANS_BOLD, 142, ink, AT_LEFT);
         int bx = v.w - 38;
         self.p.line(bx * 10 + 90, 155, bx * 10 + 180, 245, 17, ink); self.p.line(bx * 10 + 180, 155, bx * 10 + 90, 245, 17, ink);
-        self.spot(bx, 4, 32, 32, ACT_CLOSE, prog, $"Close {program_name(prog)}", false);
+        self.spotting(bx, 4, 32, 32, ACT_CLOSE, prog, self.one("Close {0}", self.of(program_name(prog))), false);
         self.p.line(bx * 10 - 250, 200, bx * 10 - 150, 200, 17, ink);
-        self.spot(bx - 36, 4, 32, 32, ACT_HIDE, prog, $"Put {program_name(prog)} away", false);
+        self.spotting(bx - 36, 4, 32, 32, ACT_HIDE, prog, self.one("Put {0} away", self.of(program_name(prog))), false);
         self.p.say(marking, bx - 46, 25, SANS, 124, soft, AT_RIGHT);
     }
 }

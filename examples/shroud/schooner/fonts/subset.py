@@ -5,7 +5,8 @@ from fontTools import subset
 from fontTools.ttLib import TTFont
 from fontTools.varLib import instancer
 HERE = os.path.dirname(os.path.abspath(__file__))
-LETTERS = ''.join(map(chr, range(32, 127))) + '\u2019\u2018\u201c\u201d\u2013\u2026\u00b7\u00b0\u00d7\ufffd'
+# English, then what the other languages of western Europe add.
+LETTERS = ''.join(map(chr, [*range(32, 127), *range(0xC0, 0x100)])) + '\u0152\u0153\u201e\u201a\u00ab\u00bb\u00a1\u00bf\u20ac' + '\u2019\u2018\u201c\u201d\u2013\u2026\u00b7\u00b0\u00d7\ufffd'
 FONTS = [('Figtree[wght].ttf', 'Figtree-Medium', {'wght': 500}), ('Figtree[wght].ttf', 'Figtree-Bold', {'wght': 700}),
          ('Newsreader[opsz,wght].ttf', 'Newsreader-Text', {'wght': 450, 'opsz': 20}), ('Newsreader[opsz,wght].ttf', 'Newsreader-Display', {'wght': 500, 'opsz': 72}),
          ('Spectral-Italic.ttf', 'Spectral-Italic', {}), ('BarlowSemiCondensed-Medium.ttf', 'BarlowSemiCondensed-Medium', {}),

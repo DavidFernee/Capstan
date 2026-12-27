@@ -22,6 +22,7 @@ export const int SHEET_HELPERS = 5;        // which assistants may be asked
 export const int SHEET_TURN = 6;           // turning one on
 export const int SHEET_POST = 7;           // every word that would leave the computer
 export const int SHEET_DESCRIBE = 8;       // a mock-up: a picture asked for in words
+export const int SHEET_LANGUAGE = 13;
 export const int SHEET_MENU = 9;           // the signal line: menu.cap
 
 // What can be pressed. The number after it says which one.
@@ -54,6 +55,8 @@ export const int ACT_MOVING = 27;          // 1: the picture moves; 0: it keeps 
 export const int ACT_DESCRIBE = 28;
 export const int ACT_TRY = 29;
 export const int ACT_PUT_BY = 42;          // take a card off the home screen; what it stands for stays where it is
+export const int ACT_LANGUAGES = 100;     // choose a language
+export const int ACT_LANGUAGE = 101;      // this one: 0 is English, and the packs follow
 export const int ACT_OVER = 43;            // the pointer, or the keyboard, is on this card: -1 none, CARDS where nothing points
 export const int CARDS = 3;
 
@@ -70,7 +73,6 @@ export struct Item {
     Thing t;
     int locker;
     int look;               // which drawing or photograph stands for it
-    string arrived;         // how and when, for its history
     string size;
 }
 
@@ -83,8 +85,10 @@ export struct Leave {
 
 export struct Note {
     int item;
-    string when;
-    string said;
+    int minutes;            // since midnight
+    string said;            // in English, with {0} where something goes; it is said in the chosen language when it is shown
+    int prog;               // the program that goes there, or -1
+    List<Tainted> with;     // or what does: a person, some numbers
 }
 
 export struct Win {
@@ -106,7 +110,11 @@ export struct Desk {
     List<Win> wins;
     List<int> order;        // back to front
     int minutes;
-    string day;
+    int weekday;            // 0 is Sunday
+    int date;
+    int month;              // 0 is January
+    Words words;            // the language: ../words.cap
+    List<Words> packs;      // those there are besides English
     int locker;
     int picked;             // -1 for nothing
     bool rows;              // a list instead of pictures
@@ -126,7 +134,7 @@ export struct Desk {
     int calm;               // how ruffled its water is, of 100: 100 is as it was made
     Tainted asked;          // what was typed to describe a picture
     int asked_caret;
-    string answer;          // and what came of it
+    Tainted answer;         // and what came of it
     bool keeper_ready;      // whether the display has the lighthouse keeper
     bool own_ready;
     bool own_light;         // whether it is light behind the clock
@@ -153,16 +161,14 @@ export struct Desk {
     bool narrow() { return self.w < 700; }
     bool low() { return self.w < 700 || self.h < 620; }
 
-    string clock() {
-        string half = "AM";
-        if (self.minutes >= 720) { half = "PM"; }
-        return $"{self.hands()} {half}";
-    }
-    string hands() {
-        int h = self.minutes / 60 % 12; int m = self.minutes % 60;
-        if (h == 0) { h = 12; }
-        if (m < 10) { return $"{h}:0{m}"; }
-        return $"{h}:{m}";
+    Tainted clock() { return self.words.time(self.minutes, true); }
+    Tainted hands() { return self.words.time(self.minutes, false); }
+    Tainted day() { return self.words.day(self.words.of(day_name(self.weekday)), self.date, self.words.of(month_name(self.month))); }
+
+    // English is number -1, and the packs follow from 0.
+    void speak(int n) {
+        if (n == -1) { self.words = plain_words(); } else if (n >= 0 && n < self.packs.len()) { self.words = self.packs[n]; }
+        self.stale_all(); self.time_dirty = true; self.cards_dirty = true;
     }
 
     int scene() {
@@ -189,19 +195,21 @@ export struct Desk {
         if (g < 0) { return false; }
         return self.grants[g].may == MAY_CHANGE;
     }
-    void write_down(int item, string said) { self.notes.push(new Note{item: item, when: self.clock(), said: said}); }
+    void write_down(int item, string said, int prog, List<Tainted> with) { self.notes.push(new Note{item: item, minutes: self.minutes, said: said, prog: prog, with: with}); }
+    // What a note says, in the language chosen now, whatever it was when it was written.
+    Tainted note_words(Note n) { if (n.prog >= 0) { return self.words.one(n.said, self.words.of(program_name(n.prog))); } return self.words.fill(n.said, n.with); }
 
     void give(int item, int prog, int may, string until) {
         int g = self.grant_of(item, prog);
-        string what = "read";
-        if (may == MAY_CHANGE) { what = "read and change"; }
+        string said = "You let {0} read it";
+        if (may == MAY_CHANGE) { said = "You let {0} read and change it"; }
         if (prog == AT_LETTERS) { if (self.letter_has >= 0 && self.letter_has != item) { self.take(self.letter_has, AT_LETTERS, "You swapped it for another thing"); } self.letter_has = item; }
         if (prog == AT_PHOTOS) { if (self.photo >= 0 && self.photo != item) { self.take(self.photo, AT_PHOTOS, "You swapped it for another photograph"); } self.photo = item; }
         if (prog == AT_DRAFTING) { self.drawing = item; }
         g = self.grant_of(item, prog);
         if (g >= 0) { self.grants[g].may = may; self.grants[g].until = until; }
         else { self.grants.push(new Leave{item: item, prog: prog, may: may, until: until}); }
-        self.write_down(item, $"You let {program_name(prog)} {what} it");
+        self.write_down(item, said, prog, nobody());
         self.stale_all();
     }
     void take(int item, int prog, string said) {
@@ -210,7 +218,7 @@ export struct Desk {
         List<Leave> left = new List<Leave>();
         for (int i = 0; i < self.grants.len(); i += 1) { if (i != g) { left.push(self.grants[i]); } }
         self.grants = left;
-        self.write_down(item, said);
+        self.write_down(item, said, prog, nobody());
         if (prog == AT_LETTERS && self.letter_has == item) { self.letter_has = -1; }
         if (prog == AT_PHOTOS && self.photo == item) { self.photo = -1; }
         if (prog == AT_ALDIS) { talk_lost(self, item); }
@@ -362,7 +370,7 @@ export struct Desk {
         if (what == ACT_VIEW) { self.rows = n == 1; self.scroll = 0; self.wins[AT_FILES].dirty = true; }
         if (what == ACT_TAKE && n >= 0) {
             int item = n / 100; int prog = n % 100;
-            if (item < self.items.len() && prog < PROGRAMS) { self.take(item, prog, $"You took it back from {program_name(prog)}"); }
+            if (item < self.items.len() && prog < PROGRAMS) { self.take(item, prog, "You took it back from {0}"); }
         }
         if (what == ACT_DROP && self.letter_has >= 0) { self.take(self.letter_has, AT_LETTERS, "You took it off the letter"); }
         if (what == ACT_FOUND && n == 0) { self.locker = EVERYTHING; self.picked = -1; self.find = taint(""); self.scroll = 0; self.wins[AT_FILES].dirty = true; self.open(AT_FILES); }
@@ -401,6 +409,7 @@ export struct Desk {
     void lower_sheet() { self.sheet = SHEET_NONE; self.rail_dirty = true; }
 
     void act_sheet(int what, int n) {
+        if (what == ACT_LANGUAGES) { self.raise_sheet(SHEET_LANGUAGE, 0); }
         if (what == ACT_PICTURES) { self.raise_sheet(SHEET_PICTURE, 0); }
         if (what == ACT_ASK && n >= 0 && n < PROGRAMS) {
             self.raise_sheet(SHEET_GIVE, n);
@@ -419,31 +428,32 @@ export struct Desk {
             self.sheet_dirty = true; self.home_dirty = true;
         }
         if (what == ACT_MOVING) { self.moving = n == 1; self.sheet_dirty = true; }
-        if (what == ACT_DESCRIBE) { self.answer = ""; self.raise_sheet(SHEET_DESCRIBE, 0); }
+        if (what == ACT_LANGUAGE && self.sheet == SHEET_LANGUAGE && n >= 0 && n <= self.packs.len()) { self.speak(n - 1); }
+        if (what == ACT_DESCRIBE) { self.answer = taint(""); self.raise_sheet(SHEET_DESCRIBE, 0); }
         if (what == ACT_TRY && self.sheet == SHEET_DESCRIBE) { self.describe(); self.sheet_dirty = true; self.home_dirty = true; }
         if (what == ACT_SHEET_NO && self.sheet == SHEET_DESCRIBE) { self.raise_sheet(SHEET_PICTURE, 0); return; }
         if (what == ACT_SHEET_NO) { self.sheet = SHEET_NONE; self.rail_dirty = true; }
-        if (what == ACT_SHEET_YES && (self.sheet_pick >= 0 || self.sheet == SHEET_PICTURE || self.sheet == SHEET_DESCRIBE)) { self.settle(); }
+        if (what == ACT_SHEET_YES && (self.sheet_pick >= 0 || self.sheet == SHEET_PICTURE || self.sheet == SHEET_LANGUAGE || self.sheet == SHEET_DESCRIBE)) { self.settle(); }
     }
 
     // A mock-up of asking for a picture. Nothing is made: a few words choose among the
     // pictures there already are. Capstan AI is to take this place.
     void describe() {
-        List<Tainted int> said = tainted_bytes(self.asked); int to = -1; int calm = -1; string how = "";
-        if (says_one("night moon moonlight", said)) { to = NIGHT; }
-        if (says_one("midday noon", said)) { to = MIDDAY; }
-        if (says_one("dawn sunrise morning", said)) { to = FIRST_LIGHT; }
-        if (says_one("dusk sunset evening", said)) { to = DUSK; }
-        if (says_one("rain rainy storm lighthouse keeper", said) && self.keeper_ready) { to = PICTURE_KEEPER; }
-        if (says_one("calm still flat", said)) { calm = 45; how = "calm water"; }
-        if (says_one("windy rough breezy", said)) { calm = 190; how = "wind on the water"; }
-        if (to < 0 && calm < 0) { self.answer = "None of those words is one it knows yet, so nothing changed."; return; }
+        List<Tainted int> said = tainted_bytes(self.asked); int to = -1; int calm = -1; string how = ""; Words w = self.words;
+        if (says_one(w, "night moon moonlight", said)) { to = NIGHT; }
+        if (says_one(w, "midday noon", said)) { to = MIDDAY; }
+        if (says_one(w, "dawn sunrise morning", said)) { to = FIRST_LIGHT; }
+        if (says_one(w, "dusk sunset evening", said)) { to = DUSK; }
+        if (says_one(w, "rain rainy storm lighthouse keeper", said) && self.keeper_ready) { to = PICTURE_KEEPER; }
+        if (says_one(w, "calm still flat", said)) { calm = 45; how = "Chose {0}, with calm water. Nothing new was drawn."; }
+        if (says_one(w, "windy rough breezy", said)) { calm = 190; how = "Chose {0}, with wind on the water. Nothing new was drawn."; }
+        if (to < 0 && calm < 0) { self.answer = w.of("None of those words is one it knows yet, so nothing changed."); return; }
         if (to >= 0) { self.picture = to; }
         if (calm >= 0) { self.calm = calm; }
         string which = "the picture you had"; if (to >= 0) { which = harbour_name(to); }
         if (to == PICTURE_KEEPER) { which = "the lighthouse keeper"; how = ""; }
-        if (how.len() > 0) { which = $"{which}, with {how}"; }
-        self.answer = $"Chose {which}. Nothing new was drawn.";
+        if (how == "") { how = "Chose {0}. Nothing new was drawn."; }
+        self.answer = w.one(how, w.of(which));
     }
 
     // The person has chosen: this is the only place a program comes to hold anything.
@@ -477,13 +487,15 @@ export string harbour_name(int k) {
     return "moonrise";
 }
 // Whether what was typed holds any of these words, given in small letters with a space between.
-bool says_one(string words, List<Tainted int> said) {
-    int from = 0;
+// In the chosen language or in English.
+Tainted bool says_one(Words w, string words, List<Tainted int> said) { return says(tainted_bytes(taint(words)), said) || says(tainted_bytes(w.of(words)), said); }
+Tainted bool says(List<Tainted int> words, List<Tainted int> said) {
+    Tainted int from = 0;
     for (int i = 0; i <= words.len(); i += 1) {
-        if (i < words.len()) { if (words.at(i) != 32) { continue; } }
+        if (i < words.len()) { if (words[i] != 32) { continue; } }
         for (int j = 0; j + i - from <= said.len(); j += 1) {
-            bool same = true;
-            for (int k = from; k < i; k += 1) { Tainted int c = said[j + k - from]; if (c >= 65 && c <= 90) { c += 32; } if (c != words.at(k)) { same = false; break; } }
+            Tainted bool same = true;
+            for (Tainted int k = from; k < i; k += 1) { Tainted int c = said[j + k - from]; if (c >= 65 && c <= 90) { c += 32; } if (c != words[k]) { same = false; break; } }
             if (same) { return true; }
         }
         from = i + 1;
@@ -504,6 +516,15 @@ export string program_flag(int p) {
     if (p == AT_ANCHOR) { return "N"; }
     return program_name(p).slice(0, 1);
 }
+// How a thing came to be here.
+export Tainted arrived(Words w, Thing t) {
+    if (t.from == FROM_PERSON) { return w.one("{0} sent it, by Aldis", taint(t.source)); }
+    if (t.from == FROM_NET) { return w.one("You downloaded it from {0}", taint(t.source)); }
+    if (t.from == FROM_STICK) { return w.of("You copied it off a USB stick"); }
+    return w.of("You made it here");
+}
+export List<Tainted> nobody() { return new List<Tainted>(); }
+export List<Tainted> just(Tainted a) { List<Tainted> l = new List<Tainted>(); l.push(a); return l; }
 export bool assistant_sheet(int sheet) { return sheet == SHEET_HELPERS || sheet == SHEET_TURN || sheet == SHEET_POST; }
 // The kinds that a program here can change, and not only read.
 export bool can_be_changed(int kind) { return kind == KIND_PLAN || kind == KIND_CODE; }
@@ -535,20 +556,16 @@ export string origin_name(int f) {
 }
 
 void put(Desk d, int locker, string name, int kind, int look, int from, string source, int days, string size) {
-    string how = "You made it here";
-    if (from == FROM_PERSON) { how = $"{source} sent it, by Aldis"; }
-    if (from == FROM_NET) { how = $"You downloaded it from {source}"; }
-    if (from == FROM_STICK) { how = "You copied it off a USB stick"; }
-    d.items.push(new Item{t: new Thing{name: name, kind: kind, from: from, source: source, opens: "", days: days}, locker: locker, look: look, arrived: how, size: size});
+    d.items.push(new Item{t: new Thing{name: name, kind: kind, from: from, source: source, opens: "", days: days}, locker: locker, look: look, size: size});
 }
 
 export Desk new_desk(int w, int h) {
     List<Win> wins = new List<Win>(); List<int> order = new List<int>();
     for (int i = 0; i < PROGRAMS; i += 1) { wins.push(new Win{x: 0, y: 0, w: 100, h: 100, up: false, hidden: false, dirty: true}); order.push(i); }
     Helpers helpers = new_helpers();
-    Desk d = new Desk{w: w, h: h, items: new List<Item>(), grants: new List<Leave>(), notes: new List<Note>(), wins: wins, order: order, minutes: 1172, day: "Sunday 27 December",
+    Desk d = new Desk{w: w, h: h, items: new List<Item>(), grants: new List<Leave>(), notes: new List<Note>(), wins: wins, order: order, minutes: 1172, weekday: 0, date: 27, month: 11, words: plain_words(), packs: new List<Words>(),
         locker: 0, picked: -1, rows: false, find: taint(""), find_caret: -1, scroll: 0, scroll_side: 0, deep: 0, deep_side: 0, sheet: SHEET_NONE, sheet_for: 0, sheet_locker: 0, sheet_pick: -1, line: new_halyard(),
-        picture: DUSK, moving: true, calm: 100, asked: taint(""), asked_caret: -1, answer: "", own_ready: false, keeper_ready: false, own_light: false, mic: false, cam: false, talk: new_talk(), helpers: helpers, work: new_work(helpers), call_from: 0, sink: 30, letter_has: -1, letter: taint(""), letter_caret: -1, drawing: 0, photo: -1, home_dirty: true, put_by: new List<bool>(CARDS, false), over: -1, cards_dirty: true, time_dirty: true, rail_dirty: true, sheet_dirty: true};
+        picture: DUSK, moving: true, calm: 100, asked: taint(""), asked_caret: -1, answer: taint(""), own_ready: false, keeper_ready: false, own_light: false, mic: false, cam: false, talk: new_talk(), helpers: helpers, work: new_work(helpers), call_from: 0, sink: 30, letter_has: -1, letter: taint(""), letter_caret: -1, drawing: 0, photo: -1, home_dirty: true, put_by: new List<bool>(CARDS, false), over: -1, cards_dirty: true, time_dirty: true, rail_dirty: true, sheet_dirty: true};
     List<Thing> l = house_things();
     for (int i = 0; i < l.len(); i += 1) {
         Thing t = l[i];

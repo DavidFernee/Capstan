@@ -1,7 +1,7 @@
 // Shows the pilot on a page. Every screen, and every rule about who may open what, is Capstan's: this
 // stacks the layers it draws, as a display would, and tells it what was pressed and typed.
 (async()=>{const $=i=>document.getElementById(i),raw=n=>Uint8Array.from(atob(PARTS[n]),c=>c.charCodeAt(0));
-const DOTS=2,FOUND=26,PICTURE=18,OWN=5,FILES=0,ALDIS=1,ANCHOR=5,ASKING=52,SPEAK=32,SHEET=15,RAIL=14,MENU=60,MENU_FOR=61,HANG=62,LOWER=65,DO=66,FIRST=67,LINE=7,CARD=23,PUT_BY=42,OVER=43;
+const DOTS=2,FOUND=26,PICTURE=18,OWN=5,FILES=0,ALDIS=1,ANCHOR=5,ASKING=52,SPEAK=32,SHEET=15,RAIL=14,MENU=60,MENU_FOR=61,HANG=62,LOWER=65,DO=66,FIRST=67,LINE=7,LANGUAGE=101,CARD=23,PUT_BY=42,OVER=43;
 const keep={get:k=>{try{return localStorage.getItem('schooner-'+k)}catch{return null}},put:(k,v)=>{try{localStorage.setItem('schooner-'+k,v)}catch{}}};
 const code=await WebAssembly.compile(raw('wasm'));
 const fresh=async()=>{const i=await WebAssembly.instantiate(code,{});if(i.exports._initialize)i.exports._initialize();i.exports.begin();return i.exports};
@@ -13,6 +13,12 @@ const measure=()=>{const w=innerWidth,h=innerHeight;scale=Math.max(w/1800,h/1200
  stage.style.cssText=`width:${W}px;height:${H}px;transform:scale(${scale})`;stage.className=W<700?'narrow':''};
 measure();await new Promise(r=>setTimeout(r,30));
 if(!m.open(W,H))throw Error('the fonts would not load');
+// The language packs that came with the page. Schooner reads each one itself, and takes none that is wrong.
+const heard=n=>text.decode(bytes().subarray(m.words(),m.words()+n)),tongues=['en'];
+for(const n of Object.keys(PARTS).filter(n=>n.startsWith('pack-'))){const b=raw(n),at=m.pack_room(b.length);bytes().set(b,at);if(m.pack_in())tongues.push(n.slice(5));else console.log('A language was refused: '+heard(m.wrong()))}
+const spoken=()=>{const c=heard(m.speaking());document.documentElement.lang=c==='en'?'en-AU':c;return c};
+// The one in the address, such as #de; or the one chosen last time, on this computer only; or else the browser's own.
+{const known=c=>tongues.indexOf(c),asked=[location.hash.slice(1),keep.get('language'),(navigator.language||'').slice(0,2)].find(c=>known(c)>=0);m.speak(asked?known(asked):0);spoken()}
 const clock=()=>{const d=new Date();m.time(d.getHours()*60+d.getMinutes(),d.getDay(),d.getDate(),d.getMonth())};clock();
 
 // ---- the picture behind everything
@@ -63,9 +69,9 @@ const film=async f=>{const u=URL.createObjectURL(f);if(f.type==='image/gif'){con
  const v=document.createElement('video');v.muted=true;v.loop=true;v.playsInline=true;v.preload='auto';v.src=u;await new Promise((ok,no)=>{v.onloadeddata=ok;v.onerror=no;setTimeout(no,8000)});
  const t=document.createElement('canvas'),s=Math.min(1,2600/Math.max(v.videoWidth,v.videoHeight));t.width=Math.round(v.videoWidth*s);t.height=Math.round(v.videoHeight*s);if(!t.width||!t.height)throw 0;t.getContext('2d').drawImage(v,0,0,t.width,t.height);take(t,v)};
 const films=f=>f.type.startsWith('video/')||f.type==='image/gif';
-$('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{if(films(f)){if(f.size>8e7){shout('Please choose an animation under 80 MB');return}await film(f);store(true,f);keep.put('own','');keep.put('picture',OWN);see();return}
+$('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{if(films(f)){if(f.size>8e7){shout(heard(m.says(0)));return}await film(f);store(true,f);keep.put('own','');keep.put('picture',OWN);see();return}
   const i=await createImageBitmap(f,{imageOrientation:'from-image'}),s=Math.min(1,2600/Math.max(i.width,i.height)),t=document.createElement('canvas');t.width=Math.max(1,Math.round(i.width*s));t.height=Math.max(1,Math.round(i.height*s));t.getContext('2d').drawImage(i,0,0,t.width,t.height);take(t);
-  const r=Math.min(1,1800/Math.max(t.width,t.height)),q=document.createElement('canvas');q.width=Math.round(t.width*r)||1;q.height=Math.round(t.height*r)||1;q.getContext('2d').drawImage(t,0,0,q.width,q.height);keep.put('own',q.toDataURL('image/jpeg',.84));keep.put('picture',OWN);see()}catch{$('hear').textContent='That file could not be read as a picture or an animation.';shout('That file could not be read as a picture or an animation')}};
+  const r=Math.min(1,1800/Math.max(t.width,t.height)),q=document.createElement('canvas');q.width=Math.round(t.width*r)||1;q.height=Math.round(t.height*r)||1;q.getContext('2d').drawImage(t,0,0,q.width,q.height);keep.put('own',q.toDataURL('image/jpeg',.84));keep.put('picture',OWN);see()}catch{const why=heard(m.says(1));$('hear').textContent=why;shout(why)}};
 const shout=s=>{const p=document.createElement('p');p.textContent=s;p.style.cssText='position:fixed;left:50%;bottom:130px;transform:translateX(-50%);background:#081820;color:#f2c878;padding:12px 18px;border-radius:9px;font:600 15px system-ui;z-index:99';document.body.append(p);setTimeout(()=>p.remove(),4000)};
 
 // ---- the layers
@@ -74,7 +80,7 @@ const tell=(where,el)=>{const b=pen.encode(el.value);if(b.length>4000)return;byt
 const field=(L,n,label)=>{const el=document.createElement(n===2?'textarea':'input');el.setAttribute('aria-label',label);el.spellcheck=false;el.autocomplete='off';el.maxLength=n===1?60:n===3?500:n===4?240:n===5?120:1200;if(n!==2)el.type='text';el.box=n;if(n>2)el.addEventListener('keydown',e=>{if(e.isComposing)return;if(e.key==='Enter'){e.preventDefault();n===3?did(SPEAK,0):n===4?did(ASKING,0):n===LINE?did(FIRST,0):did(TRY,0)}else if(n===LINE&&e.key==='Backspace'&&!el.value){e.preventDefault();did(LOWER,0)}});
  for(const e of['input','focus','blur','keyup','pointerup','select'])el.addEventListener(e,()=>{if(e==='input')tell(n,el);requestAnimationFrame(()=>{if(el.isConnected){tell(n,el);see()}})});return el};
 const did=(act,n)=>{if(act===PICTURE&&n===OWN&&(!mine||m.chosen()===OWN)){$('file').click();return}
- m.press(act,n);if(act===PICTURE)keep.put('picture',n);if(act===TRY)keep.put('picture',m.chosen());if(act===MOVING)keep.put('moving',n);see();wait();
+ m.press(act,n);if(act===PICTURE)keep.put('picture',n);if(act===TRY)keep.put('picture',m.chosen());if(act===MOVING)keep.put('moving',n);if(act===LANGUAGE)keep.put('language',spoken());see();wait();
  if(act===FOUND&&n===0){const f=live.get(FILES)?.els.get('26:1:0');f?.focus()}};
 const paint=L=>{const o=m.draw(L.id),v=ints(),b=o>>2,p=v[b],w=L.w*DOTS,h=L.h*DOTS;if(L.see.width!==w||L.see.height!==h){L.see.width=w;L.see.height=h}
  L.see.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(m.memory.buffer,p,w*h*4).slice(),w,h),0,0);

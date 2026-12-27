@@ -75,7 +75,7 @@ Tainted part_words(Work k, int n) {
     for (int i = part_from(k, n); i < part_to(k, n); i += 1) { l.push(k.code[i]); }
     return join(l, "\n");
 }
-export string lines_named(Work k, int n) { return $"lines {part_from(k, n) + 1} to {part_to(k, n)}"; }
+export Tainted lines_named(Words w, Work k, int n) { return w.two("lines {0} to {1}", counted(part_from(k, n) + 1), counted(part_to(k, n))); }
 
 const int MOST_LINES = 400;
 export List<Tainted> rows_of(Tainted s) {
@@ -128,7 +128,8 @@ export void anchor_act(Desk d, int what, int n) {
     if (what == ACT_SHEET_YES && d.sheet == SHEET_POST) {
         if (let a = press_send(h, d.sheet_for)) {
             k.waited = 0;
-            d.write_down(TIDE_CLOCK, $"You sent {lines_named(k, k.offer_block)} to {helper_name(a.who)}");
+            List<Tainted> with = just(counted(part_from(k, k.offer_block) + 1)); with.push(counted(part_to(k, k.offer_block))); with.push(taint(helper_name(a.who)));
+            d.write_down(TIDE_CLOCK, "You sent lines {0} to {1} to {2}", -1, with);
         }
         d.sheet = SHEET_NONE; d.stale_all();
     }
@@ -149,7 +150,7 @@ void work_act(Desk d, int what, int n) {
     if (what == ACT_BLOCK && idle && n >= 0 && n < parts(k)) { k.block = n; k.told = ""; }
     if (what == ACT_ASKING && idle && k.block >= 0) {
         k.offer_block = k.block; k.waited = 0;
-        int got = ask(k.end, k.who, k.words, part_words(k, k.block), $"tide clock, {lines_named(k, k.block)}", MARK_SENSITIVE);
+        int got = ask(k.end, k.who, k.words, part_words(k, k.block), $"tide clock, lines {part_from(k, k.block) + 1} to {part_to(k, k.block)}", MARK_SENSITIVE);
         k.told = refusal(got);
         if (reply_state(k.end) == REPLY_SHEET) { if (let a = to_show(d.helpers)) { d.raise_sheet(SHEET_POST, a.ticket); } }
     }
@@ -159,7 +160,7 @@ void work_act(Desk d, int what, int n) {
         for (int i = 0; i < from; i += 1) { l.push(k.code[i]); }
         for (int i = 0; i < k.offer.len(); i += 1) { l.push(k.offer[i]); }
         for (int i = to; i < k.code.len(); i += 1) { l.push(k.code[i]); }
-        d.write_down(TIDE_CLOCK, $"You accepted a change by {helper_name(k.offer_by)}");
+        d.write_down(TIDE_CLOCK, "You accepted a change by {0}", -1, just(taint(helper_name(k.offer_by))));
         k.was = k.code; k.code = l; k.can_undo = true; k.told = "Changed. Undo puts it back.";
         k.drop_offer(); let_go(k.end);
         d.wins[AT_FILES].dirty = true;
@@ -167,7 +168,7 @@ void work_act(Desk d, int what, int n) {
     if (what == ACT_DISCARD && k.offer_by >= 0) { k.drop_offer(); let_go(k.end); k.told = "Discarded. Nothing was changed."; }
     if (what == ACT_UNDO && idle && k.can_undo && d.may_change(AT_ANCHOR, TIDE_CLOCK)) {
         k.code = k.was; k.can_undo = false; k.told = "Put back as it was.";
-        d.write_down(TIDE_CLOCK, "You undid the last change");
+        d.write_down(TIDE_CLOCK, "You undid the last change", -1, nobody());
         d.wins[AT_FILES].dirty = true;
     }
 }

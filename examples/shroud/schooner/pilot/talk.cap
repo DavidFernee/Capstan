@@ -36,7 +36,7 @@ export struct Said {
     bool mine;
     Tainted words;          // only ever drawn
     int item;               // a thing from the lockers, or -1
-    string when;
+    int at;                 // minutes since midnight; or a day of the week, -1 for Sunday to -7
 }
 
 export struct Talk {
@@ -84,14 +84,14 @@ export bool is_group(int n) { return n == 1 || n == 3; }
 
 export Talk new_talk() {
     List<Said> l = new List<Said>();
-    l.push(new Said{who: 3, mine: false, words: taint("The protocol notes are ready to read."), item: -1, when: "Friday"});
-    l.push(new Said{who: 2, mine: false, words: taint("The build completed successfully."), item: -1, when: "10:18"});
-    l.push(new Said{who: 2, mine: true, words: taint("Excellent. Shall we run the tests?"), item: -1, when: "10:20"});
-    l.push(new Said{who: 2, mine: false, words: taint("Yes, I’ll start them now."), item: -1, when: "10:24"});
-    l.push(new Said{who: 1, mine: false, words: taint("Priya: Design review at 2 o’clock tomorrow."), item: -1, when: "3:50"});
-    l.push(new Said{who: 0, mine: false, words: taint("Here’s the kitchen plan from the builder."), item: 0, when: "6:40"});
-    l.push(new Said{who: 0, mine: true, words: taint("Could the sink go under the window?"), item: -1, when: "6:52"});
-    l.push(new Said{who: 0, mine: false, words: taint("Yes! It saves moving the drain too. Call me when you’re free."), item: -1, when: "7:05"});
+    l.push(new Said{who: 3, mine: false, words: taint("The protocol notes are ready to read."), item: -1, at: -6});
+    l.push(new Said{who: 2, mine: false, words: taint("The build completed successfully."), item: -1, at: 618});
+    l.push(new Said{who: 2, mine: true, words: taint("Excellent. Shall we run the tests?"), item: -1, at: 620});
+    l.push(new Said{who: 2, mine: false, words: taint("Yes, I’ll start them now."), item: -1, at: 624});
+    l.push(new Said{who: 1, mine: false, words: taint("Priya: Design review at 2 o’clock tomorrow."), item: -1, at: 950});
+    l.push(new Said{who: 0, mine: false, words: taint("Here’s the kitchen plan from the builder."), item: 0, at: 1120});
+    l.push(new Said{who: 0, mine: true, words: taint("Could the sink go under the window?"), item: -1, at: 1132});
+    l.push(new Said{who: 0, mine: false, words: taint("Yes! It saves moving the drain too. Call me when you’re free."), item: -1, at: 1145});
     List<bool> seen = new List<bool>();
     for (int i = 0; i < CONTACTS; i += 1) { seen.push(i == 0 || i == 4); }
     return new Talk{section: IN_TALK, who: 0, inside: false, said: l, words: taint(""), caret: -1, scroll: 0, deep: 0, call: -1, tab: 0, checking: -1, checked: seen,
@@ -114,8 +114,8 @@ export bool talk_later(Desk d) {
     t.send_part = int_min(100, t.send_part + 4);
     if (t.send_part == 100) {
         t.send = SEND_DONE;
-        t.said.push(new Said{who: t.send_who, mine: true, words: taint(""), item: t.send_item, when: d.hands()});
-        d.write_down(t.send_item, $"Aldis sent a copy to {contact_name(t.send_who)}");
+        t.said.push(new Said{who: t.send_who, mine: true, words: taint(""), item: t.send_item, at: d.minutes});
+        d.write_down(t.send_item, "Aldis sent a copy to {0}", -1, just(taint(contact_name(t.send_who))));
         d.wins[AT_FILES].dirty = true;
     }
     d.wins[AT_ALDIS].dirty = true;
@@ -139,7 +139,7 @@ export void talk_act(Desk d, int what, int n) {
     if (what == ACT_SECTION && n >= 0 && n < SECTIONS) { t.section = n; t.inside = false; t.checking = -1; t.fresh(); }
     if (what == ACT_TALK && person) { t.section = IN_TALK; t.who = n; t.inside = true; t.fresh(); }
     if (what == ACT_SPEAK && t.section == IN_TALK && t.words.len() > 0) {
-        t.said.push(new Said{who: t.who, mine: true, words: t.words, item: -1, when: d.hands()});
+        t.said.push(new Said{who: t.who, mine: true, words: t.words, item: -1, at: d.minutes});
         t.fresh();
     }
     // A call starts with sound only. The camera waits for its own press, every time.

@@ -35,8 +35,36 @@ Everything on the invented computer is made up, and nothing is really sent, hear
 - **Change the picture:** four harbours that move, a lighthouse keeper in the rain, one that follows the hour, or your own picture,
   GIF or video. "Keep it still" stops the movement, and it starts still for anyone whose computer is
   set to show less motion. The clock turns dark over a light picture.
+- **Language:** Menu, then Language. English and German so far; see below.
 - **Describe one:** a mock-up. Capstan AI can't draw yet; for now a few words choose from the
   pictures already here and how windy it is.
+
+## Languages
+
+There is one Schooner, and a language is a file of words beside it: `packs/de.txt` is German. A pack is data and never a
+program. It holds sentences, the form of the date, 12 or 24 hours, and a decimal comma or point. `../words.cap` reads it
+and refuses all of it if any line is wrong. What it says stays `Tainted`, so the compiler keeps it to being drawn.
+
+It could still say the wrong thing, so **packs come only with the system**, never from a program or a download. The reader
+also refuses a pack that leaves out a name put into a sentence, hides letters, or says two things alike that a person must
+tell apart, such as "Read" and "Read and change" (`tell_apart`).
+
+- **Only Schooner's own words change.** Names, things, letters, messages, code and the assistants' sample answers stay as they
+  are, and so does the marking `OFFICIAL: Sensitive`.
+- **In the code**, write the sentence in plain English: `s.p.say("Not now", ...)` looks it up. With a name in it, write
+  `s.one("Close {0}", name)`, never the pieces, because another language puts them in another order. What is already said,
+  or is a person's own, goes to the forms that look nothing up: `saying`, `prosing`, `fitting`, `buttoning`, `ringing`,
+  `spotting`. A name from `program_name()` is what the code decides by, so translate it only where it is drawn.
+- **To add or change a sentence**, put it in every pack, or in `packs/left.txt` if it stays as it is. `words_test.sh`
+  fails until it is in one of them. It also checks that the fonts have every letter.
+- **To add a language**, copy `packs/de.txt` to a name of two letters, say everything again, and look at every screen on a
+  desktop and a phone. Up to 12 fit. The fonts hold the letters of western Europe; for others add them in `../fonts/subset.py`.
+- **For a display:** `add_language`, `speak` and `speaking` in `host.cap`. The page starts in the language in its address
+  (`#de`), or else the one chosen last, or else the browser's own.
+
+The German is by Claude and **no German speaker has read it yet**. It says "Sie". Not done: languages written from right to left, words that
+change with a number ("1 Tag", "2 Tage"; German has none of these on a screen now), a keyboard layout to choose, and
+sorting by name, since nothing here is sorted by name.
 
 ## What is where
 
@@ -45,6 +73,7 @@ Everything on the invented computer is made up, and nothing is really sent, hear
 | `desk.cap` | What is there and what a press does. The rules about who holds what are only here |
 | `menu.cap`, `signals.cap` | The menu: its rules, and how it looks. A press counts only if the menu is offering it at that moment. `menu_test.sh` checks the rules |
 | `../icons.cap` | Our 30 small icons, drawn from points |
+| `../words.cap`, `packs/` | Languages: the reader of a pack, and the packs. `words_test.sh` checks both |
 | `papers.cap` | What stands for each document: its own first words, rows or colours |
 | `../badges.cap` | The programs' marks |
 | `keepsakes/` | Three photographs, and how Keel draws them |

@@ -46,6 +46,7 @@ export Dice dice(int seed) { return new Dice{state: seed}; }
 export struct Pen {
     Canvas cv;
     List<Font> fonts;
+    Words words;                            // the language: words.cap
 
     void area(Tainted int x, int y, Tainted int w, int h, int color) { self.cv.fill_rect(rect(x * DOTS * FX, pts(y), w * DOTS * FX, pts(h)), solid(color)); }
     void area_t(int x, int y, int w, int h, int color) { self.cv.fill_rect(rect(tenths(x), tenths(y), tenths(w), tenths(h)), solid(color)); }
@@ -75,32 +76,46 @@ export struct Pen {
     }
 
     // One line of words. y is the baseline. Returns the width drawn, in points, rounded up.
+    //
+    // What the code says itself, a plain string, is said in the chosen language: say, spaced,
+    // width, wide and prose look it up. What is said already, or is a person's own, such as the
+    // name of a thing, is Tainted and drawn as it is: saying, width_of, wide_of and prosing.
     Tainted int say(string s, Tainted int x, int y, int font, int size, int color, int where) {
         return self.spaced(s, x, y, font, size, color, where, 0);
     }
+    Tainted int saying(Tainted s, Tainted int x, int y, int font, int size, int color, int where) {
+        return self.drawn(s, x, y, font, size, color, where, 0);
+    }
     // The same, with extra room between letters (tenths).
     Tainted int spaced(string s, Tainted int x, int y, int font, int size, int color, int where, int track) {
-        Tainted int w = self.width(s, font, size, track);
+        return self.drawn(self.words.of(s), x, y, font, size, color, where, track);
+    }
+    Tainted int drawn(Tainted s, Tainted int x, int y, int font, int size, int color, int where, int track) {
+        Tainted int w = self.width_of(s, font, size, track);
         Tainted int pen = x * DOTS * FX;
         if (where == AT_MIDDLE) { pen -= w / 2; }
         if (where == AT_RIGHT) { pen -= w; }
         Font f = self.fonts[font];
-        List<Tainted int> cps = utf8_decode(string_bytes(s));
+        List<Tainted int> cps = utf8_decode(tainted_bytes(s));
         for (int i = 0; i < cps.len(); i += 1) {
             pen = draw_glyphs(self.cv, f, tenths(size), cps, i, i + 1, pen, pts(y), color) + tenths(track);
         }
         return w / pts(1) + 1;
     }
-    Tainted int width(string s, int font, int size, int track) {
-        List<Tainted int> cps = utf8_decode(string_bytes(s));
+    Tainted int width(string s, int font, int size, int track) { return self.width_of(self.words.of(s), font, size, track); }
+    Tainted int width_of(Tainted s, int font, int size, int track) {
+        List<Tainted int> cps = utf8_decode(tainted_bytes(s));
         return text_width(self.fonts[font], tenths(size), cps, 0, cps.len()) + tenths(track) * max_in(0, cps.len() - 1);
     }
     Tainted int wide(string s, int font, int size) { return self.width(s, font, size, 0) / pts(1) + 1; }
 
+    Tainted int wide_of(Tainted s, int font, int size) { return self.width_of(s, font, size, 0) / pts(1) + 1; }
+
     // Words in lines no longer than `room` points. Returns the baseline after the last.
-    int prose(string s, int x, int y, int room, int lead, int font, int size, int color) {
+    int prose(string s, int x, int y, int room, int lead, int font, int size, int color) { return self.prosing(self.words.of(s), x, y, room, lead, font, size, color); }
+    int prosing(Tainted s, int x, int y, int room, int lead, int font, int size, int color) {
         Font f = self.fonts[font];
-        List<Tainted int> cps = utf8_decode(string_bytes(s));
+        List<Tainted int> cps = utf8_decode(tainted_bytes(s));
         List<Tainted int> lines = wrap_lines(f, tenths(size), cps, pts(room));
         int at = y;
         for (int i = 0; i + 1 < lines.len(); i += 2) {

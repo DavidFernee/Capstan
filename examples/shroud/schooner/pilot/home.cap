@@ -22,12 +22,12 @@ export void draw_clock(Screen s) {
     for (int r = 4; r >= 1; r -= 1) {
         for (int k = 0; k < 8; k += 1) {
             int dx = cos_deg(k * 45) * r / 4096; int dy = sin_deg(k * 45) * r / 4096;
-            s.p.say(d.hands(), x + dx, base + dy, SANS_BOLD, size, shade | 0x06000000, AT_LEFT);
-            if (r < 3) { s.p.say(d.day, x + 6 + dx, under + dy, SANS_BOLD, small, shade | 0x12000000, AT_LEFT); }
+            s.p.saying(d.hands(), x + dx, base + dy, SANS_BOLD, size, shade | 0x06000000, AT_LEFT);
+            if (r < 3) { s.p.saying(d.day(), x + 6 + dx, under + dy, SANS_BOLD, small, shade | 0x12000000, AT_LEFT); }
         }
     }
-    s.p.say(d.hands(), x, base, SANS_BOLD, size, ink, AT_LEFT);
-    s.p.say(d.day, x + 6, under, SANS_BOLD, small, ink, AT_LEFT);
+    s.p.saying(d.hands(), x, base, SANS_BOLD, size, ink, AT_LEFT);
+    s.p.saying(d.day(), x + 6, under, SANS_BOLD, small, ink, AT_LEFT);
 }
 
 // ---- carry on -------------------------------------------------------------------------
@@ -36,7 +36,7 @@ export int carry_w(Desk d) { if (d.narrow()) { return d.w - 24; } return int_min
 export int carry_h(Desk d) { if (d.narrow()) { return int_max(1, d.cards()) * 88 - 6; } return 132; }
 
 // The next card, unless it has been put away; those left close up. Returns how many are drawn.
-int carry_card(Screen s, int at, int n, int item, string name, string line) {
+int carry_card(Screen s, int at, int n, int item, Tainted name, Tainted line) {
     Desk d = s.d; if (d.put_by[n]) { return at; }
     int w = (carry_w(d) - 28) / 3; int h = 132; int x = at * (w + 14); int y = 0;
     if (d.narrow()) { w = carry_w(d); h = 78; x = 0; y = at * 88; }
@@ -46,18 +46,18 @@ int carry_card(Screen s, int at, int n, int item, string name, string line) {
     s.p.outline(x + 10, y + 10, side, side, 0, 7, 0x60708A90);
     int tx = x + side + 24; int room = w - side - 34;
     if (h < 100) {
-        s.fit(name, tx, y + h / 2 - 4, room, SANS_BOLD, 158, NAVY);
-        s.fit(line, tx, y + h / 2 + 16, room, SANS, 130, GREY);
+        s.fitting(name, tx, y + h / 2 - 4, room, SANS_BOLD, 158, NAVY);
+        s.fitting(line, tx, y + h / 2 + 16, room, SANS, 130, GREY);
     } else {
-        int e = s.p.prose(name, tx, y + 34, room, 20, SANS_BOLD, 162, NAVY);
-        s.p.prose(line, tx, e + 3, room, 18, SANS, 130, GREY);
+        int e = s.p.prosing(name, tx, y + 34, room, 20, SANS_BOLD, 162, NAVY);
+        s.p.prosing(line, tx, e + 3, room, 18, SANS, 130, GREY);
     }
-    s.spot(x, y, w, h, ACT_CARRY, n, $"Carry on: {name}. {line}", false);
+    s.spotting(x, y, w, h, ACT_CARRY, n, s.two("Carry on: {0}. {1}", name, line), false);
     // The x is only there to be pressed while it can be seen. A phone has no pointer to wait for.
     if (d.over == n || d.over == CARDS || d.narrow()) {
         s.p.disc((x + 19) * 10, (y + 19) * 10, 125, WHITE); s.p.disc((x + 19) * 10, (y + 19) * 10, 110, INK_DARK);
         icon(s.p, ICON_CLOSE, x + 9, y + 9, 20, WHITE, LANTERN);
-        s.spot(x + 4, y + 4, 30, 30, ACT_PUT_BY, n, $"Put away: {name}. It stays in My things", false);
+        s.spotting(x + 4, y + 4, 30, 30, ACT_PUT_BY, n, s.one("Put away: {0}. It stays in My things", name), false);
     }
     return at + 1;
 }
@@ -68,9 +68,9 @@ export void draw_carry(Screen s) {
     s.start(w, h);
     string who = "Drafting has lost it";
     if (d.holds(AT_DRAFTING, 0)) { who = "You were moving the sink, in Drafting"; }
-    int at = carry_card(s, 0, 0, 0, "Kitchen plan", who);
-    at = carry_card(s, at, 1, 18, "To Sam, about the sink", "Not finished, in Letters");
-    at = carry_card(s, at, 2, 28, "Evening on the bay", "Taken today");
+    int at = carry_card(s, 0, 0, 0, taint("Kitchen plan"), s.of(who));
+    at = carry_card(s, at, 1, 18, taint("To Sam, about the sink"), s.of("Not finished, in Letters"));
+    at = carry_card(s, at, 2, 28, taint("Evening on the bay"), s.of("Taken today"));
 }
 
 // ---- the shelf ------------------------------------------------------------------------
@@ -95,11 +95,11 @@ export void draw_shelf(Screen s) {
         s.mark(i, mid - size / 2, top, size);
         string name = program_name(i);
         if (d.narrow() && i == AT_PHOTOS) { name = "Photos"; }
-        s.p.say(name, mid, top + size + 17, SANS_BOLD, 122, 0xFFE8EFEC, AT_MIDDLE);
+        s.squeeze(s.of(name), mid, top + size + 17, cell - 2, SANS_BOLD, 122, 0xFFE8EFEC);
         if (v.up) { s.p.rounded(mid - 9, top + size + 22, 18, 3, 1, LANTERN); }
-        string said = name;
-        if (v.up) { said = $"{name}, running"; }
-        s.spot(mid - cell / 2 + 4, top - 4, cell - 8, size + 30, ACT_OPEN, i, said, front);
+        Tainted said = s.of(name);
+        if (v.up) { said = s.one("{0}, running", said); }
+        s.spotting(mid - cell / 2 + 4, top - 4, cell - 8, size + 30, ACT_OPEN, i, said, front);
     }
     if (!d.narrow()) {
         int mid = 10 + cell * PROGRAMS + cell / 2;
@@ -135,14 +135,14 @@ export void draw_rail(Screen s) {
         if (d.narrow()) { mid = int_min(mid, d.w - 98 - half); if (d.w < 372) { mid = d.w / 2; } }
         p.disc((mid - half) * 10, 185, 45, 0xFFFF8A5C);
         p.say(can, mid - half + 12, 23, SANS_BOLD, 130, WHITE, AT_LEFT);
-        s.ring_button("Stop", $"{can}. Stop it", mid + half - 34, 6, 52, 24, LANTERN, ACT_HUSH, 0);
+        s.ringing(s.of("Stop"), s.one("{0}. Stop it", s.of(can)), mid + half - 34, 6, 52, 24, LANTERN, ACT_HUSH, 0);
     } else {
         // On a phone it stands between the buttons and the time, in fewer words if it must.
         string quiet = "Nothing can hear or see you"; if (d.narrow()) { mid = (d.w + 56) / 2; if (d.w < 372) { quiet = "No one can hear"; mid = (d.w + 20) / 2; } else if (d.w < 388) { mid = (d.w + 18) / 2; } }
         p.say(quiet, mid, 23, SANS, 126, PALE, AT_MIDDLE);
     }
     // On the narrowest screens the sign matters more than the time.
-    if (d.w >= 372 || (!d.mic && !d.cam)) { p.say(d.clock(), d.w - 18, 23, SANS_BOLD, 134, WHITE, AT_RIGHT); }
+    if (d.w >= 372 || (!d.mic && !d.cam)) { p.saying(d.clock(), d.w - 18, 23, SANS_BOLD, 134, WHITE, AT_RIGHT); }
     if (!d.narrow()) {
         p.outline(d.w - 124, 13, 24, 11, 3, 12, PALE);
         p.area(d.w - 122, 15, 16, 7, PALE);

@@ -39,12 +39,32 @@ export Screen? open_screen(int w, int h, int most, Tainted sans, Tainted bold, T
     for (int i = 0; i < HARBOURS; i += 1) { prints.push(harbour(i, THUMB_W, THUMB_H, 71 * DOTS)); }
     prints.push(blank(1, 1));               // where the lighthouse keeper goes, if there is one
     Pixmap one = blank(1, 1);
-    Screen s = new Screen{d: new_desk(w, h), fonts: fonts, dots: new List<Tainted int>(most * DOTS * DOTS, 0), p: new Pen{cv: new_canvas(one), fonts: fonts}, spots: new List<Spot>(), lo: 0, hi: 0, part: none, prints: prints, photos: new List<Pixmap>(), faces: faces_from(faces)};
+    Screen s = new Screen{d: new_desk(w, h), fonts: fonts, dots: new List<Tainted int>(most * DOTS * DOTS, 0), p: new Pen{cv: new_canvas(one), fonts: fonts, words: plain_words()}, spots: new List<Spot>(), lo: 0, hi: 0, part: none, prints: prints, photos: new List<Pixmap>(), faces: faces_from(faces)};
     return s;
 }
 
 // Letters all of one width, for Anchor's code. Without them it uses the ordinary ones.
 export void add_code_font(Screen s, Tainted font) { code_font(s, font); s.d.stale_all(); }
+
+// Offers a language pack, a file as ../words.cap describes. One that is wrong in any way is not taken: the answer says
+// why, or nothing if all is well. Give it only packs that came with the system. `speak` chooses one: 0 is
+// English, and those taken follow in their order; `speaking` says which is chosen, by its code.
+export string add_language(Screen s, Tainted pack) {
+    WordsRead r = read_words(pack);
+    if (let w = r.words) {
+        if (s.d.packs.len() >= MOST_PACKS) { return "there are too many"; }
+        for (int i = 0; i < s.d.packs.len(); i += 1) { if (s.d.packs[i].code == w.code || s.d.packs[i].name == w.name) { return "there is one for that language already"; } }
+        s.d.packs.push(w); s.d.sheet_dirty = true; return "";
+    }
+    return r.wrong;
+}
+export void speak(Screen s, int n) { s.d.speak(n - 1); }
+export Tainted speaking(Screen s) { return s.d.words.code; }
+// What the display itself has to say, in the same language: a file that was too big (0), or couldn't be shown (1).
+export Tainted display_says(Screen s, int k) {
+    if (k == 0) { return s.d.words.of("Please choose an animation under 80 MB"); }
+    return s.d.words.of("That file could not be read as a picture or an animation");
+}
 
 export List<Layer> layers(Screen s) {
     Desk d = s.d;
@@ -108,7 +128,7 @@ export void roll(Screen s, int prog, int x, int by) { if (prog == LAYER_SHEET &&
 export bool later(Screen s) { bool more = talk_later(s.d); return anchor_later(s.d) || more; }
 export void put_time(Screen s, int minutes, int weekday, int date, int month) {
     s.d.minutes = clamp(minutes, 0, 1439);
-    s.d.day = $"{day_name(weekday)} {date} {month_name(month)}";
+    s.d.weekday = clamp(weekday, 0, 6); s.d.date = clamp(date, 1, 31); s.d.month = clamp(month, 0, 11);
     s.d.time_dirty = true;
     if (s.d.talk.call >= 0) { s.d.wins[AT_ALDIS].dirty = true; }
 }

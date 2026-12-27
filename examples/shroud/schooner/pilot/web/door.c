@@ -48,8 +48,9 @@ API(size) void size(int w, int h) { cv_fn_screen_size(it(), w, h); }
 API(move) void move_(int prog, int x, int y) { cv_fn_move(it(), prog, x, y); }
 API(roll) void roll_(int prog, int x, int by) { cv_fn_roll(it(), prog, x, by); }
 API(later) int later(void) { return cv_fn_later(it()); }
+static int leave(CapStr *w) { if (w->len > (int64_t)sizeof said) cap_stop(-7); memcpy(said, w->data, (size_t)w->len); return (int)w->len; }
 /* What a box holds now, left where words() is; the answer is its length. */
-API(holds) int holds(int where) { CapStr *w = cv_fn_words_in(it(), where); if (w->len > (int64_t)sizeof said) cap_stop(-7); memcpy(said, w->data, (size_t)w->len); return (int)w->len; }
+API(holds) int holds(int where) { return leave(cv_fn_words_in(it(), where)); }
 API(time) void time_(int minutes, int weekday, int date, int month) { cv_fn_put_time(it(), minutes, weekday, date, month); }
 API(words) char *words(void) { return said; }
 API(type) void type_(int where, int n, int caret) { if (n < 0 || n > (int)sizeof said) cap_stop(-8); cv_fn_type(it(), where, cap_str_new(said, n), caret); }
@@ -77,6 +78,15 @@ API(photo_in) void photo_in(void) {
     for (int i = 0; i < 400000; i++) m->cv_f_px->items[i].i = 0xFF000000ll | (int64_t)out[i * 4] << 16 | (int64_t)out[i * 4 + 1] << 8 | out[i * 4 + 2];
     cv_fn_photo_print(it(), m);
 }
+/* A language pack goes where pack_room() says. The answer is 0 if it isn't taken; words() then holds why, and its length is wrong(). */
+static CapStr *pack; static int refused;
+API(pack_room) char *pack_room(int n) { it(); if (n < 0 || n > 200000) cap_stop(-8); pack = cap_alloc(sizeof(CapStr) + (size_t)n + 1); pack->len = n; return pack->data; }
+API(pack_in) int pack_in(void) { if (!pack) cap_stop(-6); refused = leave(cv_fn_add_language(it(), pack)); pack = 0; return refused == 0; }
+API(wrong) int wrong_(void) { return refused; }
+API(speak) void speak(int n) { cv_fn_speak(it(), n); }
+/* The code of the language spoken now, or what the display has to say in it, left where words() is; the answer is its length. */
+API(speaking) int speaking(void) { return leave(cv_fn_speaking(it())); }
+API(says) int says_(int k) { return leave(cv_fn_display_says(it(), k)); }
 API(moving) int moving(void) { return it()->cv_f_d->cv_f_moving; }
 API(calm) int calm(void) { return (int)it()->cv_f_d->cv_f_calm; }
 

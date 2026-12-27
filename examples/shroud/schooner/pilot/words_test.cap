@@ -1,0 +1,99 @@
+// Language packs: a wrong one is refused whole, the ones that come with the pilot are taken, and
+// changing the language changes words and nothing else.   sh words_test.sh
+
+int wrong(bool right, string what) { if (right) { return 0; } println($"WRONG: {what}"); return 1; }
+bool same(Tainted a, string b) { if (a == b) { return true; } println(escape_log($"it says: {a}")); return false; }
+
+const string HEAD = "schooner words 1\nlanguage xx Test\nclock 24\ndecimal ,\ndate {0}, {1}. {2}\n";
+int refuses(string pack, string why, string what) { return refuses_it(taint(pack), why, what); }
+int refuses_it(Tainted pack, string why, string what) { WordsRead r = read_words(pack); bool none_of_it = true; if (let _w = r.words) { none_of_it = false; } return wrong(none_of_it && r.wrong == why, $"{what}: {r.wrong}"); }
+
+// A pack with this one in the middle of a word.
+int hides(int letter, string what) {
+    // It takes three bytes, as all of these do.
+    Tainted c = taint_char(0xE0 | (letter >> 12)) + taint_char(0x80 | ((letter >> 6) & 0x3F)) + taint_char(0x80 | (letter & 0x3F));
+    return refuses_it(taint(HEAD + "Open\n= A") + c + "uf\n", "it has letters that can't be seen", what);
+}
+
+// The person's own files and names, and everything the system decides by, are the same in any language.
+bool as_it_was(Desk d, Desk e) {
+    if (d.items.len() != e.items.len() || d.grants.len() != e.grants.len() || d.notes.len() != e.notes.len() || d.sheet != e.sheet) { return false; }
+    for (int i = 0; i < d.items.len(); i += 1) { if (d.items[i].t.name != e.items[i].t.name) { return false; } }
+    for (int i = 0; i < d.grants.len(); i += 1) { if (d.grants[i].item != e.grants[i].item || d.grants[i].prog != e.grants[i].prog || d.grants[i].may != e.grants[i].may) { return false; } }
+    return true;
+}
+
+int main() {
+    int bad = 0;
+    // ---- wrong ones
+    WordsRead fine = read_words(taint(HEAD + "Close {0}\n= {0} zu\n"));
+    if (let w = fine.words) {
+        bad += wrong(same(w.one("Close {0}", taint("A")), "A zu"), "it says what the pack says");
+        bad += wrong(same(w.one("Open {0}", taint("A")), "Open A"), "what it lacks is said in English");
+        // A name with a blank in it is a name: it isn't filled a second time.
+        bad += wrong(same(w.two("{0}. {1}", taint("{1}"), taint("B")), "{1}. B"), "a name can't call for another");
+    } else { bad += wrong(false, "a good pack is taken"); }
+    bad += refuses("", "it isn't a language pack", "nothing");
+    bad += refuses("schooner words 2\n", "it isn't a language pack", "another version");
+    bad += refuses("schooner words 1\nlanguage en English\nclock 24\ndecimal .\ndate {0} {1} {2}\n", "it doesn't say which language it is", "one that calls itself English");
+    bad += refuses("schooner words 1\nlanguage xx Test\nclock 13\n", "the clock is 12 or 24", "a clock of 13");
+    bad += refuses("schooner words 1\nlanguage xx Test\nclock 24\ndecimal ;\n", "the decimal is a comma or a point", "an odd decimal");
+    bad += refuses("schooner words 1\nlanguage xx Test\nclock 24\ndecimal ,\ndate {0} {1}\n", "the date needs a weekday, a day and a month", "a date with no month");
+    bad += refuses("schooner words 1\nlanguage xx Test\n", "it stops too soon", "half a head");
+    bad += refuses(HEAD + "Close {0}\n= zu\n", "it loses or repeats what is put into the sentence", "a name left out");
+    bad += refuses(HEAD + "Close {0}\n= {0} zu {0}\n", "it loses or repeats what is put into the sentence", "a name said twice");
+    bad += refuses(HEAD + "Close\n= {0} zu\n", "it loses or repeats what is put into the sentence", "a name from nowhere");
+    bad += refuses(HEAD + "Close {0}\nOpen\n= Auf\n", "each sentence is followed by the same one after =", "a sentence with no other half");
+    bad += refuses(HEAD + "Close {0}\n", "a sentence has nothing after it", "one at the end");
+    bad += refuses(HEAD + "Open\n= Auf\nOpen\n= Zu\n", "it says one sentence twice", "two answers for one sentence");
+    bad += refuses(HEAD + "Open\n=  \n", "the sentence is empty", "a blank answer");
+    bad += hides(0x202E, "letters turned round");
+    bad += hides(0x200B, "a letter with no width");
+    bad += refuses(HEAD + "Turn on\n= Schalten\nTurn off\n= Schalten\n", "it says two things the same way that must be told apart", "on and off said alike");
+    bad += refuses(HEAD + "Read\n= Read and change\n", "it says two things the same way that must be told apart", "reading said as changing");
+    bad += refuses(HEAD + "Nothing can hear or see you\n= Hallo\nAldis can hear you\n= Hallo\n", "it says two things the same way that must be told apart", "listening said as not listening");
+
+    // ---- German
+    List<Font> fonts = new List<Font>(); Tainted de = taint("");
+    if (let r = host_arg_directory(0, "read")) {
+        for (int k = 0; k < 4; k += 1) {
+            string name = "Figtree-Medium-Latin.ttf"; if (k == 1) { name = "Figtree-Bold-Latin.ttf"; } if (k == 2) { name = "Newsreader-Text-Latin.ttf"; } if (k == 3) { name = "JetBrainsMono-Regular-Latin.ttf"; }
+            if (let p = validate_name(name)) { if (let b = dir_read(r, p, 262144)) { if (let f = font_load(b)) { fonts.push(f); } } }
+        }
+    }
+    if (let r = host_arg_directory(1, "read")) { if (let b = dir_read(r, "de.txt", 200000)) { de = b; } }
+    bad += wrong(fonts.len() == 4, "the fonts are there");
+    List<Tainted int> cps = utf8_decode(tainted_bytes(de)); int no = 0;
+    for (int f = 0; f < fonts.len(); f += 1) { for (int i = 0; i < cps.len(); i += 1) { if (cps[i] >= 32) { if (glyph_index(fonts[f], cps[i]) == 0) { no += 1; } } } }
+    bad += wrong(no == 0, "every letter German uses is in the fonts");
+
+    WordsRead g = read_words(de);
+    Desk d = new_desk(1280, 800); Desk e = new_desk(1280, 800);
+    if (let w = g.words) { d.packs.push(w); } else { println($"WRONG: German, line {g.line}: {g.wrong}"); return 1; }
+    d.act(ACT_LANGUAGE, 1); bad += wrong(same(d.words.code, "en"), "a press for a language does nothing until its sheet is up");
+    d.raise_sheet(SHEET_LANGUAGE, 0); d.act(ACT_LANGUAGE, 7); bad += wrong(same(d.words.code, "en"), "there is no seventh language");
+    d.act(ACT_LANGUAGE, 1); d.act(ACT_SHEET_YES, 0);
+    bad += wrong(same(d.words.name, "Deutsch"), "German is chosen");
+    bad += wrong(as_it_was(d, e), "nothing but words has changed");
+    d.minutes = 1172; d.weekday = 0; d.date = 27; d.month = 11;
+    bad += wrong(same(d.hands(), "19:32"), "the clock has 24 hours");
+    bad += wrong(same(d.day(), "Sonntag, 27. Dezember"), "the date is German");
+    bad += wrong(same(d.words.amount("3.2 MB"), "3,2 MB"), "the decimal is a comma");
+    menu_act(d, ACT_MENU_FOR, 17); int bill = 17;
+    for (int i = 0; i < d.items.len(); i += 1) { if (d.items[i].t.name == "Water bill") { bill = i; } }
+    d.lower_sheet(); menu_act(d, ACT_MENU_FOR, bill); menu_act(d, ACT_VERB, DO_READ); menu_act(d, ACT_WITH, AT_LETTERS);
+    bad += wrong(same(sentence(d), "„Briefe“ darf „Water bill“ lesen"), "the menu says it in German");
+    bad += wrong(!d.holds(AT_LETTERS, bill), "and still waits to be told");
+    menu_act(d, ACT_DO, 0); bad += wrong(d.holds(AT_LETTERS, bill), "then does it");
+    bad += wrong(same(d.note_words(d.notes[d.notes.len() - 1]), "Sie haben „Briefe“ das Lesen erlaubt"), "the history says so");
+    // The history is said again in whatever is spoken now.
+    d.speak(-1);
+    bad += wrong(same(d.note_words(d.notes[d.notes.len() - 1]), "You let Letters read it"), "and in English once that is chosen");
+    bad += wrong(same(d.hands(), "7:32"), "the clock too");
+    // Words for a picture are known in both.
+    d.speak(0); d.asked = taint("Ein Hafen bei Nacht"); d.describe(); bad += wrong(d.picture == NIGHT, "Nacht is night");
+    d.asked = taint("dawn"); d.describe(); bad += wrong(d.picture == FIRST_LIGHT, "and dawn is still dawn");
+    if (bad > 0) { return 1; }
+    println("words: every check passed");
+    return 0;
+}
