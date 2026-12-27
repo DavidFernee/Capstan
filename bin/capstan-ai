@@ -6,7 +6,12 @@
 #   bin/capstan-ai agent SCRATCH [ATTEMPTS] [REPO]
 #                                                agent loop: continue SCRATCH/task.cap, judge each attempt with
 #                                                `capstan test` against SCRATCH/test.cap (or only
-#                                                `capstan check` if there is none), stop at the first that passes
+#                                                `capstan check` if there is none), stop at the first that passes.
+#                                                With CAPSTAN_AI_HELPER=MODEL.gguf, a free model run on this
+#                                                machine is then asked (CAPSTAN_AI_HELPER_ROUNDS times at most),
+#                                                each time with the compiler's and tests' verdict on its last answer
+#   bin/capstan-ai exercises [ATTEMPTS] [DIR]    run the agent on every exercise in DIR (default tests/ai-exercises)
+#                                                and report which passed and whose answer passed
 #
 # The model and the agent's steps are the Capstan program; this script only builds it and, between
 # steps, does the one thing a Capstan program cannot do yet: run `capstan check` (in this version
@@ -18,7 +23,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BIN="$ROOT/build/capstan-ai"
-SRC=("$ROOT/lib/ai/corpus.cap" "$ROOT/lib/ai/fixed.cap" "$ROOT/lib/ai/ngram.cap" "$ROOT/lib/ai/generate.cap" "$ROOT/tools/ai/capstan_ai.cap")
+SRC=("$ROOT/lib/ai/corpus.cap" "$ROOT/lib/ai/fixed.cap" "$ROOT/lib/ai/ngram.cap" "$ROOT/lib/ai/generate.cap" "$ROOT/lib/ai/helper.cap" "$ROOT/tools/ai/capstan_ai.cap")
 LAUNCH=(python3 -I -S "$ROOT/bin/capstan-launch")
 
 build() {
@@ -77,8 +82,47 @@ case "$cmd" in
       fi
       echo "attempt $n: $result" | tee -a "$scratch/attempts.log"
     done
+    if [[ -n "${CAPSTAN_AI_HELPER:-}" ]]; then
+      # A free helper model, run here (tools/ai/helper_model.py): Capstan AI writes each question
+      # (capstan-ai ask), and the helper's answer is judged exactly as the model's are.
+      temps=(0 0.4 0.8 1.0)
+      rm -f "$scratch/feedback.txt"
+      for ((r = 0; r < ${CAPSTAN_AI_HELPER_ROUNDS:-3}; r++)); do
+        n=$((attempts + r)); t=${temps[$((r < 3 ? r : 3))]}
+        helper_name="helper $(basename "$CAPSTAN_AI_HELPER") via llama.cpp, temperature $t"
+        "${LAUNCH[@]}" "$BIN" ask "$scratch" >/dev/null
+        unescape < "$scratch/question.txt" | python3 "$ROOT/tools/ai/helper_model.py" "$CAPSTAN_AI_HELPER" "$t" > "$scratch/helper-$r.txt"
+        python3 -I "$ROOT/tools/ai/splice.py" "$scratch/task.cap" "$scratch/helper-$r.txt" > "$scratch/candidate.cap"
+        sum=$(sha256sum "$scratch/candidate.cap" | cut -c1-64)
+        if "${judge[@]}" > "$scratch/verdict.txt" 2>&1; then result=pass; else result="fail: $(grep -m1 -oE '(error[^:]*: |FAIL).*' "$scratch/verdict.txt" | tr '\t' ' ' || echo refused)"; fi
+        printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$n" "$helper_name" "$claim" "${judge[*]#$ROOT/}" "$result" "$sum" >> "$scratch/evidence.tsv"
+        echo "attempt $n (helper): $result" | tee -a "$scratch/attempts.log"
+        if [[ $result == pass ]]; then
+          cp "$scratch/candidate.cap" "$scratch/result.cap"
+          echo "capstan-ai: $scratch/result.cap is ready for review"
+          exit 0
+        fi
+        cp "$scratch/verdict.txt" "$scratch/feedback.txt"
+      done
+    fi
     echo "capstan-ai: no attempt passed; see $scratch/attempts.log" >&2
     exit 1 ;;
+  exercises)
+    attempts="${1:-8}"; dir="${2:-$ROOT/tests/ai-exercises}"
+    work="$(mktemp -d)"; passed=0; total=0
+    printf '%-24s %-8s %s\n' exercise result "who passed it"
+    for ex in "$dir"/*/; do
+      name="$(basename "$ex")"; total=$((total + 1))
+      mkdir -p "$work/$name"; cp "$ex/task.cap" "$ex/test.cap" "$work/$name/"
+      if "${BASH_SOURCE[0]}" agent "$work/$name" "$attempts" > "$work/$name.log" 2>&1; then
+        passed=$((passed + 1))
+        who="$(awk -F'\t' '$5 == "pass" {print $2; exit}' "$work/$name/evidence.tsv")"
+        printf '%-24s %-8s %s\n' "$name" pass "$who"
+      else
+        printf '%-24s %-8s\n' "$name" fail
+      fi
+    done
+    echo "passed $passed of $total; evidence and attempts in $work" ;;
   *)
-    sed -n '3,9p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
+    sed -n '3,12p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
 esac

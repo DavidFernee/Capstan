@@ -1,0 +1,25 @@
+// Capstan AI: asking a free model for help (lib/ai/helper.cap).
+//
+// Capstan AI may ask an open-weight model for a proposal (David, 27 December 2026: "allow our AI to
+// call free models for assistance"). This file writes the question; it never trusts the answer.
+// The answer is a hypothesis like any other: it is kept only if the compiler and the tests pass it
+// (David's rule: "Hypothesis, experimentation, evidence"), and its record names the model.
+//
+// The helper models were trained on other languages and have never seen Capstan, so the question
+// carries a short primer: the rules a model gets wrong most often, in Capstan's own words. Each
+// rule here is checked by the compiler, so a helper that ignores one is refused, not believed.
+
+export const string AI_HELPER_PRIMER = "You are writing Capstan, a C-like language that is secure by construction. Rules:\n- Types: int (64-bit, overflow stops the program), bool, string, List<T>, Map<T>, T? (optional). No floats, no null, no pointers.\n- Functions: `int f(int a, string b) { ... }`. A function used from another file is marked `export`.\n- Lists: `List<int> xs = new List<int>();`, `xs.push(1)`, `xs[i]`, `xs.len()`. Structs: `new S{a: 1, b: 2}`.\n- Optionals: `if (let x = maybe) { ... } else { ... }`; never use a `T?` directly. The absent value is `none` (there is no null, None or nil), and a `T` converts to `T?` by itself: `return i;` (there is no Some).\n- Variables are declared with their type: `int n = 0;`. There is no `let` declaration, no `var`, no `auto`.\n- Loops: `while (c) { }` and `for (int i = 0; i < n; i += 1) { }`. No `++` or `--`.\n- Text: `+` joins strings; `int_to_str(n)`; `s.len()`; `s.at(i)` is the byte at i as an int (there is no char type: compare with numbers, 97 for 'a'); `println(s)` prints.\n- Untrusted input is `Tainted` and must pass a validator before use: `validate_int(t)` gives `int?`, `validate_range(t, min, max)` gives `int?` within bounds, `validate_ident(t)` gives `string?`.\nAnswer with only the Capstan code that continues the given source, in one ```capstan block, with no explanation.\n";
+
+// The question for a helper model: the primer, the source to continue, the tests it must pass if
+// there are any, and what the compiler or the tests said about the last attempt, if anything.
+export Tainted ai_helper_question(Tainted task, Tainted? tests, Tainted? feedback) {
+    Tainted q = taint(AI_HELPER_PRIMER) + taint("\nContinue this Capstan source so that the open function is complete:\n```capstan\n") + task + taint("```\n");
+    if (let t = tests) {
+        q = q + taint("\nIt must pass these tests (`capstan test`):\n```capstan\n") + t + taint("```\n");
+    }
+    if (let f = feedback) {
+        q = q + taint("\nThe last attempt failed. The compiler and tests said:\n```\n") + f + taint("```\nFix the cause, and give the whole continuation again.\n");
+    }
+    return q;
+}

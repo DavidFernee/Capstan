@@ -680,16 +680,22 @@ else
 fi
 
 section "Capstan AI: whole-number helpers, generator and counting model (lib/ai)"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/lib/ai/corpus.cap" "$ROOT/lib/ai/fixed.cap" "$ROOT/lib/ai/ngram.cap" "$ROOT/lib/ai/generate.cap" "$ROOT/lib/ai/ai_tests.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan" test "$ROOT/lib/ai/corpus.cap" "$ROOT/lib/ai/fixed.cap" "$ROOT/lib/ai/ngram.cap" "$ROOT/lib/ai/generate.cap" "$ROOT/lib/ai/neural.cap" "$ROOT/lib/ai/ai_tests.cap" 2>&1)"; then
   ok "lib/ai tests"
 else
   bad "lib/ai tests" "$out"
 fi
-if out="$( "$ROOT/bin/capstan" check "$ROOT/lib/ai/corpus.cap" "$ROOT/lib/ai/fixed.cap" "$ROOT/lib/ai/ngram.cap" "$ROOT/lib/ai/generate.cap" "$ROOT/tools/ai/capstan_ai.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan" check "$ROOT/lib/ai/corpus.cap" "$ROOT/lib/ai/fixed.cap" "$ROOT/lib/ai/ngram.cap" "$ROOT/lib/ai/generate.cap" "$ROOT/lib/ai/helper.cap" "$ROOT/tools/ai/capstan_ai.cap" 2>&1)"; then
   ok "capstan-ai command line checks"
 else
   bad "capstan-ai command line checks" "$out"
 fi
+aifail=0
+for ex in "$ROOT"/tests/ai-exercises/*/; do
+  cp "$ex/reference.capref" "$tmp/ai_reference.cap"
+  if ! out="$( "$ROOT/bin/capstan" test "$tmp/ai_reference.cap" "$ex/test.cap" 2>&1)"; then bad "AI exercise $(basename "$ex") has no passing reference" "$out"; aifail=1; fi
+done
+(( aifail )) || ok "every Capstan AI exercise has a reference answer that passes its tests"
 
 section "Checked production AST to candidate aggregate evaluator"
 if out="$( "$ROOT/bin/capstan" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/verification/ccam_aggregate_checked_source_tests.cap" 2>&1)"; then

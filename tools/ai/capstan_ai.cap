@@ -2,6 +2,8 @@
 //
 //   capstan-ai score REPO              train on REPO's .cap files, report bits per byte on held-out files
 //   capstan-ai complete REPO PROMPT    continue the Capstan source in the file PROMPT
+//   capstan-ai ask SCRATCH             write SCRATCH/question.txt: the question for a free helper model,
+//                                      from task.cap, test.cap and the last feedback.txt (if present)
 //   capstan-ai propose REPO SCRATCH N  agent step: continue SCRATCH/task.cap in N different ways,
 //                                      written to SCRATCH/proposal-0.txt .. proposal-(N-1).txt for checking
 //
@@ -35,7 +37,7 @@ private int write_proposal(Directory scratch, int n, LogText text) {
 }
 
 private int usage() {
-    println("usage: capstan-ai score REPO | complete REPO PROMPT | propose REPO SCRATCH COUNT");
+    println("usage: capstan-ai score REPO | complete REPO PROMPT | ask SCRATCH | propose REPO SCRATCH COUNT");
     return 2;
 }
 
@@ -64,6 +66,25 @@ int main() {
             }
         }
         println("capstan-ai: cannot read the prompt");
+        return 1;
+    }
+    if (a[0] == "ask") {
+        if (let scratch = host_arg_directory(1, "read,write,create")) {
+            if (let task = dir_read(scratch, "task.cap", 1048576)) {
+                Tainted? tests = dir_read(scratch, "test.cap", 1048576);
+                Tainted? feedback = dir_read(scratch, "feedback.txt", 65536);
+                int w = dir_write_log(scratch, "question.txt", escape_log(ai_helper_question(task, tests, feedback)));
+                if (w != 0) {
+                    println("capstan-ai: cannot write question.txt, error " + int_to_str(dir_error(scratch)));
+                    return 1;
+                }
+                println("question.txt written");
+                return 0;
+            }
+            println("capstan-ai: the scratch directory has no task.cap");
+            return 1;
+        }
+        println("capstan-ai: cannot open the scratch directory");
         return 1;
     }
     if (a[0] == "propose" && a.len() >= 4) {

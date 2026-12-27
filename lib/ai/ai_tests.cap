@@ -1,5 +1,5 @@
 // Tests of Capstan AI's whole-number helpers and generator (lib/ai/).
-//   bin/capstan test lib/ai/corpus.cap lib/ai/fixed.cap lib/ai/ngram.cap lib/ai/generate.cap lib/ai/ai_tests.cap
+//   bin/capstan test lib/ai/corpus.cap lib/ai/fixed.cap lib/ai/ngram.cap lib/ai/generate.cap lib/ai/neural.cap lib/ai/ai_tests.cap
 
 test "log2 in Q16 is exact on powers of two" {
     assert(ai_log2_q16(1) == 0);
@@ -53,4 +53,28 @@ test "a model predicts what it was taught" {
     while (s < AI_SYMBOLS) { sum += ps[s]; s += 1; }
     // The 257 probabilities sum to one, within rounding.
     assert(sum > AI_ONE - 1000 && sum < AI_ONE + 1000);
+}
+
+test "the neural model learns a repeated pattern" {
+    NeuralModel m = neural_new(1);
+    List<Tainted int> seq = new List<Tainted int>();
+    int r = 0;
+    while (r < 400) {
+        seq.push(97); seq.push(98); seq.push(99); seq.push(100);
+        r += 1;
+    }
+    Tainted int before = neural_bits(m, seq, 1500, 1600);
+    neural_train(m, seq, 0, 1500);
+    Tainted int after = neural_bits(m, seq, 1500, 1600);
+    // From about 8 bits a byte (a guess among 257) to well under one.
+    assert(before > 100 * 6 * 65536);
+    assert(after < 100 * 65536);
+}
+
+test "the neural model is the same for the same seed" {
+    NeuralModel a = neural_new(7);
+    NeuralModel b = neural_new(7);
+    List<Tainted int> seq = new List<Tainted int>();
+    seq.push(1); seq.push(2); seq.push(3); seq.push(4); seq.push(5);
+    assert(neural_train(a, seq, 0, 5) == neural_train(b, seq, 0, 5));
 }
