@@ -14,4 +14,5 @@ done
 sw_vers > out/mac.txt
 sysctl -n machdep.cpu.brand_string >> out/mac.txt
 print -r -- "started $(wc -l < out/ended.txt | tr -d ' ') kernels; $(grep -c ' 0$' out/ended.txt) switched the board off"
-print -r -- "----"; cat out/a_first.txt out/a_first.err
+print -r -- '----'; tail -n 1 -q out/*.txt | grep 'Helm: off' | sort | uniq -c
+cat out/a_first.txt out/a_first.err; tail -n 25 out/robot.txt; cat out/robot.err out/isolation.err; cat out/mac.txt

@@ -87,7 +87,7 @@ export void arm_kernel_entry(NGen g) {
     arm_settings(g);
     jmp_l(g, over);
     refuse(g, other_level, "Helm: the board did not start at the kernel's level (EL1); halted\n", 2);
-    refuse(g, too_old, "Helm: this CPU lacks PAN, CSV2, CSV3 or 16-bit ASIDs; halted\n", 2);
+    refuse(g, too_old, "Helm: this CPU lacks PAN, CSV2 or CSV3; halted\n", 2);
     refuse(g, no_chance, "Helm: this CPU gives no random numbers; halted\n", 2);
     refuse(g, no_memory, "Helm: the board's description has no usable memory for the kernel; halted\n", 4);
     bind(g, over);
@@ -125,8 +125,6 @@ void arm_wants(NGen g, int too_old, int no_chance) {
     arm_at_least(g, 60, 1, too_old);         // CSV3: what may not be read is not used even in passing
     arm_code(g, "d5380400");                 // mrs x0, ID_AA64PFR0_EL1
     arm_at_least(g, 56, 1, too_old);         // CSV2: one map's branches do not steer another's
-    arm_code(g, "d5380700");                 // mrs x0, ID_AA64MMFR0_EL1
-    arm_at_least(g, 4, 2, too_old);          // a number for every map
 }
 
 // Go to `lacking` unless the four bits of rax from `bit` on are at least `least`.
@@ -327,9 +325,9 @@ void arm_first_map(NGen g) {
 void arm_settings(NGen g) {
     mov_ri(g, RAX, 65280);                   // memory of kind 0 is a device's, of kind 1 ordinary
     arm_code(g, "d518a200");                 // msr mair_el1, x0
-    // Addresses of 48 bits, pages of 4 KiB, 40 bits of memory, map numbers of 16 bits; the upper half of
+    // Addresses of 48 bits, pages of 4 KiB, 40 bits of memory, map numbers of 8 bits; the upper half of
     // addresses leads nowhere, and what an upper table forbids stays forbidden below it.
-    mov_ri(g, RAX, 77317813520);             // 0x1200803510
+    mov_ri(g, RAX, 8598336784);              // 0x200803510
     arm_code(g, "d5182040");                 // msr tcr_el1, x0
     mov_ri(g, RAX, NK_ARM_RAM + NK_TABLES);
     arm_code(g, "d5182000");       // msr ttbr0_el1, x0
@@ -502,8 +500,16 @@ export void arm_set_timer(NGen g) {
 
 // Go to the program whose map starts at r9 in memory and whose registers lie in the page that sp leads to.
 export void arm_go(NGen g) {
-    // The map's number is the low part of its page's.
-    arm_code(g, "aa099129");       // orr x9, x9, x9, lsl #36
+    // The map's number, 1 to 32: which of the 32 pages for registers (kernel/helm/start.cap) this program's are in. So
+    // no two programs of one start share it, and none has the kernel's, which is 0. Every ARM processor has numbers
+    // that high; some, such as an Apple M2 in a virtual machine, have none above 255.
+    kernel_words(g, RCX);
+    load(g, RCX, RCX, NKW_SAVED_AT);
+    shift_ri(g, 5, RCX, 12);
+    alu_ri(g, 4, RCX, 31);
+    alu_ri(g, 0, RCX, 1);
+    shift_ri(g, 4, RCX, 48);
+    op_rr(g, 9, R9, RCX);
     arm_code(g, "d5182009");       // msr ttbr0_el1, x9
     arm_forget_maps(g);
     arm_kept(g, 1, NK_REG_RIP, true);

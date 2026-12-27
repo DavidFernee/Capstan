@@ -168,7 +168,7 @@ def system_registers(path):
 
 
 # How the kernel has to have set an ARM processor, by QEMU's names: see arm_settings in compiler/native_schooner_arm.cap.
-ARM_SETTINGS = {"TTBR0_EL1": ARM_HOME, "SCTLR": 0x3058181D, "TCR_EL1": 0x1200803510, "MAIR_EL1": 0xFF00, "CPACR": 0, "CNTKCTL": 0, "MDSCR_EL1": 0}
+ARM_SETTINGS = {"TTBR0_EL1": ARM_HOME, "SCTLR": 0x3058181D, "TCR_EL1": 0x200803510, "MAIR_EL1": 0xFF00, "CPACR": 0, "CNTKCTL": 0, "MDSCR_EL1": 0}
 
 
 def places(pages):
