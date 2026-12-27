@@ -72,6 +72,26 @@ export void opus_bits_begin(OpusBits b, Bytes data, ByteInt from, ByteInt end) {
     opus_refill(b, 128);
 }
 
+// Goes on in `b` from where `from` is.
+export void opus_bits_go_on(OpusBits b, OpusBits from) {
+    b.data = from.data;
+    b.from = 0;
+    b.end = from.end;
+    b.at = from.at;
+    b.from = from.from;
+    b.range = from.range;
+    b.value = from.value;
+    b.rest = from.rest;
+    b.used = from.used;
+    b.back = from.back;
+    b.spare = from.spare;
+    b.spares = from.spares;
+}
+
+// Leaves the last n bytes of the frame to someone else. None of its plain bits may have been read yet.
+//! needs 0 <= n, n <= 1275
+export void opus_bits_shorten(OpusBits b, ByteInt n) { b.end = opus_between(b.from, 1073741824, b.end - n); }
+
 // How many bits have been used, rounded up.
 //! gives 0 - 40 <= result, result <= 1099511627776
 export ByteInt opus_used(OpusBits b) { return b.used - opus_digits(b.range); }

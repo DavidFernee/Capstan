@@ -11,7 +11,7 @@ const int OPUS_LOW = 0 - 469762048;             // as quiet as a band can be, 2 
 
 //! always past.len() == 4360, fades.len() == 240, held.len() == 2, levels.len() == 42, before.len() == 42, earlier.len() == 42, tones.len() == 1920
 //! always 0 <= period, period <= 1022, 0 <= period_old, period_old <= 1022, 0 <= gain, gain <= 24576, 0 <= gain_old, gain_old <= 24576
-//! always 0 <= taps, taps <= 2, 0 <= taps_old, taps_old <= 2
+//! always 0 <= taps, taps <= 2, 0 <= taps_old, taps_old <= 2, 0 <= long, long <= 960
 export struct OpusTones {
     OpusShape s;
     OpusTurns t;
@@ -29,12 +29,13 @@ export struct OpusTones {
     ByteInt gain_old;
     ByteInt taps;
     ByteInt taps_old;
+    int long;               // how many moments the last frame had
 }
 
 export OpusTones opus_tones_new() {
     OpusTones o = new OpusTones{
         s: opus_shape(), t: opus_turns(), q: opus_sharing(), past: opus_zeros(4360), fades: opus_zeros(240), held: opus_zeros(2), levels: opus_zeros(42), before: opus_zeros(42),
-        earlier: opus_zeros(42), tones: opus_zeros(1920), period: 0, period_old: 0, gain: 0, gain_old: 0, taps: 0, taps_old: 0
+        earlier: opus_zeros(42), tones: opus_zeros(1920), period: 0, period_old: 0, gain: 0, gain_old: 0, taps: 0, taps_old: 0, long: 0
     };
     opus_tones_reset(o);
     return o;
@@ -263,8 +264,8 @@ void opus_to_moments(OpusTones o, int c, int size, bool short) {
     if (short) { blocks = 1 << size; each = 0; }
     int step = 120 << each;
     int base = c * 2180;
-    // What was given moves back, to leave room for the frame.
-    for (int i = 0; i < OPUS_FAR; i += 1) { opus_put(o.past, base + i, opus_get(o.past, base + i + n, OPUS_LOUD)); }
+    // What was given moves back, to leave room for the frame. The last one may have had another length.
+    for (int i = 0; i < OPUS_FAR; i += 1) { opus_put(o.past, base + i, opus_get(o.past, base + i + o.long, OPUS_LOUD)); }
     for (int i = 0; i < n + 120; i += 1) {
         ByteInt v = 0;
         if (i < 120) { v = opus_get(o.fades, c * 120 + i, OPUS_LOUD); }
@@ -455,6 +456,7 @@ void opus_heard_frame(OpusTones o, OpusHints h, int size, bool short, int channe
             if (size > 0) { opus_repeats(o, at + 120, n - 120, o.period, h.period, o.gain, h.gain, o.taps, h.taps); }
         }
     }
+    o.long = n;
     o.period_old = o.period;
     o.gain_old = o.gain;
     o.taps_old = o.taps;

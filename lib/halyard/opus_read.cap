@@ -2,12 +2,12 @@
 // the first packet).
 //
 // Opus writes sound in two ways: as tones, which music and nearly every film on the web uses, and as a voice, for
-// speech at low rates. The first is read here. A packet of the second is refused by name.
+// speech at low rates. A packet has either, or both at once.
 //
 // Every packet gives up to 120 ms of sound at 48,000 moments a second, 16 bits for each speaker. A frame that the
 // sender left out, because there was nothing to hear, is given as silence that the last frame fades into.
 
-import "opus_tones.cap";
+import "opus_mix.cap";
 import "video.cap";
 
 export const int OPUS_RATE = 48000;
@@ -17,7 +17,7 @@ const int OPUS_MOST_BYTES = 1275;               // in one frame
 //! always 1 <= speakers, speakers <= 2, 0 <= moments, moments <= 5760, out.len() == 23040, sizes.len() == 48
 //! always 0 <= early, early <= 65535, 0 - 32768 <= louder, louder <= 32767
 export opaque struct Opus {
-    OpusTones tones;
+    OpusMix mix;
     int speakers;
     ByteInt early;              // how many moments at the beginning are not meant to be heard
     ByteInt louder;             // how much louder to make it, in 1/256 of a decibel
@@ -38,13 +38,13 @@ ByteInt opus_told(Bytes b, ByteInt at) {
 
 // A sound that has not begun: opus_begin comes first.
 export Opus opus_open() {
-    return new Opus{tones: opus_tones_new(), speakers: 1, early: 0, louder: 0, out: video_room(23040, 0), moments: 0, sizes: opus_zeros(48), wrong: "not_begun"};
+    return new Opus{mix: opus_mix_new(), speakers: 1, early: 0, louder: 0, out: video_room(23040, 0), moments: 0, sizes: opus_zeros(48), wrong: "not_begun"};
 }
 
 // Begins a sound from what is written before its first packet (RFC 7845, section 5.1), and says "" or why it cannot
 // be played.
 export string opus_begin(Opus o, Bytes head) {
-    opus_tones_reset(o.tones);
+    opus_mix_reset(o.mix);
     o.moments = 0;
     o.wrong = opus_head_wrong(head);
     if (o.wrong != "") { return o.wrong; }
@@ -69,7 +69,7 @@ string opus_head_wrong(Bytes head) {
 }
 
 // Forgets what came before, to go on from another place in the sound.
-export void opus_restart(Opus o) { opus_tones_reset(o.tones); }
+export void opus_restart(Opus o) { opus_mix_reset(o.mix); }
 
 export string opus_why(Opus o) { return o.wrong; }
 
@@ -95,24 +95,17 @@ export string opus_packet(Opus o, Bytes data) {
     if (found < 1) { return "bad_packet"; }
     int frames = opus_small(found >>> 16, 48);
     ByteInt at = found & 65535;
-    if (way < 16) { return "unsupported_speech"; }
-    int size = opus_small(way & 3, 3);
-    if (frames * (120 << size) > OPUS_MOST_MOMENTS) { return "bad_packet"; }
+    int kind = opus_small(way, 31);
+    int long = opus_mix_long(kind);
+    if (frames * long > OPUS_MOST_MOMENTS) { return "bad_packet"; }
     int channels = 1;
     if ((first & 4) != 0) { channels = 2; }
-    int past = 21;
-    if (way < 28) { past = 19; }
-    if (way < 24) { past = 17; }
-    if (way < 20) { past = 13; }
     //! keeps 0 <= at, at <= 1048576
     for (int f = 0; f < frames; f += 1) {
         ByteInt n = opus_between(0, OPUS_MOST_BYTES, opus_get(o.sizes, f, OPUS_MOST_BYTES));
-        ByteInt end = at + n;
-        if (n < 2) { n = 0; }
-        opus_bits_begin(o.tones.s.bits, data, at, at + n);
-        opus_tones_frame(o.tones, n, 0, past, size, channels, o.speakers);
-        opus_write(o, 120 << size);
-        at = opus_between(0, 1048576, end);
+        opus_mix_frame(o.mix, data, at, n, kind, channels, o.speakers);
+        opus_write(o, long);
+        at = opus_between(0, 1048576, at + n);
     }
     return "";
 }
@@ -129,13 +122,13 @@ export ByteInt opus_byte(Opus o, int i) {
 }
 
 // Writes a frame's moments after those that are there.
-//! needs 0 <= n, n <= 960
+//! needs 0 <= n, n <= 2880
 void opus_write(Opus o, int n) {
     if (o.moments + n > OPUS_MOST_MOMENTS) { return; }
     for (int i = 0; i < n; i += 1) {
         for (int c = 0; c < o.speakers; c += 1) {
             if (c <= 1) {
-                ByteInt v = opus_moment(o.tones, c, i);
+                ByteInt v = opus_mix_moment(o.mix, c, i);
                 if (o.louder != 0) { v = opus_louder_by(v, o.louder); }
                 v = opus_between(-32768, 32767, (v + 2048) >> 12);
                 ByteInt at = ((o.moments + i) * o.speakers + c) * 2;
@@ -148,7 +141,7 @@ void opus_write(Opus o, int n) {
 }
 
 // Makes a moment louder by so many 1/256 of a decibel.
-//! needs 0 - 134217728 <= v, v <= 134217728, 0 - 32768 <= by, by <= 32767
+//! needs 0 - 268435456 <= v, v <= 268435456, 0 - 32768 <= by, by <= 32767
 //! gives 0 - 134217728 <= result, result <= 134217728
 ByteInt opus_louder_by(ByteInt v, ByteInt by) {
     ByteInt times = by * 10885;                     // as a power of 2, in units of 1/2^24
@@ -335,7 +328,6 @@ test "Opus packets that are put together wrongly are refused by name, and the ne
     wrong.push("ff8309");                   // three frames of their own sizes, and only one size
     wrong.push("ff02010203");               // two frames of the same size, in three bytes
     for (int i = 0; i < wrong.len(); i += 1) { assert(opus_packet(o, halyard_test_bytes(wrong[i])) == "bad_packet" && opus_moments(o) == 0); }
-    assert(opus_packet(o, halyard_test_bytes("0801020304")) == "unsupported_speech");
     assert(opus_packet(o, good) == "" && opus_moments(o) == 960);
     // Frames that were left out, and the shortest ones there are.
     assert(opus_packet(o, halyard_test_bytes("fc")) == "" && opus_moments(o) == 960);

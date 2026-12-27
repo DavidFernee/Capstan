@@ -1,0 +1,227 @@
+// Shanty: what one frame of an Opus voice says (RFC 6716, sections 4.2.7.1 to 4.2.7.8, "SILK").
+//
+// A voice is written as a mouth and a throat: the form of the mouth, how loud it is, the pitch and how steady it is,
+// and small pulses that set it all going. This file only reads them. voice_sound.cap makes the sound.
+
+import "opus_bits.cap";
+import "voice_tables.cap";
+
+// One frame, 10 or 20 ms of one side, as it is written.
+//! always 0 <= kind, kind <= 2, 0 <= high, high <= 1, 0 <= afresh, afresh <= 1, 0 <= rough, rough <= 31, 0 <= blend, blend <= 4
+//! always 0 <= pitch, pitch <= 65535, 0 <= bend, bend <= 33, 0 <= echo_from, echo_from <= 24, 0 <= trust, trust <= 2, 0 <= seed, seed <= 3
+//! always louds.len() == 4, finer.len() == 16, echoes.len() == 4, counts.len() == 20, more.len() == 20, tree.len() == 32, pulses.len() == 320
+export struct OpusVoiceFrame {
+    ByteInt kind;               // 0 for next to nothing, 1 for breath, 2 for a voice with a pitch
+    ByteInt high;               // whether its smallest pulses stand for more
+    ByteInt afresh;             // whether the first loudness stands by itself
+    List<ByteInt> louds;        // the first loudness, and by how much each part differs from the one before
+    ByteInt rough;
+    List<ByteInt> finer;
+    ByteInt blend;              // how much of this frame's form the first half has, 4 for all of it
+    ByteInt pitch;              // moments from one beat of the throat to the next, 32,768 added
+    ByteInt bend;
+    List<ByteInt> echoes;
+    ByteInt echo_from;
+    ByteInt trust;
+    ByteInt seed;
+    List<ByteInt> counts;
+    List<ByteInt> more;
+    List<ByteInt> tree;
+    List<ByteInt> pulses;
+}
+
+export OpusVoiceFrame opus_voice_frame() {
+    return new OpusVoiceFrame{
+        kind: 0, high: 0, afresh: 0, louds: opus_zeros(4), rough: 0, finer: opus_zeros(16), blend: 4, pitch: 32868, bend: 0, echoes: opus_zeros(4), echo_from: 0, trust: 0, seed: 0,
+        counts: opus_zeros(20), more: opus_zeros(20), tree: opus_zeros(32), pulses: opus_zeros(320)
+    };
+}
+
+// One of the answers whose chances begin at a place.
+//! needs 0 <= at, at <= 65536
+//! gives 0 <= result, result <= 63
+export ByteInt opus_voice_answer(OpusBits b, OpusVoiceTables t, ByteInt at) { return opus_answer(b, t.chances, at, 8); }
+
+// Reads a frame. `rate` is 0, 1 or 2 for 8, 12 or 16 thousand moments a second, `parts` 2 or 4 for 10 or 20 ms. It
+// follows another when `follows`, which had a pitch if f.kind is still 2. `trusted` says that how much to trust what
+// came before is written too.
+//! needs 0 <= rate, rate <= 2, 2 <= parts, parts <= 4
+export void opus_voice_read(OpusBits b, OpusVoiceTables t, OpusVoiceFrame f, int rate, int parts, Tainted bool active, Tainted bool follows, Tainted bool trusted) {
+    ByteInt before = f.kind;
+    ByteInt kind = 0;
+    if (active) { kind = 2 + opus_between(0, 3, opus_voice_answer(b, t, VOICE_KIND + 2)); } else { kind = opus_between(0, 1, opus_voice_answer(b, t, VOICE_KIND)); }
+    f.kind = opus_between(0, 2, kind >>> 1);
+    f.high = kind & 1;
+    f.afresh = 1;
+    if (follows) { f.afresh = 0; }
+    opus_voice_louds(b, t, f, parts);
+    opus_voice_form(b, t, f, rate);
+    f.blend = 4;
+    if (parts == 4) { f.blend = opus_between(0, 4, opus_voice_answer(b, t, VOICE_BLEND)); }
+    f.trust = 0;
+    if (f.kind == 2) {
+        ByteInt stepped = 0;
+        if (follows && before == 2) { stepped = 1; }
+        opus_voice_pitch(b, t, f, rate, parts, stepped);
+        ByteInt steady = opus_between(0, 2, opus_voice_answer(b, t, VOICE_STEADY));
+        f.echo_from = opus_between(0, 24, 8 * steady * (steady + 1) / 2);
+        for (int i = 0; i < parts; i += 1) { opus_put(f.echoes, i, opus_voice_answer(b, t, VOICE_ECHO + f.echo_from)); }
+        if (trusted) { f.trust = opus_between(0, 2, opus_voice_answer(b, t, VOICE_TRUST)); }
+    }
+    f.seed = opus_between(0, 3, opus_voice_answer(b, t, VOICE_EVEN));
+    opus_voice_pulses(b, t, f, opus_voice_blocks(rate, parts));
+}
+
+//! needs 2 <= parts, parts <= 4
+void opus_voice_louds(OpusBits b, OpusVoiceTables t, OpusVoiceFrame f, int parts) {
+    for (int i = 0; i < parts; i += 1) {
+        if (i == 0 && f.afresh == 1) {
+            ByteInt upper = opus_voice_answer(b, t, VOICE_LOUD + 8 * f.kind);
+            ByteInt lower = opus_voice_answer(b, t, VOICE_LOUD + 24);
+            opus_put(f.louds, 0, 8 * upper + lower);
+        } else {
+            opus_put(f.louds, i, opus_voice_answer(b, t, VOICE_LOUDER));
+        }
+    }
+}
+
+//! needs 0 <= rate, rate <= 2
+void opus_voice_form(OpusBits b, OpusVoiceTables t, OpusVoiceFrame f, int rate) {
+    ByteInt voiced = 0;
+    if (f.kind == 2) { voiced = 32; }
+    int n = 10;
+    int wide = 0;
+    if (rate == 2) { n = 16; wide = 1; }
+    f.rough = opus_between(0, 31, opus_voice_answer(b, t, VOICE_FORM + 64 * wide + voiced));
+    for (int i = 0; i < n; i += 1) {
+        ByteInt way = 8 * wide + opus_entry(t.forms, VOICE_WAY + 320 * wide + f.rough * n + i, 7);
+        ByteInt v = opus_voice_answer(b, t, VOICE_FINER + 9 * way) - 4;
+        if (v >= 4) { v += opus_voice_answer(b, t, VOICE_FURTHER); }
+        if (v <= -4) { v -= opus_voice_answer(b, t, VOICE_FURTHER); }
+        opus_put(f.finer, i, v);
+    }
+}
+
+// The pitch, and how it bends from part to part.
+//! needs 0 <= rate, rate <= 2, 0 <= stepped, stepped <= 1
+void opus_voice_pitch(OpusBits b, OpusVoiceTables t, OpusVoiceFrame f, int rate, int parts, ByteInt stepped) {
+    ByteInt step = 0;
+    if (stepped == 1) { step = opus_voice_answer(b, t, VOICE_PITCH_STEP); }
+    if (step > 0) {
+        f.pitch = opus_between(0, 65535, f.pitch + step - 9);
+    } else {
+        ByteInt upper = opus_voice_answer(b, t, VOICE_PITCH);
+        ByteInt lower = opus_voice_answer(b, t, VOICE_PITCH_LOW + rate * (rate + 3));
+        f.pitch = 32768 + upper * (4 + 2 * rate) + lower + 16 + 8 * rate;
+    }
+    int from = VOICE_BENDS;
+    if (rate > 0) { from += 14; }
+    if (parts == 4) {
+        from += 3;
+        if (rate > 0) { from += 9; }
+    }
+    f.bend = opus_between(0, 33, opus_voice_answer(b, t, from));
+}
+
+// ---- pulses ---------------------------------------------------------------------------
+
+// How many blocks of 16 moments a frame has.
+//! needs 0 <= rate, rate <= 2
+//! gives 5 <= result, result <= 20
+export int opus_voice_blocks(int rate, int parts) {
+    if (parts == 4) { return 10 + 5 * rate; }
+    if (rate == 1) { return 8; }
+    if (rate == 2) { return 10; }
+    return 5;
+}
+
+// First how many pulses every block has, then where they are, then finer bits, then which are below 0.
+//! needs 0 <= blocks, blocks <= 20
+void opus_voice_pulses(OpusBits b, OpusVoiceTables t, OpusVoiceFrame f, int blocks) {
+    ByteInt voiced = 0;
+    if (f.kind == 2) { voiced = 9; }
+    ByteInt rate = opus_between(0, 8, opus_voice_answer(b, t, VOICE_RATE + voiced));
+    for (int k = 0; k < blocks; k += 1) {
+        ByteInt more = 0;
+        ByteInt n = opus_voice_answer(b, t, VOICE_COUNT + 18 * rate);
+        //! keeps 0 <= more, more <= i
+        for (int i = 0; i < 10; i += 1) {
+            if (n >= 17) {
+                more += 1;
+                int row = 9;
+                if (i == 9) { row = 10; }
+                n = opus_voice_answer(b, t, VOICE_COUNT + 18 * row);
+            }
+        }
+        opus_put(f.counts, k, opus_between(0, 16, n));
+        opus_put(f.more, k, more);
+    }
+    opus_clear(f.pulses, 0, 320);
+    for (int k = 0; k < blocks; k += 1) { if (opus_get(f.counts, k, 16) > 0) { opus_voice_places(b, t, f, k); } }
+    for (int k = 0; k < blocks; k += 1) {
+        ByteInt more = opus_get(f.more, k, 10);
+        if (more > 0) { opus_voice_smaller(b, t, f, k, more); }
+    }
+    for (int k = 0; k < blocks; k += 1) {
+        ByteInt n = opus_get(f.counts, k, 16);
+        if (n > 0 || opus_get(f.more, k, 10) > 0) { opus_voice_signs(b, t, f, k, opus_between(0, 6, n)); }
+    }
+}
+
+// Where a block's pulses are. The block is halved, and halved again, and each time it says how many are in the first
+// half. Half n of the tree has halves 2n and 2n + 1; they are read in this order.
+//! needs 0 <= k, k <= 19
+void opus_voice_places(OpusBits b, OpusVoiceTables t, OpusVoiceFrame f, int k) {
+    opus_put(f.tree, 1, opus_get(f.counts, k, 16));
+    int half = 1;
+    for (int i = 0; i < 15; i += 1) {
+        if (half >= 1 && half <= 15) {
+            ByteInt n = opus_get(f.tree, half, 16);
+            ByteInt first = 0;
+            int size = opus_voice_depth(half);
+            if (n > 0) { first = opus_between(0, 16, opus_voice_answer(b, t, VOICE_SPLIT + 152 * size + opus_between(0, 1024, (n - 1) * (n + 2) / 2))); }
+            opus_put(f.tree, 2 * half, first);
+            opus_put(f.tree, 2 * half + 1, n - first);
+            half = opus_voice_next_half(half);
+        }
+    }
+    for (int i = 0; i < 16; i += 1) { opus_put(f.pulses, 16 * k + i, opus_between(0, 16, opus_get(f.tree, 16 + i, 16))); }
+}
+
+// How often half n was halved to come to it.
+//! gives 0 <= result, result <= 3
+int opus_voice_depth(int n) {
+    if (n >= 8) { return 3; }
+    if (n >= 4) { return 2; }
+    if (n >= 2) { return 1; }
+    return 0;
+}
+
+// The half read after half n: its own first half, or else the second half of the last one that still has it to come.
+//! needs 1 <= n, n <= 15
+//! gives 1 <= result, result <= 15
+int opus_voice_next_half(int n) {
+    if (n < 8) { return 2 * n; }
+    if (n % 2 == 0) { return n + 1; }
+    if (n % 4 == 1) { return n / 4 * 2 + 1; }
+    return 3;
+}
+
+// More bits for each pulse of a block, the largest first.
+//! needs 0 <= k, k <= 19, 0 <= more, more <= 10
+void opus_voice_smaller(OpusBits b, OpusVoiceTables t, OpusVoiceFrame f, int k, ByteInt more) {
+    for (int i = 0; i < 16; i += 1) {
+        ByteInt v = opus_get(f.pulses, 16 * k + i, 16);
+        for (int j = 0; j < 10; j += 1) { if (j < more) { v = opus_between(0, 32767, 2 * v + opus_voice_answer(b, t, VOICE_SMALLER)); } }
+        opus_put(f.pulses, 16 * k + i, v);
+    }
+}
+
+//! needs 0 <= k, k <= 19, 0 <= n, n <= 6
+void opus_voice_signs(OpusBits b, OpusVoiceTables t, OpusVoiceFrame f, int k, ByteInt n) {
+    ByteInt row = VOICE_SIGN + (f.kind * 2 + f.high) * 14 + n * 2;
+    for (int i = 0; i < 16; i += 1) {
+        ByteInt v = opus_get(f.pulses, 16 * k + i, 32767);
+        if (v > 0) { if (opus_voice_answer(b, t, row) == 0) { opus_put(f.pulses, 16 * k + i, -v); } }
+    }
+}

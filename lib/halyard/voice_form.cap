@@ -1,0 +1,338 @@
+// Shanty: the form of the mouth in an Opus voice, as a filter (RFC 6716, section 4.2.7.5, with RFC 8251, section 6).
+//
+// The form is written as ten or sixteen places between low and high, where the voice is strong if two are near each
+// other. They become the numbers of a filter that works out each moment from those before it. A filter like that can
+// run away, so it is made duller until it cannot. All decoders must come to the same numbers here.
+
+import "voice_tables.cap";
+
+//! always sharp.len() == 16, places.len() == 17, turns.len() == 16, one.len() == 10, two.len() == 10, wide.len() == 16, row.len() == 16, next.len() == 16
+export struct OpusVoiceForm {
+    List<ByteInt> sharp;        // how much finer each place is
+    List<ByteInt> places;       // the places, 32,768 being the highest
+    List<ByteInt> turns;        // their cosines, in the order they are multiplied in
+    List<ByteInt> one;          // the two halves of the filter
+    List<ByteInt> two;
+    List<ByteInt> wide;         // the filter, 131,072 being 1
+    List<ByteInt> row;
+    List<ByteInt> next;
+}
+
+export OpusVoiceForm opus_voice_form_new() {
+    return new OpusVoiceForm{
+        sharp: opus_zeros(16), places: opus_zeros(17), turns: opus_zeros(16), one: opus_zeros(10), two: opus_zeros(10), wide: opus_zeros(16), row: opus_zeros(16), next: opus_zeros(16)
+    };
+}
+
+// Two to the power of v/128, as the standard comes near to it.
+//! needs 0 <= v, v <= 3967
+//! gives 0 <= result, result <= 2147483647
+export ByteInt opus_voice_power(ByteInt v) {
+    ByteInt whole = opus_between(0, 30, v >>> 7);
+    ByteInt part = v & 127;
+    ByteInt one = 1 << whole;
+    ByteInt more = opus_between(0, 127, ((-174 * part * (128 - part)) >> 16) + part);
+    return opus_between(0, 2147483647, one + more * (one >>> 7));
+}
+
+// ---- the places -----------------------------------------------------------------------
+
+// Number i of rough form `rough`, or what is before the first and after the last.
+//! needs 0 <= rough, rough <= 31
+//! gives 0 <= result, result <= 256
+ByteInt opus_voice_rough(OpusVoiceTables t, ByteInt rough, bool wide, int i) {
+    int n = 10;
+    int from = VOICE_ROUGH;
+    if (wide) { n = 16; from += 320; }
+    if (i < 0) { return 0; }
+    if (i >= n) { return 256; }
+    return opus_entry(t.forms, from + rough * n + i, 255);
+}
+
+// Works out the places from a rough form and what makes it finer, and leaves them in f.places.
+//! needs 0 <= rough, rough <= 31
+export void opus_voice_places_of(OpusVoiceForm f, OpusVoiceTables t, ByteInt rough, List<ByteInt> finer, bool wide) {
+    int n = 10;
+    int ways = VOICE_CARRY;
+    int weights = VOICE_WEIGHT;
+    int step = 11796;
+    if (wide) { n = 16; ways += 320; weights += 32; step = 9830; }
+    ByteInt after = 0;
+    //! keeps 0 - 32768 <= after, after <= 32767
+    for (int k = 0; k < n; k += 1) {
+        int i = n - 1 - k;
+        ByteInt v = opus_get(finer, i, 10);
+        ByteInt own = v * 1024;
+        if (v > 0) { own -= 102; }
+        if (v < 0) { own += 102; }
+        ByteInt which = opus_entry(t.forms, ways + rough * n + i, 1);
+        ByteInt carried = (after * opus_int_at(t, weights + 16 * which + i)) >> 8;
+        after = opus_between(-32768, 32767, carried + ((own * step) >> 16));
+        opus_put(f.sharp, i, after);
+    }
+    for (int i = 0; i < n; i += 1) {
+        ByteInt here = opus_voice_rough(t, rough, wide, i);
+        ByteInt below = opus_between(1, 256, here - opus_voice_rough(t, rough, wide, i - 1));
+        ByteInt above = opus_between(1, 256, opus_voice_rough(t, rough, wide, i + 1) - here);
+        ByteInt heavy = opus_voice_heavy(1024 / below + 1024 / above);
+        ByteInt v = opus_get(f.sharp, i, 32768) * 16384;
+        ByteInt part = opus_between(0, 536870912, v);
+        if (v < 0) { part = opus_between(0, 536870912, -v); }
+        part = part / heavy;
+        if (v < 0) { part = -part; }
+        opus_put(f.places, i, opus_between(0, 32767, here * 128 + part));
+    }
+    opus_voice_apart(f, t, wide);
+}
+
+//! needs 0 <= at, at <= 65536
+//! gives 0 <= result, result <= 255
+ByteInt opus_int_at(OpusVoiceTables t, ByteInt at) { return opus_entry(t.forms, at, 255); }
+
+// The root of v times 512 times 256, as the standard comes near to it.
+//! needs 0 <= v, v <= 2048
+//! gives 1 <= result, result <= 65536
+ByteInt opus_voice_heavy(ByteInt v) {
+    ByteInt square = v * 65536;
+    ByteInt digits = opus_between(9, 32, opus_digits(square));
+    ByteInt part = (square >>> (digits - 8)) & 127;
+    ByteInt y = 46214;
+    if ((digits & 1) == 1) { y = 32768; }
+    y = y >>> ((32 - digits) >>> 1);
+    return opus_between(1, 65536, y + ((213 * part * y) >>> 16));
+}
+
+// How far place i must be from the one before.
+//! needs 0 <= row, row <= 17
+//! gives 0 <= result, result <= 461
+int opus_voice_least(OpusVoiceTables t, int row, int i) { return opus_int(t.forms, VOICE_APART + row + i, 461); }
+
+// Moves places that are too near each other apart. First gently, up to twenty times, then all of them at once.
+void opus_voice_apart(OpusVoiceForm f, OpusVoiceTables t, bool wide) {
+    int n = 10;
+    int row = 0;
+    if (wide) { n = 16; row = 17; }
+    Tainted bool more = true;
+    for (int turn = 0; turn < 20; turn += 1) { if (more) { more = opus_voice_apart_once(f, t, n, row); } }
+    if (!more) { return; }
+    // In order, from low to high.
+    for (int i = 1; i < n; i += 1) {
+        for (int k = 0; k < i; k += 1) {
+            int j = i - k;
+            ByteInt high = opus_get(f.places, j, 32768);
+            ByteInt low = opus_get(f.places, j - 1, 32768);
+            if (low > high) {
+                opus_put(f.places, j, low);
+                opus_put(f.places, j - 1, high);
+            }
+        }
+    }
+    ByteInt last = 0;
+    //! keeps 0 <= last, last <= 32767
+    for (int i = 0; i < n; i += 1) {
+        ByteInt least = opus_between(0, 32767, last + opus_voice_least(t, row, i));
+        ByteInt v = opus_get(f.places, i, 32768);
+        if (v < least) { v = least; }
+        opus_put(f.places, i, v);
+        last = opus_between(0, 32767, v);
+    }
+    last = 32768;
+    //! keeps 0 - 32768 <= last, last <= 32768
+    for (int k = 0; k < n; k += 1) {
+        int i = n - 1 - k;
+        ByteInt most = last - opus_voice_least(t, row, i + 1);
+        ByteInt v = opus_get(f.places, i, 32768);
+        if (v > most) { v = most; }
+        opus_put(f.places, i, v);
+        last = opus_between(-32768, 32768, v);
+    }
+}
+
+// Moves the two places that are most too near, and says whether there were any.
+//! needs 10 <= n, n <= 16, 0 <= row, row <= 17
+Tainted bool opus_voice_apart_once(OpusVoiceForm f, OpusVoiceTables t, int n, int row) {
+    ByteInt worst = 65536;
+    int at = 0;
+    ByteInt before = 0;
+    //! keeps 0 - 65536 <= before, before <= 65536, 0 <= at, at <= n
+    for (int i = 0; i <= n; i += 1) {
+        ByteInt here = 32768;
+        if (i < n) { here = opus_get(f.places, i, 32768); }
+        ByteInt room = here - before - opus_voice_least(t, row, i);
+        if (room < worst) { worst = room; at = i; }
+        before = here;
+    }
+    if (worst >= 0) { return false; }
+    if (at < 1) {
+        opus_put(f.places, 0, opus_voice_least(t, row, 0));
+        return true;
+    }
+    if (at >= n) {
+        opus_put(f.places, n - 1, 32768 - opus_voice_least(t, row, n));
+        return true;
+    }
+    int least = opus_voice_least(t, row, at);
+    int low = least / 2;
+    int high = 32768 - least / 2;
+    //! keeps 0 <= low, low <= 461 * (i + 1), high <= 32768, 32768 - 461 * (i + 1) <= high
+    for (int i = 0; i <= n; i += 1) {
+        if (i < at) { low += opus_voice_least(t, row, i); }
+        if (i > at) { high -= opus_voice_least(t, row, i); }
+    }
+    ByteInt middle = (opus_get(f.places, at - 1, 32768) + opus_get(f.places, at, 32768) + 1) >> 1;
+    if (middle > high) { middle = high; }
+    if (middle < low) { middle = low; }
+    middle = middle - least / 2;
+    opus_put(f.places, at - 1, middle);
+    opus_put(f.places, at, middle + least);
+    return true;
+}
+
+// ---- from the places to the filter ----------------------------------------------------
+
+// Works out the filter for the places p, and puts it in `filter`, 4,096 being 1.
+//! gives filter.len() == was(filter.len())
+export void opus_voice_filter(OpusVoiceForm f, OpusVoiceTables t, List<ByteInt> p, List<ByteInt> filter, bool wide) {
+    int half = 5;
+    int row = 0;
+    if (wide) { half = 8; row = 16; }
+    for (int i = 0; i < 2 * half; i += 1) {
+        ByteInt place = opus_between(0, 32767, opus_get(p, i, 32768));
+        ByteInt upper = place >>> 8;
+        ByteInt here = opus_entry(t.forms, VOICE_COSINE + upper, 8192);
+        ByteInt next = opus_entry(t.forms, VOICE_COSINE + 1 + upper, 8192);
+        opus_put(f.turns, opus_int(t.forms, VOICE_ORDER + row + i, 15), ((here - 4096) * 256 + (next - here) * (place & 255) + 4) >> 3);
+    }
+    opus_voice_half(f.one, f.turns, 0, half);
+    opus_voice_half(f.two, f.turns, 1, half);
+    for (int k = 0; k < half; k += 1) {
+        ByteInt sum = opus_get(f.one, k + 1, 1073741824) + opus_get(f.one, k, 1073741824);
+        ByteInt apart = opus_get(f.two, k + 1, 1073741824) - opus_get(f.two, k, 1073741824);
+        opus_put(f.wide, k, -apart - sum);
+        opus_put(f.wide, 2 * half - 1 - k, apart - sum);
+    }
+    opus_voice_smaller_filter(f, 2 * half);
+    Tainted bool steady = false;
+    for (int turn = 0; turn < 16; turn += 1) {
+        if (!steady) { steady = opus_voice_steady(f, 2 * half); }
+        if (!steady) { opus_voice_duller(f, 2 * half, 65536 - (2 << turn)); }
+    }
+    for (int k = 0; k < 16; k += 1) {
+        ByteInt v = 0;
+        if (k < 2 * half) { v = opus_between(-32768, 32767, (opus_get(f.wide, k, 4294967296) + 16) >> 5); }
+        opus_put(filter, k, v);
+    }
+}
+
+// One half of the filter: every second turn multiplied together.
+//! needs 0 <= first, first <= 1, 5 <= half, half <= 8
+//! gives x.len() == was(x.len())
+void opus_voice_half(List<ByteInt> x, List<ByteInt> turns, int first, int half) {
+    opus_clear(x, 0, 10);
+    opus_put(x, 0, 65536);
+    opus_put(x, 1, -opus_get(turns, first, 131072));
+    for (int k = 1; k < half; k += 1) {
+        ByteInt turn = opus_get(turns, 2 * k + first, 131072);
+        // From the end, so that what is still to be used is what it was. The last one is twice the one before it.
+        opus_put(x, k + 1, 2 * opus_get(x, k - 1, 1073741824) - ((turn * opus_get(x, k, 1073741824) + 32768) >> 16));
+        for (int i = 0; i < k; i += 1) {
+            int j = k - i;
+            ByteInt two = 0;
+            if (j >= 2) { two = opus_get(x, j - 2, 1073741824); }
+            opus_put(x, j, opus_get(x, j, 1073741824) + two - ((turn * opus_get(x, j - 1, 1073741824) + 32768) >> 16));
+        }
+    }
+}
+
+// Makes a filter duller: each number smaller than the one before by the same part of 65,536.
+//! needs 0 <= n, n <= 16, 0 <= part, part <= 65536
+void opus_voice_duller(OpusVoiceForm f, int n, ByteInt part) {
+    ByteInt now = part;
+    //! keeps 0 <= now, now <= 65536
+    for (int k = 0; k < n; k += 1) {
+        opus_put(f.wide, k, (opus_get(f.wide, k, 4294967296) * now) >> 16);
+        now = opus_between(0, 65536, (part * now + 32768) >> 16);
+    }
+}
+
+// Makes it duller until every number fits in 16 bits.
+//! needs 10 <= n, n <= 16
+void opus_voice_smaller_filter(OpusVoiceForm f, int n) {
+    Tainted bool more = true;
+    for (int turn = 0; turn < 10; turn += 1) {
+        if (more) {
+            ByteInt most = 0;
+            int at = 0;
+            //! keeps 0 <= most, most <= 4294967296, 0 <= at, at <= 15
+            for (int k = 0; k < n; k += 1) {
+                ByteInt v = opus_get(f.wide, k, 4294967296);
+                if (v < 0) { v = -v; }
+                if (v > most) { most = v; at = k; }
+            }
+            most = opus_between(0, 163838, (most + 16) >> 5);
+            if (most > 32767) {
+                ByteInt by = opus_between(1, 1048576, (most * (at + 1)) >>> 2);
+                opus_voice_duller(f, n, opus_between(0, 65536, 65470 - opus_between(0, 65470, ((most - 32767) * 16384) / by)));
+            } else {
+                more = false;
+            }
+        }
+    }
+    if (more) {
+        for (int k = 0; k < n; k += 1) { opus_put(f.wide, k, opus_between(-32768, 32767, (opus_get(f.wide, k, 4294967296) + 16) >> 5) * 32); }
+    }
+}
+
+// Whether the filter cannot run away. It is taken apart, its last number first, and none of the parts may be as large
+// as 1, nor all of them together let through too much.
+//! needs 10 <= n, n <= 16
+Tainted bool opus_voice_steady(OpusVoiceForm f, int n) {
+    ByteInt sum = 0;
+    //! keeps 0 - 134217729 * i <= sum, sum <= 134217729 * i
+    for (int k = 0; k < n; k += 1) {
+        ByteInt v = (opus_get(f.wide, k, 4294967296) + 16) >> 5;
+        sum += v;
+        opus_put(f.row, k, v * 4096);
+    }
+    if (sum > 4096) { return false; }
+    ByteInt all = 1073741824;
+    //! keeps 0 <= all, all <= 1073741824
+    for (int i = 0; i < n; i += 1) {
+        int k = n - 1 - i;
+        ByteInt last = opus_get(f.row, k, 2147483648);
+        if (last > 16773022 || last < -16773022) { return false; }
+        ByteInt part = last * -128;
+        ByteInt left = opus_between(1, 1073741824, 1073741824 - opus_voice_square(part));
+        all = opus_between(0, 1073741824, ((all * left) >>> 32) * 4);
+        if (all < 107374) { return false; }
+        if (k > 0) { if (!opus_voice_step_down(f, k, part, left)) { return false; } }
+    }
+    return true;
+}
+
+//! needs 0 - 2147483648 <= v, v <= 2147483648
+//! gives 0 <= result, result <= 1073741824
+ByteInt opus_voice_square(ByteInt v) {
+    ByteInt n = v;
+    if (n < 0) { n = -n; }
+    return opus_between(0, 1073741824, (n * n) >>> 32);
+}
+
+// Takes the last number, `part`, out of the filter, which leaves k numbers. It says false if they are too large.
+//! needs 1 <= k, k <= 15, 0 - 2147483648 <= part, part <= 2147483648, 1 <= left, left <= 1073741824
+Tainted bool opus_voice_step_down(OpusVoiceForm f, int k, ByteInt part, ByteInt left) {
+    ByteInt digits = opus_between(17, 31, opus_digits(left));
+    ByteInt less = digits - 16;
+    ByteInt rough = opus_between(0, 65536, 536870911 / opus_between(1, 1073741824, left >>> (less + 1)));
+    ByteInt miss = 536870912 - ((opus_between(0, 2147483648, left << (15 - less)) * rough) >> 16);
+    ByteInt gain = opus_between(0, 4294967296, rough * 65536 + ((opus_between(-65536, 65536, miss) * rough) >> 13));
+    for (int i = 0; i < k; i += 1) {
+        ByteInt taken = (opus_get(f.row, k - 1 - i, 2147483648) * part + 1073741824) >> 31;
+        ByteInt v = opus_between(-2147483648, 2147483647, opus_get(f.row, i, 2147483648) - taken);
+        v = (v * opus_between(0, 2147483647, gain) + (1 << (digits - 1))) >> digits;
+        if (v > 2147483647 || v < -2147483648) { return false; }
+        opus_put(f.next, i, v);
+    }
+    for (int i = 0; i < k; i += 1) { opus_put(f.row, i, opus_get(f.next, i, 2147483648)); }
+    return true;
+}
