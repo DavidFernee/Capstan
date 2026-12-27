@@ -342,7 +342,7 @@ proposed. None of it is built or covered by the proof in §4.5.**
 
 ### 9a.1 How an approval reaches what it opens
 
-**Proposed, not built.** It needs changes to the kernel's plan, which belong to the
+**Proposed, agreed with the kernel's and the browser's designs, not built.** It needs changes to the kernel's plan, which belong to the
 robot edition's design (`RFC-schooner-robot.md`) and the network plan (`RFC-schooner-network-plan.md`, on its own branch).
 
 *The problem.* In the first version of the browser's untrusted window, the desktop tells the network program
@@ -378,14 +378,19 @@ Rules:
 3. **One request at a time,** for 60 seconds at most, and one for each press that the kernel itself saw. The press that
    allows the window to start is one that the kernel gave to the approver. So the desktop cannot
    wear a person down with requests, and the kernel's rule of one start for each press stays.
-4. **One kind, one service.** Each kind of action has one service that carries it out, a door of its own to that
+   After two refusals in a row the approver takes no request for five minutes, because ordinary use gives a
+   taken-over desktop many presses. *The two numbers are our choice.*
+4. **Nothing counts in the first second.** A taken-over desktop could time its request so that the approver's screen appears just
+   as the person presses or touches something else. So the kernel holds back all input for about a second after that screen
+   is shown, and until every key and button is up. The approver holds the reader to the same rule.
+5. **One kind, one service.** Each kind of action has one service that carries it out, a door of its own to that
    service, and a message of its own form. A service refuses every other kind. Adding a kind means changing the plan's rules.
-5. **What the approver keeps itself needs no message.** Enrolments and administrator marks are its own records.
+6. **What the approver keeps itself needs no message.** Enrolments and administrator marks are its own records.
    No other program can change them, and none can ask it to do so without a check.
-6. **An approval is used once and is for one thing.** For a site, that is one start of the window. If the window has started again
+7. **An approval is used once and is for one thing.** For a site, that is one start of the window. If the window has started again
    meanwhile, the number no longer matches and the approval is worth nothing.
-7. **The desktop learns only yes or no.** It is not told which factor was used, or why something was refused.
-8. **Taking away needs no check.** The desktop may ask the approver to close the window, which starts it afresh with no site.
+8. **The desktop learns only yes or no.** It is not told which factor was used, or why something was refused.
+9. **Taking away needs no check.** The desktop may ask the approver to close the window, which starts it afresh with no site.
 
 What the approver shows, agreed with the browser's design:
 
