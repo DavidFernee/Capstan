@@ -385,6 +385,15 @@ Rules:
 7. **The desktop learns only yes or no.** It is not told which factor was used, or why something was refused.
 8. **Taking away needs no check.** The desktop may ask the approver to close the window, which starts it afresh with no site.
 
+What the approver shows, agreed with the browser's design:
+
+- The whole host, however long, never cut short with dots, with the part that says who owns it in bold.
+- If the untrusted window is already open, that agreeing replaces everything in it.
+- To somebody who is not an administrator, who can approve, and nothing to agree to.
+- A way out, always there, and the choice in focus.
+
+After a no, or after 60 seconds, the browser goes back to its page for a site that is not on the list, without a reason.
+
 | Kind of action | Carried out by | Says |
 |---|---|---|
 | Open a site that is on no list | the network program | the host, and the window's start |
