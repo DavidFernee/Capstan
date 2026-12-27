@@ -1,6 +1,7 @@
 // A picture of one emergency vehicle on a sealed road, by following light.
 //   emergency_photo WHICH SAMPLES STRIP STRIPS VIEW ACROSS [shut | open | doors | raised | both | engine | all | works | steer | work | washed | night | floods]        writes emergency0.png ...
 const int LAMPS_=14;                              // what a lamp in the ceiling lays on a surface a metre off, thousandths of the sun's: some 1,400 lux of 100,000
+const int SPREAD_=128;
 const int DUSK_=230;                              // how much darker than day a dusk is printed, hundredths
 int asked_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
 int main(){
@@ -34,7 +35,10 @@ int main(){
             bool within=view==6||(view>=13&&view<=15);if(within&&which==5){y.indoors=true;for(int k=-1;k<=1;k+=2){y.flames.push(strip_lamp(p3(2700-half,2236,300*k),p3(5270-half,2236,300*k),y.sky.sun_r*LAMPS_/1000,1000,1010,1000));}}
             if(which==1&&view==14){within=false;}if((which==2||which==4)&&view>=14){within=false;}if(within&&which==4){y.indoors=true;for(int k=-1;k<=1;k+=2){y.flames.push(strip_lamp(p3(1200-half,2680,480*k),p3(1800-half,2680,480*k),y.sky.sun_r*LAMPS_/1000,1000,1010,1000));}}if(within&&which==2){y.indoors=true;for(int k=-1;k<=1;k+=2){y.flames.push(strip_lamp(p3(1500-half,2950,480*k),p3(2460-half,2950,480*k),y.sky.sun_r*LAMPS_/1000,1000,1010,1000));}}if(within&&which==1){y.indoors=true;for(int k=-1;k<=1;k+=2){y.flames.push(strip_lamp(p3(1740-half,2680,480*k),p3(2860-half,2680,480*k),y.sky.sun_r*LAMPS_/1000,1000,1010,1000));}}
             if(within&&which==0){y.indoors=true;for(int k=-1;k<=1;k+=2){y.flames.push(strip_lamp(p3(1560-half,2396,560*k),p3(3150-half,2396,560*k),y.sky.sun_r*LAMPS_/1000,1000,1010,1000));}}
-            int t1=clock_now_ms(c);int tall=wide*768/1360/8*8;Lens q=sharp_at(lens(e,to,fov,wide,tall),9,to);if(view>=13){q.iris=3;}int from=tall*strip/of_;int until=tall*(strip+1)/of_;int ex=y.meter(q);if(dark>0){ex=ex*DUSK_/100;}int a0=m_max(from-REACH,0);int a1=m_min(until+REACH,tall);List<int> light=y.gather(q,n,a0,a1);if(y.indoors){light=clean_indoors(light,y.guide,wide);}else{light=clean_print(light,y.guide,wide);}List<int> kept=new List<int>();for(int i=(from-a0)*wide*3;i<(until-a0)*wide*3;i+=1){kept.push(light[i]);}Pixmap p=photograph(y,q,kept,ex,from);int t2=clock_now_ms(c);
+            int t1=clock_now_ms(c);int tall=wide*768/1360/8*8;Lens q=sharp_at(lens(e,to,fov,wide,tall),9,to);if(view>=13){q.iris=3;}int from=tall*strip/of_;int until=tall*(strip+1)/of_;int ex=y.meter(q);if(dark>0){ex=ex*DUSK_/100;}int a0=m_max(from-REACH,0);int a1=m_min(until+REACH,tall);List<int> light=y.gather(q,n,a0,a1);if(y.indoors){light=clean_indoors(light,y.guide,wide);}else{light=clean_print(light,y.guide,wide);}
+            // What is very bright spreads as far as SPREAD_ rows, so the print is made from that much more on each side, roughly drawn, and cut down.
+            int b0=m_max(from-SPREAD_,0)/4*4;int b1=m_min(until+SPREAD_,tall);List<int> kept=new List<int>();if(b0<from){List<int> l=y.gather(q,2,b0,from);for(int i=0;i<l.len();i+=1){kept.push(l[i]);}}for(int i=(from-a0)*wide*3;i<(until-a0)*wide*3;i+=1){kept.push(light[i]);}if(b1>until){List<int> l=y.gather(q,2,until,b1);for(int i=0;i<l.len();i+=1){kept.push(l[i]);}}
+            Pixmap all_=photograph(y,q,kept,ex,b0);Pixmap p=new_pixmap(wide,until-from);for(int i=0;i<wide*(until-from);i+=1){p.px[i]=all_.px[i+(from-b0)*wide];}int t2=clock_now_ms(c);
             println($"{s.tri.len()/3} triangles, ready in {t1-t0} ms, {n} samples in {t2-t1} ms");bool ok=false;if(strip==0){ok=png_write(dir,"emergency0.png",p);}if(strip==1){ok=png_write(dir,"emergency1.png",p);}if(strip==2){ok=png_write(dir,"emergency2.png",p);}if(strip==3){ok=png_write(dir,"emergency3.png",p);}if(!ok){return 4;}}else{println("no scene");return 3;}}}
     return 0;
 }
