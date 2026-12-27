@@ -21,6 +21,8 @@ export void gather_in_(Flock_ o,Borne_ w,Camera_ c,P3 head,int top,int legs,int 
 export Flock_ eased_flock(Flock_ f,int by,int longest,int most,bool near){
     List<bool> roll=new List<bool>(f.of_.len(),false);if(!near){roll=in_rolls_(f);}List<int> tag=new List<int>();for(int v=0;v<f.of_.len();v+=1){tag.push(f.piece[v]*8+f.of_[v]);}List<int> solid=new List<int>();List<int> hairs=new List<int>();for(int t=0;t+2<f.tri.len();t+=3){int a=f.tri[t];if(roll[a]){continue;}for(int q=0;q<3;q+=1){if(f.hair[a]){hairs.push(f.tri[t+q]);}else{solid.push(f.tri[t+q]);}}}
     Easing e=easing(f.pos,f.nor,f.ink,tag,solid);e.loose=!near;e.ease(by,longest,most);
+    // From across the ground the number comes first: where that much out of place does not reach it, more is allowed.
+    if(!near&&most>0){for(int k=3;k<=6&&e.tri.len()/3>most;k+=1){e.ease(by*k/2,longest*k/2,most);}}
     Flock_ o=flock_();List<int> to=new List<int>(f.of_.len(),-1);for(int i=0;i<e.own.len()+hairs.len();i+=1){int v=0;if(i<e.own.len()){v=e.own[i];}else{v=hairs[i-e.own.len()];}if(to[v]<0){to[v]=o.of_.len();copied_corner_(o,f,v);}o.tri.push(to[v]);}return o;}
 // Seen from further off a print is no more than its colours mixed. Each corner of cloth takes the mean of what is round it, by how much cloth is of each colour, so that thinning has no pattern left to smear. `cell`, 1/32 mm: how far that is.
 export void mixed_inks_(Flock_ f,int cell){Table_ at_=pairs_(f.of_.len()*2+4096);List<int> sum=new List<int>();
