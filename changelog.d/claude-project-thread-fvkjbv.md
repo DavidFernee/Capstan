@@ -8,7 +8,18 @@
   the plain garments of `research/keel-wardrobe`, so that a better garment there is worn by everybody, with no program
   changed. Outfits can be written down whole, or lighter with their folds and printed edges kept.
 - Research prototype (`research/keel-wardrobe/`): plain garments, one library to a kind (shirts and tops, trousers, skirts and
-  dresses, jackets, socks, gloves, hats, underwear and swimwear, and stretch clothes for ballet, yoga and the gym), each
+  dresses, jackets, socks, gloves, hats, underwear and swimwear, and stretch clothes for ballet, yoga and the gym with the
+  loose things worn over them in class), each
   of which can be loaded by itself, with its cloth's weight, stretch, bending and grip, for physics programs. Hats,
   sunglasses and bags for the crowds. A team's kit is a list of these garments too, and the athletes' training clothes are
   cut the same way.
+- Racing suits and stinger suits on Keel's people are cut as real ones are: bonded edges, taped and stitched seams, side
+  panels, a racer back with a keyhole, a front zip and collar, and a film of water when wet.
+- Bra straps on Keel's people sit where they do on real women, press into the shoulders and back by the weight of each woman's own
+  breasts, as studies have measured it, and have sliders and rings on everyday bras. Gym tanks come in three fits that hang rather than
+  cling, and the cut edges of every top are smooth.
+- A shirt or jumper under a jacket stays outside the waistband of the trousers or skirt below it.
+- A bra strap runs into its cup in one line on every build, quilted jackets have clean edges, hems and cuffs, and clothes stay out
+  of the fold between a heavy belly and the thighs when their wearer runs.
+- Dancers' tights on Keel's people are dyed to match each wearer's own skin, run in one line over the knee, and are left out where a
+  leotard or a shoe covers them, so that they cannot come through; there is a pair cut to go into shoes.
