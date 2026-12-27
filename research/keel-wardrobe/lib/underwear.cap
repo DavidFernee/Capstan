@@ -17,14 +17,14 @@ export enum BraKind { Moulded, FullCup, Balconette, WireFree, Longline, Straples
 export enum BriefKind { Brief, HighWaisted, Hipster, Boyshort, SportBrief, Trunks, BoxerBriefs }
 export enum SwimKind { Classic, Halter, Bandeau, Triangle, Crop, Tankini, LongTop, LowBriefs, HighBriefs, SwimShorts, OnePiece, Racing, PocketedSuit, CrossBack, SquareSuit, ZipSuit, PanelledSuit, SwimTrunks, Jammers }
 export enum BackKind { Straight, Racer, Crossed, Tied, Bare }
-// The upper part, mm. centre, apex, side, behind: how far its edge comes above the fullest part of the bust, at the middle of the front, where the straps begin, under the arm and at the middle of the back. band: how far it goes down past the crease; strap: how wide; across: how much of the hollow between the breasts it goes straight over, thousandths. sleeve: its length from the shoulder, or 0 for straps; what has sleeves covers the shoulders, and its neck comes down to `centre` in front and `behind` at the back.
-export struct Holds { int centre;int apex;int side;int behind;int band;int strap;BackKind back;int across;int sleeve; }
+// The upper part, mm. centre, apex, side, behind: how far its edge comes above the fullest part of the bust, at the middle of the front, where the straps begin, under the arm and at the middle of the back. band: how far it goes down past the crease; strap: how wide; across: how much of the hollow between the breasts it goes straight over, thousandths. sleeve: its length from the shoulder, or 0 for straps; what has sleeves covers the shoulders, and its neck comes down to `centre` in front and `behind` at the back. For what has sleeves, tail: how much further down it goes behind than in front; collar: how high a collar stands round the neck, instead of a scoop, and 0 for none.
+export struct Holds { int centre;int apex;int side;int behind;int band;int strap;BackKind back;int across;int sleeve;int tail;int collar; }
 // The lower part, mm. waist: how high above the hip joints; leg: how high its leg is cut at the side; bowed: how much that line is hollowed, thousandths; down: the length of its legs from the hip joint, to the ankles if as long as that, and 0 for none.
 export struct Covers { int waist;int leg;int bowed;int down; }
 export struct Underwear { PlainGarment g;Holds? top;Covers? low;
     Underwear coloured(int a,int b,int c){self.g=self.g.coloured(a,b,c);return self;}
     Underwear in_cloth(Fabric f,int paint){self.g=self.g.in_cloth(f,paint);return self;} }      // both, for one in a single piece
-export Holds bra_cut_(int centre,int apex,int side,int behind,int band,int strap,BackKind back,int across){return new Holds{centre:centre,apex:apex,side:side,behind:behind,band:band,strap:strap,back:back,across:across,sleeve:0};}
+export Holds bra_cut_(int centre,int apex,int side,int behind,int band,int strap,BackKind back,int across){return new Holds{centre:centre,apex:apex,side:side,behind:behind,band:band,strap:strap,back:back,across:across,sleeve:0,tail:0,collar:0};}
 export Holds yoke_cut_(int centre,int behind,int band,int sleeve){Holds h=bra_cut_(centre,0,0,behind,band,0,BackKind.Straight,950);h.sleeve=sleeve;return h;}
 export Covers brief_cut_(int waist,int leg,int bowed,int down){return new Covers{waist:waist,leg:leg,bowed:bowed,down:down};}
 export Underwear worn_under_(string name,Fabric f,int made,Holds? top,Covers? low){PlainGarment g=plain_garment(name,f,JERSEY_KNIT,a_top(3,0,0,0));g.made=made;return new Underwear{g:g,top:top,low:low};}
@@ -117,6 +117,7 @@ int bra_turn_(int x,int z){int a=m_abs(x);int d=a*1000/m_max(a+m_abs(z),1);if(z<
 export const int FOOTED=1200;         // `down` for tights with feet
 export const int IN_SHOES=1300;       // and for tights with feet that go into shoes: a foot in a shoe stands higher, and has no toes of its own (keel-athletes lib/shod)
 const int LEANS_TO=28;       // mm over the height the bust is measured from: just short of the top of the shoulder
+const int COLLAR_FROM=38;const int COLLAR_LEANS=42;      // where a collar's seam lies beside the neck, mm above the level of the shoulders, and how much lower it is in front, hundredths of the way forward: by eye
 const int NECK_FROM=62;      // mm above the fullest part of the bust: by eye
 struct UnderCut_ { int ribs;At_ t;At_ p;Rig r;int per;int sy;int sx;int full;int crease;int at_;int hip;int fork;List<Edge_> legs;List<Edge_> arms;bool close;
     // How high the edge of a bra comes at a place round it, mm above the fullest part, and how low the edge of a leg.
@@ -137,7 +138,7 @@ struct UnderCut_ { int ribs;At_ t;At_ p;Rig r;int per;int sy;int sx;int full;int
     int crest(Holds h){int out=self.sx/self.per;if(h.back==BackKind.Racer){return m_max(out*56/100,58+h.strap/2);}if(h.back==BackKind.Crossed){return m_max(out*60/100,58+h.strap/2);}return m_max(out*68/100,62+h.strap/2);}
     // Above nought is cut away.
     // With sleeves: a scoop at the neck, front and back, 72 mm either way at the shoulders.
-    int yoke(Holds h,P3 q,int low){int per=self.per;int x=m_abs(q.x)*32/per;int y=(q.y-self.sy)*32/per+self.full*32;int z=q.z*32/per;int foot=h.behind;if(z>-8*32){foot=h.centre;}int top_=(self.full+45)*32;int wide=72*32;int u=x*1000/wide;int edge=foot*32+(top_-foot*32)*(u*u/1000)/1000;int v=low-y;if(x<wide+400){v=m_max(v,m_min(y-edge,wide-x));}return v;}
+    int yoke(Holds h,P3 q,int low){int per=self.per;int x=m_abs(q.x)*32/per;int y=(q.y-self.sy)*32/per+self.full*32;int z=q.z*32/per;int foot=h.behind;if(z>-8*32){foot=h.centre;}int back=m_clamp((70*32-z)*1000/(150*32),0,1000);low-=h.tail*(back*back/1000*(3000-2*back)/1000)*32/1000;if(h.collar>0){return m_max(low-y,y-(self.full+COLLAR_FROM+h.collar)*32+z*COLLAR_LEANS/100);}int top_=(self.full+45)*32;int wide=72*32;int u=x*1000/wide;int edge=foot*32+(top_-foot*32)*(u*u/1000)/1000;int v=low-y;if(x<wide+400){v=m_max(v,m_min(y-edge,wide-x));}return v;}
     int bra(Holds h,P3 q,int low){if(h.sleeve>0){return self.yoke(h,q,low);}int per=self.per;int x=q.x*32/per;int y=(q.y-self.sy)*32/per+self.full*32;int z=q.z*32/per;int over=m_abs(x);int up=(self.full-26)*32;int raised=self.full-86;int edge=self.top(h,over,z,raised);int v=m_max(y-edge,low-y);if(h.strap==0){return v;}
         int half=h.strap*16;int from=self.at_*32;int over_at=self.crest(h)*32;int fair=(14+h.strap/3)*32;bool behind=z<-14*32;int start=edge-8*32;if(!behind){start=(h.apex-6)*32;}
         if(h.back==BackKind.Tied){int nape=up+(26+50)*32;int m=m_abs(y-nape)-half;      // the band behind the neck, and in front the strap up to it, which goes into the band however wide the neck is

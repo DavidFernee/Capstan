@@ -1,0 +1,11 @@
+// A ride worked out on the physics engine and written down, to be drawn by film.cap.     ride > ride.txt
+// Off from 5 m/s, up through the gears to 300 W, a bend to the right 25 m in radius, a bend to the left, and the brakes. Nothing is placed by hand: the rider steers, picks gears, pedals and brakes.
+// One line for each 24th of a second: where the ground under the middle of the bicycle is, x and z, mm; its heading, lean and steering, and how far each wheel has turned, science/real's numbers; mm a second; watts; then what lib/chain calls a Gearing.
+int main(){Sizes z=road_bike();Upright u=upright(road_build(z,usual_load(),qn(32,100)),q_int(5),1000);Drive d=drive(z);d.spin=q_div(q_mul(q_div(q_int(5),qn(z.radius,10000)),q_int(z.cogs[d.cog])),q_int(z.rings[d.ring]));u.drive=d;
+    Cyclist c=cyclist(legs(300,1100,135));c.power=360;int rear=0;int front=0;int r=qn(z.radius,10000);
+    for(int i=0;i<13000;i+=1){int s=i/10;int bend=0;if(s>=400&&s<760){bend=whole_between(m_least(s-400,760-s),0,60);}if(s>=800&&s<1160){bend=-whole_between(m_least(s-800,1160-s),0,60);}c.curve=q_div(q_int(bend),q_int(60*25));if(s>=400){c.power=230;}if(s>=1170){c.coasts=true;c.brakes=s>=1190;}
+        c.rides(u);rear+=u.wheel_rate(u.rear,u.body)/1000;front+=u.wheel_rate(u.front,u.fork)/1000;
+        if(i*24/1000!=(i+1)*24/1000){Rigid a=u.w.bodies[u.rear];Rigid b=u.w.bodies[u.front];int h=u.heading();int l=u.lean();int off=q_mul(r,q_sin(l));int x=(a.px+b.px)/32+q_mul(off,q_cos(h));int y=(a.pz+b.pz)/32+q_mul(off,q_sin(h));if(let e=u.drive){int w=q_mul(u.pedal,e.spin);
+            println($"{q_to(x,1000)} {q_to(y,1000)} {h} {l} {u.steered()} {rear} {front} {q_to(u.speed(),1000)} {q_to(w,1)} {e.cog} {e.cog_was} {e.ring} {e.ring_was} {e.fed} {e.need} {e.fed_ring} {e.need_ring} {e.guide_x} {e.cage_x} {e.crank} {e.run} {e.cassette}");}}}
+    if(u.speed()>q_int(30)){return 1;}return 0;}
+int m_least(int a,int b){if(a<b){return a;}return b;}
