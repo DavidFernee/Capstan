@@ -21,7 +21,7 @@ export Phrasing read_strung(Score s,int part,int leader,int bars,int tempo,int u
         bool joined=on[i];if(joined&&(drawn+takes>BOW_GIVES||takes>OWN_BOW||(starts&&drawn>TURNS_FROM))){joined=false;}bool again=joined&&n[i-1].midi==o.midi;bool again_=on[i]&&joined&&o.short_;int gap=0;if(o.short_&&!plucked&&!on[i]){gap=long_*SHORTENED/100;}if(joined){drawn+=takes;}else{drawn=takes;}
         int firm=0;if(!on[i]){firm=m_clamp((level-300)/2,40,600);}if(o.leans){firm+=250;}
         int warm=430+level*57/100+unlike(i,2)/2;if(long_<330){warm=warm*6/10;}else if(long_>900){warm+=60;}
-        l.push(new Said_{at_:at_,long_:long_,midi:o.midi,joined:joined&&!again&&!again_,carried:again||again_,gap:gap,level:level,firm:firm,warm:m_clamp(warm,0,1100),rest:0,plucked:plucked});}
+        l.push(new Said_{at_:at_,long_:long_,midi:o.midi,joined:joined&&!again&&!again_,carried:again||again_,gap:gap,level:level,firm:firm,warm:m_clamp(warm,0,1100),rest:0,plucked:plucked,rings:o.rolled&&i+1<n.len()&&!n[i+1].rolled});}
     for(int i=0;i+1<l.len();i+=1){Said_ o=l[i];int sounds=o.long_;o.long_=l[i+1].at_-o.at_;int quiet=o.long_-sounds;if(quiet>90){o.rest=quiet;l[i+1].joined=false;l[i+1].carried=false;}}
     // They all begin a little into the sheet, so that a bow can be laid on first.
     for(int i=0;i<l.len();i+=1){l[i].at_+=READS_FROM;}int ends=c.at(until);if(l.len()>0){Said_ o=l[l.len()-1];ends=m_max(ends,o.at_-READS_FROM+o.long_);}return new Phrasing{l:l,ends:ends+READS_FROM,thrown:false};}
@@ -32,15 +32,29 @@ void leads_in(List<Lead_> l,Score s,int part,int from,int until){int last=-1;for
 export int tune_in(Score s,int bar_){int from=s.bars[bar_].at_;int to=from+s.bars[bar_].long_;int who=0;int most=-1;for(int p=0;p<s.parts.len();p+=1){int many=0;int last=-1;for(int i=0;i<s.n.len();i+=1){Written o=s.n[i];if(o.part==p&&o.at_>=from&&o.at_<to&&o.at_!=last){last=o.at_;many+=1;}}if(many>most){most=many;who=p;}}return who;}
 export Air_ laid_on(Necked_ n,Phrasing p){List<Bowed_> l=new List<Bowed_>();int most=n.frames.len();
     for(int i=0;i<p.l.len();i+=1){Said_ o=p.l[i];int s=0;for(int j=1;j<4;j+=1){if(o.midi>=n.opens[j]){s=j;}}bool held=o.long_-o.rest>=HELD_OPEN||(o.joined&&o.long_>=QUICK_OPEN&&i>0&&l[i-1].string_==s-1);if(o.midi==n.opens[s]&&s>0&&held&&o.midi-n.opens[s-1]<=most){s-=1;}
-        int up=o.midi-n.opens[s];int f=0;if(up>0){f=n.frames[m_min(up,most)-1];}l.push(new Bowed_{at_:o.at_,long_:o.long_,midi:o.midi,string_:s,finger:f});}marks_fingers(n,l);return new Air_{l:l,ends:p.ends,name:READ_};}
+        int up=o.midi-n.opens[s];int f=0;if(up>0){f=n.frames[m_min(up,most)-1];}l.push(new Bowed_{at_:o.at_,long_:o.long_,midi:o.midi,string_:s,finger:f});}List<bool> with_=new List<bool>();for(int i=0;i<l.len();i+=1){with_.push(p.l[i].rings);if(p.l[i].rings&&l[i].string_>=l[i+1].string_&&l[i+1].string_>0){int t=l[i+1].string_-1;int up=o_up(n,l[i],t);l[i].string_=t;l[i].finger=0;if(up>0){l[i].finger=1;}}}
+    marks_fingers(n,l,with_);
+    // Two strings sound together only side by side, and each with a finger of its own.
+    for(int i=0;i<l.len();i+=1){if(with_[i]){Bowed_ o=l[i];Bowed_ q=l[i+1];with_[i]=o.string_+1==q.string_&&(o.finger==0||o.finger!=q.finger)&&(o.finger==0||q.finger==0||m_abs(stands_at(n,o.finger,o_up(n,o,o.string_),o.string_)-stands_at(n,q.finger,o_up(n,q,q.string_),q.string_))<=PAIR_REACHES);}}
+    return new Air_{l:l,ends:p.ends,name:READ_,pairs:with_};}
+int o_up(Necked_ n,Bowed_ o,int s){return o.midi-n.opens[s];}
 // FINGERS. As a player marks a part before playing it: of all the ways to finger it, the one in which the hand has least to move, the little finger is spared, and no finger has to jump from one note to another.
-void marks_fingers(Necked_ n,List<Bowed_> l){List<int> which=new List<int>();for(int i=0;i<l.len();i+=1){if(l[i].finger>0){which.push(i);}}int m=which.len();if(m==0){return;}List<int> from=new List<int>(m*4,0);List<int> cost=new List<int>(4,0);
-    for(int k=0;k<m;k+=1){Bowed_ o=l[which[k]];int up=o.midi-n.opens[o.string_];List<int> now=new List<int>();
-        for(int f=1;f<5;f+=1){int at_=stands_at(n,f,up,o.string_);int own=m_max(m_abs(at_)-easy_far(n),0)*3;if(f==4){own+=SPARES_FOURTH;}int least=1<<40;
-            for(int g=1;g<5;g+=1){int c=cost[g-1];if(k>0){Bowed_ q=l[which[k-1]];c+=m_abs(at_-stands_at(n,g,q.midi-n.opens[q.string_],q.string_));if(f==g&&(q.midi!=o.midi||q.string_!=o.string_)){c+=JUMPS;}if(f!=g&&q.midi==o.midi){c+=JUMPS*2;}}if(c<least){least=c;from[k*4+f-1]=g;}}
-            now.push(least+own);}
-        cost=now;}
-    int f=1;for(int g=2;g<5;g+=1){if(cost[g-1]<cost[f-1]){f=g;}}for(int k=m-1;k>=0;k-=1){l[which[k]].finger=f;f=from[k*4+f-1];}}
+// A cellist's arm is free to go up the neck, so there the same search says which STRING each note lies on too: a high note and a lower one that take turns are played on two strings with the hand up between them,
+// as Bach's are at the end of his first prelude, and not by sending it up and down one string. An open string keeps the hand where it was.
+void marks_fingers(Necked_ n,List<Bowed_> l,List<bool> with_){int m=l.len();bool roams=n.whole>=4000;List<int> from=new List<int>(m*WAYS,-1);List<bool> open_=new List<bool>(m*WAYS,false);List<int> cost=new List<int>(WAYS,0);List<int> ups=new List<int>(WAYS,0);bool begun=false;
+    for(int i=0;i<m;i+=1){Bowed_ o=l[i];List<int> now=new List<int>(WAYS,FAR_TOO_MUCH);List<int> stood=new List<int>(WAYS,0);
+        // Open: whichever way the hand stood, it stands there still. If it was high on that very string its finger must come off and go back.
+        if(o.finger==0){for(int w=0;w<WAYS;w+=1){int more=0;if(ups[w]>HIGH_UP&&w/4==o.string_){more=COMES_OFF;}now[w]=cost[w]+more;stood[w]=ups[w];from[i*WAYS+w]=w;open_[i*WAYS+w]=true;}if(i>0&&with_[i-1]){for(int w=0;w<WAYS;w+=1){if(l[i-1].finger>0&&w/4!=o.string_-1){now[w]+=TORN;}}}if(!roams||!begun){cost=now;ups=stood;continue;}}
+        int times=1;if(o.long_<QUICK_OPEN){times=2;}
+        for(int s=0;s<4;s+=1){int up=o.midi-n.opens[s];if((!roams&&s!=o.string_)||up<1||(s<3&&up>HIGHEST)){continue;}
+            for(int f=1;f<5;f+=1){int at_=stands_at(n,f,up,s);int own=m_max(m_abs(at_)-easy_far(n),0)*beyond_(n);if(f==4){own+=SPARES_FOURTH;}int least=FAR_TOO_MUCH*2;int which=-1;
+                for(int w=0;w<WAYS;w+=1){int c=cost[w];if(c>=FAR_TOO_MUCH){continue;}if(begun){int g=w%4+1;int t=w/4;bool same_=ups[w]==up&&t==s;if(ups[w]==0){continue;}c+=m_abs(at_-stands_at(n,g,ups[w],t))*times+m_max(m_abs(s-t)-1,0)*SKIPS;if(f==g&&!same_){c+=JUMPS;}if(f!=g&&same_){c+=JUMPS*2;}}if(i>0&&with_[i-1]){if(l[i-1].finger==0){if(s!=l[i-1].string_+1){c+=TORN;}}else if(w/4!=s-1||w%4==f-1||m_abs(at_-stands_at(n,w%4+1,ups[w],w/4))>PAIR_REACHES){c+=TORN;}}if(c<least){least=c;which=w;}}
+                int way=s*4+f-1;if(which>=0&&least+own<now[way]){now[way]=least+own;stood[way]=up;from[i*WAYS+way]=which;open_[i*WAYS+way]=false;}}}
+        if(o.finger>0){begun=true;}cost=now;ups=stood;}
+    int best=0;for(int w=1;w<WAYS;w+=1){if(cost[w]<cost[best]){best=w;}}
+    for(int i=m-1;i>=0;i-=1){int k=i*WAYS+best;if(!open_[k]){l[i].string_=best/4;l[i].finger=best%4+1;}else{l[i].finger=0;}best=m_max(from[k],0);}}
+int beyond_(Necked_ n){if(n.whole<4000){return 3;}return 1;}
+const int PAIR_REACHES=300;const int TORN=3000;const int WAYS=16;const int FAR_TOO_MUCH=1<<40;const int HIGH_UP=7;const int HIGHEST=12;const int COMES_OFF=1300;const int SKIPS=300;          // four strings by four fingers; semitones above the open string; tenths of a millimetre again
 // The arm that holds a cello's neck hangs free and goes up and down it at no cost; a violin's holds the instrument up as well.
 int easy_far(Necked_ n){if(n.whole<4000){return EASY_FAR;}return EASY_FAR_LOW;}
 const int EASY_FAR_LOW=600;const int EASY_FAR=250;const int SPARES_FOURTH=50;const int JUMPS=220;          // tenths of a millimetre, and what a player would go that far to avoid

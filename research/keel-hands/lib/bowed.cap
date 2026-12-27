@@ -59,11 +59,16 @@ export Stroked heard_(Air_ air,Phrasing p,List<int> ear){int all=p.ends+700;Stro
         done=to;way=-way;i=j;}
     for(int t=done;t<all;t+=1){b.place[t]=place;}
     // Where the bow is among the strings: it goes from one's height to the next one's about the moment the note changes.
-    for(int k=0;k<n;k+=1){int end_=all;if(k+1<n){end_=p.l[k+1].at_;}for(int t=p.l[k].at_;t<end_;t+=1){b.string_[t]=air.l[k].string_;b.lean[t]=air.l[k].string_*1024;}}
-    for(int k=1;k<n;k+=1){int s=air.l[k].string_-air.l[k-1].string_;if(s==0){continue;}int at_=p.l[k].at_;for(int t=at_-OVER_;t<at_+OVER_;t+=1){b.lean[t]=air.l[k-1].string_*1024+s*bowed_part(t-at_+OVER_,OVER_*2);}}
+    for(int k=0;k<n;k+=1){int end_=all;if(k+1<n){end_=p.l[k+1].at_;}for(int t=p.l[k].at_;t<end_;t+=1){b.string_[t]=air.l[k].string_;b.lean[t]=leans_at(air,k);}}
+    for(int k=1;k<n;k+=1){int s=leans_at(air,k)-leans_at(air,k-1);if(s==0){continue;}int at_=p.l[k].at_;for(int t=at_-OVER_;t<at_+OVER_;t+=1){b.lean[t]=leans_at(air,k-1)+s*bowed_part(t-at_+OVER_,OVER_*2)/1024;}}
+    // Two strings want more weight than one.
+    for(int k=1;k<n;k+=1){if(!air.paired(k-1)){continue;}for(int t=p.l[k].at_;t<m_min(p.l[k].at_+p.l[k].long_,all);t+=1){b.force[t]=b.force[t]/100*BOTH_WANT;}}
     // PLUCKED notes: the bow is off the string, and the first finger of the hand that holds it pulls the string aside and lets it go.
     for(int k=0;k<n;k+=1){Said_ o=p.l[k];if(!o.plucked){continue;}int from=o.at_-OVER_;if(k>0&&p.l[k-1].plucked){from=m_min(from,p.l[k-1].at_);}for(int t=m_max(from,0);t<all&&(t<o.at_+o.long_||k+1==n);t+=1){b.speed[t]=0;b.force[t]=0;}int at_=m_min(o.at_+PLUCKED_AT,all-1);b.plucks[at_]=Q_ONE/1000*(PULLS+o.level*PULLS_MORE/1000);}
     return b;}
+// How the bow lies for a note, 1024 a string: halfway between two for a note that has another under it.
+int leans_at(Air_ air,int k){int at_=air.l[k].string_*1024;if(air.paired(k-1)){at_-=512;}return at_;}
+const int BOTH_WANT=185;          // hundredths
 const int PLUCKED_AT=12;const int PULLS=700;const int PULLS_MORE=2600;          // ms after the note is due, so that the other hand's finger is down; thousandths of a newton, softest and how much more for the loudest: 1 to 3 in all, by feel
 const int THROWN_IN=14;const int THROWN_OUT=24;const int LEAVES_IN=10;          // ms: a thrown bow comes down already moving, and is off the string before it has stopped
 const int TURNS_LIGHT=36;const int TURN_IN=46;const int TURN_OUT=32;const int WEIGHT_MOST=3000;const int BITES=60;const int BITE_BY=105;const int LANDS=26;const int STOPS_FROM=300;const int STARTS=170;const int STARTS_BY=45;const int EASES_=60;const int EASED_BY=620;const int OVER_=28;          // ms; mm/s; thousandths of a newton; hundredths; parts of 1024
@@ -80,7 +85,18 @@ export Fiddler rocked_(Necked_ n,Air_ air,Ear_ e){Fiddler f=fiddler_on(n,air,100
 // One note at a time, each until it is right: the hand plays up to it, and tries it again and again from the same moment, putting the finger down a little to one side, landing it further off,
 // rocking more or less, reaching further across; keeps the best, and goes on to the next, which starts from how that one left the hand.
 export void by_heart(Necked_ n,Air_ air,Phrasing p,Ear_ e,int from,int upto,int tries){Fiddler f=listening(rocked_(n,air,e),p);while(e.lands.len()<air.l.len()){e.lands.push(0);}while(e.when_.len()<air.l.len()){e.when_.push(0);}while(f.when_.len()<air.l.len()){f.when_.push(e.when_[f.when_.len()]);}while(f.lands.len()<air.l.len()){f.lands.push(e.lands[f.lands.len()]);}
-    for(int i=0;i<air.l.len()&&i<=upto;i+=1){Bowed_ o=air.l[i];if(o.finger==0||i<from){continue;}int known=-1;if(air.reads()){known=met_before(air,i);}if(known>=0){e.by[i]=e.by[known];e.lands[i]=e.lands[known];e.wide[i]=e.wide[known]*p.l[i].warm/m_max(p.l[known].warm,1);e.side[i]=e.side[known];e.when_[i]=e.when_[known];}int passes=PASSES_AFTER;if(known>=0){passes=KNOWN_AFTER;}f.run(o.at_-PLAYS_UP_TO-f.t);int by=e.by[i];int land=e.lands[i];int wide=e.wide[i];int side=e.side[i];int when=e.when_[i];int freed=0;if(known>0){freed=e.lets[known-1];}bool frees=air.reads()&&i>0&&e.lets.len()>i&&air.l[i-1].string_!=o.string_;int least=1<<40;Tried_ best=new Tried_{cost:least,lands:0,settles:0,mean:0,amp:0,aside:0,off:0,late:0,soon:0};
+    List<bool> moved=new List<bool>(air.l.len(),false);for(int i=0;i<air.l.len()&&i<=upto;i+=1){Bowed_ o=air.l[i];if(o.finger==0||i<from){continue;}
+        // Where a place like it was only got with another finger, that one is used from the start.
+        if(i>0&&i+1<air.l.len()){for(int j=i-1;j>0;j-=1){if(moved[j]&&air.l[j].midi==o.midi&&air.l[j-1].midi==air.l[i-1].midi&&air.l[j+1].midi==air.l[i+1].midi){if(may_finger(f,i,air.l[j].finger)){put_finger(f,i,air.l[j].finger);moved[i]=true;}break;}}}
+        int least=got_right(n,air,p,e,f,i,tries);if(least<=MISSED||!air.reads()||n.whole<4000){continue;}
+        // Not got at all: a player marks another finger over it, and tries that.
+        int own=o.finger;List<int> kept=learnt_at(e,i);for(int g=1;g<5;g+=1){if(!may_finger(f,i,g)){continue;}int had=o.finger;put_finger(f,i,g);learns_at(e,i,listed_in("0 0 0 0 0 0"));e.wide[i]=p.l[i].warm;int c=got_right(n,air,p,e,f,i,tries);if(c<least){least=c;own=g;kept=learnt_at(e,i);}put_finger(f,i,had);}
+        if(own!=o.finger){moved[i]=true;put_finger(f,i,own);}learns_at(e,i,kept);f.lets_[m_max(i-1,0)]=e.lets[m_max(i-1,0)];f.when_[i]=e.when_[i];f.shown(i,e.by[i]);f.lands[i]=e.lands[i];f.warm[i]=e.wide[i];f.sides[i]=e.side[i];}}
+List<int> learnt_at(Ear_ e,int i){List<int> l=new List<int>();l.push(e.by[i]);l.push(e.lands[i]);l.push(e.wide[i]);l.push(e.side[i]);l.push(e.when_[i]);l.push(e.lets[m_max(i-1,0)]);return l;}
+void learns_at(Ear_ e,int i,List<int> l){e.by[i]=l[0];e.lands[i]=l[1];e.wide[i]=l[2];e.side[i]=l[3];e.when_[i]=l[4];e.lets[m_max(i-1,0)]=l[5];}
+// One note, again and again from the same moment until it is right or `tries` are up. Gives what is still wrong with it.
+int got_right(Necked_ n,Air_ air,Phrasing p,Ear_ e,Fiddler f,int i,int tries){
+    Bowed_ o=air.l[i];if(air.paired(i)){o=new Bowed_{at_:o.at_,long_:air.lasts(i)-o.at_,midi:o.midi,string_:o.string_,finger:o.finger};}int known=-1;if(air.reads()){known=met_before(air,i);}if(known>=0){e.by[i]=e.by[known];e.lands[i]=e.lands[known];e.wide[i]=e.wide[known]*p.l[i].warm/m_max(p.l[known].warm,1);e.side[i]=e.side[known];e.when_[i]=e.when_[known];}int passes=PASSES_AFTER;if(known>=0){passes=KNOWN_AFTER;}f.run(o.at_-PLAYS_UP_TO-f.t);int by=e.by[i];int land=e.lands[i];int wide=e.wide[i];int side=e.side[i];int when=e.when_[i];int freed=0;if(known>0){freed=e.lets[known-1];}bool frees=air.reads()&&i>0&&e.lets.len()>i&&air.l[i-1].string_!=o.string_;int least=1<<40;Tried_ best=new Tried_{cost:least,lands:0,settles:0,mean:0,amp:0,aside:0,off:0,late:0,soon:0};
         for(int k=0;(k<tries||(least>MISSED&&k<tries*3))&&least>GOOD_ENOUGH&&(k<passes||least>PASSES);k+=1){int b=e.by[i];int l=e.lands[i];int w=e.wide[i];int s=e.side[i];int h=e.when_[i];
             if(k>0){int want=rocks_cents(p.l[i].level);int cent=(n.whole-n.in_tune(o.midi-n.opens[o.string_],o.string_))*10/173;
                 // Mostly by ear, from how the best try went; now and then somewhere near it, to see.
@@ -92,7 +108,7 @@ export void by_heart(Necked_ n,Air_ air,Phrasing p,Ear_ e,int from,int upto,int 
             Fiddler g=f.twin();int lets_=freed;if(frees&&k>0&&least>PASSES&&(k%2==1||least>150)){lets_=LET_GO*(k/2%4)/3;if(least>150){lets_=LET_GO;if(k>7&&k%2==0){lets_+=80;}}}if(frees){g.lets_[i-1]=lets_;}g.shown(i,b);g.lands[i]=l;g.warm[i]=w;g.sides[i]=s;g.when_[i]=h;Tried_ r=hears(g,n,o,i,rocks_cents(p.l[i].level),least);if(r.cost<least){least=r.cost;best=r;by=b;land=l;wide=w;side=s;when=h;freed=lets_;}}
         // The finger that quietens the string before lets go at once where this note is better for it.
         if(frees){e.lets[i-1]=freed;f.lets_[i-1]=freed;}
-        e.by[i]=by;e.lands[i]=land;e.wide[i]=wide;e.side[i]=side;e.when_[i]=when;f.when_[i]=when;f.shown(i,by);f.lands[i]=land;f.warm[i]=wide;f.sides[i]=side;println($"{i} {o.midi} {o.finger} cost {least} lands {best.lands} settles {best.settles} mean {best.mean} rocks {best.amp} of {rocks_cents(p.l[i].level)} off {best.off} late {best.late} soon {best.soon} : {by} {wide} {side} {land} {when}");}}
+        e.by[i]=by;e.lands[i]=land;e.wide[i]=wide;e.side[i]=side;e.when_[i]=when;f.when_[i]=when;f.shown(i,by);f.lands[i]=land;f.warm[i]=wide;f.sides[i]=side;println($"{i} {o.midi} {o.finger} cost {least} lands {best.lands} settles {best.settles} mean {best.mean} rocks {best.amp} of {rocks_cents(p.l[i].level)} off {best.off} late {best.late} soon {best.soon} : {by} {wide} {side} {land} {when}");return least;}
 // The last place where the same finger did the same thing between the same neighbours, about as quickly: what was learnt there is where practice begins here. Tunes say most things more than once.
 int met_before(Air_ air,int i){if(i==0||i+1>=air.l.len()){return -1;}for(int j=i-1;j>0;j-=1){int same=0;for(int k=-1;k<2;k+=1){Bowed_ a=air.l[i+k];Bowed_ b=air.l[j+k];if(a.midi==b.midi&&a.finger==b.finger&&a.string_==b.string_&&(k==1||m_abs(a.long_-b.long_)*4<=m_max(a.long_,b.long_))){same+=1;}}if(same==3){return j;}}return -1;}
 const int KNOWN_AFTER=2;const int MISSED=150;          // a note not got at all is gone over three times as long
