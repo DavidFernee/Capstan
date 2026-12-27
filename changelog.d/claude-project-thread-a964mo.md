@@ -2,3 +2,4 @@
   A score in Benesh notation can be typed in the page: its faults are listed by line, and she dances it. keel-swan's helpers that this needs are exported, and nothing else in it changes.
   The class at the barre of keel-studio is drawn live in a page of its own (`research/keel-livedance/class`): five dancers, the pianist, the room and its mirror. In keel-swan, `lib/low_arms.cap` rests low arms on the tutu in a typed score.
   Shoulder blades that slide, creases in tights and stage paint are drawn live too.
+  The class wears keel-studio's sewn leotards, folds and drawstring slippers live as well.
