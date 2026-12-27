@@ -2,6 +2,7 @@
 //
 //   Athlete a=fan(4,true,paints);                 number 4 of those who come, with a hat; always the same for the number
 //   Rig r=in_seat(a.b,CLAPPING,3,20,4);           clapping, at the fourth moment of it, looking 20 degrees to their left; feet on the floor at nought, facing +z
+//   Rig r=in_seat_neatly(a.b,CLAPPING,3,20,4);    the same with the knees together, for whoever has a skirt on
 //   a.l=feeling_of(CLAPPING,4,a.l);               and the face that goes with it
 //
 // WHO COMES. 59 men to 41 women, and as many from each ten years of age up to 55 (Australian Bureau of Statistics, Perspectives on Sport, June 2011: Australian Rules, 2009-10). Fewer after that,
@@ -40,13 +41,13 @@ Bend_ bend_to_(P3 from,P3 to,int l1,int l2,P3 hint){
     int on=dot_(hint,u);P3 v=one_long(p3(hint.x-((u.x*on)>>20),hint.y-((u.y*on)>>20),hint.z-((u.z*on)>>20)));P3 mid=along_by(along_by(from,u,a),v,h);P3 end=along_by(from,u,go);return new Bend_{one:less(mid,from),two:less(end,mid)};}
 // Places here are mm: to their left, up from the floor, and forward of the middle of the seat.
 struct Sit_ { P3 hip;int lean;int turn;List<P3> hand;List<P3> foot;int nod;int curl;P3 palm; }
-Sit_ sit_as_(Physique b,int how,int gaze,int seed){
+Sit_ sit_as_(Physique b,int how,int gaze,int seed,bool neat){
     int k=b.tall;int spine=k*(1000-b.legs)/1000*62/100;int ls=k*b.legs/1000*47/100;int stout=m_clamp((b.fat-400)/22,0,60);int back=-70+stout*6/10;int hy=PAN+92+stout/2;
     // How far the back leans, degrees, forward above nought.
     int lean=-7+chance_of_(seed,41,8);if(how==LEANING){lean=32+chance_of_(seed,41,10);back+=60;}if(how==CHIN_IN_HAND){lean=25;back+=50;}if(how==ON_PHONE){lean=9;}if(how==CLAPPING||how==ARMS_UP){lean=chance_of_(seed,41,10);}
     int c=(turn_cosine_(lean*WHOLE_TURN/360)*spine)>>20;int f=(turn_sine_(lean*WHOLE_TURN/360)*spine)>>20;P3 ch=p3(0,hy+c-90,back+f);                    // ch: the breastbone, a hand's breadth below the shoulders
-    int apart=130+chance_of_(seed,43,90);if(b.woman){apart=100+chance_of_(seed,43,60);}int out_=ls*97/100+back-chance_of_(seed,44,110);P3 fl=p3(apart,88,out_);P3 fr=p3(-apart,88,out_+chance_of_(seed,45,120)-50);
-    int kx=back+ls*97/100;int ky=hy+18;P3 l=p3(apart*8/10,ky+88,kx-120);P3 r=p3(-apart*8/10,ky+88,kx-130);int nod=9;int curl=330;P3 palm=p3(0,-100,0);
+    int apart=130+chance_of_(seed,43,90);if(b.woman){apart=100+chance_of_(seed,43,60);}if(neat){apart=58+b.fat*14/1000;}int out_=ls*97/100+back-chance_of_(seed,44,110);P3 fl=p3(apart,88,out_);P3 fr=p3(-apart,88,out_+chance_of_(seed,45,120)-50);
+    int kx=back+ls*97/100;int ky=hy+18;int rest=m_max(apart*8/10,56);P3 l=p3(rest,ky+88,kx-120);P3 r=p3(-rest,ky+88,kx-130);int nod=9;int curl=330;P3 palm=p3(0,-100,0);
     if(how==LEANING){l=p3(28,ky+60,kx+60);r=p3(-34,ky+76,kx+45);nod=4;}
     if(how==UPRIGHT&&chance_of_(seed,46,100)>50){int g=stout*2+240;l=p3(48,ky+105,back+g);r=p3(-52,ky+118,back+g-20);}
     if(how==FOLDED){int g=stout*3+165+b.fat/60;l=p3(-150,ch.y-170,ch.z+g-5);r=p3(150,ch.y-128,ch.z+g+48);curl=450;palm=p3(0,0,-100);}
@@ -64,7 +65,7 @@ Sit_ sit_as_(Physique b,int how,int gaze,int seed){
         return new Sit_{hip:hip,lean:lean,turn:gaze*30/100,hand:two_(l,r),foot:two_(fl,fr),nod:nod,curl:curl,palm:palm};}
     P3 hip=p3((chance_of_(seed,42,48)-24)/2,hy,back);
     // Half way out of the seat: weight over the feet, one hand still on the knee.
-    if(how==RISING){lean=42;hip=p3(0,PAN+265,70);c=(turn_cosine_(lean*WHOLE_TURN/360)*spine)>>20;f=(turn_sine_(lean*WHOLE_TURN/360)*spine)>>20;ch=p3(0,hip.y+c-90,70+f);fl=p3(124,88,205);fr=p3(-128,88,185);l=p3(118,hip.y+30,300);r=p3(-160,ch.y-60,ch.z+230);nod=2;}
+    if(how==RISING){lean=42;hip=p3(0,PAN+265,70);c=(turn_cosine_(lean*WHOLE_TURN/360)*spine)>>20;f=(turn_sine_(lean*WHOLE_TURN/360)*spine)>>20;ch=p3(0,hip.y+c-90,70+f);fl=p3(124,88,205);fr=p3(-128,88,185);if(neat){fl.x=apart+20;fr.x=-apart-20;}l=p3(118,hip.y+30,300);r=p3(-160,ch.y-60,ch.z+230);nod=2;}
     if(how==HANDS_ON_HEAD){l=p3(150,ch.y+330,ch.z+70);r=p3(-148,ch.y+336,ch.z+64);nod=4;curl=260;}
     if(how==SLUMPED){lean=14;l=p3(66,ky+92,back+240);r=p3(-76,ky+92,back+230);nod=30;}
     return new Sit_{hip:hip,lean:lean,turn:gaze*30/100,hand:two_(l,r),foot:two_(fl,fr),nod:nod,curl:curl,palm:palm};}
@@ -73,15 +74,17 @@ int mix2_(int a,int b,int w){return a+(b-a)*w/1024;}
 P3 mix3_(P3 a,P3 b,int w){return p3(mix2_(a.x,b.x,w),mix2_(a.y,b.y,w),mix2_(a.z,b.z,w));}
 Sit_ sat_between_(Sit_ a,Sit_ b,int w){return new Sit_{hip:mix3_(a.hip,b.hip,w),lean:mix2_(a.lean,b.lean,w),turn:mix2_(a.turn,b.turn,w),hand:two_(mix3_(a.hand[0],b.hand[0],w),mix3_(a.hand[1],b.hand[1],w)),foot:two_(mix3_(a.foot[0],b.foot[0],w),mix3_(a.foot[1],b.foot[1],w)),nod:mix2_(a.nod,b.nod,w),curl:mix2_(a.curl,b.curl,w),palm:b.palm};}
 // The same at one of MOMENTS moments of what they are doing: getting up out of the seat, or at a turn of what goes round and round, hands that clap, arms that pump.
-Sit_ sit_at_(Physique b,int how,int step,int gaze,int seed){Sit_ p=sit_as_(b,how,gaze,seed);
-    if(how==RISING){int k=step*1024/(MOMENTS-1);if(k<512){return sat_between_(sit_as_(b,UPRIGHT,gaze,seed),p,k*2);}return sat_between_(p,sit_as_(b,ON_FEET,gaze,seed),k*2-1024);}
+Sit_ sit_at_(Physique b,int how,int step,int gaze,int seed,bool neat){Sit_ p=sit_as_(b,how,gaze,seed,neat);
+    if(how==RISING){int k=step*1024/(MOMENTS-1);if(k<512){return sat_between_(sit_as_(b,UPRIGHT,gaze,seed,neat),p,k*2);}return sat_between_(p,sit_as_(b,ON_FEET,gaze,seed,neat),k*2-1024);}
     int k=(WHOLE+turn_cosine_(step*WHOLE_TURN/MOMENTS+WHOLE_TURN/2))/2048;List<P3> h=p.hand;if(how==CLAPPING){h[0].x+=115*k/1024;h[1].x-=115*k/1024;}
     if(how==CHEERING||how==ARMS_UP){h[0].y-=170*k/1024;h[1].y-=150*k/1024;if(how==CHEERING){p.hip.y-=48*k/1024;h[0].y-=48*k/1024;h[1].y-=48*k/1024;}}
     if(how==FIST_UP){h[1].y-=300*k/1024;h[1].z+=70*k/1024;}return p;}
 P3 mm_at_(P3 p){return p3(p.x*PER_MM,p.y*PER_MM,p.z*PER_MM);}
 // Their bones. gaze: degrees to their left of straight ahead.
-export Rig in_seat(Physique b,int how,int step,int gaze,int seed){
-    Sit_ w=sit_at_(b,how,step,gaze,seed);Stance p=standing_pose();int sat=w.lean*7/10;if(!on_feet(how)&&how!=RISING){sat=w.lean*6/10-6;}p.pelvis(0,sat,0);p.chest(w.turn,w.lean+4,chance_of_(seed,53,5)-2);p.head(gaze,w.nod,chance_of_(seed,54,7)-3);
+export Rig in_seat(Physique b,int how,int step,int gaze,int seed){return seated_so_(b,how,step,gaze,seed,false);}
+export Rig in_seat_neatly(Physique b,int how,int step,int gaze,int seed){return seated_so_(b,how,step,gaze,seed,!on_feet(how));}
+Rig seated_so_(Physique b,int how,int step,int gaze,int seed,bool neat){
+    Sit_ w=sit_at_(b,how,step,gaze,seed,neat);Stance p=standing_pose();int sat=w.lean*7/10;if(!on_feet(how)&&how!=RISING){sat=w.lean*6/10-6;}p.pelvis(0,sat,0);p.chest(w.turn,w.lean+4,chance_of_(seed,53,5)-2);p.head(gaze,w.nod,chance_of_(seed,54,7)-3);
     P3 hip=mm_at_(w.hip);Rig r=boned(b,p);r.shift(hip.x-r.pelvis.o.x,hip.y-r.pelvis.o.y,hip.z-r.pelvis.o.z);
     for(int s=0;s<2;s+=1){int a=1-2*s;
         P3 hint=p3(a*WHOLE/2,-WHOLE,-WHOLE/3);if(how==ARMS_UP||how==CHEERING||how==HANDS_ON_HEAD||(how==FIST_UP&&s==1)){hint=p3(a*WHOLE,-WHOLE/4,WHOLE/4);}Bend_ m=bend_to_(r.upper[s].o,mm_at_(w.hand[s]),r.arm,r.forearm,one_long(hint));p.upper_arm(s,m.one.x/16,m.one.y/16,m.one.z/16);p.forearm(s,m.two.x/16,m.two.y/16,m.two.z/16);P3 to=one_long(m.two);
@@ -89,8 +92,8 @@ export Rig in_seat(Physique b,int how,int step,int gaze,int seed){
         if(how==CLAPPING){h=p3(-a*14,50,86);inward=p3(-a*100,0,-10);}else if(up&&(how==CHEERING||how==ARMS_UP)){h=p3(h.x,h.y+60,h.z);inward=p3(-a*40,0,100);}else if(how==HANDS_ON_HEAD){h=p3(-a*70,62,-30);inward=p3(-a*40,-60,-70);}else if(how==CHIN_IN_HAND&&s==1){h=p3(20,80,-20);inward=p3(20,20,-100);}
         else if(how==FILMING||how==ON_PHONE){h=p3(-a*30,80,45);inward=p3(-a*85,0,-50);}else if(how==HOLDING_CUP&&s==1){h=p3(20,20,95);inward=p3(100,10,-10);}else if(how==FOLDED){inward=p3(0,-10,-100);}else if(!on_feet(how)&&!up){h=p3(h.x,h.y-35,h.z);inward=p3(-a*30,-100,-20);}
         p.hand(s,h.x,h.y,h.z);p.palm(s,inward.x,inward.y,inward.z);p.fingers(s,w.curl,140,m_min(w.curl,520));
-        P3 out=p3(a*WHOLE/8,WHOLE/3,WHOLE);if(!on_feet(how)&&how!=RISING){out=p3(a*WHOLE/5,WHOLE,WHOLE/3);}Bend_ g=bend_to_(r.thigh[s].o,mm_at_(w.foot[s]),r.leg,r.shank,one_long(out));p.thigh(s,g.one.x/16,g.one.y/16,g.one.z/16);p.shin(s,g.two.x/16,g.two.y/16,g.two.z/16);
-        int toe=0;if(how==CROSSED&&s==1){toe=-24;}p.foot(s,a*(12+chance_of_(seed,55+s,22)),toe,98);p.knee(s,a*14,0,99);}
+        P3 out=p3(a*WHOLE/8,WHOLE/3,WHOLE);if(!on_feet(how)&&how!=RISING){out=p3(a*WHOLE/5,WHOLE,WHOLE/3);}if(neat&&how!=CROSSED){out.x=-a*WHOLE/16;}Bend_ g=bend_to_(r.thigh[s].o,mm_at_(w.foot[s]),r.leg,r.shank,one_long(out));p.thigh(s,g.one.x/16,g.one.y/16,g.one.z/16);p.shin(s,g.two.x/16,g.two.y/16,g.two.z/16);
+        int toe=0;if(how==CROSSED&&s==1){toe=-24;}int turned=12+chance_of_(seed,55+s,22);int knee=14;if(neat){turned=turned/3;knee=0;}p.foot(s,a*turned,toe,98);p.knee(s,a*knee,0,99);}
     r=boned(b,p);r.shift(hip.x-r.pelvis.o.x,hip.y-r.pelvis.o.y,hip.z-r.pelvis.o.z);lay_fingers(b,r);return r;}
 // ---- how they feel ----
 // What their face is doing while they do it: smiling, mouth open, eyes narrowed, brows drawn down. The sun is in some eyes.
