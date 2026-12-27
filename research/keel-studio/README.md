@@ -109,7 +109,7 @@ Worst first, as we see it:
   second shot looks at the hands.
 - A leotard is pinched into a point at the hip when a leg goes much above it, so nobody lifts a leg that high.
 - The teacher's voice has only been measured, not judged by ear. How loud she is beside the piano, how much of her the walls get, and how long her consonants last are assumed.
-- A leotard's straps go as one with their turned edges and lie on a lifted shoulder (`sewn_as_one` in `lib/clinging.cap`), but their edges are still a little rough at its very top.
+- A leotard's straps go as one with their turned edges and lie on a lifted shoulder (`sewn_as_one` in `lib/clinging.cap`), but their edges are still a little rough at its very top. When an arm comes forward (the grand plié), a narrow strap folds into a small knot where it meets the front.
 - `within` finds parts of a body up to 12 mm inside each other, past the flesh that gives, where thighs and calves are pressed together in fifth position. It also puts the first dancer's thigh past its limit forward (176 degrees)
   when it is lifted high to the side; forward means little for a leg out there, and every other joint of all five stays within its limits.
 - The knee of a bent leg is a little too square under tights.
