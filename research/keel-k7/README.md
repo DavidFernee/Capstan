@@ -487,7 +487,7 @@ rocks, are still decided by which of the two is in front. `tests/test_shore.py` 
 - **Along the banks** (`capstan/riverbank.cap`): jetties, mooring platforms and pipelines, scrub, tugs and workboats, the power line over the river, streets with their traffic, and works of three kinds, brick, flat-roofed and gabled. Newport's hooked breakwater is in the shore.
 - **What is not known:** heights, colours and what stands inside a fence are by eye. Every vessel, vehicle and container is invented, and no sign or name of a business is shown. Behind the first rows the sheds are generic.
 - **The way down the river:** *Enterprize* and four beacons whose places along the channel were already by eye have moved up to 125 m near the entrance, since the end of the training wall lies where she used to go. Beacons with published positions have not moved.
-- **Library:** `lib/buildings/dockside.cap` has stacks of containers that draw only the faces that show, ship-to-shore cranes, storage tanks and rows of new vehicles, jetties, pipelines, loading gear and works; `lib/ships/berthed.cap` a car carrier, a bulk carrier, a container ship, a barge and a harbour tug. The renderer in Capstan alone leaves the cargo berths and jetties out.
+- **Library:** `lib/buildings/dockside.cap` and `works_sheds.cap` have stacks of containers that draw only the faces that show, ship-to-shore cranes, storage tanks and rows of new vehicles, jetties, pipelines, loading gear and works; `lib/ships/berthed.cap` a car carrier, a bulk carrier, a container ship, a barge and a harbour tug. The renderer in Capstan alone leaves the cargo berths and jetties out.
 
 ## Road vehicles
 
