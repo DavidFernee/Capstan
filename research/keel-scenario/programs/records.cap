@@ -3,7 +3,7 @@
 //   records FIRST COUNT        reads scenario.csv (scenarios/any_building.csv is meant)
 int figure_asked_(Tainted a){int v=0;if(a.len()<1||a.len()>8){return -1;}for(int i=0;i<a.len();i+=1){int c=a.at(i);if(c<48||c>57){return -1;}v=v*10+c-48;}return v;}
 int main(){List<Tainted> a=args(2,8,16);if(a.len()<2){return 2;}int from=figure_asked_(a[0]);int count=figure_asked_(a[1]);if(from<0||count<1){return 2;}
-    if(let dir=host_start_directory("read")){if(let t=dir_read(dir,"scenario.csv",SCENARIO_MOST)){if(let s=scenario(t)){List<Outcome> l=new List<Outcome>();Bank k=bank(s);for(int i=0;i<count;i+=1){l.push(callout(s.draw(from+i),k));}
+    if(let dir=host_start_directory("read")){if(let t=dir_read(dir,"scenario.csv",SCENARIO_MOST)){if(let s=scenario(t)){List<Outcome> l=new List<Outcome>();Bank k=bank(s);if(let w=dir_read(dir,"tables.txt",TABLES_MOST)){if(!read_down(k,w)){println("tables.txt is not what programs/tables wrote");return 3;}}for(int i=0;i<count;i+=1){l.push(callout(s.draw(from+i),k));}
         List<int> step=new List<int>();step.push(10);step.push(30);step.push(100);step.push(300);step.push(1000);step.push(3001);
         println("The model as a percentage of the record, middle run of each size. 100 is agreement.");println("burnt m2: runs | London (fitted): flow water time | flow: Britain Chicago | time to hold: Chicago Thomas");
         for(int b=0;b+1<step.len();b+=1){Beside x=beside(l,step[b],step[b+1]);println($"{step[b]} to {step[b+1]-1}: {x.runs} | {x.london_flow} {x.london_water} {x.london_time} | {x.britain_flow} {x.chicago_flow} | {x.chicago_hold} {x.thomas_hold}");}

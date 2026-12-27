@@ -77,9 +77,10 @@ export const int ZERO_C=73323644000;                                            
 const int AIR_CP=269777633;                                                                 // 1.005 kJ/kg K
 const int O2_SHARE=61740155;                                                               // 0.23 of air is oxygen, by weight
 
-export struct Gap { int from;int to;int wide;int sill;int top;int hole;int open;int flow;int wind; }    // hole: m2 of an opening in the ceiling instead; open 0 to 1; flow: kg/s out of `from`; wind: Pa pushing in from outside (see wind_push)
+export struct Gap { int from;int to;int wide;int sill;int top;int hole;int tall;int open;int flow;int wind; }    // hole: m2 of an opening in the ceiling instead; tall: m of chimney over it; open 0 to 1; flow: kg/s out of `from`; wind: Pa pushing in from outside (see wind_push)
 export struct WallFan { int room;int flow;int high; }                                              // m3/s, in if positive
 // A fire whose heat is told, as in a test: kW at each second given, straight between them.
+const int FINE=60;                                         // pieces of a room's volume: see step
 export struct Burner { int room;int base;int across;int place;int shines;int soot;List<int> at;List<int> kw;int live;      // live: kW now, for a caller that works it out as it goes; under 0, the list is used
     void then(int s,int kw){self.at.push(s);self.kw.push(kw);}
     int now(int s){if(self.live>=0){return self.live;}int n=self.at.len();if(n==0||s<=self.at[0]){return 0;}for(int i=1;i<n;i+=1){if(s<=q_int(self.at[i])){int a=q_int(self.at[i-1]);return q_int(self.kw[i-1])+q_mul(q_int(self.kw[i]-self.kw[i-1]),q_div(s-a,q_int(self.at[i])-a));}}return 0;}}
@@ -104,8 +105,9 @@ export struct Inside { int outside;List<FireRoom> rooms;List<Gap> gaps;List<Wall
         List<WallSkin> s=new List<WallSkin>();s.push(skin(ceiling,a,t));s.push(skin(walls,side/200,t));s.push(skin(walls,side,t));s.push(skin(floor_,a,t));
         GasLayer up=new GasLayer{kg:q_mul(rho,deep),air:0,soot:0,fuel:0};up.air=q_mul(up.kg,O2_SHARE);GasLayer low=new GasLayer{kg:q_mul(rho,v-deep),air:0,soot:0,fuel:0};low.air=q_mul(low.kg,O2_SHARE);
         self.rooms.push(new FireRoom{long:long,wide:wide,high:high,floor:a,volume:v,up:up,low:low,deep:deep,press:0,skins:s,fire:0,gone:0,shine:0,dark:0,mist:0,heat_up:0,heat_low:0,blow:0,slid:0,lit:0});return self.rooms.len()-1;}
-    int gap(int from,int to,int wide,int sill,int top){self.gaps.push(new Gap{from:from,to:to,wide:wide,sill:sill,top:top,hole:0,open:Q_ONE,flow:0,wind:0});return self.gaps.len()-1;}
-    int hole(int from,int area){self.gaps.push(new Gap{from:from,to:OUTSIDE,wide:0,sill:0,top:0,hole:area,open:Q_ONE,flow:0,wind:0});return self.gaps.len()-1;}
+    int gap(int from,int to,int wide,int sill,int top){self.gaps.push(new Gap{from:from,to:to,wide:wide,sill:sill,top:top,hole:0,tall:0,open:Q_ONE,flow:0,wind:0});return self.gaps.len()-1;}
+    int hole(int from,int area){return self.chimney(from,area,0);}
+    int chimney(int from,int area,int tall){self.gaps.push(new Gap{from:from,to:OUTSIDE,wide:0,sill:0,top:0,hole:area,tall:tall,open:Q_ONE,flow:0,wind:0});return self.gaps.len()-1;}
     void fan(int room,int flow,int high){self.fans.push(new WallFan{room:room,flow:flow,high:high});}
     Burner burner(int room,int base,int across,int place,int shines,int soot){Burner b=new Burner{room:room,base:base,across:across,place:place,shines:shines,soot:soot,at:new List<int>(),kw:new List<int>(),live:-1};b.then(0,0);self.burners.push(b);return b;}
     int thick_up(int r){if(r==OUTSIDE){return q_div(GAS_KT,self.outside);}FireRoom x=self.rooms[r];return q_div(x.up.kg,x.deep);}
@@ -114,7 +116,7 @@ export struct Inside { int outside;List<FireRoom> rooms;List<Gap> gaps;List<Wall
     void streams(Gap o,List<AirStream> to){
         if(o.open<=0){return;}int g=qn(981,100);int ra=self.thick_low(o.from);int ua=self.thick_up(o.from);int ia=self.rooms[o.from].smoke();int rb=self.thick_low(o.to);int ub=self.thick_up(o.to);int ib=1<<40;int pb=o.wind;if(o.to!=OUTSIDE){ib=self.rooms[o.to].smoke();pb=self.rooms[o.to].press;}
         int pa=self.rooms[o.from].press;
-        if(o.hole>0){int z=self.rooms[o.from].high;int d=pa-pb-q_mul(g,q_mul(ra,ia)+q_mul(ua,z-ia))+q_mul3(g,rb,z);int rho=ua;bool out=true;if(d<0){d=-d;rho=rb;out=false;}
+        if(o.hole>0){int z=self.rooms[o.from].high;int d=pa-pb-q_mul(g,q_mul(ra,ia)+q_mul(ua,z-ia))+q_mul3(g,rb,z)+q_mul3(g,rb-ua,o.tall);int rho=ua;bool out=true;if(d<0){d=-d;rho=rb;out=false;}
             int s=q_sqrt(q_mul(2*rho,d)+Q_ONE/1000);int kg=q_mul(q_mul(o.hole*6/10,o.open),s);to.push(new AirStream{kg:kg,slope:q_div(q_mul3(o.hole*6/10,o.open,rho),s),at:z,out:out,high:out});return;}
         int z=o.sill;int d=pa-pb-q_mul(g,q_mul(ra,q_min(z,ia))+q_mul(ua,q_max(z-ia,0))-q_mul(rb,q_min(z,ib))-q_mul(ub,q_max(z-ib,0)));
         for(int i=0;i<3&&z<o.top;i+=1){
@@ -160,7 +162,13 @@ export struct Inside { int outside;List<FireRoom> rooms;List<Gap> gaps;List<Wall
             int carried=q_mul(h,diff);s.soak(q+carried,slope,dt);if(i<2){lost+=q_mul(carried,s.area);if(i==1){x.slid=q_min(q_div(q_mul(q_max(carried,0),s.area),q_mul(AIR_CP,q_max(tu-tl,q_int(5))))*self.guess.slides/1000,q_div(x.up.kg/20,dt));}}else{x.heat_low-=q_mul(carried,s.area);}}
         // never more in one step than would bring a thin layer half way to the surface furthest from it in heat
         int apart=0;for(int i=0;i<4;i+=1){apart=q_max(apart,q_abs(tu-x.skins[i].face()));}int most=q_div(q_mul3(AIR_CP,x.up.kg,apart),2*dt)+shone;x.heat_up-=q_clamp(lost,-most,most);}
-    void step(int dt){int n=self.rooms.len();
+    // A big fire in a small room makes gas so fast that a long step has it flare and choke by turns. So the step is cut until no room's fire
+    // makes more than a twentieth of the room's volume of gas in one piece; the heats told afterwards are the averages over the pieces.
+    void step(int dt){int n=self.rooms.len();int cuts=1;List<int> fire=new List<int>();List<int> gone=new List<int>();for(int i=0;i<n;i+=1){fire.push(0);gone.push(0);}
+        for(int i=0;i<self.burners.len();i+=1){Burner b=self.burners[i];int swells=q_div(q_mul(b.now(self.time),dt),GAS_HEAT);cuts=q_max(cuts,q_min(1+q_to(q_div(swells*FINE,self.rooms[b.room].volume),1),40));}
+        int out=0;for(int c=0;c<cuts;c+=1){self.piece(dt/cuts);out+=self.blazing/cuts;for(int i=0;i<n;i+=1){fire[i]=fire[i]+self.rooms[i].fire/cuts;gone[i]=gone[i]+self.rooms[i].gone/cuts;}}
+        self.blazing=out;for(int i=0;i<n;i+=1){self.rooms[i].fire=fire[i];self.rooms[i].gone=gone[i];}}
+    void piece(int dt){int n=self.rooms.len();
         for(int i=0;i<n;i+=1){FireRoom x=self.rooms[i];x.heat_up=0;x.heat_low=0;x.fire=x.lit;x.gone=0;}self.blazing=0;
         List<int> rises=new List<int>();List<int> shone=new List<int>();for(int i=0;i<n;i+=1){rises.push(0);shone.push(self.rooms[i].lit*3/10);self.rooms[i].lit=0;}
         for(int i=0;i<self.burners.len();i+=1){Burner b=self.burners[i];int q=b.now(self.time);if(q<=0){continue;}FireRoom x=self.rooms[b.room];
@@ -223,7 +231,7 @@ export struct Inside { int outside;List<FireRoom> rooms;List<Gap> gaps;List<Wall
 export Inside again(Inside b){
     Inside c=inside(20);c.outside=b.outside;c.guess=b.guess;
     for(int i=0;i<b.rooms.len();i+=1){FireRoom x=b.rooms[i];c.room_of(x.long,x.wide,x.high,x.skins[0].of,x.skins[1].of,x.skins[3].of);}
-    for(int i=0;i<b.gaps.len();i+=1){Gap o=b.gaps[i];c.gaps.push(new Gap{from:o.from,to:o.to,wide:o.wide,sill:o.sill,top:o.top,hole:o.hole,open:o.open,flow:0,wind:o.wind});}
+    for(int i=0;i<b.gaps.len();i+=1){Gap o=b.gaps[i];c.gaps.push(new Gap{from:o.from,to:o.to,wide:o.wide,sill:o.sill,top:o.top,hole:o.hole,tall:o.tall,open:o.open,flow:0,wind:o.wind});}
     for(int i=0;i<b.fans.len();i+=1){WallFan f=b.fans[i];c.fan(f.room,f.flow,f.high);}
     return c;}
 export Inside inside(int outside){return new Inside{outside:q_int(outside)+ZERO_C,rooms:new List<FireRoom>(),gaps:new List<Gap>(),fans:new List<WallFan>(),burners:new List<Burner>(),time:0,blazing:0,guess:guesses()};}

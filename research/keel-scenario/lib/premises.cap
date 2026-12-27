@@ -11,17 +11,28 @@
 export const int STEP=5;                          // seconds
 const int BOILS=500;                              // thousandths of the water that boil in the smoke, as in keel-fire's own hose tests: ASSUMED there
 const int FACES=60;                               // tenths of a m2 of burning surface over each m2 of floor, as its wood cribs
-const int ROOFED=300;                             // m2: smaller rooms are taken to have a floor above, not a roof that gives way. A guess
-export struct Bank { int exact;List<int> keys;List<Known> shut;List<Known> open; }
-export Bank bank(Scenario s){int exact=0;if(s.low[CELL]==s.high[CELL]){exact=s.low[CELL];}return new Bank{exact:exact,keys:new List<int>(),shut:new List<Known>(),open:new List<Known>()};}
+export const int ROOFED=300;                             // m2: smaller rooms are taken to have a floor above, not a roof that gives way. A guess
+export struct Bank { int exact;List<int> keys;List<Known> all; }
+export Bank bank(Scenario s){int exact=0;if(s.low[CELL]==s.high[CELL]){exact=s.low[CELL];}return new Bank{exact:exact,keys:new List<int>(),all:new List<Known>()};}
 int nearest_size_(int area){int a=20;while(area*5>a*7&&a<2560){a=a*2;}return a;}
 int nearest_open_(int share){if(share<36){return 25;}if(share<71){return 50;}return 100;}
 int storey_(int area){if(area<150){return 3;}if(area<600){return 5;}return 7;}                       // m high. A guess
 Inside shell_(int area,int share,bool roof){Inside b=inside(15);int wide=q_sqrt(q_int(area)*3/4);int high=q_int(storey_(area));Stuff walls=plasterboard();if(area>=ROOFED){walls=sheet_and_wool();}
     int r=b.room(q_div(q_int(area),wide),wide,high,walls,concrete());int top=high*7/10;b.gap(r,OUTSIDE,q_div(qn(area*share,1000),top),0,top);if(roof){b.hole(r,q_int(area)/10);}return b;}
-int banked_(Bank k,int area,int share){int key=area*1000+share;for(int i=0;i<k.keys.len();i+=1){if(k.keys[i]==key){return i;}}
-    Known shut=known(shell_(area,share,false),0);Known open=shut;if(area>=ROOFED){open=known(shell_(area,share,true),0);}k.keys.push(key);k.shut.push(shut);k.open.push(open);return k.keys.len()-1;}
-Swift part_of_(Drawn d,Bank k,int m2,int goods,bool from_side){int size=nearest_size_(m2);if(m2==k.exact){size=m2;}int at=banked_(k,size,nearest_open_(d.of(OPENINGS)));Swift s=swift(k.shut[at],k.open[at]);int wide=q_sqrt(q_int(goods)*3/4);int long=q_div(q_int(goods),wide);
+int bank_key_(int area,int share,bool roof){int k=area*2000+share*2;if(roof){k+=1;}return k;}
+export int banked(Bank k,int area,int share,bool roof){int key=bank_key_(area,share,roof);for(int i=0;i<k.keys.len();i+=1){if(k.keys[i]==key){return i;}}
+    k.all.push(known(shell_(area,share,roof),0));k.keys.push(key);return k.keys.len()-1;}
+// Working a building out takes about two seconds, so programs/tables does it once for all and writes the answers down, a number to a line:
+// for each its key, then what is in its Known. A bank that has read them works out only what is missing.
+export const int TABLES_MOST=4194304;const int READINGS=320;const int HEADS=4;
+export List<int> written_down(Bank k){List<int> l=new List<int>();for(int i=0;i<k.keys.len();i+=1){Known a=k.all[i];l.push(k.keys[i]);l.push(a.high);l.push(a.outside);l.push(a.least);for(int j=0;j<READINGS;j+=1){l.push(a.falls[j]);l.push(a.air[j]);l.push(a.hot[j]);l.push(a.fire[j]);l.push(a.low[j]);}}return l;}
+// False if the text is not such tables; the bank is then as it was.
+export bool read_down(Bank k,Tainted t){List<int> l=new List<int>();int v=0;bool any=false;bool less=false;for(int i=0;i<t.len();i+=1){int c=t.at(i);if(c==10){if(any){if(less){v=-v;}l.push(v);}v=0;any=false;less=false;}else if(c==45&&!any&&!less){less=true;}else if(c>=48&&c<=57&&v<100000000000000000){v=v*10+c-48;any=true;}else{return false;}}
+    int each=HEADS+READINGS*5;if(l.len()==0||l.len()%each!=0){return false;}
+    for(int at=0;at<l.len();at+=each){Known a=new Known{high:l[at+1],outside:l[at+2],least:l[at+3],falls:new List<int>(),air:new List<int>(),hot:new List<int>(),fire:new List<int>(),low:new List<int>()};if(a.least<=0||a.high<=0){return false;}
+        for(int j=0;j<READINGS;j+=1){int n=at+HEADS+j*5;a.falls.push(l[n]);a.air.push(l[n+1]);a.hot.push(l[n+2]);a.fire.push(l[n+3]);a.low.push(l[n+4]);}k.keys.push(l[at]);k.all.push(a);}
+    return true;}
+Swift part_of_(Drawn d,Bank k,int m2,int goods,bool from_side){int size=nearest_size_(m2);if(m2==k.exact){size=m2;}int share=nearest_open_(d.of(OPENINGS));int at=banked(k,size,share,false);int then=at;if(size>=ROOFED){then=banked(k,size,share,true);}Swift s=swift(k.all[at],k.all[then]);int wide=q_sqrt(q_int(goods)*3/4);int long=q_div(q_int(goods),wide);
     Goods g=s.put(0,0,long,wide,fuel("goods",d.of(HEAT),d.of(FUEL),edge_speed(d.of(HEAT),d.of(GROWS)),d.of(CATCHES),5,FACES,d.of(REACH)));if(from_side){g.light_side();}else{g.light(long/3,wide/2);}if(size>=ROOFED){s.beam(6,550);}return s;}
 const int MOST_ROOMS=8;
 export struct Premises { Drawn d;Bank k;List<Swift> parts;List<int> full;int room;int left;int now;         // left: m2 the fire has not come to yet, beyond the last wall it broke
