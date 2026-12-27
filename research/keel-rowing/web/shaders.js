@@ -22,7 +22,7 @@ void main(){if(clip>0.&&P.y<0.)discard;int k=int(C.a*255.+.5);vec3 v=normalize(e
  else if(k==5){float b=fract(q.x/.11);c*=(1.-fine*.65*smoothstep(.2,.05,b))*(.8+.4*hash(vec2(floor(q.x/.11),3.)));}
  else if(k==6){n=normalize(n+vec3(abs(n.x)>.7?0.:1.,0.,abs(n.x)>.7?1.:0.)*sin(q.x*62.)*.35*fine);spec=.35;gloss=30.;}
  else if(k==7){float b=fract(q.y/.09);c*=1.-fine*.4*smoothstep(.3,.0,b);spec=.1;}
- else if(k==8){c*=.65+.75*hash(floor(q*45.))*fine+.35*(1.-fine);}
+ else if(k==8){vec2 b=q*38.+vec2(noise(q*19.),noise(q.yx*23.+7.))*2.2,i=floor(b),f=fract(b)-.5;float h=hash(i+3.);vec3 s=c*(.45+1.1*h);s=mix(s,vec3(dot(s,vec3(.4)))*1.15,step(.78,hash(i.yx+9.)));s*=1.-.55*smoothstep(.3,.62,length(f));c=mix(c*.86,s,fine);}
  else if(k==9){float b=fract(q.y/.32);c*=(1.-fine*.35*smoothstep(.2,.0,b))*(.85+.3*hash(floor(q/vec2(.25,.32))));spec=.05;}
  else if(k==10){spec=.02;}
  else if(k==11){vec2 b=abs(n.y)>.7?L.xz/vec2(.14,3.):q/vec2(.14,3.);c*=mix(1.,.82+.36*hash(floor(b)),fine)*(1.-fine*.5*smoothstep(.1,.0,fract(b.x)));}
