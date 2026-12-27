@@ -261,10 +261,13 @@ __attribute__((cold, noinline)) static CapStr *cap_lit_make(CapStr **at, const c
     free(made);
     return first;
 }
-static inline CapStr *cap_lit_made(CapStr **at) { return __atomic_load_n(at, __ATOMIC_ACQUIRE); }
-#define CAP_LIT(s, n) ({ static CapStr *_cap_lit = NULL; \
-    CapStr *_cap_l = cap_lit_made(&_cap_lit); \
-    _cap_l ? _cap_l : cap_lit_make(&_cap_lit, (s), (n)); })
+/* A function, not part of the macro: a local there is one more word of stack for each literal of the
+   function that holds them, and clang without optimising gives each its own. */
+static inline CapStr *cap_lit(CapStr **at, const char *s, int64_t n) {
+    CapStr *made = __atomic_load_n(at, __ATOMIC_ACQUIRE);
+    return made ? made : cap_lit_make(at, s, n);
+}
+#define CAP_LIT(s, n) ({ static CapStr *_cap_lit = NULL; cap_lit(&_cap_lit, (s), (n)); })
 
 static CapStr *cap_str_concat(CapStr *a, CapStr *b, int64_t loc) {
     if (!a || !b || a->len < 0 || b->len < 0)
@@ -2718,16 +2721,23 @@ static void cap_host_poison(CapHost *h, int64_t err) {
     h->status = err;
 }
 
-/* Monotonic milliseconds, or a negative HostError. */
+/* Monotonic milliseconds, or a negative HostError. The time that the machine is suspended does not count:
+   CLOCK_MONOTONIC leaves it out on Linux, and counts it on macOS. */
 static int64_t cap_host_mono_ms(void) {
+#if defined(__APPLE__)
+    uint64_t t = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    return t ? (int64_t)(t / 1000000) : CAP_HE_PLATFORM_FAILURE;
+#else
     struct timespec ts;
     if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0 || ts.tv_sec < 0) return CAP_HE_PLATFORM_FAILURE;
     if ((int64_t)ts.tv_sec > INT64_MAX / 1000 - 1) return CAP_HE_LIMIT_EXCEEDED;
     return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+#endif
 }
 
+/* On macOS too, for the timers of actors. */
 static CapHost *cap_host_clock(void) {
-#if defined(__linux__)
+#if defined(__linux__) || defined(__APPLE__)
     if (cap_host_mono_ms() < 0) return NULL;
     CapHost *h = cap_host_new(CAP_HK_CLOCK);
     h->last_ms = 0;
