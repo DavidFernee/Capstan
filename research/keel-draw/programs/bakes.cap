@@ -1,0 +1,33 @@
+// Shows the pictures that lib/bakes.cap works out, side by side: grain, how it leans, leaves, cloud, dice.
+// `bakes list` prints the picture list, `bakes exact` Capstan's own drawing of it.
+void show(KeelOrders o, KeelPicture p, int sheet, bool solid, int x, int y, int side) {
+    List<KeelSeen> see = new List<KeelSeen>();
+    if (solid) { see.push(KeelSeen.Solid); } else { see.push(KeelSeen.Sheets); }
+    KeelShade c = keel_corners(0, 1);
+    dr_corner_to_corner(c);
+    KeelShade s = keel_pixels(1, 0, see);
+    KeelTone at = s.input(0);
+    KeelTone deep = s.number(sheet * 1000);
+    if (solid) { deep = s.number(500); }
+    KeelTone t = s.see_level(0, s.join(at.x(), at.y(), deep, s.number(0)), s.number(0));
+    s.colour(t);
+    o.look(0, p);
+    if (let g = o.program(c, s)) { o.to_screen(x, y, side, side); o.fill_with(g, KeelLay.Finish); }
+}
+int main() {
+    int wide = 480;
+    int high = 270;
+    KeelOrders o = keel_orders();
+    DrBakes b = dr_bakes(o, 128, 128, 16);
+    for (int i = 0; i < 8; i += 1) { show(o, b.look, i, false, i * 60, 210, 60); show(o, b.feel, i, false, i * 60, 150, 60); }
+    for (int i = 0; i < 4; i += 1) { show(o, b.leaves, i, false, i * 120, 28, 120); }
+    show(o, b.puffs, 0, true, 0, 0, 28);
+    show(o, b.dice, 0, true, 30, 0, 28);
+    List<int> l = o.told();
+    if (args(1, 16, 64).len() > 0) { for (int i = 0; i < l.len(); i += 1) { println(int_to_str(l[i])); } return 0; }
+    KeelExact e = keel_exact(wide, high);
+    e.do_(l);
+    println(e.wrong());
+    for (int y = 0; y < high; y += 1) { for (int x = 0; x < wide; x += 1) { println(int_to_str(e.dot(x, y))); } }
+    return 0;
+}

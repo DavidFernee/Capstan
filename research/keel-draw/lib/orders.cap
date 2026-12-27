@@ -12,9 +12,24 @@ const int DR_BEHIND = 64;                 // constants from here on are for one 
 export int exactly(int thousandths) { return thousandths * DR_ONE / 1000; }
 
 export opaque struct KeelProgram { int id; }
-export opaque struct KeelShape { int id; int indices; }
-export opaque struct KeelPicture { int id; int wide; int high; int deep; }
+export opaque struct KeelShape {
+    int id;
+    int indices;
+    int triangles() { return self.indices / 3; }
+}
+export opaque struct KeelPicture {
+    int id;
+    int wide;
+    int high;
+    int deep;
+    int number() { return self.id; }              // for the page, which may bring a photograph to it
+    int across() { return self.wide; }
+    int up() { return self.high; }
+    int sheets() { return self.deep; }
+}
 export opaque struct KeelRows { int id; int count; }
+// Which numbers a card already has, for the next list to go on from.
+export opaque struct KeelUsed { List<int> used; }
 
 // How a picture is kept.
 export enum KeelForm { Colours, Bright, BrightBare, Depth, Grey, Heights }
@@ -89,9 +104,10 @@ export opaque struct KeelOrders {
     // ---- drawing ----
     // What is drawn from here on goes to the screen, or to part of it.
     void to_screen(int x, int y, int wide, int high) { dr_ten(self, 9, 10, -1, 0, 0, -1, 1, x, y, wide, high, 0); }
-    // To one sheet and one level of a picture.
-    void to_picture(KeelPicture p, int sheet, int level) { dr_ten(self, 9, 10, p.id, sheet, level, -1, 1, 0, 0, p.wide >> level, p.high >> level, 0); }
+    // To one sheet and one level of a picture, or to `high` of its rows from y on.
+    void to_picture(KeelPicture p, int sheet, int level) { dr_ten(self, 9, 10, p.id, sheet, level, -1, 1, 0, 0, dr_most(p.wide >> level, 1), dr_most(p.high >> level, 1), 0); }
     void to_strip(KeelPicture p, int sheet, int y, int high) { dr_ten(self, 9, 10, p.id, sheet, 0, -1, 1, 0, y, p.wide, high, 0); }
+    void to_part(KeelPicture p, int x, int y, int wide, int high) { dr_ten(self, 9, 10, p.id, 0, 0, -1, 1, x, y, wide, high, 0); }
     // To part of a picture and its depth, each dot worked out from so many places within it. `settle` makes them readable.
     void to_scene(KeelPicture colour, KeelPicture depth, int samples, int x, int y, int wide, int high, bool fresh) {
         int clear = 0;
@@ -113,6 +129,16 @@ export opaque struct KeelOrders {
         dr_wide(self.list, z);
         dr_wide(self.list, w);
     }
+    // Two at once: all four parts of the first, and the first part of the next.
+    void constants_two(int i, int x, int y, int z, int w, int next) {
+        dr_four(self, 11, 2, i, 2, 0, 0);
+        dr_wide(self.list, x);
+        dr_wide(self.list, y);
+        dr_wide(self.list, z);
+        dr_wide(self.list, w);
+        dr_wide(self.list, next);
+        for (int j = 0; j < 6; j += 1) { self.list.push(0); }
+    }
     void look(int place, KeelPicture p) { dr_four(self, 12, 2, place, p.id, 0, 0); }
     void look_away(int place) { dr_four(self, 12, 2, place, -1, 0, 0); }
 
@@ -126,6 +152,8 @@ export opaque struct KeelOrders {
         if (close) { how = how | 64; }
         if (count > 0 && indices > 0) { dr_ten(self, 13, 9, p.id, s.id, joined.id, first, indices, r.id, from, count, how, 0); }
     }
+    // Copies told apart only by their number, with no rows.
+    void draw_many(KeelProgram p, KeelShape s, int count, KeelLay lay) { if (count > 0) { dr_ten(self, 13, 9, p.id, s.id, s.id, 0, s.indices, -1, 0, count, dr_lay(lay), 0); } }
     // A square from corner to corner of where it goes, by three corners that hold it.
     void fill_with(KeelProgram p, KeelLay lay) { dr_ten(self, 13, 9, p.id, -1, -1, 0, 3, 0, 0, 1, dr_lay(lay), 0); }
     // Shapes with no corners of their own: the shader works out where each is from its number. Squares of four corners, or lines of two.
@@ -133,6 +161,7 @@ export opaque struct KeelOrders {
     void lines(KeelProgram p, int count, KeelLay lay) { if (count > 0) { dr_ten(self, 13, 9, p.id, -1, -1, 0, count * 2, 0, 0, 1, dr_lay(lay) | 256, 0); } }
 
     List<int> told() { return self.list; }
+    KeelUsed so_far() { return new KeelUsed{used: self.used}; }
 }
 
 export KeelOrders keel_orders() {
@@ -141,8 +170,9 @@ export KeelOrders keel_orders() {
     return new KeelOrders{list: new List<int>(), used: used};
 }
 // Another list for the same card, once the last has been sent: it goes on from the numbers that have been used.
-export KeelOrders keel_orders_after(KeelOrders o) { return new KeelOrders{list: new List<int>(), used: o.used}; }
+export KeelOrders keel_orders_after(KeelUsed u) { return new KeelOrders{list: new List<int>(), used: u.used}; }
 
+int dr_most(int a, int b) { if (a > b) { return a; } return b; }
 int dr_next(KeelOrders o, int kind) { int n = o.used[kind]; o.used[kind] = n + 1; return n; }
 void dr_all(List<int> l, List<int> more) { for (int i = 0; i < more.len(); i += 1) { l.push(more[i]); } }
 // An order and its first n numbers.

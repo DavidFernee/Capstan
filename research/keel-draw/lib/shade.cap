@@ -135,6 +135,7 @@ export opaque struct KeelTone {
     KeelTone turned() { self.said(); return new KeelTone{code: self.code ^ 134217728, from: self.from, block: self.block}; }
     KeelTone bare() { self.said(); return new KeelTone{code: (self.code & ~134217728) | 268435456, from: self.from, block: self.block}; }
 
+    KeelShade from_shade() { return self.from; }
     // Its code, once it is sure that it has a value here.
     int said() {
         if (self.block != 0) {
@@ -172,6 +173,8 @@ export opaque struct KeelShade {
     // One number in all four parts: thousandths, or millionths.
     KeelTone number(int thousandths) { return self.four(thousandths, thousandths, thousandths, thousandths); }
     KeelTone millionths(int n) { return dr_fixed(self, n, n, n, n); }
+    // One number as exactly as there is: in 2^-32.
+    KeelTone finest(int n) { return dr_kept_fixed(self, n, n, n, n); }
     KeelTone three(int x, int y, int z) { return self.four(x, y, z, 0); }
     KeelTone four(int x, int y, int z, int w) { return dr_fixed(self, x * 1000, y * 1000, z * 1000, w * 1000); }
     KeelTone three_millionths(int x, int y, int z) { return dr_fixed(self, x, y, z, 0); }
@@ -341,10 +344,9 @@ int dr_narrow(KeelShade s, int millionths) {
     return whole * 4294967296 + (millionths - whole * 1000000) * 4294967296 / 1000000;
 }
 KeelTone dr_fixed(KeelShade s, int a, int b, int c, int d) {
-    int w = dr_narrow(s, a);
-    int x = dr_narrow(s, b);
-    int y = dr_narrow(s, c);
-    int z = dr_narrow(s, d);
+    return dr_kept_fixed(s, dr_narrow(s, a), dr_narrow(s, b), dr_narrow(s, c), dr_narrow(s, d));
+}
+KeelTone dr_kept_fixed(KeelShade s, int w, int x, int y, int z) {
     int n = s.fixed.len() / 4;
     int at = n;
     for (int i = 0; i < n; i += 1) { if (s.fixed[i * 4] == w && s.fixed[i * 4 + 1] == x && s.fixed[i * 4 + 2] == y && s.fixed[i * 4 + 3] == z) { at = i; } }
