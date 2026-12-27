@@ -39,7 +39,8 @@ FILES = ["lib/halyard/picture.cap", "lib/halyard/inflate.cap", "lib/halyard/png_
          "lib/halyard/sound.cap", "lib/halyard/flac_read.cap", "lib/halyard/pack.cap", "lib/halyard/png_write.cap", "lib/halyard/flac_write.cap", "lib/halyard/jpeg_write.cap",
          "lib/halyard/rebuild.cap", "lib/halyard/video.cap", "lib/halyard/vp9_tables.cap", "lib/halyard/vp9_bits.cap", "lib/halyard/vp9_head.cap",
          "lib/halyard/vp9_turn.cap", "lib/halyard/vp9_guess.cap", "lib/halyard/vp9_block.cap", "lib/halyard/vp9_smooth.cap", "lib/halyard/vp9_read.cap", "lib/halyard/webm_read.cap", "lib/halyard/opus_tables.cap", "lib/halyard/opus_bits.cap", "lib/halyard/opus_shape.cap",
-         "lib/halyard/opus_bands.cap", "lib/halyard/opus_share.cap", "lib/halyard/opus_turn.cap", "lib/halyard/opus_tones.cap", "lib/halyard/opus_read.cap", "lib/halyard/film.cap"]
+         "lib/halyard/opus_bands.cap", "lib/halyard/opus_share.cap", "lib/halyard/opus_turn.cap", "lib/halyard/opus_tones.cap",
+         "lib/halyard/voice_tables.cap", "lib/halyard/voice_read.cap", "lib/halyard/voice_form.cap", "lib/halyard/voice_sound.cap", "lib/halyard/opus_mix.cap", "lib/halyard/opus_read.cap", "lib/halyard/film.cap"]
 ENTRIES = ["halyard_inflate", "deadeye_png", "deadeye_jpeg", "deadeye_gif", "deadeye_still", "deadeye_still_size",
            "shanty_flac_open", "shanty_flac_next", "shanty_flac", "halyard_deflate", "deadeye_png_write", "halyard_rebuild_picture", "halyard_is_rebuilt",
            "shanty_flac_write", "halyard_rebuild_music", "halyard_is_rebuilt_music", "vp9_film", "vp9_packet", "vp9_film_width", "vp9_film_height", "vp9_film_rgba",

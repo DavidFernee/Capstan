@@ -14,9 +14,9 @@
   of PNG, JPEG or FLAC, written anew from what the file showed, and opened again and compared before it is given out.
 - **Halyard plays WebM film with VP9 pictures** (`lib/halyard/film.cap`), in pieces as they arrive, with skipping. A caller hands
   over bytes and asks for the next picture. The film's Opus sound
-  comes with its time, in order and without gaps (`lib/halyard/opus_read.cap`). Opus made for speech at low rates is
-  not decoded yet: such a film plays without sound and says why.
+  comes with its time, in order and without gaps (`lib/halyard/opus_read.cap`), whether it was
+  written as music, as speech at low rates, or as both.
 - **No file can make the PNG, JPEG, GIF, FLAC, VP9, Opus or WebM decoder fail.** For every operation in it that could stop a program, and every
   loop, `tools/hol_halyard_check.py` writes down why it cannot, and `lib/hol/halyard.cap` proves it in the HOL
-  kernel: 6,451 statements. `docs/media/SECURITY-PROOF.md` says exactly what is claimed, what is trusted and
+  kernel: 7,301 statements. `docs/media/SECURITY-PROOF.md` says exactly what is claimed, what is trusted and
   what is left out.

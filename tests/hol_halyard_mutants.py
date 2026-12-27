@@ -18,6 +18,7 @@ V = "lib/halyard/jpeg_write.cap"
 C, B9, H9, G9, K9, S9, R9, W9 = ("lib/halyard/" + n + ".cap" for n in ("video", "vp9_bits", "vp9_head", "vp9_guess", "vp9_block", "vp9_smooth", "vp9_read", "webm_read"))
 TO, BO, SO, DO, UO, NO, AO = ("lib/halyard/opus_" + n + ".cap" for n in ("tables", "bits", "shape", "bands", "share", "tones", "read"))
 L9 = "lib/halyard/film.cap"
+VR, VF, VS, XO = ("lib/halyard/" + n + ".cap" for n in ("voice_read", "voice_form", "voice_sound", "opus_mix"))
 BREAKS = [
     ("an index one past the end of a list", P, "at >= list.len()", "at > list.len()"),
     ("an index below 0", P, "if (at < 0 || at >= table.len())", "if (at >= table.len())"),
@@ -198,6 +199,29 @@ BREAKS = [
     ("a sound packet of no frames", AO, "if (frames < 1 || frames > 48)", "if (frames > 48)"),
     ("bytes to pass over that never end", AO, "            at += 1;\n            if (pad", "            if (pad"),
     ("a time in the sound with no limit", L9, "film.sound_next = opus_between(-FILM_FAR, FILM_FAR, place + moments);", "film.sound_next = place * 64;"),
+    ("a voice's pulse with no largest size", VR, "v = opus_between(0, 32767, 2 * v + opus_voice_answer(b, t, VOICE_SMALLER));", "v = 2 * v + opus_voice_answer(b, t, VOICE_SMALLER);"),
+    ("a rough form of a voice that there is none of", VR, "f.rough = opus_between(0, 31, opus_voice_answer(b, t, VOICE_FORM + 64 * wide + voiced));", "f.rough = opus_voice_answer(b, t, VOICE_FORM + 64 * wide + voiced);"),
+    ("a bend of the pitch that there is none of", VR, "f.bend = opus_between(0, 33, opus_voice_answer(b, t, from));", "f.bend = opus_voice_answer(b, t, from);"),
+    ("a pitch that steps below 0", VR, "f.pitch = opus_between(0, 65535, f.pitch + step - 9);", "f.pitch = f.pitch + step - 9;"),
+    ("a division by how far apart two places of a voice are", VF, "ByteInt below = opus_between(1, 256,", "ByteInt below = opus_between(0, 256,"),
+    ("a division by how heavy a place of a voice is", VF, "return opus_between(1, 65536, y", "return opus_between(0, 65536, y"),
+    ("a division by the largest number of a voice's filter", VF, "ByteInt by = opus_between(1, 1048576,", "ByteInt by = opus_between(0, 1048576,"),
+    ("a voice's filter with nothing left of it", VF, "ByteInt left = opus_between(1, 1073741824,", "ByteInt left = opus_between(0, 1073741824,"),
+    ("a shift below 0 in a voice's filter", VF, "opus_between(17, 31, opus_digits(left))", "opus_between(0, 31, opus_digits(left))"),
+    ("a voice's filter that can run away", VF, "        if (last > 16773022 || last < -16773022) { return false; }\n", ""),
+    ("places of a voice past the end of their table", VF, "row = 17; }", "row = 34; }"),
+    ("a voice's filter that lets a sum grow", VS, "return opus_between(-1099511627776, 1099511627776, sum >> 12);", "return sum;"),
+    ("noise in a voice that grows for ever", VS, "s.noise = (s.noise + raw) & 4294967295;", "s.noise = s.noise + raw;"),
+    ("a voice louder than there is a number for", VS, "s.loud = opus_between(0, 63, v);", "s.loud = v;"),
+    ("a voice longer than its frame", VS, "    if (o.filled + long <= 2880) {", "    if (long <= 2880) {"),
+    ("a pitch that goes back further than is remembered", VS, "return 16 + opus_small(opus_between(0, 272, opus_between(least, 9 * least, back) - 16), 272);", "return 16 + opus_small(opus_between(0, 63000, back), 63000);"),
+    ("a voice with a list too short for its moments", VS, "given: opus_zeros(688)", "given: opus_zeros(680)"),
+    ("a voice at a rate that there is none of", XO, "rate = kind / 4;", "rate = kind;"),
+    ("a voice in a frame of one byte", XO, "    if (n < 2) { n = 0; }\n", ""),
+    ("a bridge longer than its frame", XO, "ByteInt extra = opus_between(0, bytes, found >>> 1);", "ByteInt extra = found >>> 1;"),
+    ("a bridge with a list too short for its moments", XO, "bridge: opus_zeros(480)", "bridge: opus_zeros(240)"),
+    ("a frame longer than there is room for", XO, "return 960 * pieces;", "return 1920 * pieces;"),
+    ("a frame shortened to end before the data", BO, "b.end = opus_between(0, 1073741824, b.end - n);", "b.end = b.end - n;"),
 ]
 
 

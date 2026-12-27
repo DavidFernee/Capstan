@@ -103,7 +103,7 @@ ByteInt opus_voice_heavy(ByteInt v) {
 }
 
 // How far place i must be from the one before.
-//! needs 0 <= row, row <= 17
+//! needs 0 <= row, row <= 17, 0 <= i, i <= 16
 //! gives 0 <= result, result <= 461
 int opus_voice_least(OpusVoiceTables t, int row, int i) { return opus_int(t.forms, VOICE_APART + row + i, 461); }
 
@@ -155,7 +155,7 @@ Tainted bool opus_voice_apart_once(OpusVoiceForm f, OpusVoiceTables t, int n, in
     int at = 0;
     ByteInt before = 0;
     //! keeps 0 - 65536 <= before, before <= 65536, 0 <= at, at <= n
-    for (int i = 0; i <= n; i += 1) {
+    for (int i = 0; i < n + 1; i += 1) {
         ByteInt here = 32768;
         if (i < n) { here = opus_get(f.places, i, 32768); }
         ByteInt room = here - before - opus_voice_least(t, row, i);
@@ -175,7 +175,7 @@ Tainted bool opus_voice_apart_once(OpusVoiceForm f, OpusVoiceTables t, int n, in
     int low = least / 2;
     int high = 32768 - least / 2;
     //! keeps 0 <= low, low <= 461 * (i + 1), high <= 32768, 32768 - 461 * (i + 1) <= high
-    for (int i = 0; i <= n; i += 1) {
+    for (int i = 0; i < n + 1; i += 1) {
         if (i < at) { low += opus_voice_least(t, row, i); }
         if (i > at) { high -= opus_voice_least(t, row, i); }
     }
@@ -288,7 +288,7 @@ void opus_voice_smaller_filter(OpusVoiceForm f, int n) {
 //! needs 10 <= n, n <= 16
 Tainted bool opus_voice_steady(OpusVoiceForm f, int n) {
     ByteInt sum = 0;
-    //! keeps 0 - 134217729 * i <= sum, sum <= 134217729 * i
+    //! keeps 0 - 134217729 * k <= sum, sum <= 134217729 * k
     for (int k = 0; k < n; k += 1) {
         ByteInt v = (opus_get(f.wide, k, 4294967296) + 16) >> 5;
         sum += v;

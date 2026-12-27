@@ -347,12 +347,30 @@ test "a film's sound comes with its pictures, goes on without a gap, and ends wh
     assert(pictures == 2 && right == want.len() - 1 && moments == 9600);
 }
 
+test "a film whose sound is a voice plays with it" {
+    Film film = film_open();
+    assert(film_push(film, webm_test_film()));
+    film_end(film);
+    int pictures = 0;
+    ByteInt moments = 0;
+    for (int i = 0; i < 200; i += 1) {
+        ByteInt what = film_next(film);
+        if (what == FILM_PICTURE) { pictures += 1; }
+        if (what == FILM_SOUND) { moments += film_sound_moments(film); }
+    }
+    assert(pictures == 8 && film_why(film) == "" && film_sound_why(film) == "" && moments == 38400);
+}
+
 test "a film whose sound cannot be read still shows its pictures" {
-    Bytes data = webm_test_film();
+    // The same film, but its sound says that it is for three speakers.
+    Bytes was = webm_test_film();
+    ByteBuffer made = byte_buffer(0);
+    for (int i = 0; i < was.len(); i += 1) { if (i == 415) { made.push(3); } else { made.push(was.at(i)); } }
+    Bytes data = made.freeze();
     Film film = film_open();
     assert(film_push(film, data));
     film_end(film);
     int pictures = 0;
     for (int i = 0; i < 200; i += 1) { if (film_next(film) == FILM_PICTURE) { pictures += 1; } }
-    assert(pictures == 8 && film_why(film) == "" && film_sound_why(film) == "unsupported_speech" && film_sound_moments(film) == 0);
+    assert(pictures == 8 && film_why(film) == "" && film_sound_why(film) == "unsupported_speakers" && film_sound_moments(film) == 0);
 }

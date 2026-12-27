@@ -202,7 +202,7 @@ int opus_voice_depth(int n) {
 //! gives 1 <= result, result <= 15
 int opus_voice_next_half(int n) {
     if (n < 8) { return 2 * n; }
-    if (n % 2 == 0) { return n + 1; }
+    if (n < 15 && n % 2 < 1) { return n + 1; }
     if (n % 4 == 1) { return n / 4 * 2 + 1; }
     return 3;
 }
@@ -211,7 +211,8 @@ int opus_voice_next_half(int n) {
 //! needs 0 <= k, k <= 19, 0 <= more, more <= 10
 void opus_voice_smaller(OpusBits b, OpusVoiceTables t, OpusVoiceFrame f, int k, ByteInt more) {
     for (int i = 0; i < 16; i += 1) {
-        ByteInt v = opus_get(f.pulses, 16 * k + i, 16);
+        ByteInt v = opus_between(0, 16, opus_get(f.pulses, 16 * k + i, 16));
+        //! keeps 0 <= v, v <= 32767
         for (int j = 0; j < 10; j += 1) { if (j < more) { v = opus_between(0, 32767, 2 * v + opus_voice_answer(b, t, VOICE_SMALLER)); } }
         opus_put(f.pulses, 16 * k + i, v);
     }

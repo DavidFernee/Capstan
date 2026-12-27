@@ -13,7 +13,7 @@
 | Other PCM containers | RF64, WAVE64, AIFF, AU, CAF | Uncompressed and archival audio | Target |
 | FLAC | RFC 9639, 4 to 24 bits, 1 to 8 channels, whole or a frame at a time; tags and pictures left behind; MD5 not checked | Archival, production | Capstan prototype in `lib/halyard/flac_read.cap`; checked against made pieces and damaged copies ([SECURITY-PROOF.md](SECURITY-PROOF.md)) |
 | Other lossless | ALAC, WavPack, Monkey's Audio | Archival, production | Target |
-| Opus | RFC 6716 and 8251, the part that carries music, one or two speakers, every packing; the part for speech at low rates refused | Sound in web film | Capstan prototype in `lib/halyard/opus_read.cap`; checked against libopus ([SECURITY-PROOF.md](SECURITY-PROOF.md)) |
+| Opus | RFC 6716 and 8251, music, speech and both at once, one or two speakers, every packing; more than two speakers refused | Sound in web film | Capstan prototype in `lib/halyard/opus_read.cap`; checked against libopus ([SECURITY-PROOF.md](SECURITY-PROOF.md)) |
 | Other lossy | MP3, AAC, Vorbis | Consumer and streaming | Target |
 | Broadcast/pro | BWF, ADM metadata, AC-3, E-AC-3, DTS | Broadcast and delivery | Target |
 | High-resolution | DSD/DSF/DFF, DXD | Specialist audio | Target |

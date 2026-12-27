@@ -306,6 +306,42 @@ test "Opus sound comes out as another decoder has it, however its packets are wr
     assert(opus_test_right("ff4103"));      // and three bytes to pass over
 }
 
+// An invented voice, written by an independent encoder: three packets of a voice alone, one with tones above it, one of
+// tones alone, two more of both, and one of 40 ms of a voice. The two change over with a bridge.
+List<string> opus_test_voice() {
+    List<string> v = new List<string>();
+    v.push("4c8a76a3e6ac68c6bfffc99ba7e213e7a852860cba1fa2fddaac4c33a05491187aedd5c8a24b9ec6b85105c1255f273eba0f3c03c0");
+    v.push("4cca76abf8a4ad414b9acf8b6f7072e0b3f18557c9ce4dab0634c51e6dcc25979ce505d6a9e4f3a07a338319d39893fe786261da7b85686c77a73a6d8b3889125bef4e82c0");
+    v.push("4cca7dd94d73af009721b8426e01f9944c134893a8e1e52977f35349d3a3993610c80377a6e23e3ba656bf478410ac2108e64f92c263c6ac74aea4474ae587c0aeb658dbf9d219");
+    v.push("7ccadf3462530739ae71b5b5dc458713de5f353945d7c809449b42c709298fd1527d620e43ede0acd09f9839735d71f09dfe26f5bc66cc7801e92fbaccdca5236f6ca934c62b3b7e0374d0034e8b03c8aae4b598dd7fae517da2fbc16db5dc332aa8f468794eb66cca9a66711b765ffd3554e3");
+    v.push("f47efb08f1555602372425272c0a0dfc3d4b732f257a2ae646f5c4b23f5241933ce3bc0e893f04a2a0e8d2be9de94f3eebe67a05fe0a");
+    v.push("7c8a76a4c3a3e70cd7991079d6e64291e086142795329d8e3a8ba3093bad693ba307ab799b5f684c5c4c187214b8d5ab738b8eaedc73ef186faed093096aa31bac7506d7ccc3179908be554c52fc219735296eff7e782eb88de8e469de85fc8b32d45ac8c5435d2665fd165d9262b43fd93df196a4828871353138f97c405647");
+    v.push("7cca76a95a79897a0727d2f92a3fa029ec6f9ea4c46def21c7cd27fa4afb3d51f584f72dcba8a58c552ad71cdeee8daedca1f5d59f955470353f9c38c17787b1ac81be53cba3abefa700f124c94a336520a1");
+    v.push("54c283cb25c821b291eb2a1b487d03e4293e23744e41d06a13eb0f17a212fb5979958d1eb9a915ffd577ddd9397c48912e8ffd637ffe8ff235b5fb8cc4d117470ef66a239834989e7714ba145bd2ff16bbff0f5d00f9cde3a093ef8f42d111253ac4e8cb576f0799e0");
+    return v;
+}
+
+// The standard leaves open how a voice is brought to 48,000 moments a second, so this is not as close as with tones:
+// it may be 110 of 65,536 from the independent decoder, where the loudest is 13,290.
+test "Opus voices come out as another decoder has them, also where they change over to tones and back" {
+    List<int> sound = halyard_numbers("86 82 228 153 36211 36354 35700 36068 35649 36040 36477 36503 3727 2090 35753 36104 41 22 10797 5622 34558 35550 36412 36473 3310 1652 2281 1138 36350 36443 33551 35046 5052 2909 724 411 35837 36231 26757 31217 473 978 31580 33212 36103 36294 36030 36253 9808 5492 36460 36493 178 99 35961 36215 1168 660 36240 36351 36521 36527 1170 816");
+    List<string> packets = opus_test_voice();
+    Opus o = opus_open();
+    assert(opus_begin(o, opus_test_head()) == "");
+    for (int p = 0; p < 8; p += 1) {
+        assert(opus_packet(o, halyard_test_bytes(packets[p])) == "");
+        int each = opus_moments(o) / 4;
+        for (int i = 0; i < 4; i += 1) {
+            for (int c = 0; c < 2; c += 1) {
+                ByteInt want = sound[p * 8 + i * 2 + c];
+                if (want > 20000) { want = want - 36536; }
+                ByteInt off = opus_test_moment(o, i * each + 60, c) - want;
+                assert(off >= -110 && off <= 110);
+            }
+        }
+    }
+}
+
 test "Opus packets that are put together wrongly are refused by name, and the next can still be read" {
     Opus o = opus_open();
     Bytes good = halyard_test_bytes(opus_test_packets()[0]);

@@ -39,7 +39,7 @@ export void opus_mix_reset(OpusMix o) {
 }
 
 // Moment i of the last frame for a speaker, in units of 1/4096 of the smallest step.
-//! needs 0 <= c, c <= 1
+//! needs 0 <= c, c <= 1, 0 <= i, i <= 2880
 //! gives 0 - 268435456 <= result, result <= 268435456
 export ByteInt opus_mix_moment(OpusMix o, int c, int i) { return opus_get(o.mix, c * 2880 + i, 268435456); }
 
@@ -47,7 +47,7 @@ export ByteInt opus_mix_moment(OpusMix o, int c, int i) { return opus_get(o.mix,
 
 // Reads 120 << size moments of tones out of what `o.tones.s.bits` has begun, and puts them into a list, `apart` from
 // one speaker to the next.
-//! needs 0 <= first, first <= 20, first < past, past <= 21, 0 <= size, size <= 3, 1 <= channels, channels <= 2, 1 <= speakers, speakers <= 2, 0 <= bytes, bytes <= 1275
+//! needs 0 <= apart, apart <= 2880, 0 <= first, first <= 20, first < past, past <= 21, 0 <= size, size <= 3, 1 <= channels, channels <= 2, 1 <= speakers, speakers <= 2, 0 <= bytes, bytes <= 1275
 //! gives to.len() == was(to.len())
 void opus_mix_tones(OpusMix o, List<ByteInt> to, int apart, ByteInt bytes, int first, int past, int size, int channels, int speakers) {
     opus_tones_frame(o.tones, bytes, first, past, size, channels, speakers);
@@ -112,8 +112,9 @@ export void opus_mix_frame(OpusMix o, Bytes data, ByteInt from, ByteInt bytes, i
 export int opus_mix_long(int kind) {
     if (kind >= 16) { return 120 << (kind % 4); }
     if (kind >= 12) { return 480 * (1 + kind % 2); }
-    if (kind % 4 == 0) { return 480; }
-    return 960 * (kind % 4);
+    int pieces = kind % 4;
+    if (pieces < 1) { return 480; }
+    return 960 * pieces;
 }
 
 // Just past the highest band of tones that a frame of some kind has.
@@ -174,9 +175,15 @@ void opus_mix_voiced(OpusMix o, Bytes data, ByteInt from, ByteInt bytes, int kin
 //! needs 0 <= kind, kind <= 15, 1 <= channels, channels <= 2, 1 <= speakers, speakers <= 2
 void opus_mix_speak(OpusMix o, int kind, int channels, int speakers) {
     int rate = 2;
-    if (kind < 12) { rate = kind / 4; }
-    int long = opus_mix_long(kind);
-    if (long == 480) { opus_voice_sound(o.voice, o.bits, rate, 2, 1, channels, speakers); } else { opus_voice_sound(o.voice, o.bits, rate, 4, long / 960, channels, speakers); }
+    int pieces = 1;
+    int parts = 2 + 2 * (kind % 2);
+    if (kind < 12) {
+        rate = kind / 4;
+        parts = 4;
+        pieces = kind % 4;
+        if (pieces < 1) { parts = 2; pieces = 1; }
+    }
+    opus_voice_sound(o.voice, o.bits, rate, parts, pieces, channels, speakers);
 }
 
 //! needs 0 <= long, long <= 2880, 1 <= speakers, speakers <= 2
@@ -186,7 +193,7 @@ void opus_mix_add_voice(OpusMix o, int long, int speakers) {
     }
 }
 
-//! needs 0 <= from, from <= 1048576, 0 <= bytes, bytes <= 1275, 0 <= kind, kind <= 15, 1 <= channels, channels <= 2, 1 <= speakers, speakers <= 2
+//! needs 0 <= from, from <= 2097152, 0 <= bytes, bytes <= 1275, 0 <= kind, kind <= 15, 1 <= channels, channels <= 2, 1 <= speakers, speakers <= 2
 void opus_mix_read_bridge(OpusMix o, Bytes data, ByteInt from, ByteInt bytes, int kind, int channels, int speakers) {
     opus_bits_begin(o.tones.s.bits, data, from, from + bytes);
     opus_mix_tones(o, o.bridge, 240, bytes, 0, opus_mix_past(kind), 1, channels, speakers);
@@ -209,7 +216,9 @@ void opus_mix_upper(OpusMix o, ByteInt bytes, int kind, int channels, int speake
     if (kind >= 12) {
         if (o.before != MIX_NONE && o.before != MIX_BOTH && !o.bridged) { opus_tones_reset(o.tones); }
         opus_bits_go_on(o.tones.s.bits, o.bits);
-        opus_mix_tones(o, o.mix, 2880, bytes, 17, opus_mix_past(kind), 2 + kind % 2, channels, speakers);
+        int past = 19;
+        if (kind >= 14) { past = 21; }
+        opus_mix_tones(o, o.mix, 2880, bytes, 17, past, 2 + kind % 2, channels, speakers);
         return;
     }
     opus_clear(o.mix, 0, 5760);
