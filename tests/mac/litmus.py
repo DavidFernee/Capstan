@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 """The order of memory accesses that actors rely on, on an ARM processor (tests/native/litmus.py is x86-64's).
 
-Two threads run the runtime's own atomic steps, as `capstanc native --macos` writes them, many times over, and count
-the outcomes that must never be:
+Threads run the runtime's own atomic steps, as `capstanc native --macos` writes them, many times over, and count the
+outcomes that must never be:
 
   handed over   x = 1; swap y, 1     | swap y, or compare and swap; read x     y new and x old
   added         the same with rt_atomic_add on the side that reads
   fence         x = 1; fence; read y | y = 1; fence; read x                    both old
+  read first    read x; swap y, 1    | swap y; if it was 1, x = 1              x new: a read after its release
   lock          take; n = n + 1; give up   | the same                          a sum that lost some
   add           rt_atomic_add        | the same                                a sum that lost some
+  ended         x = 1; the thread ends | wait for its end; read x              x old
+  asleep        rt_world_lock, n = n + 1, rt_world_unlock, by 16 threads       a sum that lost some
 
 and those that an ARM processor allows and x86-64 does not, which show that the threads run against each other closely
 enough for the others to mean something, and that the order comes from these instructions:
@@ -54,11 +57,21 @@ int rt_lit_one(int m, int me, int shape, int i, int r) {
         return rt_peek(x);
     }
     if (me == 0) {
+        if (shape == 5) {
+            int before = rt_peek(x);
+            rt_atomic_swap(y, r);
+            if (before == r) { return 1; }
+            return 0;
+        }
         rt_poke(x, r);
         if (shape == 0) { rt_poke(y, r); } else { rt_atomic_swap(y, r); }
         return 0;
     }
     int v = 0;
+    if (shape == 5) {
+        if (rt_atomic_swap(y, r - 1) == r) { rt_poke(x, r); }
+        return 0;
+    }
     if (shape == 0) { v = rt_peek(y); }
     if (shape == 1) { v = rt_atomic_swap(y, r - 1); }
     if (shape == 2) { v = rt_atomic_cas(y, r, r); }
@@ -77,7 +90,7 @@ const int RT_LIT_ROUNDS = 4000;             // of 256 each
 
 void rt_lit_run(int m, int me) {
     int at = 0;
-    for (int shape = 0; shape < 5; shape += 1) {
+    for (int shape = 0; shape < 6; shape += 1) {
         for (int n = 1; n <= RT_LIT_ROUNDS; n += 1) {
             int r = (shape * RT_LIT_ROUNDS + n) * 2;
             at += 1;
@@ -90,7 +103,7 @@ void rt_lit_run(int m, int me) {
                 for (int i = 0; i < 256; i += 1) {
                     int a = rt_peek(m + 1048576 + 8 * i);
                     int b = rt_peek(m + 2097152 + 8 * i);
-                    if (shape < 4) { seen += b; } else if (a != r && b != r) { seen += 1; }
+                    if (shape < 4) { seen += b; } else if (shape == 5) { seen += a; } else if (a != r && b != r) { seen += 1; }
                 }
                 rt_poke(m + 1024 + 8 * shape, rt_peek(m + 1024 + 8 * shape) + seen);
             }
@@ -112,6 +125,69 @@ void rt_lit_run(int m, int me) {
     }
 }
 
+const int RT_LIT_THREADS = 16;              // that share a lock which sleeps
+const int RT_LIT_TURNS = 10000;             // of each
+
+// What one thread does, by the word at m + 2048.
+void rt_lit_thread(int m) {
+    int what = rt_peek(m + 2048);
+    if (what == 0) { rt_lit_run(m, 1); return; }
+    if (what > 0) {
+        for (int i = 0; i < 64; i += 1) { rt_poke(m + 3670016 + 256 * i, what); }
+        return;
+    }
+    int sum = m + 3670016 + 32768;
+    for (int i = 0; i < RT_LIT_TURNS; i += 1) {
+        rt_world_lock();
+        int n = rt_peek(sum);
+        if (i % 64 == 0) { for (int k = 0; k < 2000; k += 1) { rt_peek(m); } }      // so long that the others go to sleep
+        rt_poke(sum, n + 1);
+        rt_world_unlock();
+    }
+}
+
+// A thread on this stack, which is free.
+int rt_lit_start(int m, int stack) {
+    int words = stack + 1048576 - 8192;
+    rt_actor_copy(rt_data_base(), words, RT_D_FIXED_END);
+    rt_poke(words + RT_D_SELF, words);
+    rt_poke(words + RT_D_WORKER, m);
+    rt_poke(words + RT_D_STACK_LIMIT, stack + 65536);
+    if (rt_actor_thread(words, words) < 0) { rt_exit(6, 0); }
+    return words;
+}
+
+void rt_lit_wait(int words, bool sleep) {
+    while (true) {
+        int id = rt_atomic_add(words + RT_D_TID, 0) & 0xFFFFFFFF;
+        if (id == 0) { return; }
+        if (sleep) { rt_sys_futex(words + RT_D_TID, 0, id); }
+    }
+}
+
+// How often a thread had ended and what it wrote was not there.
+int rt_lit_ended(int m, int stack) {
+    int bad = 0;
+    for (int n = 1; n <= RT_LIT_ROUNDS; n += 1) {
+        rt_poke(m + 2048, n);
+        rt_lit_wait(rt_lit_start(m, stack), n % 2 == 0);
+        for (int i = 0; i < 64; i += 1) { if (rt_peek(m + 3670016 + 256 * i) != n) { bad += 1; } }
+    }
+    return bad;
+}
+
+// How many turns the lock on the world lost.
+int rt_lit_asleep(int m) {
+    rt_poke(m + 2048, -1);
+    if (rt_word(RT_D_ACTORS) == 0) { rt_actor_start(); }
+    if (rt_world_mine()) { rt_world_unlock(); }
+    int stacks = rt_actor_map(1048576 * RT_LIT_THREADS);
+    if (stacks < 0) { rt_exit(5, 0); }
+    for (int i = 0; i < RT_LIT_THREADS; i += 1) { rt_lit_start(m, stacks + 1048576 * i); }
+    for (int i = 0; i < RT_LIT_THREADS; i += 1) { rt_lit_wait(stacks + 1048576 * (i + 1) - 8192, true); }
+    return RT_LIT_THREADS * RT_LIT_TURNS - rt_peek(m + 3670016 + 32768);
+}
+
 int rt_lit_say(string name, int n, bool never) {
     rt_sys_write_err(name + " " + int_to_str(n) + "\n");
     if (never && n != 0) { return 1; }
@@ -122,22 +198,14 @@ void rt_actor_check() {
     int m = rt_actor_map(4194304);
     int stack = rt_actor_map(1048576);
     if (m < 0 || stack < 0) { rt_exit(5, 0); }
-    int words = stack + 1048576 - 8192;
-    rt_actor_copy(rt_data_base(), words, RT_D_FIXED_END);
-    rt_poke(words + RT_D_SELF, words);
-    rt_poke(words + RT_D_WORKER, m);
-    rt_poke(words + RT_D_STACK_LIMIT, stack + 65536);
-    if (rt_actor_thread(words, words) < 0) { rt_exit(6, 0); }
+    int words = rt_lit_start(m, stack);
     rt_lit_run(m, 0);
-    while (true) {
-        int id = rt_atomic_add(words + RT_D_TID, 0) & 0xFFFFFFFF;
-        if (id == 0) { break; }
-        rt_sys_futex(words + RT_D_TID, 0, id);
-    }
+    rt_lit_wait(words, true);
     int all = 512 * RT_LIT_ROUNDS;
     int bad = rt_lit_say("handed-over-swap", rt_peek(m + 1032), true) + rt_lit_say("handed-over-cas", rt_peek(m + 1040), true)
         + rt_lit_say("added", rt_peek(m + 1048), true) + rt_lit_say("fence", rt_peek(m + 1056), true)
-        + rt_lit_say("lock", all - rt_peek(m + 3145728 + 512), true) + rt_lit_say("add", all - rt_peek(m + 3145728 + 4096), true);
+        + rt_lit_say("read-first", rt_peek(m + 1064), true) + rt_lit_say("ended", rt_lit_ended(m, stack), true)
+        + rt_lit_say("asleep", rt_lit_asleep(m), true) + rt_lit_say("lock", all - rt_peek(m + 3145728 + 512), true) + rt_lit_say("add", all - rt_peek(m + 3145728 + 4096), true);
     if (rt_lit_say("plain", rt_peek(m + 1024), false) + rt_lit_say("plain-lock", all - rt_peek(m + 3145728 + 1536), false) != 0) { bad += 1; }
     if (bad > 0) { rt_exit(1, 0); }
     if (rt_peek(m + 1024) == 0 || rt_peek(m + 3145728 + 1536) == all) { rt_exit(4, 0); }
@@ -157,7 +225,7 @@ def main():
             return 1
         runtime, source, made = (os.path.join(tmp, n) for n in ("rt.cap", "plain.cap", "litmus"))
         with open(runtime, "w", encoding="utf-8") as f:
-            f.write(whole.replace(WORKER, "    rt_lit_run(rt_word(RT_D_WORKER), 1);\n").replace(START, START + "    rt_actor_check();\n") + TESTS)
+            f.write(whole.replace(WORKER, "    rt_lit_thread(rt_word(RT_D_WORKER));\n").replace(START, START + "    rt_actor_check();\n") + TESTS)
         shutil.copy(os.path.join(root, "lib", "native", "rt_mac.cap"), tmp)
         with open(source, "w", encoding="utf-8") as f:
             f.write("int main() { return 0; }\n")
@@ -176,10 +244,10 @@ def main():
         subprocess.run([GCC, "-O1", "-static", "-pthread", "-o", tmp + "/loader", os.path.join(root, "tests/mac/loader.c")], check=True)
         done = subprocess.run([QEMU, tmp + "/loader", made], capture_output=True, text=True, timeout=300)
     seen = dict(line.split() for line in done.stderr.splitlines() if line.count(" ") == 1)
-    if done.returncode not in (0, 4) or len(seen) != 8:
+    if done.returncode not in (0, 4) or len(seen) != 11:
         print(f"memory order: ended with {done.returncode}\n{done.stdout}{done.stderr}")
         return 1
-    print("memory order for actors on ARM: 6 tests, 1,024,000 rounds each, never what they forbid; without the order, "
+    print("memory order for actors on ARM: 9 tests, up to 1,024,000 rounds each, never what they forbid; without the order, "
           + ", ".join(f"{k} shows it {seen[k]} times" for k in ("plain", "plain-lock")) + " (in an emulator)")
     return 0
 

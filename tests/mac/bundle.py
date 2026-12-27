@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Pack what a Mac needs to check the native backend for Macs by itself: see on_a_mac.zsh, which the pack runs.
 
-What each program must say is what it says on x86-64 here. The same sources make the same pack.
+What each program must say is what it says on x86-64 here. The same sources make the same pack. The programs with actors
+and a network connection are built here, as threads_and_network.py has them, and litmus.py's program for the order of
+memory accesses.
 
-Usage: bundle.py ROOT CAPSTANC OUT.tar.gz SOURCE...    (the compiler's sources, as the Makefile's SRC)
+Usage: bundle.py ROOT CAPSTANC CAPSTANC-TEST OUT.tar.gz SOURCE...    (the compiler's sources, as the Makefile's SRC)
 """
 import gzip
 import io
@@ -14,6 +16,9 @@ import tarfile
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import threads_and_network                                                              # noqa: E402
+
 
 def run(*command, **more):
     done = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=300, **more)
@@ -21,7 +26,8 @@ def run(*command, **more):
 
 
 def main():
-    root, capstanc, out, sources = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2]), os.path.abspath(sys.argv[3]), sys.argv[4:]
+    root, capstanc, tester, out = (os.path.abspath(a) for a in sys.argv[1:5])
+    sources = sys.argv[5:]
     os.chdir(root)
     runtime = "lib/native/rt.cap"
     files = {}
@@ -43,6 +49,18 @@ def main():
                 print(said.decode("utf-8", "replace"))
                 return 1
             add_file(name, 0o755, tmp + "/" + name)
+
+        status, said = run(sys.executable, "-I", "tests/mac/litmus.py", root, capstanc, "--pack", tmp + "/litmus")
+        if status != 0:
+            print(said.decode("utf-8", "replace"))
+            return 1
+        add_file("litmus", 0o755, tmp + "/litmus")
+        threads_and_network.make(tmp + "/more", capstanc, tester, True)
+        for at, _, names in os.walk(tmp + "/more"):
+            for f in names:
+                path = os.path.join(at, f)
+                add_file(os.path.relpath(path, tmp), 0o755 if at.endswith("/programs") else 0o644, path)
+        add_file("more/run.pl", at="tests/mac/threads_and_network.pl")
 
         def expected(name):
             made = tmp + "/" + name.replace("/", "_")

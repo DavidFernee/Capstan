@@ -124,6 +124,7 @@ byte changed; `run`, `build`, `check` and `fmt` worked from it. `capstan run` of
 - `tests/mac/launch.py`: the two launchers pass the same.
 - `tests/mac/install.py`: the install script and `capstan`, with programs for this machine in place of the Mac's.
 - `tests/helm/arm_words.py`: every hand-written instruction is what the assembler makes of its text.
-- `tests/mac/bundle.py` packs the check for a real Mac, `tests/mac/on_a_mac.zsh`.
+- `tests/mac/bundle.py` packs the check for a real Mac, `tests/mac/on_a_mac.zsh`. For actors and the network it runs the plan
+  that `tests/mac/threads_and_network.py` makes, with peers in Perl, which macOS has; that script also runs it on Linux.
 
 The stand-in, `tests/mac/loader.c`, is our own reading of Apple's headers. Only a Mac can show that we read them rightly.
