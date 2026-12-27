@@ -79,7 +79,7 @@ P3 flat_if_(P3 d,bool flat){if(flat){return p3(d.x,0,d.z);}return d;}
 // How deep the two are in each other, mm, and how many points of 14 mm are more than 10 mm in.
 export struct Overlap_ { int deep;int points;int part;int part2; }          // and the bones the deepest is by, as lib/borne numbers them: the one that is in, and the one it is in
 export Overlap_ overlap_of(Hide_ a,Stance p,Hide_ b,Stance q){Two_ t=new Two_{a:a,b:b,deepest:0,points:0,part:-1,part2:-1,amiss:0,caught:false};Posed_ x=posed_(a,p);Posed_ y=posed_(b,q);Pushed_ u=pushed_();t.into(a,x,u,false,b,y,u,false);t.into(b,y,u,false,a,x,u,false);return new Overlap_{deep:t.deepest/PER_MM,points:t.points,part:t.part,part2:t.part2};}
-const int SEEN_DEEP=20;const int SEEN_COSTS=30;const int FIRST_ROUNDS=8;const int LAST_ROUNDS=24;const int NOWHERE_NEAR=2600;                  // mm between hips
+const int SEEN_DEEP=20;const int SEEN_COSTS=120;const int FIRST_ROUNDS=8;const int LAST_ROUNDS=24;const int NOWHERE_NEAR=2600;                  // mm between hips
 void evened_(List<Pushed_> l,int wide){List<List<P3> > o=new List<List<P3> >();int n=l.len();for(int i=0;i<n;i+=1){List<P3> v=new List<P3>();for(int k=0;k<PLACES_;k+=1){int x=0;int y=0;int z=0;int sum=0;for(int j=-wide;j<=wide;j+=1){int w=wide+1-m_abs(j);P3 a=l[m_clamp(i+j,0,n-1)].by_[k];x+=a.x*w;y+=a.y*w;z+=a.z*w;sum+=w;}v.push(p3(x/sum,y/sum,z/sum));}o.push(v);}for(int i=0;i<n;i+=1){l[i].by_=o[i];}}
 void kept_of_(Pushed_ a,Pushed_ b){for(int k=0;k<PLACES_;k+=1){a.by_[k]=b.by_[k];}}
 void takes_(Pushed_ a,Pushed_ b){kept_of_(a,b);for(int k=0;k<PLACES_;k+=1){a.sum[k]=p3(0,0,0);a.over[k]=0;}}
@@ -101,7 +101,20 @@ void once_apart_(Hide_ a,List<Stance> l,Hide_ b,List<Stance> m,List<bool> busy,L
         if(stage==2){for(int way_=1;way_>=-1;way_-=2){for(int k=0;k<n;k+=1){int i=k;if(way_<0){i=n-1-k;}int j=i-way_;if(j<0||j>=n||left[i]<=CAUGHT_BY*PER_MM||left[j]>=left[i]){continue;}Pushed_ u=pushed_();Pushed_ v=pushed_();takes_(u,x[j]);takes_(v,y[j]);int now_=settles_(a,l[i],b,m[i],u,v,rounds,busy[i],balls[i]);if(now_<left[i]){left[i]=now_;x[i]=u;y[i]=v;}}}}}
     // Each moment found its own way out, so a hand may dart from one to the next. Where half-way between its neighbours does as well, or well enough, it is that.
     for(int time=0;time<2;time+=1){for(int i=1;i<n-1;i+=1){Pushed_ u=pushed_();Pushed_ v=pushed_();for(int k=0;k<PLACES_;k+=1){u.by_[k]=evener_(x,i,k);v.by_[k]=evener_(y,i,k);}int now_=settles_(a,l[i],b,m[i],u,v,0,busy[i],balls[i]);if(now_<=m_max(left[i],EVEN_BY*PER_MM)){left[i]=now_;x[i]=u;y[i]=v;}}}
+    List<P3> ends=ends_of_(a.w.b,l);List<P3> ends2=ends_of_(b.w.b,m);
+    // A hand between two others can still dart from one side of them to the other and back. There it tries half-way between its neighbours, and where each of them is, and pushes out from there: whichever leaves least amiss and darts least.
+    for(int time=0;time<4;time+=1){for(int i=1;i<n-1;i+=1){int had=darts_(ends,x,i)+darts_(ends2,y,i);if(had==0){continue;}Pushed_ x0=x[i];Pushed_ y0=y[i];Pushed_ bx=x0;Pushed_ by=y0;int bad=left[i]+had*DART_COSTS;
+        for(int way_=0;way_<4;way_+=1){Pushed_ u=pushed_();Pushed_ v=pushed_();if(way_<2){for(int k=0;k<PLACES_;k+=1){u.by_[k]=partly_to(x[i-1].by_[k],x[i+1].by_[k],512);v.by_[k]=partly_to(y[i-1].by_[k],y[i+1].by_[k],512);}}else{takes_(u,x[i-5+2*way_]);takes_(v,y[i-5+2*way_]);}
+            int rounds=4;if(way_==0){rounds=0;}int now_=settles_(a,l[i],b,m[i],u,v,rounds,busy[i],balls[i]);x[i]=u;y[i]=v;int all_=now_+(darts_(ends,x,i)+darts_(ends2,y,i))*DART_COSTS;if(all_<bad){bad=all_;left[i]=now_;bx=u;by=v;}x[i]=x0;y[i]=y0;}
+        x[i]=bx;y[i]=by;}}
     for(int i=0;i<n;i+=1){Stance p=shoved_by_(a.w.b,l[i],x[i]);Stance q=shoved_by_(b.w.b,m[i],y[i]);put_into_(l[i],p);put_into_(m[i],q);if(busy[i]){balls[i].mid=summed_(balls[i].mid,x[i].by_[THE_HIPS]);}}}
+const int DART_COSTS=60;const int DARTS_OVER=80;                    // how much a mm of darting counts beside a point a mm in; and how far off the way between its neighbours, mm, is a dart
+// Where the wrists and then the ankles are at each moment, before anything is moved.
+List<P3> ends_of_(Physique b,List<Stance> l){List<P3> o=new List<P3>();for(int i=0;i<l.len();i+=1){Rig r=boned(b,l[i]);o.push(r.hand[0].o);o.push(r.hand[1].o);o.push(r.foot[0].o);o.push(r.foot[1].o);}return o;}
+int off_way_(P3 a,P3 b,P3 c){return long_(less(b,partly_to(a,c,512)));}
+P3 end_at_(List<P3> ends,List<Pushed_> l,int i,int e){return summed_(ends[i*4+e],summed_(l[i].by_[THE_HIPS],l[i].by_[2+e*3]));}
+// How much further than that the wrists and ankles are off that way at moment i and the two beside it, 1/32 mm. What they do of their own accord is no dart.
+int darts_(List<P3> ends,List<Pushed_> l,int i){int all_=0;for(int j=m_max(i-1,1);j<=m_min(i+1,l.len()-2);j+=1){for(int e=0;e<4;e+=1){int own=m_max(off_way_(ends[j*4-4+e],ends[j*4+e],ends[j*4+4+e]),DARTS_OVER*PER_MM);all_+=m_max(off_way_(end_at_(ends,l,j-1,e),end_at_(ends,l,j,e),end_at_(ends,l,j+1,e))-own,0);}}return all_;}
 P3 evener_(List<Pushed_> l,int i,int k){P3 a=l[i-1].by_[k];P3 b=l[i].by_[k];P3 c=l[i+1].by_[k];return p3((a.x+2*b.x+c.x)/4,(a.y+2*b.y+c.y)/4,(a.z+2*b.z+c.z)/4);}
 void put_into_(Stance a,Stance b){for(int i=0;i<a.n.len();i+=1){a.n[i]=b.n[i];}a.up=b.up;a.on=b.on;}
 // The mend moves feet that were standing, and standing them firm again brings a little of it back, so each is done twice; what is left after that is mended last, and there a foot that is pushed gives a little.

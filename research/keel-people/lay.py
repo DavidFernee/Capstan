@@ -26,7 +26,7 @@ K_CLOTH, K_SKIN, K_HAIR, K_SHOE, K_EYE, K_LOCK, K_HARD = range(7)
 OWN, ONE, TWO = 255, 170, 85
 SIDE = 1024
 STRIPS = 8                             # pictures of a few hairs side by side, for single locks
-SIZES = (1., .4)                       # of the first size's triangles: these two wear the picture
+SIZES = (1., .27)                      # of the first size's triangles: these two wear the picture
 FAR = (2300, 620)                      # triangles in the two that are only ever seen from far off: each of their corners has a colour of its own
 START = time.time()
 def say(*a): print(f'{time.time() - START:6.1f} s', *a, file=sys.stderr, flush=True)
@@ -294,7 +294,7 @@ def lit(all_, q, n, rays=32, far=260.):
     return got / np.maximum(full, 1e-6)
 
 # ---- one person ----
-def laid(parts, cloth, near=6600, pose=None):
+def laid(parts, cloth, near=11000, pose=None):
     eyes = [c for c in parts if c['of'] == EYEBALL]; balls = join(eyes); level = (balls['p'][:, 1].min() + balls['p'][:, 1].max()) / 2; mid = np.array([balls['p'][:, 0].mean() + 78, level + 22, (balls['p'][:, 2].min() + balls['p'][:, 2].max()) / 2])
     hair = [c for c in parts if c['of'] == HAIR]; mane = [c for c in hair if c['p'][:, 1].max() > level + 45]; face_ = [c for c in hair if c['p'][:, 1].max() <= level + 45]; skins = [c for c in parts if c['of'] == SKIN]; nails = [c for c in parts if c['of'] == NAIL]; heads = [c for c in skins if c['p'][:, 1].max() > level + 40]; limbs = [c for c in skins if c['p'][:, 1].max() <= level + 40]; shod = [c for c in parts if c['of'] in (RUBBER, PLAIN)]; socks = [c for c in parts if c['of'] in (SOCK, CLOTH)]; teeth = [c for c in parts if c['of'] == TOOTH]
     # Panels sewn together are one sheet, or they would come apart when they hang. Buttons and stitching that lie on a sheet go into its picture; straps, hats, bags and glasses have a shape of their own.
@@ -322,7 +322,7 @@ def laid(parts, cloth, near=6600, pose=None):
     neck_ = None
     for c in heads:
         c = welded(c); on = seen(c, all_, both=False); q = tucked(c, on, 10, 14., 8) if hats else grown(c, on, 8); low_ = q['p'][:, 1] < q['p'][:, 1].min() + 45; e = rim(q); d = e.query(q['p'])[0] if e else np.full(len(q['p']), 99.); q['p'] = q['p'] - slopes(q['p'], q['f']) * (4 * np.clip(1 - d / 14, 0, 1) * low_)[:, None]; neck_ = q['p'][low_ & (d < 12)]          # where it ends on the neck it goes in, so that no step is seen
-        put(q, 2900 * share, K_SKIN, 'skin', 3., 6., 2.8)
+        put(q, 4400 * share, K_SKIN, 'skin', 3., 6., 2.8)
     top_ = cKDTree(join(heads)['p'])
     # An arm is a sleeve of its own over the shoulder's end, and made light by itself it would leave a step there. So the body and its arms are made again as one skin, as a garment is.
     arms_ = [x for x in limbs if np.abs(x['p'][:, 2]).min() > 150 and np.ptp(np.abs(x['p'][:, 2])) > 250]; body_ = [x for x in limbs if np.ptp(x['p'][:, 1]) > 700]; one_ = cloth_of(welded(join(body_ + arms_)), all_) if body_ and arms_ else None; made_ = [one_] + [x for x in limbs if not any(x is y for y in body_ + arms_)] if one_ else limbs
@@ -332,8 +332,8 @@ def laid(parts, cloth, near=6600, pose=None):
         c = mended(welded(c), 1e5, cKDTree(np.concatenate([x['p'][::5] for x in skins if not any(x is y for y in [was] + body_ + arms_)]))) if np.ptp(c['p'][:, 1]) > 700 else welded(c)
         level_ = open_(c, all_, low=-.25) > .12; see = open_(c, all_); s = big(c, see > .08, 900); f_ = c['f'][s]; lab = pieces(dict(p=c['p'], f=f_)); most = np.zeros(lab.max() + 1 if len(lab) else 1); np.maximum.at(most, lab, see[s]); s[np.flatnonzero(s)[most[lab] < .3]] = False; d, i = top_.query(c['p']); under = ((d < 7) & (cKDTree(neck_).query(c['p'])[0] > 6 if neck_ is not None and len(neck_) else True))[c['f']].all(1); s &= ~under
         if s.sum() < 50: continue
-        o_ = cKDTree(c['p'][np.unique(c['f'][s & level_])]) if (s & level_).any() else None; c = tucked(c, s, 80, 14., 30); c['shown'] = o_ or c['shown'];
-        hand = np.isin(c['bone'][:, 0], range(14, 37)).mean() > .5 or c['p'][:, 1].min() > level * .5 and len(limbs) > 3 and np.ptp(c['p'][:, 2]) < 200; put(c, (650 if hand else 2700 if np.ptp(c['p'][:, 1]) > 700 else 420) * share, K_SKIN, 'skin', 3. if hand else 9., 6., 1.3 if hand else 1.)
+        o_ = cKDTree(c['p'][np.unique(c['f'][s & level_])]) if (s & level_).any() else None; c = tucked(c, s, 190 if was is one_ else 80, 14., 30); c['shown'] = o_ or c['shown'];          # a sleeve rides up as an elbow bends: the arm goes on well inside it
+        hand = np.isin(c['bone'][:, 0], range(14, 37)).mean() > .5 or c['p'][:, 1].min() > level * .5 and len(limbs) > 3 and np.ptp(c['p'][:, 2]) < 200; put(c, (650 if hand else np.clip(2700 * area(c) / 1e6, 700, 2700) if was is one_ else 2700 if np.ptp(c['p'][:, 1]) > 700 else 420) * share, K_SKIN, 'skin', 3. if hand else 9., 6., 1.3 if hand else 1.)
     say('skin')
     trim = [x for x in rest if not any(x is y for y in hard_) and not any(x is y for y in hats_)]; own = {}
     for c, a, made in zip(sheets, A, skins_):
@@ -341,13 +341,17 @@ def laid(parts, cloth, near=6600, pose=None):
         if not put(uncovered(made, all_, [x for x in skins_ if x is not made]), max(1.3 * 4300 * share * a / sum(A), 150), K_CLOTH, 'cloth', 7., 16., close=0): continue
         o[-1]['falls'] = True; at = cKDTree(c['p']); own[len(own)] = join([c] + [x for x in trim if np.mean(at.query(x['p'])[0]) < 6]); o[-1]['high'] = f'cloth{len(own) - 1}'
     if hard is not None:
-        put(grown(hard, seen(hard, all_), 25), 1000 * share, K_HARD, 'cloth_hard', 4., 5., 1.3); q = o[-1]; low_ = q['p'][:, 1] < level - 90
+        # Glasses and earrings have few triangles of their own and are looked at from near: they keep them. Shared out with a bag and its strap, a round lens came to four corners.
+        lab = pieces(hard); up_ = np.bincount(lab, hard['p'][hard['f'][:, 0], 1]) / np.maximum(np.bincount(lab), 1) > level - 90; fine = up_[lab]
+        if fine.any(): put(only(hard, fine), 1200 * share, K_HARD, 'cloth_hard', 4., 5., 2., 0)
+        if not fine.all(): bag_ = only(hard, ~fine); put(grown(bag_, seen(bag_, all_), 25), 1500 * share, K_HARD, 'cloth_hard', 4., 5., 1.3)
+        q = o[-1]; low_ = q['p'][:, 1] < level - 90
         if low_.any():
             # A strap lies on what it is worn over and goes where that goes; the bag on it goes as one, with the hips or the back it hangs by.
             on_ = join(sheets); d, i = cKDTree(on_['p']).query(q['p'], workers=-1); W = np.zeros((len(d), 66)); np.add.at(W, (np.arange(len(d))[:, None], on_['bone'][i]), on_['share'][i]); arms = np.array([10 <= b < 64 and (b - 10) % 27 not in (0,) for b in range(66)]); W[:, arms] = 0; W += 1e-6 * np.isin(np.arange(66), on_['bone'][i[low_]][:, 0]) ; W /= W.sum(1)[:, None]; far = low_ & (d > 30)
             if far.any(): t = np.clip((d - 20) / 30, 0, 1)[:, None]; W = W * (1 - t) + W[far].mean(0) * t
             b, w = four(W); q['bone'][low_], q['share'][low_] = b[low_], w[low_]; q['p'][low_] += q['n'][low_] * 2.
-    if hats: put(only(hats, seen(hats, all_)), 1100 * share, K_CLOTH, 'cloth', 2., 3., 1.3)
+    if hats: put(only(hats, seen(hats, all_)), 1500 * share, K_CLOTH, 'cloth', 2., 3., 1.3)
     for c in shod: put(c, 420 * share, K_SHOE, 'shoe', 5., 9.)
     for c in inner: put(dict(c, p=c['p'] - slopes(c['p'], c['f']) * 16, shown=cKDTree([[0., -1e4, 0.]])), 160 * share, K_CLOTH, 'shoe', 4., 8.)
     for c in socks:
@@ -394,7 +398,7 @@ def laid(parts, cloth, near=6600, pose=None):
     def picture(v, fill=True):
         s = np.zeros((SIDE, SIDE, v.shape[1])); n = np.zeros((SIDE, SIDE)); np.add.at(s, (y // K, x // K), v); np.add.at(n, (y // K, x // K), 1); s /= np.maximum(n, 1)[..., None]; e = ndimage.distance_transform_edt(n == 0, return_distances=False, return_indices=True); return s[e[0], e[1]], n > 0
     if pose is not None:
-        c['n'] = c['n'].astype(float); was = c['p'].copy(); hung(c, np.isin(c['part'], [j for j, q in enumerate(o) if q.get('falls')]), {k_: v[::max(len(skin_high['p']) // 90000, 1)] for k_, v in skin_high.items() if k_ != 'f'}, pose[0]); carried(c, was, np.isin(c['part'], [j for j, q in enumerate(o) if q.get('falls')]), (c['kind'] == K_HARD) & (was[:, 1] < level - 90), pose[0]); M = (c['n'][c['f'][t]] * part_w[..., None]).sum(1); M /= np.maximum(np.linalg.norm(M, axis=1), 1e-9)[:, None]; go = (M * N).sum(1) < .9999; slope[go] = turned(slope[go], N[go], M[go])
+        c['n'] = c['n'].astype(float); was = c['p'].copy(); hung(c, np.isin(c['part'], [j for j, q in enumerate(o) if q.get('falls')]), {k_: v[::max(len(skin_high['p']) // 90000, 1)] for k_, v in skin_high.items() if k_ != 'f'}, pose[0]); carried(c, was, np.isin(c['part'], [j for j, q in enumerate(o) if q.get('falls')]), (c['kind'] == K_HARD) & (was[:, 1] < level - 90), pose[0]); c['kind'][(c['kind'] == K_HARD) & (was[:, 1] < level - 90)] = K_SHOE; M = (c['n'][c['f'][t]] * part_w[..., None]).sum(1); M /= np.maximum(np.linalg.norm(M, axis=1), 1e-9)[:, None]; go = (M * N).sum(1) < .9999; slope[go] = turned(slope[go], N[go], M[go])
     fur_ = np.isin(c['kind'][c['f'][t, 0]], (K_HAIR,)); rgb[fur_] = (rgb[fur_] * .7 + np.median(rgb[fur_], 0) * .3) * (1. if not mane or short_(join(mane)) else .62) if fur_.any() else rgb[fur_]
     col, on = picture(np.column_stack([rgb, full])); col[..., 3] = ndimage.gaussian_filter(col[..., 3], .8); turn, _ = picture(np.column_stack([slope, dye])); dyed, turn = turn[..., 3], turn[..., :3]; turn /= np.maximum(np.linalg.norm(turn, axis=2), 1e-6)[..., None]; shade = .3 + .7 * np.clip(grid * 1.15, 0, 1); fur, _ = picture((np.isin(c['kind'][c['f'][t, 0]], (K_HAIR,)) * .62 + (c['kind'][c['f'][t, 0]] == K_EYE) * .9)[:, None]); shade = np.maximum(shade, fur[..., 0]); col[..., :3] *= shade[..., None]; colour = np.clip(col[..., :3], 0, 1) ** (1 / 2.2)
     # single locks: four swatches of strands along the top
