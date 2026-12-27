@@ -233,7 +233,9 @@ bool same_shape_(Carved a,Carved b){if(a.pos.len()!=b.pos.len()||a.tri.len()!=b.
 // The person as they are: dressed as they are dressed, looking as they look. They are put into the rest pose, and left in it.
 export MovingPerson moving_person(Athlete a,Paints paints){a.pose=rest_pose();a.minded=none;a.whole=true;Camera_ c=camera_at(p3(0,0,100000),p3(0,0,0),100,20,paints);a.enter(c);Rig r=a.rig;lay_fingers(a.b,r);Sharer s=sharer(a.b,r);MovingPerson w=new MovingPerson{b:a.b,rest:r,l:new List<Borne_>(),rig:r,sway:swaying(),lungs:lungs_of(a.b),clothes:none,swings:a.swings,mane:-1};
     for(int i=0;i<c.l.len();i+=1){Carved f=c.l[i].f;int bone=-1;int shoe=-1;for(int k=0;k<a.kept.len();k+=1){if(same_shape_(a.kept[k].f,f)){int what=a.kept[k].what;bone=OF_HEAD_;if(what==3&&w.mane<0){w.mane=w.l.len();}if(what<2){shoe=what;}}}
-        if(f.parts.len()>0&&f.parts[0].matter==OF_EYEBALL){bone=OF_HEAD_;}if(shoe>=0){w.l.push(borne_shoe(a.b,r,f,shoe));}else if(bone>=0){w.l.push(borne_whole(f,bone));}else{s.cloth=f.parts.len()>0&&f.parts[0].matter==OF_CLOTH;w.l.push(borne_by(s,f));}}
+        if(f.parts.len()>0&&f.parts[0].matter==OF_EYEBALL){bone=OF_HEAD_;}if(shoe>=0){w.l.push(borne_shoe(a.b,r,f,shoe));}else if(bone>=0){w.l.push(borne_whole(f,bone));}else{s.cloth=f.parts.len()>0&&f.parts[0].matter==OF_CLOTH;
+            // Underwear has no sleeves, so none of it goes further with an arm than the shoulder: beside a broad chest or hip a bra's band and the top of the briefs lie as near the arm as a sleeve would.
+            s.body=false;for(int k=0;k<a.close_fit.len();k+=1){if(same_shape_(a.close_fit[k],f)){s.body=true;}}w.l.push(borne_by(s,f));}}
     find_what_gives(a.b,r,w.l);for(int i=0;i<w.l.len();i+=1){w.l[i].finds_blades(a.b,r,a.l.seed,a.bare);}w.clothes=cloth_moving(a.b,r,w.l);return w;}
 // The old name of `moving_person`, kept for the programs that still use it.
 export MovingPerson borne_of(Athlete a,Paints paints){return moving_person(a,paints);}
