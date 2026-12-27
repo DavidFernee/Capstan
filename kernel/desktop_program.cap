@@ -11,23 +11,31 @@ import "helm/desktop.cap";
 import "desktop_parts.cap";
 import "desktop_words.cap";
 
+const int TOLD = 100;
+
 int main() {
     if (let d = whole_desktop()) {
-        int ticked = 0; bool untidy = true;                 // whether much has been thrown away since it was last collected
+        int ticked = 0; bool told = false; int moving_since = 0; int spent = 0; bool untidy = true;                 // whether much has been thrown away since it was last collected
         refresh(d);
         while (!settled(d)) { work(d); }                    // the first picture is shown whole
         while (true) {
             int from = time_now();
             int most = 1000;
             if (work(d)) { most = 0; took(d, time_now() - from); }
-            else if (busy(d) || waiting(d)) { most = 110; }
             else if (untidy) { schooner_tidy(); untidy = false; most = 0; }
+            else {
+                most = drift(d, from / 1000);
+                if (most == 0) { took(d, time_now() - from); }
+                else if (busy(d) || waiting(d)) { most = int_min(most, 110); }
+            }
             // Whatever was pressed meanwhile is answered before any more is drawn.
             int whole = 0; if (settled(d)) { whole = 1; }
             int count = schooner_ask(ASK_DESKTOP, most, whole, 0, 0);
             untidy = untidy || d.drew >= 0 || count > 0;
             for (int i = 0; i < count; i += 1) { take_event(d, schooner_word(i)); }
             int now = time_now() / 1000;
+            if (d.drift.made == TOLD && !told) { told = true; println("the picture behind it all has moved " + int_to_str(TOLD) + " times in " + int_to_str(now - moving_since) + " ms, for " + int_to_str((d.drift.spent - spent) / 1000) + " ms of work"); }
+            if (d.drift.made == 0) { moving_since = now; spent = d.drift.spent; }
             if (now - ticked >= 110) { passed(d, now - ticked); ticked = now; later_on(d); }
             refresh(d);
         }

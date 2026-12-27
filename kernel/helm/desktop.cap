@@ -14,7 +14,9 @@
 // What comes from the pointer and the keyboard is untrusted. A place is used only once `within_bounds` has
 // found it on the screen, and what is typed is only ever drawn.
 
-export struct Box { int x; int y; int w; int h; }                  // in pixels
+import "moving.cap";
+
+// A Box, from the design's living.cap, is in pixels here if nothing else is said.
 
 export struct Kept {                                               // a layer as it was last drawn
     int id;
@@ -34,21 +36,42 @@ export struct Kept {                                               // a layer as
     List<Box> first;                                        // parts to draw before those, in points from its corner; the last comes first
     List<List<Tainted int>> bands;                          // its band as a window behind others, and in front; empty if it must be drawn
     List<Look> looks;
+    List<Tainted int> seen;                                 // the pixels of a layer that is part of the floor, as it is seen now
     Box was;                                                // where a layer that is part of the floor is seen now, in points
 }
 
+// How the picture behind everything moves. Times are in milliseconds.
+export struct Drift {
+    List<List<int>> lean;                                   // tables of waves, the same for every picture
+    List<List<int>> cant;
+    List<int> rows;                                         // for each kind of work on it, how many rows to do at a time
+    int doing;                                              // the kind that the last piece of work was, or -1
+    int spent;                                              // microseconds that all work has taken so far
+    int before;                                             // what that was when the last moment was begun
+    int began;                                              // and when that was
+    int zero;                                               // the time at which the picture was as it is when it is still
+    int made;                                               // moments drawn so far
+    int slow;                                               // how many moments in a row took too long
+    int resting;                                            // until then it stands still
+    int quiet;                                              // and until then nothing is worked out, for something was just drawn
+    bool busy;                                              // something was drawn since that was last looked at
+    bool judged;                                            // whether the last moment has been looked at for being slow
+}
+
 // How one place on the shelf looks, for each way it has looked.
-export struct Look { int act; int n; bool on; string label; List<Tainted int> px; }
+export struct Look { int act; int n; bool on; Tainted label; List<Tainted int> px; }
 
 export struct Field { List<Tainted int> cps; int count; int caret; }  // what is typed into one box, and how many letters
 
 export struct Desktop {
     Screen s;
-    List<Kept> kept;                                        // from back to front
-    List<Kept> away;                                        // windows as they were when they were closed
-    List<Tainted int> back;                                 // the picture behind everything
-    List<Tainted int> floor;                                // that picture and what lies on it, which are under every window
-    List<Box> floor_hurt;                                   // what of that must be put together again, then `hurt`, then `later`
+    List<Kept> kept;                                           // from back to front
+    List<Kept> away;                                           // windows as they were when they were closed
+    List<Scenery> back;                                        // the picture behind everything (moving.cap); none before the first is drawn
+    List<Scenery> coming;                                      // the one that takes its place when it is ready
+    Drift drift;
+    List<Tainted int> strip;                                // room for a piece of it and of what lies on it, under every window
+    List<Box> floor_hurt;                                   // what must be put together again after all in `hurt`, and then `later`
     int scene;
     List<Box> hurt;                                         // the last comes first
     List<Box> later;
@@ -58,6 +81,8 @@ export struct Desktop {
     List<int> tall;                                         // for each layer, how many lines to draw at a time, in points
     int ahead;                                              // the window, and then the sheet, to draw while nothing else is to be done
     int ahead_line;
+    int piece;                                              // how many to put together at a time, and whether the last piece of work was that
+    bool pieced;
     int drew;                                               // the layer that the last piece of work drew, or -1
     int px;                                                 // the pointer, in points; -1 when it is elsewhere
     int py;
@@ -99,13 +124,20 @@ export const int TYPED_TAB_BACK = 0x110006;
 export Desktop? open_desktop(int w, int h, Tainted sans, Tainted bold, Tainted prose, Tainted faces, Tainted code) {
     if (let s = open_screen(w, h, 1, sans, bold, prose, faces)) {
         add_code_font(s, code);
-        Desktop d = new Desktop{s: s, kept: new List<Kept>(), away: new List<Kept>(), back: new List<Tainted int>(), floor: new List<Tainted int>(w * DOTS * h * DOTS, 0), floor_hurt: new List<Box>(), scene: -1,
-            hurt: new List<Box>(), later: new List<Box>(), plain: new List<Tainted int>(w * DOTS, LINEN), white: new List<Tainted int>(w * DOTS, WHITE), one: new List<Tainted int>(1, 0), tall: new List<int>(LAYERS, 40), ahead: 0, ahead_line: 0, drew: -1, px: -1, py: -1,
+        Desktop d = new Desktop{s: s, kept: new List<Kept>(), away: new List<Kept>(), back: new List<Scenery>(), coming: new List<Scenery>(), drift: new_drift(), strip: new List<Tainted int>(PIECE + w * DOTS, 0), floor_hurt: new List<Box>(), scene: -1,
+            hurt: new List<Box>(), later: new List<Box>(), plain: new List<Tainted int>(w * DOTS, LINEN), white: new List<Tainted int>(w * DOTS, WHITE), one: new List<Tainted int>(1, 0), tall: new List<int>(LAYERS, 40), ahead: 0, ahead_line: 0, piece: PIECE, pieced: false, drew: -1, px: -1, py: -1,
             over_id: -1, over_spot: -1, held_id: -1, held_spot: -1, drag: -1, drag_x: 0, drag_y: 0, on_id: -1, on_spot: -1, by_keys: false,
             words: no_words(), more: false, card: -1, leaving: 0};
         return d;
     }
     return none;
+}
+
+Drift new_drift() {
+    Drift f = new Drift{lean: new List<List<int>>(), cant: new List<List<int>>(), rows: new List<int>(KINDS, 8), doing: -1, spent: 0, before: 0, began: 0, zero: 0,
+        made: 0, slow: 0, resting: 0, quiet: 0, busy: false, judged: true};
+    ruffle(f.lean, f.cant);
+    return f;
 }
 
 // A number from outside, if it lies from lo to hi.
@@ -121,7 +153,7 @@ int index_of(List<Kept> kept, int id) {
 export bool is_window(int id) { return id >= 0 && id < PROGRAMS; }
 
 // What lies on the picture, under every window.
-export bool on_floor(int id) { return id == LAYER_CLOCK || id == LAYER_CARRY; }
+export bool on_floor(int id) { return id == LAYER_CLOCK || id == LAYER_CARRY || id == LAYER_FACT; }
 
 // While a sheet is up, only it and the rail can be used.
 bool usable(Desktop d, int id) { return d.s.d.sheet == SHEET_NONE || id == LAYER_SHEET || id == LAYER_RAIL; }
@@ -160,7 +192,7 @@ Box in_pixels(Desktop d, int x, int y, int w, int h) {
     return new Box{x: l, y: t, w: int_max(0, r - l), h: int_max(0, b - t)};
 }
 
-// Put a box on a list. Those that it overlaps much are done with it, as one.
+// Put a box on a list. Those that it overlaps much are done with it, as one; but not one much larger, for which it would wait.
 void add_box(List<Box> l, Box b) {
     if (b.w <= 0 || b.h <= 0) { return; }
     Box c = b; int i = 0;
@@ -168,7 +200,7 @@ void add_box(List<Box> l, Box b) {
         Box a = l[i];
         int x = int_min(a.x, c.x); int y = int_min(a.y, c.y);
         Box both = new Box{x: x, y: y, w: int_max(a.x + a.w, c.x + c.w) - x, h: int_max(a.y + a.h, c.y + c.h) - y};
-        if (both.w * both.h < a.w * a.h + c.w * c.h) {
+        if (both.w * both.h < a.w * a.h + c.w * c.h && a.w * a.h < 8 * c.w * c.h) {
             c = both;
             for (int j = i; j + 1 < l.len(); j += 1) { l[j] = l[j + 1]; }
             l.pop();
@@ -193,8 +225,9 @@ void hurt_layer(Desktop d, Kept k, bool come) {
     hurt_points(d, k.x, k.y, k.w, k.h);
 }
 
-// All of the screen but the sheet itself: it dims what is behind it.
+// All of the screen but the sheet itself: it dims what is behind it. Nothing that was still to be done is left out by that.
 void hurt_beside(Desktop d, Kept k) {
+    d.hurt = new List<Box>(); d.floor_hurt = new List<Box>(); d.later = new List<Box>();
     List<Box> l = around(in_pixels(d, 0, 0, d.s.d.w, d.s.d.h), in_pixels(d, k.x, k.y, k.w, k.h));
     for (int i = l.len() - 1; i >= 0; i -= 1) { if (!empty(l[i])) { d.hurt.push(l[i]); } }
 }
@@ -239,7 +272,7 @@ Kept new_kept(Layer l) {
     if (l.id == LAYER_SHEET) { solid = SHEET_EDGE; }               // see look_through(), also for the rail
     if (l.id == LAYER_RAIL) { solid = 0; round = 0; rows = l.h; }  // black until it is drawn
     return new Kept{id: l.id, x: l.x, y: l.y, w: l.w, h: l.h, px: new List<Tainted int>(l.w * DOTS * l.h * DOTS, 0), spots: new List<Spot>(),
-        along: along, down: down, solid: solid, round: round, rows: rows, next: 0, left: 0, first: new List<Box>(), bands: no_bands(), looks: new List<Look>(), was: new Box{x: l.x, y: l.y, w: 0, h: 0}};
+        along: along, down: down, solid: solid, round: round, rows: rows, next: 0, left: 0, first: new List<Box>(), bands: no_bands(), looks: new List<Look>(), seen: new List<Tainted int>(), was: new Box{x: l.x, y: l.y, w: 0, h: 0}};
 }
 
 List<List<Tainted int>> no_bands() {
@@ -261,8 +294,9 @@ void draw_box(Desktop d, Kept k, Box b) {
     d.s.dots = before;
 }
 
-// A layer is not as it was drawn: find what can be pressed on it now, and draw it again, going on from where it was.
-void renew(Desktop d, Kept k) {
+// Rows `from` to `to` of a layer are not as they were drawn: find what can be pressed on it now, and draw them again, going on
+// from where it was if that is all of it.
+void renew(Desktop d, Kept k, int from, int to) {
     draw_box(d, k, new Box{x: 0, y: 0, w: 0, h: 0});
     drawn(d.s, k.id);                                       // what is left to draw is known here from now on
     List<Spot> before = k.spots;
@@ -270,8 +304,14 @@ void renew(Desktop d, Kept k) {
     if (d.on_id == k.id) { d.on_spot = still_at(before, k.spots, d.on_spot); }
     if (d.held_id == k.id) { d.held_spot = still_at(before, k.spots, d.held_spot); }
     if (k.id == LAYER_SHELF && k.left == 0 && like_before(d, k, before)) { return; }
+    if (k.left == 0 && k.was.w > 0) { k.px = new List<Tainted int>(k.w * DOTS * k.h * DOTS, 0); }  // the other is still seen
     if (k.left == 0 || k.next >= k.h) { k.next = 0; }
-    k.left = k.h;
+    if (on_floor(k.id) || (from <= 0 && to >= k.h) || k.next + k.left > k.h) { k.left = k.h; }
+    else {                                                  // with what was still to be drawn
+        int first = clamp(from, 0, k.h); int end = clamp(to, first, k.h);
+        if (k.left > 0) { first = int_min(first, k.next); end = int_max(end, k.next + k.left); }
+        k.next = first % k.h; k.left = end - first;
+    }
     k.bands = no_bands();
 }
 
@@ -366,11 +406,11 @@ export void refresh(Desktop d) {
     if (tell_card(d)) { arrange(d); }
 }
 
-// A card on the home screen shows its x only while the pointer, or the keyboard, is on it, and for a moment after.
+// A card on the home screen, or the fact of the day, shows its x only while the pointer, or the keyboard, is on it, and for a moment after.
 bool tell_card(Desktop d) {
     int id = d.over_id; int spot = d.over_spot;
-    if (d.on_id == LAYER_CARRY && d.by_keys) { id = d.on_id; spot = d.on_spot; }
-    int card = -1;
+    if (on_floor(d.on_id) && d.by_keys) { id = d.on_id; spot = d.on_spot; }
+    int card = -1; if (id == LAYER_FACT) { card = CARDS + 2; }
     int i = index_of(d.kept, LAYER_CARRY);
     if (id == LAYER_CARRY && i >= 0 && spot >= 0 && spot < d.kept[i].spots.len()) {
         Spot p = d.kept[i].spots[spot];
@@ -415,7 +455,7 @@ void arrange(Desktop d) {
         if (was < 0) {
             Kept k = new_kept(l); bool blank = true;
             if (let old = taken_back(d, l)) { k = old; blank = false; k.x = l.x; k.y = l.y; } else { cast_shadow(k); }
-            if (blank || (l.changed && !l.band)) { renew(d, k); } else if (l.band) { renew_band(d, k); }
+            if (blank) { renew(d, k, 0, k.h); } else if (l.changed && !l.band) { renew(d, k, l.from, l.to); } else if (l.band) { renew_band(d, k); }
             next.push(k);
             if (l.id == LAYER_SHEET) { hurt_beside(d, k); }
             if (!on_floor(l.id)) { hurt_layer(d, k, true); }
@@ -428,11 +468,11 @@ void arrange(Desktop d) {
             k.h = l.h; k.rows = int_min(k.rows, k.h);       // the lines that are drawn stay where they are
         } else if (sized) {
             Kept old = k;
-            k = new_kept(l); k.spots = old.spots; k.was = old.was;
+            k = new_kept(l); k.spots = old.spots; k.was = old.was; k.seen = old.seen;
         }
         if (sized) { cast_shadow(k); }
         k.x = l.x; k.y = l.y;
-        if (sized || (l.changed && !l.band)) { renew(d, k); typed_first(d, k); } else if (l.band) { renew_band(d, k); }
+        if (sized) { renew(d, k, 0, k.h); typed_first(d, k); } else if (l.changed && !l.band) { renew(d, k, l.from, l.to); typed_first(d, k); } else if (l.band) { renew_band(d, k); }
         if (on_floor(l.id)) { if (moved && k.left == 0) { settle_floor(d, k); } }
         else if (moved || was < last) { hurt_layer(d, k, false); }
         last = int_max(last, was);
@@ -447,10 +487,11 @@ void arrange(Desktop d) {
     }
     d.kept = next;
     int scene = d.s.d.scene();
-    if (scene != d.scene && scene < HARBOURS) {
+    if (scene != d.scene) {
         d.scene = scene;
-        d.back = harbour(scene, d.s.d.w * DOTS, d.s.d.h * DOTS, FX * DOTS).px;
-        add_box(d.floor_hurt, in_pixels(d, 0, 0, d.s.d.w, d.s.d.h));
+        // The one before is shown until this one is ready, but it needs what it is made of no more.
+        d.coming = new List<Scenery>();
+        if (let v = new_view(scene, d.s.d.w, d.s.d.h, d.drift.lean, d.drift.cant)) { v.l.calm = d.s.d.calm; d.coming.push(v); if (d.back.len() > 0) { stop_moving(d.back[0]); } }
     }
     look_under(d);
     keep_on(d);
@@ -458,21 +499,79 @@ void arrange(Desktop d) {
 
 // ---- one piece of work at a time -----------------------------------------------------------
 
-const int PIECE = 65536;                                    // pixels to put together at a time
+const int PIECE = 65536;                                    // the most pixels to put together at a time
 
 // Do the most telling piece of what is left. Returns whether there was any.
 export bool work(Desktop d) {
-    d.drew = -1;
-    if (let b = piece_of(d.hurt)) { paint(d, b, d.kept.len() - 1, new List<Shade>()); return true; }
-    if (let b = piece_of(d.floor_hurt)) { lay_floor(d, b); add_box(d.hurt, b); return true; }
+    d.drew = -1; d.drift.doing = -1; d.pieced = true;
+    if (let b = piece_of(d.hurt, d.piece)) { paint(d, b, d.kept.len() - 1, new List<Shade>()); return true; }
+    if (let b = piece_of(d.floor_hurt, d.piece)) { paint(d, b, d.kept.len() - 1, new List<Shade>()); return true; }
+    d.pieced = false;
     for (int i = d.kept.len() - 1; i >= 0; i -= 1) {
         if (d.kept[i].first.len() > 0) { draw_piece(d, d.kept[i], true); return true; }
     }
     for (int i = d.kept.len() - 1; i >= 0; i -= 1) {
         if (d.kept[i].left > 0) { draw_piece(d, d.kept[i], true); return true; }
     }
-    if (let b = piece_of(d.later)) { paint(d, b, d.kept.len() - 1, new List<Shade>()); return true; }
+    if (let b = piece_of(d.later, d.piece)) { d.pieced = true; paint(d, b, d.kept.len() - 1, new List<Shade>()); return true; }
+    if (d.coming.len() > 0) { next_picture(d); return true; }
     return draw_bands(d, d.kept) || draw_place(d) || draw_ahead_piece(d) || draw_bands(d, d.away);
+}
+
+// ---- the picture behind everything, and how it moves -------------------------------------------
+
+const int BETWEEN = 80;                                     // at most twelve moments a second
+const int TOO_LONG = 600000;                                // microseconds: a machine that needs more for each does not move it,
+const int TRY_AGAIN = 60000;                                // but tries again a minute later
+const int QUIET = 250;
+
+void view_piece(Desktop d, Scenery v) {
+    d.drift.doing = v.kind;
+    view_work(v, d.drift.rows[v.kind]);
+}
+
+void next_picture(Desktop d) {
+    Scenery v = d.coming[0];
+    if (!view_done(v)) { view_piece(d, v); return; }
+    d.back = d.coming; d.coming = new List<Scenery>();
+    d.drift.slow = 0; d.drift.judged = true;
+    add_box(d.floor_hurt, in_pixels(d, 0, 0, d.s.d.w, d.s.d.h));
+}
+
+// Call this when work() has nothing to do, with the time. It does one small piece of the next moment of the picture, and
+// returns 0; or, if none is due, in how many milliseconds to ask again. It takes at most half of the processor's time.
+export int drift(Desktop d, int now) {
+    Drift f = d.drift; f.doing = -1; d.pieced = false;
+    if (d.back.len() == 0) { return 1000; }
+    Scenery v = d.back[0]; if (v.scene != d.scene) { return 1000; }
+    if (f.busy) { f.busy = false; f.quiet = now + QUIET; }
+    if (now < f.quiet) { return f.quiet - now; }
+    if (!view_done(v)) {
+        view_piece(d, v);
+        if (view_done(v)) {
+            f.made += 1;
+            List<Box> l = view_moved(v);
+            for (int i = 0; i < l.len(); i += 1) { add_box(d.floor_hurt, in_pixels(d, l[i].x, l[i].y, l[i].w, l[i].h)); }
+        }
+        return 0;
+    }
+    int took = f.spent - f.before;
+    if (!f.judged) {
+        f.judged = true;
+        if (took > TOO_LONG) { f.slow += 1; } else { f.slow = 0; }
+        if (f.slow == 5) { f.slow = 0; f.resting = now + TRY_AGAIN; }
+    }
+    int t = STILL;
+    if (d.s.d.moving && now >= f.resting) {
+        int due = f.began + int_max(BETWEEN, took / 500);
+        if (now < due) { return due - now; }
+        if (v.t == STILL) { f.zero = now - STILL - 1; }   // it goes on from the still picture
+        t = now - f.zero;
+        f.judged = false;
+    } else if (v.t == STILL && v.l.calm == d.s.d.calm) { return 1000; }
+    f.began = now; f.before = f.spent;
+    view_at(v, t, d.s.d.calm);
+    return 0;
 }
 
 // How the band of a window looks when it is no longer in front, or comes there: the next press may ask for it.
@@ -492,7 +591,14 @@ bool draw_bands(Desktop d, List<Kept> l) {
     return false;
 }
 
-const int SHEET_ROOM = 1120 * 760 * DOTS * DOTS;            // no sheet is larger
+// The pixels of one of the sheets, whether it is up or not.
+int sheet_room(Desktop d, int which) {
+    int up = d.s.d.sheet;
+    d.s.d.sheet = which;
+    int n = sheet_w(d.s.d) * sheet_h(d.s.d) * DOTS * DOTS;
+    d.s.d.sheet = up;
+    return n;
+}
 
 // Nothing is left to show. Windows that nobody has opened yet are drawn too, and the letters of the menu and the
 // pictures' sheet, so that each is there at once the first time it is asked for.
@@ -502,8 +608,8 @@ bool draw_ahead_piece(Desktop d) {
         if (index_of(d.kept, d.ahead) >= 0) { d.ahead += 1; return true; }
         int i = index_of(d.away, d.ahead);
         if (i < 0) {
-            Kept k = new_kept(new Layer{id: d.ahead, x: v.x, y: v.y, w: v.w, h: v.h, changed: true, band: false});
-            cast_shadow(k); renew(d, k);
+            Kept k = new_kept(new Layer{id: d.ahead, x: v.x, y: v.y, w: v.w, h: v.h, changed: true, band: false, from: 0, to: v.h});
+            cast_shadow(k); renew(d, k, 0, k.h);
             d.away.push(k);
         } else if (d.away[i].left > 0) { draw_piece(d, d.away[i], false); }
         else { d.ahead += 1; }
@@ -513,7 +619,7 @@ bool draw_ahead_piece(Desktop d) {
     if (sheet > 1) { return false; }
     int which = SHEET_MENU; if (sheet == 1) { which = SHEET_PICTURE; }
     d.drew = LAYER_SHEET;
-    if (d.s.dots.len() < SHEET_ROOM) { d.s.dots = new List<Tainted int>(SHEET_ROOM, 0); }
+    int room = sheet_room(d, which); if (d.s.dots.len() < room) { d.s.dots = new List<Tainted int>(room, 0); }
     draw_ahead(d.s, which, d.ahead_line, d.tall[LAYER_SHEET]);
     d.ahead_line += d.tall[LAYER_SHEET];
     if (d.ahead_line >= d.s.d.h) { d.ahead += 1; d.ahead_line = 0; d.s.dots = new List<Tainted int>(1, 0); }
@@ -548,7 +654,18 @@ bool draw_place(Desktop d) {
 // How long the last piece took, in microseconds. If it drew, the next one of that layer is made larger or smaller, so
 // that no press waits long for a piece to end.
 export void took(Desktop d, int time) {
+    Drift f = d.drift; f.spent += time;
+    if (f.doing >= 0) {
+        int rows = f.rows[f.doing];
+        if (time > 12000) { f.rows[f.doing] = int_max(1, rows / 2); } else if (time < 5000) { f.rows[f.doing] = int_min(160, rows * 2); }
+        return;
+    }
+    if (d.pieced) {
+        if (time > 20000) { d.piece = int_max(4096, d.piece / 2); } else if (time < 8000) { d.piece = int_min(PIECE, d.piece * 2); }
+        return;
+    }
     if (d.drew < 0) { return; }
+    f.busy = true;
     int tall = d.tall[d.drew];
     if (time > 30000) { d.tall[d.drew] = int_max(16, tall / 2); } else if (time < 12000) { d.tall[d.drew] = int_min(160, tall * 2); }
 }
@@ -559,12 +676,12 @@ export void hurt_all(Desktop d) { hurt_points(d, 0, 0, d.s.d.w, d.s.d.h); }
 // Whether all that there is to see is shown.
 export bool settled(Desktop d) {
     for (int i = 0; i < d.kept.len(); i += 1) { if (d.kept[i].left > 0 || d.kept[i].first.len() > 0) { return false; } }
-    return d.hurt.len() + d.floor_hurt.len() + d.later.len() == 0;
+    return d.hurt.len() + d.floor_hurt.len() + d.later.len() + d.coming.len() == 0;
 }
 
-Box? piece_of(List<Box> l) {
+Box? piece_of(List<Box> l, int most) {
     if (l.len() == 0) { return none; }
-    Box b = l[l.len() - 1]; int n = int_max(1, PIECE / b.w);
+    Box b = l[l.len() - 1]; int n = int_max(1, most / b.w);
     if (n >= b.h) { l.pop(); return b; }
     l[l.len() - 1] = new Box{x: b.x, y: b.y + n, w: b.w, h: b.h - n};
     return new Box{x: b.x, y: b.y, w: b.w, h: n};
@@ -612,21 +729,32 @@ void whole_now(Desktop d, Kept k) {
 // A layer of the floor is seen once all of it is drawn, in place of what it was.
 void settle_floor(Desktop d, Kept k) {
     add_box(d.floor_hurt, in_pixels(d, k.was.x, k.was.y, k.was.w, k.was.h));
-    k.was = new Box{x: k.x, y: k.y, w: k.w, h: k.h};
+    k.was = new Box{x: k.x, y: k.y, w: k.w, h: k.h}; k.seen = k.px;
     add_box(d.floor_hurt, in_pixels(d, k.x, k.y, k.w, k.h));
 }
 
-void lay_floor(Desktop d, Box b) {
-    int wide = d.s.d.w * DOTS;
-    for (int y = b.y; y < b.y + b.h; y += 1) {
-        lay_run(d.floor, y * wide + b.x, d.back, y * wide + b.x, b.w, 1);
-        for (int n = 0; n < d.kept.len(); n += 1) {
-            Kept k = d.kept[n];
-            if (!on_floor(k.id) || k.was.w == 0 || y < k.y * DOTS || y >= (k.y + k.rows) * DOTS) { continue; }
-            int from = clamp(k.x * DOTS, b.x, b.x + b.w); int to = clamp((k.x + k.w) * DOTS, b.x, b.x + b.w);
-            if (from < to) { lay_run(d.floor, y * wide + from, k.px, (y - k.y * DOTS) * k.w * DOTS + from - k.x * DOTS, to - from, 1); }
-        }
+// A box of the picture and of what lies on it, in pixels, into a list from `at` on, whose lines are `wide` apart.
+void lay_floor(Desktop d, Box b, List<Tainted int> out, int at, int wide) {
+    if (d.back.len() > 0) { view_box(d.back[0], b, out, at, wide); }
+    for (int i = 0; i < d.kept.len(); i += 1) {
+        Kept k = d.kept[i];
+        if (!on_floor(k.id)) { return; }
+        if (k.was.w > 0) { lay_box(k.seen, dotted(k.was), b, out, at, wide); }
     }
+}
+
+void show_floor(Desktop d, Box b, List<Shade> over) {
+    bool bare = d.back.len() > 0;
+    if (bare) { bare = view_bare(d.back[0], b); }
+    for (int i = 0; i < d.kept.len(); i += 1) { if (on_floor(d.kept[i].id) && !empty(common(dotted(d.kept[i].was), b))) { bare = false; } }
+    if (bare) {                                             // it can be shown from where it is
+        Scenery v = d.back[0]; int up = clamp(v.l.hz - b.y, 0, b.h);
+        copy_lines(v.sky.px, v.l.w, 0, 0, new Box{x: b.x, y: b.y, w: b.w, h: up}, over);
+        copy_lines(v.sea.px, v.l.w, 0, v.l.hz, new Box{x: b.x, y: b.y + up, w: b.w, h: b.h - up}, over);
+        return;
+    }
+    lay_floor(d, b, d.strip, 0, b.w);
+    copy_lines(d.strip, b.w, b.x, b.y, b, over);
 }
 
 // ---- putting the layers together ---------------------------------------------------------------
@@ -648,7 +776,7 @@ List<Box> around(Box b, Box hole) {
 }
 
 // Where a layer and its shadow are.
-Box reach(Desktop d, Kept k) {
+Box shaded_box(Desktop d, Kept k) {
     int far = shade_far(k.id);
     return in_pixels(d, k.x - far, k.y - far, k.w + 2 * far, k.h + 2 * far + shade_drop(k.id));
 }
@@ -693,17 +821,20 @@ int shade_at(Shade s, int at, int y) {
     return ((s.colour * s.down[j] * s.along[i]) >> 16) << 24;
 }
 
-// All of them together, as one colour. One laid on another is laid(), for numbers that are ours.
+// One colour laid on another. This is laid(), for numbers that are ours.
+int shade_on(int c, int all) {
+    int left = 255 - (c >> 24);
+    if (left == 255) { return all; }
+    if (all == 0) { return c; }
+    int rb = (all & 0xFF00FF) * left + 0x800080;
+    int ag = ((all >> 8) & 0xFF00FF) * left + 0x800080;
+    return c + ((((rb + ((rb >> 8) & 0xFF00FF)) >> 8) & 0xFF00FF) | ((ag + ((ag >> 8) & 0xFF00FF)) & 0xFF00FF00));
+}
+
+// All of them together, as one colour.
 int shades_at(List<Shade> l, int at, int y) {
     int all = 0;
-    for (int n = l.len() - 1; n >= 0; n -= 1) {
-        int c = shade_at(l[n], at, y); int left = 255 - (c >> 24);
-        if (left < 255) {
-            int rb = (all & 0xFF00FF) * left + 0x800080;
-            int ag = ((all >> 8) & 0xFF00FF) * left + 0x800080;
-            all = c + ((((rb + ((rb >> 8) & 0xFF00FF)) >> 8) & 0xFF00FF) | ((ag + ((ag >> 8) & 0xFF00FF)) & 0xFF00FF00));
-        }
-    }
+    for (int n = l.len() - 1; n >= 0; n -= 1) { all = shade_on(shade_at(l[n], at, y), all); }
     return all;
 }
 
@@ -720,7 +851,7 @@ List<Shade> and_shade(List<Shade> l, Shade s) {
 void paint(Desktop d, Box b, int top, List<Shade> over) {
     if (empty(b)) { return; }
     int i = top;
-    while (i >= 0 && !on_floor(d.kept[i].id) && empty(common(b, reach(d, d.kept[i]))) && d.kept[i].id != LAYER_SHEET) { i -= 1; }
+    while (i >= 0 && !on_floor(d.kept[i].id) && empty(common(b, shaded_box(d, d.kept[i]))) && d.kept[i].id != LAYER_SHEET) { i -= 1; }
     if (i < 0 || on_floor(d.kept[i].id)) {
         for (int n = i; n >= 0; n -= 1) {
             for (int q = 0; q < 2; q += 1) {
@@ -733,7 +864,7 @@ void paint(Desktop d, Box b, int top, List<Shade> over) {
                 }
             }
         }
-        copy_lines(d.floor, d.s.d.w * DOTS, 0, 0, b, over);
+        show_floor(d, b, over);
         return;
     }
     Kept k = d.kept[i]; Box here = common(b, in_pixels(d, k.x, k.y, k.w, k.h));
@@ -752,7 +883,7 @@ void paint_beside(Desktop d, Kept k, int i, Box b, List<Shade> over) {
     if (empty(b)) { return; }
     List<Shade> behind = over;
     if (k.id == LAYER_SHEET) { behind = and_shade(over, new Shade{along: new List<int>(), down: new List<int>(), x: 0, y: 0, colour: DIM_PIXEL}); }
-    Box here = common(b, reach(d, k));
+    Box here = common(b, shaded_box(d, k));
     if (empty(here)) { paint(d, b, i - 1, behind); return; }
     List<Box> rest = around(b, here);
     for (int j = 0; j < rest.len(); j += 1) { paint(d, rest[j], i - 1, behind); }
@@ -838,7 +969,20 @@ void copy_lines(List<Tainted int> px, int wide, int x, int y, Box b, List<Shade>
 // The colour that lies on each pair of pixels in line y of a box. `pairs` holds those of the line above it.
 void shade_line(List<Shade> over, Box b, int y, List<int> pairs) {
     if (y > b.y && like_above(over, y)) { return; }
-    for (int i = 0; i < pairs.len(); i += 1) { pairs[i] = shades_at(over, b.x + 2 * i, y); }
+    int count = b.w / 2;
+    for (int i = 0; i < count; i += 1) { pairs[i] = 0; }
+    for (int n = over.len() - 1; n >= 0; n -= 1) {
+        Shade s = over[n];
+        if (s.along.len() == 0) { for (int i = 0; i < count; i += 1) { pairs[i] = shade_on(s.colour, pairs[i]); } continue; }
+        int j = y - s.y;
+        if (j < 0 || j >= s.down.len()) { continue; }
+        int dark = s.colour * s.down[j]; List<int> along = s.along; int at = b.x - s.x;
+        int last = int_min(count, (along.len() - at + 1) / 2);
+        for (int i = int_max(0, (1 - at) / 2); i < last; i += 1) {
+            int c = ((dark * along[at + 2 * i]) >> 16) << 24;
+            if (pairs[i] == 0) { pairs[i] = c; } else { pairs[i] = shade_on(c, pairs[i]); }
+        }
+    }
 }
 
 // Whether line y is shaded just as the one above it.
@@ -880,7 +1024,7 @@ void lay_colour(Desktop d, List<Tainted int> row, int from, int to, int colour) 
 void put_run(Desktop d, Box b, int y, int from, int to, int top, List<Tainted int> row) {
     if (from >= to) { return; }
     if (top < 0 || on_floor(d.kept[top].id)) {
-        lay_run(row, from, d.floor, y * d.s.d.w * DOTS + b.x + from, to - from, 1);
+        lay_floor(d, new Box{x: b.x + from, y: y, w: to - from, h: 1}, row, from, b.w);
         for (int n = 0; n <= top; n += 1) { mark_layer(d, d.kept[n], b, y, from, to, row); }
         return;
     }
@@ -914,16 +1058,18 @@ void put_behind(Desktop d, Kept k, Box b, int y, int from, int to, List<Tainted 
     if (k.id == LAYER_SHEET) { lay_colour(d, row, from, to, DIM_PIXEL); }
     if (k.along.len() == 0) { return; }
     int far = shade_far(k.id) * DOTS;
-    Shade s = new Shade{along: k.along, down: k.down, x: k.x * DOTS - far, y: (k.y + shade_drop(k.id)) * DOTS - far, colour: shade_dark(k.id)};
-    int first = s.x + 2 * far; int last = s.x + s.along.len() - 2 * far;  // between these it is as strong as it gets
-    int i = from;
+    List<int> along = k.along; int x = k.x * DOTS - far; int j = y - (k.y + shade_drop(k.id)) * DOTS + far;
+    if (j < 0 || j >= k.down.len()) { return; }
+    int first = x + 2 * far; int last = x + along.len() - 2 * far;  // between these it is as strong as it gets
+    int dark = shade_dark(k.id) * k.down[j]; int i = from; int start = from; int now = 0;
     while (i < to) {
         int at = (b.x + i) / 2 * 2; int next = at + 2 - b.x;    // each pair of pixels on the screen has one strength
+        int c = 0; if (at >= x && at - x < along.len()) { c = (dark * along[at - x]) >> 16; }
         if (at >= first && at < last) { next = (last + 1) / 2 * 2 - b.x; }
-        next = int_min(next, to);
-        lay_colour(d, row, i, next, shade_at(s, at, y));
+        if (c != now) { lay_colour(d, row, start, i, now << 24); start = i; now = c; }
         i = next;
     }
+    lay_colour(d, row, start, to, now << 24);
 }
 
 // Shroud's over(), two channels at a time. Each channel is under 65536 before it is divided, so none reaches the next.
@@ -1042,6 +1188,7 @@ void act_on(Desktop d, Spot p) {
     if (is_field(p)) { return; }
     // There is no picture of the person's own to choose yet: the trusted picker comes with real files.
     if (p.act == ACT_PICTURE && p.n == PICTURE_OWN && !d.s.d.own_ready) { return; }
+    if (p.act == ACT_FACT_OPEN) { return; }                 // nor a browser to open the page in that a fact comes from
     do_act(d, p.act, p.n);
     if (p.act == ACT_FOUND) { go_to_field(d, AT_FILES, 1); }
 }

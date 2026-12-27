@@ -1,0 +1,137 @@
+// Pictures that a program for Schooner is built with, unpacked a few rows at a time. tools/schooner_mac/pictures.py packs them,
+// and says there how they are written.
+
+export struct Plate {
+    string text;
+    int w;
+    int h;
+    bool clear;                                             // whether parts of it are clear
+    int light;                                              // how coarsely its waves were rounded
+    int colour;
+    int at;                                                 // the next letter to read
+    List<int> wave;                                         // eight waves at eight places each, of 4096
+    List<int> order;                                        // which wave each number of a block belongs to
+    List<int> across;                                       // a block half way: how strong each wave across is in every row
+    List<int> there;                                        // and which of those there are
+    List<int> dots;                                         // one square: light 256, two colours of 64, how solid 256
+}
+
+int plate_letter(string text, int i) {
+    int ch = text.at(i);
+    if (ch >= 'a') { return ch - 71; }
+    if (ch >= 'A') { return ch - 65; }
+    if (ch >= '0') { return ch + 4; }
+    if (ch == '+') { return 62; }
+    return 63;
+}
+
+int plate_number(string text, int i, int letters) {
+    int n = 0;
+    for (int k = 0; k < letters; k += 1) { n = n * 64 + plate_letter(text, i + k); }
+    return n;
+}
+
+// The text is ours, from the build. One that is not right may look wrong or stop the program, and do no more.
+export Plate open_plate(string text) {
+    List<int> first = new List<int>();                      // a quarter of a wave
+    first.push(4096); first.push(4017); first.push(3784); first.push(3406); first.push(2896); first.push(2276); first.push(1567); first.push(799);
+    List<int> wave = new List<int>(64, 1448);
+    for (int u = 1; u < 8; u += 1) {
+        for (int x = 0; x < 8; x += 1) {
+            int turn = (2 * x + 1) * u % 32; int sign = 1;
+            if (turn > 16) { turn = 32 - turn; }
+            if (turn > 8) { turn = 16 - turn; sign = -1; }
+            int v = 0; if (turn < 8) { v = first[turn]; }
+            wave[u * 8 + x] = sign * v / 2;
+        }
+    }
+    List<int> order = new List<int>();
+    for (int sum = 0; sum < 15; sum += 1) {
+        for (int k = 0; k <= sum; k += 1) {
+            int u = k; int v = sum - k;
+            if (sum % 2 == 0) { u = sum - k; v = k; }
+            if (u < 8 && v < 8) { order.push(u * 8 + v); }
+        }
+    }
+    return new Plate{text: text, w: plate_number(text, 0, 2), h: plate_number(text, 2, 2), clear: plate_letter(text, 4) == 1, light: plate_letter(text, 5), colour: plate_letter(text, 6),
+        at: 0, wave: wave, order: order, across: new List<int>(64, 0), there: new List<int>(), dots: new List<int>(640, 0)};
+}
+
+int plate_next(Plate p) { p.at += 1; return plate_letter(p.text, p.at - 1); }
+
+void plate_wave(Plate p, int i, int strong) {
+    int u = i / 8; int v = i % 8; bool had = false;
+    for (int k = 0; k < p.there.len(); k += 1) { if (p.there[k] == v) { had = true; } }
+    if (!had) { p.there.push(v); for (int y = 0; y < 8; y += 1) { p.across[y * 8 + v] = 0; } }
+    for (int y = 0; y < 8; y += 1) { p.across[y * 8 + v] = p.across[y * 8 + v] + strong * p.wave[u * 8 + y]; }
+}
+
+// Read one block into the square's dots from `to` on, whose rows are `wide` apart. `more` is how much coarser finer waves
+// are, and `before` the mean of the last such block; returns this one's.
+int plate_block(Plate p, int first, int more, int before, int to, int wide) {
+    int mean = plate_next(p);
+    if (mean == 63) { mean = plate_number(p.text, p.at, 2) - 2048; p.at += 2; } else { mean -= 31; }
+    mean += before;
+    p.there = new List<int>();
+    plate_wave(p, 0, mean * first);
+    int i = 0; bool flat = true;
+    while (true) {
+        int s = plate_next(p); int v = 0;
+        if (s == 0) { break; }
+        if (s < 61) { i += (s - 1) / 6 + 1; v = (s - 1) % 6 - 3; if (v >= 0) { v += 1; } }
+        else { i += plate_next(p) + 1; v = plate_number(p.text, p.at, 2) - 2048; p.at += 2; }
+        int at = p.order[i];
+        plate_wave(p, at, v * (first + (at / 8 + at % 8) * more * first / 8));
+        flat = false;
+    }
+    if (flat) {
+        int c = (p.across[0] * p.wave[0] + 8388608) >> 24;
+        for (int y = 0; y < 8; y += 1) { for (int x = 0; x < 8; x += 1) { p.dots[to + y * wide + x] = c; } }
+        return mean;
+    }
+    for (int y = 0; y < 8; y += 1) {
+        for (int x = 0; x < 8; x += 1) {
+            int c = 8388608;
+            for (int k = 0; k < p.there.len(); k += 1) { int v = p.there[k]; c += p.across[y * 8 + v] * p.wave[v * 8 + x]; }
+            p.dots[to + y * wide + x] = c >> 24;
+        }
+    }
+    return mean;
+}
+
+// Unpack rows y0 to y1 into `px`, which has room for all of it. y0 is a multiple of 16, and so is y1 unless it is the last.
+export void plate_rows(Plate p, int y0, int y1, List<Tainted int> px) {
+    int rows = (p.h + 15) / 16;
+    for (int j = y0 / 16; j * 16 < y1; j += 1) {
+        p.at = 7 + rows * 4 + plate_number(p.text, 7 + j * 4, 4);
+        int light = 0; int blue = 0; int red = 0; int solid = 0; int high = int_min(16, p.h - j * 16);
+        for (int x = 0; x < p.w; x += 16) {
+            int what = plate_next(p);
+            if (what > 1) {
+                int end = int_min(p.w, x + (what - 1) * 16);
+                for (int y = j * 16; y < j * 16 + high; y += 1) { for (int i = x; i < end; i += 1) { px[y * p.w + i] = 0; } }
+                x += (what - 2) * 16;
+                continue;
+            }
+            for (int q = 0; q < 4; q += 1) { light = plate_block(p, p.light, 1, light, q / 2 * 128 + q % 2 * 8, 16); }
+            blue = plate_block(p, p.colour, 2, blue, 256, 8);
+            red = plate_block(p, p.colour, 2, red, 320, 8);
+            if (what == 1) { for (int q = 0; q < 4; q += 1) { solid = plate_block(p, p.light, 1, solid, 384 + q / 2 * 128 + q % 2 * 8, 16); } }
+            int wide = int_min(16, p.w - x);
+            for (int y = 0; y < high; y += 1) {
+                int to = (j * 16 + y) * p.w + x;
+                for (int i = 0; i < wide; i += 1) {
+                    int all = 255;
+                    if (what == 1) {
+                        all = p.dots[384 + y * 16 + i] + 128;
+                        if (all < 6) { px[to + i] = 0; continue; }
+                        if (all > 249) { all = 255; }
+                    }
+                    int half = y / 2 * 8 + i / 2;
+                    int l = (p.dots[y * 16 + i] + 128) * 65536 + 32768; int b = p.dots[256 + half]; int r = p.dots[320 + half];
+                    px[to + i] = argb(all, clamp((l + 91916 * r) >> 16, 0, all), clamp((l - 22566 * b - 46819 * r) >> 16, 0, all), clamp((l + 116198 * b) >> 16, 0, all));
+                }
+            }
+        }
+    }
+}

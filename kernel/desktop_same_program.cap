@@ -11,7 +11,7 @@ import "helm/desktop.cap";
 const int WIDE = SCREEN_WIDE * DOTS;
 const int HIGH = SCREEN_HIGH * DOTS;
 
-struct Hand { int state; }
+struct Hand { int state; int time; }
 int pick(Hand h, int n) { h.state = (h.state * 1103515245 + 12345) % 2147483648; return (h.state >> 12) % n; }
 
 int event(int kind, int x, int y) { return (kind << 44) | (y << 16) | x; }
@@ -39,6 +39,8 @@ void step(Desktop d, Hand h, int n) {
         if (n % 2 == 0) { passed(d, 5000); }
     }
     refresh(d);
+    if (n % 8 == 6) { press(d.s, ACT_PICTURE, pick(h, HARBOURS)); refresh(d); some_work(d, pick(h, 40)); }
+    if (n % 4 == 1) { while (!settled(d)) { work(d); } move_on(d, h); }
 }
 
 // ---- the same screen, put together slowly ---------------------------------------------------
@@ -83,10 +85,25 @@ void lay_mark(List<Tainted int> screen, Desktop d, Kept k, int spot, bool ring) 
     }
 }
 
+// The picture behind everything at its moment, worked out at once by the design's own living_all(). On a screen with more
+// dots than points that has fewer than are shown, so there it is only what the desktop itself has.
+void lay_picture(Desktop d, List<Tainted int> screen) {
+    Scenery v = d.back[0];
+    if (DOTS > 1) { view_box(v, new Box{x: 0, y: 0, w: WIDE, h: HIGH}, screen, 0, WIDE); return; }
+    living_all(v.l, new Pixmap{w: WIDE, h: HIGH, px: screen}, v.t);
+}
+
+// The picture moves on by five seconds, all of it.
+void move_on(Desktop d, Hand h) {
+    h.time += 5000;
+    for (int i = 0; i < 100000 && drift(d, h.time) == 0; i += 1) { took(d, 6000); }
+    while (work(d)) {}
+}
+
 // Draws every layer again and lays them on each other. Returns whether each came out as it was kept.
 bool slowly(Desktop d, List<Tainted int> screen) {
     bool same = true;
-    for (int i = 0; i < screen.len(); i += 1) { screen[i] = d.back[i]; }
+    lay_picture(d, screen);
     for (int n = 0; n < d.kept.len(); n += 1) {
         Kept k = d.kept[n];
         List<Tainted int> before = d.s.dots; List<Spot> spots = d.s.spots;
@@ -109,7 +126,7 @@ bool slowly(Desktop d, List<Tainted int> screen) {
 
 int main() {
     if (let d = whole_desktop()) {
-        List<Tainted int> screen = new List<Tainted int>(WIDE * HIGH, 0); Hand h = new Hand{state: 4};
+        List<Tainted int> screen = new List<Tainted int>(WIDE * HIGH, 0); Hand h = new Hand{state: 4, time: 0};
         int steps = schooner_ask(ASK_WHICH_STEPS, 0, 0, 0, 0);
         refresh(d);
         for (int n = 0; n < steps; n += 1) {

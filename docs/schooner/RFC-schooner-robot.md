@@ -540,9 +540,17 @@ how much there is in small blocks, not in large ones such as pictures.
 `tests/helm/desktop_quick.py` holds the desktop to the limits on an emulated processor that does one instruction in each
 nanosecond, without a graphics chip, and compares what it shows after each of 32 rounds of presses with the same screen drawn slowly, dot
 by dot. It needs the files of the design, which are in another pull request, so `boot.sh` runs it only where they are. On that
-processor on 27 December 2026 the first change showed after 1 to 46 ms, a window was whole within 100 ms, and the menu within
-1,030 ms, not 250: every piece of it costs 15 ms before anything is drawn. The test holds the menu to 1,100 ms until that is mended.
+processor on 27 December 2026 the first change showed after 1 to 30 ms, a window was whole within 100 ms, and the menu within
+520 ms, not 250. The test holds the menu to 600 ms until that is mended. One gap: while the menu, or a window that nobody has
+opened, is being drawn, a single piece can take up to 380 ms there, and a press made in it waits that long.
 With two pixels to a point there is four times as much to draw, and the times are not held to anything.
+
+**The picture behind everything moves, and gives way.** `kernel/helm/moving.cap` draws the design's moving harbours a few rows at a
+time, each piece in about 12 ms or less, and only when there is nothing else to draw; after anything else was drawn it waits a
+quarter of a second. It draws at most twelve moments a second and takes at most half of the processor's time. A machine that needs
+more than 600 ms for each of five moments shows the picture still, and tries again a minute later; the slow processor above is one.
+"Keep it still" in the menu stops it. The pictures it is made of are packed by `tools/schooner_mac/pictures.py`, much as JPEG does,
+and unpacked by `kernel/helm/plate.cap`. The lighthouse keeper is not among them, nor a picture of the person's own.
 
 The windows on it (My things, Aldis, Letters, Drafting, Photographs and Anchor) are all drawn by that one program from sample
 data. They are kept from the rest of the machine, not from each other: each becomes a program of its own when programs can

@@ -2,6 +2,7 @@
 // that tests the desktop, desktop_same_program.cap, has these too.
 import "helm/ask.cap";
 import "helm/desktop.cap";
+import "helm/plate.cap";
 import "desktop_words.cap";
 
 // Show `n` pixels of a list, from `from` on, with the colour `over` laid on them, from pixel x of line y on. Both x and n are
@@ -40,36 +41,20 @@ export Tainted built_in(int which) {
     return taint(join(bytes, ""));
 }
 
-// The pictures are text too, four letters for three bytes.
-int sixth(int ch) {
-    if (ch >= 'a') { return ch - 71; }
-    if (ch >= 'A') { return ch - 65; }
-    if (ch >= '0') { return ch + 4; }
-    if (ch == '+') { return 62; }
-    return 63;
-}
-int packed(string text, int i) {
-    int at = i / 3 * 4; int k = i % 3;
-    if (at + 3 >= text.len()) { return 0; }
-    return (((sixth(text.at(at + k)) << 6) | sixth(text.at(at + k + 1))) >> (4 - 2 * k)) & 255;
-}
+// The harbours that move behind everything (helm/moving.cap): the list that says how each does, and its pictures.
+export Tainted background_words(int scene) { return taint(harbour_words(scene)); }
+export Plate background_plate(int scene, int p) { return open_plate(plate_text(16 + 8 * scene + p)); }
 
-// A photograph: how light every pixel is, then two planes of colour, each for squares of two by two, as JPEG has them.
-export Pixmap photograph(int which) {
-    string text = built_in_text(which); Pixmap pm = blank(THUMB_W, THUMB_H);
-    int half = THUMB_W / 2; int blue = THUMB_W * THUMB_H; int red = blue + half * (THUMB_H / 2);
-    for (int y = 0; y < THUMB_H; y += 1) { for (int x = 0; x < THUMB_W; x += 1) {
-            int at = y / 2 * half + x / 2;
-            int l = packed(text, y * THUMB_W + x) * 65536 + 32768;
-            int b = packed(text, blue + at) - 128; int r = packed(text, red + at) - 128;
-            pm.px[y * THUMB_W + x] = argb(255, clamp((l + 91881 * r) / 65536, 0, 255), clamp((l - 22554 * b - 46802 * r) / 65536, 0, 255), clamp((l + 116130 * b) / 65536, 0, 255));
-        } }
+Pixmap photograph(int which) {
+    Pixmap pm = blank(THUMB_W, THUMB_H);
+    plate_rows(open_plate(plate_text(which)), 0, THUMB_H, pm.px);
     return pm;
 }
 
 export Desktop? whole_desktop() {
     if (let d = open_desktop(SCREEN_WIDE, SCREEN_HIGH, built_in(0), built_in(1), built_in(2), built_in(3), built_in(4))) {
-        for (int i = 0; i < 3; i += 1) { photo_print(d.s, photograph(5 + i)); }
+        for (int i = 0; i < 3; i += 1) { photo_print(d.s, photograph(i)); }
+        for (int i = 0; i < HARBOURS; i += 1) { harbour_print(d.s, i, photograph(3 + i)); }
         return d;
     }
     return none;
