@@ -19,7 +19,7 @@ A garment's file is written by `programs/loose.cap`: `loose jeans M 0 0 25 > jea
 
 | file | what is in it |
 |---|---|
-| `lib/garment.cap` | what every garment shares: `in_cloth`, `coloured`, `looser`, `long_`, `undone`, `unzipped`; sizes `mens` and `womens`; what its seams weigh and how far it may stretch |
+| `lib/garment.cap` | what every garment shares: `in_cloth`, `coloured`, `looser`, `long_`, `undone`, `unzipped`, and for what opens down the front `fit`, `long_sleeves`, `collar_up`, `tucked`; sizes `mens` and `womens`; what its seams weigh and how far it may stretch |
 | `lib/shirts.cap` | `t_shirt`, `singlet`, `long_sleeved_top`, `jumper`, `sweatshirt`, `shirt`, `short_sleeved_shirt`, `polo` |
 | `lib/trousers.cap` | `jeans`, `plain_trousers`, `tracksuit_trousers`, `shorts` |
 | `lib/skirts.cap` | `short_skirt`, `plain_skirt`, `long_skirt`, `sleeveless_dress`, `dress_plain`, `long_dress` |
@@ -30,6 +30,11 @@ A garment's file is written by `programs/loose.cap`: `loose jeans M 0 0 25 > jea
 | `lib/hats.cap` | nine hats to put on a person: see `HATS.md` |
 | `lib/headwear.cap` | `cap`, `flat_peaked_cap`, `soft_cap`, `sun_hat`, `bucket_hat`, `beanie`, by themselves |
 | `lib/carried.cap` | sunglasses, hip bag, shoulder bag, backpack, drawn on a person |
+| `lib/stretch.cap` | close clothes for ballet, yoga and the gym: `leotard` (five kinds), `tights`, `leggings`, `mens_leggings`, `cycling_shorts`, `exercise_bra`, `crop_top`, `close_tank`, `close_tee` |
+| `lib/stretch_look.cap` | how cotton jersey, nylon with elastane, ribbed knit and satin take light |
+
+Stretch clothes are cut and worn as underwear is, and `sewn_stretch` finishes them: turned hems 8 mm deep, a waistband of 34 mm, a thickness, and a place on the knit for every corner, so that the ribs run down each piece and turn at its seams. `programs/stretched.cap` shows them on a plain form and
+`programs/danced.cap` on people. They are heavy, about a million triangles a piece, and are not yet garments that `dress` or `wears_kit` can take.
 
 Underwear and swimwear (`lib/underwear.cap`, by the historical fashions session) are described in `UNDERWEAR.md` and checked by `underwear.sh`. Shoes are being written by the sneakers session.
 ## On somebody

@@ -15,7 +15,7 @@ one() { f=$1_$2_$3; if [ "$2" = head ]; then $B/hats $1 $3 0 > $B/$f.klg && $B/h
     if [ $8 = 0 ]; then [ "$o" -ge 1 ] || ok=0; else [ "$o" = $8 ] && [[ "$b" == *" ties, $8 openings"* ]] || ok=0; fi
     if [ $ok = 1 ]; then echo "PASS $f: $a; light: $n corners"; else echo "FAIL $f: $a / $b"; fi; }
 export -f one; export B
-printf '%s\n' "t_shirt M 0 0 25 120 200 4" "t_shirt M 1 0 25 90 170 4" "singlet S 1 0 25 60 130 4" "jumper M 0 0 25 350 700 4" "shirt M 0 2 25 140 280 3" "short_shirt M 0 2 25 110 240 3" "polo M 1 2 25 140 280 3" \
+printf '%s\n' "t_shirt M 0 0 25 120 200 4" "t_shirt M 1 0 25 90 170 4" "singlet S 1 0 25 60 130 4" "jumper M 0 0 25 350 700 4" "shirt M 0 2 25 140 280 3" "short_shirt M 0 2 25 110 240 3" "polo M 1 2 25 140 280 4" \
     "jeans M 0 0 25 450 850 3" "trousers L 0 0 25 300 650 3" "shorts M 0 0 25 150 350 3" "tracksuit XL 0 0 25 300 600 3" "dress M 1 0 25 110 320 4" "skirt M 1 0 25 70 260 2" "long_dress M 1 0 25 160 450 4" \
     "denim_jacket M 0 2 25 500 1100 3" "coat M 1 1 25 700 1800 3" "hooded_top M 0 2 25 350 800 3" "quilted_jacket M 1 1 25 250 800 3" "sailing_jacket M 0 1 25 350 900 3" \
     "crew_sock M 0 0 8 18 50 0" "long_sock M 1 0 8 25 80 0" "knitted_glove M 0 0 5 12 45 0" "leather_glove M 1 0 5 25 80 0" "singlet XL 0 0 25 80 160 4" "sleeveless_dress XXS 1 0 25 90 260 4" "cap head 0 0 8 25 100 0" "flat_cap head 0 0 8 25 100 0" "soft_cap head 1 0 8 25 100 0" "bucket_hat head 0 0 8 40 130 3" "beanie head 1 0 8 20 100 1" "sun_hat head 1 0 8 40 150 3" | xargs -P 4 -I{} bash -c 'one {}' | tee $B/check.log

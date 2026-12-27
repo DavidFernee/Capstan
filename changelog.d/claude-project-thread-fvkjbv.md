@@ -1,6 +1,6 @@
 - Research prototype (`research/keel-modern/`): contemporary clothes for Keel's people. A cotton shirt whose seven
   buttons can be done up in any combination and whose fronts open by the cloth's own weight, a knitted polo that is never
-  buttoned to the top, and a sailing jacket. In
+  buttoned to the top (slim, regular or relaxed, with short or long sleeves, its collar up or down, tucked in or out), and a sailing jacket. In
   rain, cotton soaks, darkens and clings, and drops stand on the jacket's shell. Jackets and polos are written down for
   Enterprize's crew.
   A library of modern outfits (tops, knitwear, jackets, coats, skirts, dresses, trousers, scarves and beanies in ten
@@ -8,7 +8,7 @@
   the plain garments of `research/keel-wardrobe`, so that a better garment there is worn by everybody, with no program
   changed. Outfits can be written down whole, or lighter with their folds and printed edges kept.
 - Research prototype (`research/keel-wardrobe/`): plain garments, one library to a kind (shirts and tops, trousers, skirts and
-  dresses, jackets, socks, gloves, hats, underwear and swimwear), each
+  dresses, jackets, socks, gloves, hats, underwear and swimwear, and stretch clothes for ballet, yoga and the gym), each
   of which can be loaded by itself, with its cloth's weight, stretch, bending and grip, for physics programs. Hats,
   sunglasses and bags for the crowds. A team's kit is a list of these garments too, and the athletes' training clothes are
   cut the same way.
