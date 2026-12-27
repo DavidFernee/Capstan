@@ -41,7 +41,7 @@ bin/capstan test --strict lib/seachest/api.cap lib/aldis/*.cap your_program.cap
 | 4 | `aldis_p4_init_message(pub, first)`, where `first` is the first P5 message | |
 | 5 | | `aldis_p4_receive(m, store, msg, now)` → SK, th, pending. The store is unchanged |
 | 6 | | The caller checks Alice's IKsig (`pending.pub.alice`) against key transparency, then decrypts `pending.first` |
-| 7 | | Only if that succeeds: `aldis_p4_accept(store, pending)` → the new store |
+| 7 | | Only if that succeeds: `aldis_p4_accept(store, pending)` → the new store; the old one is spent. Otherwise `aldis_p4_reject(pending)`, which wipes what the message made |
 
 Bob's side is split in two so that **a session exists only once its first message
 authenticates**. A forged initial message changes nothing and cannot use up a one-time prekey.
@@ -61,8 +61,33 @@ with the first P5 message.
 has been online, used for the late-message window. The library has no clock, so the caller
 supplies both.
 
-On `Error` the session passed in is unchanged (P5.8). On `Ok` it has been erased, and the
-returned session replaces it. The same holds for the prekey store in `aldis_session_respond`.
+On `Error` the session passed in is unchanged (P5.8). On `Ok` the returned session replaces it: the
+one passed in is marked spent, and any later use of it is refused by name ("P5: this session has
+been replaced by a newer one"). The same holds for the prekey store in `aldis_session_respond` and `aldis_p4_accept`: a store that was
+replaced does not list the message that was accepted, and would accept it again.
+When a conversation ends, `aldis_session_close(session)` wipes every key it holds.
+
+### Where the keys are
+
+No key of a conversation is ever in this library as bytes. SK, every root, chain, header and
+message key, and every late-message key is a `SeachestSecret` handle, made and used inside
+Seachest, with one usage each (`docs/seachest/GUIDE.md`, "Key schedules"). Everything that arrives
+or leaves (messages, public keys, plaintexts) is `List<Tainted int>`: input stays labelled as input.
+
+Each conversation has its own Seachest session (`aldis_p4_initiate` and `aldis_p4_receive` open it),
+so it has its own allowance of 8,192 live secrets. The most a session keeps is 2,000 late-message
+keys, a header key for each chain they come from, and the few it is using, so it never reaches that
+allowance itself. A module handle holds 65,536 secrets: 32 are set aside for each of the 1,024
+sessions it can have open, and the sessions share the rest. A conversation keeps room for its next step
+set aside between steps (`ALDIS_STEP_ROOM`), and without late-message keys it needs fewer than its 32.
+So when others have used all that is shared, new conversations still open and old ones go on: only
+messages that arrive late from then on may be unreadable, since a conversation then stores fewer keys
+for them and gives up the oldest first. It does that only once a message has authenticated.
+
+A handshake that is refused, or rejected by the caller, closes its session again, so a flood of forged
+initial messages leaves nothing behind. Accepted conversations are different: a handle has at most 1,024
+sessions, and anyone can make an identity, so the caller must limit how many it accepts from people it
+does not know.
 
 | Step | Derivation |
 | --- | --- |
@@ -70,7 +95,10 @@ returned session replaces it. The same holds for the prekey store in `aldis_sess
 | Chain | `MK = HMAC(CK, 0x01 || "Aldis-v1-P5-MK")`, `CK' = HMAC(CK, 0x02 || "Aldis-v1-P5-CK")` (`aldis_chain_step`) |
 | Message | AES-256 key `= HKDF-SHA384(0^48, MK, "Aldis-v1-P5-AEAD")`, 32 bytes (`aldis_message_key`) |
 | Header keys | `HKA`, `NHKB` `= HKDF-SHA384(0^48, SK, "Aldis-v1-P5-HKA" / "-NHKB")`, 32 bytes each |
-| KEM epoch | `ss_pq` from `seachest_kem_encapsulate(ML-KEM-1024, peer key, "Aldis-v1-P5-KEM", 32)` |
+| KEM epoch | `ss_pq` from `seachest_kem_encapsulate_secret(ML-KEM-1024, peer key, "Aldis-v1-P5-KEM")`, 32 bytes |
+
+Seachest adds its own suffix to every label and HMAC message above, 22 bytes that name the output's
+usage, its length and its place in the call (decision A19).
 
 A message is `enc(P5_HEADER, sealed header) || enc(P5_BODY, sealed body)`. The header is
 `enc("Aldis-v1-P5") || enc(DHs) || enc(PN) || enc(N)`, followed, when a KEM epoch is open, by
@@ -204,6 +232,16 @@ specification.
     caller's job, as is ending field mode.
   - Expired keys are erased on each successful receive and by `aldis_session_expire`, never by a
     rejected message (P5.8).
+- **A19. Seachest's suffix.** The specification writes plain HKDF and HMAC. Seachest's handle
+  services append `"Seachest secret v1" || usage || length || index` to the info or the message, so
+  that two derivations which differ in what the key is for can never give the same bytes. The
+  specification's formulas hold with each label read as "label with that suffix"; the HOL4 models,
+  where the labels are abstract distinct constants, are unchanged. An implementation that is to talk
+  to this one must add the same suffix.
+- **A20. A full allowance.** A step has room set aside for the secrets it makes, so it is not refused
+  for lack of room. When there is none left to store keys for late messages, a conversation stores fewer
+  and gives up the oldest first, as it does past 2,000 (P5.7); it does so only once a message has
+  authenticated. If Seachest refuses a secret all the same, the operation fails with nothing changed.
 
 ## Tests
 
@@ -232,7 +270,9 @@ specification.
   - nothing derived from an unset root, chain or message key;
   - the 1,000-key gap and the 2,000-key store;
   - the late-message window and field mode;
-  - Bob's SPK still usable by other contacts after his first ratchet step.
+  - Bob's SPK still usable by other contacts after his first ratchet step;
+  - a replaced session refused by name;
+  - a conversation that fills its allowance refused by name, with no other conversation affected.
   P5 has its own known answers: the root step with and without an epoch, the message and header
   keys, the KEM target, and a header encoding.
 - **Fail closed:** with the library's own `agree.cap`, the handshake refuses.

@@ -22,7 +22,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 
 
 def run(exe, words, steps, n):
-    p = subprocess.run([exe], input="%d %d %d\n" % (words, steps, n), capture_output=True, text=True, timeout=7200)
+    p = subprocess.run([exe], input="%d\n%d\n%d\n" % (words, steps, n), capture_output=True, text=True, timeout=7200)
     if p.returncode != 0:
         raise SystemExit("capture failed (exit %d): %s" % (p.returncode, (p.stdout + p.stderr)[-500:]))
     data = bytes.fromhex("".join(p.stdout.split()))

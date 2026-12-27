@@ -35,24 +35,24 @@ const int SC_PBKDF2_MAX_WORK = 600000;
 // HKDF-Extract(salt, IKM) = HMAC(salt, IKM): a PRK of sc_hmac_out_len(alg) bytes. An empty
 // salt means HashLen zero bytes (RFC 5869 §2.2), which HMAC's zero padding makes the same
 // key. Bounds: salt and ikm at most SC_HKDF_MAX_INPUT bytes; ikm may not be empty.
-List<int> sc_hkdf_extract(int alg, List<int> salt, List<int> ikm) {
-    if (!sc_hmac_alg_ok(alg)) { return new List<int>(); }
-    if (salt.len() > SC_HKDF_MAX_INPUT || ikm.len() > SC_HKDF_MAX_INPUT || ikm.len() == 0) { return new List<int>(); }
+List<Tainted int> sc_hkdf_extract(int alg, List<Tainted int> salt, List<Tainted int> ikm) {
+    if (!sc_hmac_alg_ok(alg)) { return new List<Tainted int>(); }
+    if (salt.len() > SC_HKDF_MAX_INPUT || ikm.len() > SC_HKDF_MAX_INPUT || ikm.len() == 0) { return new List<Tainted int>(); }
     return sc_hmac(alg, salt, ikm);
 }
 
 // HKDF-Expand(PRK, info, L): L bytes of output keying material. Bounds: prk at least
 // HashLen bytes and at most SC_HKDF_MAX_INPUT; info at most SC_HKDF_MAX_INPUT bytes;
 // 1 <= L <= 255 x HashLen (RFC 5869 §2.3).
-List<int> sc_hkdf_expand(int alg, List<int> prk, List<int> info, int length) {
-    if (!sc_hmac_alg_ok(alg)) { return new List<int>(); }
+List<Tainted int> sc_hkdf_expand(int alg, List<Tainted int> prk, List<Tainted int> info, int length) {
+    if (!sc_hmac_alg_ok(alg)) { return new List<Tainted int>(); }
     int hl = sc_hmac_out_len(alg);
-    if (prk.len() < hl || prk.len() > SC_HKDF_MAX_INPUT || info.len() > SC_HKDF_MAX_INPUT) { return new List<int>(); }
-    if (length < 1 || length > 255 * hl) { return new List<int>(); }
+    if (prk.len() < hl || prk.len() > SC_HKDF_MAX_INPUT || info.len() > SC_HKDF_MAX_INPUT) { return new List<Tainted int>(); }
+    if (length < 1 || length > 255 * hl) { return new List<Tainted int>(); }
     ScHmac c = sc_hmac_init(alg, prk);
-    List<int> okm = new List<int>();
-    List<int> t = new List<int>();
-    List<int> input = new List<int>();
+    List<Tainted int> okm = new List<Tainted int>();
+    List<Tainted int> t = new List<Tainted int>();
+    List<Tainted int> input = new List<Tainted int>();
     for (int i = 1; okm.len() < length; i += 1) {
         // T(i) = HMAC(PRK, T(i-1) || info || i)
         input = sc_hmac_copy(t);
@@ -69,10 +69,10 @@ List<int> sc_hkdf_expand(int alg, List<int> prk, List<int> info, int length) {
 }
 
 // Extract then expand. Bounds as the two steps.
-List<int> sc_hkdf(int alg, List<int> salt, List<int> ikm, List<int> info, int length) {
-    List<int> prk = sc_hkdf_extract(alg, salt, ikm);
+List<Tainted int> sc_hkdf(int alg, List<Tainted int> salt, List<Tainted int> ikm, List<Tainted int> info, int length) {
+    List<Tainted int> prk = sc_hkdf_extract(alg, salt, ikm);
     if (prk.len() == 0) { return prk; }
-    List<int> okm = sc_hkdf_expand(alg, prk, info, length);
+    List<Tainted int> okm = sc_hkdf_expand(alg, prk, info, length);
     sc_ct_wipe(prk);
     return okm;
 }
@@ -82,39 +82,39 @@ List<int> sc_hkdf(int alg, List<int> salt, List<int> ikm, List<int> info, int le
 // 0..SC_PBKDF2_MAX_PASSWORD bytes; salt SC_PBKDF2_MIN_SALT..SC_PBKDF2_MAX_SALT bytes;
 // 1 <= dkLen <= SC_PBKDF2_MAX_DK; iterations >= 1 and iterations x ceil(dkLen / hLen) <=
 // SC_PBKDF2_MAX_WORK. The API chooses the approved iteration count (the scheme table).
-List<int> sc_pbkdf2(int alg, List<int> password, List<int> salt, int iterations, int dkLen) {
-    if (salt.len() < SC_PBKDF2_MIN_SALT) { return new List<int>(); }
+List<Tainted int> sc_pbkdf2(int alg, List<Tainted int> password, List<Tainted int> salt, int iterations, int dkLen) {
+    if (salt.len() < SC_PBKDF2_MIN_SALT) { return new List<Tainted int>(); }
     return sc_pbkdf2_any_salt(alg, password, salt, iterations, dkLen);
 }
 
 // sc_pbkdf2 without the 128-bit minimum salt length, for published known-answer vectors
 // whose salts are shorter (RFC 7914 §11). Not for the API: SP 800-132 requires the
 // minimum for approved use.
-List<int> sc_pbkdf2_any_salt(int alg, List<int> password, List<int> salt, int iterations, int dkLen) {
-    if (alg != SC_HMAC_SHA256 && alg != SC_HMAC_SHA512) { return new List<int>(); }
-    if (password.len() > SC_PBKDF2_MAX_PASSWORD || salt.len() > SC_PBKDF2_MAX_SALT) { return new List<int>(); }
-    if (dkLen < 1 || dkLen > SC_PBKDF2_MAX_DK || iterations < 1) { return new List<int>(); }
+List<Tainted int> sc_pbkdf2_any_salt(int alg, List<Tainted int> password, List<Tainted int> salt, int iterations, int dkLen) {
+    if (alg != SC_HMAC_SHA256 && alg != SC_HMAC_SHA512) { return new List<Tainted int>(); }
+    if (password.len() > SC_PBKDF2_MAX_PASSWORD || salt.len() > SC_PBKDF2_MAX_SALT) { return new List<Tainted int>(); }
+    if (dkLen < 1 || dkLen > SC_PBKDF2_MAX_DK || iterations < 1) { return new List<Tainted int>(); }
     int hl = sc_hmac_out_len(alg);
     int blocks = (dkLen + hl - 1) / hl;
-    if (iterations > SC_PBKDF2_MAX_WORK / blocks) { return new List<int>(); }
+    if (iterations > SC_PBKDF2_MAX_WORK / blocks) { return new List<Tainted int>(); }
     ScHmac c = sc_hmac_init(alg, password);
-    List<int> dk = new List<int>();
+    List<Tainted int> dk = new List<Tainted int>();
     for (int i = 1; i <= blocks; i += 1) {
         // U_1 = HMAC(P, S || INT(i)); U_j = HMAC(P, U_{j-1}); T_i = U_1 ^ ... ^ U_c.
-        List<int> first = sc_hmac_copy(salt);
+        List<Tainted int> first = sc_hmac_copy(salt);
         first.push((i >>> 24) & 0xFF);
         first.push((i >>> 16) & 0xFF);
         first.push((i >>> 8) & 0xFF);
         first.push(i & 0xFF);
-        List<int> u = sc_hmac_mac(c, first);
+        List<Tainted int> u = sc_hmac_mac(c, first);
         sc_ct_wipe(first);
-        List<int> acc = new List<int>();
+        List<Tainted int> acc = new List<Tainted int>();
         if (alg == SC_HMAC_SHA256) {
             acc = sc_hmac_sha256_pbkdf2_chain(c, u, iterations);
         } else {
             acc = sc_hmac_copy(u);
             for (int j = 1; j < iterations; j += 1) {
-                List<int> next = sc_hmac_mac(c, u);
+                List<Tainted int> next = sc_hmac_mac(c, u);
                 sc_ct_wipe(u);
                 u = next;
                 for (int q = 0; q < hl; q += 1) { acc[q] = acc[q] ^ u[q]; }

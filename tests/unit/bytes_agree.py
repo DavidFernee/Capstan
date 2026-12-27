@@ -44,7 +44,16 @@ def launched(cmd):
 MAX = 1 << 30
 
 DRIVER = r'''
-int num(Tainted d, int p) { return d.at(p) * 256 + d.at(p + 1) - 1000; }
+int hexv(int c) { if (c >= 'a') { return c - 'a' + 10; } return c - '0'; }
+// The script's byte p. The scripts are fixed text of this program (scripts_source() below): a
+// number read out of a file would be labelled, and could not choose a position or a size.
+int byte(string d, int p) { return hexv(d.at(2 * p)) * 16 + hexv(d.at(2 * p + 1)); }
+int num(string d, int p) { return byte(d, p) * 256 + byte(d, p + 1) - 1000; }
+Tainted text(string d, int p, int n) {
+    List<Tainted> out = new List<Tainted>();
+    for (int i = 0; i < n; i += 1) { out.push(taint_char(byte(d, p + i))); }
+    return join(out, "");
+}
 void show(Bytes b) {
     ByteInt sum = 0;
     ByteInt mix = 0;
@@ -59,16 +68,14 @@ void show(Bytes b) {
 int main() {
     List<Tainted> a = args(1, 4096, 4096);
     if (a.len() != 1) { return 2; }
-    // The script file named by the argument, opened by its position (SINK-TYPES-PATHS-V0.1).
-    Tainted? script = none;
-    if (let dir = host_arg_parent(0, "read")) { if (let name = arg_name(0)) { script = dir_read(dir, name, 1048576); } }
-    if (let d = script) {
+    // The argument picks a script by its number.
+    if (let d = script_of(a[0])) {
         ByteBuffer buf = byte_buffer(0);
         Bytes cur = bytes("");
         Bytes prev = bytes("");
         int p = 0;
-        while (p < d.len()) {
-            int op = d.at(p);
+        while (2 * p < d.len()) {
+            int op = byte(d, p);
             p += 1;
             if (op == 'B') {
                 buf = byte_buffer(num(d, p) * 65536 + num(d, p + 2));
@@ -119,7 +126,7 @@ int main() {
                 int k = num(d, p);
                 p += 2;
                 prev = cur;
-                cur = bytes_of_text(d.slice(p, p + k));
+                cur = bytes_of_text(text(d, p, k));
                 p += k;
                 show(cur);
             } else if (op == 'u') {
@@ -349,6 +356,13 @@ def script(r, stop_wanted):
     return ops
 
 
+def scripts_source(scripts):
+    """script_of(): the encoded script whose number the argument is."""
+    lines = ["string? script_of(Tainted n) {"]
+    lines += ['    if (n == "%d") { return "%s"; }' % (i, encode(ops).hex()) for i, ops in enumerate(scripts)]
+    return "\n".join(lines + ["    return none;", "}", ""])
+
+
 def fixed_scripts():
     """Every stop once, by itself, and the boundaries that must not stop."""
     every = bytes(range(256))
@@ -384,11 +398,16 @@ def main():
     capstanc = os.path.abspath(argv[0])
     count = int(argv[1]) if len(argv) > 1 else 150
     r = random.Random(int(argv[2]) if len(argv) > 2 else 1)
+    scripts = fixed_scripts()
+    scripts += [script(r, False) for _ in range(count // 2)] + [script(r, True) for _ in range(count - count // 2)]
+    # negative control: a model output altered by one number must be noticed by every implementation
+    control = [("R", 300, 3), ("f",), ("n",)]
+    scripts.append(control)
     cc = CAPSTAN_LINK
     work = tempfile.mkdtemp()
     src = os.path.join(work, "bytes_driver.cap")
     with open(src, "w") as f:
-        f.write(DRIVER)
+        f.write(DRIVER + scripts_source(scripts))
     impls = []
     c = os.path.join(work, "d.c")
     subprocess.run([capstanc, "build", "-o", c, src], check=True)
@@ -404,17 +423,12 @@ def main():
         subprocess.run([capstanc, "native", "-o", n, "--rt", native_rt, src], check=True)
         os.chmod(n, 0o700)
         impls.append(("native backend", [n]))
-    scripts = fixed_scripts()
-    scripts += [script(r, False) for _ in range(count // 2)] + [script(r, True) for _ in range(count - count // 2)]
     bad, stops, ops_run = [], 0, 0
-    path = os.path.join(work, "script.bin")
 
-    def check(ops, want, stop):
+    def check(number, want, stop):
         faults = []
-        with open(path, "wb") as f:
-            f.write(encode(ops))
         for name, cmd in impls:
-            got = subprocess.run(launched(cmd) + [path], capture_output=True, timeout=120)
+            got = subprocess.run(launched(cmd) + [str(number)], capture_output=True, timeout=120)
             lines = got.stdout.decode("latin-1").split("\n")
             if lines and lines[-1] == "":
                 lines.pop()
@@ -428,20 +442,18 @@ def main():
                 faults.append("%s: exit %d %r, the model says it stops with %s (%s)" % (name, got.returncode, err[:160], stop.message, stop.cwe))
         return faults
 
-    for ops in scripts:
+    for number, ops in enumerate(scripts):
         want, stop = model(ops)
         ops_run += len(want)
         stops += stop is not None
-        for fault in check(ops, want, stop):
+        for fault in check(number, want, stop):
             bad.append((ops, fault))
-    # negative control: a model output altered by one number must be noticed by every implementation
-    ops = [("R", 300, 3), ("f",), ("n",)]
-    want, stop = model(ops)
+    want, stop = model(control)
     wrong = list(want)
     wrong[2] = "length 301"
-    planted = check(ops, wrong, stop)
+    planted = check(len(scripts) - 1, wrong, stop)
     if len(planted) != len(impls):
-        bad.append((ops, "negative control: a wrong expected length was noticed by %d of %d implementations" % (len(planted), len(impls))))
+        bad.append((control, "negative control: a wrong expected length was noticed by %d of %d implementations" % (len(planted), len(impls))))
     for ops, fault in bad[:6]:
         print("  %s\n    script: %r" % (fault, ops[:12]))
     print("Bytes and ByteBuffer: %s agree with the model on %d of %d scripts (%d operations, %d ending in a stop with the model's message and CWE); a wrong expectation is noticed"

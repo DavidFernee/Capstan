@@ -9,19 +9,25 @@
 // Inputs are written by check.py, which compares every answer with an independent
 // computation in Python (exact polygon areas, fontTools, Python's UTF-8 decoder, zlib).
 
+// A number of input for the output, which takes plain text: validated as a number.
+string num(Tainted int n) {
+    if (let v = validate_int(int_to_str(n))) { return int_to_str(v); }
+    return "?";
+}
+
 // Whitespace-separated integers from untrusted text; anything else is skipped.
 List<int> ints_of(Tainted t) {
     List<int> out = new List<int>();
     int start = -1;
     for (int i = 0; i <= t.len(); i += 1) {
-        bool sep = i == t.len();
+        Tainted bool sep = i == t.len();
         if (!sep) {
-            int c = t.at(i);
+            Tainted int c = byte_at(t, i);
             sep = c == 32 || c == 10 || c == 13 || c == 9;
         }
         if (sep) {
             if (start >= 0) {
-                if (let v = validate_int(t.slice(start, i))) { out.push(v); }
+                if (let v = validate_int(part_of(t, start, i))) { out.push(v); }
             }
             start = -1;
         } else if (start < 0) {
@@ -48,7 +54,7 @@ void raster(Tainted data) {
         Canvas cv = new_canvas(pm);
         cv.fill_path(p, solid(0xFF000000), FILL_NONZERO);
         List<string> row = new List<string>();
-        for (int q = 0; q < pm.px.len(); q += 1) { row.push(int_to_str(ch_a(pm.px[q]))); }
+        for (int q = 0; q < pm.px.len(); q += 1) { row.push(num(ch_a(pm.px[q]))); }
         println(join(row, " "));
     }
 }
@@ -57,23 +63,23 @@ void font_report(Tainted data) {
     if (let f = font_load(data)) {
         println($"font {f.units_per_em} {f.ascent} {f.descent} {f.num_glyphs}");
         for (int cp = 0; cp < 0x10000; cp += 1) {
-            int g = glyph_index(f, cp);
+            Tainted int g = glyph_index(f, cp);
             if (g != 0) {
                 Path p = new_path();
-                bool ok = glyph_outline(f, g, p, 1, 1, 0, 0, identity_transform(), 0);
+                Tainted bool ok = glyph_outline(f, g, p, 1, 1, 0, 0, identity_transform(), 0);
                 string box = "empty";
                 if (p.pts.len() > 0) {
-                    int x0 = UNBOUNDED;
-                    int y0 = UNBOUNDED;
-                    int x1 = -UNBOUNDED;
-                    int y1 = -UNBOUNDED;
+                    Tainted int x0 = UNBOUNDED;
+                    Tainted int y0 = UNBOUNDED;
+                    Tainted int x1 = -UNBOUNDED;
+                    Tainted int y1 = -UNBOUNDED;
                     for (int j = 0; j + 1 < p.pts.len(); j += 2) {
-                        x0 = int_min(x0, p.pts[j]);
-                        x1 = int_max(x1, p.pts[j]);
-                        y0 = int_min(y0, -p.pts[j + 1]);
-                        y1 = int_max(y1, -p.pts[j + 1]);
+                        x0 = min_in(x0, p.pts[j]);
+                        x1 = max_in(x1, p.pts[j]);
+                        y0 = min_in(y0, -p.pts[j + 1]);
+                        y1 = max_in(y1, -p.pts[j + 1]);
                     }
-                    box = $"{x0} {y0} {x1} {y1}";
+                    box = num(x0) + " " + num(y0) + " " + num(x1) + " " + num(y1);
                 }
                 println($"{cp} {g} {advance_units(f, g)} {ok} {box}");
             }
@@ -85,19 +91,19 @@ void font_report(Tainted data) {
 
 void utf8(Tainted data) {
     // One line per case: hex digits.
-    List<int> bytes = new List<int>();
-    int hi = -1;
+    List<Tainted int> bytes = new List<Tainted int>();
+    Tainted int hi = -1;
     for (int i = 0; i < data.len(); i += 1) {
-        int c = data.at(i);
+        Tainted int c = byte_at(data, i);
         if (c == 10) {
-            List<int> cps = utf8_decode(bytes);
+            List<Tainted int> cps = utf8_decode(bytes);
             List<string> out = new List<string>();
-            for (int k = 0; k < cps.len(); k += 1) { out.push(int_to_str(cps[k])); }
+            for (int k = 0; k < cps.len(); k += 1) { out.push(num(cps[k])); }
             println(join(out, " "));
-            bytes = new List<int>();
+            bytes = new List<Tainted int>();
             hi = -1;
         } else {
-            int d = c - 48;
+            Tainted int d = c - 48;
             if (c >= 97) { d = c - 87; }
             if (hi < 0) {
                 hi = d;
@@ -115,11 +121,11 @@ void png(Directory out_dir, PathName out, Directory dump_dir, PathName dump, Fon
     Canvas cv = new_canvas(pm);
     cv.fill_round_rect(rect_px(2, 2, 40, 20), fx(6), solid(0xC0336699));
     cv.fill_path(path_ellipse(rect_px(30, 10, 30, 28)), linear_gradient(fx(30), 0, 0xFFFF8000, fx(60), 0, 0x400080FF), FILL_NONZERO);
-    List<int> cps = text_codepoints("Ag");
-    int _x = draw_glyphs(cv, f, fx(14), cps, 0, cps.len(), fx(4), fx(36), 0xFF000000);
+    List<Tainted int> cps = text_codepoints("Ag");
+    Tainted int _x = draw_glyphs(cv, f, fx(14), cps, 0, cps.len(), fx(4), fx(36), 0xFF000000);
     if (!png_write(out_dir, out, pm)) { println("could not write the PNG"); }
     List<string> vals = new List<string>();
-    for (int i = 0; i < pm.px.len(); i += 1) { vals.push(int_to_str(unpremultiply(pm.px[i]))); }
+    for (int i = 0; i < pm.px.len(); i += 1) { vals.push(num(unpremultiply(pm.px[i]))); }
     if (dir_write_log(dump_dir, dump, join(vals, " ") + "\n") != 0) { println("could not write the dump"); }
 }
 
@@ -137,14 +143,14 @@ void fuzz(List<Tainted> fonts) {
                 Pixmap pm = new_pixmap(64, 64);
                 Canvas cv = new_canvas(pm);
                 for (int cp = 32; cp < 256; cp += 1) {
-                    List<int> one = new List<int>();
+                    List<Tainted int> one = new List<Tainted int>();
                     one.push(cp);
-                    int _a = draw_glyphs(cv, f, fx(9), one, 0, 1, fx(4), fx(40), 0xFF000000);
-                    int _b = draw_glyphs(cv, f, fx(23), one, 0, 1, fx(4), fx(40), 0xFF000000);
-                    int _c = draw_glyphs(cv, f, fx(60), one, 0, 1, fx(1), fx(60), 0xFF000000);
+                    Tainted int _a = draw_glyphs(cv, f, fx(9), one, 0, 1, fx(4), fx(40), 0xFF000000);
+                    Tainted int _b = draw_glyphs(cv, f, fx(23), one, 0, 1, fx(4), fx(40), 0xFF000000);
+                    Tainted int _c = draw_glyphs(cv, f, fx(60), one, 0, 1, fx(1), fx(60), 0xFF000000);
                 }
-                List<int> words = text_codepoints("The quick brown fox");
-                List<int> lines = wrap_lines(f, fx(12), words, fx(50));
+                List<Tainted int> words = text_codepoints("The quick brown fox");
+                List<Tainted int> lines = wrap_lines(f, fx(12), words, fx(50));
                 if (lines.len() < 2) { println("odd wrapping"); }
             } else {
                 refused += 1;

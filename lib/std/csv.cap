@@ -1,0 +1,27 @@
+// std/csv: whole CSV records from untrusted cells (IMPLICIT-FLOW-V0.1 R4). Programs load it with
+// `import std "csv";`.
+//
+//   csv_row(cells)        CsvText: one record, each cell encoded, ended by a newline
+//   csv_row_text(cells)   the same for a List<string>
+//
+// Every cell goes through escape_csv(): quoted where CSV needs it, and never read as a formula by a
+// spreadsheet. The separators are this file's own.
+//
+// Why a function. A program may not write its own fixed text into CSV, again and again, under a
+// choice that input makes: input could then spell out any text it liked. A record made here is
+// whole, so input chooses at most which records there are, and a loop that writes a record for some
+// of its lines is accepted. This file's text is pinned (compiler/seachest_pin.cap, decoder_pins).
+
+// One record. No cells is a record of one empty cell: an empty line would be no record at all.
+export CsvText csv_row(List<Tainted> cells) {
+    if (cells.len() == 0) { return escape_csv(taint("")) + "\n"; }
+    CsvText row = escape_csv(cells[0]);
+    for (int i = 1; i < cells.len(); i += 1) { row = row + "," + escape_csv(cells[i]); }
+    return row + "\n";
+}
+
+export CsvText csv_row_text(List<string> cells) {
+    List<Tainted> own = new List<Tainted>();
+    for (int i = 0; i < cells.len(); i += 1) { own.push(taint(cells[i])); }
+    return csv_row(own);
+}

@@ -31,6 +31,25 @@ test "find stays linear on the classic quadratic input" {
     assert(text_count(hay, T("aa")) == 100000);
 }
 
+test "a byte outside the text is -1, and a part is clamped to the text" {
+    Tainted t = T("a\0") + taint_char(255);
+    assert(text_byte(t, 0) == 97);
+    assert(text_byte(t, 1) == 0);                            // NUL is an ordinary byte
+    assert(text_byte(t, 2) == 255);                          // and bytes are not signed
+    assert(text_byte(t, 3) == -1);
+    assert(text_byte(t, -1) == -1);
+    assert(text_byte(t, -9223372036854775807 - 1) == -1);
+    assert(text_byte(T(""), 0) == -1);
+    assert(text_part(T("capstan"), 0, 3) == T("cap"));
+    assert(text_part(T("capstan"), 3, 7) == T("stan"));
+    assert(text_part(T("capstan"), -5, 3) == T("cap"));
+    assert(text_part(T("capstan"), 3, 9223372036854775807) == T("stan"));
+    assert(text_part(T("capstan"), 3, 3) == T(""));
+    assert(text_part(T("capstan"), 5, 2) == T(""));
+    assert(text_part(T("capstan"), 9, 12) == T(""));
+    assert(text_part(T(""), 0, 1) == T(""));
+}
+
 test "prefixes, suffixes, containment and counts" {
     assert(text_starts_with(T("capstan"), T("cap")));
     assert(text_starts_with(T("capstan"), T("")));

@@ -42,11 +42,9 @@ export struct CCAMMLoweringResult {
 export const string CCAM_LOWER_USER_MODULE = "user:";
 
 // The SHA-256 of a text, as lower-case hex (tools/ccam_modules.py computes the same). The text
-// is a source file the compiler loaded: it is hashed to find which module it is, and nothing of
-// it reaches any output, so it is trusted for this one use.
+// is a source file the compiler loaded: it is hashed to find which module it is.
 export string ccam_lower_text_digest(Tainted text) {
-    string tagged = hash(trust(text, "a loaded source file, hashed only to decide which CCAM module it is"));
-    return tagged.slice(tagged.len() - 64, tagged.len());
+    return text_sha256(text);
 }
 
 // The module of file (an index into ctx.files), or "" if it has no valid module name.
@@ -1216,7 +1214,7 @@ test "CCAM v0.2-M lowering: char_str, int_to_str, interpolation and output are g
     // What is neither scalar nor a string is refused: a struct, a list, an untrusted text.
     assert(ccam_lower_m_error("struct P { int x; } int main() { return 0; }") == "unsupported_top_level_declaration");
     assert(ccam_lower_m_error("int main() { List<int> l = new List<int>(); return l.len(); }") == "unsupported_local_type");
-    assert(ccam_lower_m_error("int main() { Tainted t = taint(\"x\"); return t.len(); }") == "unsupported_local_type");
+    assert(ccam_lower_m_error("int main() { Tainted t = taint(\"x\"); if (t == \"x\") { return 1; } return 0; }") == "unsupported_local_type");
     // The plain programs around them lower.
     assert(ccam_lower_m_error("int main() { string s = \"v\"; return s.len(); }") == "");
 }

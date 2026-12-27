@@ -513,7 +513,8 @@ def corpus_check(capstanc):
             if f.endswith(".cap"):
                 # A program's own compiler flags (its `// flags:` line), as tests/run.sh builds it.
                 flags = re.findall(r"^// flags: (.*)$", open(os.path.join(full, f), encoding="latin-1").read(), re.M)
-                jobs.append((os.path.join(d, f), ["build"] + (flags[0].split() if flags else []) + [os.path.join(full, f)]))
+                jobs.append((os.path.join(d, f), ["build", "--stdlib", os.path.join(ROOT, "lib", "std")]
+                             + (flags[0].split() if flags else []) + [os.path.join(full, f)]))
     with tempfile.TemporaryDirectory() as tmp:
         for name, args in jobs:
             out = os.path.join(tmp, "out.c")

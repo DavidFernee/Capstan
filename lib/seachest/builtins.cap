@@ -75,7 +75,7 @@ void sc_builtin_stop(string what, string cwe) {
 void sc_builtin_check_process() {
     if ((seachest_process_flags(0) & 1) != 0) { sc_builtin_stop("Seachest is in the error state for this process", "CWE-1240"); }
     if ((seachest_process_flags(0) & 2) != 0) { return; }
-    List<int> sealed = seachest_code_digest();
+    List<Tainted int> sealed = seachest_code_digest();
     if (sealed.len() == 0) { return; }
     if (!sc_cast_sha256(false) || !sc_same_bytes(sc_sha256(seachest_code_block()), sealed)) {
         seachest_process_flags(1);
@@ -107,35 +107,48 @@ string sc_builtin_scheme_name(List<string> t, int k) {
     return t[k].slice(skip, t[k].len());
 }
 
-List<int> sc_builtin_bytes(string s) {
-    List<int> out = new List<int>();
+List<Tainted int> sc_builtin_bytes(Tainted s) {
+    List<Tainted int> out = new List<Tainted int>();
     for (int i = 0; i < s.len(); i += 1) { out.push(s.at(i)); }
     return out;
 }
 
-string sc_builtin_hex(List<int> b) {
-    string digits = "0123456789abcdef";
-    string out = "";
-    for (int i = 0; i < b.len(); i += 1) {
-        out = out + digits.slice(b[i] >>> 4, (b[i] >>> 4) + 1) + digits.slice(b[i] & 15, (b[i] & 15) + 1);
+// Whether the text word stands at `at` in t.
+Tainted bool sc_builtin_has(List<Tainted int> t, int at, string word) {
+    if (at + word.len() > t.len()) { return false; }
+    for (int i = 0; i < word.len(); i += 1) {
+        if (t[at + i] != word.at(i)) { return false; }
     }
-    return out;
+    return true;
 }
 
+string sc_builtin_hex(List<Tainted int> b) {
+    List<Tainted> out = new List<Tainted>();
+    for (int i = 0; i < b.len(); i += 1) {
+        out.push(taint_char(sc_builtin_hex_digit((b[i] >>> 4) & 15)));
+        out.push(taint_char(sc_builtin_hex_digit(b[i] & 15)));
+    }
+    return escape_json(join(out, ""));   // hexadecimal digits, which it leaves as they are
+}
+
+// The character of a digit 0..15, computed without a branch or a table: '0' + d, and 39 more
+// (the distance from '9' + 1 to 'a') from 10 up.
+Tainted int sc_builtin_hex_digit(Tainted int d) { return 48 + d + (((9 - d) >> 63) & 39); }
+
 // Lowercase hexadecimal only; an empty list if any digit is not one.
-List<int> sc_builtin_unhex(string t, int from, int n) {
-    List<int> out = new List<int>();
+List<Tainted int> sc_builtin_unhex(List<Tainted int> t, int from, int n) {
+    List<Tainted int> out = new List<Tainted int>();
     for (int i = 0; i < n; i += 1) {
-        int v = 0;
+        Tainted int v = 0;
         for (int k = 0; k < 2; k += 1) {
-            int c = t.at(from + 2 * i + k);
+            Tainted int c = t[from + 2 * i + k];
             v = v * 16;
             if (c >= '0' && c <= '9') {
                 v = v + (c - '0');
             } else if (c >= 'a' && c <= 'f') {
                 v = v + (c - 'a' + 10);
             } else {
-                return new List<int>();
+                return new List<Tainted int>();
             }
         }
         out.push(v);
@@ -144,39 +157,40 @@ List<int> sc_builtin_unhex(string t, int from, int n) {
 }
 
 // Equal strings, compared without an early exit (lengths public).
-bool sc_builtin_ct_eq(string a, string b) {
+Tainted bool sc_builtin_ct_eq(Tainted a, Tainted b) {
     return sc_ct_equal(sc_builtin_bytes(a), sc_builtin_bytes(b));
 }
 
 // --- hash() and hash_verify() ---------------------------------------------------------
 
 // The record of data under hash scheme k, or none if Seachest lacks its algorithm.
-string? sc_builtin_hash_scheme(int k, string data) {
+string? sc_builtin_hash_scheme(int k, Tainted data) {
     List<string> t = sc_builtin_hash_schemes();
     if (sc_builtin_scheme_name(t, k) != "sha256") { return none; }
     if (!sc_cast_sha256(false)) { sc_builtin_stop("Seachest: SHA-256 self-test failed", "CWE-1240"); }
     if (data.len() > SC_BUILTIN_REG_SHA256_MAX_BYTES) { sc_builtin_unregistered(); }
-    List<int> bytes = sc_builtin_bytes(data);
+    List<Tainted int> bytes = sc_builtin_bytes(data);
     string record = "cap1$sha256$" + sc_builtin_hex(sc_sha256(bytes));
     sc_ct_wipe(bytes);
     return record;
 }
 
-string seachest_builtin_hash(string data) {
+string seachest_builtin_hash(Tainted data) {
     sc_builtin_check_process();
     if (let h = sc_builtin_hash_scheme(0, data)) { return h; }
     sc_builtin_stop("hash scheme table names an algorithm Seachest lacks", "CWE-327");
     return "";
 }
 
-bool seachest_builtin_hash_verify(string data, string tagged) {
+bool seachest_builtin_hash_verify(Tainted data, Tainted tagged) {
     sc_builtin_check_process();
     List<string> t = sc_builtin_hash_schemes();
+    List<Tainted int> stored = sc_builtin_bytes(tagged);
     for (int k = 0; k < t.len(); k += 1) {
         string name = sc_builtin_scheme_name(t, k);
         int tn = name.len();
-        if (sc_builtin_scheme_state(t, k) != SC_SCHEME_REMOVED && tagged.len() > tn + 6 && tagged.slice(0, 5) == "cap1$" && tagged.slice(5, 5 + tn) == name && tagged.at(5 + tn) == '$') {
-            if (let h = sc_builtin_hash_scheme(k, data)) { return sc_builtin_ct_eq(h, tagged); }
+        if (sc_builtin_scheme_state(t, k) != SC_SCHEME_REMOVED && stored.len() > tn + 6 && sc_builtin_has(stored, 0, "cap1$" + name + "$")) {
+            if (let h = sc_builtin_hash_scheme(k, data)) { return sc_yes(sc_builtin_ct_eq(taint(h), tagged)); }
             return false;
         }
     }
@@ -210,24 +224,24 @@ void sc_builtin_password_casts() {
 
 // PBKDF2-HMAC-SHA-256 of pw with salt, 32 bytes. The salt may be the record's (any 16
 // bytes), so the module's 128-bit minimum is met by construction.
-List<int> sc_builtin_pbkdf2(string pw, List<int> salt, int iter) {
+List<Tainted int> sc_builtin_pbkdf2(Tainted pw, List<Tainted int> salt, int iter) {
     if (pw.len() < SC_BUILTIN_REG_PASSWORD_MIN || pw.len() > SC_BUILTIN_REG_PASSWORD_MAX || iter > SC_BUILTIN_REG_PBKDF2_ITER_MAX) { sc_builtin_unregistered(); }
-    List<int> p = sc_builtin_bytes(pw);
-    List<int> dk = sc_pbkdf2(SC_HMAC_SHA256, p, salt, iter, 32);
+    List<Tainted int> p = sc_builtin_bytes(pw);
+    List<Tainted int> dk = sc_pbkdf2(SC_HMAC_SHA256, p, salt, iter, 32);
     sc_ct_wipe(p);
     return dk;
 }
 
 // A fresh 16-byte salt from a CTR_DRBG seeded through the entropy source's health
 // tests; the program stops if the DRBG or the entropy source fails.
-List<int> sc_builtin_salt() {
+List<Tainted int> sc_builtin_salt() {
     if (!sc_cast_sha512(false) || !sc_cast_drbg(false)) { sc_builtin_stop("Seachest: CTR_DRBG self-test failed", "CWE-1240"); }
     ScEntropy e = sc_entropy_new(sc_entropy_h());
     ScJitter j = sc_jitter_open();
     ScDrbg d = sc_seed_drbg(e, j, sc_noise_samples(j, 1024), sc_text_bytes("Seachest hash_password salt"));
     if (!sc_drbg_live(d)) { sc_builtin_stop("Seachest: entropy source failed a health test: " + sc_entropy_reason(e), "CWE-330"); }
-    List<int> salt = new List<int>();
-    match (sc_drbg_generate(d, SC_BUILTIN_SALT_BYTES, new List<int>(), false, new List<int>())) {
+    List<Tainted int> salt = new List<Tainted int>();
+    match (sc_drbg_generate(d, SC_BUILTIN_SALT_BYTES, new List<Tainted int>(), false, new List<Tainted int>())) {
         case Ok(bytes) { salt = bytes; }
         case ReseedRequired { sc_builtin_stop("Seachest: DRBG needs a reseed", "CWE-330"); }
         case Error(why) { sc_builtin_stop("Seachest: DRBG failed: " + why, "CWE-330"); }
@@ -237,13 +251,13 @@ List<int> sc_builtin_salt() {
     return salt;
 }
 
-string seachest_builtin_hash_password(string pw) {
+string seachest_builtin_hash_password(Tainted pw) {
     sc_builtin_check_process();
     if (pw.len() > SC_BUILTIN_PASSWORD_MAX) { sc_builtin_stop("password exceeds the 256-byte limit", "CWE-789"); }
     int iter = sc_builtin_password_iter(0);
     sc_builtin_password_casts();
-    List<int> salt = sc_builtin_salt();
-    List<int> dk = sc_builtin_pbkdf2(pw, salt, iter);
+    List<Tainted int> salt = sc_builtin_salt();
+    List<Tainted int> dk = sc_builtin_pbkdf2(pw, salt, iter);
     string record = "cap1$" + sc_builtin_scheme_name(sc_builtin_password_schemes(), 0) + "$" + sc_builtin_hex(salt) + "$" + sc_builtin_hex(dk);
     sc_ct_wipe(dk);
     sc_ct_wipe(salt);
@@ -253,45 +267,50 @@ string seachest_builtin_hash_password(string pw) {
 // A stored record "cap1$<scheme>$<32 hex salt>$<64 hex key>" with <scheme> exactly a
 // current or deprecated entry: [k] followed by the 16 salt bytes and the 32 key bytes, or
 // an empty list. Stored records are untrusted input.
-List<int> sc_builtin_password_record(string t) {
+List<Tainted int> sc_builtin_password_record(Tainted stored) {
+    List<Tainted int> t = sc_builtin_bytes(stored);
     List<string> schemes = sc_builtin_password_schemes();
     for (int k = 0; k < schemes.len(); k += 1) {
         string name = sc_builtin_scheme_name(schemes, k);
         int i = 5 + name.len();
         int sh = 2 * SC_BUILTIN_SALT_BYTES;
-        if (sc_builtin_scheme_state(schemes, k) != SC_SCHEME_REMOVED && t.len() == i + 1 + sh + 1 + 64 && t.slice(0, 5) == "cap1$" && t.slice(5, i) == name && t.at(i) == '$' && t.at(i + 1 + sh) == '$') {
-            List<int> salt = sc_builtin_unhex(t, i + 1, SC_BUILTIN_SALT_BYTES);
-            List<int> want = sc_builtin_unhex(t, i + 2 + sh, 32);
-            if (salt.len() != SC_BUILTIN_SALT_BYTES || want.len() != 32) { return new List<int>(); }
-            List<int> rec = new List<int>();
+        if (sc_builtin_scheme_state(schemes, k) != SC_SCHEME_REMOVED && t.len() == i + 1 + sh + 1 + 64 && sc_builtin_has(t, 0, "cap1$" + name + "$") && sc_builtin_has(t, i + 1 + sh, "$")) {
+            List<Tainted int> salt = sc_builtin_unhex(t, i + 1, SC_BUILTIN_SALT_BYTES);
+            List<Tainted int> want = sc_builtin_unhex(t, i + 2 + sh, 32);
+            if (salt.len() != SC_BUILTIN_SALT_BYTES || want.len() != 32) { return new List<Tainted int>(); }
+            List<Tainted int> rec = new List<Tainted int>();
             rec.push(k);
             for (int s = 0; s < SC_BUILTIN_SALT_BYTES; s += 1) { rec.push(salt[s]); }
             for (int w = 0; w < 32; w += 1) { rec.push(want[w]); }
             return rec;
         }
     }
-    return new List<int>();
+    return new List<Tainted int>();
 }
 
-bool seachest_builtin_verify_password(string pw, string tagged) {
+bool seachest_builtin_verify_password(Tainted pw, Tainted tagged) {
     sc_builtin_check_process();
     if (pw.len() > SC_BUILTIN_PASSWORD_MAX) { return false; }
-    List<int> rec = sc_builtin_password_record(tagged);
+    List<Tainted int> rec = sc_builtin_password_record(tagged);
     if (rec.len() != 49) { return false; }
     sc_builtin_password_casts();
-    List<int> salt = new List<int>();
-    List<int> want = new List<int>();
+    List<Tainted int> salt = new List<Tainted int>();
+    List<Tainted int> want = new List<Tainted int>();
     for (int i = 0; i < SC_BUILTIN_SALT_BYTES; i += 1) { salt.push(rec[1 + i]); }
     for (int j = 0; j < 32; j += 1) { want.push(rec[17 + j]); }
-    List<int> got = sc_builtin_pbkdf2(pw, salt, sc_builtin_password_iter(rec[0]));
-    bool ok = sc_ct_equal(got, want);
+    int iter = 0;
+    for (int k = 0; k < sc_builtin_password_schemes().len(); k += 1) {
+        if (rec[0] == k) { iter = sc_builtin_password_iter(k); }
+    }
+    List<Tainted int> got = sc_builtin_pbkdf2(pw, salt, iter);
+    Tainted bool ok = sc_ct_equal(got, want);
     sc_ct_wipe(got);
     sc_ct_wipe(want);
     sc_ct_wipe(rec);
-    return ok;
+    return sc_yes(ok);
 }
 
-bool seachest_builtin_needs_rehash(string tagged) {
-    List<int> rec = sc_builtin_password_record(tagged);
-    return rec.len() != 49 || rec[0] != 0;
+bool seachest_builtin_needs_rehash(Tainted tagged) {
+    List<Tainted int> rec = sc_builtin_password_record(tagged);
+    return sc_yes(rec.len() != 49 || rec[0] != 0);
 }

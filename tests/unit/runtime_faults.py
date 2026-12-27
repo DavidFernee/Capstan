@@ -61,10 +61,10 @@ PROGRAMS = {
     if (let t = host_temp_directory()) {
         int w = dir_write_log(t, "fault.log", escape_log("x"));
         int again = dir_write_log(t, "fault.log", escape_log("y"));
-        int back = -1;
+        Tainted int back = -1;
         if (let b = dir_read(t, "fault.log", 64)) { back = b.len(); }
         int r = dir_remove(t, "fault.log");
-        println("write " + int_to_str(w) + " rewrite " + int_to_str(again) + " read " + int_to_str(back) + " remove " + int_to_str(r));
+        println("write " + int_to_str(w) + " rewrite " + int_to_str(again) + " read " + escape_log(int_to_str(back)) + " remove " + int_to_str(r));
         host_close(t);
     } else { println("no temporary directory"); }
     return 0;

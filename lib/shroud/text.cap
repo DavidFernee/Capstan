@@ -14,7 +14,7 @@
 export const int REPLACEMENT_CHAR = 0xFFFD;
 export const int MAX_TEXT_BYTES = 1048576;      // longest text one widget will lay out (CWE-400)
 
-void utf8_push(List<int> out, int b0, int b1, int b2, int b3, int n) {
+void utf8_push(List<Tainted int> out, Tainted int b0, Tainted int b1, Tainted int b2, Tainted int b3, int n) {
     if (n == 1) {
         out.push(b0);
     } else if (n == 2) {
@@ -26,29 +26,29 @@ void utf8_push(List<int> out, int b0, int b1, int b2, int b3, int n) {
     }
 }
 
-export bool is_cont(int b) { return (b & 0xC0) == 0x80; }
+export Tainted bool is_cont(Tainted int b) { return (b & 0xC0) == 0x80; }
 
 export struct Utf8Decoded {
-    List<int> codepoints;
+    List<Tainted int> codepoints;
     List<int> byte_ends;
 }
 
 // Strict UTF-8 decoding with optional byte-end offsets. Invalid sequences use the
 // maximal-subpart replacement behaviour documented above.
-void require_utf8_byte_limit(List<int> b) {
+void require_utf8_byte_limit(List<Tainted int> b) {
     if (b.len() > MAX_TEXT_BYTES) {
         println("shroud: UTF-8 decoder byte limit exceeded");
         exit(101);
     }
 }
 
-void utf8_decode_into(List<int> b, List<int> out, List<int>? ends) {
+void utf8_decode_into(List<Tainted int> b, List<Tainted int> out, List<int>? ends) {
     // Keep the core guard for direct callers; wrappers also check before allocating.
     require_utf8_byte_limit(b);
     int i = 0;
-    int n = b.len();
+    Tainted int n = b.len();
     while (i < n) {
-        int b0 = b[i];
+        Tainted int b0 = b[i];
         if (b0 < 0x80) {
             out.push(b0);
             i += 1;
@@ -82,7 +82,7 @@ void utf8_decode_into(List<int> b, List<int> out, List<int>? ends) {
             if (at >= n) {
                 bad = true;
             } else {
-                int c = b[at];
+                Tainted int c = b[at];
                 int l = 0x80;
                 int h = 0xBF;
                 if (got == 0) {
@@ -98,9 +98,9 @@ void utf8_decode_into(List<int> b, List<int> out, List<int>? ends) {
             if (let offsets = ends) { offsets.push(i); }
             continue;
         }
-        int b1 = b[i + 1];
-        int b2 = 0;
-        int b3 = 0;
+        Tainted int b1 = b[i + 1];
+        Tainted int b2 = 0;
+        Tainted int b3 = 0;
         if (need >= 2) { b2 = b[i + 2]; }
         if (need >= 3) { b3 = b[i + 3]; }
         utf8_push(out, b0, b1, b2, b3, need + 1);
@@ -109,46 +109,46 @@ void utf8_decode_into(List<int> b, List<int> out, List<int>? ends) {
     }
 }
 
-export Utf8Decoded utf8_decode_with_ends(List<int> b) {
+export Utf8Decoded utf8_decode_with_ends(List<Tainted int> b) {
     require_utf8_byte_limit(b);
-    List<int> out = new List<int>();
+    List<Tainted int> out = new List<Tainted int>();
     List<int> ends = new List<int>();
     utf8_decode_into(b, out, ends);
     return new Utf8Decoded{codepoints: out, byte_ends: ends};
 }
 
-export List<int> utf8_decode(List<int> b) {
+export List<Tainted int> utf8_decode(List<Tainted int> b) {
     require_utf8_byte_limit(b);
-    List<int> out = new List<int>();
+    List<Tainted int> out = new List<Tainted int>();
     utf8_decode_into(b, out, none);
     return out;
 }
 
-export List<int> string_bytes(string s) {
+export List<Tainted int> string_bytes(string s) {
     if (s.len() > MAX_TEXT_BYTES) {
         println("shroud: text byte limit exceeded");
         exit(101);
     }
-    List<int> out = new List<int>();
+    List<Tainted int> out = new List<Tainted int>();
     for (int i = 0; i < s.len(); i += 1) { out.push(s.at(i)); }
     return out;
 }
 
-export List<int> tainted_bytes(Tainted s) {
+export List<Tainted int> tainted_bytes(Tainted s) {
     if (s.len() > MAX_TEXT_BYTES) {
         println("shroud: untrusted text byte limit exceeded");
         exit(101);
     }
-    List<int> out = new List<int>();
-    for (int i = 0; i < s.len(); i += 1) { out.push(s.at(i)); }
+    List<Tainted int> out = new List<Tainted int>();
+    for (int i = 0; i < s.len(); i += 1) { out.push(byte_at(s, i)); }
     return out;
 }
 
 // Code points of trusted text.
-export List<int> text_codepoints(string s) { return utf8_decode(string_bytes(s)); }
+export List<Tainted int> text_codepoints(string s) { return utf8_decode(string_bytes(s)); }
 
 // Characters that change how surrounding text looks without being seen themselves.
-bool is_deceptive(int cp) {
+bool is_deceptive(Tainted int cp) {
     if (cp < 0x20 && cp != 0x09) { return true; }                       // C0 controls (tab is kept)
     if (cp >= 0x7F && cp <= 0x9F) { return true; }                      // DEL and C1 controls
     if (cp == 0x061C || cp == 0x200E || cp == 0x200F) { return true; }  // bidi marks
@@ -164,7 +164,7 @@ bool is_deceptive(int cp) {
 
 // Bidi formatting controls are retained in logical text, but are reported
 // separately for accessibility consumers that inspect untrusted content.
-bool is_bidi_format_control(int cp) {
+bool is_bidi_format_control(Tainted int cp) {
     if (cp == 0x061C || cp == 0x200E || cp == 0x200F) { return true; }
     if (cp >= 0x202A && cp <= 0x202E) { return true; }
     if (cp >= 0x2066 && cp <= 0x2069) { return true; }
@@ -173,24 +173,24 @@ bool is_bidi_format_control(int cp) {
 
 // Report source-positioned annotations without changing the original Tainted value.
 // Offsets are zero-based scalar indices and half-open UTF-8 byte spans.
-export List<string> unicode_security_annotations(Tainted value, string field) {
-    List<int> source = tainted_bytes(value);
+export List<Tainted> unicode_security_annotations(Tainted value, string field) {
+    List<Tainted int> source = tainted_bytes(value);
     Utf8Decoded decoded = utf8_decode_with_ends(source);
-    List<string> out = new List<string>();
+    List<Tainted> out = new List<Tainted>();
     int byte_start = 0;
     for (int i = 0; i < decoded.codepoints.len(); i += 1) {
         int byte_end = decoded.byte_ends[i];
-        int cp = decoded.codepoints[i];
+        Tainted int cp = decoded.codepoints[i];
         if (is_bidi_format_control(cp)) {
             out.push($"{field}: bidi formatting control at scalar {i}, bytes [{byte_start},{byte_end}), code point {cp}");
         }
-        bool literal_replacement = false;
+        Tainted bool literal_replacement = false;
         if (byte_end - byte_start == 3) {
             literal_replacement = source[byte_start] == 0xEF &&
                 source[byte_start + 1] == 0xBF && source[byte_start + 2] == 0xBD;
         }
         if (cp == REPLACEMENT_CHAR && !literal_replacement) {
-            out.push($"{field}: invalid UTF-8 maximal subpart at scalar {i}, bytes [{byte_start},{byte_end})");
+            out.push(taint($"{field}: invalid UTF-8 maximal subpart at scalar {i}, bytes [{byte_start},{byte_end})"));
         }
         byte_start = byte_end;
     }
@@ -198,8 +198,8 @@ export List<string> unicode_security_annotations(Tainted value, string field) {
 }
 
 // Code points of untrusted text, safe to display: see the header.
-export List<int> untrusted_codepoints(Tainted s) {
-    List<int> cps = utf8_decode(tainted_bytes(s));
+export List<Tainted int> untrusted_codepoints(Tainted s) {
+    List<Tainted int> cps = utf8_decode(tainted_bytes(s));
     for (int i = 0; i < cps.len(); i += 1) {
         if (is_deceptive(cps[i])) { cps[i] = REPLACEMENT_CHAR; }
     }
@@ -208,31 +208,31 @@ export List<int> untrusted_codepoints(Tainted s) {
 
 // ---- measuring and drawing -------------------------------------------------------------
 
-export int glyph_for(Font f, int cp) {
+export Tainted int glyph_for(Font f, Tainted int cp) {
     if (cp == 0x09) { return glyph_index(f, 0x20); }
-    int g = glyph_index(f, cp);
+    Tainted int g = glyph_index(f, cp);
     if (g == 0 && cp != REPLACEMENT_CHAR) { return glyph_index(f, REPLACEMENT_CHAR); }
     return g;
 }
 
-export int text_width(Font f, int size, List<int> cps, int from, int to) {
-    int w = 0;
-    for (int i = from; i < to; i += 1) { w += glyph_advance(f, glyph_for(f, cps[i]), size); }
+export Tainted int text_width(Font f, Tainted int size, List<Tainted int> cps, Tainted int from, Tainted int to) {
+    Tainted int w = 0;
+    for (Tainted int i = from; i < to; i += 1) { w += glyph_advance(f, glyph_for(f, cps[i]), size); }
     return w;
 }
 
 // Draws cps[from..to) with the pen starting at (x, baseline), both in FX.
 // Returns the pen's x after the last glyph.
-export int draw_glyphs(Canvas cv, Font f, int size, List<int> cps, int from, int to, int x, int baseline, int color) {
-    int pen = x;
-    int by = fx_round(baseline);
+export Tainted int draw_glyphs(Canvas cv, Font f, Tainted int size, List<Tainted int> cps, Tainted int from, Tainted int to, Tainted int x, Tainted int baseline, Tainted int color) {
+    Tainted int pen = x;
+    Tainted int by = fx_round(baseline);
     Paint paint = solid(color);
-    for (int i = from; i < to; i += 1) {
-        int g = glyph_for(f, cps[i]);
-        int phase = (pen & 255) >> 6;
+    for (Tainted int i = from; i < to; i += 1) {
+        Tainted int g = glyph_for(f, cps[i]);
+        Tainted int phase = (pen & 255) >> 6;
         GlyphMask m = glyph_mask(f, g, size, phase);
-        int gx = (pen >> 8) + m.left;
-        int gy = by + m.top;
+        Tainted int gx = (pen >> 8) + m.left;
+        Tainted int gy = by + m.top;
         cv.draw_mask(m.alpha, m.w, m.h, gx, gy, paint);
         pen += glyph_advance(f, g, size);
     }
@@ -245,22 +245,22 @@ export int draw_glyphs(Canvas cv, Font f, int size, List<int> cps, int from, int
 // out[0], 2, 4...; ends (exclusive, trailing spaces dropped) in out[1], 3, 5...
 // Lines break after spaces, at newlines, and inside a word only if it alone is too
 // wide. With max_w at UNBOUNDED only newlines break.
-bool line_slot_available(int used, int max_lines, bool allow_truncate) {
+bool line_slot_available(Tainted int used, Tainted int max_lines, bool allow_truncate) {
     if (used < max_lines) { return true; }
     if (allow_truncate) { return false; }
     println("shroud: frame text line budget exceeded");
     exit(101);
 }
 
-export List<int> wrap_lines_limited(Font f, int size, List<int> cps, int max_w, int max_lines, bool allow_truncate) {
-    List<int> out = new List<int>();
-    int limit = int_min(max_lines, MAX_FRAME_LINES);
+export List<Tainted int> wrap_lines_limited(Font f, Tainted int size, List<Tainted int> cps, Tainted int max_w, Tainted int max_lines, bool allow_truncate) {
+    List<Tainted int> out = new List<Tainted int>();
+    Tainted int limit = min_in(max_lines, MAX_FRAME_LINES);
     int start = 0;
-    int w = 0;
+    Tainted int w = 0;
     int last_space = -1;
     int i = 0;
     while (i < cps.len()) {
-        int cp = cps[i];
+        Tainted int cp = cps[i];
         if (cp == 0x0A) {
             if (!line_slot_available(out.len() / 2, limit, allow_truncate)) { return out; }
             out.push(start);
@@ -271,7 +271,7 @@ export List<int> wrap_lines_limited(Font f, int size, List<int> cps, int max_w, 
             i += 1;
             continue;
         }
-        int adv = glyph_advance(f, glyph_for(f, cp), size);
+        Tainted int adv = glyph_advance(f, glyph_for(f, cp), size);
         if (w + adv > max_w && i > start && cp != 0x20) {
             int brk = i;
             if (last_space >= start) { brk = last_space + 1; }
@@ -295,12 +295,12 @@ export List<int> wrap_lines_limited(Font f, int size, List<int> cps, int max_w, 
 
 // Backwards-compatible single-value wrapper. The layout pass uses the
 // limited form with its shared remaining-frame budget.
-export List<int> wrap_lines(Font f, int size, List<int> cps, int max_w) {
+export List<Tainted int> wrap_lines(Font f, Tainted int size, List<Tainted int> cps, Tainted int max_w) {
     return wrap_lines_limited(f, size, cps, max_w, MAX_FRAME_LINES, false);
 }
 
-int trim_end(List<int> cps, int from, int to) {
-    int e = to;
+Tainted int trim_end(List<Tainted int> cps, int from, Tainted int to) {
+    Tainted int e = to;
     while (e > from && cps[e - 1] == 0x20) { e -= 1; }
     return e;
 }

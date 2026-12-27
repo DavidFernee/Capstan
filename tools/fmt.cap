@@ -58,7 +58,7 @@ export struct Tok {
 
 export struct Scan {
     Tainted src;
-    int pos;
+    Tainted int pos;
     int line;
     int nl;
     int gap;
@@ -131,23 +131,29 @@ bool user_generic_open(Layout f, int i) {
     return false;
 }
 
-export bool is_alpha(int c) {
+export Tainted bool is_alpha(Tainted int c) {
     return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
 }
 
-export bool is_digit(int c) {
+export Tainted bool is_digit(Tainted int c) {
     return c >= '0' && c <= '9';
 }
 
-bool is_space(int c) {
+Tainted bool is_space(Tainted int c) {
     return c == ' ' || c == '\t' || c == '\r';
 }
 
 // ---- scanning ----------------------------------------------------------------
 
-export int ch(Scan s, int at) {
+export Tainted int ch(Scan s, Tainted int at) {
     if (at >= s.src.len()) { return -1; }
     return s.src.at(at);
+}
+
+// A number read from the input, as text for a report: read back as a number first.
+private string number_text(Tainted int n) {
+    if (let plain = validate_int(int_to_str(n))) { return int_to_str(plain); }
+    return "?";
 }
 
 export void fail(Scan s, string msg) {
@@ -158,7 +164,7 @@ export void fail(Scan s, string msg) {
     s.pos = s.src.len();
 }
 
-void push_tok(Scan s, int k, int start, int end, string op, int line) {
+void push_tok(Scan s, int k, Tainted int start, Tainted int end, string op, int line) {
     s.toks.push(new Tok{k: k, text: s.src.slice(start, end), op: op, nl: s.nl, gap: s.gap, line: line});
     s.nl = 0;
     s.gap = 0;
@@ -166,8 +172,8 @@ void push_tok(Scan s, int k, int start, int end, string op, int line) {
 
 // Operators the lexer accepts: two-character ones first.
 bool scan_op(Scan s) {
-    int c = ch(s, s.pos);
-    int d = ch(s, s.pos + 1);
+    Tainted int c = ch(s, s.pos);
+    Tainted int d = ch(s, s.pos + 1);
     List<string> two = new List<string>();
     two.push("&&"); two.push("||"); two.push("=="); two.push("!=");
     two.push("<="); two.push(">="); two.push("+="); two.push("-=");
@@ -194,10 +200,10 @@ bool scan_op(Scan s) {
 
 // "..." with escapes; the token is the literal as written.
 void scan_string(Scan s) {
-    int start = s.pos;
+    Tainted int start = s.pos;
     s.pos += 1;
     while (true) {
-        int c = ch(s, s.pos);
+        Tainted int c = ch(s, s.pos);
         if (c == -1 || c == '\n') {
             fail(s, "unterminated string literal");
             return;
@@ -220,10 +226,10 @@ void scan_string(Scan s) {
 // $"text {expr} text" and html"markup {expr} markup": kept whole, exactly as written. In an HTML
 // literal only \" and \\ are escapes, as the compiler's lexer reads it.
 void scan_interp(Scan s, int prefix, bool html) {
-    int start = s.pos;
+    Tainted int start = s.pos;
     s.pos += prefix;
     while (true) {
-        int c = ch(s, s.pos);
+        Tainted int c = ch(s, s.pos);
         if (c == -1 || c == '\n') {
             fail(s, "unterminated interpolated string");
             return;
@@ -239,9 +245,9 @@ void scan_interp(Scan s, int prefix, bool html) {
             s.pos += 2;
         } else if (c == '{') {
             int depth = 1;
-            int j = s.pos + 1;
+            Tainted int j = s.pos + 1;
             while (depth > 0) {
-                int e = ch(s, j);
+                Tainted int e = ch(s, j);
                 if (e == -1 || e == '\n') {
                     fail(s, "unclosed { in interpolated string");
                     return;
@@ -278,7 +284,7 @@ void scan_interp(Scan s, int prefix, bool html) {
 void scan_char(Scan s) {
     int width = 3;
     if (ch(s, s.pos + 1) == '\\') { width = 4; }
-    int body = ch(s, s.pos + 1);
+    Tainted int body = ch(s, s.pos + 1);
     if (body == -1 || body == '\n' || ch(s, s.pos + width - 1) != '\'' || (width == 4 && ch(s, s.pos + 2) == '\n')) {
         fail(s, "malformed character literal");
         return;
@@ -290,7 +296,7 @@ void scan_char(Scan s) {
 export Scan scan(Tainted src) {
     Scan s = new Scan{src: src, pos: 0, line: 1, nl: 0, gap: 0, toks: new List<Tok>(), err: "", err_line: 0};
     while (s.pos < src.len()) {
-        int c = ch(s, s.pos);
+        Tainted int c = ch(s, s.pos);
         if (c == '\n') {
             s.nl += 1;
             s.line += 1;
@@ -300,15 +306,15 @@ export Scan scan(Tainted src) {
             s.gap += 1;
             s.pos += 1;
         } else if (c == '/' && ch(s, s.pos + 1) == '/') {
-            int cstart = s.pos;
-            int last = s.pos + 2;
+            Tainted int cstart = s.pos;
+            Tainted int last = s.pos + 2;
             while (s.pos < src.len() && ch(s, s.pos) != '\n') {
                 if (!is_space(ch(s, s.pos))) { last = s.pos + 1; }
                 s.pos += 1;
             }
             push_tok(s, K_LINE_COMMENT, cstart, last, "", s.line);
         } else if (c == '/' && ch(s, s.pos + 1) == '*') {
-            int bstart = s.pos;
+            Tainted int bstart = s.pos;
             int bline = s.line;
             int breaks = 0;
             s.pos += 2;
@@ -326,13 +332,13 @@ export Scan scan(Tainted src) {
         } else if (c == 'h' && ch(s, s.pos + 1) == 't' && ch(s, s.pos + 2) == 'm' && ch(s, s.pos + 3) == 'l' && ch(s, s.pos + 4) == '"') {
             scan_interp(s, 5, true);
         } else if (is_alpha(c)) {
-            int wstart = s.pos;
+            Tainted int wstart = s.pos;
             while (is_alpha(ch(s, s.pos)) || is_digit(ch(s, s.pos))) { s.pos += 1; }
             string word = "";
             if (let w = validate_ident(src.slice(wstart, s.pos))) { word = w; }
             push_tok(s, K_WORD, wstart, s.pos, word, s.line);
         } else if (is_digit(c)) {
-            int nstart = s.pos;
+            Tainted int nstart = s.pos;
             // digits, and the rest of a hexadecimal literal such as 0xFF
             while (is_digit(ch(s, s.pos)) || is_alpha(ch(s, s.pos))) { s.pos += 1; }
             push_tok(s, K_NUM, nstart, s.pos, "", s.line);
@@ -343,7 +349,7 @@ export Scan scan(Tainted src) {
         } else if (c == '\'') {
             scan_char(s);
         } else if (!scan_op(s)) {
-            fail(s, "unexpected character (byte " + int_to_str(c) + ")");
+            fail(s, "unexpected character (byte " + number_text(c) + ")");
         }
     }
     return s;
@@ -486,7 +492,7 @@ int indent_for(Layout f, int i) {
     return blocks;
 }
 
-bool glues(int a, int b) {
+Tainted bool glues(Tainted int a, Tainted int b) {
     if ((is_alpha(a) || is_digit(a)) && (is_alpha(b) || is_digit(b))) { return true; }
     string pairs = "&&||==!=<=>=+=-=++--//*/->";
     for (int i = 0; i + 1 < pairs.len(); i += 2) {
@@ -536,7 +542,7 @@ export int spacing(Layout f, int ai, int bi) {
     return n;
 }
 
-export string spaces(int n) {
+export string spaces(Tainted int n) {
     List<string> sp = new List<string>();
     for (int i = 0; i < n; i += 1) { sp.push(" "); }
     return join(sp, "");
@@ -564,9 +570,9 @@ export List<Tainted> render(List<Line> lines) {
         } else {
             int last = i;
             while (last + 1 < lines.len() && !lines[last + 1].blank && lines[last + 1].has_comment) { last += 1; }
-            int at = 0;
+            Tainted int at = 0;
             for (int k = i; k <= last; k += 1) {
-                int want = lines[k].code.len() + lines[k].gap;
+                Tainted int want = lines[k].code.len() + lines[k].gap;
                 if (want > at) { at = want; }
             }
             for (int m = i; m <= last; m += 1) {
@@ -579,9 +585,9 @@ export List<Tainted> render(List<Line> lines) {
 }
 
 // Join many pieces without quadratic copying.
-export Tainted concat(List<Tainted> parts, int from, int to) {
+export Tainted concat(List<Tainted> parts, Tainted int from, Tainted int to) {
     if (to - from == 1) { return parts[from]; }
-    int mid = from + (to - from) / 2;
+    Tainted int mid = from + (to - from) / 2;
     return concat(parts, from, mid) + concat(parts, mid, to);
 }
 
@@ -679,7 +685,7 @@ int main() {
             } else {
                 int wrote = -1;
                 if (let d = dir) {
-                    if (let n = name) { wrote = dir_write_cap(d, n, file_bytes(trust(out, "capstan fmt writes the user's own source file back after verifying that only whitespace changed"))); }
+                    if (let n = name) { wrote = dir_write_cap(d, n, file_bytes(bytes_of_text(out))); }
                 }
                 if (wrote != 0) {
                     println(path + ": cannot write");

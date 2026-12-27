@@ -108,8 +108,8 @@ the whole repository (`*.cap`).
 | **`host_tcp`, `host_udp` address** | **yes** (main or a test only) | a literal, or `NetAddress` from an allow-list constructor. See S4 | 20 |
 | **`write_file`, `dir_write` data** | **yes** | a text type or a literal; no format-agnostic write. See S2 | 72 |
 | **`print`, `println`** | **yes** | a literal, `LogText`, or an interpolated literal whose holes are `int`, `bool` or `LogText`. See S1 | 1,206 (509 with a non-literal argument, 460 of those in `tests/`) |
-| **`tcp_send`, `udp_send` bytes** | **yes** | unchanged at the transport, which only `lib/net/` may call; each protocol library exports its own sink types (an HTTP header value, a request target) | 27 |
-| `display_send` bytes | yes | unchanged; private to Shroud's Wayland encoder, which is the sink | |
+| **`tcp_send`, `udp_send` bytes** | **yes** | `Bytes` at the transport, never text (25 December 2026); each protocol library exports its own sink types (an HTTP header value, a request target) | 27 |
+| `display_send` bytes | yes | `Bytes`, never text (25 December 2026); private to Shroud's Wayland encoder, which is the sink | |
 | `exit` code | an `int` | not a sink | |
 
 Validators and escapers that return `string` today change with their sinks: `validate_path` gives

@@ -26,6 +26,8 @@ from math import comb
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
+sys.path.insert(0, os.path.dirname(HERE))
+from katfile import KAT, kat_input  # requests on standard input (IMPLICIT-FLOW-V0.1 decision 19)
 LIB = os.path.join(ROOT, "lib/seachest")
 INTERVAL = 1048576
 MAX_INPUT = 4096
@@ -438,12 +440,13 @@ def main():
     srcs = [os.path.join(LIB, n) for n in ("drbg.cap", "entropy.cap")] + [os.path.join(HERE, "l2.cap")]
     with tempfile.TemporaryDirectory() as d:
         c, exe = os.path.join(d, "l2.c"), os.path.join(d, "l2")
+        srcs.append(KAT)
         built = subprocess.run([capstanc, "build", "--strict", "--seachest-tests", "-o", c] + srcs, capture_output=True, text=True)
         if built.returncode != 0:
             print("FAIL stage L2 does not compile with --strict:\n" + (built.stdout + built.stderr)[-2000:])
             return 1
         subprocess.run([cc] + flags + [c, "-o", exe, "-lm"], check=True)
-        r = subprocess.run([exe], input="\n".join(p.cmds) + "\n", capture_output=True, text=True, timeout=900)
+        r = subprocess.run([exe], input=kat_input(p.cmds), capture_output=True, text=True, timeout=900)
     if r.returncode != 0:
         print(f"FAIL l2 exited {r.returncode}: {r.stderr[-800:]}")
         return 1

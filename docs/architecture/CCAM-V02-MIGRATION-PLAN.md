@@ -111,12 +111,12 @@ question.
 | Unary `-`, checked `<<` | `sub_i` from 0; `<<` as a checked multiplication loop, or a new instruction | `-` direct; `<<` blocked (P1, G2-1) |
 | `&`, `|`, `^`, `~`, `>>`, `>>>`, `wrapping_*` (38 uses in the compiler, and SHA-256) | none | **Blocked (P1, G2-1)**: the profile has no bitwise or wrapping arithmetic; their label propagation follows decision 19 (G2-1 in #1100) |
 | `string` | `bytes trusted`; `len`, `at`, `slice`, `+`, `==`, `<` map to `bytes_*` | Direct |
-| `char_str`, `taint_char` | `bytes_from_byte` | **Blocked on integer labels** (decisions 11 and 19). `main` already refuses `bytes_from_byte` into `trusted` (review finding B1, `undecided:Q-L6`), so `char_str` of an unlabelled number cannot lower until integers carry labels; then it gives `trusted` only from an unlabelled integer, and `tainted` from a labelled one |
-| `int_to_str` | `int_to_bytes` | **Blocked on integer labels** (decision 11): `int_to_bytes` of a labelled integer must give `tainted`; today it gives `trusted` (a known gap, #1105) |
+| `char_str`, `taint_char` | `bytes_from_byte` | Direct: `trusted` from a plain integer, `tainted` from a labelled one (decisions 11 and 19) |
+| `int_to_str` | `int_to_bytes` | The construct is direct (decision 11: `trusted` from a plain integer, `tainted` from a labelled one); the lowering of `int_to_str` is still gated (step 2.14) |
 | Interpolation `$"…"` | `int_to_bytes` and `bytes_concat` of the parts; `LogText` holes through `escape_log` | Blocked with `int_to_str` (decision 11: a labelled number's hole gives `tainted`) and with the intrinsics (G1-7) |
-| `Tainted int`, `Tainted bool` (I3) | integer and boolean registers with a label | **Blocked: step 2.14.** CCAM has no integer labels; added in the same release as the source rule (I8) |
-| Rule R4 and I5: no literal text to a sink and no write outside the region under control input decides, numbers included; no declassification inside a loop counted by input | a pc label in the label checker; `branch`, `branch_none` and `match_tag` on a labelled value raise it | **Blocked: step 2.14** (Q-L7, decided by I8) |
-| Origin marks (decision 15): kept by validators and escapers, carried by everything computed from the value | a second label dimension on byte strings and integers | **Blocked: step 2.14**, and G1-7/G1-8 revised in #1100 |
+| `Tainted int`, `Tainted bool` (I3) | `int tainted`, `bool tainted` | The types and their rules are in the validator; the lowering of labelled locals is still to come (step 2.14) |
+| Rule R4 and I5: no fixed text to a sink, and no write outside it, where input decides, numbers included | `verification/ccam_m_choices.cap` (`label_choice`, `label_origin`) | In the validator (Q-L7, I8) |
+| Origin marks (decision 15): carried by everything computed from input | the choice analysis derives the mark; it is not part of a type | In the validator. The intrinsics (G1-7, G1-8) must keep it when they are admitted |
 | `unmark` (decision 10), allowed only in a whole pinned program | an intrinsic from a labelled to an unlabelled integer | **Blocked: step 2.14 and P15** (how CCAM represents the pinned-program exemption without making it expressible elsewhere) |
 | Digests of marked data compare-only (decision 14b); stored or published only through AES-CMAC under a deployment key (14c) | the digest's result carries the origin mark; a marked digest is accepted only by a comparison | **Blocked: step 2.14**, and on Seachest's labelled interface (decision 1 of 14 December, #1126) |
 | I8: CCAM mirrors each source rule in the same release | the label checker | The rule for steps 2.14 and 2.11: no CCAM label rule lands before, or after, its source rule |
@@ -183,12 +183,11 @@ question.
   Seachest's DRBG is out (decision 13 keeps the compiler off the DRBG); David approved a
   deterministic table with a bounded worst case and no key instead (G2-3, decision 2 of
   14 December), which needs a change to SPEC's `Map` row and no randomness. Iteration in insertion order is library code.
-- **Implicit flow and integer labels** (decisions 9–11, 14–19). CCAM needs integer labels, an
-  origin mark, a pc label with R4 and I5, compare-only digests, and a representation of the
-  pinned compiler's exemption (decision 16) that no other program can use (P15). All of it lands
-  with the source rules of the implicit-flow stack (#1109, #1110, #1114, #1121, #1122, #1124,
-  #1128), not before (I8). Until then the validator accepts what the source checker on `main`
-  accepts, and the difference is listed as a known gap (Q-L6, Q-L7).
+- **Implicit flow and integer labels** (decisions 9–11, 14–19). The validator has integer
+  labels, the origin mark and the rule on choices, landed with the source rules of the implicit-flow
+  stack (#1109, #1110, #1114, #1121, #1122, #1124, #1128) as I8 asks. Still to come: compare-only
+  digests, and a representation of the pinned compiler's exemption (decision 16) that no other
+  program can use (P15).
 - **Grant binding for bool, optional and enum roles** (a gate on step 2). The protected prologue
   and the generated binding policy `P$bound` (review of #1132, B2) compare a grant's bound values
   with the arguments only for references to records (`ref_same`), `int` (`eq_i`) and byte strings
