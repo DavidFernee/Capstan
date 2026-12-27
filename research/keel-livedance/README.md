@@ -55,8 +55,8 @@ She is an invented adult and nobody's likeness. She wears a close top and shorts
   Two pictures were held beside the film's by eye.
 - **Movement between the poses.** The page draws a smooth curve through the 25 poses a second. Held against poses worked out 50 times a second, a standing foot is off by 0.006 mm on average and 0.4 mm at most.
   The dance keeps its own clock and leans toward the music's, which moves in steps of about 23 ms.
-- **Feet.** The front of a foot has two bones for its arch, half and all of its bend, and two for its toes, which follow the arch's (keel-studio's `lib/sole`). With an arch bent by 24 degrees, every corner of a slipper is within 0.2 mm of Capstan's own,
-  and all through the class the first dancer's sole stays within 0.1 mm of the floor it stands on.
+- **Feet and eyes.** The front of a foot has two bones for its arch and four for its toes, each going some of the way, and the toes follow the arch (keel-studio's `lib/sole`). With the arch bent 22 degrees and the toes 61, every corner of a slipper is within 0.6 mm of Capstan's own,
+  and all through the class the first dancer's sole stays within 0.1 mm of the floor it stands on. The eyes are two bones that turn with the gaze.
 - **Speed** (27 December 2026, a MacBook, before the last round of speed work). 23.8 ms a picture at 1920 x 1080, 42 a second, 16.6 ms of it for the picture itself.
   Since then the mirror is drawn only where the glass is seen, far-off people have fewer and broader hairs, and each picture works out every other window. How much that saves is not measured yet.
 - **What is wrong.** The first dancer's working leg jumps between 25.2 and 25.6 seconds, and again at 26.4, in keel-studio's own movement. The shared hand tears a little at the base of a spread thumb. The lid of the piano reflects the room from its middle and not from where the lid is.

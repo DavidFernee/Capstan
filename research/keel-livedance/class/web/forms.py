@@ -34,12 +34,12 @@ def person(folder, who):
     d['even'] = [(h.all().reshape(-1, 3), h.all()) for _ in range(h.one())]; assert h.one() == 2; d['foot'] = h.take(24).reshape(2, 4, 3); d['long'] = h.one(); d['head'] = h.take(12).reshape(4, 3); assert h.done(); return d
 
 def moves(folder, who):
-    """Every line of the class: the bones (turns, then shifts), the things that give, how far the toes and the arches are bent, the lids, and where the hips are."""
+    """Every line of the class: the bones (turns, then shifts), the things that give, how far the toes and the arches are bent, the lids, the gaze, and where the hips are."""
     h = Row(f'{folder}/moves-{who}.txt'); o = dict(m=[], by=[], rest=[])
     for _ in range(h.one()): o['m'].append(h.all().reshape(-1, 12)); o['by'].append(h.all()); o['rest'].append(h.take(10))
-    assert h.done(); o = {k: np.array(v) for k, v in o.items()}; m = o['m'].astype(float) / 1048576; return dict(turn=m[:, :, :9].reshape(len(m), -1, 3, 3), shift=m[:, :, 9:], by=o['by'], toes=o['rest'][:, :2], arch=o['rest'][:, 2:4], shut=o['rest'][:, 4], hips=o['rest'][:, 7:])
+    assert h.done(); o = {k: np.array(v) for k, v in o.items()}; m = o['m'].astype(float) / 1048576; return dict(turn=m[:, :, :9].reshape(len(m), -1, 3, 3), shift=m[:, :, 9:], by=o['by'], toes=o['rest'][:, :2], arch=o['rest'][:, 2:4], shut=o['rest'][:, 4], gaze=o['rest'][:, 5:7], hips=o['rest'][:, 7:])
 
-BONES = 74; TOES, ARCH, ALL = BONES, BONES + 4, BONES + 8; FOOT = (21, 48)  # a thigh is five bones here; then half and all of the bend of each foot's toes, and half and all of that of each arch
+BONES = 74; TOES, ARCH, ALL = BONES, BONES + 8, BONES + 12; FOOT = (21, 48); BALL = (64, 65)  # a thigh is five bones here; then the bend of each foot's toes in four steps, and that of each arch in two
 def shares(t, B): w = np.zeros((len(t['pos']), B), np.float32); r = np.arange(len(w)); [np.add.at(w, (r, t['bone'][:, k]), t['share'][:, k] / 1024) for k in range(4)]; return w
 def field(w, v, one=1): v = np.c_[v, np.full(len(v), one)].astype(np.float32); return w[:, :, None] * v[:, None, :]
 def eased(X, s, lost_w=None, rest=None):
@@ -55,17 +55,21 @@ def laid(X, base, t):
     to, by, _ = t['on']; Y = sum(base[to[:, k]] * (by[:, k] / 1024)[(slice(None),) + (None,) * (base.ndim - 1)].astype(np.float32) for k in range(3)); return Y
 
 def smooth(u): u = np.clip(u, 0, 1); return u * u * (3 - 2 * u)
-def halves(u): return np.where(u < .5, u * 2, 2 - 2 * u), np.maximum(u * 2 - 1, 0)
+def steps(u, n): return [np.maximum(1 - np.abs(u * n - k), 0) for k in range(1, n + 1)]                       # what each of n steps of a bend has where u of it is wanted
 def arched(d, s, w, pos, near=False):
-    """What a foot's own bone carries of the front of it goes to the two bones of its arch: half its bend, and all of it (keel-studio's lib/sole)."""
-    o, F, L = d['foot'][s][0], (d['foot'][s][1:] / 1048576).T, d['long']; v = (pos - o) @ F; u = smooth((v[:, 2] - L * .08) / (L * .29)) * (1 - smooth((v[:, 1] - L * .02) / (L * .2)))
-    if near: u *= (np.abs(v[:, 0]) <= L * .35) & (v[:, 1] <= L * .25) & (v[:, 1] >= -L * .6) & (v[:, 2] <= L * 1.1)
-    a, b = halves(u); mine = w[:, FOOT[s]].copy(); w[:, FOOT[s]] = mine * (1 - a - b); w[:, ARCH + s * 2] += mine * a; w[:, ARCH + s * 2 + 1] += mine * b; return w
+    """What a foot's own bone carries of the front of it goes to the two bones of its arch, half its bend and all of it, and then to the four of its toes (keel-studio's lib/sole). The body's own toe bones go flat with the foot."""
+    o, F, L = d['foot'][s][0], (d['foot'][s][1:] / 1048576).T, d['long']; v = (pos - o) @ F; w[:, FOOT[s]] += w[:, BALL[s]]; w[:, BALL[s]] = 0; toe = smooth((v[:, 2] - L * .39) / (L * .16)); u = smooth((v[:, 2] - L * .08) / (L * .29)) * (1 - smooth((v[:, 1] - L * .02) / (L * .2)))
+    if near: here = (np.abs(v[:, 0]) <= L * .35) & (v[:, 1] <= L * .25) & (v[:, 1] >= -L * .6) & (v[:, 2] <= L * 1.1); u, toe = u * here, toe * here
+    a, b = steps(u, 2); mine = w[:, FOOT[s]].copy(); w[:, FOOT[s]] = mine * (1 - a - b); w[:, ARCH + s * 2] += mine * a; w[:, ARCH + s * 2 + 1] += mine * b
+    part = steps(toe, 4); go = w.copy() if not near else np.where(np.isin(np.arange(ALL), (FOOT[s], ARCH + s * 2, ARCH + s * 2 + 1)), w, 0); much = go.sum(1); w -= go * sum(part)[:, None]; w[:, TOES + s * 4:TOES + s * 4 + 4] += np.stack(part, 1) * much[:, None]; return w
 def toed(d, i, t):
-    """A slipper's shares with its toes given two bones more: half their bend, and all of it."""
-    s = [k for k in (0, 1) if d['shoes'][k] == i]; w = shares(t, ALL)
-    if not s: return w
-    s = s[0]; o, z = d['foot'][s][0], d['foot'][s][3] / 1048576; v = (t['pos'] - o) @ z; arched(d, s, w, t['pos']); soft = d['long'] * 8 // 100; u = np.clip((v - d['long'] * 47 // 100 + soft) / (2 * soft), 0, 1); u = u * u * (3 - 2 * u); a, b = np.where(u < .5, u * 2, 2 - 2 * u), np.maximum(u * 2 - 1, 0); w *= (1 - a - b)[:, None]; w[:, TOES + s * 2] += a; w[:, TOES + s * 2 + 1] += b; return w
+    """A thing's shares; a slipper's have the bones of the arch and the toes."""
+    w = shares(t, ALL); s = [k for k in (0, 1) if d['shoes'][k] == i]; return arched(d, s[0], w, t['pos']) if s else w
+def looking(d, R, S, eye, gaze):
+    """The two eyes at some moments: turned about their middles as far as they look aside and up, tenths of a degree, from where the head faces."""
+    H = (d['head'][1:] / 1048576).T; a, b = np.radians(gaze / 10).T; N = np.zeros((len(R), 3, 3)); s1, c1, s2, c2 = np.sin(a), np.cos(a), np.sin(b), np.cos(b)
+    N[:, 0, 0] = c1; N[:, 0, 1] = -s2 * s1; N[:, 0, 2] = c2 * s1; N[:, 1, 1] = c2; N[:, 1, 2] = s2; N[:, 2, 0] = -s1; N[:, 2, 1] = -s2 * c1; N[:, 2, 2] = c2 * c1; T = R @ (H @ N @ H.T)
+    return np.repeat(T[:, None], 2, 1), np.stack([(R - T) @ g + S for g in eye], 1)
 def with_toes(d, turn, shift, toes, arch):
     """The bones at some moments, with those of the arches and the toes added."""
     n = len(turn); T = np.zeros((n, ALL, 3, 3)); S = np.zeros((n, ALL, 3)); T[:, :BONES], S[:, :BONES] = turn, shift
@@ -76,7 +80,7 @@ def with_toes(d, turn, shift, toes, arch):
             a = angle * 2 * np.pi / 65536; c, e = np.cos(a), np.sin(a); R = np.zeros((n, 3, 3)); R[:, 0, 0] = 1; R[:, 1, 1] = c; R[:, 1, 2] = e; R[:, 2, 1] = -e; R[:, 2, 2] = c
             Q = F @ R @ F.T; at = np.array(about, float); q = o + (F @ (at - (R @ at[None, :, None])[:, :, 0]).T).T - (Q @ o); return T[:, on] @ Q, S[:, on] + (T[:, on] @ q[:, :, None])[:, :, 0]
         for k, part in enumerate((.5, 1)): T[:, ARCH + s * 2 + k], S[:, ARCH + s * 2 + k] = bent(-arch[:, s] * part, [0, -(L * 13 // 100), L * 20 // 100], foot)
-        for k, part in enumerate((.5, 1)): T[:, TOES + s * 2 + k], S[:, TOES + s * 2 + k] = bent(toes[:, s] * part, [0, -(L * 24 // 100), L * 47 // 100], ARCH + s * 2 + 1)
+        for k, part in enumerate((.25, .5, .75, 1)): T[:, TOES + s * 4 + k], S[:, TOES + s * 4 + k] = bent(toes[:, s] * part, [0, -(L * 24 // 100), L * 47 // 100], ARCH + s * 2 + 1)
     return T, S
 
 def forms(d, i, base):
