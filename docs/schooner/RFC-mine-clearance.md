@@ -80,15 +80,33 @@ person stands at has the reset control's role, so what a person may say, no prog
 |---|---|
 | A stopped robot has no power, or is held gently for under ten seconds, until a person starts it | proved of the motion gate's source (PC-4). It carries over, because every order to the motors comes from that gate |
 | No plan gives AI or network programs a way to the motors or to the person's panel, and memory keeps programs apart | proved of the kernel's source (PC-1 to PC-3, PC-5, PC-6) |
-| The five rules hold | **tested, not proved**: twelve tests (`kernel/robot/mine_clearance_tests.cap`), one of them a controller that asks 120,000 times for movements that would break them, judged from the joints alone |
+| The ground round a find stays closed until a person says that the find is dealt with | proved of the module's source (`lib/hol/mine_clearance.cap`, MC-1, below), for every find and any requests. That the reading of the source is right is tested: 9,022 random cases of what a request does to a find (`tests/helm/clearance_check.py`) |
+| The other rules hold | **tested, not proved**: twelve tests (`kernel/robot/mine_clearance_tests.cap`), one of them a controller that asks 120,000 times for movements that would break them, judged from the joints alone |
 | The tests would notice a broken rule | 42 faults planted in the module, 39 noticed. The other three each remove a check that a second one repeats |
 | It works as separate programs under the kernel | `tests/helm/mine.py`, on emulated x86-64 and 64-bit ARM: seven programs take a simulated robot through one find. It meets a block with 2.2 N, is refused when it tries to dig on and when it tries to come back, hands the find over, and may return only after a person has said so. The kernel judges this from the simulated joints. With the 500 mm rule taken out, the test fails |
+
+**What MC-1 says.** Take any find, at any time while it is not dealt with. Whatever is asked of the module after
+that, in any order and as often as anybody likes, but that a person says the find is dealt with:
+
+- once the blade has left the ground, no order is accepted that takes any part of the arm lower than 50 mm;
+- once the robot has been 500 mm away, no order is accepted that puts any part of it nearer than that;
+- once the find has been handed over, the robot does not start again.
+
+It also says that no request moves a find or takes back what is noted of it, that the robot counts as away only
+after an order that took it there, and that a find is dealt with only when a person says so, after reading its
+record and while the motors have no power. `tools/hol_clearance_ops.py` reads every operation from the source, and
+refuses a source in which an order could reach the gate without being judged.
+
+Three limits. "Where an order puts the robot" is what the module works out from the joints; that it works this out
+rightly is tested, not proved. An order is not a movement: a person can push the arm, and a real arm
+follows a little late. And the proof is about the source, not the compiled code.
 
 **Where a mistake can still do harm.** The aim is that none can.
 
 | Gap | Closed by |
 |---|---|
-| The five rules are not proved. | a proof like PC-4, over the module's source |
+| The touch-force ceiling, the way out from under a find, and the slow and shallow digging are tested, not proved. | a proof like MC-1 over their arithmetic |
+| Where the module thinks the arm is, is tested and not proved. | a proof of the arm's geometry, with its rounding |
 | Where the base stands is simply given. A real robot has to find that out, and a robot that is wrong about it closes the wrong ground. | a positioning sensor of its own, and a rule for when it is unsure |
 | The module knows of a find only what touches the blade, or what the controller marks. A search that misses something, or a controller that does not say what it heard, is not noticed. | the detector reporting to the module directly |
 | A force sensor that is stuck at a low number looks like soft ground. | a second sensor, and a check of both before each dig |
@@ -115,5 +133,5 @@ These figures count instructions on an emulated processor, not time on a real on
 
 1. Run the robot library's own programs, and its simulated ground, through this module in place of the stand-in
    controller.
-2. Prove the rules, beginning with the second: no order that the module passes on takes the blade nearer to a find.
+2. Prove the rest of the rules: the way that the blade draws back from a find, and the touch-force ceiling.
 3. A sensor for where the base stands.
