@@ -109,7 +109,8 @@ void the_audience(Marks_ m,List<Sitter> cast){
     // However they are drawn, there is cloth on them: tops and trousers are most of what a sitter is.
     Scene s=likeness(who,UPRIGHT,0,GAZES/2,DETAILS-1);int cloth=0;for(int i=0;i<s.tri.len();i+=3){int c=s.col[s.tri[i]];int mat=(c>>24)&255;if((mat==CROWDED&&(c&255)<=1)||(mat==FLESH&&(c&255)==WOVEN)){cloth+=1;}}m.check($"dressed at the least detail: {cloth*3*100/s.tri.len()} in a hundred of them is clothes",cloth*3*100/s.tri.len()>=35);}}
 // How high the foremost part of somebody's face ends, so many mm deep, with the face that goes with what they do; at rest, 1/32 mm.
-int front_ends_(Sitter s,int how,int deep){Husk h=s.husks[1+s.face[how]];int front=-(1<<30);int low=1<<30;for(int i=0;i<h.col.len();i+=1){front=m_max(front,h.corner(i).z);}for(int i=0;i<h.col.len();i+=1){P3 q=h.corner(i);if(q.z>front-deep*32){low=m_min(low,q.y);}}return low;}
+// Of the finest detail that comes with the crowd: the very finest has files of its own.
+int front_ends_(Sitter s,int how,int deep){Husk h=s.husks[FACES_+2+s.face[how]];int front=-(1<<30);int low=1<<30;for(int i=0;i<h.col.len();i+=1){front=m_max(front,h.corner(i).z);}for(int i=0;i<h.col.len();i+=1){P3 q=h.corner(i);if(q.z>front-deep*32){low=m_min(low,q.y);}}return low;}
 // A file that is cut short, or is not one of these at all, brings nobody.
 // Its last end of line lost, a number too many at the end or the beginning, a word among the numbers, and three hundred lines of it from the first and from the second.
 List<Tainted> damaged_(Tainted t){List<Tainted> l=new List<Tainted>();l.push(text_trim_ascii(t));l.push(t+taint("7\n"));l.push(taint("7\n")+t);l.push(t+taint("x\n"));if(let q=text_split(t,10,TEXT_MAX_PARTS)){for(int from=0;from<2;from+=1){Tainted few=taint("");for(int i=from;i<from+300&&i<q.len();i+=1){few=few+q[i]+taint("\n");}l.push(few);}}return l;}
