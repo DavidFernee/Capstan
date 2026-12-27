@@ -496,6 +496,8 @@ LIBRARIES = {
     "the letter at a computed place, put back": (TEXT, LETTERS, "println(escape_log(taint_char(text_byte(line + taint(\"0123456789\"), v * 7 % 10))));", DERIVED),
     "a letter of a digest, put back": (TEXT, LETTERS, "println(escape_log(taint_char(text_byte(taint(hash(int_to_str(v))), 9))));", DERIVED),
     "what input gave, sealed and opened": (SEACHEST, SEALING, "println(escape_log(opened(m, k, sealed(m, k, line))));", ""),
+    "input sealed and opened, then multiplied": (SEACHEST, SEALING, "if (let n = validate_int(opened(m, k, sealed(m, k, line)))) { println(int_to_str(n * 7)); }", DERIVED),
+    "a letter's number, sealed and opened": (SEACHEST, SEALING, "match (seachest_aead_open(m, k, none_bound(), sealed(m, k, line))) { case Ok(p, _q) { println(escape_log(to_text(p[0]))); } case Error(_w) { } }", DERIVED),
     "a sum, sealed and opened": (SEACHEST, SEALING, "println(escape_log(opened(m, k, sealed(m, k, taint(int_to_str(v * 7))))));", DERIVED),
     "one of ten sealed digits, picked by input": (SEACHEST, SEALING, PICKED.replace("{}", "v"), ""),
     "one of ten sealed digits, picked by a computed number": (SEACHEST, SEALING, PICKED.replace("{}", "v * 7 % 10"), DERIVED),
