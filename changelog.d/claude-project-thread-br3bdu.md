@@ -25,3 +25,6 @@
   Spectators sit facing the ground, which they did not before, and no coat comes out through the back of a seat.
   Docklands Stadium and the Gabba have more of what stands round them.
   A footballer who picks the ball up at a run keeps running, where her planted foot used to slide.
+  Carrara Stadium and the Sydney Cricket Ground have what is theirs outside, a cloth roof and a glass front, so every ground now does.
+  Spectators wear sixteen kinds of shoes and four of socks, shirt sleeves are no wider than sleeves are, and underwear stays where it is when an arm is raised.
+  A player who has been tackled gets up by a hand and a knee, and takes as long over it as people do.

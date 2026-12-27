@@ -26,7 +26,6 @@ Hands that went through the hip in a handball and through the knees at a ground 
 
 ## Still wrong
 
-- Tackling: hands inside the player's own thighs, and a wrist bent too far, as she gets up. From her back she is up too soon: she sits, stands and bends again within half a second, which is in the recorded take.
-- Marking contests and rucks: thighs too far back in the leap, and a push off the ground harder than legs give.
-- Handball square: some stops harder than boots hold on grass.
-- Goal kicking: the kicking thigh goes further back than a hip lets it.
+- Marking contests: an arm goes through the other player as they leave the take, and both drop faster than they could fall when they come down, or push harder than the ground gives. This is the one drill `check.sh` leaves out.
+- Tackling: a thigh or a hand up to 60 mm inside the other player as they come apart, and one foot that slides 50 mm.
+- Handball square, leading, ground balls, goal kicking and rucks: one to three moments each when somebody falls faster than they could, or stops a little harder than boots hold on grass.
