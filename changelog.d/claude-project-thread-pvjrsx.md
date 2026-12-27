@@ -24,3 +24,4 @@
 - Research prototype: the reed of Keel's clarinet now pushes air as it moves and lands softly, so its high overtones fall away as a real player's do.
 - Research prototype: Keel's clarinet, violin and piano can play together in one room, and their sound is worked out four to five times faster, with no difference an ear could hear.
 - Research prototype: the notes of Keel's grand piano are more even from key to key, as a well kept one's are.
+- Research prototype: Keel's cello and viola now have the tone of real ones to within about 2 dB on average; the cello's deep notes had been far too weak.
