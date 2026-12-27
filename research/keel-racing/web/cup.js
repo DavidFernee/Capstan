@@ -5,7 +5,7 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), ease = (a, b, x) => { x 
 const SUN = V.one([-.465, .836, -.291]);
 const split = u => { let i = 0; while (u[i] !== 10) i++; return [JSON.parse(new TextDecoder().decode(u.subarray(0, i))), u.subarray(i + 1)]; };
 let got = 0;
-const SIZE = 31.6e6;
+const SIZE = 40.4e6;
 async function get(name) {
   const r = await fetch(name);
   if (!r.ok) throw Error(name + ' did not load');

@@ -99,7 +99,7 @@ that part of ours is still set by rule.
 ![Down the back](images/riding.jpg)
 
 `lib/perch.cap` puts each of the 24 on the horse that comes out of that. Each has legs and a back of their own, so no two ride alike. The hips rise and fall on the irons a little less than the
-horse and a little later; the back rocks, which holds the head steadier than the hips, and rounds where a hip would have to fold further than hips go; the arms go with the horse's neck, and push along it in a finish. `programs/perch_checks.cap` measures them:
+horse and a little later; the back rocks, which holds the head steadier than the hips, and rounds where a hip would have to fold further than hips go; the arms go with the horse's neck, and push along it in a finish, elbows outside the knees. `programs/perch_checks.cap` measures them:
 
 | Over one stride at racing pace | Ours | Published on real horses |
 |---|---|---|

@@ -27,7 +27,7 @@
 // goes round at one speed. Its end wheels may stand clear
 // of the ground (RAISED), and then the track climbs by its nose.
 export const int STEERS=1;export const int DRIVEN=2;export const int BRAKED=4;const int TRACKED=8;export const int RAISED=16;      // RAISED: an end wheel of a track, clear of level ground, that bears nothing until it meets something
-const int LOOKS=15;                               // places along the tread looked at, ten degrees apart
+const int TREAD_LOOKS=15;                               // places along the tread looked at, ten degrees apart
 export struct Tyre { int radius;int width;int kg;int stiff;int damp;int along;int across;int grip;int relax;int drag; }      // m m kg; N/m; N s/m; N for a slip of 1, along and across; friction; m; rolling resistance, a share of the load
 // All but the sizes ASSUMED: ordinary road figures, in proportion to the load a tyre of this weight might carry. Change what is known.
 export Tyre tyre(int radius,int width,int kg){int k=f_to_q(kg);return new Tyre{radius:radius,width:width,kg:kg,stiff:10000*k,damp:10*k,along:3000*k,across:2500*k,grip:qn(8,10),relax:radius,drag:qn(12,1000)};}
@@ -62,7 +62,7 @@ export struct Vehicle { World w;int hull;List<Runner> wheels;List<Track> tracks;
     // Where the tread meets the ground: the way up there, the arm to it, and how far it is pressed, m. Nought if it is clear.
     int meet(Runner o,Rigid b){
         b.arm(0,0,F_ONE);int ax=b.h1;int ay=b.h2;int az=b.h3;int l=f_most(f_length(ax,0,az),1);int fx=-f_div(az,l);int fz=f_div(ax,l);int r=o.t.radius;int best=-(1<<40);int at_=0;int was=-(1<<40);int before=0;int after=0;int now_=0;bool rising=false;
-        for(int k=0;k<LOOKS;k+=1){int t=(k-LOOKS/2)*10;int s=f_mul(r,q_to_f(sine_of(t)));int c=f_mul(r,q_to_f(sine_of(90-iabs(t))));int gx=b.x()+f_mul(fx,s);int gz=b.z()+f_mul(fz,s);now_=self.floor_at(gx,gz)-(b.y()-c);
+        for(int k=0;k<TREAD_LOOKS;k+=1){int t=(k-TREAD_LOOKS/2)*10;int s=f_mul(r,q_to_f(sine_of(t)));int c=f_mul(r,q_to_f(sine_of(90-iabs(t))));int gx=b.x()+f_mul(fx,s);int gz=b.z()+f_mul(fz,s);now_=self.floor_at(gx,gz)-(b.y()-c);
             // A track is stiff across: whichever edge stands on the higher ground bears.
             if(o.track>=0){int w=o.t.width/2;now_=f_most(now_,f_most(self.floor_at(gx-f_mul(ax,w),gz-f_mul(az,w))+f_mul(ay,w),self.floor_at(gx+f_mul(ax,w),gz+f_mul(az,w))-f_mul(ay,w))-(b.y()-c));}if(now_>best){best=now_;at_=t;before=was;rising=true;}else if(rising){after=now_;rising=false;}was=now_;}
         if(best<=0){return 0;}
