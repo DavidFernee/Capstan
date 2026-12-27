@@ -6,7 +6,7 @@ One list of what Keel's athletes do, what each move was checked against, and wha
 |---|---|---|---|
 | Running, 2.5 to 9 m/s | checked | `run_at`, `lib/gait.cap` | time on the ground, time of a step, knee and thigh angles, speed |
 | Sprinting, to 10.6 m/s | checked to 9 m/s | `run_at` | the same; above 9 m/s only the timing is measured |
-| Setting off from a stand | feet and ground checked; timing by eye | `sets_off` | no figures found yet for the first steps of a field player |
+| Setting off from a stand | step time, time down, time in the air and lean of the first three steps checked against measured players, a man and a woman; how high the knee is driven and how the arms swing, by eye | `treads_of`, `lib/footwork.cap` | the first steps are 5 to 15 percent shorter than measured; nobody has yet been held beside a photograph. Somebody getting up off the ground says `no_run_until`, so that they are up before they drive off |
 | Stopping hard | checked | `stops` | time, distance, how far the braking knee gives |
 | Turning a corner, 90 degrees | partly | `steps` | how far the chest tips, how long the feet are down, how far the knee they turn on bends. The knee of the step before bends more, 90 degrees; that it bends more was measured, how much was not found |
 | Jump off both feet, and landing | checked; how far the toes bend is by eye | `jump_up` | time down and up, time in the air, knee at landing and at its deepest; heels, then ball, then toes leave the ground, and ball before heel coming down |
@@ -30,8 +30,10 @@ One list of what Keel's athletes do, what each move was checked against, and wha
 | Going any way while facing any other: backwards, sideways, on the slant, and changing from one to the next | feet, knees, thighs and the rise of the hips checked backwards and sideways; arms, and speeds between those measured, by eye | `treads`, `going_there`, `gone`, `lib/footwork.cap` | how long a step takes, how long a foot is down, where the toes land and leave, how far a knee folds and a thigh swings, that no foot slides and no knee flicks |
 | Squat, deadlift, bench press, leg press, lunge, pull-up, chin-up, curl | the muscles move the bar; checked, and what does not match yet is listed; grips and stances by eye | `lift_of`, `lifting/` | the most for body weight, mean speeds, angles at the bottom, where the bar slows, how many repetitions: see `lifting/README.md` |
 | Six stretches after lifting | that the muscle is lengthened, and that a body can do it, are checked; the poses by eye | `stretched_at_`, `lib/stretches.cap` | |
+| Twelve yoga poses and eight Pilates exercises | joints, balance and the floor are checked for six builds; three against measured angles, four beside photographs, the rest by eye (`floor/README.md`) | `yoga_at`, `lib/yoga.cap`; `pilates_at`, `lib/pilates.cap` | moving from one to the next by the muscles |
 | Walking forwards, 0.7 to 2 m/s | checked; the ankle, and slower than 0.9 m/s, by eye | `going_there`, `lib/footwork.cap` | the knee as the heel comes down, as the weight comes on and in the air; how far the thigh goes; how long a foot is down; how far the hips tip, turn, sway and rise; how far the arms swing |
 | Walking made by the muscles, 0.8 to 1.7 m/s, each person their own way | checked | `stride_of`, `lib/stride.cap`; `own_walk`, `lib/walked.cap` | hip, knee and ankle beside measured people of the same sex, age, height and weight; speed; the floor carrying half of them on each foot; which muscles work when; a heavy body on a small, old person's muscles does not get far |
+| Running made by the muscles, 2.6 to 3.8 m/s, each person their own way | partly | `run_of`, `lib/stride.cap`; `own_walk_and_run`, `lib/walked.cap`; `keel_own_strides`, `research/keel/doors/strides.cap` | beside measured runners the hip is 4 to 10 degrees out, the knee 11 to 23 and the ankle 4 to 6; speed; the floor carrying half of them on each foot, and at its hardest 2 to 3 times their weight; both feet off the ground; no limp; when the calf and the hamstrings work. The knee folds to about 80 degrees as the leg comes through, and theirs to 100 |
 | How the trunk goes with the legs, running | hips' tip and chest's turn checked, women's and men's apart; when each comes, and the elbows, by eye | `going_there` | how far the hips tip and the chest turns; how far forward the trunk is |
 | Getting up from face down, by the arms, and off into a sprint | feet, hands, knees and ground checked; order and timing by eye | `rises`, `rising_there`, `lib/rising.cap` | hands and feet that are down stay where they are; nothing goes into the ground; no joint jerks |
 | Going round marks: speeding up, braking, corners, weaving; the head into a corner first | time round a course checked | `course`, `round_it`, `illinois_run`, `lib/errand.cap` | the time soccer players take over the Illinois run; how near a hat they pass; the hardest they push |
@@ -47,7 +49,7 @@ One list of what Keel's athletes do, what each move was checked against, and wha
 names as `football/game/gait.cap`, whose legs were drawn by eye and swung forwards even when going backwards. Going backwards at 3.4 to
 4.3 m/s its thighs swing 56 to 60 degrees where 38 to 42 were measured, people differing by 9.6: about two of those, so at the top of what
 people do. The feet are held to where and for how long real ones are down, and that asks for more thigh than the average measured.
-Setting off and stopping hard, the steps shorten and quicken by up to a quarter, and the hips stay above 43 percent of height: by eye.
+Setting off hard, one foot holds and pushes while the other comes through, the steps are shorter and quicker by up to four tenths, the trunk leans in and rises again as the push falls away, and the knee drives up in front. Stopping hard, the steps shorten and quicken by up to a quarter, and the hips stay above 43 percent of height: by eye.
 Looked at beside slow-motion film of two people running backwards and one forwards (watched only, nothing kept): backwards, the foot went by too high at an easy pace,
 and the knee now folds less there; forwards, the real runner leaned a little further than ours do.
 Players in a game hardly ever run backwards for more than a step or two: past about 1.8 m/s they turn their hips and run, with the head round to the ball.
@@ -55,8 +57,15 @@ Players in a game hardly ever run backwards for more than a step or two: past ab
 Walking can now be made by the muscles. `stride_of` lets a body of seven parts fall, swing and be stopped by the floor, and the only thing that moves it is the pull of
 nine muscles in each leg, no stronger or quicker than that person's. They learned it by trying: what is learned is when to push and how strongly to answer when a joint is not where it was meant, the trunk tips
 or they go too fast. Everybody uses the same learning, and still walks their own way, because their muscles, their weight and their legs are their own.
-A game asks once for each person, `OwnWalk w=own_walk(b)`, about a second of work, and then `treads_of(path,face,step,b,which,w)` where it had `treads`. Turning, stopping, going backwards or sideways,
-running, the arms and the sway from side to side are as they were.
+Running is made in the same way, from 2.6 to 3.8 m/s (`run_of`), aiming at the joints of 28 measured runners. Five of the six people it is tried on run steadily for eight seconds, 50 to 98 kg; the sixth, a man of 95 kg and fifty who has hardly
+trained, cannot, and keeps the measured run. None of them can yet go 4.2 m/s this way, so faster running and sprinting are the measured averages, as before.
+A game asks once for each person, `OwnWalk w=own_walk(b)`, about a second of work, and then `treads_of(path,face,step,b,which,w)` where it had `treads`. `own_walk_and_run(b)` has the run as well and takes about four seconds. Turning hard, stopping, going backwards or sideways,
+the arms and the sway from side to side are as they were.
+
+Turning, their arms are held out from the body and bent for as long as they are pushed to a side, or a hand would go into the thigh or the hip that comes up to meet it (by eye). Hopping sideways, the foot that follows
+no longer lands past where the leading one has just left. In a weave and a T-test at three speeds, for a man and a woman, 142 places where a body went into itself or a foot slid are now none, before any rule puts a pose right.
+Up on the ball of a planted foot, they turn on it, and the heel comes round after the hips. Before, the hips went on round over a foot that stayed as it was put down, and in the tightest turns the knees crossed. Over twenty-two drills
+one thing is left that no body can do, from two.
 
 Walking, the hips ride over a leg that is nearly straight, tip and sway to the side they stand on, and turn against the chest. Braking, they sit and the chest comes forward, where the whole body
 used to tip back like a plank; and a foot goes down up to 43 cm to the outside of a tight corner. Somebody braking hard used to put down again, for a hundredth of a second or two, a foot that had just left
@@ -115,6 +124,9 @@ Found through PubMed unless it says otherwise, and read in full unless marked.
 | Elite sprinters: men 10.6 m/s with each foot down 0.090 s, women 9.6 m/s and 0.095 s | [Murphy 2021](https://pmc.ncbi.nlm.nih.gov/articles/PMC8580521), 38 sprinters |
 | Thigh 34 degrees back to 64 forward at top speed in team players; how far in front the foot lands | [Clark 2025](https://doi.org/10.3389/fspor.2025.1535798), found on the web |
 | How far somebody travels while a foot is down hardly changes with speed: about 0.97 m | [Clark 2020](https://doi.org/10.1242/bio.053546), 40 people |
+| The first three steps from a standing start: 4.5 to 4.7 a second and 0.98, 1.12 and 1.27 m long; each foot down 0.18, 0.16 and 0.15 s, with 0.04 to 0.06 s in the air; trunk 49, 44 and 41 degrees off upright as the foot leaves | [Standing and Maulder 2017](https://pmc.ncbi.nlm.nih.gov/articles/PMC5358026/), ten men who play team sports, found through PubMed |
+| The first 5 m and the next 5: each foot down 0.148 and 0.126 s, 0.096 and 0.125 s in the air | [Lockie 2015](https://doi.org/10.1515/hukin-2015-0109), 28 men |
+| The first three steps of quicker and slower starters | [Murphy, Lockie and Coutts 2003](https://pmc.ncbi.nlm.nih.gov/articles/PMC3963247/) |
 | Stopping from 7.05 m/s: 1.97 s, 6.87 m, about seven steps; the first braking knee bends to 93 degrees | [Lin 2025](https://doi.org/10.1002/ejsc.70014), 32 men |
 | Turning through 90 degrees: 4.6 m/s in, 3.3 out; the last foot down 0.31 s and planted 0.31 m to the side; the trunk tips 15 to 27 degrees; the knee of the last foot 23 degrees as it lands and 62.5 (spread 7.2) at most | [Dos'Santos 2021](https://doi.org/10.1007/s40279-021-01448-3), 61 men |
 | The knee bends more in the step before a turn than in the turn itself, at 90 degrees and at 180 | Jones and others 2016 (not read), as [a review](https://e-space.mmu.ac.uk/626016/3/The%20role%20of%20the%20PFC%20-%20R2.pdf) reports it, found on the web |

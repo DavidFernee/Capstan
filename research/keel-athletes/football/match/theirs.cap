@@ -1,0 +1,25 @@
+// Keel football: theirs. A move of moves/footy.cap done by one player, no faster, harder or higher than her own body and training allow.
+//
+//   Go o=goes(able_of(SALTBUSH,15),FOOTY_CONTESTED_MARK,flat_out(),7);
+//   footy_at(o.p.body(),o.f,o.g,o.now(470))        her, at what was 470 ms in the move as it was written
+//
+// The moves are techniques, written at the pace of a good adult. training/doing.cap puts one to a person's own time: steps no faster than she runs, a leap as long as her legs can throw her, a
+// swing as quick as her muscle and practice drive it. The ball keeps step with her, and a kick or a handball leaves as fast as her own foot or fist sent it.
+export struct Go { Able p;Footy f;Played g;Movement as_written;
+    int now(int ms){return kept_in_step_(self.as_written,self.f.m,ms);}
+}
+// What sort of thing each is, and what it is called in a week's training: every mark is practised as a mark, every kick as a drop punt. Only a run with the ball goes as fast as she can run:
+// anything else keeps its written pace unless that is beyond her.
+bool a_kick_(int move){return move>=FOOTY_DROP_PUNT&&move<=FOOTY_OFF_GROUND;}
+bool a_mark_(int move){return move>=FOOTY_CHEST_MARK&&move<=FOOTY_DIVING_MARK;}
+export int sort_of_(int move){if(a_kick_(move)){return KICKING;}if(move==FOOTY_HANDBALL){return THROWING;}if(move==FOOTY_CARRY||move==FOOTY_BOUNCE){return RUNNING;}return and_also(CATCHING,LEAPING);}
+string drilled_as_(int move,string name){if(a_kick_(move)){return "a drop punt";}if(move==FOOTY_HANDBALL){return "a handball";}if(a_mark_(move)){return "a mark";}return name;}
+export int kept_in_step_(Movement was,Movement is_,int ms){int n=was.l.len();int i=0;while(i<n-2&&was.l[i+1].at<=ms){i+=1;}return is_.l[i].at+(ms-was.l[i].at)*(is_.l[i+1].at-is_.l[i].at)/m_max(was.l[i+1].at-was.l[i].at,1);}
+export Go goes(Able p,int move,Effort e,int seed){Footy f=footy(move);Movement was=f.m;was.name=drilled_as_(move,was.name);Doing d=does_as(p,sort_of_(move),was,e,seed);f.m=d.movement();
+    for(int i=0;i<f.ball.len();i+=1){Spell s=f.ball[i];s.at=kept_in_step_(was,f.m,s.at);if(s.how==BALL_AWAY&&d.could()>0){s.going=ball_leaves(f,d.hit().speed);}}
+    for(int i=0;i<f.path.len();i+=3){f.path[i]=kept_in_step_(was,f.m,f.path[i]);}
+    return new Go{p:p,f:f,g:footy_played(p.body(),f),as_written:was};}
+// By where each plays, in the order of keel-sport's `sixteen`: full back, back pockets, half backs, wings, ruck, centre, rover, ruck rover, half forwards, forward pockets, full forward.
+// Five more wait on the bench: two midfielders, a second ruck, a half back and a small forward.
+export int role_at_(int who){if(who==16||who==17){return MIDFIELDER;}if(who==18){return RUCK;}if(who==19){return HALF_BACK;}if(who==20){return SMALL_FORWARD;}if(who==0){return DEFENDER;}if(who<=4){return HALF_BACK;}if(who<=6){return WING;}if(who==7){return RUCK;}if(who<=10){return MIDFIELDER;}if(who<=12){return HALF_BACK;}if(who<=14){return SMALL_FORWARD;}return KEY_FORWARD;}
+export Able able_of(int side,int who){int role=FIELD_UMPIRE;if(side<2){role=role_at_(m_clamp(who,0,20));}return key_athlete(Grown.Woman,role,211+side*132+who*13);}

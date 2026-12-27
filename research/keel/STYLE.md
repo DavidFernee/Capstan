@@ -26,6 +26,15 @@ KeelPerson anna = keel_person(12)
 - **No bare `true` or `false` in a call.** Nobody can read what it means.
 - **Say what is slow.** If a call takes minutes, its comment says so.
 
+## One level upon another
+
+A kind of person made out of another kind holds the one before it. When Capstan has inheritance, only the declaration should need to change, so:
+
+- Hold one parent, in a field used for nothing else.
+- Give no two levels a member of the same name, unless the upper one hides the lower.
+- Reach the lower level from outside through a method, as `wing.athlete()` is.
+- Make the lower level on the spot, and keep no other name for it. If somebody could change a person after handing it to an athlete, the athlete would change behind its training.
+
 ## Private names
 
 Capstan keeps every name of a whole program apart, private ones too, so two libraries that each have a helper called `apart_` cannot be used together. Begin a helper's name, and a constant's, with

@@ -33,6 +33,8 @@ export struct KeelPerson {
     private KeelPose pose;
     private int top;
     private int shorts;
+    private Physique? built;            // a body made elsewhere, by training for one
+    private Stance? held;               // a moment of some movement, in place of a pose
 
     KeelPerson woman() { self.sex = 1; return self; }
     KeelPerson man() { self.sex = 0; return self; }
@@ -43,7 +45,9 @@ export struct KeelPerson {
     KeelPerson trained(int amount) { self.fitness = m_clamp(amount, 0, 1000); return self; }
     // Where their family is from: POLYNESIA, SOUTH_ASIA and the others in research/keel-visage/lib/folk.cap.
     KeelPerson from(int place) { self.home = m_clamp(place, 0, PLACES - 1); return self; }
-    KeelPerson doing(KeelPose pose) { self.pose = pose; return self; }
+    KeelPerson doing(KeelPose pose) { self.pose = pose; self.held = none; return self; }
+    // As a movement has them at one moment: a KeelMotion's pose(ms). It is kept to what a body can do before they are drawn.
+    KeelPerson standing_as(Stance moment) { self.held = moment; return self; }
     KeelPerson wearing(int top, int shorts) {
         self.top = top & 0xFFFFFF;
         self.shorts = shorts & 0xFFFFFF;
@@ -52,6 +56,7 @@ export struct KeelPerson {
 
     // The body they come out with.
     Physique body() {
+        if (let b = self.built) { return b; }
         Physique usual = build_of(self.number);
         bool she = usual.woman;
         if (self.sex != NOT_SAID) { she = self.sex == 1; }
@@ -80,6 +85,7 @@ export struct KeelPerson {
             a.bottoms = kit_(paints, 0, self.shorts, self.shorts, self.shorts, 0, 0);
         }
         a.pose = keel_stance(self.pose, a.b);
+        if (let moment = self.held) { a.pose = moment; }
         return a;
     }
 
@@ -87,29 +93,51 @@ export struct KeelPerson {
     Pixmap photo(KeelCare care) {
         Paints paints = paints();
         Athlete a = self.athlete(paints);
-        int wide = 440;
-        int samples = 4;
-        if (care == KeelCare.Quick) { a.coarse = 2000; }
-        if (care == KeelCare.Good) { wide = 640; samples = 16; }
-        if (care == KeelCare.Fine) { wide = 880; samples = 48; }
-        Camera_ camera = view_(paints, mm3(0, a.b.tall / 2, 60), -40, 9500, 1000, 175, 6);
-        a.enter(camera);
-        if (care != KeelCare.Quick) { grassed(camera); }
-        return camera.take(wide, wide * 5 / 4, samples);
+        // A movement takes them across the ground, so the camera follows; a jump is seen leaving it, so its height does not.
+        int across = 0;
+        int along = 60;
+        if (let moment = self.held) {
+            across = moment.n[0];
+            along = moment.n[2];
+        }
+        return keel_photo_of(a, paints, care, across, along);
     }
 
     bool chose_a_body() {
+        if (let b = self.built) { return b.tall > 0; }
         return self.sex != NOT_SAID || self.tall_mm != NOT_SAID || self.kilograms != NOT_SAID || self.years != NOT_SAID
             || self.fitness != NOT_SAID;
     }
+}
+
+// The same photograph of somebody who has been made and dressed already, with the camera on a place so far across and ahead, mm.
+export Pixmap keel_photo_of(Athlete a, Paints paints, KeelCare care, int across, int ahead) {
+    int wide = 440;
+    int samples = 4;
+    if (care == KeelCare.Quick) { a.coarse = 2000; }
+    if (care == KeelCare.Good) { wide = 640; samples = 16; }
+    if (care == KeelCare.Fine) { wide = 880; samples = 48; }
+    Camera_ camera = view_(paints, mm3(across, a.b.tall / 2, ahead), -40, 9500, 1000, 175, 6);
+    a.enter(camera);
+    if (care != KeelCare.Quick) { grassed(camera); }
+    return camera.take(wide, wide * 5 / 4, samples);
 }
 
 // Somebody. The same number is always the same person.
 export KeelPerson keel_person(int number) {
     return new KeelPerson{
         number: m_clamp(number, 0, 1000000), sex: NOT_SAID, tall_mm: NOT_SAID, kilograms: NOT_SAID, years: NOT_SAID,
-        fitness: NOT_SAID, home: NOT_SAID, pose: KeelPose.Standing, top: NOT_SAID, shorts: NOT_SAID
+        fitness: NOT_SAID, home: NOT_SAID, pose: KeelPose.Standing, top: NOT_SAID, shorts: NOT_SAID,
+        built: none, held: none
     };
+}
+
+// Somebody who has the body they are given, as an athlete's is after training. There is only ever the one body: what they can
+// do and how they look both come from it. Saying how tall or heavy they are changes nothing after this.
+export KeelPerson keel_person_of(Physique body, int number) {
+    KeelPerson p = keel_person(number);
+    p.built = body;
+    return p;
 }
 
 // The stance each pose stands for, for a body that is to stand in it.

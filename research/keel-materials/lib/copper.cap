@@ -1,0 +1,18 @@
+// Copper touching iron in the sea: how much faster the iron goes, how soon the head of a bolt under copper sheathing is gone, and how iron in turn saves the copper.
+//
+//   int r=copper_round(qn(25,1000),qn(50,1000));             copper within 50 mm all round the end of a 25 mm iron bolt, times the bolt's own face
+//   int e=q_mul(SEA_IRON,copper_speeds(r));                   what the sea takes from that face then, thousandths of a millimetre a year; SEA_IRON is in rust.cap
+//   head_gone(qn(12,1000),e)                                  years until a head 12 mm thick is gone, and the bolt holds nothing
+//
+// Areas are one over the other; thickness and reach metres. Any argument from 0 to 1,000,000 is safe; nothing here allocates or stops the program. Needs real.cap and load.cap.
+//
+// Iron rusts in the sea as fast as air dissolved in the water can reach it. Copper joined to it gathers that air too, and the iron pays: so its rate grows by so much for each of its own area that the copper has (Whitman and Russell, 1924, as https://skb.se/upload/publications/pdf/TR-05-06.pdf tells it).
+// Copper and mild steel of equal area: 0.27 mm a year, three times the steel alone (Astley and Scholes, 1974, the same report). That one test sets the 2 here.
+export int copper_speeds(int ratio){return Q_ONE+2*q_clamp(ratio,0,q_int(1000000));}
+// How much copper there is round the end of a round bolt, times the bolt's face, if all within so far of its edge counts. HOW FAR THAT IS in a ship was not found: it is for the caller to say, and everything hangs on it.
+export int copper_round(int thick,int reach){if(thick<=0||reach<=0){return 0;}int x=q_min(up(lg(reach)-lg(thick)),q_int(500));return 4*q_mul(x,Q_ONE+x);}
+// Years until a head so thick, open to the sea on its face, is gone at so many thousandths of a millimetre a year. FULL if never. The shank inside the timber is out of the sea's way; rust.cap has that.
+export int head_gone(int thick,int rate){if(thick<=0){return 0;}if(rate<=0){return FULL;}return up(lg(thick)-lg(rate)+MILLION);}
+// THE OTHER WAY ABOUT. Iron joined to copper saves it. Sir Humphry Davy, 1824: with iron or zinc from a twentieth down to a 110th of the copper's area it did not waste at all; below that it did, the more the less there was; and even a thousandth of iron saved some (Paris's Life of him, https://dev.gutenberg.org/files/45395/45395-h/45395-h.htm ,
+// seen in a search extract). How much of the copper's loss is saved, a share: in proportion under a 110th, ASSUMED. But saved copper fouled with weed, for it is by wasting that it keeps clean, and the plan was given up.
+export int iron_guards(int share){return q_min(110*q_clamp(share,0,Q_ONE),Q_ONE);}

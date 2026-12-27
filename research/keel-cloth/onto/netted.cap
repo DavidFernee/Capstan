@@ -1,0 +1,19 @@
+// Keel cloth: onto, net. Silk net thread by thread: six-sided holes, two and a half millimetres from the middle of one to the next, as the machines of the nineteenth century made it (bobbinet: John Heathcoat's patent of 1808, England).
+// Each side of a hole is two narrow strips crossed along their length, so that it can be seen from any side and lets light by as thread does: looked at along the cloth a net closes up, and looked through it is hardly there.
+const int HOLE=40;const int HOLE_ROW=35;const int HOLE_SIDE=23;      // a sixteenth of a millimetre each; 102 holes across and 58 pairs of rows down fill lib/draw's NET_ACROSS and NET_DOWN
+const int THREAD_WIDE=6;const int THREAD_HIGH=4;                     // half of it, 1/32 mm
+// What there is of the net on one triangle of f whose corners say where on the net they are.
+export void net_over(Carved net,Carved f,List<int> n,int a,int b,int c){int ka=n[4+a*7+6]&0xFFFFFF;int kb=n[4+b*7+6]&0xFFFFFF;int kc=n[4+c*7+6]&0xFFFFFF;int ua=ka>>12;int va=ka&4095;int bu=on_net((kb>>12)-ua,4080);int bv=on_net((kb&4095)-va,4060);int cu=on_net((kc>>12)-ua,4080);int cv=on_net((kc&4095)-va,4060);
+    int all_=bu*cv-bv*cu;if(all_==0){return;}int u0=ua+m_min(0,m_min(bu,cu))-HOLE;int u1=ua+m_max(0,m_max(bu,cu))+HOLE;int v0=va+m_min(0,m_min(bv,cv))-HOLE_ROW;int v1=va+m_max(0,m_max(bv,cv))+HOLE_ROW;if(u1-u0>2000||v1-v0>2000){return;}
+    P3 pa=corner_of(f.pos,a);P3 ab=less(corner_of(f.pos,b),pa);P3 ac=less(corner_of(f.pos,c),pa);P3 na=corner_of(f.nor,a);P3 nb=corner_of(f.nor,b);P3 nc=corner_of(f.nor,c);P3 up=one_long(p3((na.x+nb.x+nc.x)*16,(na.y+nb.y+nc.y)*16,(na.z+nb.z+nc.z)*16));
+    for(int row=whole_under(v0,HOLE_ROW);row<=whole_under(v1,HOLE_ROW);row+=1){int shift=0;if((row&1)!=0){shift=HOLE/2;}for(int col=whole_under(u0-shift,HOLE);col<=whole_under(u1-shift,HOLE);col+=1){int x=col*HOLE+shift-ua;int y=row*HOLE_ROW-va;
+        for(int k=0;k<3;k+=1){int x0=HOLE/2;int y0=-HOLE_SIDE/2;int x1=HOLE/2;int y1=HOLE_SIDE/2;if(k==1){y0=y1;x1=0;y1=HOLE_SIDE;}if(k==2){x0=0;y0=HOLE_SIDE;x1=-HOLE/2;y1=HOLE_SIDE/2;}x0+=x;x1+=x;y0+=y;y1+=y;
+            // How much of each corner there is at either end, and how much of the thread lies inside.
+            int b0=x0*cv-y0*cu;int b1=x1*cv-y1*cu;int c0=bu*y0-bv*x0;int c1=bu*y1-bv*x1;int whole=all_;if(whole<0){whole=-whole;b0=-b0;b1=-b1;c0=-c0;c1=-c1;}int from=0;int to=1024;
+            for(int e=0;e<3;e+=1){int g=b0;int h=b1;if(e==1){g=c0;h=c1;}if(e==2){g=whole-b0-c0;h=whole-b1-c1;}if(g<0&&h<0){to=-1;break;}if(g<0){from=m_max(from,g*1024/(g-h));}if(h<0){to=m_min(to,g*1024/(g-h));}}
+            if(to<=from){continue;}P3 p=on_the_way(pa,ab,ac,b0+(b1-b0)*from/1024,c0+(c1-c0)*from/1024,whole);P3 q=on_the_way(pa,ab,ac,b0+(b1-b0)*to/1024,c0+(c1-c0)*to/1024,whole);P3 d=less(q,p);if(far_apart(p,q)<2){continue;}P3 side=one_long(across_both(one_long(d),up));strip_of(net,p,q,side,THREAD_WIDE,up);strip_of(net,p,q,up,THREAD_HIGH,side);}}}}
+void strip_of(Carved net,P3 p,P3 q,P3 across,int half,P3 faces){int o=net.pos.len()/3;for(int i=0;i<4;i+=1){P3 a=p;if(i>1){a=q;}int s=half;if(i%2==1){s=-half;}P3 at_=along_by(a,across,s);net.pos.push(at_.x);net.pos.push(at_.y);net.pos.push(at_.z);net.nor.push(faces.x>>6);net.nor.push(faces.y>>6);net.nor.push(faces.z>>6);for(int k=0;k<3;k+=1){net.grain.push(0);}}net.face_(0,o,o+1,o+2,false);net.face_(0,o+1,o+3,o+2,false);}
+P3 on_the_way(P3 o,P3 ab,P3 ac,int b,int c,int whole){return p3(o.x+(ab.x*b+ac.x*c)/whole,o.y+(ab.y*b+ac.y*c)/whole,o.z+(ab.z*b+ac.z*c)/whole);}
+P3 corner_of(List<int> l,int i){return p3(l[i*3],l[i*3+1],l[i*3+2]);}
+int on_net(int d,int all_){if(d>all_/2){return d-all_;}if(d< -all_/2){return d+all_;}return d;}
+int whole_under(int a,int b){if(a<0){return -((b-1-a)/b);}return a/b;}

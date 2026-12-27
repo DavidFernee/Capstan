@@ -1,0 +1,407 @@
+// Checks the shared frame with a small game made for it, and hands it saves and replays that have been spoiled in every way we could think of.
+const int C_GO = 0;
+const int C_FIRE = 1;
+const int C_LEVER = 2;
+const int C_EASED = 3;
+const int C_LOOK = 4;
+
+struct Pins {
+    int x;
+    int score;
+    List<int> trail;
+    List<int> caught;          // grows
+    KeelWorld world;
+    KeelCamera eye;
+    fn(int, int) -> int floor;
+    bool leaks;                // when set, the game breaks the rule: it looks at something that it does not name in keep
+    int hidden;
+}
+Pins pins_new(int seed, int players) {
+    Pins p = new Pins{x: 0, score: 0, trail: new List<int>(8, 0), caught: new List<int>(),
+        world: keel_world(24, seed), eye: keel_camera().behind(9000, 3000).around(12000).beside(20000,
+        6000).above(40000)
+        .through_eyes(300, 1600), floor: |int x, int z| -> int { return x / 7 - z / 5; }, leaks: false, hidden: 0};
+    for (int i = 0; i < 12; i += 1) {
+        int _pin = p.world.add(1 + i % 3, p.world.chance(60000) - 30000, 0, p.world.chance(60000) - 30000,
+            p.world.chance(65536));
+    }
+    return p;
+}
+impl KeelRules<Pins> for Pins {
+    void tick(Pins self, KeelHands hands) {
+        self.world.next();
+        self.x = gf_within(self.x + hands.much(0, C_GO) / 10 + hands.much(1, C_GO) / 10, -50000, 50000);
+        for (int i = 0; i < self.world.places(); i += 1) {
+            int pin = self.world.in_place(i);
+            if (pin == 0) { continue; }
+            int way = self.world.faces(pin) + self.world.chance(400) - 200;
+            self.world.move(pin, self.world.across(pin) + keel_sin(way) / 100, 0,
+                self.world.back(pin) + keel_cos(way) / 100, way);
+        }
+        if (hands.begun(0, C_FIRE)) {
+            int near = self.world.nearest(1, self.x, 0, 25000, 0);
+            if (near != 0) {
+                self.score += 1;
+                self.trail[self.score % self.trail.len()] = self.world.across(near);
+                self.world.remove(near);
+                int _new = self.world.add(1, self.world.chance(60000) - 30000, 0, 0, 0);
+            }
+        }
+        if (self.leaks) {
+            self.hidden += 1;
+            if (self.hidden == 1000) { self.x = 7; }
+        }
+        self.eye.look(hands.much(0, C_LOOK), 40);
+        if (self.score % 7 == 6 && hands.begun(0, C_FIRE)) { self.eye.next_view(); }
+        fn(int, int) -> int gf_floor = self.floor;
+        self.eye.follow(self.x, 1000, 0, self.x, 60, gf_floor);
+    }
+    void keep(Pins self, KeelSave save) {
+        save.part("pins");
+        self.x = save.number(self.x, -50000, 50000);
+        self.score = save.number(self.score, 0, 100000);
+        save.numbers(self.trail, -40000000, 40000000);
+        save.row(self.caught, 6, 0, 9);
+        if (save.version() >= 2) { save.must(self.score >= 0); }
+        self.world.keep(save);
+        self.eye.keep(save);
+    }
+}
+KeelGame<Pins> pins_game(string name, int version) {
+    return keel_game<Pins>(name, version, 60, |int seed, int players| -> Pins { return pins_new(seed, players); },
+        keel_controls()
+        .held(C_GO, "ArrowRight", 1000).held(C_GO, "ArrowLeft", -1000).stick(C_GO, 0, 1000).tap(C_FIRE,
+        "Space").lever(C_LEVER, "KeyW", 1000).lever(C_LEVER, "KeyS", -1000)
+        .lever_to(C_LEVER, "KeyX", 0).held(C_EASED, "KeyE", 1000).eased(C_EASED, 500).drag(C_LOOK, 0, 2)
+        .player(1).held(C_GO, "KeyL", 1000).held(C_GO, "KeyJ", -1000));
+}
+
+struct Tally { int bad; }
+void c_say(Tally t, bool so, string what) {
+    if (so) {
+        println($"ok    {what}");
+    } else {
+        println($"FAIL  {what}");
+        t.bad += 1;
+    }
+}
+string c_or(string? text) {
+    if (let s = text) { return s; }
+    return "";
+}
+bool c_opens(KeelOpened got, KeelOpened wanted) { return got == wanted; }
+
+// Plays with no plan, but the same way each time.
+void c_play(KeelGame<Pins> g, int ticks, int luck) {
+    int n = luck;
+    for (int i = 0; i < ticks; i += 1) {
+        n = (n * 1103515245 + 12345) & 0x7FFFFFFF;
+        int k = (n >> 8) % 40;
+        if (k < g.controls().keys()) { g.controls().key_down(k); }
+        if (k >= 20 && k - 20 < g.controls().keys()) { g.controls().key_up(k - 20); }
+        if (k == 39) { g.controls().drawn_by(n % 31 - 15, 0, 0); }
+        g.step();
+    }
+}
+
+// How long a vector of the camera's is, against one.
+bool c_square(KeelCamera e) {
+    List<int> v = new List<int>();
+    for (int i = 0; i < 3; i += 1) { v.push(e.right(i)); }
+    for (int i = 0; i < 3; i += 1) { v.push(e.top(i)); }
+    for (int i = 0; i < 3; i += 1) { v.push(e.ahead(i)); }
+    for (int a = 0; a < 3; a += 1) {
+        for (int b = 0; b < 3; b += 1) {
+            int d = (v[a * 3] * v[b * 3] + v[a * 3 + 1] * v[b * 3 + 1] + v[a * 3 + 2] * v[b * 3 + 2]) / KEEL_ONE;
+            int want = 0;
+            if (a == b) { want = KEEL_ONE; }
+            if (gf_size(d - want) > 60) { return false; }
+        }
+    }
+    return true;
+}
+
+void c_clock(Tally t) {
+    KeelClock c = keel_clock(60);
+    int ticks = 0;
+    int left = 10000000;
+    int n = 5;
+    while (left > 0) {
+        n = (n * 1103515245 + 12345) & 0x7FFFFFFF;
+        int go = gf_least(3000 + (n >> 8) % 40000, left);
+        left -= go;
+        ticks += c.pass(go);
+    }
+    c_say(t, ticks == 600, "ten seconds in uneven pieces are 600 ticks");
+    c_say(t, c.pass(900000) == 5 && c.pass(16000) == 0, "a page that stood still owes five ticks and no more");
+    c.pause();
+    c_say(t, c.pass(100000) == 0 && c.paused(), "nothing passes while it is paused");
+    c.go_on();
+    c.at_pace(400);
+    c_say(t, c.pass(50000) == 12, "four times the pace is four times the ticks");
+}
+void c_controls(Tally t) {
+    KeelGame<Pins> g = pins_game("pins", 1);
+    KeelControls c = g.controls();
+    c_say(t, c.mistake() == "", "the controls name only keys that there are");
+    c_say(t, keel_controls().held(0, "Left", 1).mistake() != ""
+        && keel_controls().tap(32, "KeyA").mistake() != "", "a key or an action that there is not is found out");
+    c.key_down(2);
+    c.key_up(2);
+    g.step();
+    bool once = g.hands().begun(0, C_FIRE);
+    g.step();
+    c_say(t, once && !g.hands().on(0, C_FIRE), "a key pressed and let go between two ticks counts once");
+    c.key_down(0);
+    c.key_down(1);
+    g.step();
+    c_say(t, g.hands().much(0, C_GO) == 0, "left and right together are neither");
+    c.key_up(1);
+    c.key_down(3);
+    for (int i = 0; i < 30; i += 1) { g.step(); }
+    c.key_up(3);
+    for (int i = 0; i < 9; i += 1) { g.step(); }
+    int lever = g.hands().much(0, C_LEVER);
+    c_say(t, lever >= 499 && lever <= 501 && g.hands().much(0, C_GO) == 1000,
+        "a lever moves while its key is down and stays where it was left");
+    c.key_down(6);
+    for (int i = 0; i < 15; i += 1) { g.step(); }
+    int half = g.hands().much(0, C_EASED);
+    c_say(t, half > 480 && half < 520, "an eased key is half way in half its time");
+    c.let_go();
+    c.axis(0, 0, 100);
+    g.step();
+    bool still = g.hands().much(0, C_GO) == 0;
+    c.axis(0, 0, 1000);
+    g.step();
+    c_say(t, still && g.hands().much(0, C_GO) == 1000,
+        "a stick near its middle is let go of, and all the way is all the way");
+    c.let_go();
+    c.drawn_by(1000, 0, 0);
+    int moved = 0;
+    for (int i = 0; i < 6; i += 1) {
+        g.step();
+        moved += g.hands().much(0, C_LOOK);
+    }
+    c_say(t, moved == 2000, "a quick pull of the mouse is not lost, though it takes more than one tick");
+    c.key_down(-1);
+    c.key_down(99);
+    c.key_up(99);
+    c.axis(9, 9, 5);
+    c.pad_button(-1, 3, 5);
+    c.on_screen(8, 77, 1);
+    c_say(t, g.hands().much(9, 9) == 0 && g.hands().much(-1, 0) == 0,
+        "keys, pads and players that are not there are passed over");
+    g.begin(3, 2);
+    c.key_down(7);
+    g.step();
+    c_say(t, g.hands().much(1, C_GO) == 1000 && g.hands().much(0, C_GO) == 0,
+        "each of two players has their own keys");
+}
+void c_world(Tally t) {
+    KeelWorld w = keel_world(3, 9);
+    int a = w.add(5, 100, 0, 0, 0);
+    int b = w.add(5, 5000, 0, 0, 65000);
+    int c = w.add(6, 10, 0, 0, 0);
+    c_say(t, w.add(5, 0, 0, 0, 0) == 0 && w.things() == 3, "a full world takes no more");
+    w.remove(a);
+    int d = w.add(7, 200, 0, 0, 0);
+    w.move(a, 9999, 9, 9, 9);
+    w.remove(a);
+    c_say(t, !w.has(a) && w.has(d) && w.across(d) == 200 && w.kind_of(a) == 0,
+        "the name of a thing that has gone never reaches what took its place");
+    c_say(t, w.nearest(5, 0, 0, 5000, 0) == b && w.nearest(5, 0, 0, 4999, 0) == 0 && w.nearest(5, 0, 0, 9000, b) == 0
+        && w.has(c), "the nearest is within reach, of its kind and not the one left out");
+    w.next();
+    w.move(b, 6000, 0, 0, 1000);
+    c_say(t, w.across_at(b, 500) == 5500 && w.faces_at(b, 500) == 232,
+        "between two ticks a thing is half way, and turns the short way");
+    bool even = true;
+    List<int> seen = new List<int>(6, 0);
+    for (int i = 0; i < 60000; i += 1) {
+        int n = w.chance(6);
+        seen[n] = seen[n] + 1;
+    }
+    for (int i = 0; i < 6; i += 1) { even = even && seen[i] > 9600 && seen[i] < 10400; }
+    c_say(t, even, "a die thrown 60,000 times shows each face about as often");
+}
+void c_cameras(Tally t) {
+    bool square = true;
+    bool above = true;
+    fn(int, int) -> int gf_floor = |int x, int z| -> int { return x / 3; };
+    KeelCamera e = keel_camera().behind(11000, 200).through_eyes(300, 1600).around(9000).beside(30000,
+        8000).above(50000);
+    for (int view = 0; view < 5; view += 1) {
+        e.show(view);
+        for (int i = 0; i < 700; i += 1) {
+            int x = i * 60 - 20000;
+            e.look(97, 61 - i % 120);
+            e.closer(i % 9 - 4);
+            e.follow(x, x / 3, i * 45, i * 93, 60, gf_floor);
+            square = square && c_square(e);
+            if (view != 1) { above = above && e.eye(1) >= gf_floor(e.eye(0), e.eye(2)) + 899; }
+        }
+    }
+    c_say(t, square, "in all five views, right, top and ahead stay square to each other");
+    c_say(t, above, "no view goes below the ground");
+    KeelCamera slow = keel_camera().behind(10000, 3000);
+    KeelCamera quick = keel_camera().behind(10000, 3000);
+    fn(int, int) -> int gf_flat = |int x, int z| -> int { return 0; };
+    slow.follow(0, 0, 0, 0, 30, gf_flat);
+    quick.follow(0, 0, 0, 0, 120, gf_flat);
+    for (int i = 0; i < 15; i += 1) { slow.follow(0, 0, 0, 16384, 30, gf_flat); }
+    for (int i = 0; i < 60; i += 1) { quick.follow(0, 0, 0, 16384, 120, gf_flat); }
+    c_say(t, gf_size(slow.eye(0) - quick.eye(0)) < 500 && slow.eye(0) < -5000,
+        "it swings round as fast at 30 ticks a second as at 120");
+    int worst = 0;
+    for (int a = 0; a < 65536; a += 7) {
+        worst = gf_within(gf_size(keel_sin(a) * keel_sin(a) + keel_cos(a) * keel_cos(a) - KEEL_ONE * KEEL_ONE), worst,
+            1000000000);
+    }
+    c_say(t, worst < 134218, "sine and cosine squared make one, to a two thousandth");
+}
+void c_saves(Tally t) {
+    KeelGame<Pins> g = pins_game("pins", 1);
+    g.begin(77, 2);
+    c_play(g, 900, 5);
+    string text = c_or(g.saved());
+    KeelGame<Pins> other = pins_game("pins", 1);
+    c_say(t, c_opens(other.load(taint(text)), KeelOpened.Done) && c_or(other.saved()) == text,
+        "a save that is loaded and saved again is the same, letter for letter");
+    c_play(g, 700, 6);
+    g.controls().let_go();
+    string later = c_or(g.saved());
+    KeelGame<Pins> third = pins_game("pins", 1);
+    bool opened = c_opens(third.load(taint(text)), KeelOpened.Done);
+    third.controls().let_go();
+    c_say(t, opened && later != text && third.ticks() == 900 && g.ticks() == 1600,
+        "a loaded game goes on from its own tick");
+
+    c_say(t, c_opens(pins_game("tins", 1).load(taint(text)), KeelOpened.AnotherGame),
+        "another game's save is refused");
+    c_say(t, c_opens(pins_game("pins", 2).load(taint(text)), KeelOpened.AnotherVersion),
+        "and an older version's, unless the game says that it can");
+    c_say(t, c_opens(pins_game("pins", 2).opens_since(1).load(taint(text)), KeelOpened.Done),
+        "if it says so, it is loaded");
+    string newer = c_or(pins_game("pins", 3).saved());
+    c_say(t, c_opens(g.load(taint(newer)), KeelOpened.AnotherVersion), "a newer version's is refused");
+    c_say(t, c_opens(g.load(taint("")), KeelOpened.NotOne)
+        && c_opens(g.load(taint("hello\n")), KeelOpened.NotOne)
+        && c_opens(g.load(taint("keel-save-1")), KeelOpened.NotOne)
+        && c_opens(g.load(taint("keel-save-1\n")), KeelOpened.AnotherGame)
+        && c_opens(g.load(taint(c_or(g.taped()))), KeelOpened.NotOne),
+        "what is not a save at all is refused, a replay among them");
+    c_say(t, c_opens(g.load(taint(text + "0\n")), KeelOpened.Damaged)
+        && c_opens(g.load(taint(text.slice(0, text.len() - 3) + "\n")), KeelOpened.Damaged),
+        "one number too many, or too few, is refused");
+    bool cut = true;
+    for (int i = 0; i < text.len(); i += 1) { cut = cut && g.load(taint(text.slice(0, i))) != KeelOpened.Done; }
+    c_say(t, cut && c_or(g.saved()) == later,
+        "a save cut short anywhere is refused, and the game is as it was");
+    List<string> many = new List<string>();
+    for (int i = 0; i < 26000; i += 1) { many.push("1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1"); }
+    c_say(t, c_opens(g.load(taint("keel-save-1\n" + join(many, "\n") + "\n")), KeelOpened.NotOne),
+        "a save with too many numbers is refused");
+    c_say(t, c_opens(g.load(taint("keel-save-1\n99999999999999999999999\n")), KeelOpened.NotOne)
+        && c_opens(g.load(taint("keel-save-1\n0x10 1\n")), KeelOpened.NotOne),
+        "and so are numbers that are not whole numbers, or are past all counting");
+    c_say(t, keel_withstands(g, text, false, "9", 1), "every character in turn made a 9");
+    c_say(t, keel_withstands(g, text, false, "-", 1), "a minus");
+    c_say(t, keel_withstands(g, text, false, " ", 1), "a space");
+    c_say(t, keel_withstands(g, text, false, "", 1), "taken out");
+    c_say(t, keel_withstands(g, text, false, "77777", 3), "made much larger");
+    c_say(t, keel_withstands(g, text, false, "\n", 3), "a new line");
+}
+void c_replays(Tally t) {
+    KeelGame<Pins> g = pins_game("pins", 1);
+    g.begin(123, 2);
+    c_play(g, 5000, 11);
+    string tape = c_or(g.taped());
+    string end = c_or(g.saved());
+    KeelGame<Pins> again = pins_game("pins", 1);
+    bool opened = c_opens(again.watch(taint(tape)), KeelOpened.Done);
+    c_say(t, opened && again.replay() == KeelShown.Going, "a replay opens");
+    for (int i = 0; i < 5200; i += 1) { again.step(); }
+    c_say(t, again.replay() == KeelShown.Same && again.ticks() == 5000 && c_or(again.saved()) == end,
+        "it ends when it ended, with the same game to the last number");
+    c_say(t, c_or(again.taped()) == tape, "a replay that is taped is the same replay");
+
+    KeelGame<Pins> phone = pins_game("pins", 1);
+    phone.show_by(KeelEdition.Mobile);
+    if (phone.watch(taint(tape)) == KeelOpened.Done) {
+        for (int i = 0; i < 5200; i += 1) { phone.step(); }
+    }
+    c_say(t, phone.pictures_a_second() == 30 && phone.edition() == KeelEdition.Mobile
+        && phone.replay() == KeelShown.Same && c_or(phone.saved()) == end,
+        "the mobile edition draws less often and plays the very same game");
+
+    // From a save, and then somebody takes over half way.
+    if (g.load(taint(end)) == KeelOpened.Done) { c_play(g, 1500, 4); }
+    string second = c_or(g.taped());
+    string end2 = c_or(g.saved());
+    c_say(t, c_opens(again.watch(taint(second)), KeelOpened.Done) && again.ticks() == 5000,
+        "a game that was loaded is taped from there");
+    for (int i = 0; i < 1500; i += 1) { again.step(); }
+    c_say(t, again.replay() == KeelShown.Same && c_or(again.saved()) == end2, "and shown from there");
+    if (again.watch(taint(tape)) == KeelOpened.Done) {
+        for (int i = 0; i < 1300; i += 1) { again.step(); }
+        again.play_from_here();
+        c_play(again, 1000, 99);
+    }
+    string third = c_or(again.taped());
+    string end3 = c_or(again.saved());
+    c_say(t, again.replay() == KeelShown.Nothing && c_opens(g.watch(taint(third)), KeelOpened.Done),
+        "a player can take over from a replay, and that is taped too");
+    for (int i = 0; i < 2300; i += 1) { g.step(); }
+    c_say(t, g.replay() == KeelShown.Same && c_or(g.saved()) == end3, "with both parts in it");
+
+    KeelGame<Pins> newer = pins_game("pins", 2).opens_since(1);
+    c_say(t, c_opens(newer.watch(taint(tape)), KeelOpened.AnotherVersion),
+        "a replay of another version is refused, because it would show another game");
+    c_say(t, c_opens(g.watch(taint(end)), KeelOpened.NotOne), "a save is not a replay");
+    KeelGame<Pins> leaky = pins_game("pins", 1);
+    leaky.rules().leaks = true;
+    c_play(leaky, 1300, 5);
+    c_say(t, c_opens(again.watch(taint(c_or(leaky.taped()))), KeelOpened.Done),
+        "a game that looks at what it does not keep");
+    for (int i = 0; i < 1300; i += 1) { again.step(); }
+    c_say(t, again.replay() == KeelShown.Differs, "is found out by its replay");
+    c_say(t, keel_withstands(g, third, true, "9", 5), "a replay with every fifth character made a 9");
+    c_say(t, keel_withstands(g, third, true, "-", 5), "a minus");
+    c_say(t, keel_withstands(g, third, true, " ", 5), "a space");
+    c_say(t, keel_withstands(g, third, true, "", 5), "or taken out");
+}
+void c_full(Tally t) {
+    // So many presses that the tape is full before the game is over.
+    KeelGame<Pins> g = pins_game("pins", 1);
+    int at_ = 0;
+    while (g.ticks() < 110000) {
+        for (int k = 0; k < 2; k += 1) {
+            g.controls().key_down(2);
+            g.controls().key_up(2);
+        }
+        g.controls().on_screen(0, 20, at_ % 2000 - 1000);
+        g.controls().on_screen(0, 21, at_ * 7 % 2000 - 1000);
+        at_ += 1;
+        g.step();
+    }
+    KeelGame<Pins> again = pins_game("pins", 1);
+    c_say(t, c_opens(again.watch(taint(c_or(g.taped()))), KeelOpened.Done),
+        "a tape that ran full can still be watched");
+    while (again.replay() == KeelShown.Going) { again.step(); }
+    c_say(t, again.replay() == KeelShown.Same && again.ticks() > 60000 && again.ticks() < 110000,
+        $"and is true as far as it goes: {again.ticks()} ticks");
+}
+
+int main() {
+    Tally t = new Tally{bad: 0};
+    c_clock(t);
+    c_controls(t);
+    c_world(t);
+    c_cameras(t);
+    c_saves(t);
+    c_replays(t);
+    c_full(t);
+    if (t.bad == 0) { println("PASS: the shared game frame"); }
+    return t.bad;
+}
