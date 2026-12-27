@@ -9,10 +9,11 @@
 // growing, more trucks are asked for. When the flames are out the burnt floor is damped down, and a run ends when that is done. The jets are shared evenly among the trucks at work, so the electric truck's pump does its share.
 export const int LASTS=28800;                     // a run is given up after eight hours
 export const int NOTHING=0;export const int TANKS_DRY=1;export const int BATTERY_LOW=2;export const int DIESEL_OUT=3;
-export struct Outcome { int area;int water;int flow;int hold;int out;int dry;int short_;int generator;int diesel;int megawatts;int flame;int trucks;int first;int from_battery;int seconds;int ended;int at_found;int at_arrival;int stopped;int flames_out; }
+export struct Outcome { int area;int water;int flow;int hold;int out;int dry;int short_;int generator;int diesel;int megawatts;int flame;int trucks;int first;int from_battery;int seconds;int ended;int at_found;int at_arrival;int stopped;int flames_out;int kept; }
 // area m2 burnt; water L; flow: L/min, the average while jets were at work until the fire was held; hold: s from first water until what burns is a tenth of the most that burnt since then, out: until the burnt floor is damped down too, -1 if never; dry: s from first water to
 // the tanks running empty with too little coming in, short_: how many seconds that went on; generator, diesel: s from the first truck's arrival to its battery being low and its diesel gone; first: which of these ran out first; seconds: how many were stepped.
 // at_found, at_arrival: m2 burnt by then; stopped, flames_out: s from first water until the fire last grew, and until nothing flames, -1 if never.
+// kept: 1 if it never left the first thing alight, 2 if it never left the first room, 3 if it did.
 // The electric truck's pump, watts: standing load, and the work done on the water, by the share of it that Berlin's rating leaves. Hydrants help by their own pressure.
 export int pump_watts(Drawn d,int flow,int from_pressure){int work=flow*m_most_(d.of(PUMP_PRESSURE)-from_pressure,150)/60;int rated=2000*1000/60;return d.of(IDLE)+work*(d.of(RATED_POWER)-d.of(IDLE))/rated;}
 export const int LOW_CHARGE=200;                  // thousandths of the battery left when the generator starts, as Berlin's does
@@ -23,7 +24,7 @@ export Outcome callout(Drawn d,Bank k){
     Premises h=premises(d,k);int found=d.of(FOUND);int jet=jet_gives(d);List<int> comes=new List<int>();int sent=found+d.of(CALL);int next=sent+d.of(TRAVEL);
     for(int i=0;i<d.of(FIRST_TRUCKS);i+=1){comes.push(next);next+=d.of(APART);}int arrives=comes[0];int asks=arrives+d.of(ASK_EVERY);
     int charge=(d.of(BATTERY)*d.of(START_CHARGE)/1000-d.of(DRIVE)*d.of(PER_KM)/10)*3600;int low=d.of(BATTERY)*LOW_CHARGE/1000*3600;int from_diesel=d.of(DIESEL_MINUTES)*60*(d.of(RATED_POWER)/100);
-    Outcome o=new Outcome{area:0,water:0,flow:0,hold:-1,out:-1,dry:-1,short_:0,generator:-1,diesel:-1,megawatts:0,flame:0,trucks:0,first:NOTHING,from_battery:0,seconds:0,ended:0,at_found:0,at_arrival:0,stopped:-1,flames_out:-1};int grew=0;int before=0;
+    Outcome o=new Outcome{area:0,water:0,flow:0,hold:-1,out:-1,dry:-1,short_:0,generator:-1,diesel:-1,megawatts:0,flame:0,trucks:0,first:NOTHING,from_battery:0,seconds:0,ended:0,at_found:0,at_arrival:0,stopped:-1,flames_out:-1,kept:0};int grew=0;int before=0;
     int tank=0;int here=0;int began=-1;int ml=0;int owed=0;List<int> given=new List<int>();List<int> alight=new List<int>();int last=0;int damped=0;
     for(int t=0;t<LASTS;t+=STEP){
         while(here<comes.len()&&comes[here]<=t){tank+=d.of(TANK);here+=1;}
@@ -41,6 +42,6 @@ export Outcome callout(Drawn d,Bank k){
             if(charge>low){charge-=w*STEP;o.from_battery+=w*STEP/60;if(charge<=low){o.generator=t-arrives;if(o.first==NOTHING){o.first=BATTERY_LOW;}}}else if(from_diesel>0){from_diesel-=w*STEP/100;if(from_diesel<=0){o.diesel=t-arrives;if(o.first==NOTHING){o.first=DIESEL_OUT;}}}}
         int all_=h.burnt();if(here>0&&t>=asks){if(all_>last+last/50){for(int i=0;i<d.of(MORE_TRUCKS)&&comes.len()<d.of(MOST_TRUCKS);i+=1){comes.push(t+d.of(TRAVEL)+i*d.of(APART));}}last=all_;asks+=d.of(ASK_EVERY);}
         o.seconds+=STEP;o.ended=t;if(h.burning()<Q_ONE/20&&began>=0&&damped>=q_to(h.burnt(),d.of(DAMP))){o.out=t-began;break;}}
-    int most=0;int held=0;for(int i=m_most_(began,0)/STEP;i<alight.len();i+=1){most=q_max(most,alight[i]);if(alight[i]>most/10){held=i+1;}}held=m_most_(held,began/STEP);o.area=q_to(h.burnt(),1);o.trucks=here;
+    int most=0;int held=0;for(int i=m_most_(began,0)/STEP;i<alight.len();i+=1){most=q_max(most,alight[i]);if(alight[i]>most/10){held=i+1;}}held=m_most_(held,began/STEP);o.area=q_to(h.burnt(),1);o.kept=3;if(h.parts.len()==1){o.kept=2;if(o.area<=d.of(ITEM)){o.kept=1;}}o.trucks=here;
     if(began>=0&&o.out>=0){o.hold=m_most_(held*STEP-began,0);int at_=m_least_((began+m_most_(o.hold,60))/STEP,given.len()-1);o.flow=given[at_]*60/m_most_(at_*STEP-began+STEP,1);}
     return o;}
