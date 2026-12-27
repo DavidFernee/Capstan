@@ -102,7 +102,7 @@ export struct Eye {
             int foul=ramp_(430,800,self.fall(u/4+3000,v+mat*5000,900))*coat.wear/1000;if(mat==FAIR_UNDER){foul=foul*3/2+coat.wear/6;}foul=m_clamp(foul,0,1000)*30/100;r+=(150-r)*foul/1000;g+=(140-g)*foul/1000;bl+=(115-bl)*foul/1000;self.rough+=foul/3;}
         else if(mat==CLEAR){r=0;g=0;bl=0;self.rough=45;self.f0=1300;self.through=true;self.plain_glass=true;}
         else if(mat==TINTED){r=0;g=0;bl=0;self.plain_glass=false;self.rough=95;self.f0=1250;self.through=true;}
-        else if((mat>=ENAMEL&&mat<=LOOKING_GLASS)||(mat>=CHEQUER&&mat<=RIBBED)){self.motor_finish(mat,r,g,bl,x,y,z);r=self.ar;g=self.ag;bl=self.ab;}
+        else if((mat>=ENAMEL&&mat<=LOOKING_GLASS)||(mat>=CHEQUER&&mat<=BARK)){self.motor_finish(mat,r,g,bl,x,y,z);r=self.ar;g=self.ag;bl=self.ab;}
         else if(mat==HOT_METAL){int f=760+self.fall(x*3,y*3+z*3,260)*48/100;r=r*f/1000;g=g*f/1000;bl=bl*f/1000;self.rough=430;self.f0=3600;}
         else if(mat==DECKING){int d=self.fall(x,z,2600);int f=800+d*32/100;r=r*f/1000;g=g*f/1000;bl=bl*f/1000;int worn=ramp_(560,760,self.fall(x+9000,z*2,7000))*25/100;r+=(r*3/2+60-r)*worn/1000;g+=(g*3/2+60-g)*worn/1000;bl+=(bl*3/2+55-bl)*worn/1000;self.rough=760;}
         else if(mat==ARMOUR||mat==WELD_EDGE){
@@ -131,7 +131,7 @@ export struct Eye {
         else if(mat==WINDOW_GLASS||mat==LENS){self.rough=30;self.f0=1200;self.through=true;self.pane=true;}
         else if(mat==PIANO){self.rough=60;self.f0=700;}
         else if(mat==TRIM){self.rough=560+self.fall(x*3,y*3+z*3,40)/8;self.f0=560;}
-        else if(mat==ALLOY){self.rough=300;self.f0=700;self.metal=850;}
+        else if(mat==ALLOY){int k=930+self.fall(x*2,y*2+z,170)*14/100;r=r*k/1000;g=g*k/1000;b=b*k/1000;self.rough=250+self.fall(x,y+z,330)*12/100;self.f0=700;self.metal=850;self.drawn_sheet(x,y,z);}
         else if(mat==LAMP_PLASTIC){self.rough=60;self.f0=900;int rib=self.fall(x*7,y*7+z*7,24);r=r*(760+rib/3)/1000;g=g*(760+rib/3)/1000;b=b*(760+rib/3)/1000;}
         else if(mat==ROAD_TYRE){int k=520+self.fall(x*2+z,y*2,90)*24/100;r=r*k/1000;g=g*k/1000;b=b*k/1000;int dust=ramp_(500,0,y)*self.fall(x,y+z,160)/1000*8/100;r+=(700-r)*dust/1000;g+=(610-g)*dust/1000;b+=(500-b)*dust/1000;self.rough=780;self.f0=560;}
         else if(mat==UPHOLSTERY){int k=880+self.fall(x*9+z*7,y*9,11)*24/100;r=r*k/1000;g=g*k/1000;b=b*k/1000;self.rough=860;self.f0=420;}
@@ -140,6 +140,7 @@ export struct Eye {
         else if(mat==TAPE){self.rough=240;self.f0=800;int k=960+self.fall(x*5,y*5+z*5,17)*8/100;r=r*k/1000;g=g*k/1000;b=b*k/1000;}
         else if(mat==PAD){int k=self.pad_tone(x,z);r=r*k/1000;g=g*k/1000;b=b*(k-8)/1000;self.rough=720+(k-900)/3;self.f0=560;}
         else if(mat==RIBBED){int u=x;if(m_abs(self.nx)>m_abs(self.nz)){u=z;}int lie=(u+7600000)%76;int up=self.co(lie*4096/76)/2;if(m_abs(self.nx)>m_abs(self.nz)){self.face(self.nx,self.ny,self.nz+up);}else{self.face(self.nx+up,self.ny,self.nz);}int k=930+self.fall(x+z,y/2,2600)*10/100-ramp_(560,800,self.fall((x+z)*3,y/5,500))*9/100-ramp_(500,0,y)*14/100;if((u+7600000)%762<4){k=k*75/100;}r=r*k/1000;g=g*k/1000;b=b*k/1000;self.rough=330;self.f0=650;}
+        else if(mat==BARK){int old=ramp_(470,560,self.fall((x+z)*3,y/3,420)*6/10+self.fall(x*4+z*4,y,130)*4/10);r+=(r*48/100-r)*old/1000;g+=(g*46/100-g)*old/1000;b+=(b*46/100-b)*old/1000;int k=880+self.fall(x*5+z*5,y*2,40)*22/100;r=r*k/1000;g=g*k/1000;b=b*k/1000;self.rough=900;self.f0=300;}
         else if(mat==VERGE){int k=700+self.fall(x,z,1700)*25/100+self.fall(z*2,x*2,70)*35/100;int dry=ramp_(430,700,self.fall(x+9000,z,4200)*6/10+self.fall(x,z,600)*4/10);r=(r+(r*17/10-r)*dry/1000)*k/1000;g=(g+(g*12/10-g)*dry/1000)*k/1000;b=b*k/1000;self.rough=900;self.f0=250;int q=self.fall(x,z,46);self.face(self.nx+(self.fall(x+9,z,46)-q)*18,self.ny,self.nz+(self.fall(x,z+9,46)-q)*18);}
         self.ar=r;self.ag=g;self.ab=b;}
     // Pressed and folded sheet is never quite flat: what is mirrored in it bends a little from place to place.
@@ -149,7 +150,7 @@ export struct Eye {
         self.rough=430;int wide=9-m_abs(along)*m_abs(along)/110;if(m_abs(over)>=wide){return;}self.rough=250;int t=over*5200/m_max(wide,3);int du=t*7/10;int dv=-t*7/10*lean;if(lean<0){du=t*7/10;dv=t*7/10;}
         if(way==2){self.face(self.nx+du,self.ny+dv,self.nz);}else if(way==1){self.face(self.nx+du,self.ny,self.nz+dv);}else{self.face(self.nx,self.ny+dv,self.nz+du);}}
     // Broomed concrete: clouds from the pour, dark where wheels have gone in and out, drips of oil where engines have stood, and fine cracks.
-    int pad_tone(int x,int z){int t=740+self.fall(x,z,3400)*13/100+self.fall(z,x,760)*13/100+self.fall(x*3,z/3,60)*9/100+self.fall(x*2,z*2,11)*16/100+self.fall(z+400,x*2,140)*8/100;int slab=((x+400000)/4000)*37+(z+400000)/4000;t+=dice(slab,61)*60/1023-30;
+    int pad_tone(int x,int z){int t=600+self.fall(x,z,3400)*18/100+self.fall(z,x,760)*20/100+self.fall(x*3,z/3,60)*10/100+self.fall(x*2,z*2,11)*16/100+self.fall(z+400,x*2,140)*17/100-ramp_(560,700,self.fall(x+800,z,1300)*6/10+self.fall(z,x+100,310)*4/10)*13/100;int slab=((x+400000)/4000)*37+(z+400000)/4000;t+=dice(slab,61)*60/1023-30;
         int lane=m_abs(m_abs(z+(self.fall(x,z,9000)-500)*4/10)-1010);t-=ramp_(420,120,lane)*(400+self.fall(x/4,z,340)*6/10)/1000*12/100;int oil=ramp_(610,760,self.fall(x+300,z*2+900,520))*ramp_(900,200,m_abs(z));t-=oil/1000*30/100;t-=ramp_(690,800,self.fall(x+5000,z+5000,1900))*16/100;
         int c=m_abs(self.fall(x,z+x/7,2700)-500+(self.fall(x*2,z*2,170)-500)/14);if(c<2&&self.fall(z,x,5200)>560){t=t*55/100;}return m_max(t,200);}
     void toward(int r,int g,int b,int k){self.ar+=(r-self.ar)*k/1000;self.ag+=(g-self.ag)*k/1000;self.ab+=(b-self.ab)*k/1000;}
