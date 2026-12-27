@@ -1,0 +1,622 @@
+// The files and directories of a CCAM v0.2-M run (amendment 1, G2-2 part b; migration plan §3.1).
+//
+// A program reaches files only through a directory it was given: the start directory, one that a
+// command-line argument named and whatever launched the program opened, or a new temporary one. The
+// input record lists those directories (CCAMMPlace). What is in them is part of the input record too,
+// but a directory can hold far more than a program looks at, so the machine takes it a piece at a time:
+// when an operation needs to know what is under a name, or which names a directory holds, and the record
+// has not said, the machine waits (CCAMMWant) until it is told (ccam_m_files_supply). It asks each
+// question once, before the operation changes anything, and keeps the answer for the rest of the run. So a
+// run is the same as if the whole record had been there from the start.
+//
+// What the program writes, makes and removes changes the machine's copy only; the trace has each change.
+// The results are those of the runtimes (runtime/capstan_rt.h, "Directory capabilities"): the same checks in
+// the same order, with the same numbers. Two things a record does not say, and the machine assumes: that a
+// directory may be written to if the program's rights to it allow that, and that nothing else changes the
+// files during the run.
+
+export const int CCAM_M_FS_READ = 1;
+export const int CCAM_M_FS_WRITE = 2;
+export const int CCAM_M_FS_CREATE = 4;
+export const int CCAM_M_FS_LIST = 8;
+
+// What is under a name. A negative number is the error of every operation that reaches it.
+const int CCAM_M_FS_UNKNOWN = 0;
+export const int CCAM_M_FS_DIRECTORY = 1;
+export const int CCAM_M_FS_FILE = 2;
+export const int CCAM_M_FS_LINK = 3;
+// A device, a pipe, a socket, or a file with more than one name: it is never read or written.
+export const int CCAM_M_FS_OTHER = 4;
+// A regular file that whoever runs the program may not read.
+export const int CCAM_M_FS_UNREADABLE = 5;
+// A regular file longer than CCAM_M_FS_LARGEST, whose bytes the record leaves out.
+export const int CCAM_M_FS_LARGE = 6;
+export const int CCAM_M_FS_LARGEST = 16777216;
+
+// The runtimes' error numbers (CAP_HE_* in runtime/capstan_rt.h).
+export const int CCAM_M_FS_BAD_ARGUMENT = -1;
+export const int CCAM_M_FS_CLOSED = -2;
+export const int CCAM_M_FS_LIMIT = -8;
+export const int CCAM_M_FS_DENIED = -20;
+export const int CCAM_M_FS_MISSING = -21;
+export const int CCAM_M_FS_EXISTS = -22;
+export const int CCAM_M_FS_NOT_REGULAR = -23;
+export const int CCAM_M_FS_MISMATCH = -25;
+const int CCAM_M_FS_LEAST = -64;
+
+// Not results of the program's: the machine must first be told something, or the record cannot say.
+export const int CCAM_M_FS_WAIT = 1;
+export const int CCAM_M_FS_UNSAID = 2;
+
+// Directories a program may have open at once and in all.
+const int CCAM_M_FS_HANDLES = 65536;
+
+// A directory the run begins with. `kind` is "start", "argument" (the directory that argument `position`
+// names) or "parent" (the one that holds its last name). If it is known to lie in another of them, `under`
+// is that one's index, a smaller one, and `path` its path there ("" for the same directory), so that what is
+// written through one is seen through the other; otherwise `under` is -1.
+export struct CCAMMPlace {
+    string kind;
+    int position;
+    int under;
+    string path;
+}
+
+// What the machine must be told: what is at `path` in directory number `place`, or, if `names`, which
+// names the directory there holds.
+export struct CCAMMWant {
+    int place;
+    string path;
+    bool names;
+}
+
+// The answer: what is there and a file's bytes; or CCAM_M_FS_DIRECTORY (or the error of listing it) and its names.
+export struct CCAMMEntry {
+    int code;
+    List<int> bytes;
+    List<List<int>> names;
+}
+
+// A result: 0, an error of the program's, CCAM_M_FS_WAIT or CCAM_M_FS_UNSAID; and what the operation gives.
+export struct CCAMMFileResult {
+    int code;
+    int directory;
+    List<int> bytes;
+    List<List<int>> names;
+}
+
+struct CCAMMFileNode {
+    int code;
+    List<int> bytes;
+    // A directory's names seen so far, with what is under each, which may be nothing.
+    List<string> names;
+    List<int> under;
+    // What was first under each: a directory that the program has removed may still be one the run began with.
+    List<int> first;
+    Map<int> index;
+    // All its names are known; `list_error` is the error of listing it, if that failed.
+    bool listed;
+    int list_error;
+    // The program made it, so there is nothing in it that the program did not put there.
+    bool own;
+    // It was removed while a Directory for it was open.
+    bool gone;
+    int place;
+    string path;
+}
+
+struct CCAMMOpenDirectory {
+    int node;
+    int rights;
+    // The Directory it was made from, whose closing closes it, or -1.
+    int from;
+    bool open;
+    int error;
+}
+
+export opaque struct CCAMMFiles {
+    List<CCAMMPlace> places;
+    // The node of each place that is a tree of its own, or -1.
+    List<int> roots;
+    int temporaries;
+    List<CCAMMFileNode> nodes;
+    List<CCAMMOpenDirectory> opened;
+    // The node that must be told of, or -1; and whether it is its names that are wanted.
+    int want;
+    bool want_names;
+    // Where the last operation that changed something changed it.
+    string changed;
+}
+
+export CCAMMPlace ccam_m_place(string kind, int position, int under, string path) {
+    return new CCAMMPlace{kind: kind, position: position, under: under, path: path};
+}
+
+export CCAMMEntry ccam_m_entry(int code) {
+    return new CCAMMEntry{code: code, bytes: new List<int>(), names: new List<List<int>>()};
+}
+
+// The machine's own copy of the places, or none if they are not well formed.
+export CCAMMFiles? ccam_m_files(List<CCAMMPlace> places) {
+    CCAMMFiles s = new CCAMMFiles{
+        places: new List<CCAMMPlace>(), roots: new List<int>(), temporaries: 0, nodes: new List<CCAMMFileNode>(),
+        opened: new List<CCAMMOpenDirectory>(), want: -1, want_names: false, changed: ""
+    };
+    for (int i = 0; i < places.len(); i += 1) {
+        CCAMMPlace p = places[i];
+        bool start = p.kind == "start" && p.position == 0;
+        if (!start && ((p.kind != "argument" && p.kind != "parent") || p.position < 0)) { return none; }
+        if (p.under < -1 || p.under >= i || (p.under == -1 && p.path != "")) { return none; }
+        List<string> names = ccam_m_fs_split(p.path);
+        for (int k = 0; k < names.len(); k += 1) { if (!ccam_m_fs_name(ccam_m_fs_bytes(names[k]))) { return none; } }
+        for (int k = 0; k < i; k += 1) { if (places[k].kind == p.kind && places[k].position == p.position) { return none; } }
+        s.places.push(ccam_m_place(p.kind, p.position, p.under, p.path));
+        int root = -1;
+        if (p.under == -1) { root = ccam_m_fs_node(s, CCAM_M_FS_DIRECTORY, i, ""); }
+        s.roots.push(root);
+    }
+    return s;
+}
+
+int ccam_m_fs_node(CCAMMFiles s, int code, int place, string path) {
+    s.nodes.push(new CCAMMFileNode{
+        code: code, bytes: new List<int>(), names: new List<string>(), under: new List<int>(), first: new List<int>(), index: new Map<int>(),
+        listed: false, list_error: 0, own: false, gone: false, place: place, path: path
+        });
+    return s.nodes.len() - 1;
+}
+
+CCAMMFileResult ccam_m_fs_result(int code) {
+    return new CCAMMFileResult{code: code, directory: -1, bytes: new List<int>(), names: new List<List<int>>()};
+}
+
+export CCAMMFileResult ccam_m_fs_nothing() { return ccam_m_fs_result(0); }
+
+int ccam_m_fs_wait(CCAMMFiles s, int node, bool names) {
+    s.want = node;
+    s.want_names = names;
+    return CCAM_M_FS_WAIT;
+}
+
+export CCAMMWant? ccam_m_files_want(CCAMMFiles s) {
+    if (s.want < 0) { return none; }
+    CCAMMFileNode n = s.nodes[s.want];
+    return new CCAMMWant{place: n.place, path: n.path, names: s.want_names};
+}
+
+string ccam_m_fs_text(List<int> b) {
+    string t = "";
+    for (int i = 0; i < b.len(); i += 1) { t += char_str(b[i]); }
+    return t;
+}
+
+List<int> ccam_m_fs_bytes(string t) {
+    List<int> b = new List<int>();
+    for (int i = 0; i < t.len(); i += 1) { b.push(t.at(i)); }
+    return b;
+}
+
+List<int> ccam_m_fs_copy(List<int> of) {
+    List<int> b = new List<int>();
+    for (int i = 0; i < of.len(); i += 1) { b.push(of[i]); }
+    return b;
+}
+
+bool ccam_m_fs_are_bytes(List<int> b) {
+    for (int i = 0; i < b.len(); i += 1) { if (b[i] < 0 || b[i] > 255) { return false; } }
+    return true;
+}
+
+// A name that a directory can hold: not empty, "." or "..", with no "/" or NUL.
+bool ccam_m_fs_name(List<int> b) {
+    if (b.len() == 0 || !ccam_m_fs_are_bytes(b)) { return false; }
+    bool dots = b.len() <= 2;
+    for (int i = 0; i < b.len(); i += 1) {
+        if (b[i] == '/' || b[i] == 0) { return false; }
+        if (b[i] != '.') { dots = false; }
+    }
+    return !dots;
+}
+
+// Answers what ccam_m_files_want asked; false, changing nothing, if nothing was asked or it is no answer.
+export bool ccam_m_files_supply(CCAMMFiles s, CCAMMEntry e) {
+    if (s.want < 0) { return false; }
+    CCAMMFileNode n = s.nodes[s.want];
+    if (e.code == CCAM_M_FS_UNKNOWN || e.code < CCAM_M_FS_LEAST || e.code > CCAM_M_FS_LARGE) { return false; }
+    if (!s.want_names) {
+        if (e.names.len() != 0 || !ccam_m_fs_are_bytes(e.bytes) || (e.code != CCAM_M_FS_FILE && e.bytes.len() != 0)) { return false; }
+        if (e.bytes.len() > CCAM_M_FS_LARGEST) { return false; }
+        n.code = e.code;
+        n.bytes = ccam_m_fs_copy(e.bytes);
+        s.want = -1;
+        return true;
+    }
+    if (e.bytes.len() != 0 || e.code > CCAM_M_FS_DIRECTORY || (e.code < 0 && e.names.len() != 0)) { return false; }
+    Map<int> seen = new Map<int>();
+    for (int i = 0; i < e.names.len(); i += 1) {
+        if (!ccam_m_fs_name(e.names[i])) { return false; }
+        string name = ccam_m_fs_text(e.names[i]);
+        if (seen.has(name)) { return false; }
+        seen.set(name, i);
+    }
+    n.listed = true;
+    if (e.code < 0) { n.list_error = e.code; }
+    for (int i = 0; i < e.names.len(); i += 1) {
+        string name = ccam_m_fs_text(e.names[i]);
+        if (!n.index.has(name)) { ccam_m_fs_child(s, s.want, name, CCAM_M_FS_UNKNOWN); }
+    }
+    s.want = -1;
+    return true;
+}
+
+// Adds `name` to directory `dir`.
+int ccam_m_fs_child(CCAMMFiles s, int dir, string name, int code) {
+    CCAMMFileNode d = s.nodes[dir];
+    string path = name;
+    if (d.path != "") { path = d.path + "/" + name; }
+    int n = ccam_m_fs_node(s, code, d.place, path);
+    d.index.set(name, d.names.len());
+    d.names.push(name);
+    d.under.push(n);
+    d.first.push(n);
+    return n;
+}
+
+// ---- Finding ----
+
+// Where a search ended: `code` is 0 and `node` what is there, or `code` says why it could not go on.
+struct CCAMMFound {
+    int code;
+    int node;
+}
+
+// What is under `name` in directory `dir`, or with `first` what was there first: a node whose code is known.
+CCAMMFound ccam_m_fs_look(CCAMMFiles s, int dir, string name, bool first) {
+    CCAMMFileNode d = s.nodes[dir];
+    int n = -1;
+    if (let at = d.index.get(name)) {
+        n = d.under[at];
+        if (first) { n = d.first[at]; }
+    }
+    if (n < 0) {
+        int code = CCAM_M_FS_UNKNOWN;
+        if (d.own) { code = CCAM_M_FS_MISSING; }
+        n = ccam_m_fs_child(s, dir, name, code);
+    }
+    if (s.nodes[n].code == CCAM_M_FS_UNKNOWN) { return new CCAMMFound{code: ccam_m_fs_wait(s, n, false), node: n}; }
+    return new CCAMMFound{code: 0, node: n};
+}
+
+// The error of going into what has this code, or 0 for a directory.
+int ccam_m_fs_into(int code) {
+    if (code == CCAM_M_FS_DIRECTORY) { return 0; }
+    if (code == CCAM_M_FS_LINK) { return CCAM_M_FS_DENIED; }
+    if (code < 0) { return code; }
+    return CCAM_M_FS_MISSING;
+}
+
+// The names of a path, "" having none.
+List<string> ccam_m_fs_split(string path) {
+    List<string> out = new List<string>();
+    if (path == "") { return out; }
+    int from = 0;
+    for (int i = 0; i <= path.len(); i += 1) {
+        if (i == path.len() || path.at(i) == '/') {
+            out.push(path.slice(from, i));
+            from = i + 1;
+        }
+    }
+    return out;
+}
+
+// Goes through the first `count` names of a path from directory `dir`, each a directory.
+CCAMMFound ccam_m_fs_walk(CCAMMFiles s, int dir, List<string> names, int count, bool first) {
+    int at = dir;
+    for (int i = 0; i < count; i += 1) {
+        CCAMMFound f = ccam_m_fs_look(s, at, names[i], first);
+        if (f.code != 0) { return f; }
+        int closed = ccam_m_fs_into(s.nodes[f.node].code);
+        if (closed != 0) { return new CCAMMFound{code: closed, node: -1}; }
+        at = f.node;
+    }
+    return new CCAMMFound{code: 0, node: at};
+}
+
+// The directory that holds the last name of the path, and what is there.
+struct CCAMMTarget {
+    int code;
+    int dir;
+    int node;
+    string name;
+}
+
+CCAMMTarget ccam_m_fs_target(CCAMMFiles s, int dir, string path) {
+    List<string> names = ccam_m_fs_split(path);
+    if (names.len() == 0) { return new CCAMMTarget{code: CCAM_M_FS_BAD_ARGUMENT, dir: -1, node: -1, name: ""}; }
+    CCAMMFound d = ccam_m_fs_walk(s, dir, names, names.len() - 1, false);
+    if (d.code != 0) { return new CCAMMTarget{code: d.code, dir: -1, node: -1, name: ""}; }
+    string last = names[names.len() - 1];
+    CCAMMFound f = ccam_m_fs_look(s, d.node, last, false);
+    return new CCAMMTarget{code: f.code, dir: d.node, node: f.node, name: last};
+}
+
+// ---- Directories a program holds ----
+
+int ccam_m_fs_open(CCAMMFiles s, int node, int rights, int from) {
+    s.opened.push(new CCAMMOpenDirectory{node: node, rights: rights, from: from, open: true, error: 0});
+    return s.opened.len() - 1;
+}
+
+export bool ccam_m_files_full(CCAMMFiles s) { return s.opened.len() >= CCAM_M_FS_HANDLES; }
+
+// The place of this kind and position: its directory, or an error (which the program sees as none).
+export CCAMMFileResult ccam_m_files_issue(CCAMMFiles s, string kind, int position, int rights) {
+    for (int i = 0; i < s.places.len(); i += 1) {
+        CCAMMPlace p = s.places[i];
+        if (p.kind != kind || p.position != position) { continue; }
+        int root = i;
+        List<string> names = new List<string>();
+        while (s.roots[root] < 0) {
+            List<string> inner = ccam_m_fs_split(s.places[root].path);
+            for (int k = 0; k < names.len(); k += 1) { inner.push(names[k]); }
+            names = inner;
+            root = s.places[root].under;
+        }
+        CCAMMFound f = ccam_m_fs_walk(s, s.roots[root], names, names.len(), true);
+        if (f.code == CCAM_M_FS_WAIT) { return ccam_m_fs_result(f.code); }
+        // The record says that it was there when the run began, whatever the program has done since.
+        if (f.code != 0) { return ccam_m_fs_result(CCAM_M_FS_UNSAID); }
+        CCAMMFileResult r = ccam_m_fs_result(0);
+        r.directory = ccam_m_fs_open(s, f.node, rights, -1);
+        return r;
+    }
+    return ccam_m_fs_result(CCAM_M_FS_MISSING);
+}
+
+export int ccam_m_files_temporary(CCAMMFiles s) {
+    s.temporaries += 1;
+    int n = ccam_m_fs_node(s, CCAM_M_FS_DIRECTORY, -s.temporaries, "");
+    s.nodes[n].own = true;
+    return ccam_m_fs_open(s, n, CCAM_M_FS_READ | CCAM_M_FS_WRITE | CCAM_M_FS_CREATE | CCAM_M_FS_LIST, -1);
+}
+
+export void ccam_m_files_close(CCAMMFiles s, int h) { s.opened[h].open = false; }
+
+bool ccam_m_fs_live(CCAMMFiles s, int h) {
+    int at = h;
+    while (at >= 0) {
+        if (!s.opened[at].open) { return false; }
+        at = s.opened[at].from;
+    }
+    return true;
+}
+
+// The error of the last operation on h, 0 if it had none.
+export int ccam_m_files_error(CCAMMFiles s, int h) {
+    if (!ccam_m_fs_live(s, h)) { return CCAM_M_FS_CLOSED; }
+    return s.opened[h].error;
+}
+
+// The end of an operation on h, whose error it keeps.
+CCAMMFileResult ccam_m_fs_end(CCAMMFiles s, int h, int code) {
+    if (code <= 0) { s.opened[h].error = code; }
+    return ccam_m_fs_result(code);
+}
+
+export CCAMMFileResult ccam_m_files_sub(CCAMMFiles s, int h, string path, int rights) {
+    CCAMMOpenDirectory d = s.opened[h];
+    if (!ccam_m_fs_live(s, h)) { return ccam_m_fs_end(s, h, CCAM_M_FS_CLOSED); }
+    if ((rights & ~d.rights) != 0) { return ccam_m_fs_end(s, h, CCAM_M_FS_DENIED); }
+    List<string> names = ccam_m_fs_split(path);
+    CCAMMFound f = ccam_m_fs_walk(s, d.node, names, names.len(), false);
+    CCAMMFileResult r = ccam_m_fs_end(s, h, f.code);
+    if (f.code == 0) { r.directory = ccam_m_fs_open(s, f.node, rights, h); }
+    return r;
+}
+
+export CCAMMFileResult ccam_m_files_read(CCAMMFiles s, int h, string path, int max) {
+    CCAMMOpenDirectory d = s.opened[h];
+    if (!ccam_m_fs_live(s, h)) { return ccam_m_fs_end(s, h, CCAM_M_FS_CLOSED); }
+    if ((d.rights & CCAM_M_FS_READ) == 0) { return ccam_m_fs_end(s, h, CCAM_M_FS_DENIED); }
+    CCAMMTarget t = ccam_m_fs_target(s, d.node, path);
+    if (t.code != 0) { return ccam_m_fs_end(s, h, t.code); }
+    CCAMMFileNode n = s.nodes[t.node];
+    int code = 0;
+    if (n.code < 0) { code = n.code; }
+    if (n.code == CCAM_M_FS_LINK || n.code == CCAM_M_FS_UNREADABLE) { code = CCAM_M_FS_DENIED; }
+    if (n.code == CCAM_M_FS_DIRECTORY || n.code == CCAM_M_FS_OTHER) { code = CCAM_M_FS_NOT_REGULAR; }
+    if (n.code == CCAM_M_FS_FILE && n.bytes.len() > max) { code = CCAM_M_FS_LIMIT; }
+    if (n.code == CCAM_M_FS_LARGE) {
+        code = CCAM_M_FS_LIMIT;
+        if (max > CCAM_M_FS_LARGEST) { code = CCAM_M_FS_UNSAID; }
+    }
+    CCAMMFileResult r = ccam_m_fs_end(s, h, code);
+    if (code == 0) { r.bytes = ccam_m_fs_copy(n.bytes); }
+    return r;
+}
+
+// Are all of directory n's names known? If not, the machine waits for them.
+int ccam_m_fs_listed(CCAMMFiles s, int n) {
+    if (s.nodes[n].own || s.nodes[n].listed) { return s.nodes[n].list_error; }
+    return ccam_m_fs_wait(s, n, true);
+}
+
+List<List<int>> ccam_m_fs_present(CCAMMFiles s, int n) {
+    CCAMMFileNode d = s.nodes[n];
+    List<List<int>> out = new List<List<int>>();
+    for (int i = 0; i < d.names.len(); i += 1) {
+        if (s.nodes[d.under[i]].code != CCAM_M_FS_MISSING) { out.push(ccam_m_fs_bytes(d.names[i])); }
+    }
+    return out;
+}
+
+bool ccam_m_fs_before(List<int> a, List<int> b) {
+    for (int i = 0; i < a.len() && i < b.len(); i += 1) { if (a[i] != b[i]) { return a[i] < b[i]; } }
+    return a.len() < b.len();
+}
+
+// The names in order of their bytes: a merge sort, since a directory can hold a million.
+List<List<int>> ccam_m_fs_sorted(List<List<int>> of) {
+    List<List<int>> from = of;
+    for (int width = 1; width < from.len(); width = width * 2) {
+        List<List<int>> to = new List<List<int>>();
+        for (int at = 0; at < from.len(); at += 2 * width) {
+            int a = at;
+            int middle = at + width;
+            if (middle > from.len()) { middle = from.len(); }
+            int b = middle;
+            int end = middle + width;
+            if (end > from.len()) { end = from.len(); }
+            while (a < middle || b < end) {
+                if (b == end || (a < middle && !ccam_m_fs_before(from[b], from[a]))) { to.push(from[a]); a += 1; } else { to.push(from[b]); b += 1; }
+            }
+        }
+        from = to;
+    }
+    return from;
+}
+
+// The names in the directory at `path`, or in h's own for "".
+export CCAMMFileResult ccam_m_files_list(CCAMMFiles s, int h, string path, int max) {
+    CCAMMOpenDirectory d = s.opened[h];
+    if (!ccam_m_fs_live(s, h)) { return ccam_m_fs_end(s, h, CCAM_M_FS_CLOSED); }
+    if ((d.rights & CCAM_M_FS_LIST) == 0) { return ccam_m_fs_end(s, h, CCAM_M_FS_DENIED); }
+    List<string> names = ccam_m_fs_split(path);
+    CCAMMFound f = ccam_m_fs_walk(s, d.node, names, names.len(), false);
+    if (f.code != 0) { return ccam_m_fs_end(s, h, f.code); }
+    int code = ccam_m_fs_listed(s, f.node);
+    if (code != 0) { return ccam_m_fs_end(s, h, code); }
+    List<List<int>> present = ccam_m_fs_present(s, f.node);
+    if (present.len() > max) { return ccam_m_fs_end(s, h, CCAM_M_FS_LIMIT); }
+    CCAMMFileResult r = ccam_m_fs_end(s, h, 0);
+    r.names = ccam_m_fs_sorted(present);
+    return r;
+}
+
+// ---- Changes ----
+
+// Where a change was made, for the trace: "start/a.txt", "argument 0/a.txt", "temporary 1/a.txt".
+export string ccam_m_files_changed(CCAMMFiles s) { return s.changed; }
+
+void ccam_m_fs_note(CCAMMFiles s, int node) {
+    CCAMMFileNode n = s.nodes[node];
+    string at = "temporary " + int_to_str(-n.place);
+    if (n.place >= 0) {
+        at = s.places[n.place].kind;
+        if (at != "start") { at += " " + int_to_str(s.places[n.place].position); }
+    }
+    s.changed = at + "/" + n.path;
+}
+
+// dir_write (replace, or with the right to, create) and, if `fresh`, dir_create (only where nothing is).
+export CCAMMFileResult ccam_m_files_write(CCAMMFiles s, int h, string path, List<int> bytes, bool fresh) {
+    CCAMMOpenDirectory d = s.opened[h];
+    if (!ccam_m_fs_live(s, h)) { return ccam_m_fs_end(s, h, CCAM_M_FS_CLOSED); }
+    if (fresh && (d.rights & CCAM_M_FS_CREATE) == 0) { return ccam_m_fs_end(s, h, CCAM_M_FS_DENIED); }
+    CCAMMTarget t = ccam_m_fs_target(s, d.node, path);
+    if (t.code != 0) { return ccam_m_fs_end(s, h, t.code); }
+    CCAMMFileNode n = s.nodes[t.node];
+    int code = 0;
+    if (n.code == CCAM_M_FS_MISSING) {
+        if ((d.rights & CCAM_M_FS_CREATE) == 0) { code = CCAM_M_FS_DENIED; }
+        if (s.nodes[t.dir].gone) { code = CCAM_M_FS_MISSING; }
+    } else if (n.code < 0) {
+        code = n.code;
+    } else if (fresh) {
+        code = CCAM_M_FS_EXISTS;
+    } else if (n.code == CCAM_M_FS_FILE || n.code == CCAM_M_FS_UNREADABLE || n.code == CCAM_M_FS_LARGE) {
+        if ((d.rights & CCAM_M_FS_WRITE) == 0) { code = CCAM_M_FS_DENIED; }
+    } else {
+        code = CCAM_M_FS_NOT_REGULAR;
+    }
+    if (code == 0) {
+        n.code = CCAM_M_FS_FILE;
+        n.bytes = ccam_m_fs_copy(bytes);
+        ccam_m_fs_note(s, t.node);
+    }
+    return ccam_m_fs_end(s, h, code);
+}
+
+// The error of a write that is refused before the file was looked for: its name is not one of the format's.
+export CCAMMFileResult ccam_m_files_refuse(CCAMMFiles s, int h) {
+    if (!ccam_m_fs_live(s, h)) { return ccam_m_fs_end(s, h, CCAM_M_FS_CLOSED); }
+    return ccam_m_fs_end(s, h, CCAM_M_FS_MISMATCH);
+}
+
+export CCAMMFileResult ccam_m_files_make(CCAMMFiles s, int h, string path) {
+    CCAMMOpenDirectory d = s.opened[h];
+    if (!ccam_m_fs_live(s, h)) { return ccam_m_fs_end(s, h, CCAM_M_FS_CLOSED); }
+    if ((d.rights & CCAM_M_FS_CREATE) == 0) { return ccam_m_fs_end(s, h, CCAM_M_FS_DENIED); }
+    CCAMMTarget t = ccam_m_fs_target(s, d.node, path);
+    if (t.code != 0) { return ccam_m_fs_end(s, h, t.code); }
+    CCAMMFileNode n = s.nodes[t.node];
+    if (n.code > 0) { return ccam_m_fs_end(s, h, CCAM_M_FS_EXISTS); }
+    if (n.code != CCAM_M_FS_MISSING || s.nodes[t.dir].gone) { return ccam_m_fs_end(s, h, n.code); }
+    n.code = CCAM_M_FS_DIRECTORY;
+    n.own = true;
+    ccam_m_fs_note(s, t.node);
+    return ccam_m_fs_end(s, h, 0);
+}
+
+// dir_remove (a file) and dir_remove_dir (a directory with nothing in it).
+export CCAMMFileResult ccam_m_files_remove(CCAMMFiles s, int h, string path, bool directory) {
+    CCAMMOpenDirectory d = s.opened[h];
+    if (!ccam_m_fs_live(s, h)) { return ccam_m_fs_end(s, h, CCAM_M_FS_CLOSED); }
+    if ((d.rights & CCAM_M_FS_WRITE) == 0) { return ccam_m_fs_end(s, h, CCAM_M_FS_DENIED); }
+    CCAMMTarget t = ccam_m_fs_target(s, d.node, path);
+    if (t.code != 0) { return ccam_m_fs_end(s, h, t.code); }
+    CCAMMFileNode n = s.nodes[t.node];
+    if (n.code < 0) { return ccam_m_fs_end(s, h, n.code); }
+    if (directory) {
+        if (n.code != CCAM_M_FS_DIRECTORY) { return ccam_m_fs_end(s, h, CCAM_M_FS_NOT_REGULAR); }
+        // A directory whose names cannot be read may hold some or none.
+        int code = ccam_m_fs_listed(s, t.node);
+        if (code < 0) { code = CCAM_M_FS_UNSAID; }
+        if (code != 0) { return ccam_m_fs_end(s, h, code); }
+        if (ccam_m_fs_present(s, t.node).len() > 0) { return ccam_m_fs_end(s, h, CCAM_M_FS_EXISTS); }
+        ccam_m_fs_note(s, t.node);
+        // Directories opened for it stay with it; what is now under the name is another thing.
+        n.gone = true;
+        n.own = true;
+        CCAMMFileNode dir = s.nodes[t.dir];
+        if (let at = dir.index.get(t.name)) { dir.under[at] = ccam_m_fs_node(s, CCAM_M_FS_MISSING, n.place, n.path); }
+        return ccam_m_fs_end(s, h, 0);
+    }
+    // A second name of a regular file can be removed; a pipe cannot. The record does not say which it is.
+    if (n.code == CCAM_M_FS_OTHER) { return ccam_m_fs_end(s, h, CCAM_M_FS_UNSAID); }
+    if (n.code == CCAM_M_FS_DIRECTORY || n.code == CCAM_M_FS_LINK) { return ccam_m_fs_end(s, h, CCAM_M_FS_NOT_REGULAR); }
+    n.code = CCAM_M_FS_MISSING;
+    n.bytes = new List<int>();
+    ccam_m_fs_note(s, t.node);
+    return ccam_m_fs_end(s, h, 0);
+}
+
+// Is the last name of the path one of the format's: one "." alone, and one of the extensions `exts`
+// (separated by spaces) after it, in capitals or not (cap_fs_ext_fits)?
+export bool ccam_m_files_fits(string path, string exts) {
+    List<string> names = ccam_m_fs_split(path);
+    if (names.len() == 0) { return false; }
+    string name = names[names.len() - 1];
+    int dot = -1;
+    for (int i = 0; i < name.len(); i += 1) {
+        if (name.at(i) == '.') {
+            if (dot >= 0) { return false; }
+            dot = i;
+        }
+    }
+    if (dot < 0) { return false; }
+    string ext = "";
+    for (int i = dot + 1; i < name.len(); i += 1) {
+        int c = name.at(i);
+        if (c >= 'A' && c <= 'Z') { c += 32; }
+        ext += char_str(c);
+    }
+    int from = 0;
+    for (int i = 0; i <= exts.len(); i += 1) {
+        if (i == exts.len() || exts.at(i) == ' ') {
+            if (ext == exts.slice(from, i)) { return true; }
+            from = i + 1;
+        }
+    }
+    return false;
+}

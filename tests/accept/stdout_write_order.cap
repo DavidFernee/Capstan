@@ -1,0 +1,18 @@
+// spec: builtins.io
+// What print() and stdout_write() write comes out in the order the program wrote it, though print()
+// has a buffer of its own and stdout_write() has none: also part of a line, after the channel is
+// closed, and what is left when the program ends.
+int main() {
+    println("one");
+    print("two, ");
+    if (let out = host_stdout()) {
+        int wrote = stdout_write(out, "three\n");
+        print("four, ");
+        wrote += stdout_write(out, html"<p>five</p>");
+        println("");
+        host_close(out);
+        println("six " + int_to_str(wrote) + " " + int_to_str(stdout_write(out, "lost\n")));
+    }
+    println("seven");
+    return 0;
+}

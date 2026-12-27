@@ -1,0 +1,132 @@
+// The heap envelope of CCAM v0.2-M measured only when it must be (CCAM-V02-VALIDATOR.md section 3a): a machine that
+// is not asked for the largest reachable size keeps an upper bound of what is reachable, and measures when the bound
+// does not fit in G. Everything else about a run is the same, most of all which allocation traps.
+import "ccam_m.cap";
+import "ccam_m_eval.cap";
+import "ccam_m_charges.cap";
+import "ccam_m_testkit.cap";
+
+// Does p end in the same way, after the same steps and effects, whether or not its peak is measured?
+bool same_unmeasured(CCAMMProgram p, int guarantee, int every) {
+    CCAMMConfig base = ccam_m_config(20000, 40, guarantee);
+    base.collect_every = every;
+    CCAMMConfig quick = ccam_m_config(20000, 40, guarantee);
+    quick.collect_every = every;
+    quick.measure_peak = false;
+    CCAMMMachine a = run_with(p, base, ccam_m_input());
+    CCAMMMachine b = run_with(p, quick, ccam_m_input());
+    assert(ccam_m_peak_reachable(a) >= 0 && ccam_m_peak_reachable(b) == -1);
+    return ccam_m_same_outcome(ccam_m_outcome(a), ccam_m_outcome(b)) && ccam_m_same_trace(ccam_m_trace(a), ccam_m_trace(b)) &&
+        ccam_m_steps(a) == ccam_m_steps(b) && ccam_m_heap_objects(a) == ccam_m_heap_objects(b) && !ccam_m_collector_defect(b);
+}
+
+// A string that doubles until it has 3 * 2^n bytes, and a short one made each time, of which only the last is kept.
+Prog doubling_program(int n) {
+    Prog g = prog(names("stdout", "", "", ""), names("int", "int", "bool", "bytes trusted"), "int");
+    g.f.register_types.push("int");
+    g.f.register_types.push("bytes trusted");
+    g.p.literals.push(ccam_m_ascii("abc"));
+    emit(g, ccam_m_const_i(1, 0));                                        // 0
+    emit(g, ccam_m_const_i(2, n));                                        // 1
+    emit(g, ccam_m_const_i(5, 1));                                        // 2
+    emit(g, ccam_m_bytes_lit(4, 0));                                      // 3
+    emit(g, ccam_m_op3("lt_i", 3, 1, 2));                                 // 4
+    emit(g, ccam_m_branch(3, 6, 10));                                     // 5
+    emit(g, ccam_m_bytes_lit(6, 0));                                      // 6
+    emit(g, ccam_m_op3("bytes_concat", 4, 4, 4));                         // 7
+    emit(g, ccam_m_op3("add_i", 1, 1, 5));                                // 8
+    emit(g, ccam_m_jump(4));                                              // 9
+    emit(g, ccam_m_effect(0, false, 0, "write", ccam_m_ints1(4)));        // 10
+    emit(g, ccam_m_op1("ret", 1));                                        // 11
+    return g;
+}
+
+test "v0.2-M envelope: the same allocation traps at every guarantee, measured or not (M-ENV-01)" {
+    List<CCAMMProgram> all = new List<CCAMMProgram>();
+    // One that keeps all it makes, one that drops all but the last, and strings.
+    all.push(loop_program(12, true).p);
+    all.push(loop_program(12, false).p);
+    all.push(doubling_program(5).p);
+    all.push(bytes_program().p);
+    all.push(array_program().p);
+    all.push(factorial_program().p);
+    for (int i = 0; i < all.len(); i += 1) {
+        int trapped = 0;
+        for (int guarantee = 0; guarantee < 420; guarantee += 1) {
+            assert(same_unmeasured(all[i], guarantee, guarantee % 3));
+            CCAMMMachine m = run_with(all[i], ccam_m_config(20000, 40, guarantee), ccam_m_input());
+            if (ccam_m_outcome(m).trap == "heap_exhausted") { trapped += 1; }
+        }
+        // The guarantees reach from one that is too small for the program to one that is enough, if it allocates.
+        assert(trapped < 420 && (trapped > 0 || i == 5));
+    }
+}
+
+string said(CCAMMMachine m) {
+    string text = "";
+    List<int> out = ccam_m_stdout(m);
+    for (int i = 0; i < out.len(); i += 1) { text += char_str(out[i]); }
+    return text;
+}
+
+// Text and binary data made of a string that is then dropped, and printed after that.
+Prog kept_program() {
+    Prog g = prog(names("stdout", "", "", ""), names("bytes trusted", "bytes binary", "bytes tainted?", "bytes tainted"), "int");
+    g.f.register_types.push("bytes log");
+    g.f.register_types.push("int");
+    g.f.register_types.push("bytes trusted?");
+    g.f.register_types.push("bytes trusted");
+    g.p.literals.push(ccam_m_ascii("name"));
+    g.p.literals.push(ccam_m_ascii("other"));
+    emit(g, ccam_m_bytes_lit(1, 0));                                      // 0
+    emit(g, ccam_m_intrinsic(2, "bytes_of_text", ccam_m_ints1(1)));       // 1
+    emit(g, ccam_m_intrinsic(7, "validate_name", ccam_m_ints1(1)));       // 2
+    emit(g, ccam_m_intrinsic(3, "text_of_bytes", ccam_m_ints1(2)));       // 3
+    emit(g, ccam_m_bytes_lit(1, 1));                                      // 4
+    emit(g, ccam_m_intrinsic(2, "bytes_of_text", ccam_m_ints1(1)));       // 5
+    emit(g, ccam_m_bytes_lit(1, 1));                                      // 6
+    emit(g, ccam_m_branch_none(3, 15, 8));                                // 7
+    emit(g, ccam_m_branch_none(7, 15, 9));                                // 8
+    emit(g, ccam_m_op2("unwrap", 4, 3));                                  // 9
+    emit(g, ccam_m_op2("unwrap", 8, 7));                                  // 10
+    emit(g, ccam_m_intrinsic(5, "escape_log", ccam_m_ints1(4)));          // 11
+    emit(g, ccam_m_effect(0, false, 0, "print", ccam_m_ints1(5)));        // 12
+    emit(g, ccam_m_intrinsic(5, "escape_log", ccam_m_ints1(8)));          // 13
+    emit(g, ccam_m_effect(0, false, 0, "print", ccam_m_ints1(5)));        // 14
+    emit(g, ccam_m_const_i(6, 4));                                        // 15
+    emit(g, ccam_m_op1("ret", 6));                                        // 16
+    return g;
+}
+
+test "v0.2-M envelope: what is made of a string outlives it, though a reclaimed string is wiped (M-GC-01)" {
+    for (int every = 0; every < 3; every += 1) {
+        CCAMMConfig c = ccam_m_config(1000, 4, 4000);
+        c.collect_every = every;
+        CCAMMMachine m = run_with(kept_program().p, c, ccam_m_input());
+        assert(halts(m, 4) && said(m) == "namename");
+        assert((ccam_m_reclaimed(m).len() > 0) == (every > 0));
+    }
+}
+
+test "v0.2-M envelope: collection when enough was allocated changes nothing but what is held (M-GC-01)" {
+    List<CCAMMProgram> all = new List<CCAMMProgram>();
+    all.push(loop_program(200, true).p);
+    all.push(loop_program(200, false).p);
+    all.push(doubling_program(9).p);
+    all.push(kept_program().p);
+    for (int i = 0; i < all.len(); i += 1) {
+        CCAMMMachine a = run_with(all[i], ccam_m_config(20000, 40, 100000), ccam_m_input());
+        for (int grown = 1; grown < 300; grown += 23) {
+            CCAMMConfig c = ccam_m_config(20000, 40, 100000);
+            c.measure_peak = false;
+            c.collect_grown = grown;
+            CCAMMMachine b = run_with(all[i], c, ccam_m_input());
+            assert(ccam_m_same_outcome(ccam_m_outcome(a), ccam_m_outcome(b)) && ccam_m_same_trace(ccam_m_trace(a), ccam_m_trace(b)));
+            assert(ccam_m_steps(a) == ccam_m_steps(b) && ccam_m_heap_objects(a) == ccam_m_heap_objects(b) && !ccam_m_collector_defect(b));
+            // It reclaims what the program drops, and keeps no log of that.
+            int live = 0;
+            for (int o = 0; o < ccam_m_heap_objects(b); o += 1) { if (ccam_m_object_live(b, o)) { live += 1; } }
+            assert(ccam_m_reclaimed(b).len() == 0 && (i != 1 || live < 100));
+        }
+    }
+}

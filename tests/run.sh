@@ -821,7 +821,7 @@ fi
 out2=""
 if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/compiler/seachest_embed.cap" "$ROOT/lib/seachest/sha256.cap" "$ROOT/compiler/seachest_pin.cap" "$ROOT/verification/ccam_lowering_m.cap" "$ROOT/build/ccam_modules.cap" 2>&1)" &&
    out2="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/compiler/seachest_embed.cap" "$ROOT/lib/seachest/sha256.cap" "$ROOT/compiler/seachest_pin.cap" "$ROOT/verification/ccam_lowering_m.cap" "$ROOT/verification/ccam_lowering_m_reserved_tests.cap" "$ROOT/verification/fixtures/ccam_modules_fixture.cap" 2>&1)"; then
-  ok "v0.2-M lowering (steps 2.1, 2.3): modules by text (a reserved one refused without its pin), exports, the v0.2-M validator, scalar programs lowered to v0.1's instructions and run as under v0.1 (M-SUB-01), strings and their diagnostics, gated builtins refused"
+  ok "v0.2-M lowering (steps 2.1, 2.3 to 2.9): modules by text (a reserved one refused without its pin), exports, the v0.2-M validator, scalar programs lowered to v0.1's instructions and run as under v0.1 (M-SUB-01), strings and their diagnostics, structs, lists, maps with logarithmic steps for any keys (CWE-407), constants, enums and closures with their modules and privacy, gated constructs refused"
 else
   bad "CCAM v0.2-M lowering" "$out${out2:-}"
 fi
@@ -870,6 +870,79 @@ if out="$($PY "$ROOT/tests/test_ccam_m_strings.py" 2>&1)"; then
 else
   bad "CCAM v0.2-M strings and run-time checks (step 2.3)" "$out"
 fi
+# CCAM migration plan steps 2.4 to 2.9: structs, lists, maps, optionals, constants, enums,
+# closures and bit operations in the one lowering, through the driver, against a build of each program, with
+# deliberately wrong lowerings as controls and what no step has opened yet refused.
+if out="$($PY "$ROOT/tests/test_ccam_m_data.py" 2>&1)"; then
+  while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
+else
+  bad "CCAM v0.2-M data (steps 2.4 to 2.10)" "$out"
+fi
+# hash() and the password builtins: Seachest's own source, lowered and pinned, against builds.
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_module_tests.cap" 2>&1)"; then
+  ok "v0.2-M Seachest's own effects (G2-2c): only its modules have them, a program calls only the language's builtins, and only those read a Secret's text"
+else
+  bad "CCAM v0.2-M Seachest's own effects (G2-2c)" "$out"
+fi
+if out="$($PY "$ROOT/tests/test_ccam_m_hash.py" 2>&1)"; then
+  while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
+else
+  bad "CCAM v0.2-M hash() and the password builtins" "$out"
+fi
+# Step 2.13: the rule of C source text against a tokenizer of its own, then the compiler itself as a
+# CCAM program, pinned whole, against the built compiler.
+if out="$($PY "$ROOT/tests/test_ccam_m_ctext.py" 2>&1)"; then
+  while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
+else
+  bad "CCAM v0.2-M C source text (step 2.13)" "$out"
+fi
+if out="$(make -s -C "$ROOT" ccam-compiler 2>&1 && $PY "$ROOT/tests/test_ccam_m_compiler.py" 2>&1)"; then
+  while IFS= read -r line; do ok "${line#pass  }"; done <<<"$(grep '^pass' <<<"$out")"
+else
+  bad "CCAM v0.2-M compiler (step 2.13)" "$(tail -n 30 <<<"$out")"
+fi
+# Step 2.10's files and directories: what each program does to a real directory, against what the
+# machine says it would, with deliberately wrong file models as controls.
+if out="$($PY "$ROOT/tests/test_ccam_m_files.py" 2>&1)"; then
+  while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
+else
+  bad "CCAM v0.2-M files (step 2.10)" "$out"
+fi
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_files_tests.cap" 2>&1)"; then
+  ok "v0.2-M files and directories (amendment 1, G2-2b): the file model, the rights in an operation's name, and a machine that waits to be told"
+else
+  bad "CCAM v0.2-M files and directories (G2-2b)" "$out"
+fi
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_env_tests.cap" 2>&1)"; then
+  ok "v0.2-M environment and secrets (amendment 1, G2-2c, G2-7, G2-8): the variables in an operation's name, what grants them, and what a secret gives"
+else
+  bad "CCAM v0.2-M environment and secrets (G2-2c)" "$out"
+fi
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_output_tests.cap" 2>&1)"; then
+  ok "v0.2-M standard output as a data channel, JSON and URLs (sink types S1, S2; amendment 1, G2-6): an operation and a label for each format, the order of what is written, and what a URL is"
+else
+  bad "CCAM v0.2-M standard output, JSON and URLs (sink types S1, S2; G2-6)" "$out"
+fi
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_envelope_tests.cap" 2>&1)"; then
+  ok "v0.2-M heap envelope measured only when it must be (M-ENV-01): the same allocation traps at every guarantee"
+else
+  bad "CCAM v0.2-M heap envelope measured only when it must be (M-ENV-01)" "$out"
+fi
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_bits_tests.cap" 2>&1)"; then
+  ok "v0.2-M bit operations and wrapping arithmetic (amendment 1, G2-1): values and traps against Python's integers"
+else
+  bad "CCAM v0.2-M bit operations (G2-1)" "$out"
+fi
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_intrinsics_tests.cap" 2>&1)"; then
+  ok "v0.2-M intrinsics (amendment 1, R1): each against SPEC's words in Python, and its signature"
+else
+  bad "CCAM v0.2-M intrinsics (R1)" "$out"
+fi
+if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_m_ctext.cap" "$ROOT/verification/ccam_m_ctext_tests.cap" 2>&1)"; then
+  ok "v0.2-M C source text (amendment 1, G2-6): whole tokens, joins that change none, and a token for any text"
+else
+  bad "CCAM v0.2-M C source text (G2-6)" "$out"
+fi
 if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_label_tests.cap" 2>&1)"; then
   ok "v0.2-M independent label checker (M-LABEL-01) and secret confinement and wiping (M-SECRET-01)"
 else
@@ -916,7 +989,7 @@ else
   bad "CCAM v0.2-M G2-14b linear fields and borrowing" "$out"
 fi
 pins_vec="$ROOT/build/ccam_pins_vectors.cap"
-if ! out="$($PY "$ROOT/tools/privileged_table.py" "$ROOT/build/ccam_pins_vectors_unused.cap" --compiler "$ROOT/compiler/main.cap" --seachest-tests "$ROOT/tests/seachest/api/api_test.cap" --seachest-test-services "$ROOT/tests/aldis/p4_kat.cap" --ccam-out "$pins_vec" --ccam-fragment-pins "$ROOT/tests/ccam/fragment-pins.txt" --ccam-test-toolchain 2>&1)"; then
+if ! out="$($PY "$ROOT/tools/privileged_table.py" "$ROOT/build/ccam_pins_vectors_unused.cap" --compiler "$ROOT/compiler/main.cap" --seachest-tests "$ROOT/tests/seachest/api/api_test.cap" --seachest-test-services "$ROOT/tests/aldis/p4_kat.cap" --ccam-out "$pins_vec" --ccam-fragment-pins "$ROOT/tests/ccam/fragment-pins.txt" --ccam-program-pin "$ROOT/tests/ccam/program-pin.txt" --ccam-test-toolchain 2>&1)"; then
   bad "CCAM v0.2-M G2-4c pinned-fragment table" "$out"
 elif out="$( CCAM_PINS="$pins_vec" "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_g2_pinned_tests.cap" 2>&1)"; then
   ok "v0.2-M amendment 1 G2-4c and G2-6a: a pinned module validates only with exactly its pinned fragment; its sink type is built only there"

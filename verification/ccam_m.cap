@@ -17,6 +17,7 @@
 
 import "ccam_m_labels.cap";
 import "ccam_m_choices.cap";
+import "ccam_m_ctext.cap";
 
 // ---------------------------------------------------------------------------------------------
 // The in-memory document. Each struct mirrors one object of the JSON schema.
@@ -145,6 +146,9 @@ export const int CCAM_M_LABEL_LOG = 5;
 export const int CCAM_M_LABEL_CSV = 6;
 export const int CCAM_M_LABEL_SQL = 7;
 export const int CCAM_M_LABEL_SHELL = 8;
+// Data that is not text, and the numbers read out of it (amendment 1, G2-16: the source's Bytes and ByteInt).
+export const int CCAM_M_LABEL_BINARY = 9;
+export const int CCAM_M_LABEL_JSON = 10;
 
 // Amendment 1, G2-2 part a: the language's own authorities replace the profile's eight kinds
 // (`out`, `in`, `fs_read` and `fs_write` are gone: no string names a place, D1).
@@ -155,6 +159,13 @@ export const int CCAM_M_CAP_ENV = 4;
 export const int CCAM_M_CAP_STDERR = 5;
 export const int CCAM_M_CAP_EXIT = 7;
 export const int CCAM_M_CAP_RANDOM = 8;
+// G2-2 part b: the right to begin with a directory (`host`, which only the entry is given), and one
+// directory, which only the effects of `host` and of another directory give.
+export const int CCAM_M_CAP_HOST = 9;
+export const int CCAM_M_CAP_DIRECTORY = 10;
+export const int CCAM_M_CAP_ENVIRONMENT = 11;
+export const int CCAM_M_CAP_OUTPUT = 12;
+export const int CCAM_M_CAP_MODULE = 13;
 
 export const int CCAM_M_DESC_RECORD = 1;
 export const int CCAM_M_DESC_ARRAY = 2;
@@ -234,6 +245,9 @@ export opaque struct CCAMMResolved {
     List<List<int>> literals;
     List<CCAMMDiagnostic> diagnostics;
     List<CCAMMRFunction> functions;
+    // It is the program this validator pins whole (G2-15), and how many of input's values it unmarks.
+    bool pinned;
+    int unmarked;
 }
 
 export opaque struct CCAMMValidated {
@@ -410,6 +424,43 @@ export CCAMMInstr ccam_m_effect(int dst, bool has_dst, int cap, string op, List<
     return i;
 }
 
+// The intrinsics of the profile (amendment 1, R1 and R2), in the order the evaluator numbers them.
+// escape_c, the body of a C literal, has escape_json's signature.
+export const List<string> CCAM_M_INTRINSICS = ccam_m_intrinsic_names();
+
+List<string> ccam_m_intrinsic_names() {
+    List<string> l = new List<string>();
+    l.push("escape_log"); l.push("escape_html"); l.push("escape_csv"); l.push("escape_json"); l.push("escape_c");
+    l.push("validate_ident"); l.push("validate_int"); l.push("validate_range"); l.push("validate_path"); l.push("validate_name");
+    l.push("unmark"); l.push("c_ident"); l.push("c_string"); l.push("c_concat");
+    l.push("bytes_of_text"); l.push("text_of_bytes"); l.push("validate_url"); l.push("secret_text");
+    return l;
+}
+
+// The number of the intrinsic `name`, or -1.
+export int ccam_m_intrinsic_index(string name) {
+    for (int i = 0; i < CCAM_M_INTRINSICS.len(); i += 1) { if (CCAM_M_INTRINSICS[i] == name) { return i; } }
+    return -1;
+}
+
+// Does it give its result, or none for text that it refuses?
+export bool ccam_m_intrinsic_validates(string name) {
+    return name == "validate_ident" || name == "validate_int" || name == "validate_range" || ccam_m_intrinsic_of_path(name);
+}
+
+// Does it decide whether text is a path, a name or a URL? The source gives it untrusted text and its own.
+export bool ccam_m_intrinsic_of_path(string name) { return name == "validate_path" || name == "validate_name" || name == "validate_url"; }
+
+// Does it make C source text? Only the module of C source has these.
+export bool ccam_m_intrinsic_of_c(string name) { return name == "c_ident" || name == "c_string" || name == "c_concat"; }
+
+export CCAMMInstr ccam_m_intrinsic(int dst, string name, List<int> args) {
+    CCAMMInstr i = ccam_m_op1("intrinsic", dst);
+    i.name = name;
+    i.args = args;
+    return i;
+}
+
 export List<int> ccam_m_ints0() { return new List<int>(); }
 
 export List<int> ccam_m_ints1(int a) {
@@ -488,6 +539,8 @@ export int ccam_m_label_of(string s) {
     if (s == "csv") { return CCAM_M_LABEL_CSV; }
     if (s == "sql") { return CCAM_M_LABEL_SQL; }
     if (s == "shell") { return CCAM_M_LABEL_SHELL; }
+    if (s == "binary") { return CCAM_M_LABEL_BINARY; }
+    if (s == "json") { return CCAM_M_LABEL_JSON; }
     return 0;
 }
 
@@ -499,8 +552,17 @@ export int ccam_m_cap_of(string s) {
     if (s == "env") { return CCAM_M_CAP_ENV; }
     if (s == "exit") { return CCAM_M_CAP_EXIT; }
     if (s == "random") { return CCAM_M_CAP_RANDOM; }
+    if (s == "host") { return CCAM_M_CAP_HOST; }
+    if (s == "directory") { return CCAM_M_CAP_DIRECTORY; }
+    if (s == "environment") { return CCAM_M_CAP_ENVIRONMENT; }
+    if (s == "output") { return CCAM_M_CAP_OUTPUT; }
+    if (s == "module") { return CCAM_M_CAP_MODULE; }
     return 0;
 }
+
+// The kinds whose values come only from an operation of `host`: no manifest asks for one, asking for one can
+// fail, and one is a value like any other.
+export bool ccam_m_cap_given(int k) { return k == CCAM_M_CAP_DIRECTORY || k == CCAM_M_CAP_ENVIRONMENT || k == CCAM_M_CAP_OUTPUT; }
 
 bool ccam_m_name_start(int c) {
     return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
@@ -611,7 +673,7 @@ CCAMMTypeResult ccam_m_type_ok(CCAMMType t) {
 }
 
 // Parses a register type tag (profile §2): `int`, `bool`, `int?`, `bool?`, `ref D`, `ref D?`,
-// `bytes L`, `bytes L?` and `cap K`, with exactly one space after `ref`, `bytes` and `cap`.
+// `bytes L`, `bytes L?`, `cap K` and `cap directory?`, with exactly one space after `ref`, `bytes` and `cap`.
 // `void` is accepted only where allow_void is set (a return type). Everything else is
 // invalid_type. Descriptor names resolve through `names`.
 export CCAMMTypeResult ccam_m_parse_type(string s, Map<int> names, bool allow_void) {
@@ -623,6 +685,9 @@ export CCAMMTypeResult ccam_m_parse_type(string s, Map<int> names, bool allow_vo
     if (s == "bool tainted") { return ccam_m_type_ok(ccam_m_type(CCAM_M_BOOL, false, -1, CCAM_M_LABEL_TAINTED, 0)); }
     if (s == "int tainted?") { return ccam_m_type_ok(ccam_m_type(CCAM_M_INT, true, -1, CCAM_M_LABEL_TAINTED, 0)); }
     if (s == "bool tainted?") { return ccam_m_type_ok(ccam_m_type(CCAM_M_BOOL, true, -1, CCAM_M_LABEL_TAINTED, 0)); }
+    // A number read out of binary data (G2-16). A comparison of one gives a `bool tainted`.
+    if (s == "int binary") { return ccam_m_type_ok(ccam_m_type(CCAM_M_INT, false, -1, CCAM_M_LABEL_BINARY, 0)); }
+    if (s == "int binary?") { return ccam_m_type_ok(ccam_m_type(CCAM_M_INT, true, -1, CCAM_M_LABEL_BINARY, 0)); }
     if (s == "bool?") { return ccam_m_type_ok(ccam_m_type(CCAM_M_BOOL, true, -1, 0, 0)); }
     if (s == "void") {
         if (allow_void) { return ccam_m_type_ok(ccam_m_t_void()); }
@@ -646,10 +711,11 @@ export CCAMMTypeResult ccam_m_parse_type(string s, Map<int> names, bool allow_vo
         return ccam_m_type_ok(ccam_m_t_bytes(label, optional));
     }
     if (body.len() > 4 && body.slice(0, 4) == "cap ") {
-        if (optional) { return ccam_m_type_error("invalid_type"); }
         int k = ccam_m_cap_of(body.slice(4, body.len()));
+        // Asking for one of these can fail; the others are there or not when the program is validated.
+        if (optional && !ccam_m_cap_given(k)) { return ccam_m_type_error("invalid_type"); }
         if (k == 0) { return ccam_m_type_error("invalid_capability_kind"); }
-        return ccam_m_type_ok(ccam_m_type(CCAM_M_CAP, false, -1, 0, k));
+        return ccam_m_type_ok(ccam_m_type(CCAM_M_CAP, optional, -1, 0, k));
     }
     return ccam_m_type_error("invalid_type");
 }
@@ -784,8 +850,9 @@ bool ccam_m_validate_descriptors(CCAMMCheck c, CCAMMProgram p, Map<int> names, L
             if (d.fields.len() != 0 || d.members.len() != 0) { return ccam_m_fail(c, "descriptor_shape"); }
             CCAMMTypeResult t = ccam_m_parse_type(d.element, names, false);
             if (!t.ok) { return ccam_m_fail(c, t.error); }
-            // §8: a capability is stored in the heap only in a record that declares the field.
-            if (t.type.kind == CCAM_M_CAP) { return ccam_m_fail(c, "capability_in_array"); }
+            // §8: a capability is stored in the heap only in a record that declares the field, or, if it is one
+            // that the program asked for (ccam_m_cap_given), in an array of them.
+            if (t.type.kind == CCAM_M_CAP && !ccam_m_cap_given(t.type.cap)) { return ccam_m_fail(c, "capability_in_array"); }
             if (ccam_m_is_grant(out, t.type)) { return ccam_m_fail(c, "grant_stored"); }
             r.element = t.type;
         }
@@ -891,27 +958,283 @@ int ccam_m_bytes_of(CCAMMCheck c, CCAMMType t) {
     return t.label;
 }
 
+// The effects on files (G2-2 part b, §8). An operation that gives a directory carries the rights to it in
+// its name, `dir_sub:read.list`: they are fixed text that a reader of the program sees, never a value.
+export string ccam_m_effect_base(string op) {
+    for (int i = 0; i < op.len(); i += 1) { if (op.at(i) == ':') { return op.slice(0, i); } }
+    return op;
+}
+
+// The rights in the name: read 1, write 2, create 4 and list 8, summed, or 0 unless there is at least one and
+// they are in that order.
+export int ccam_m_effect_rights(string op) {
+    string base = ccam_m_effect_base(op);
+    if (base.len() == op.len()) { return 0; }
+    string rest = op.slice(base.len() + 1, op.len());
+    for (int bits = 1; bits < 16; bits += 1) { if (rest == ccam_m_rights_text(bits)) { return bits; } }
+    return 0;
+}
+
+export string ccam_m_rights_text(int bits) {
+    string s = "";
+    if ((bits & 1) != 0) { s += ".read"; }
+    if ((bits & 2) != 0) { s += ".write"; }
+    if ((bits & 4) != 0) { s += ".create"; }
+    if ((bits & 8) != 0) { s += ".list"; }
+    if (s == "") { return ""; }
+    return s.slice(1, s.len());
+}
+
+// The effects on the environment (G2-2 part c, §8). Which variables an operation concerns is part of its name too,
+// `host_env:HOME,LANG`, `env_get:LANG`, `secret_env:KEY`: a reader of the program sees every one it can read.
+export bool ccam_m_effect_of_env(string op) {
+    string base = ccam_m_effect_base(op);
+    return base == "host_env" || base == "env_get" || base == "secret_env";
+}
+
+// The variables in the name: 1 to 32, each once, each a portable name of at most 128 bytes. None if they are not
+// that, or more than one for an operation that reads one.
+export List<string> ccam_m_effect_names(string op) {
+    List<string> none_there = new List<string>();
+    List<string> names = new List<string>();
+    int from = ccam_m_effect_base(op).len() + 1;
+    if (from > op.len()) { return none_there; }
+    for (int i = from; i <= op.len(); i += 1) {
+        if (i < op.len()) { if (op.at(i) != ',') { continue; } }
+        string name = op.slice(from, i);
+        if (!ccam_m_variable_name(name) || ccam_m_listed(names, name) || names.len() == 32) { return none_there; }
+        names.push(name);
+        from = i + 1;
+    }
+    if (names.len() > 1 && ccam_m_effect_base(op) != "host_env") { return none_there; }
+    return names;
+}
+
+bool ccam_m_variable_name(string s) {
+    if (s.len() < 1 || s.len() > 128) { return false; }
+    for (int i = 0; i < s.len(); i += 1) {
+        int c = s.at(i);
+        if (!ccam_m_name_start(c) && !(i > 0 && c >= '0' && c <= '9')) { return false; }
+    }
+    return true;
+}
+
+export bool ccam_m_listed(List<string> names, string name) {
+    for (int i = 0; i < names.len(); i += 1) { if (names[i] == name) { return true; } }
+    return false;
+}
+
+bool ccam_m_validate_env_effect(CCAMMCheck c, CCAMMRFunction f, CCAMMInstr ins, int k) {
+    string op = ccam_m_effect_base(ins.name);
+    if (k == CCAM_M_CAP_ENVIRONMENT && ins.name == "host_close") {
+        if (ins.has_dst || ins.args.len() != 0) { return ccam_m_fail(c, "effect_signature"); }
+        return true;
+    }
+    if (!ccam_m_effect_of_env(op) || (op == "env_get") != (k == CCAM_M_CAP_ENVIRONMENT)) { return ccam_m_fail(c, "unknown_effect"); }
+    if (ccam_m_effect_names(ins.name).len() == 0) { return ccam_m_fail(c, "effect_names"); }
+    if (op == "host_env") {
+        if (!ins.has_dst || ins.args.len() != 0) { return ccam_m_fail(c, "effect_signature"); }
+        return ccam_m_is(c, f, ins.regs[0], ccam_m_type(CCAM_M_CAP, true, -1, 0, CCAM_M_CAP_ENVIRONMENT));
+    }
+    // A value longer than the bound stops the program, and the bound is not input's choice.
+    if (!ins.has_dst || ins.args.len() != 1) { return ccam_m_fail(c, "effect_signature"); }
+    if (!ccam_m_is_int(c, f, ins.args[0])) { return false; }
+    int label = CCAM_M_LABEL_TAINTED;
+    if (op == "secret_env") { label = CCAM_M_LABEL_SECRET; }
+    return ccam_m_is(c, f, ins.regs[0], ccam_m_t_bytes(label, true));
+}
+
+// Every variable that the program reads as text is granted somewhere in it, and none that it reads as a secret is
+// (CWE-862, CWE-200). The kind `env` names its variable in a register, so a program with it grants none.
+bool ccam_m_validate_env_names(CCAMMCheck c, CCAMMResolved r) {
+    Map<int> granted = new Map<int>();
+    for (int pass = 0; pass < 2; pass += 1) {
+        for (int i = 0; i < r.functions.len(); i += 1) {
+            List<CCAMMInstr> is = r.functions[i].instructions;
+            for (int pc = 0; pc < is.len(); pc += 1) {
+                if (is[pc].op != "effect" || !ccam_m_effect_of_env(is[pc].name)) { continue; }
+                string op = ccam_m_effect_base(is[pc].name);
+                if ((op == "host_env") != (pass == 0)) { continue; }
+                List<string> names = ccam_m_effect_names(is[pc].name);
+                c.function = i;
+                c.pc = pc;
+                if (pass == 0) {
+                    if (ccam_m_manifest_has(r, CCAM_M_CAP_ENV)) { return ccam_m_fail(c, "env_secret_granted"); }
+                    for (int k = 0; k < names.len(); k += 1) { granted.set(names[k], 1); }
+                } else if (names.len() == 1) {
+                    if (op == "env_get" && !granted.has(names[0])) { return ccam_m_fail(c, "env_not_granted"); }
+                    if (op == "secret_env" && granted.has(names[0])) { return ccam_m_fail(c, "env_secret_granted"); }
+                }
+            }
+        }
+    }
+    c.function = -1;
+    c.pc = -1;
+    return true;
+}
+
+// The label of the text that a writing operation writes, or 0 for any other operation.
+export int ccam_m_effect_writes(string op) {
+    if (op == "dir_write" || op == "dir_create") { return CCAM_M_LABEL_TRUSTED; }
+    if (op == "dir_write_html") { return CCAM_M_LABEL_HTML; }
+    if (op == "dir_write_csv") { return CCAM_M_LABEL_CSV; }
+    if (op == "dir_write_log") { return CCAM_M_LABEL_LOG; }
+    if (op == "dir_write_json") { return CCAM_M_LABEL_JSON; }
+    return ccam_m_effect_streams(op);
+}
+
+// The same for the operations of `output`, standard output as a data channel (SINK-TYPES-V0.1, S1), or 0 for
+// any other: each format has its own, as a file's has, and `stdout_write` takes the program's own text.
+export int ccam_m_effect_streams(string op) {
+    if (op == "stdout_write") { return CCAM_M_LABEL_TRUSTED; }
+    if (op == "stdout_write_html") { return CCAM_M_LABEL_HTML; }
+    if (op == "stdout_write_csv") { return CCAM_M_LABEL_CSV; }
+    if (op == "stdout_write_log") { return CCAM_M_LABEL_LOG; }
+    if (op == "stdout_write_json") { return CCAM_M_LABEL_JSON; }
+    return 0;
+}
+
+bool ccam_m_validate_output_effect(CCAMMCheck c, CCAMMRFunction f, CCAMMInstr ins, int k) {
+    if (k == CCAM_M_CAP_HOST) {
+        if (!ins.has_dst || ins.args.len() != 0) { return ccam_m_fail(c, "effect_signature"); }
+        return ccam_m_is(c, f, ins.regs[0], ccam_m_type(CCAM_M_CAP, true, -1, 0, CCAM_M_CAP_OUTPUT));
+    }
+    if (ins.name == "host_close") {
+        if (ins.has_dst || ins.args.len() != 0) { return ccam_m_fail(c, "effect_signature"); }
+        return true;
+    }
+    if (ccam_m_effect_streams(ins.name) == 0) { return ccam_m_fail(c, "unknown_effect"); }
+    if (!ins.has_dst || ins.args.len() != 1) { return ccam_m_fail(c, "effect_signature"); }
+    // The label checker requires the operation's label.
+    if (ccam_m_bytes_of(c, f.types[ins.args[0]]) == 0) { return false; }
+    return ccam_m_is_int(c, f, ins.regs[0]);
+}
+
+// The effects of Seachest, Capstan's cryptographic module (G2-2 part c), which only its own code may use: the
+// system's random bytes, the state that the module keeps for the whole run (its flags and the calibration of its
+// noise source), the clock that source reads, which system this is, the module's own sealed code, and the stop
+// after a failed self-test. How many bytes and which flags may be input's choice, as in the source.
+bool ccam_m_validate_module_effect(CCAMMCheck c, CCAMMRFunction f, CCAMMInstr ins, int k) {
+    string op = ins.name;
+    int n = 0;
+    bool text = op == "random_bytes" || op == "module_code" || op == "module_digest";
+    bool known = k == CCAM_M_CAP_MODULE && (op == "module_code" || op == "module_digest" || op == "module_clock" || op == "module_darwin");
+    if ((k == CCAM_M_CAP_RANDOM && op == "random_bytes") || (k == CCAM_M_CAP_MODULE && (op == "module_flags" || op == "module_steps"))) {
+        known = true;
+        n = 1;
+    }
+    bool stops = k == CCAM_M_CAP_MODULE && op == "module_stop";
+    // Where in the source, why, and the CWE.
+    if (stops) { n = 3; }
+    if (!known && !stops) { return ccam_m_fail(c, "unknown_effect"); }
+    if (!ccam_m_seachest_module(f.module)) { return ccam_m_fail(c, "seachest_internal"); }
+    if (ins.args.len() != n || ins.has_dst == stops) { return ccam_m_fail(c, "effect_signature"); }
+    if (stops) {
+        CCAMMType fixed = ccam_m_t_bytes(CCAM_M_LABEL_TRUSTED, false);
+        for (int a = 0; a < n; a += 1) { if (!ccam_m_is(c, f, ins.args[a], fixed)) { return false; } }
+        return true;
+    }
+    if (n == 1) { if (!ccam_m_any_int(c, f, ins.args[0])) { return false; } }
+    if (text) { return ccam_m_is(c, f, ins.regs[0], ccam_m_t_bytes(CCAM_M_LABEL_TAINTED, false)); }
+    return ccam_m_is_int(c, f, ins.regs[0]);
+}
+
+// Does it write C source? Its text is a CSource.
+export bool ccam_m_effect_writes_c(string op) { return op == "dir_write_c" || op == "arg_write_c"; }
+
+// A path is a RelPath, made by the one module that makes them (G2-6), and nothing else.
+bool ccam_m_is_rel_path(CCAMMCheck c, List<CCAMMDesc> descs, CCAMMRFunction f, int r) { return ccam_m_is_sink(c, descs, f, r, "RelPath"); }
+
+bool ccam_m_is_sink(CCAMMCheck c, List<CCAMMDesc> descs, CCAMMRFunction f, int r, string kind) {
+    CCAMMType t = f.types[r];
+    if (t.kind != CCAM_M_REF || t.optional || descs[t.desc].sink != kind) { return ccam_m_fail(c, "type_mismatch"); }
+    // The effect reads the value's text: its one field.
+    List<CCAMMType> fields = descs[t.desc].field_types;
+    if (fields.len() != 1 || !ccam_m_type_eq(fields[0], ccam_m_t_bytes(CCAM_M_LABEL_TRUSTED, false))) { return ccam_m_fail(c, "invalid_sink"); }
+    return true;
+}
+
+bool ccam_m_validate_file_effect(CCAMMCheck c, List<CCAMMDesc> descs, CCAMMRFunction f, CCAMMInstr ins, int k) {
+    string op = ccam_m_effect_base(ins.name);
+    bool issues = op == "host_start_directory" || op == "host_arg_directory" || op == "host_arg_parent";
+    bool made = issues || op == "host_temp_directory" || op == "dir_sub";
+    bool known = false;
+    // The number of arguments, the least and the most.
+    int least = 1;
+    int most = 1;
+    if (k == CCAM_M_CAP_HOST) {
+        known = made && op != "dir_sub";
+        if (op == "host_start_directory" || op == "host_temp_directory") { least = 0; most = 0; }
+    } else {
+        known = op == "dir_sub" || op == "dir_make" || op == "dir_remove" || op == "dir_remove_dir";
+        if (op == "dir_error" || op == "host_close") { known = true; least = 0; most = 0; }
+        if (op == "dir_read" || (ccam_m_effect_writes(op) != 0 && ccam_m_effect_streams(op) == 0) || ccam_m_effect_writes_c(op)) { known = true; least = 2; most = 2; }
+        // dir_list(max) lists the directory itself.
+        if (op == "dir_list") { known = true; most = 2; }
+    }
+    if (!known) { return ccam_m_fail(c, "unknown_effect"); }
+    if ((ccam_m_effect_rights(ins.name) != 0) != (issues || op == "dir_sub") || (op.len() != ins.name.len() && !issues && op != "dir_sub")) {
+        return ccam_m_fail(c, "effect_rights");
+    }
+    int n = ins.args.len();
+    if (n < least || n > most || ins.has_dst == (op == "host_close")) { return ccam_m_fail(c, "effect_signature"); }
+    if (op == "host_close") { return true; }
+    int first = 0;
+    if (k == CCAM_M_CAP_DIRECTORY && n > 0 && !(op == "dir_list" && n == 1)) {
+        if (!ccam_m_is_rel_path(c, descs, f, ins.args[0])) { return false; }
+        first = 1;
+    }
+    if (first < n) {
+        int a = ins.args[first];
+        if (issues) {
+            // Which argument is meant may be input's choice, as for `arg`.
+            if (!ccam_m_any_int(c, f, a)) { return false; }
+        } else if (ccam_m_effect_writes_c(op)) {
+            if (!ccam_m_is_sink(c, descs, f, a, "CSource")) { return false; }
+        } else if (ccam_m_effect_writes(op) != 0) {
+            // The label checker requires the operation's label.
+            if (ccam_m_bytes_of(c, f.types[a]) == 0) { return false; }
+        } else if (!ccam_m_is_int(c, f, a)) { return false; }
+    }
+    int d = ins.regs[0];
+    if (made) { return ccam_m_is(c, f, d, ccam_m_type(CCAM_M_CAP, true, -1, 0, CCAM_M_CAP_DIRECTORY)); }
+    if (op == "dir_read") { return ccam_m_is(c, f, d, ccam_m_t_bytes(CCAM_M_LABEL_TAINTED, true)); }
+    if (op == "dir_list") {
+        // The names, as an array of untrusted text, each there (an array of it holds optionals: a list's do).
+        CCAMMType t = f.types[d];
+        if (t.kind != CCAM_M_REF || !t.optional || descs[t.desc].kind != CCAM_M_DESC_ARRAY ||
+            !ccam_m_type_eq(descs[t.desc].element, ccam_m_t_bytes(CCAM_M_LABEL_TAINTED, true))) {
+            return ccam_m_fail(c, "type_mismatch");
+        }
+        return true;
+    }
+    return ccam_m_is_int(c, f, d);
+}
+
 // The effect signatures the profile states completely (§8). An operation of a declared kind
 // whose signature or failure behaviour the profile leaves open is rejected as undecided (Q-E1).
-bool ccam_m_validate_effect(CCAMMCheck c, CCAMMRFunction f, CCAMMInstr ins) {
+bool ccam_m_validate_effect(CCAMMCheck c, List<CCAMMDesc> descs, CCAMMRFunction f, CCAMMInstr ins) {
     int capreg = ins.regs[ins.regs.len() - 1];
     CCAMMType ct = f.types[capreg];
-    if (ct.kind != CCAM_M_CAP) { return ccam_m_fail(c, "type_mismatch"); }
+    if (ct.kind != CCAM_M_CAP || ct.optional) { return ccam_m_fail(c, "type_mismatch"); }
     int k = ct.cap;
+    if (k == CCAM_M_CAP_OUTPUT || (k == CCAM_M_CAP_HOST && ins.name == "host_stdout")) { return ccam_m_validate_output_effect(c, f, ins, k); }
+    if (k == CCAM_M_CAP_ENVIRONMENT || (k == CCAM_M_CAP_HOST && ccam_m_effect_of_env(ins.name))) { return ccam_m_validate_env_effect(c, f, ins, k); }
+    if (k == CCAM_M_CAP_HOST || k == CCAM_M_CAP_DIRECTORY) { return ccam_m_validate_file_effect(c, descs, f, ins, k); }
+    if (k == CCAM_M_CAP_RANDOM || k == CCAM_M_CAP_MODULE) { return ccam_m_validate_module_effect(c, f, ins, k); }
     string op = ins.name;
     bool known = false;
-    if (k == CCAM_M_CAP_STDOUT) { known = op == "print" || op == "write" || op == "flush"; }
-    if (k == CCAM_M_CAP_STDERR) { known = op == "print" || op == "write" || op == "flush"; }
+    if (k == CCAM_M_CAP_STDOUT) { known = op == "print" || op == "println" || op == "write" || op == "flush"; }
+    if (k == CCAM_M_CAP_STDERR) { known = op == "print" || op == "println" || op == "write" || op == "flush"; }
     if (k == CCAM_M_CAP_STDIN) { known = op == "read_line" || op == "read_bytes"; }
     if (k == CCAM_M_CAP_ARGS) { known = op == "arg_count" || op == "arg"; }
     if (k == CCAM_M_CAP_ENV) { known = op == "env" || op == "secret_env"; }
     if (k == CCAM_M_CAP_EXIT) { known = op == "exit"; }
-    if (k == CCAM_M_CAP_RANDOM) { known = op == "random_bytes"; }
     if (!known) { return ccam_m_fail(c, "unknown_effect"); }
-    if (op == "print" || op == "write") {
-        // G1-11: one ordered stream per standard output or error; `print` takes only `log` (the
-        // compiler's encoding of computed parts), `write` only `trusted` (the data channel). The
-        // label checker enforces the labels.
+    if (op == "print" || op == "println" || op == "write") {
+        // G1-11: one ordered stream per standard output or error; `print` and `println`, which ends
+        // the line after its text, take only `log` (the compiler's encoding of computed parts), and
+        // `write` only `trusted` (the data channel). The label checker enforces the labels.
         if (ins.has_dst || ins.args.len() != 1) { return ccam_m_fail(c, "effect_signature"); }
         return ccam_m_bytes_of(c, f.types[ins.args[0]]) != 0;
     }
@@ -948,7 +1271,7 @@ bool ccam_m_validate_effect(CCAMMCheck c, CCAMMRFunction f, CCAMMInstr ins) {
         if (!ccam_m_is(c, f, ins.args[0], ccam_m_t_bytes(CCAM_M_LABEL_TRUSTED, false))) { return false; }
         return ccam_m_is(c, f, ins.regs[0], ccam_m_t_bytes(CCAM_M_LABEL_SECRET, true));
     }
-    // env and random_bytes: G2-2 part c.
+    // env: G2-2 part c.
     return ccam_m_fail(c, "undecided:G2-2c");
 }
 
@@ -977,6 +1300,18 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
         if (!ccam_m_shape(c, ins, 3, false, 0, false, false, false)) { return false; }
         if (!ccam_m_regs_ok(c, f, g)) { return false; }
         return ccam_m_any_int(c, f, g[0]) && ccam_m_any_int(c, f, g[1]) && ccam_m_any_int(c, f, g[2]);
+    }
+    // Amendment 1, G2-1: bit operations and arithmetic modulo 2^64.
+    if (op == "and_i" || op == "or_i" || op == "xor_i" || op == "shl_i" || op == "shr_i" || op == "ushr_i" ||
+        op == "wrapping_add" || op == "wrapping_sub" || op == "wrapping_mul" || op == "wrapping_shl") {
+        if (!ccam_m_shape(c, ins, 3, false, 0, false, false, false)) { return false; }
+        if (!ccam_m_regs_ok(c, f, g)) { return false; }
+        return ccam_m_any_int(c, f, g[0]) && ccam_m_any_int(c, f, g[1]) && ccam_m_any_int(c, f, g[2]);
+    }
+    if (op == "not_i") {
+        if (!ccam_m_shape(c, ins, 2, false, 0, false, false, false)) { return false; }
+        if (!ccam_m_regs_ok(c, f, g)) { return false; }
+        return ccam_m_any_int(c, f, g[0]) && ccam_m_any_int(c, f, g[1]);
     }
     if (op == "eq_i" || op == "lt_i") {
         if (!ccam_m_shape(c, ins, 3, false, 0, false, false, false)) { return false; }
@@ -1011,6 +1346,8 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
             if (k == r.init) { return ccam_m_fail(c, "init_called"); }
             // Review of #1131 (blocking 1): a call follows the source's visibility rules.
             string ce = ccam_m_call_error(callee, f);
+            // The source grants the compiler's own modules Seachest's internals, and that program is this one.
+            if (r.pinned && ce == "seachest_internal") { ce = ""; }
             if (ce != "") { return ccam_m_fail(c, ce); }
             // Review of #1132, M1, decided by David (decision 4 of 14 December, corrected by him
             // on 14 December at 12:28): only authorize for P may call policy P; not main, tests,
@@ -1111,8 +1448,9 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
         // opens its private payload.
         if (!ccam_m_may_access(r.descs[d].field_private_to[ins.imm], f)) { return ccam_m_fail(c, "private_field"); }
         // G2-14b: a linear struct's linear field moves out or back in only in its module (SPEC:
-        // CAP-PRIVATE elsewhere); a variant's payload, in any module that matched it.
-        if (ccam_m_linear_type(r.descs, r.descs[d].field_types[ins.imm]) && !r.descs[d].is_variant && f.module != r.descs[d].module) {
+        // CAP-PRIVATE elsewhere); a variant's payload, in any module that matched it. Another module's
+        // get_field only lends it (ccam_m_lin_lends).
+        if (op == "set_field" && ccam_m_linear_type(r.descs, r.descs[d].field_types[ins.imm]) && !r.descs[d].is_variant && f.module != r.descs[d].module) {
             return ccam_m_fail(c, "private_field");
         }
         // G2-4b: a sensitive record's fields only in protected functions, policies and tests
@@ -1161,7 +1499,15 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
         }
         int d = ccam_m_ref_of(c, r.descs, f.types[arr], CCAM_M_DESC_ARRAY);
         if (d < 0) { return false; }
-        return ccam_m_any_int(c, f, idx) && ccam_m_is(c, f, val, r.descs[d].element);
+        CCAMMType element = r.descs[d].element;
+        CCAMMType got = f.types[val];
+        // A plain number or truth value of the program's that a labelled position selects is read with a
+        // label (decision 19), which the label checker asks for.
+        bool scalar = element.kind == CCAM_M_INT || element.kind == CCAM_M_BOOL;
+        if (op == "array_get" && scalar && element.label == 0 && f.types[idx].label != 0 && got.label != 0) {
+            element = ccam_m_type(element.kind, element.optional, -1, got.label, 0);
+        }
+        return ccam_m_any_int(c, f, idx) && ccam_m_is(c, f, val, element);
     }
     if (op == "array_copy") {
         if (!ccam_m_shape(c, ins, 5, false, 0, false, false, false)) { return false; }
@@ -1233,10 +1579,10 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
             plain = f.types[g[0]];
             opt = f.types[g[1]];
         }
-        // `some`/`unwrap` convert `ref D` and `bytes L`; `int?` and `bool?` use box/unbox.
-        if (plain.kind != CCAM_M_REF && plain.kind != CCAM_M_BYTES) { return ccam_m_fail(c, "type_mismatch"); }
+        // `some`/`unwrap` convert `ref D`, `bytes L` and `cap directory`; `int?` and `bool?` use box/unbox.
+        if (plain.kind != CCAM_M_REF && plain.kind != CCAM_M_BYTES && plain.kind != CCAM_M_CAP) { return ccam_m_fail(c, "type_mismatch"); }
         if (plain.optional || !opt.optional) { return ccam_m_fail(c, "type_mismatch"); }
-        if (opt.kind != plain.kind || opt.desc != plain.desc || opt.label != plain.label) {
+        if (opt.kind != plain.kind || opt.desc != plain.desc || opt.label != plain.label || opt.cap != plain.cap) {
             return ccam_m_fail(c, "type_mismatch");
         }
         return true;
@@ -1311,7 +1657,7 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
         if (op == "get_global") {
             string cm = r.globals_module[ins.imm];
             if (!ccam_m_visible(cm, r.globals_exported[ins.imm], f.module)) { return ccam_m_fail(c, "private_constant"); }
-            if (ccam_m_seachest_internal(cm, f.module)) { return ccam_m_fail(c, "seachest_internal"); }
+            if (!r.pinned && ccam_m_seachest_internal(cm, f.module)) { return ccam_m_fail(c, "seachest_internal"); }
         }
         return ccam_m_is(c, f, g[0], gl.field_types[ins.imm]);
     }
@@ -1340,7 +1686,7 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
         if (!ccam_m_shape(c, ins, nregs, false, 0, true, true, false)) { return false; }
         if (ins.args.len() > CCAM_M_MAX_ARGS) { return ccam_m_fail(c, "too_many_arguments"); }
         if (!ccam_m_regs_ok(c, f, g) || !ccam_m_regs_ok(c, f, ins.args)) { return false; }
-        return ccam_m_validate_effect(c, f, ins);
+        return ccam_m_validate_effect(c, r.descs, f, ins);
     }
     // Instructions whose semantics or static rules the profile leaves open.
     if (op == "ref_same") {
@@ -1355,8 +1701,88 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
         return ccam_m_is(c, f, g[0], ccam_m_t_bool());
     }
     if (op == "relabel") { return ccam_m_fail(c, "undecided:Q-L2"); }
-    if (op == "intrinsic") { return ccam_m_fail(c, "undecided:Q-I1"); }
+    if (op == "intrinsic") {
+        // The closed table (amendment 1, R1 and R2): each computes its result, and the label checker
+        // has its signature.
+        if (ccam_m_intrinsic_index(ins.name) < 0) { return ccam_m_fail(c, "undecided:Q-I1"); }
+        if (!ccam_m_shape(c, ins, 1, false, 0, true, true, false)) { return false; }
+        if (ins.name == "unmark") { return ccam_m_validate_unmark(c, r, f, ins); }
+        if (ins.name == "secret_text") {
+            // A Secret given to a hash or password builtin, whose work is done on its bytes. Only the pinned module of
+            // those builtins has it, for the parameter of the functions that every program may call.
+            if (f.module != CCAM_M_BUILTINS_MODULE) { return ccam_m_fail(c, "intrinsic_restricted"); }
+            if (ins.args.len() != 1) { return ccam_m_fail(c, "intrinsic_signature"); }
+            if (!ccam_m_regs_ok(c, f, ins.regs) || !ccam_m_regs_ok(c, f, ins.args)) { return false; }
+            return ccam_m_is(c, f, ins.args[0], ccam_m_t_bytes(CCAM_M_LABEL_SECRET, false)) && ccam_m_is(c, f, ins.regs[0], ccam_m_t_bytes(CCAM_M_LABEL_TAINTED, false));
+        }
+        if (ccam_m_intrinsic_of_c(ins.name)) { return ccam_m_validate_c_maker(c, f, ins); }
+        bool range = ins.name == "validate_range";
+        int count = 1;
+        if (range) { count = 3; }
+        if (ins.args.len() != count) { return ccam_m_fail(c, "intrinsic_signature"); }
+        if (!ccam_m_regs_ok(c, f, g) || !ccam_m_regs_ok(c, f, ins.args)) { return false; }
+        if (ccam_m_bytes_of(c, f.types[ins.args[0]]) == 0) { return false; }
+        for (int k = 1; k < count; k += 1) { if (!ccam_m_any_int(c, f, ins.args[k])) { return false; } }
+        // A validator gives none for text it refuses.
+        CCAMMType to = f.types[g[0]];
+        int kind = CCAM_M_BYTES;
+        if (range || ins.name == "validate_int") { kind = CCAM_M_INT; }
+        bool refuses = ccam_m_intrinsic_validates(ins.name) || ins.name == "text_of_bytes";
+        if (to.kind != kind || to.optional != refuses) { return ccam_m_fail(c, "type_mismatch"); }
+        return true;
+    }
     return ccam_m_fail(c, "unknown_opcode");
+}
+
+// The three that make C source text of parts: text of the program's own, which only the module of C source
+// may ask for, since elsewhere it would have lost what its bytes are for.
+bool ccam_m_validate_c_maker(CCAMMCheck c, CCAMMRFunction f, CCAMMInstr ins) {
+    if (f.module != CCAM_M_C_MODULE) { return ccam_m_fail(c, "intrinsic_restricted"); }
+    int count = 2;
+    if (ins.name == "c_string") { count = 1; }
+    if (ins.args.len() != count) { return ccam_m_fail(c, "intrinsic_signature"); }
+    if (!ccam_m_regs_ok(c, f, ins.regs) || !ccam_m_regs_ok(c, f, ins.args)) { return false; }
+    for (int k = 0; k < count; k += 1) { if (ccam_m_bytes_of(c, f.types[ins.args[k]]) == 0) { return false; } }
+    return ccam_m_is(c, f, ins.regs[0], ccam_m_t_bytes(CCAM_M_LABEL_TRUSTED, ins.name != "c_string"));
+}
+
+// Fixed text of C source (G2-6) is a literal of the document, whole tokens of C: each call of the module's
+// `fixed` stands directly after the instruction that puts one in its argument, and nothing jumps between them.
+bool ccam_m_validate_c_fixed(CCAMMCheck c, CCAMMProgram p, CCAMMResolved r) {
+    for (int k = 0; k < r.functions.len(); k += 1) {
+        CCAMMRFunction f = r.functions[k];
+        List<bool> entered = new List<bool>();
+        for (int pc = 0; pc < f.instructions.len(); pc += 1) {
+            CCAMMInstr ins = f.instructions[pc];
+            if (ins.op != "call" || ins.name != CCAM_M_C_FIXED) { continue; }
+            c.function = k;
+            c.pc = pc;
+            if (entered.len() == 0) {
+                entered = new List<bool>(f.instructions.len(), false);
+                for (int i = 0; i < f.instructions.len(); i += 1) {
+                    List<int> to = f.instructions[i].targets;
+                    for (int t = 0; t < to.len(); t += 1) { entered[to[t]] = true; }
+                }
+            }
+            if (pc == 0 || ins.args.len() != 1 || entered[pc]) { return ccam_m_fail(c, "c_text_not_fixed"); }
+            CCAMMInstr text = f.instructions[pc - 1];
+            if (text.op != "bytes_lit" || text.regs[0] != ins.args[0]) { return ccam_m_fail(c, "c_text_not_fixed"); }
+            string fault = ccam_m_c_fault(p.literals[text.imm]);
+            if (fault != "") { return ccam_m_fail(c, "c_text_" + fault); }
+        }
+    }
+    return true;
+}
+
+// Decision 10 and G2-15: a number or truth value of input's as a plain one. Only the pinned program has it.
+bool ccam_m_validate_unmark(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f, CCAMMInstr ins) {
+    if (!r.pinned) { return ccam_m_fail(c, "unmark_not_pinned"); }
+    if (ins.args.len() != 1) { return ccam_m_fail(c, "intrinsic_signature"); }
+    if (!ccam_m_regs_ok(c, f, ins.regs) || !ccam_m_regs_ok(c, f, ins.args)) { return false; }
+    CCAMMType from = f.types[ins.args[0]];
+    if ((from.kind != CCAM_M_INT && from.kind != CCAM_M_BOOL) || from.optional || from.label != CCAM_M_LABEL_TAINTED) { return ccam_m_fail(c, "type_mismatch"); }
+    r.unmarked += 1;
+    return ccam_m_is(c, f, ins.regs[0], ccam_m_type(from.kind, false, -1, 0, 0));
 }
 
 // G2-4: construction restrictions, derived from the declaration alone (the lowering supplies no
@@ -1404,6 +1830,18 @@ export bool ccam_m_seachest_module(string m) {
 // and Seachest's tests (seachest_internals_granted) has no CCAM form, so CCAM grants none.
 export bool ccam_m_may_call(CCAMMRFunction callee, CCAMMRFunction caller) {
     return ccam_m_call_error(callee, caller) == "";
+}
+
+// The module of the language's hash and password builtins.
+export const string CCAM_M_BUILTINS_MODULE = "seachest:builtins.cap";
+
+// Those builtins, which every program may call: hash(x) is a call of seachest_builtin_hash(x) in that module
+// (compiler/checker.cap, seachest_builtin_fn). One given a Secret is a call of the function whose name ends in `:secret`.
+export bool ccam_m_seachest_builtin(string module, string name) {
+    if (module != CCAM_M_BUILTINS_MODULE) { return false; }
+    return name == "seachest_builtin_hash" || name == "seachest_builtin_needs_rehash" || name == "seachest_builtin_hash_password" ||
+        name == "seachest_builtin_hash_verify" || name == "seachest_builtin_verify_password" || name == "seachest_builtin_hash_password:secret" ||
+        name == "seachest_builtin_hash_verify:secret" || name == "seachest_builtin_verify_password:secret";
 }
 
 // Seachest's internal rule, for a declaration of module `declared_in` used in `used_in`.
@@ -1454,7 +1892,7 @@ bool ccam_m_test_services_admitted(CCAMMRFunction caller) {
 
 export string ccam_m_call_error(CCAMMRFunction callee, CCAMMRFunction caller) {
     if (!ccam_m_visible(callee.module, callee.exported, caller.module)) { return "private_function"; }
-    if (ccam_m_seachest_internal(callee.module, caller.module)) { return "seachest_internal"; }
+    if (ccam_m_seachest_internal(callee.module, caller.module) && !ccam_m_seachest_builtin(callee.module, callee.name)) { return "seachest_internal"; }
     if (ccam_m_seachest_test_service(callee.module, callee.name) && !ccam_m_seachest_module(caller.module) &&
         !ccam_m_test_services_admitted(caller)) {
         return "seachest_test_service";
@@ -1643,21 +2081,20 @@ bool ccam_m_validate_authorize(CCAMMCheck c, CCAMMResolved r, Map<int> fnames) {
 //     j       get_field t_j = g.j                      for j = 0 .. k-1
 //     k       call b1 = P$bound(t_0..t_{k-1}, x_0..x_{k-1})
 //     k+1     check b1, d   (d's CWE is 639: the grant is bound to these arguments)
-//     k+2     call b2 = P(t_0..t_{k-1})
-//     k+3     check b2, e   (e's CWE is 367: the policy still holds now)
+//             ... more such calls and checks, so that each may say what differs
+//     n       call b2 = P(t_0..t_{k-1})
+//     n+1     check b2, e   (e's CWE is 367: the policy still holds now)
 // where each x_j is either t_j (a role F does not take) or one of F's parameters a_i of the same
-// type, and every a_i is bound to exactly one role (SPEC: no unbound parameter). Nothing else may
+// type, and every a_i is bound to exactly one role (SPEC: no unbound parameter). Where there is more than one
+// call, each compares some of the a_i and passes t_j for the rest, and together they compare all. Nothing else may
 // precede it, and nothing after it calls P or P$bound.
 //
-// P$bound(f_0..f_{k-1}, v_0..v_{k-1}) compares each pair and returns their conjunction:
-//     2j      c = cmp_j(j, k+j)                        ref_same for a reference to a record,
-//                                                      eq_i for int, bytes_eq for a byte string
-//     2j+1    branch c, 2j+2, 2k+2
-//     2k      const_b r, true;   2k+1  ret r
-//     2k+2    const_b r, false;  2k+3  ret r
+// P$bound(f_0..f_{k-1}, v_0..v_{k-1}) compares each pair, in order, and returns their conjunction:
+//     the comparison of f_j and v_j (ccam_m_validate_same), for j = 0 .. k-1
+//     const_b r, true;   ret r
+//     const_b r, false;  ret r                         where every comparison that fails goes
 // It is the only function with role `bound` for P, in P's module, and only a protected prologue
-// for P calls it. Roles of other types (bool, optionals, enums) are refused for now
-// (undecided:binding_type): SPEC compares enums by tag and payload, which needs its own shape.
+// for P calls it. A role of a type with no comparison is refused (undecided:binding_type).
 bool ccam_m_validate_binding(CCAMMCheck c, CCAMMResolved r, Map<int> fnames) {
     List<string> seen = new List<string>();
     for (int i = 0; i < r.functions.len(); i += 1) {
@@ -1671,37 +2108,25 @@ bool ccam_m_validate_binding(CCAMMCheck c, CCAMMResolved r, Map<int> fnames) {
         CCAMMRFunction pol = r.functions[ccam_m_fn_index(fnames, f.policy_name)];
         if (f.module != pol.module) { return ccam_m_fail(c, "binding_module"); }
         int k = pol.parameter_count;
-        bool ok = f.parameter_count == 2 * k && f.instructions.len() == 2 * k + 4 && f.return_type.kind == CCAM_M_BOOL && !f.return_type.optional;
+        int n = f.instructions.len();
+        bool ok = f.parameter_count == 2 * k && n >= 4 && f.return_type.kind == CCAM_M_BOOL && !f.return_type.optional;
         for (int j = 0; j < k && ok; j += 1) {
             CCAMMType t = pol.types[j];
             if (!ccam_m_type_eq(f.types[j], t) || !ccam_m_type_eq(f.types[k + j], t)) { ok = false; }
         }
         if (!ok) { return ccam_m_fail(c, "binding_shape"); }
-        int cr = -1;
-        for (int j = 0; j < k; j += 1) {
-            CCAMMType t = pol.types[j];
-            string want = "";
-            if (t.kind == CCAM_M_REF && !t.optional && r.descs[t.desc].kind == CCAM_M_DESC_RECORD) { want = "ref_same"; }
-            if (t.kind == CCAM_M_INT && !t.optional) { want = "eq_i"; }
-            if (t.kind == CCAM_M_BYTES && !t.optional) { want = "bytes_eq"; }
-            if (want == "") { return ccam_m_fail(c, "undecided:binding_type"); }
-            CCAMMInstr cmp = f.instructions[2 * j];
-            CCAMMInstr br = f.instructions[2 * j + 1];
-            if (j == 0) { cr = cmp.regs[0]; }
-            ok = cmp.op == want && cmp.regs[0] == cr && cmp.regs[1] == j && cmp.regs[2] == k + j;
-            ok = ok && br.op == "branch" && br.regs[0] == cr && br.targets[0] == 2 * j + 2 && br.targets[1] == 2 * k + 2;
-            if (!ok) { return ccam_m_fail(c, "binding_shape"); }
-        }
+        CCAMMSame same = new CCAMMSame{c: c, r: r, f: f, at: 0, differ: n - 2, equal: -1, made: new List<int>()};
+        for (int j = 0; j < k; j += 1) { if (!ccam_m_validate_same(same, j, k + j, pol.types[j], 0)) { return false; } }
         List<CCAMMInstr> is = f.instructions;
-        int rr = is[2 * k].regs[0];
-        ok = is[2 * k].op == "const_b" && is[2 * k].flag && is[2 * k + 1].op == "ret" && is[2 * k + 1].regs[0] == rr;
-        ok = ok && is[2 * k + 2].op == "const_b" && !is[2 * k + 2].flag && is[2 * k + 2].regs[0] == rr;
-        ok = ok && is[2 * k + 3].op == "ret" && is[2 * k + 3].regs[0] == rr;
-        // H1's class: the comparison and result registers are no parameter and distinct.
-        List<int> dests = new List<int>();
-        dests.push(rr);
-        if (k > 0) { dests.push(cr); }
-        ok = ok && ccam_m_fresh_regs(dests, 2 * k);
+        if (same.at != n - 4) { return ccam_m_fail(c, "binding_shape"); }
+        int rr = is[n - 4].regs[0];
+        ok = is[n - 4].op == "const_b" && is[n - 4].flag && is[n - 3].op == "ret" && is[n - 3].regs[0] == rr;
+        ok = ok && is[n - 2].op == "const_b" && !is[n - 2].flag && is[n - 2].regs[0] == rr;
+        ok = ok && is[n - 1].op == "ret" && is[n - 1].regs[0] == rr;
+        // H1's class: what the comparisons and the result are put in is no parameter, and each is its own.
+        same.made.push(rr);
+        if (same.equal >= 0) { same.made.push(same.equal); }
+        ok = ok && ccam_m_fresh_regs(same.made, 2 * k);
         if (!ok) { return ccam_m_fail(c, "binding_shape"); }
     }
     for (int i = 0; i < r.functions.len(); i += 1) {
@@ -1711,9 +2136,8 @@ bool ccam_m_validate_binding(CCAMMCheck c, CCAMMResolved r, Map<int> fnames) {
         // authorize, decision 4).
         int start = 0;
         if (f.role == "protected") {
-            if (!ccam_m_validate_prologue(c, r, fnames, f)) { return false; }
-            CCAMMRFunction pol = r.functions[ccam_m_fn_index(fnames, f.policy_name)];
-            start = pol.parameter_count + 4;
+            start = ccam_m_prologue_end(c, r, fnames, f);
+            if (start < 0) { return false; }
         }
         for (int k = start; k < f.instructions.len(); k += 1) {
             int callee = f.callees[k];
@@ -1729,19 +2153,167 @@ bool ccam_m_validate_binding(CCAMMCheck c, CCAMMResolved r, Map<int> fnames) {
     return true;
 }
 
+// How deep a value of optionals and enums may be that P$bound compares.
+export const int CCAM_M_MAX_BOUND_DEPTH = 8;
+
+// Where ccam_m_validate_same is in P$bound.
+struct CCAMMSame {
+    CCAMMCheck c;
+    CCAMMResolved r;
+    CCAMMRFunction f;
+    int at;              // the next instruction
+    int differ;          // where a comparison that fails goes
+    int equal;           // the register of the comparisons' results, or -1 before the first
+    List<int> made;      // the other registers that are written
+}
+
+bool ccam_m_same_fails(CCAMMSame s, string why) {
+    s.c.pc = s.at;
+    return ccam_m_fail(s.c, why);
+}
+
+// The next instruction, if it is `op`; the function's last four are never part of a comparison.
+CCAMMInstr? ccam_m_same_next(CCAMMSame s, string op) {
+    if (s.at >= s.f.instructions.len() - 4) { return none; }
+    CCAMMInstr ins = s.f.instructions[s.at];
+    if (ins.op != op) { return none; }
+    s.at += 1;
+    return ins;
+}
+
+bool ccam_m_same_branch(CCAMMSame s, string op, int reg, int yes, int no) {
+    if (let ins = ccam_m_same_next(s, op)) { return ins.regs[0] == reg && ins.targets[0] == yes && ins.targets[1] == no; }
+    return false;
+}
+
+// The comparison of registers x and y, of type t, from s.at on. It goes on at the instruction after it where they
+// are the same, and to s.differ where not:
+//   int, bytes, a reference to a record   cmp c, x, y;  branch c, next, differ
+//   bool        branch x, T, F;  T: branch y, next, differ;  F: branch y, differ, next
+//   optional    branch_none x, N, S;  N: branch_none y, next, differ;  S: branch_none y, differ, V;
+//               V: unwrap a, x;  unwrap b, y  (or unbox);  the comparison of a and b
+//   enum        match_tag x;  for each variant i: match_tag y;  for each variant j: jump differ if j is not i, and
+//               for i the comparison of each field of the two (get_field a; get_field b; ...), then jump next
+bool ccam_m_validate_same(CCAMMSame s, int x, int y, CCAMMType t, int depth) {
+    if (depth > CCAM_M_MAX_BOUND_DEPTH) { return ccam_m_same_fails(s, "undecided:binding_type"); }
+    int at = s.at;
+    if (t.optional) {
+        if (!ccam_m_same_branch(s, "branch_none", x, at + 1, at + 2)) { return ccam_m_same_fails(s, "binding_shape"); }
+        s.at = at + 2;
+        if (!ccam_m_same_branch(s, "branch_none", y, s.differ, at + 3)) { return ccam_m_same_fails(s, "binding_shape"); }
+        CCAMMType inner = ccam_m_type(t.kind, false, t.desc, t.label, t.cap);
+        string opens = "unwrap";
+        if (t.kind == CCAM_M_INT || t.kind == CCAM_M_BOOL) { opens = "unbox"; }
+        int a = ccam_m_same_read(s, opens, x, 0);
+        int b = ccam_m_same_read(s, opens, y, 0);
+        if (a < 0 || b < 0) { return ccam_m_same_fails(s, "binding_shape"); }
+        if (!ccam_m_validate_same(s, a, b, inner, depth + 1)) { return false; }
+        int next = s.at;
+        s.at = at + 1;
+        if (!ccam_m_same_branch(s, "branch_none", y, next, s.differ)) { return ccam_m_same_fails(s, "binding_shape"); }
+        s.at = next;
+        return true;
+    }
+    if (t.kind == CCAM_M_BOOL) {
+        if (!ccam_m_same_branch(s, "branch", x, at + 1, at + 2) || !ccam_m_same_branch(s, "branch", y, at + 3, s.differ) ||
+            !ccam_m_same_branch(s, "branch", y, s.differ, at + 3)) {
+            return ccam_m_same_fails(s, "binding_shape");
+        }
+        return true;
+    }
+    if (t.kind == CCAM_M_REF && s.r.descs[t.desc].kind == CCAM_M_DESC_GROUP) { return ccam_m_validate_same_enum(s, x, y, t, depth); }
+    string want = "";
+    if (t.kind == CCAM_M_REF && s.r.descs[t.desc].kind == CCAM_M_DESC_RECORD) { want = "ref_same"; }
+    if (t.kind == CCAM_M_INT) { want = "eq_i"; }
+    if (t.kind == CCAM_M_BYTES) { want = "bytes_eq"; }
+    if (want == "") { return ccam_m_same_fails(s, "undecided:binding_type"); }
+    if (let cmp = ccam_m_same_next(s, want)) {
+        if (s.equal < 0) { s.equal = cmp.regs[0]; }
+        if (cmp.regs[0] == s.equal && cmp.regs[1] == x && cmp.regs[2] == y && ccam_m_same_branch(s, "branch", s.equal, at + 2, s.differ)) { return true; }
+    }
+    return ccam_m_same_fails(s, "binding_shape");
+}
+
+// The register that `op` (unwrap, unbox, or get_field of field `field`) puts its part of x in, or -1.
+int ccam_m_same_read(CCAMMSame s, string op, int x, int field) {
+    if (let ins = ccam_m_same_next(s, op)) {
+        if (ins.regs[1] != x || (op == "get_field" && ins.imm != field)) { return -1; }
+        s.made.push(ins.regs[0]);
+        return ins.regs[0];
+    }
+    return -1;
+}
+
+// match_tag on x, a value of group g: every member in the group's order, each with a register of its own.
+CCAMMInstr? ccam_m_same_match(CCAMMSame s, int x, CCAMMDesc g) {
+    if (let ins = ccam_m_same_next(s, "match_tag")) {
+        if (ins.regs[0] != x || ins.cases.len() != g.members.len() || ins.args.len() != g.members.len()) { return none; }
+        for (int i = 0; i < g.members.len(); i += 1) {
+            if (ins.cases[i] != s.r.descs[g.members[i]].name) { return none; }
+            s.made.push(ins.args[i]);
+        }
+        return ins;
+    }
+    return none;
+}
+
+bool ccam_m_validate_same_enum(CCAMMSame s, int x, int y, CCAMMType t, int depth) {
+    CCAMMDesc g = s.r.descs[t.desc];
+    List<int> ends = new List<int>();
+    if (let mine = ccam_m_same_match(s, x, g)) {
+        for (int i = 0; i < g.members.len(); i += 1) {
+            if (mine.targets[i] != s.at) { return ccam_m_same_fails(s, "binding_shape"); }
+            if (let other = ccam_m_same_match(s, y, g)) {
+                for (int j = 0; j < g.members.len(); j += 1) {
+                    if (other.targets[j] != s.at) { return ccam_m_same_fails(s, "binding_shape"); }
+                    CCAMMDesc v = s.r.descs[g.members[j]];
+                    for (int k = 0; i == j && k < v.field_types.len(); k += 1) {
+                        int a = ccam_m_same_read(s, "get_field", mine.args[i], k);
+                        int b = ccam_m_same_read(s, "get_field", other.args[i], k);
+                        if (a < 0 || b < 0) { return ccam_m_same_fails(s, "binding_shape"); }
+                        if (!ccam_m_validate_same(s, a, b, v.field_types[k], depth + 1)) { return false; }
+                    }
+                    int to = -1;
+                    if (let go = ccam_m_same_next(s, "jump")) { to = go.targets[0]; }
+                    if (to < 0 || (i != j && to != s.differ)) { return ccam_m_same_fails(s, "binding_shape"); }
+                    if (i == j) { ends.push(to); }
+                }
+            } else {
+                return ccam_m_same_fails(s, "binding_shape");
+            }
+        }
+        for (int i = 0; i < ends.len(); i += 1) { if (ends[i] != s.at) { return ccam_m_same_fails(s, "binding_shape"); } }
+        return true;
+    }
+    return ccam_m_same_fails(s, "binding_shape");
+}
+
 int ccam_m_fn_index(Map<int> fnames, string name) {
     if (let k = fnames.get(name)) { return k; }
     return -1;
 }
 
-bool ccam_m_validate_prologue(CCAMMCheck c, CCAMMResolved r, Map<int> fnames, CCAMMRFunction f) {
+// The instruction after the prologue of protected function f, or -1 where it is not one.
+int ccam_m_prologue_end(CCAMMCheck c, CCAMMResolved r, Map<int> fnames, CCAMMRFunction f) {
+    CCAMMRFunction pol = r.functions[ccam_m_fn_index(fnames, f.policy_name)];
+    int at = pol.parameter_count + 2;
+    while (at < f.instructions.len()) {
+        if (f.instructions[at].op != "call" || f.instructions[at].name != f.policy_name + "$bound") { break; }
+        at += 2;
+    }
+    if (ccam_m_validate_prologue(c, r, fnames, f, at)) { return at + 2; }
+    return -1;
+}
+
+// Is f's prologue one whose call of P is instruction `asks`?
+bool ccam_m_validate_prologue(CCAMMCheck c, CCAMMResolved r, Map<int> fnames, CCAMMRFunction f, int asks) {
     CCAMMRFunction pol = r.functions[ccam_m_fn_index(fnames, f.policy_name)];
     int k = pol.parameter_count;
     int bi = ccam_m_fn_index(fnames, f.policy_name + "$bound");
     if (bi < 0 || r.functions[bi].role != "bound" || r.functions[bi].policy_name != pol.name) {
         return ccam_m_fail(c, "protected_prologue");
     }
-    if (f.instructions.len() < k + 4) { return ccam_m_fail(c, "protected_prologue"); }
+    if (f.instructions.len() < asks + 2) { return ccam_m_fail(c, "protected_prologue"); }
     List<CCAMMInstr> is = f.instructions;
     List<int> t = new List<int>();
     for (int j = 0; j < k; j += 1) {
@@ -1752,17 +2324,12 @@ bool ccam_m_validate_prologue(CCAMMCheck c, CCAMMResolved r, Map<int> fnames, CC
         }
         t.push(gf.regs[0]);
     }
-    CCAMMInstr cb = is[k];
-    bool ok = cb.op == "call" && cb.name == r.functions[bi].name && cb.has_dst && cb.args.len() == 2 * k;
-    for (int j = 0; j < k && ok; j += 1) {
-        if (cb.args[j] != t[j]) { ok = false; }
-    }
-    if (!ok) { return ccam_m_fail(c, "protected_prologue"); }
     // Review of #1132 (role binding): the mapping from F's parameters to P's roles is fixed, as
     // the lowering takes it from the source. For each type, F's i-th parameter of that type (after
     // the grant) binds P's i-th role of that type; F takes every role of a type or none of them
     // (SPEC, CWE-639: "must take all policy parameters of type T or none"); a role F does not take
     // compares the grant field with itself; and every parameter of F binds a role.
+    List<int> binds = new List<int>();
     for (int j = 0; j < k; j += 1) {
         int nth = 0;
         int roles_of_t = 0;
@@ -1779,27 +2346,43 @@ bool ccam_m_validate_prologue(CCAMMCheck c, CCAMMResolved r, Map<int> fnames, CC
         if (params_of_t.len() != 0 && params_of_t.len() != roles_of_t) { return ccam_m_fail(c, "protected_roles"); }
         int want = t[j];
         if (params_of_t.len() != 0) { want = params_of_t[nth]; }
-        if (cb.args[k + j] != want) { return ccam_m_fail(c, "protected_roles"); }
+        binds.push(want);
+    }
+    if (!ccam_m_fresh_regs(t, f.parameter_count)) { return ccam_m_fail(c, "protected_prologue"); }
+    List<int> dests = ccam_m_ints_copy(t);
+    List<bool> compared = new List<bool>(f.parameter_count, false);
+    for (int at = k; at < asks; at += 2) {
+        CCAMMInstr cb = is[at];
+        bool ok = cb.op == "call" && cb.name == r.functions[bi].name && cb.has_dst && cb.args.len() == 2 * k;
+        for (int j = 0; j < k && ok; j += 1) {
+            if (cb.args[j] != t[j]) { ok = false; }
+        }
+        if (!ok) { return ccam_m_fail(c, "protected_prologue"); }
+        for (int j = 0; j < k; j += 1) {
+            if (cb.args[k + j] == t[j]) { continue; }
+            if (cb.args[k + j] != binds[j]) { return ccam_m_fail(c, "protected_roles"); }
+            compared[binds[j]] = true;
+        }
+        if (!ccam_m_is_check(r, is[at + 1], cb.regs[0], 639)) { return ccam_m_fail(c, "protected_prologue"); }
+        dests.push(cb.regs[0]);
     }
     for (int x = 1; x < f.parameter_count; x += 1) {
-        bool bound = false;
-        for (int j = 0; j < k; j += 1) {
-            if (cb.args[k + j] == x) { bound = true; }
-        }
-        if (!bound) { return ccam_m_fail(c, "protected_roles"); }
+        // A capability is the program's authority to act and not something that P decides about, so it needs
+        // no role: the source's function has none in its parameters (G1-11). A directory or an environment is a
+        // value, and does.
+        CCAMMType given = f.types[x];
+        if (given.kind == CCAM_M_CAP && !ccam_m_cap_given(given.cap) && !given.optional) { continue; }
+        if (!compared[x]) { return ccam_m_fail(c, "protected_roles"); }
     }
-    ok = ok && ccam_m_is_check(r, is[k + 1], cb.regs[0], 639);
-    CCAMMInstr cp = is[k + 2];
-    ok = ok && cp.op == "call" && cp.name == pol.name && cp.has_dst && cp.args.len() == k;
+    CCAMMInstr cp = is[asks];
+    bool ok = cp.op == "call" && cp.name == pol.name && cp.has_dst && cp.args.len() == k;
     for (int j = 0; j < k && ok; j += 1) {
         if (cp.args[j] != t[j]) { ok = false; }
     }
-    ok = ok && ccam_m_is_check(r, is[k + 3], cp.regs[0], 367);
+    ok = ok && ccam_m_is_check(r, is[asks + 1], cp.regs[0], 367);
     // H1's class: the field copies and both results are no parameter and distinct, so the
     // prologue cannot overwrite an argument before it is compared or used.
     if (ok) {
-        List<int> dests = ccam_m_ints_copy(t);
-        dests.push(cb.regs[0]);
         dests.push(cp.regs[0]);
         ok = ccam_m_fresh_regs(dests, f.parameter_count);
     }
@@ -1832,7 +2415,9 @@ bool ccam_m_is_identity(List<int> args, int n) {
 
 // G2-4b: a policy decides and does not act (SPEC §Authorisation, CWE-862): nothing a policy
 // runs, itself or through any function it calls, writes a field, cell or constant, performs an
-// effect, or calls a protected function or authorize. Allocation and locals are allowed.
+// effect, or calls a protected function. Allocation and locals are allowed, and so is asking another policy
+// (authorize), whose checked shape does nothing but run that policy, which may not act either: the source
+// accepts it (tests/accept/policy_pure.cap).
 bool ccam_m_validate_policies(CCAMMCheck c, CCAMMResolved r) {
     int n = r.functions.len();
     List<bool> acts = new List<bool>(n, false);
@@ -1846,7 +2431,7 @@ bool ccam_m_validate_policies(CCAMMCheck c, CCAMMResolved r) {
             int callee = f.callees[k];
             if (callee >= 0) {
                 string cr = r.functions[callee].role;
-                if (cr == "protected" || cr == "authorize") { acts[i] = true; }
+                if (cr == "protected") { acts[i] = true; }
             }
         }
     }
@@ -2148,12 +2733,26 @@ export bool ccam_m_valid_module(string s) {
     return true;
 }
 
+// The module of paths, which the lowering writes (G2-6): the sink types RelPath and PathName.
+export const string CCAM_M_PATH_MODULE = "core:path";
+
+// The module of C source text, which the lowering writes too: the sink type CSource, and its function that
+// takes a literal (ccam_m_validate_c_fixed).
+export const string CCAM_M_C_MODULE = "core:c";
+export const string CCAM_M_C_FIXED = "core.c:fixed";
+
+// The module of URLs, which the lowering writes too: the sink type Url.
+export const string CCAM_M_URL_MODULE = "core:url";
+
 // Reserved module names, valid only when their fragment is pinned: Seachest's files, the
-// libraries, and every module the compiler pins as privileged (ccam_privileged_path, generated
+// libraries, the modules of paths, of C source and of URLs, and every module the compiler pins as privileged (ccam_privileged_path, generated
 // with build/privileged_table.cap).
 export bool ccam_m_reserved_module(string name) {
     if (name.len() >= 9 && name.slice(0, 9) == "seachest:") { return true; }
     if (name.len() >= 4 && name.slice(0, 4) == "lib/") { return true; }
+    if (name == CCAM_M_PATH_MODULE || name == CCAM_M_C_MODULE || name == CCAM_M_URL_MODULE) { return true; }
+    // A list type of the lowering's own, or one of its functions, is reserved where Seachest uses it: where it is pinned.
+    if (name.len() > 10 && name.slice(0, 10) == "core:list/") { return ccam_fragment_pin(name) != ""; }
     return ccam_privileged_path(name);
 }
 
@@ -2221,12 +2820,13 @@ void ccam_m_enc_instr(List<int> out, CCAMMProgram p, CCAMMInstr ins) {
     // the program's tables put it: the literal's bytes, or the diagnostic's three parts.
     List<int> payload = new List<int>();
     int imm = ins.imm;
-    if (ins.op == "bytes_lit") {
+    // (The digest of a whole program is taken before anything is known of it: an index of nothing stays.)
+    if (ins.op == "bytes_lit" && imm >= 0 && imm < p.literals.len()) {
         imm = 0;
         List<int> lit = p.literals[ins.imm];
         for (int b = 0; b < lit.len(); b += 1) { payload.push(lit[b]); }
     }
-    if (ins.op == "check") {
+    if (ins.op == "check" && imm >= 0 && imm < p.diagnostics.len()) {
         imm = 0;
         CCAMMDiagnostic d = p.diagnostics[ins.imm];
         ccam_m_enc_str(payload, d.message);
@@ -2308,7 +2908,10 @@ export List<int> ccam_m_fragment(CCAMMProgram p, string module) {
 // The fragment's digest: SHA-256, through Seachest's public hash builtin, of the fragment
 // written as lower-case hex (§2b), as lower-case hex.
 export string ccam_m_fragment_digest(CCAMMProgram p, string module) {
-    List<int> bytes = ccam_m_fragment(p, module);
+    return ccam_m_digest(ccam_m_fragment(p, module));
+}
+
+string ccam_m_digest(List<int> bytes) {
     string digits = "0123456789abcdef";
     List<string> hex = new List<string>();
     for (int i = 0; i < bytes.len(); i += 1) {
@@ -2317,6 +2920,38 @@ export string ccam_m_fragment_digest(CCAMMProgram p, string module) {
     }
     string tagged = hash(join(hex, ""));
     return tagged.slice(tagged.len() - 64, tagged.len());
+}
+
+// The digest of the whole program (G2-15): its entry, its capabilities, its constants, and the fragment
+// of each module, in the order of their names.
+export string ccam_m_program_digest(CCAMMProgram p) {
+    List<int> out = new List<int>();
+    ccam_m_enc_str(out, "ccam-0.2-m/program/1");
+    ccam_m_enc_str(out, p.entry);
+    ccam_m_enc_str(out, p.globals);
+    ccam_m_enc_str(out, p.init);
+    ccam_m_enc_strs(out, p.manifest);
+    Map<int> met = new Map<int>();
+    List<string> modules = new List<string>();
+    for (int i = 0; i < p.descriptors.len(); i += 1) {
+        CCAMMDescriptor d = p.descriptors[i];
+        if (d.name == p.globals) {
+            // Each constant's module, which a fragment does not say.
+            for (int f = 0; f < d.fields.len(); f += 1) {
+                ccam_m_enc_str(out, d.fields[f].module);
+                ccam_m_enc_bool(out, d.fields[f].exported);
+            }
+        }
+        if (!met.has(d.module)) { met.set(d.module, 1); modules.push(d.module); }
+    }
+    for (int i = 0; i < p.functions.len(); i += 1) {
+        string m = p.functions[i].module;
+        if (!met.has(m)) { met.set(m, 1); modules.push(m); }
+    }
+    List<int> order = ccam_m_sorted(modules);
+    ccam_m_enc_u32(out, order.len());
+    for (int k = 0; k < order.len(); k += 1) { ccam_m_enc_str(out, ccam_m_fragment_digest(p, modules[order[k]])); }
+    return ccam_m_digest(out);
 }
 
 // G2-4c: every reserved module named by a descriptor, a function or a private constant must
@@ -2393,6 +3028,8 @@ bool ccam_m_validate_reserved_closure(CCAMMCheck c, CCAMMResolved r) {
 }
 
 bool ccam_m_validate_modules(CCAMMCheck c, CCAMMProgram p, CCAMMResolved r) {
+    // The pinned program is pinned whole: every module of it, and what each may depend on.
+    if (r.pinned) { return true; }
     // Review of the stack, should-fix 7: init writes every constant by its index in the globals
     // record, which belongs to no pinned fragment, so pinned code could be made to write another
     // constant than the one it was pinned with. Init is never in a reserved module.
@@ -2473,7 +3110,8 @@ bool ccam_m_validate_linear_storage(CCAMMCheck c, List<CCAMMDesc> descs) {
 // of the linear fields of the records they hold, and the state it hands each successor.
 //
 // A register's state is 0 (holds nothing), 1 (holds a value), 2 (an optional that may be none;
-// review of #1136, M1) or 3 (borrowed: a borrowed parameter, G2-14b). After the registers, the
+// review of #1136, M1), 3 (borrowed: a borrowed parameter, G2-14b) or CCAM_M_LIN_LENT + r (lent by
+// the record in register r, for one instruction: ccam_m_lin_lends). After the registers, the
 // state vector has one slot per linear field of each register holding a linear record: 1 while
 // the field is in the record, 0 once it has been moved out (SPEC: the record is then open).
 export struct CCAMMLinStep {
@@ -2528,13 +3166,39 @@ bool ccam_m_lin_open(CCAMMLinLayout lay, List<int> l, int r) {
     return false;
 }
 
+const int CCAM_M_LIN_LENT = 4;
+
+// Whether get_field of a linear field of the record in obj lends the field and does not move it out: where
+// the record is itself borrowed or lent, so that nothing may leave it, and where it is a linear struct of another
+// module, which may read it but not take it apart. The register then holds the field for the next
+// instruction alone, so nothing can end the record or the field meanwhile.
+bool ccam_m_lin_lends(CCAMMResolved r, CCAMMRFunction f, List<int> l, int obj) { return l[obj] >= 3 || ccam_m_lin_foreign(r, f, obj); }
+
+bool ccam_m_lin_foreign(CCAMMResolved r, CCAMMRFunction f, int obj) {
+    CCAMMDesc d = r.descs[f.types[obj].desc];
+    return !d.is_variant && d.module != f.module;
+}
+
+// Whether the instruction at pc looks at the value in register x and leaves it where it is: it reads a field of
+// it, or lends it to a function that borrows it.
+bool ccam_m_lin_looks(CCAMMResolved r, CCAMMRFunction f, int pc, int x) {
+    if (pc >= f.instructions.len()) { return false; }
+    CCAMMInstr ins = f.instructions[pc];
+    if (ins.op == "get_field") { return ins.regs[1] == x; }
+    if (ins.op != "call") { return false; }
+    for (int a = 0; a < ins.args.len(); a += 1) {
+        if (ins.args[a] == x && ccam_m_borrowed(r.functions[f.callees[pc]], a)) { return true; }
+    }
+    return false;
+}
+
 // Consuming a register: its value moves. Consuming an empty one releases twice (CWE-1341), a
 // borrowed one releases what the caller still owns (CWE-1341), and an open record cannot move as
 // a whole (CWE-772).
 string ccam_m_lin_use(CCAMMLinLayout lay, List<int> l, int r) {
     if (!lay.lt[r]) { return ""; }
     if (l[r] == 0) { return "linear_released_twice"; }
-    if (l[r] == 3) { return "linear_borrowed_released"; }
+    if (l[r] >= 3) { return "linear_borrowed_released"; }
     if (ccam_m_lin_open(lay, l, r)) { return "linear_record_open"; }
     l[r] = 0;
     return "";
@@ -2558,6 +3222,16 @@ string ccam_m_lin_def(CCAMMLinLayout lay, List<int> l, int r, int now) {
 }
 
 CCAMMLinStep ccam_m_lin_transfer(CCAMMResolved r, CCAMMRFunction f, CCAMMLinLayout lay, int pc, List<int> in) {
+    CCAMMLinStep st = ccam_m_lin_instr(r, f, lay, pc, in);
+    // What was lent for this instruction is lent no longer.
+    for (int k = 0; k < lay.lt.len(); k += 1) {
+        if (in[k] < CCAM_M_LIN_LENT) { continue; }
+        for (int s = 0; s < st.states.len(); s += 1) { st.states[s][k] = 0; }
+    }
+    return st;
+}
+
+CCAMMLinStep ccam_m_lin_instr(CCAMMResolved r, CCAMMRFunction f, CCAMMLinLayout lay, int pc, List<int> in) {
     CCAMMInstr ins = f.instructions[pc];
     string op = ins.op;
     List<int> g = ins.regs;
@@ -2584,7 +3258,9 @@ CCAMMLinStep ccam_m_lin_transfer(CCAMMResolved r, CCAMMRFunction f, CCAMMLinLayo
                 e = ccam_m_lin_borrow(lay, l, x);
                 if (e == "" && lt[x] && ccam_m_lin_open(lay, l, x)) { e = "linear_record_open"; }
                 for (int b = 0; b < ins.args.len() && e == ""; b += 1) {
-                    if (b != a && ins.args[b] == x && !ccam_m_borrowed(callee, b) && lt[x]) { e = "linear_borrow_conflict"; }
+                    if (b == a || ccam_m_borrowed(callee, b) || !lt[x]) { continue; }
+                    // Nor may the call take the record that lends the argument.
+                    if (ins.args[b] == x || ins.args[b] == l[x] - CCAM_M_LIN_LENT) { e = "linear_borrow_conflict"; }
                 }
             }
         }
@@ -2621,8 +3297,18 @@ CCAMMLinStep ccam_m_lin_transfer(CCAMMResolved r, CCAMMRFunction f, CCAMMLinLayo
         e = ccam_m_lin_borrow(lay, l, obj);
         if (e == "" && slot >= 0) {
             // G2-14b: moving a linear field out of a record, or back in (SPEC's open records).
-            if (l[obj] == 3) { return ccam_m_lin_fail("linear_borrowed_released"); }
-            if (op == "get_field") {
+            if (op == "get_field" && ccam_m_lin_lends(r, f, l, obj)) {
+                if (!ccam_m_lin_looks(r, f, pc + 1, val)) {
+                    if (l[obj] >= 3) { return ccam_m_lin_fail("linear_borrowed_released"); }
+                    return ccam_m_lin_fail("private_field");
+                }
+                if (l[slot] != 1) { return ccam_m_lin_fail("linear_use_after_release"); }
+                int lender = obj;
+                if (l[obj] >= CCAM_M_LIN_LENT) { lender = l[obj] - CCAM_M_LIN_LENT; }
+                e = ccam_m_lin_def(lay, l, val, CCAM_M_LIN_LENT + lender);
+            } else if (l[obj] >= 3) {
+                return ccam_m_lin_fail("linear_borrowed_released");
+            } else if (op == "get_field") {
                 if (l[slot] != 1) { return ccam_m_lin_fail("linear_released_twice"); }
                 l[slot] = 0;
                 e = ccam_m_lin_def(lay, l, val, 1);
@@ -2641,7 +3327,7 @@ CCAMMLinStep ccam_m_lin_transfer(CCAMMResolved r, CCAMMRFunction f, CCAMMLinLayo
         // On the None branch the optional holds nothing to release; on the Some branch it holds
         // a value. A borrowed optional stays borrowed on both.
         List<int> empty = ccam_m_lin_copy(l);
-        if (lt[g[0]] && l[g[0]] != 3) {
+        if (lt[g[0]] && l[g[0]] < 3) {
             empty[g[0]] = 0;
             l[g[0]] = 1;
         }
@@ -2782,8 +3468,10 @@ export CCAMMValidation ccam_m_validate(CCAMMProgram p) {
     CCAMMResolved r = new CCAMMResolved{
         entry: -1, globals: -1, init: -1, globals_static: new List<bool>(), globals_module: new List<string>(), globals_exported: new List<bool>(), manifest: new List<int>(), descs: new List<CCAMMDesc>(),
         literals: new List<List<int>>(), diagnostics: new List<CCAMMDiagnostic>(),
-        functions: new List<CCAMMRFunction>()
+        functions: new List<CCAMMRFunction>(), pinned: false, unmarked: 0
     };
+    string pin = ccam_program_pin();
+    if (pin != "") { r.pinned = ccam_m_program_digest(p) == pin; }
     if (ccam_m_validate_program(c, p, r)) {
         return new CCAMMValidation{
             ok: true, error: "", function: -1, pc: -1,
@@ -2799,7 +3487,7 @@ bool ccam_m_validate_program(CCAMMCheck c, CCAMMProgram p, CCAMMResolved r) {
     if (p.manifest.len() > 8) { return ccam_m_fail(c, "invalid_manifest"); }
     for (int i = 0; i < p.manifest.len(); i += 1) {
         int k = ccam_m_cap_of(p.manifest[i]);
-        if (k == 0) { return ccam_m_fail(c, "invalid_capability_kind"); }
+        if (k == 0 || ccam_m_cap_given(k)) { return ccam_m_fail(c, "invalid_capability_kind"); }
         for (int j = 0; j < r.manifest.len(); j += 1) {
             if (r.manifest[j] == k) { return ccam_m_fail(c, "invalid_manifest"); }
         }
@@ -2981,6 +3669,7 @@ bool ccam_m_validate_program(CCAMMCheck c, CCAMMProgram p, CCAMMResolved r) {
         if (!ccam_m_validate_flow(c, f)) { return false; }
     }
     // Linearity (G2-14a): where linear values may sit, and that each is released exactly once.
+    if (!ccam_m_validate_c_fixed(c, p, r)) { return false; }
     if (!ccam_m_validate_linear_storage(c, r.descs)) { return false; }
     if (!ccam_m_validate_linearity(c, r)) { return false; }
     // Globals (§5a): every constant is written exactly once, and read only once written.
@@ -2999,6 +3688,13 @@ bool ccam_m_validate_program(CCAMMCheck c, CCAMMProgram p, CCAMMResolved r) {
         c.pc = lr.pc;
         return ccam_m_fail(c, lr.error);
     }
+    // Decision 16 (G2-15): the pinned program is one audited decoder, so what it chooses by its input is its
+    // own. Its labels, its sinks and everything above were checked as any program's.
+    if (r.pinned) {
+        c.function = -1;
+        return true;
+    }
+    if (!ccam_m_validate_env_names(c, r)) { return false; }
     // Text that input chooses (R3 to R6), on a program whose labels hold.
     lr = ccam_m_check_choices(r.descs, r.functions, r.literals, r.globals);
     if (!lr.ok) {
@@ -3010,19 +3706,17 @@ bool ccam_m_validate_program(CCAMMCheck c, CCAMMProgram p, CCAMMResolved r) {
     return true;
 }
 
+// Can a value of capability kind k exist? A directory's or an environment's can wherever a function handles one: only `host`
+// begins with one, so without it such a function is never reached with a value.
 bool ccam_m_kind_in(List<int> manifest, int k) {
+    if (ccam_m_cap_given(k)) { return true; }
     for (int i = 0; i < manifest.len(); i += 1) {
         if (manifest[i] == k) { return true; }
     }
     return false;
 }
 
-bool ccam_m_manifest_has(CCAMMResolved r, int k) {
-    for (int i = 0; i < r.manifest.len(); i += 1) {
-        if (r.manifest[i] == k) { return true; }
-    }
-    return false;
-}
+bool ccam_m_manifest_has(CCAMMResolved r, int k) { return ccam_m_kind_in(r.manifest, k); }
 
 List<int> ccam_m_ints_copy(List<int> s) {
     List<int> l = new List<int>();
@@ -3048,6 +3742,11 @@ export CCAMMInstr ccam_m_instr_copy(CCAMMInstr s) {
 // copy: changing it cannot change what the validator accepted, and the validated program itself
 // is reachable only through the opaque CCAMMValidated.
 export int ccam_m_v_entry(CCAMMValidated v) { return v.program.entry; }
+
+// The audit of G2-15: whether it is the pinned program, and how many places unmark a value of input's.
+export bool ccam_m_v_pinned(CCAMMValidated v) { return v.program.pinned; }
+
+export int ccam_m_v_unmarked(CCAMMValidated v) { return v.program.unmarked; }
 
 // The globals record descriptor and init function (§5a), or -1 for a program without constants.
 export int ccam_m_v_globals(CCAMMValidated v) { return v.program.globals; }

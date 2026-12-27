@@ -2,7 +2,7 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "https://github.com/DavidFernee/Capstan/blob/main/docs/architecture/ccam-v0.2-m.schema.json",
  "title": "Capstan Core Abstract Machine v0.2-M (managed profile) program",
- "$comment": "Closed structural schema for CCAM-V02-MANAGED.md. Cross-field rules (types, labels, descriptors, control flow) are in the prose and in verification/ccam_m.cap, whose in-memory instruction form maps these named fields to positional operands as CCAM-V02-VALIDATOR.md section 2 lists. intrinsic has no instruction object: the profile leaves its operands open (CCAM-V02-VALIDATOR.md section 4). Amendment 1, G2-4: descriptors and functions name their module and whether it exports them; descriptors carry attributes (lockable is refused until G3-4) and record fields a private_to module; a constant (a field of the globals record) names its declaring module and whether it exports it. G2-4b/G2-5: functions carry a role and its policy; records a grant_of; ref_same (operands a, b) is valid only in policies and authorize. G2-4c: modules are paths; reserved modules (seachest:*, lib/*, the compiler's privileged paths) validate only with a pinned canonical fragment. G2-6: a record may be a sink type (sink), opaque with immutable fields, one per kind, declared only by a reserved module. G2-14a: destroy (src) ends a linear record's value in its module; linearity is checked by the validator. Review B2: role bound marks the generated binding policy P$bound. G2-14b: functions list their borrowed parameters. Review of #1137: variant marks a record the lowering made for an enum's variant. G1-11 and G2-2a: capabilities are the language's authorities (stdout, stderr, stdin, args, env, exit, random); print takes log, write trusted.",
+ "$comment": "Closed structural schema for CCAM-V02-MANAGED.md. Cross-field rules (types, labels, descriptors, control flow) are in the prose and in verification/ccam_m.cap, whose in-memory instruction form maps these named fields to positional operands as CCAM-V02-VALIDATOR.md section 2 lists. intrinsic takes one operand, and validate_range three, which the validator checks. Amendment 1, G2-4: descriptors and functions name their module and whether it exports them; descriptors carry attributes (lockable is refused until G3-4) and record fields a private_to module; a constant (a field of the globals record) names its declaring module and whether it exports it. G2-4b/G2-5: functions carry a role and its policy; records a grant_of; ref_same (operands a, b) is valid only in policies and authorize. G2-4c: modules are paths; reserved modules (seachest:*, lib/*, the compiler's privileged paths) validate only with a pinned canonical fragment. G2-6: a record may be a sink type (sink), opaque with immutable fields, one per kind, declared only by a reserved module. G2-14a: destroy (src) ends a linear record's value in its module; linearity is checked by the validator. Review B2: role bound marks the generated binding policy P$bound. G2-14b: functions list their borrowed parameters. Review of #1137: variant marks a record the lowering made for an enum's variant. G1-11 and G2-2a: capabilities are the language's authorities (stdout, stderr, stdin, args, env, exit, random); print takes log, write trusted.",
  "type": "object",
  "required": [
   "profile",
@@ -109,7 +109,8 @@
     "args",
     "env",
     "exit",
-    "random"
+    "random",
+    "host"
    ]
   },
   "label": {
@@ -121,12 +122,13 @@
     "log",
     "csv",
     "sql",
-    "shell"
+    "shell",
+    "binary"
    ]
   },
   "type": {
    "type": "string",
-   "pattern": "^(int( tainted)?\\??|bool( tainted)?\\??|ref [A-Za-z_][A-Za-z0-9_.:]{0,255}\\??|bytes (trusted|tainted|secret|html|log|csv|sql|shell)\\??|cap (stdout|stderr|stdin|args|env|exit|random))$"
+   "pattern": "^(int( tainted| binary)?\\??|bool( tainted)?\\??|ref [A-Za-z_][A-Za-z0-9_.:]{0,255}\\??|bytes (trusted|tainted|secret|html|log|csv|sql|shell|binary|json)\\??|cap (stdout|stderr|stdin|args|env|exit|random|host|module)|cap (directory|environment|output)\\??)$"
   },
   "return_type": {
    "oneOf": [
@@ -496,7 +498,8 @@
       "op": {
        "enum": [
         "move",
-        "not_b"
+        "not_b",
+        "not_i"
        ]
       },
       "dst": {
@@ -525,7 +528,17 @@
         "div_i",
         "rem_i",
         "eq_i",
-        "lt_i"
+        "lt_i",
+        "and_i",
+        "or_i",
+        "xor_i",
+        "shl_i",
+        "shr_i",
+        "ushr_i",
+        "wrapping_add",
+        "wrapping_sub",
+        "wrapping_mul",
+        "wrapping_shl"
        ]
       },
       "dst": {
@@ -1130,6 +1143,54 @@
       },
       "diag": {
        "$ref": "#/$defs/index"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "dst",
+      "name",
+      "args"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "const": "intrinsic"
+      },
+      "dst": {
+       "$ref": "#/$defs/index"
+      },
+      "name": {
+       "enum": [
+        "escape_log",
+        "escape_html",
+        "escape_csv",
+        "escape_json",
+        "escape_c",
+        "validate_ident",
+        "validate_int",
+        "validate_range",
+        "validate_path",
+        "validate_name",
+        "unmark",
+        "c_ident",
+        "c_string",
+        "c_concat",
+        "bytes_of_text",
+        "text_of_bytes",
+        "validate_url",
+        "secret_text"
+       ]
+      },
+      "args": {
+       "type": "array",
+       "minItems": 1,
+       "maxItems": 3,
+       "items": {
+        "$ref": "#/$defs/index"
+       }
       }
      }
     },

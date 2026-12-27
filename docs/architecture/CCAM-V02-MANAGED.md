@@ -58,6 +58,7 @@ A register type is one of:
 | `bytes L?` | `None` or such a string |
 | `int?`, `bool?` | `None` or an integer / boolean (boxed: see section 5) |
 | `int tainted`, `bool tainted`, `int tainted?`, `bool tainted?` | The same, computed from input (section 4) |
+| `int binary`, `int binary?` | An integer read out of binary data, or computed from one (section 4) |
 | `cap K` | an effect capability of kind `K` (section 8) |
 
 There are no other types and no implicit conversions. `ref D` and `ref D?` are distinct;
@@ -185,7 +186,12 @@ method unless marked `take`): a borrowed linear parameter may be read and lent o
 released, stored, overwritten or opened (`linear_borrowed_released`, CWE-1341), and it is not
 released at the return; at a call, an argument in a borrowed position must be held and not
 open, stays with the caller, and may not also be moved by the same call (`linear_borrow_conflict`).
-SPEC's `h.f.method()` is lowered by moving `h.f` out, lending it, and putting it back. `Secret`
+SPEC's `h.f.method()` is lowered by moving `h.f` out, lending it, and putting it back, where the
+function holds `h` and is of its module. Elsewhere, where `h` is itself borrowed or is a linear
+struct of another module, `get_field` **lends** the field (step 2.15): the register holds it for the
+next instruction alone, which must read a field of it or pass it in a borrowed position, and may not
+also take `h` (`linear_borrow_conflict`). A `get_field` there that is followed by anything else is a
+move, refused as before (`linear_borrowed_released`, `private_field`). `Secret`
 and host authorities as Move values arrive with A10 (SPEC: "Move is not yet checked").
 
 **A path that stops holds nothing to release** (review of #1136, L1). A linear value still held
@@ -200,6 +206,7 @@ labels; `Html`, `LogText` and `CsvText` are the labels of §4). A sink record is
 deeply immutable (its fields are `int`, `bool` or byte strings, or references to records of the
 same module that are themselves deeply immutable; no array or group), is the only descriptor of its kind, and is declared only by a reserved module,
 so only that module's pinned code builds or reads one (`invalid_sink`, `duplicate_sink`). The
+module of `RelPath` and `PathName` is `core:path`, and that of `Url` is `core:url`, which the lowering writes. The
 effects that take a sink type (G2-2) accept exactly that descriptor.
 
 **Roles and grants (G2-4b, G2-5).** A function may carry a role: `policy`, `protected` or
@@ -220,8 +227,8 @@ policy P (SPEC's `Grant<P>`), and a record may be `sensitive`. The validator che
 - a sensitive record's fields are read or written only in protected functions, policies and tests
   (`sensitive_access`, CWE-862); values are made and passed anywhere;
 - a policy decides and does not act: nothing it runs, itself or through any call, writes a field,
-  cell or constant, performs an effect, or calls a protected function or authorize
-  (`policy_acts`);
+  cell or constant, performs an effect, or calls a protected function (`policy_acts`). It may ask
+  another policy by calling authorize, which runs nothing but policies;
 - `ref_same` (identity of two non-optional references of one descriptor, giving `bool`) only in
   policies and authorize (`ref_same_restricted`);
 - authorize for P is generated, so its shape is fixed (review of #1132, B1): exactly one per P
@@ -245,15 +252,19 @@ policy P (SPEC's `Grant<P>`), and a record may be `sensitive`. The validator che
   to them (the mapping is canonical, as the lowering takes it from the source: for each type, the
   function's i-th parameter of that type binds P's i-th role of that type; it takes every role of
   a repeated type or none, SPEC's CWE-639 rule; a role it does not take compares the field with
-  itself; every parameter binds a role; otherwise `protected_roles`), `check`s the result with a CWE-639 diagnostic, calls P on
+  itself; otherwise `protected_roles`), `check`s the result with a CWE-639 diagnostic, calls P on
   the grant's fields again and `check`s that with a CWE-367 diagnostic; nothing precedes it,
   and nothing after it calls P or `P$bound` (`protected_prologue`, `policy_called`).
   `P$bound` (role `bound`, naming P) is the only one for P, in P's module (`binding_duplicate`,
   `binding_module`), called only by protected prologues (`binding_called`), and has a fixed
-  shape: one comparison per role, `ref_same` for a reference to a record, `eq_i` for `int`,
-  `bytes_eq` for a byte string, joined by branches into one `bool` (`binding_shape`); roles of
-  other types (bool, optionals, enums, which SPEC compares by tag and payload) are refused for now
-  (`undecided:binding_type`). `ref_same` stays within policies, authorize and binding policies.
+  shape: the roles in order, each compared and a branch to one `return false` where it differs
+  (`binding_shape`): `ref_same` for a reference to a record, `eq_i` for `int`, `bytes_eq` for a byte
+  string, a branch on each for `bool`, `branch_none` on each and then the value for an optional, and
+  `match_tag` on each and then every field of the variant for an enum (step 2.12), to a depth of
+  eight. A function may make the comparison in several calls, each followed by its check, where a
+  call compares some of its parameters and the other fields with themselves; every parameter is
+  compared by one of the calls, but for a capability that is not a directory, which the source's
+  function does not declare. `ref_same` stays within policies, authorize and binding policies.
 
  A policy's termination is also a side channel: a policy that traps or fails a check on
 some inputs and not others tells its caller one bit about a sensitive record through the outcome;
@@ -277,7 +288,7 @@ the following, whatever the program says:
 1. **Only declared sanitisers change a label.** The instruction `relabel` exists for
    exactly the conversions in the table below, each naming a library sanitiser whose
    result the validator accepts. Every other label change is a validation error.
-2. **Sinks accept only their labels.** `print` (terminal output) accepts `log`
+2. **Sinks accept only their labels.** `print` and `println` (terminal output) accept `log`
    and `write` (a data channel) only `trusted` (G1-11); file writers accept the labels SPEC
    allows for each; `secret` is accepted by no output sink.
 3. **Secrets do not flow into non-secret values.** No instruction reads the bytes of a
@@ -290,17 +301,29 @@ the following, whatever the program says:
 | From | To | Only via |
 |---|---|---|
 | `tainted` | `trusted` | `validate_*` intrinsics (result `bytes trusted?`) |
-| `tainted`, `trusted` | `html` / `log` / `csv` | `escape_html` / `escape_log` / `escape_csv` |
-| `tainted`, `trusted` | `trusted` (JSON text) | `escape_json` |
+| `tainted`, `trusted` | `html` / `log` / `csv` / `json` | `escape_html` / `escape_log` / `escape_csv` / `escape_json` |
+| `tainted`, `trusted` | `trusted` (JSON or C text) | `escape_json` / `escape_c` |
 | any | `tainted` | `taint` (always allowed: it only loses trust) |
+| any but `secret` | `binary` | `bytes_of_text` |
+| `binary` | `tainted` | `text_of_bytes` (result `bytes tainted?`) |
+| `secret` | `tainted` | `secret_text`, in `seachest:builtins.cap` alone: a `Secret` given to a hash or password builtin |
 | `trusted` | `secret` | `secret_env` and the hashing intrinsics |
 
 **Integers and booleans.** Scalars drawn from input stay labelled (`int tainted`, `bool tainted`; the
 source's `Tainted int` and `Tainted bool`; decision 9, I3). A labelled operand labels every result
 computed from it, a labelled number turned into text gives `tainted` text (decision 11), and decoded
 numbers keep their label everywhere (decision 19). The entry's result, `exit`'s status, an array's
-length and every bound of an input effect are plain `int`. A position computed from input selects only
-labelled values.
+length and every bound of an input effect are plain `int`. One result is not labelled: `bytes_eq` of a
+whole `tainted` value with fixed text that the same block spells out, which is a decision the program
+names (`IMPLICIT-FLOW-V0.1.md`, R6; `CCAM-V02-VALIDATOR.md` §3c). A position computed from input selects only
+labelled values, and a plain number or truth value that it selects from an array is read with a label.
+
+**Binary data** (amendment 1, G2-16). `bytes binary` is data that is not text (the source's `Bytes`): it
+joins only binary data, no sink takes it, and it becomes text only through `text_of_bytes`, which
+gives `tainted` text of well-formed UTF-8 with no NUL, or `None`. An integer read out of it or
+computed from one is an `int binary` (`ByteInt`), and never an `int` or an `int tainted`; a comparison
+of one is a `bool tainted`. One such integer as a byte of text is `tainted`, and its digits are
+`tainted` or `log`. Wherever a rule speaks of input, binary data and its integers are input.
 
 **Choices.** A branch may test a labelled value. Where control repeats, what such a branch decides may
 not write, print, store, return or join fixed `log` or `csv` text that its encoder would have changed,
@@ -310,13 +333,14 @@ decision 9, I8, mirrors the source rules R3 to R6; `CCAM-V02-VALIDATOR.md` §3c 
 There is no escape hatch: `trust()` is deleted from the language (S0 of the sink types), and
 no audited relabel exists (amendment 1, G1-12).
 
-**Literals** may carry `trusted`, `tainted`, `html`, `log` or `csv`, never `secret` (a secret in
+**Literals** may carry `trusted`, `tainted`, `html`, `log`, `csv` or `json`, never `secret` (a secret in
 the program text would be a hard-coded credential, CWE-798). **Concatenation** follows SPEC's
 rule for `+`: `trusted+trusted` gives `trusted`; `tainted` with `trusted` or `tainted` gives
 `tainted`; `html` with `html` or `trusted` gives `html`; `log+log` gives `log`; `csv+csv` gives
-`csv`. `LogText` and `CsvText` join only fixed text, so the lowering emits fixed text as a
-literal with that label and passes computed text through the escaper; `log` or `csv` joined
-to a `trusted` value is invalid (G1-9, G1-10).
+`csv`, and `json+json` gives `json`. `LogText`, `CsvText` and `JsonText` join only fixed text, so the lowering
+emits fixed text as a literal with that label and passes computed text through the escaper; `log`, `csv` or
+`json` joined to a `trusted` value is invalid (G1-9, G1-10). `json` is a part of a JSON document, for the
+operations that write one (section 8); `escape_json` gives it, or `trusted` text as before.
 
 This is the profile's main security addition over v0.1. The source checker already
 enforces these rules; the CCAM validator enforces them again, on the program actually
@@ -387,6 +411,9 @@ the first failing check determines the trap.
 
 | Instruction | Fields | Semantics and checks |
 |---|---|---|
+| `and_i`, `or_i`, `xor_i`, `not_i` | `dst, lhs, rhs`; `not_i`: `dst, src` | the bits of the two's complement integers (amendment 1, G2-1, as SPEC defines each operator). Labels and origin marks as for `add_i`. |
+| `shl_i`, `shr_i`, `ushr_i` | `dst, lhs, rhs` | `0 <= rhs <= 63`, else `invalid_shift`; `shl_i` stops with `integer_overflow` if `shr_i` of its result by `rhs` is not `lhs`; `shr_i` copies the sign bit in, `ushr_i` zeros. The count is an operand for labels (G2-1). |
+| `wrapping_add`, `wrapping_sub`, `wrapping_mul`, `wrapping_shl` | `dst, lhs, rhs` | the result modulo 2^64; `wrapping_shl` stops with `invalid_shift` as above (G2-1). |
 | `new_record` | `dst, desc, args` | Allocate a record of `desc` with fields initialised from `args` in order (types exact); `heap_exhausted` per section 7. |
 | `get_field` | `dst, obj, field` | `obj` a non-optional `ref D` (the lowering unwraps optionals first, as SPEC's `if (let …)` requires); field initialised; result type exact. |
 | `set_field` | `obj, field, src` | field mutable; `src` type exact. |
@@ -415,8 +442,8 @@ the first failing check determines the trap.
 | `init_global` | `field, src` | §5a; only in init; a second write is a validation error (defensive trap `already_initialised`). |
 | `ref_same` | `dst, a, b` | identity equality of two non-optional references of one descriptor, giving `bool`; only in policies and authorize (G2-5; SPEC: struct identity is not a general `==`). |
 | `check` | `cond, diag` | if `cond` is false, trap `check_failed` with detail `diag` (section 10). |
-| `secret_eq` | `dst, a, b` | constant-time comparison obligation (section 11). |
-| `intrinsic` | `dst, name, args` | a closed table of library primitives that are not expressible more cheaply in the machine (hashing, key derivation, `validate_*`, `escape_*`); each has a reference definition in Capstan and a declared label signature. |
+| `secret_eq` | `dst, a, b` | `a` is a `secret`, and `b` a `secret`, `trusted` or `tainted` (G2-8); the result is a `bool`, the program's own. Constant-time comparison obligation (section 11). A secret's `bytes_len` is public (G2-7). |
+| `intrinsic` | `dst, name, args` | a closed table of library primitives that are not expressible more cheaply in the machine (hashing, key derivation, `validate_*`, `escape_*`); each has a reference definition in Capstan and a declared label signature. Admitted: `escape_log`, `escape_html`, `escape_csv`, `escape_json`, `escape_c`, `validate_ident`, `validate_int`, `validate_path`, `validate_name` (one operand), `bytes_of_text` and `text_of_bytes` (one operand, G2-16), and `validate_range` (the text and two integers). An escaper takes any text but `secret`; a validator takes `tainted` text, and one of paths `trusted` text too, and gives an optional (amendment 1, R1). Three more, `c_ident`, `c_string` and `c_concat`, only in the module of C source (G2-6), and `unmark`, only in the program that the validator pins whole (G2-15). |
 | `effect` | `dst, cap, op, args` | section 8. |
 
 Globals are the record of §5a; there are no other globals.
@@ -449,27 +476,82 @@ A program can affect or observe the world only through `effect` instructions, an
 needs a capability value of the right kind. The entry function receives one capability
 of each kind the program's manifest declares; capabilities cannot be created any other
 way, cannot be stored in the heap except in records whose descriptor declares a
-capability field, and cannot be converted to anything.
+capability field (or, a `directory`, an `environment` or an `output`, in an array of them), and cannot be converted to anything.
 
 | Kind | Operations |
 |---|---|
-| `stdout`, `stderr` | `print(bytes log)`, `write(bytes trusted)`, `flush` |
+| `stdout`, `stderr` | `print(bytes log)`, `println(bytes log)`, `write(bytes trusted)`, `flush` |
 | `stdin` | `read_line(max)`, `read_bytes(n)` (results `bytes tainted?`) |
 | `args` | `arg_count` (result `int tainted`), `arg(i, max)` (result `bytes tainted?`) |
-| `env` | `env(name, max)` (result `tainted?`), `secret_env(name)` (result `secret?`) |
+| `env` | `env(name, max)` (result `tainted?`; not admitted), `secret_env(name)` (result `secret?`); the lowering uses the operations of `host` instead |
 | `exit` | `exit(code)`, `code` in 0..255 (otherwise trap `exit_status`, G2-17; decision 20 of 20 December 2026) |
-| `random` | `random_bytes(n)` |
+| `random` | `random_bytes(n)`, `n` in 1..256 (result `bytes tainted`); Seachest's modules only |
+| `module` | `module_flags(n)`, `module_steps(n)`, `module_clock`, `module_darwin` (results `int`); `module_code`, `module_digest` (results `bytes tainted`); `module_stop(place, why, cwe)`; Seachest's modules only |
+| `environment` | `env_get:NAME(max)` (result `bytes tainted?`), `host_close` |
+| `output` | `stdout_write(bytes trusted)`; `stdout_write_html`, `stdout_write_csv`, `stdout_write_log`, `stdout_write_json` (`bytes` of that label) (results `int`); `host_close` |
+| `host` | `host_env:NAMES` (result `cap environment?`), `host_stdout` (result `cap output?`), `secret_env:NAME(max)` (result `bytes secret?`), `host_start_directory:R`, `host_temp_directory`, `host_arg_directory:R(i)`, `host_arg_parent:R(i)` (results `cap directory?`) |
+| `directory` | `dir_sub:R(path)` (result `cap directory?`); `dir_read(path, max)` (result `bytes tainted?`); `dir_list(max)`, `dir_list(path, max)` (result an optional reference to an array of `bytes tainted?`); `dir_error`; `dir_write`, `dir_create` (`path`, `bytes trusted`); `dir_write_html`, `dir_write_csv`, `dir_write_log`, `dir_write_json` (`path`, `bytes` of that label); `dir_write_c`, `arg_write_c` (`path`, a `CSource`), only in the program that the validator pins whole; `dir_make(path)`, `dir_remove(path)`, `dir_remove_dir(path)` (results `int`); `host_close` |
 
 The kinds are the language's authorities (G1-11 and G2-2a, decision 2 of 14 December):
 `StandardOutput` and `StandardError` for `stdout` and `stderr`, `StandardInput`, `Args`,
 `Environment`, `Exit` and `Random`. `print` models the language's `print`, whose computed
-parts the compiler has encoded (`log`); `write` models `stdout_write`, a data channel that
-takes trusted text only. An argument longer than `max`, a line longer than its bound, a
+parts the compiler has encoded (`log`), and `println` its `println`: the same bytes and then one line
+feed, in one event. `write` is an older form of a data channel, and takes trusted text only; the language's
+`stdout_write` is the operations of `output` (below). An argument longer than `max`, a line longer than its bound, a
 bound of `arg` or `read_line` outside 0..2^20, or a count of `read_bytes` outside 0..2^30 is
 `effect_failed` (CWE-789), as in SPEC and the runtime; an index out of range and end of input
 give `None`, except that `read_bytes(0)` is always the empty string, even at end of input.
-Directories and preopened files (G2-2b), and the environment and random
-operations (G2-2c), are not yet admitted.
+
+**Seachest's own operations (G2-2c).** `random` and `module` are for Capstan's cryptographic library alone: in any module
+but `seachest:...` their operations are refused (`seachest_internal`). `module` is what the library keeps for a whole run
+and learns from the system: its flags, which are only ever set; the calibration of its noise source, set once; the clock
+that source reads; whether the system is Darwin; the library's own sealed code and digest, empty where nothing is
+sealed; and the stop after a failed self-test (`module_stopped`).
+
+**The environment (G2-2c).** `host_env:LANG,HOME` gives an `environment`, which grants those variables and no
+others. The names are part of the operation's name, as a directory's rights are, so a reader of the document sees
+every variable a program can read, and no value chooses one. They are 1 to 32, each once, each a letter or `_`
+and then letters, digits and `_`, at most 128 bytes (`effect_names`). `env_get:LANG(max)` gives input's text, or
+`None` if the variable is not set. `secret_env:KEY(max)`, an operation of `host`, gives a secret.
+
+- A program that reads a variable grants it somewhere (`env_not_granted`), and none that it reads as a secret is
+  also granted (`env_secret_granted`, CWE-200). The older kind `env` names its variable in a register, so a
+  program with that kind grants nothing.
+- Whether the environment at hand grants the variable is asked when the program runs: a closed one stops it with
+  `effect_failed` (CWE-672), and one that does not grant it with CWE-862, in that order and before the bound. A
+  bound outside 0..2^20 or a longer value is `effect_failed` (CWE-789).
+- An `environment`, like a `directory`, may be none, may be held in a record or an array, and is a value that a
+  policy's roles must cover.
+- The record of a run gives the variables. It has no set-user-ID process, in which the runtimes give `None`.
+
+**Standard output as a data channel.** `host_stdout` gives an `output`, the source's `StandardOutput` (sink types,
+S1). Text goes out as it is, for another program to read, so each format has an operation that takes its label and no
+other, as a file's has. What `print` and `println` wrote before comes out before it. The result is 0, or -2
+(`CAP_HE_INVALID_CAPABILITY`) for an `output` that is closed, and then nothing is written. The model's standard output
+does not fail, as a real one can.
+
+**Directories (G2-2b).** The language opens a file only beneath a directory it was given, by a path that has
+no way out of it. So does the profile, and nothing in it turns text into a place.
+
+- `host` is the right to begin with a directory. Only the entry is given it, as the source allows only
+  `main` to begin with one. `directory` is one directory. No manifest can ask for one: a value of that kind
+  comes only from the operations above. It, `environment` and `output` are the kinds that have an optional type, since asking
+  for one can fail.
+- `R` is the rights, one or more of `read`, `write`, `create` and `list` in that order, joined by dots
+  (`dir_sub:read.list`). They are part of the operation's name because the language requires fixed text: a
+  reader of the document, or a tool, sees every right a program can have. `dir_sub` cannot give a right that its
+  directory lacks. An operation with rights it does not take, without those it needs, or with
+  another spelling is `effect_rights`.
+- `path` is a reference to the sink type `RelPath` (section 3a) and to nothing else, so only the pinned module
+  of paths can have made it.
+- Closing a directory closes those that were made from it. An operation on a closed directory gives the
+  runtime's error for that, and never reaches another directory.
+- Written text carries the operation's label. For `dir_write` and `dir_create` it is plain text that input
+  had no part in choosing, as for `write`. The three format writers refuse a name that has not
+  their format's extension, and that alone (CWE-434).
+- The error numbers are the runtime's (`dir_error`). A `max` of `dir_read` outside 0..2^30 or of `dir_list`
+  outside 1..2^20 is `effect_failed` (CWE-789).
+- A change is an event of the trace: what was done, where (`start/a.txt`), and the bytes written.
 
 The validator checks label signatures on every effect (section 4). The observable
 behaviour of a program is its trace of effects plus its outcome (section 10); two
@@ -478,9 +560,12 @@ implementations conform only if they produce the same trace for the same inputs.
 ## 9. Determinism and external inputs
 
 For a fixed validated program, configuration and **input record** — the argument
-vector, environment, standard input, file contents, and the bytes returned by `random` —
+vector, environment, standard input, file contents, the bytes returned by `random` and the clock of `module` —
 execution has exactly one transition sequence, one trace and one outcome, except for the
-`may` resource traps of section 7. The per-process hash key of `Map` is drawn from
+`may` resource traps of section 7. The files are those of the directories the run begins with, as they were at
+its start: what the program changes, it changes in the machine's own copy. A record may leave out
+what it does not hold; a program that asks for it then traps `input_incomplete`, which is a fact about the
+record and no outcome of the program's. The per-process hash key of `Map` is drawn from
 `random` by the library at its first use, so differential tests can fix it.
 
 ## 10. Observable outcomes and traps
@@ -490,7 +575,7 @@ detail)`.
 
 New trap codes: `index_out_of_bounds`, `invalid_length`, `invalid_byte`,
 `none_unwrapped`, `uninitialised_field`, `already_initialised`, `heap_exhausted`, `check_failed`,
-`effect_failed`, `exit_status`, and the defensive `invalid_reference`, `descriptor_mismatch` (which
+`effect_failed`, `exit_status`, `input_incomplete` (section 9), and the defensive `invalid_reference`, `descriptor_mismatch` (which
 validation makes unreachable).
 
 **Exit status (G2-17, decision 2 of 14 December, matching the language's decision 3).** A
@@ -513,6 +598,7 @@ Source programs report a failed run-time check as `runtime check failed: <messag
 each entry is a message, a CWE identifier and a source location. `check_failed` carries
 an index into it, and every machine trap code maps to a fixed message and CWE (for
 example `integer_overflow` to the source runtime's overflow message and CWE-190/191,
+`invalid_shift` to CWE-1335,
 `index_out_of_bounds` to CWE-125/787 by access direction, `heap_exhausted` to CWE-400,
 `call_depth_exceeded` to CWE-674). The source-level output is therefore a function of
 the CCAM outcome, and the native backend reproduces it exactly.

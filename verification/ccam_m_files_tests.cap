@@ -1,0 +1,257 @@
+// The files and directories of CCAM v0.2-M (amendment 1, G2-2 part b; migration plan step 2.10): the file
+// model by itself, the effects' signatures, and a machine that is told of files as it asks. Whole programs
+// are compared with their build in tests/test_ccam_m_files.py.
+import "ccam_m.cap";
+import "ccam_m_eval.cap";
+import "ccam_m_files.cap";
+import "ccam_m_testkit.cap";
+
+const int ALL = 15;
+
+// A run that begins in one directory.
+List<CCAMMPlace> start_only() {
+    List<CCAMMPlace> l = new List<CCAMMPlace>();
+    l.push(ccam_m_place("start", 0, -1, ""));
+    return l;
+}
+
+CCAMMFiles files(List<CCAMMPlace> places) {
+    if (let s = ccam_m_files(places)) { return s; }
+    // Nothing is found in a run that begins with no directory, so the test that asked fails.
+    println("setup: places refused");
+    return files(new List<CCAMMPlace>());
+}
+
+CCAMMEntry file(string text) {
+    CCAMMEntry e = ccam_m_entry(CCAM_M_FS_FILE);
+    e.bytes = ccam_m_ascii(text);
+    return e;
+}
+
+CCAMMEntry holds(string a, string b) {
+    CCAMMEntry e = ccam_m_entry(CCAM_M_FS_DIRECTORY);
+    if (a != "") { e.names.push(ccam_m_ascii(a)); }
+    if (b != "") { e.names.push(ccam_m_ascii(b)); }
+    return e;
+}
+
+// Is this what the files want to be told?
+bool wants(CCAMMFiles s, int place, string path, bool names) {
+    if (let w = ccam_m_files_want(s)) { return w.place == place && w.path == path && w.names == names; }
+    return false;
+}
+
+test "v0.2-M files: places are well formed or refused" {
+    assert(!refused(start_only()));
+    List<CCAMMPlace> l = start_only();
+    l.push(ccam_m_place("argument", 0, 0, "a/b"));
+    l.push(ccam_m_place("parent", 0, 1, ""));
+    assert(!refused(l));
+    l.push(ccam_m_place("argument", 0, -1, ""));
+    assert(refused(l));
+    assert(refused(just("other", 0, -1, "")));
+    assert(refused(just("start", 1, -1, "")));
+    assert(refused(just("argument", -1, -1, "")));
+    assert(refused(just("argument", 0, 0, "")));
+    assert(refused(just("argument", 0, -2, "")));
+    assert(refused(just("argument", 0, -1, "a")));
+    assert(refused(within("a//b")) && refused(within("..")) && refused(within("a/.")) && refused(within("/a")));
+    assert(!refused(within("a")));
+}
+
+bool refused(List<CCAMMPlace> places) {
+    if (let _s = ccam_m_files(places)) { return false; }
+    return true;
+}
+
+List<CCAMMPlace> just(string kind, int position, int under, string path) {
+    List<CCAMMPlace> l = new List<CCAMMPlace>();
+    l.push(ccam_m_place(kind, position, under, path));
+    return l;
+}
+
+List<CCAMMPlace> within(string path) {
+    List<CCAMMPlace> l = start_only();
+    l.push(ccam_m_place("argument", 0, 0, path));
+    return l;
+}
+
+test "v0.2-M files: only a proper answer to a question that was asked is taken" {
+    CCAMMFiles s = files(start_only());
+    assert(!ccam_m_files_supply(s, file("a")));
+    int d = ccam_m_files_issue(s, "start", 0, ALL).directory;
+    assert(d == 0 && ccam_m_files_issue(s, "argument", 0, ALL).code == CCAM_M_FS_MISSING);
+    assert(ccam_m_files_read(s, d, "a", 9).code == CCAM_M_FS_WAIT && wants(s, 0, "a", false));
+    CCAMMEntry e = ccam_m_entry(CCAM_M_FS_DIRECTORY);
+    e.bytes.push(1);
+    assert(!ccam_m_files_supply(s, e));
+    e = file("a");
+    e.bytes.push(256);
+    assert(!ccam_m_files_supply(s, e));
+    assert(!ccam_m_files_supply(s, holds("b", "")));
+    assert(!ccam_m_files_supply(s, ccam_m_entry(CCAM_M_FS_LARGE + 1)) && !ccam_m_files_supply(s, ccam_m_entry(0)));
+    // None of those answered it, and one that does is taken once.
+    assert(wants(s, 0, "a", false) && ccam_m_files_supply(s, file("text")) && !ccam_m_files_supply(s, file("text")));
+    CCAMMFileResult r = ccam_m_files_read(s, d, "a", 9);
+    assert(r.code == 0 && same_bytes(r.bytes, "text"));
+    // The names of a directory: each once, and none that no directory holds.
+    assert(ccam_m_files_list(s, d, "", 9).code == CCAM_M_FS_WAIT && wants(s, 0, "", true));
+    assert(!ccam_m_files_supply(s, holds("b", "b")) && !ccam_m_files_supply(s, holds("a/b", "")) && !ccam_m_files_supply(s, holds("..", "")));
+    assert(!ccam_m_files_supply(s, file("")) && ccam_m_files_supply(s, holds("b", "a")));
+    r = ccam_m_files_list(s, d, "", 9);
+    assert(r.code == 0 && r.names.len() == 2 && same_bytes(r.names[0], "a") && same_bytes(r.names[1], "b"));
+}
+
+test "v0.2-M files: what is there decides, and what the record cannot say stops the run" {
+    assert(reading(CCAM_M_FS_DIRECTORY) == CCAM_M_FS_NOT_REGULAR && reading(CCAM_M_FS_LINK) == CCAM_M_FS_DENIED);
+    assert(reading(CCAM_M_FS_MISSING) == CCAM_M_FS_MISSING && reading(CCAM_M_FS_OTHER) == CCAM_M_FS_NOT_REGULAR);
+    assert(reading(CCAM_M_FS_LARGE) == CCAM_M_FS_LIMIT);
+    // Removing a pipe fails and removing a file's second name does not, and the record has one word for both.
+    CCAMMFiles s = files(start_only());
+    int d = ccam_m_files_issue(s, "start", 0, ALL).directory;
+    assert(ccam_m_files_remove(s, d, "a", false).code == CCAM_M_FS_WAIT && ccam_m_files_supply(s, ccam_m_entry(CCAM_M_FS_OTHER)));
+    assert(ccam_m_files_remove(s, d, "a", false).code == CCAM_M_FS_UNSAID);
+    // A place that is said to be there when the run began, and is not.
+    s = files(within("sub"));
+    assert(ccam_m_files_issue(s, "argument", 0, ALL).code == CCAM_M_FS_WAIT && ccam_m_files_supply(s, ccam_m_entry(CCAM_M_FS_MISSING)));
+    assert(ccam_m_files_issue(s, "argument", 0, ALL).code == CCAM_M_FS_UNSAID);
+}
+
+// The error of reading what is said to have this code.
+int reading(int code) {
+    CCAMMFiles s = files(start_only());
+    int d = ccam_m_files_issue(s, "start", 0, ALL).directory;
+    if (ccam_m_files_read(s, d, "a", 9).code != CCAM_M_FS_WAIT || !ccam_m_files_supply(s, ccam_m_entry(code))) { return 99; }
+    return ccam_m_files_read(s, d, "a", 9).code;
+}
+
+test "v0.2-M files: rights only ever shrink, and closing closes what came of it" {
+    CCAMMFiles s = files(start_only());
+    int d = ccam_m_files_issue(s, "start", 0, CCAM_M_FS_READ | CCAM_M_FS_LIST).directory;
+    // Writing over a file is one right and making one another, so it matters what is there.
+    assert(ccam_m_files_write(s, d, "f", ccam_m_ascii("x"), false).code == CCAM_M_FS_WAIT && ccam_m_files_supply(s, file("")));
+    assert(ccam_m_files_write(s, d, "f", ccam_m_ascii("x"), false).code == CCAM_M_FS_DENIED);
+    assert(ccam_m_files_make(s, d, "a").code == CCAM_M_FS_DENIED && ccam_m_files_remove(s, d, "a", false).code == CCAM_M_FS_DENIED);
+    assert(ccam_m_files_sub(s, d, "a", CCAM_M_FS_READ | CCAM_M_FS_WRITE).code == CCAM_M_FS_DENIED);
+    assert(ccam_m_files_sub(s, d, "a", CCAM_M_FS_READ).code == CCAM_M_FS_WAIT && ccam_m_files_supply(s, ccam_m_entry(CCAM_M_FS_DIRECTORY)));
+    int sub = ccam_m_files_sub(s, d, "a", CCAM_M_FS_READ).directory;
+    assert(ccam_m_files_list(s, sub, "", 9).code == CCAM_M_FS_DENIED && ccam_m_files_error(s, sub) == CCAM_M_FS_DENIED);
+    ccam_m_files_close(s, d);
+    assert(ccam_m_files_error(s, sub) == CCAM_M_FS_CLOSED && ccam_m_files_read(s, sub, "b", 9).code == CCAM_M_FS_CLOSED);
+}
+
+test "v0.2-M files: one directory reached in two ways is one" {
+    CCAMMFiles s = files(within("sub"));
+    int a = ccam_m_files_issue(s, "start", 0, ALL).directory;
+    assert(ccam_m_files_issue(s, "argument", 0, ALL).code == CCAM_M_FS_WAIT && wants(s, 0, "sub", false));
+    assert(ccam_m_files_supply(s, ccam_m_entry(CCAM_M_FS_DIRECTORY)));
+    int b = ccam_m_files_issue(s, "argument", 0, ALL).directory;
+    assert(ccam_m_files_write(s, b, "f", ccam_m_ascii("x"), true).code == CCAM_M_FS_WAIT && wants(s, 0, "sub/f", false));
+    assert(ccam_m_files_supply(s, ccam_m_entry(CCAM_M_FS_MISSING)));
+    assert(ccam_m_files_write(s, b, "f", ccam_m_ascii("x"), true).code == 0 && ccam_m_files_changed(s) == "start/sub/f");
+    assert(same_bytes(ccam_m_files_read(s, a, "sub/f", 9).bytes, "x"));
+    assert(ccam_m_files_write(s, a, "sub/f", ccam_m_ascii("y"), true).code == CCAM_M_FS_EXISTS);
+}
+
+test "v0.2-M files: a format is written under its own extension alone (CWE-434)" {
+    assert(ccam_m_files_fits("a.html", "html htm") && ccam_m_files_fits("b.c/a.HTM", "html htm"));
+    assert(!ccam_m_files_fits("a.php.html", "html htm") && !ccam_m_files_fits("html", "html htm") && !ccam_m_files_fits("a.", "html htm"));
+    assert(!ccam_m_files_fits("a.html htm", "html htm") && !ccam_m_files_fits("a.txt", "html htm") && !ccam_m_files_fits("", "html htm"));
+}
+
+// ---- The effects ----
+
+// main() with the host's authority, asking for a directory and returning whether it has one.
+Prog asking(string effect) {
+    Prog g = prog(names("host", "", "", ""), names("cap directory?", "int", "int", "cap directory"), "int");
+    emit(g, ccam_m_effect(1, true, 0, effect, ccam_m_ints0()));
+    answer(g);
+    return g;
+}
+
+// Returns whether there is a directory in register 1.
+void answer(Prog g) {
+    int at = g.f.instructions.len();
+    emit(g, ccam_m_branch_none(1, at + 3, at + 1));
+    emit(g, ccam_m_const_i(2, 1));
+    emit(g, ccam_m_op1("ret", 2));
+    emit(g, ccam_m_const_i(2, 0));
+    emit(g, ccam_m_op1("ret", 2));
+}
+
+string said(CCAMMProgram p) {
+    CCAMMValidation v = ccam_m_validate(p);
+    if (v.ok) { return "ok"; }
+    return v.error;
+}
+
+string said_of(CCAMMInstr i) {
+    Prog g = asking("host_start_directory:read");
+    g.f.instructions[0] = i;
+    return said(g.p);
+}
+
+test "v0.2-M files: the rights are in the operation's name, in one spelling" {
+    assert(said(asking("host_start_directory:read").p) == "ok" && said(asking("host_start_directory:read.write.create.list").p) == "ok");
+    assert(said(asking("host_temp_directory").p) == "ok");
+    assert(said(asking("host_start_directory").p) == "effect_rights" && said(asking("host_start_directory:").p) == "effect_rights");
+    assert(said(asking("host_start_directory:write.read").p) == "effect_rights" && said(asking("host_start_directory:read.read").p) == "effect_rights");
+    assert(said(asking("host_start_directory:read,write").p) == "effect_rights" && said(asking("host_start_directory:all").p) == "effect_rights");
+    assert(said(asking("host_temp_directory:read").p) == "effect_rights");
+    assert(said(asking("dir_sub:read").p) == "unknown_effect" && said(asking("print").p) == "unknown_effect");
+}
+
+test "v0.2-M files: a directory is only ever given, and asking may give none" {
+    // Arguments and results.
+    assert(said_of(ccam_m_effect(1, true, 0, "host_start_directory:read", ccam_m_ints1(2))) == "effect_signature");
+    assert(said_of(ccam_m_effect(0, false, 0, "host_start_directory:read", ccam_m_ints0())) == "effect_signature");
+    assert(said_of(ccam_m_effect(1, true, 0, "host_arg_directory:read", ccam_m_ints0())) == "effect_signature");
+    assert(said_of(ccam_m_effect(4, true, 0, "host_start_directory:read", ccam_m_ints0())) == "type_mismatch");
+    // A directory that may not be there cannot be used.
+    assert(said_of(ccam_m_effect(3, true, 1, "dir_error", ccam_m_ints0())) == "type_mismatch");
+    // No program begins with a directory, and only a directory may be absent.
+    assert(said(prog(names("directory", "", "", ""), none_list(), "void").p) == "invalid_capability_kind");
+    assert(typed("cap stdout?") == "invalid_type");
+    assert(typed("cap host?") == "invalid_type" && typed("cap directory?") == "ok" && typed("cap directory") == "ok");
+}
+
+// A program that does nothing, with a register of this type.
+string typed(string type) {
+    Prog g = prog(none_list(), names(type, "", "", ""), "void");
+    emit(g, ccam_m_instr("ret_void"));
+    return said(g.p);
+}
+
+// Where nothing is given, there is none; otherwise the machine asks what is in it, and goes on when told.
+test "v0.2-M files: a machine waits to be told, and its answer is part of the run" {
+    assert(halts(run(asking("host_start_directory:read").p), 0));
+    CCAMMInput input = ccam_m_input();
+    input.places = within("sub");
+    input.args.push(ccam_m_ascii("sub"));
+    Prog g = prog(names("host", "", "", ""), names("cap directory?", "int", "int", "cap directory"), "int");
+    emit(g, ccam_m_const_i(2, 0));
+    emit(g, ccam_m_effect(1, true, 0, "host_arg_directory:read", ccam_m_ints1(2)));
+    answer(g);
+    CCAMMMachine m = run_with(g.p, cfg(), input);
+    assert(!ccam_m_halted(m) && waits(m, "sub"));
+    // Running it on changes nothing until it is told, and an answer that is none leaves it waiting.
+    ccam_m_run(m);
+    assert(!ccam_m_halted(m) && !ccam_m_supply(m, holds("a", "")) && waits(m, "sub"));
+    assert(ccam_m_supply(m, ccam_m_entry(CCAM_M_FS_DIRECTORY)) && !ccam_m_supply(m, ccam_m_entry(CCAM_M_FS_DIRECTORY)));
+    ccam_m_run(m);
+    assert(halts(m, 1));
+    // The record says that the directory was there.
+    m = run_with(g.p, cfg(), input);
+    assert(ccam_m_supply(m, ccam_m_entry(CCAM_M_FS_MISSING)));
+    ccam_m_run(m);
+    assert(traps(m, "input_incomplete", 1));
+    // Places that are not well formed start no machine.
+    input.places = within("..");
+    CCAMMValidation v = ccam_m_validate(g.p);
+    if (let ok = v.validated) { assert(ccam_m_machine(ok, cfg(), input).error == "invalid_input"); } else { assert(false); }
+}
+
+bool waits(CCAMMMachine m, string path) {
+    if (let w = ccam_m_wanted(m)) { return w.path == path && !w.names; }
+    return false;
+}

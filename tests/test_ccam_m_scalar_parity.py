@@ -8,9 +8,12 @@ lowers a program both ways and compares the documents instruction for instructio
 (ccam_lower_m_compare). This test runs it over:
 
 1. every program of the v0.1 lowering's own tests (the taint("...") sources of
-   verification/ccam_lowering.cap): each must be identical, refused by both lowerings, refused
-   by the v0.2-M lowering only as gated (output, step 2.10), or a string program that only the
-   v0.2-M lowering lowers (step 2.3);
+   verification/ccam_lowering.cap): each must be identical, refused by both lowerings, or lowered
+   by the v0.2-M lowering only (strings, step 2.3; output of computed text, step 2.10). A program
+   that prints is not the same document in both: v0.1 prints a literal with an instruction of its
+   own, v0.2-M with an effect that takes a capability (G1-11). So the ones that both lower are only
+   counted here, and tests/test_ccam_m_eval_driver.py runs each under both drivers: it must print the
+   same and end the same;
 2. generated scalar programs (fixed seed, CCAM_M_PARITY_SEED to change it): int and bool locals,
    checked arithmetic, comparisons, short-circuit operators, if/else, for and while loops with
    break and continue at any depth, int, bool and void functions and their calls, compound
@@ -286,11 +289,13 @@ def main():
                 return list(ex.map(lambda p: compare(tool, p), paths))
 
         results = run_all(os.path.join(top, "m-parity"))
-        counts = {"infile": [0, 0, 0, 0, 0], "generated": [0, 0, 0, 0, 0]}  # identical, refused both, gated, checker, strings
+        counts = {"infile": [0, 0, 0, 0, 0], "generated": [0, 0, 0, 0, 0]}  # identical, refused both, both print, checker, v0.2-M only
         for (kind, name, prog), res in zip(progs, results):
             c = counts[kind]
             if res == "identical":
                 c[0] += 1
+            elif res.startswith("different: ") and kind == "infile" and "print" in prog:
+                c[2] += 1
             elif res == "checker":
                 c[3] += 1
             elif res.startswith("refused: "):
@@ -298,10 +303,8 @@ def main():
                 m = res[res.index(" m=") + 3:]
                 if v01 != "" and m != "" and kind == "infile":
                     c[1] += 1
-                elif v01 == "" and m.startswith("gated: output") and kind == "infile":
-                    c[2] += 1
-                elif v01 != "" and m == "" and kind == "infile" and "string " in prog:
-                    # Outside v0.1 and inside step 2.3: a string program (tests/test_ccam_m_strings.py).
+                elif v01 != "" and m == "" and kind == "infile" and ("string " in prog or "print" in prog):
+                    # Outside v0.1 and inside steps 2.3 or 2.10 (tests/test_ccam_m_strings.py).
                     c[4] += 1
                 else:
                     fail("%s program %s: %s\n%s" % (kind, name, res, prog))
@@ -311,8 +314,8 @@ def main():
             fail("too few programs lowered both ways: %r" % counts)
         i, g = counts["infile"], counts["generated"]
         print("pass  v0.2-M scalar parity (step 2.3): the one lowering emits the v0.1 lowering's instructions, renamed, on"
-              " %d of the v0.1 lowering's test programs (%d refused by both, %d with output, gated, %d with strings, lowered"
-              " by v0.2-M only, %d refused by the checker) and %d of %d generated scalar programs (%d refused by the checker; seed %d)"
+              " %d of the v0.1 lowering's test programs (%d refused by both, %d with output, compared under both drivers by"
+              " tests/test_ccam_m_eval_driver.py, %d with strings or output, lowered by v0.2-M only, %d refused by the checker) and %d of %d generated scalar programs (%d refused by the checker; seed %d)"
               % (i[0], i[1], i[2], i[4], i[3], g[0], GENERATED, g[3], seed))
 
         caught = []

@@ -1,0 +1,96 @@
+// Tests of the C token rule behind CSource (verification/ccam_m_ctext.cap).
+import "ccam_m_ctext.cap";
+
+List<int> ctext(string s) {
+    List<int> b = new List<int>();
+    for (int i = 0; i < s.len(); i += 1) { b.push(s.at(i)); }
+    return b;
+}
+
+bool faulty(string s, string fault) {
+    string got = ccam_m_c_fault(ctext(s));
+    if (got != fault) { println(s + ": " + got); }
+    return got == fault;
+}
+
+// Do a and b meet as `apart` says, and with a blank between them always?
+bool meets(string a, string b, bool may) {
+    bool got = ccam_m_c_meets(ctext(a), ctext(b));
+    if (got != may) { println(a + " | " + b); }
+    return got == may && ccam_m_c_meets(ctext(a + " "), ctext(b)) && ccam_m_c_meets(ctext(a), ctext(" " + b));
+}
+
+bool made(List<int> got, string want) {
+    List<int> w = ctext(want);
+    if (got.len() != w.len()) { return false; }
+    for (int i = 0; i < w.len(); i += 1) { if (got[i] != w[i]) { return false; } }
+    return true;
+}
+
+bool unnamed(string prefix, string name) {
+    if (let n = ccam_m_c_ident(ctext(prefix), ctext(name))) { return n.len() < 0; }
+    return true;
+}
+
+test "v0.2-M C text: fixed text is whole tokens of C" {
+    List<string> whole = new List<string>();
+    whole.push("");
+    whole.push("int64_t cv_x = (a->b[3] + 0x1F) * 1.5e+3 - .5f; // done\n");
+    whole.push("/* a \" and ' of prose */ if (x != 'a' && y == '\\'') { puts(\"a\\\"b // not a comment\"); }\n");
+    whole.push("#include <sys/stat.h>\n#define CAPSTAN_LIMIT 10\n");
+    whole.push("  #error \"no\"\n");
+    whole.push("#line ");
+    whole.push("x\n#line ");
+    whole.push("INT64_C(");
+    whole.push("L\"wide\" u8\"eight\" u'c'");
+    whole.push("a ? b : c");
+    whole.push("x = (");
+    whole.push("\t...");
+    for (int i = 0; i < whole.len(); i += 1) { assert(faulty(whole[i], "")); }
+    // A literal, a comment or a directive that is not whole would take in what is joined to it.
+    assert(faulty("\"", "literal") && faulty("x = \"abc", "literal") && faulty("'\"", "literal") && faulty("\"a\nb\"", "literal"));
+    assert(faulty("\"a\\\"", "literal") && faulty("/* a", "comment") && faulty("/*/", "comment") && faulty("x; // a", "comment") && faulty("a /", "comment"));
+    assert(faulty("#define A 1", "directive") && faulty("#line", "directive") && faulty("#line 1 ", "directive") && faulty("#include ", "directive"));
+    // '#' quotes or joins tokens in a macro, and other directives leave out or steer code.
+    assert(faulty("a # b", "directive") && faulty("#define A(x) #x\n", "directive") && faulty("#define A a##b\n", "directive"));
+    assert(faulty("#pragma pack(1)\n", "directive") && faulty("#if 0\n", "directive") && faulty("#\n", "directive"));
+    // What C compilers read differently.
+    assert(faulty("a ?? b", "trigraph") && faulty("a ?", "trigraph") && faulty("\"??/\"", "trigraph"));
+    assert(faulty("a \\\n b", "splice") && faulty("\"a\\", "splice") && faulty("// a \\\n", "splice"));
+    assert(faulty("a \r b", "byte") && faulty("\"é\"", "byte") && faulty("a$", "byte") && faulty("a \\ b", "byte") && faulty("@", "byte") && faulty("`", "byte"));
+    assert(faulty("[[x]]", "attribute") && faulty("[ /* */ [", "attribute") && faulty("a[", "attribute"));
+    assert(faulty("<:", "punctuator") && faulty("%>", "punctuator") && faulty("a::b", "punctuator") && faulty("%:", "punctuator") && faulty("a.*b", "punctuator"));
+    assert(faulty("R\"(a)\"", "literal") && faulty("\"a\"x", "literal") && faulty("\"a\"\"b\"", "literal") && faulty("1'0'", "number"));
+}
+
+test "v0.2-M C text: two texts meet only where every token stays as it was" {
+    // Two words, two literals, a prefix and a literal, a literal and a suffix.
+    assert(meets("a", "b", false) && meets("0", "17", false) && meets("a", "1", false) && meets("L", "\"x\"", false) && meets("\"x\"", "y", false) && meets("\"x\"", "\"y\"", false));
+    // Two punctuators.
+    assert(meets("-", "-", false) && meets("-", ">", false) && meets("<", "<=", false) && meets("a &", "&", false) && meets("*", "/", false));
+    // A number goes on with '.', and with a sign after its exponent.
+    assert(meets("1", ".5", false) && meets("0x1e", "+", false) && meets("1e", "-1", false) && meets("1.", "f", false) && meets("a.", "5", false) && meets("1e+", "5", false) && meets("1p-", "x", false));
+    assert(meets("1", "+", true) && meets("12", "->", true) && meets("cv_e", "+", true) && meets("cv_1e", "-", true) && meets("size-", "5", true) && meets("cv_e+", "5", true));
+    assert(meets("cv_s", ".x", true) && meets("cv_s.", "x", true) && meets("cv_s->", "x", true) && meets("-", "5", true) && meets("=", "\"x\"", true) && meets("\"x\"", "+", true));
+    // Separators, brackets and comments stand beside anything; '#' stands where a line begins.
+    assert(meets("f(", "a", true) && meets("a", ")", true) && meets("a", "[0]", true) && meets("-", "[", true) && meets("}", "}", true) && meets("+", "/* x */", true) && meets("a", "// x\n", true));
+    assert(!ccam_m_c_meets(ctext("a"), ctext("#line ")) && ccam_m_c_meets(ctext("a\n"), ctext("#line ")));
+    assert(ccam_m_c_meets(ctext(""), ctext("a")) && ccam_m_c_meets(ctext("a"), ctext("")));
+}
+
+test "v0.2-M C text: a constructor makes one token of any text" {
+    if (let n = ccam_m_c_ident(ctext("cv_u_"), ctext("size_1"))) { assert(made(n, "cv_u_size_1")); } else { assert(false); }
+    assert(unnamed("cv_u_", "") && unnamed("cv_u_", "a b") && unnamed("cv_u_", "a;"));
+    assert(!unnamed("cv_", "a") && unnamed("cv", "_a") && unnamed("in", "t") && unnamed("cv_ ", "t"));
+    assert(made(ccam_m_c_string(ctext("")), "\"\"") && made(ccam_m_c_string(ctext("a\"b\\c?")), "\"a\\\"b\\\\c\\?\""));
+    assert(made(ccam_m_c_string(ctext("\n1'")), "\"\\0121\\047\"") && made(ccam_m_c_string(ctext("*//*")), "\"*\\057/\\052\""));
+    // Every byte, after every other: one literal, whole.
+    for (int a = 0; a < 256; a += 1) {
+        for (int b = 0; b < 256; b += 1) {
+            List<int> two = new List<int>();
+            two.push(a);
+            two.push(b);
+            assert(ccam_m_c_fault(ccam_m_c_string(two)) == "");
+        }
+    }
+}

@@ -3,7 +3,7 @@
 
 A PathName is valid UTF-8 in Normalization Form C whose code points are all allowed. The data
 that decides it comes from one pinned version of the Unicode Character Database, UCD_VERSION
-below, and is written as the same four encoded strings into each implementation of the
+below, and is written as the same encoded strings into each implementation of the
 validator, between the markers "BEGIN GENERATED unicode-names" and "END GENERATED
 unicode-names":
 
@@ -11,6 +11,7 @@ unicode-names":
   lib/native/rt.cap        the native runtime (rt_validate_name, rt_validate_path)
   bootstrap/capstan0.py    stage 0 (b_validate_name, b_validate_path)
   compiler/ast.cap         the compiler's own run of the validator on a whole literal
+  verification/ccam_m_names.cap  the definition that the CCAM v0.2-M evaluator runs
 
 The tables, each a sequence of fixed-width records in a 64-letter alphabet (a code point is
 four letters, 24 bits, most significant first; see enc()):
@@ -279,6 +280,10 @@ def block(kind: str, t: dict[str, str], begin: str = BEGIN, end: str = END, vers
         lines = [f"// {begin} ({HEAD})"]
         lines += [f'export const string UCD_{k} = "{v}";' for k, v in t.items()]
         lines += [f"// {end}"]
+    elif kind == "ccam":
+        lines = [f"// {begin} ({HEAD})"]
+        lines += [f'const string CCAM_M_UCD_{k} = "{v}";' for k, v in t.items()]
+        lines += [f"// {end}"]
     else:
         lines = [f"# {begin} ({HEAD})"] + ([f'_UCD_VERSION = "{UCD_VERSION}"'] if version else [])
         lines += [f'_UCD_{k} = "{v}"' for k, v in t.items()]
@@ -291,7 +296,8 @@ FOLD_END = "END GENERATED unicode-fold"
 
 
 FILES = [("runtime/capstan_rt.h", "c"), ("lib/native/rt.cap", "rt"),
-         ("bootstrap/capstan0.py", "py"), ("compiler/ast.cap", "ast")]
+         ("bootstrap/capstan0.py", "py"), ("compiler/ast.cap", "ast"),
+         ("verification/ccam_m_names.cap", "ccam")]
 
 
 def splice(text: str, new: str, begin: str = BEGIN, end: str = END) -> str | None:
@@ -323,7 +329,7 @@ def main() -> int:
             print(f"gen_names: {rel} has no {BEGIN} block")
             bad += 1
             continue
-        if kind != "ast":
+        if kind not in ("ast", "ccam"):
             out = splice(out, block(kind, ft, FOLD_BEGIN, FOLD_END, False), FOLD_BEGIN, FOLD_END)
             if out is None:
                 print(f"gen_names: {rel} has no {FOLD_BEGIN} block")

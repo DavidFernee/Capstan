@@ -318,11 +318,11 @@ Prog seachest_results() {
     Prog g = prog(none_list(), names("int", "ref Res", "ref Ok", "ref Err"), "int");
     add_seachest(g.p);
     emit(g, ccam_m_call(1, true, "res.ok", ccam_m_ints0()));                                 // 0
-    emit(g, ccam_m_match_tag(1, res_members(), ccam_m_ints2(2, 3), ccam_m_ints2(2, 4)));    // 1
-    emit(g, ccam_m_get_field(0, 2, 0));                                                     // 2 Ok
-    emit(g, ccam_m_op1("ret", 0));                                                          // 3
-    emit(g, ccam_m_const_i(0, 0));                                                          // 4 Err
-    emit(g, ccam_m_op1("ret", 0));                                                          // 5
+    emit(g, ccam_m_match_tag(1, res_members(), ccam_m_ints2(2, 3), ccam_m_ints2(2, 4)));     // 1
+    emit(g, ccam_m_get_field(0, 2, 0));                                                      // 2 Ok
+    emit(g, ccam_m_op1("ret", 0));                                                           // 3
+    emit(g, ccam_m_const_i(0, 0));                                                           // 4 Err
+    emit(g, ccam_m_op1("ret", 0));                                                           // 5
     return g;
 }
 
@@ -416,4 +416,52 @@ test "v0.2-M G2-4: only pinned Seachest test modules may call its test services 
     g = seachest_prog("seachest.self_check");
     assert(verdict(g.p) == "ok");
     assert(halts(run(g.p), 6));
+}
+
+// main: unmarks the length of an input of three bytes, and returns it, or `other` more than it.
+Prog unmarking(int other) {
+    Prog g = prog(none_list(), names("bytes tainted", "int tainted", "int", "int"), "int");
+    g.p.literals.push(ccam_m_ascii("abc"));
+    emit(g, ccam_m_bytes_lit(0, 0));
+    emit(g, ccam_m_op2("bytes_len", 1, 0));
+    emit(g, ccam_m_intrinsic(2, "unmark", ccam_m_ints1(1)));
+    emit(g, ccam_m_const_i(3, other));
+    emit(g, ccam_m_op3("add_i", 2, 2, 3));
+    emit(g, ccam_m_op1("ret", 2));
+    return g;
+}
+
+test "v0.2-M G2-15: only the program pinned whole may unmark what comes from input" {
+    // tests/ccam/program-pin.txt: the digest of this program and of no other.
+    Prog g = unmarking(1);
+    string digest = ccam_m_program_digest(g.p);
+    if (digest != ccam_program_pin()) { println("the program's digest is " + digest); }
+    assert(verdict(g.p) == "ok");
+    assert(halts(run(g.p), 4));
+    if (let v = ccam_m_validate(g.p).validated) {
+        assert(ccam_m_v_pinned(v));
+        assert(ccam_m_v_unmarked(v) == 1);
+    } else { assert(false); }
+    // Another constant, literal, name, type, function or capability makes it another program.
+    assert(verdict(unmarking(2).p) == "unmark_not_pinned");
+    g = unmarking(1);
+    g.p.literals[0] = ccam_m_ascii("abd");
+    assert(verdict(g.p) == "unmark_not_pinned");
+    g = unmarking(1);
+    g.f.register_types.push("int");
+    assert(verdict(g.p) == "unmark_not_pinned");
+    g = unmarking(1);
+    g.p.descriptors.push(t_record("Other"));
+    assert(verdict(g.p) == "unmark_not_pinned");
+    g = unmarking(1);
+    CCAMMFunction more = t_function("more", names("int", "", "", ""), 0, "int");
+    more.instructions.push(ccam_m_const_i(0, 1));
+    more.instructions.push(ccam_m_op1("ret", 0));
+    g.p.functions.push(more);
+    assert(verdict(g.p) == "unmark_not_pinned");
+    // A program that does not unmark is judged as it always was, and is not the pinned one.
+    if (let v = ccam_m_validate(pinned_run().p).validated) {
+        assert(!ccam_m_v_pinned(v));
+        assert(ccam_m_v_unmarked(v) == 0);
+    } else { assert(false); }
 }

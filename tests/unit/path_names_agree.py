@@ -3,7 +3,7 @@
 (docs/proposals/SINK-TYPES-PATHS-V0.1.md, decision D4), and agree with the rule as written.
 
   1. The generated Unicode tables (tools/unicode/gen_names.py) are the same text in the C
-     runtime, the native runtime, stage 0 and the compiler; when the running Python's Unicode
+     runtime, the native runtime, stage 0, the compiler and the CCAM evaluator; when the running Python's Unicode
      Character Database is the pinned version, they are what the generator writes.
   2. The C runtime and stage 0 give the same answer on every input of a corpus: every single code
      point, every byte, the device names, the dot rules, and random names built from the code
@@ -12,7 +12,8 @@
      unicodedata (general category and unicodedata.is_normalized).
   4. Given a compiler (argument 2), its own run of the validator on a whole literal agrees: a
      literal converts to PathName exactly when validate_name() accepts its value.
-  5. Given a native compiler on Linux x86-64 (argument 3, with --native), the native runtime agrees.
+  5. Given a native compiler on Linux x86-64 (argument 3, with --native), the native runtime agrees,
+     and so does the definition that the CCAM v0.2-M evaluator runs (verification/ccam_m_names.cap).
   6. The folding data of the exact-name rule (the "unicode-fold" block) is the same text in the
      three runtimes, and their fold keys, sole-spelling tests and probes agree with each other
      and with the generator's statement of the kernel's tables over unicodedata (the native
@@ -26,6 +27,7 @@ import os
 import platform
 import random
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -47,7 +49,7 @@ errors: list[str] = []
 
 def blocks() -> list[tuple[str, dict[str, str]]]:
     out = []
-    for rel in ("runtime/capstan_rt.h", "lib/native/rt.cap", "bootstrap/capstan0.py", "compiler/ast.cap"):
+    for rel in ("runtime/capstan_rt.h", "lib/native/rt.cap", "bootstrap/capstan0.py", "compiler/ast.cap", "verification/ccam_m_names.cap"):
         text = open(os.path.join(ROOT, rel), encoding="utf-8").read()
         a = text.find("BEGIN GENERATED unicode-names")
         b = text.find("END GENERATED unicode-names")
@@ -242,7 +244,23 @@ if CAPSTANC and not errors:
                 break
     checked = len(sample)
 
-native = 0
+
+
+def native_answers(name: str, sources: list[str], sample: list[bytes], feed: bytes) -> int:
+    """Runs a program that answers with two digits for each of the sample, and compares it with stage 0."""
+    exe2 = os.path.join(work, "vn-native")
+    subprocess.run([CAPSTANC, "native", "-o", exe2, "--rt", os.path.join(ROOT, "lib/native/rt.cap"), *sources], check=True)
+    os.chmod(exe2, 0o700)
+    out = subprocess.run([exe2], input=feed, capture_output=True, check=True).stdout.decode()
+    for k, x in enumerate(sample):
+        if out[2 * k:2 * k + 2] != stage0(x):
+            errors.append(f"{x!r}: {name} {out[2 * k:2 * k + 2]}, stage 0 {stage0(x)}")
+            if len(errors) > 20:
+                break
+    return len(sample)
+
+
+native = evaluator = 0
 if NATIVE and CAPSTANC and not errors and platform.system() == "Linux" and platform.machine() in ("x86_64", "AMD64"):
     p = os.path.join(work, "vn.cap")
     open(p, "w").write("""int main() {
@@ -254,17 +272,34 @@ if NATIVE and CAPSTANC and not errors and platform.system() == "Linux" and platf
     }
 }
 """)
-    exe2 = os.path.join(work, "vn-native")
-    subprocess.run([CAPSTANC, "native", "-o", exe2, "--rt", os.path.join(ROOT, "lib/native/rt.cap"), p], check=True)
-    os.chmod(exe2, 0o700)
     sample = [x for x in SPECIAL + inputs[::7] if b"\n" not in x]
-    out = subprocess.run([exe2], input=b"".join(x + b"\n" for x in sample), capture_output=True, check=True).stdout.decode()
-    for k, x in enumerate(sample):
-        if out[2 * k:2 * k + 2] != stage0(x):
-            errors.append(f"{x!r}: native runtime {out[2 * k:2 * k + 2]}, stage 0 {stage0(x)}")
-            if len(errors) > 20:
-                break
-    native = len(sample)
+    native = native_answers("native runtime", [p], sample, b"".join(x + b"\n" for x in sample))
+    # The evaluator's definition takes numbers, not input: each text is lines of hexadecimal, after a letter.
+    open(p, "w").write("""import "ccam_m_names.cap";
+int digit(int c) {
+    if (c >= 'a') { return c - 'a' + 10; }
+    return c - '0';
+}
+int main() {
+    List<int> s = new List<int>();
+    while (true) {
+        if (let line = read_line(8192)) {
+            string x = "";
+            if (let h = validate_ident(line)) { x = h; }
+            for (int i = 1; i + 1 < x.len(); i += 2) { s.push(digit(x.at(i)) * 16 + digit(x.at(i + 1))); }
+            if (x.at(0) == 'e') {
+                if (ccam_m_is_name(s, 0, s.len())) { print("1"); } else { print("0"); }
+                if (ccam_m_is_path(s)) { print("1"); } else { print("0"); }
+                s = new List<int>();
+            }
+        } else { return 0; }
+    }
+}
+""")
+    shutil.copy(os.path.join(ROOT, "verification/ccam_m_names.cap"), work)
+    sample = SPECIAL + inputs[::7]
+    hexed = "".join("".join("z" + x.hex()[i:i + 200] + "\n" for i in range(0, len(x) * 2, 200)) + "e\n" for x in sample)
+    evaluator = native_answers("the CCAM evaluator's definition", [p], sample, hexed.encode())
 
 # 6. Folding.
 def fold_blocks() -> list[tuple[str, dict[str, str]]]:
@@ -444,6 +479,7 @@ for e in errors[:20]:
 print(f"path names: {len(inputs)} inputs ({names} names), C runtime and stage 0"
       + (" and the rule over unicodedata" if pinned else f" (UCD {unicodedata.unidata_version}: oracle skipped)")
       + (f", {checked} literals in the compiler" if checked else "") + (f", {native} in the native runtime" if native else "")
+      + (f", {evaluator} in the CCAM evaluator's definition" if evaluator else "")
       + f"; folding: {len(fcorpus)} names in the C runtime and stage 0" + (f", {fold_native} in lib/native/rt.cap's functions" if fold_native else "")
       + (": agree" if not errors else f": {len(errors)} disagreements"))
 sys.exit(1 if errors else 0)

@@ -1,0 +1,123 @@
+// Seachest's own effects in CCAM v0.2-M (amendment 1, G2-2 part c; migration plan, hash() and the password builtins):
+// what each takes and gives, that only Seachest's modules have them, which of Seachest's functions a program may
+// call, and what may read a Secret's text. What they do is tested through the builtins, against builds, in
+// tests/test_ccam_m_hash.py.
+import "ccam_m.cap";
+import "ccam_m_eval.cap";
+import "ccam_m_testkit.cap";
+
+string said(CCAMMProgram p) {
+    CCAMMValidation v = ccam_m_validate(p);
+    if (v.ok) { return "ok"; }
+    return v.error;
+}
+
+// Registers: 0 the right to random bytes, 1 the module's own, 2 a number, 3 text of input, 4 the program's, 5 a number
+// of input.
+Prog blank(string module) {
+    List<string> types = names("int", "bytes tainted", "bytes trusted", "int tainted");
+    Prog g = prog(names("random", "module", "", ""), types, "int");
+    g.p.functions[0].module = module;
+    return g;
+}
+
+string said_in(string module, CCAMMInstr ins) {
+    Prog g = blank(module);
+    g.p.literals.push(ccam_m_ascii("abc"));
+    emit(g, ccam_m_const_i(2, 5));
+    emit(g, ccam_m_const_i(5, 5));
+    emit(g, ccam_m_bytes_lit(4, 0));
+    emit(g, ins);
+    emit(g, ccam_m_op1("ret", 2));
+    return said(g.p);
+}
+
+// What is said last of a module of Seachest's, where the instruction itself is right: no digest is pinned for
+// seachest:other.cap, and what is here is not the seachest:builtins.cap that is.
+const string RIGHT = "module_not_pinned";
+const string RIGHT_BUT_OTHER = "module_pin_mismatch";
+
+List<CCAMMInstr> right() {
+    List<CCAMMInstr> l = new List<CCAMMInstr>();
+    l.push(ccam_m_effect(3, true, 0, "random_bytes", ccam_m_ints1(2)));
+    l.push(ccam_m_effect(3, true, 0, "random_bytes", ccam_m_ints1(5)));
+    l.push(ccam_m_effect(2, true, 1, "module_flags", ccam_m_ints1(2)));
+    l.push(ccam_m_effect(2, true, 1, "module_steps", ccam_m_ints1(2)));
+    l.push(ccam_m_effect(2, true, 1, "module_clock", ccam_m_ints0()));
+    l.push(ccam_m_effect(2, true, 1, "module_darwin", ccam_m_ints0()));
+    l.push(ccam_m_effect(3, true, 1, "module_code", ccam_m_ints0()));
+    l.push(ccam_m_effect(3, true, 1, "module_digest", ccam_m_ints0()));
+    l.push(ccam_m_effect(0, false, 1, "module_stop", ccam_m_ints3(4, 4, 4)));
+    return l;
+}
+
+test "v0.2-M module: Seachest's effects are Seachest's alone (CWE-284, CWE-330)" {
+    for (int i = 0; i < right().len(); i += 1) {
+        assert(said_in("seachest:other.cap", right()[i]) == RIGHT);
+        assert(said_in("main", right()[i]) == "seachest_internal");
+    }
+}
+
+test "v0.2-M module: signatures" {
+    string m = "seachest:other.cap";
+    assert(said_in(m, ccam_m_effect(3, true, 0, "random_bytes", ccam_m_ints0())) == "effect_signature");
+    assert(said_in(m, ccam_m_effect(0, false, 0, "random_bytes", ccam_m_ints1(2))) == "effect_signature");
+    assert(said_in(m, ccam_m_effect(4, true, 0, "random_bytes", ccam_m_ints1(2))) == "type_mismatch");
+    assert(said_in(m, ccam_m_effect(3, true, 0, "random_bytes", ccam_m_ints1(4))) == "type_mismatch");
+    assert(said_in(m, ccam_m_effect(3, true, 1, "random_bytes", ccam_m_ints1(2))) == "unknown_effect");
+    assert(said_in(m, ccam_m_effect(2, true, 0, "module_clock", ccam_m_ints0())) == "unknown_effect");
+    assert(said_in(m, ccam_m_effect(2, true, 1, "module_clock", ccam_m_ints1(2))) == "effect_signature");
+    assert(said_in(m, ccam_m_effect(5, true, 1, "module_flags", ccam_m_ints1(2))) == "type_mismatch");
+    assert(said_in(m, ccam_m_effect(0, false, 1, "module_stop", ccam_m_ints2(4, 4))) == "effect_signature");
+    assert(said_in(m, ccam_m_effect(2, true, 1, "module_stop", ccam_m_ints3(4, 4, 4))) == "effect_signature");
+    assert(said_in(m, ccam_m_effect(0, false, 1, "module_stop", ccam_m_ints3(4, 3, 4))) == "type_mismatch");
+    assert(said_in(m, ccam_m_effect(2, true, 1, "module_reset", ccam_m_ints0())) == "unknown_effect");
+}
+
+// A program whose main calls `name`, a function of `module` that takes and gives nothing.
+string calls(string module, string name) {
+    Prog g = prog(names("", "", "", ""), names("int", "", "", ""), "int");
+    CCAMMFunction f = ccam_m_function(name, new List<string>(), 0, "void");
+    f.instructions.push(ccam_m_instr("ret_void"));
+    f.module = module;
+    f.exported = true;
+    g.p.functions.push(f);
+    emit(g, ccam_m_const_i(0, 5));
+    emit(g, ccam_m_call(0, false, name, ccam_m_ints0()));
+    emit(g, ccam_m_op1("ret", 0));
+    return said(g.p);
+}
+
+test "v0.2-M module: of builtins.cap, a program calls only the language's builtins" {
+    List<string> l = names("hash", "hash_verify", "hash_password", "verify_password");
+    l.push("needs_rehash"); l.push("hash_verify:secret"); l.push("hash_password:secret"); l.push("verify_password:secret");
+    for (int i = 0; i < l.len(); i += 1) {
+        assert(calls("seachest:builtins.cap", "seachest_builtin_" + l[i]) == RIGHT_BUT_OTHER);
+        assert(calls("seachest:sha256.cap", "seachest_builtin_" + l[i]) == "seachest_internal");
+    }
+    assert(calls("seachest:builtins.cap", "sc_builtin_hex") == "seachest_internal");
+    assert(calls("seachest:builtins.cap", "seachest_builtin_hash:secret") == "seachest_internal");
+}
+
+string reveals(string module, int from, int to) {
+    Prog g = prog(names("", "", "", ""), names("bytes secret", "bytes tainted", "bytes trusted", "int"), "void");
+    CCAMMFunction f = ccam_m_function("f", names("bytes secret", "bytes tainted", "bytes trusted", "int"), 1, "void");
+    if (from == 2) {
+        g.p.literals.push(ccam_m_ascii("abc"));
+        f.instructions.push(ccam_m_bytes_lit(2, 0));
+    }
+    f.instructions.push(ccam_m_intrinsic(to, "secret_text", ccam_m_ints1(from)));
+    f.instructions.push(ccam_m_instr("ret_void"));
+    f.module = module;
+    g.p.functions.push(f);
+    emit(g, ccam_m_instr("ret_void"));
+    return said(g.p);
+}
+
+test "v0.2-M module: only builtins.cap reads a Secret's text, which stays untrusted (CWE-200)" {
+    assert(reveals("seachest:builtins.cap", 0, 1) == RIGHT_BUT_OTHER);
+    assert(reveals("seachest:sha256.cap", 0, 1) == "intrinsic_restricted");
+    assert(reveals("main", 0, 1) == "intrinsic_restricted");
+    assert(reveals("seachest:builtins.cap", 0, 2) == "type_mismatch");
+    assert(reveals("seachest:builtins.cap", 2, 1) == "type_mismatch");
+}
