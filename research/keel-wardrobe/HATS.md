@@ -27,9 +27,9 @@ After `a.enter(camera)`, because a hat is made to the head as it stands:
 `hat_room(hat_shape(a, cut))` gives the room inside as a table, for laying hair under a hat. The hair library presses hair into it (`research/keel-hair/onto/under_hat.cap`, on its own branch until it is joined to the people here) and says how far big hair lifts the hat. The order is then:
 
     HatShape w = hat_shape(a, cut);        HatRoom room = hat_room(w);
-    HatPress t = hat_press(a.clay, w.f, room.out, room.tall, room.gap, room.gap_tall);
+    HatPress t = hat_press(a.clay, w.f, room.out, room.tall, room.gap, room.gap_tall, room.strap);
     int up = t.rides(hair, own.is_);
-    if (up > 4 * PER_MM) { w.lift(up);     t = hat_press(a.clay, w.f, room.out, room.tall, room.gap, room.gap_tall); }
+    if (up > 4 * PER_MM) { w.lift(up);     t = hat_press(a.clay, w.f, room.out, room.tall, room.gap, room.gap_tall, room.strap); }
     c.stand(hat_worn_as(a, w, cloths));    c.stand(t.pressed(hair, goes_out_behind(own.cut_)));
 
 Hair pressed so needs no `beneath_hat`. `HatRoom.strap` says how far up the strap across the opening goes: hair may swell and tails may come out only above it.
