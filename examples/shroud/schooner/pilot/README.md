@@ -20,15 +20,20 @@ Everything on the invented computer is made up, and nothing is really sent, hear
   the person has compared their number. Nobody answers, and the numbers are invented.
 - **Games:** the [Game Library](../games/README.md), a wall of covers and a page for each. Nothing of
   the person's can be given to it. A game opens its web page for now.
-- **Change the picture:** four harbours, one that follows the hour, or any picture of your own.
-  The clock turns dark over a light picture.
+- **Change the picture:** four harbours that move, one that follows the hour, or your own picture,
+  GIF or video. "Keep it still" stops the movement, and it starts still for anyone whose computer is
+  set to show less motion. The clock turns dark over a light picture.
+- **Describe one:** a mock-up. Capstan AI can't draw yet; for now a few words choose from the
+  harbours already here and how windy it is.
 
 ## What is where
 
 | File | What it does |
 |---|---|
 | `desk.cap` | What is there and what a press does. The rules about who holds what are only here |
-| `harbour.cap`, `brush.cap` | The four harbours, worked out in whole numbers, once: `harbour(which, w, h, unit)` |
+| `living.cap`, [`BACKGROUNDS.md`](BACKGROUNDS.md) | The moving picture, and the format anyone's background is written in: data that can draw and do nothing else. `living_test.sh` checks it |
+| `living/`, `harbour-scene/` | The four harbours as that format, and how Keel draws them |
+| `harbour.cap`, `brush.cap` | The first still harbours, `harbour(which, w, h, unit)`, now used only for small prints |
 | `screen.cap` | Colours, photographs, buttons, and the band the system draws over a window |
 | `home.cap`, `lockers.cap`, `programs.cap`, `games.cap`, `aldis.cap`, `sheets.cap` | The screens |
 | `talk.cap` | What Aldis knows and does: people, messages, the call and the thing being sent |
@@ -43,6 +48,21 @@ no file and no clock: fonts and Aldis's sample faces come as bytes (without face
 told to it. Call `later` about ten times a second while it answers true: something is being sent. For the games' covers,
 call `show_covers` with the sheet's pixels; `page_wanted` says which game's page to open. For a screen of one pixel to a
 point, build with a file that says `DOTS = 1` in place of `../dots.cap`.
+
+## The moving harbour
+
+Keel's path tracer draws the parts once, ahead of time: the sky, the shore, a schooner and a ketch, at
+dusk, first light, midday and moonrise. `living.cap` then moves them in whole numbers: clouds drift,
+the sea is worked out row by row and mirrors what stands above it, the ships roll at anchor and the
+lamps glow. The schooner is Derwent Hunter and the ketch Rhona H, from the tall ships in PR #1377.
+
+To draw the parts again, put `harbour-scene/plates.cap` in `research/keel-twin` on that pull request's branch and
+build it with that directory's files. Run it as `plates WHAT LIGHT SCALE SAMPLES STRIP STRIPS` for
+each WHAT from 0 to 3, join the strips as `WHAT-LIGHT.png`, and run `harbour-scene/pack.py`. A set of four
+takes about ten minutes on four cores. `living/N-print.webp` are small stills of the result.
+
+On a program that draws into one area, such as Schooner's first desktop, `living_all(l, out, t)`
+draws everything at one dot to a point. `pack.py … coarse` makes smaller pictures for it.
 
 ## Limits
 

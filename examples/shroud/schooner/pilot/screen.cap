@@ -226,6 +226,17 @@ export struct Screen {
         draw_glyphs(self.p.cv, f, tenths(size), dots, 0, dots.len(), pen, pts(y), color);
     }
 
+    // What has been typed into a box one line high, sliding so that the caret stays in sight; no caret if it is below nought.
+    void field_text(List<Tainted int> cps, int caret, int x, int y, int w, int ink) {
+        Font f = self.fonts[SANS]; Canvas cv = self.p.cv;
+        cv.push_clip(rect(pts(x), pts(y - 24), pts(w), pts(36)));
+        Tainted int before = text_width(f, tenths(150), cps, 0, clamp_in(caret, 0, cps.len()));
+        Tainted int slide = max_in(0, before - pts(w - 12));
+        draw_glyphs(cv, f, tenths(150), cps, 0, cps.len(), pts(x + 1) - slide, pts(y), ink);
+        if (caret >= 0) { cv.fill_rect(rect(pts(x + 1) - slide + before, pts(y - 15), 3 * FX, pts(20)), solid(0xFFC2541E)); }
+        cv.pop_clip();
+    }
+
     // ---- buttons ----------------------------------------------------------------------
 
     void button(string s, int x, int y, int w, int h, int fill, int ink, int act, int n) {
