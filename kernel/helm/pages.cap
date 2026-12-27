@@ -1,0 +1,148 @@
+// Mainmast in Schooner: how a browser window gets a page (docs/architecture/MAINMAST-BROWSER-RFC.md).
+//
+// The window's program has no network. It asks the network program (helm/internet.cap) for one thing of one site at a time, always
+// over https, and the start plan or a person's approval decides which sites it is answered for. What is here is judged as well, so
+// that the window can say why, and so that nothing is asked for which would be refused.
+//
+//   - A site that says "go there instead" is never obeyed: the new address is read as any other, and has to be one this window may open.
+//   - What a page brings along, style sheets and pictures, comes from the page's own site or not at all.
+//   - Only GET is ever sent, with nothing of the person's in it: no name of the program, no cookie, no page they came from.
+//   - An answer is used only as what the site says it is. There is no guessing: a page without a kind is not shown.
+//
+// Built with lib/mainmast, and what that needs.
+import "ask.cap";
+import "internet.cap";
+
+export const int CAME = 0;
+export const int NOT_THIS_WINDOW = 1;       // nobody was asked: `at` isn't for this window
+export const int MOVED_AWAY = 2;            // the site says to go to `at` instead, which isn't for this window
+export const int BAD_MOVE = 3;              // ... to something that is no address
+export const int TOO_MANY_MOVES = 4;
+export const int NO_ANSWER = 5;             // `why` has the reason
+export const int NOT_SHOWN = 6;             // it came, and is not what was wanted
+
+export const int WANT_PAGE = 0;
+export const int WANT_SHEET = 1;
+export const int WANT_PICTURE = 2;
+
+const int MOST_MOVES = 5;
+
+// Whose window it is. The ordinary one opens what is on the trusted list; the untrusted one opens the one site in `only`.
+export struct Window {
+    bool untrusted;
+    List<Tainted int> only;
+    int patience;                           // rounds to wait while the network program refuses: the approval may come after the start
+}
+
+export struct Got {
+    int what;
+    Address at;                             // where it came from in the end, or where it would have gone
+    int status;
+    Bytes body;
+    Bytes why;
+}
+
+export bool may_open(Window w, List<Tainted int> host) {
+    if (!w.untrusted) { return trusted_group(host) >= 0; }
+    if (trusted_group(host) >= 0) { return false; }
+    if (same_letters(host, w.only)) { return true; }
+    return false;
+}
+
+Got nothing_of(int what, Address at, Bytes why) { return new Got{what: what, at: at, status: 0, body: bytes(""), why: why}; }
+
+Bytes bytes_of(List<Tainted int> l) {
+    ByteBuffer out = byte_buffer(0);
+    for (int i = 0; i < l.len(); i += 1) { out.push(l[i] & 255); }
+    return out.freeze();
+}
+List<Tainted int> list_of(Bytes b) {
+    List<Tainted int> l = new List<Tainted int>();
+    for (int i = 0; i < b.len(); i += 1) { l.push(text_byte(taint_char(b.at(i)), 0)); }
+    return l;
+}
+
+// One thing of one site, or the reason that there is none. `whole` is the longest that is taken.
+InternetAnswer ask_once(Window w, Address a) {
+    Bytes site = bytes_of(a.host);
+    Bytes path = bytes_of(a.path);
+    int said = INTERNET_REFUSED;
+    for (int n = 0; n <= w.patience; n += 1) {
+        said = internet_ask(WAY_GET, site, path, BODY_NONE, bytes(""), INTERNET_LONGEST_ANSWER);
+        if (said != INTERNET_REFUSED && said != INTERNET_BUSY) { break; }
+        if (n < w.patience) { rest(); }
+    }
+    InternetAnswer r = new InternetAnswer{said: said, status: 0, bytes: 0, why: bytes("the network has no way to that")};
+    if (said == INTERNET_BUSY) { r.why = bytes("the network was busy"); }
+    if (said != INTERNET_DONE) { return r; }
+    w.patience = BUSY_ROUNDS;               // it is approved: a refusal is one from here on
+    r = internet_look();
+    while (r.said == INTERNET_WAIT) { rest(); r = internet_look(); }
+    return r;
+}
+const int BUSY_ROUNDS = 20;
+
+bool is_move(int status) { return status == 301 || status == 302 || status == 303 || status == 307 || status == 308; }
+
+// Whether the site says that its answer is what was wanted. text/html; charset=utf-8 is text/html.
+bool is_wanted(Bytes kind, int want) {
+    List<Tainted int> k = list_of(kind);
+    string whole = "text/html";
+    if (want == WANT_SHEET) { whole = "text/css"; }
+    if (want == WANT_PICTURE) { whole = "image/"; }
+    if (!starts_any_case(k, whole)) { return false; }
+    if (want == WANT_PICTURE) { return true; }
+    if (k.len() == whole.len()) { return true; }
+    Tainted int after = k[whole.len()];
+    if (after == ';' || after == ' ') { return true; }
+    return false;
+}
+
+export Got get_from(Window w, Address a, int want) {
+    Address at = a;
+    for (int moves = 0; moves <= MOST_MOVES; moves += 1) {
+        int away = MOVED_AWAY;
+        if (moves == 0) { away = NOT_THIS_WINDOW; }
+        if (at.why != GO) { return nothing_of(BAD_MOVE, a, bytes("")); }
+        if (!may_open(w, at.host)) { return nothing_of(away, at, bytes("")); }
+        if (want != WANT_PAGE) { if (!same_letters(at.host, a.host)) { return nothing_of(away, at, bytes("")); } }
+        InternetAnswer r = ask_once(w, at);
+        if (r.said != INTERNET_DONE) { return nothing_of(NO_ANSWER, at, r.why); }
+        if (is_move(r.status)) {
+            if (let place = internet_about(ABOUT_PLACE)) {
+                if (place.len() == 0) { return nothing_of(BAD_MOVE, at, bytes("")); }
+                at = read_address(list_of(place), at);
+                if (at.why == SAME_PAGE) { return nothing_of(BAD_MOVE, a, bytes("")); }
+                continue;
+            }
+            return nothing_of(BAD_MOVE, at, bytes(""));
+        }
+        // A site's own page for "not found" is shown as any other page of it; a sheet or picture has to be there.
+        if (want != WANT_PAGE && r.status != 200) { return nothing_of(NOT_SHOWN, at, bytes("")); }
+        if (let kind = internet_about(ABOUT_KIND)) {
+            if (is_wanted(kind, want)) {
+                if (let body = internet_take(r.bytes)) { return new Got{what: CAME, at: at, status: r.status, body: body, why: bytes("")}; }
+                return nothing_of(NO_ANSWER, at, bytes("the network lost the answer"));
+            }
+        }
+        return nothing_of(NOT_SHOWN, at, bytes(""));
+    }
+    return nothing_of(TOO_MANY_MOVES, at, bytes(""));
+}
+
+// The page, with none of what it brings along.
+export Page page_from(Got g, Entities names) { return open_page(utf8_decode(list_of(g.body)), names, g.at); }
+
+// What it brings along, one thing after the other. Returns how many came.
+export int bring_along(Window w, Page p) {
+    int came = 0;
+    for (int k = 0; k < p.kept.len(); k += 1) {
+        Got g = get_from(w, read_address(p.kept[k].address, none), WANT_SHEET);
+        if (g.what == CAME) { p.kept[k].letters = utf8_decode(list_of(g.body)); came += 1; }
+    }
+    for (int k = 0; k < p.pictures.l.len(); k += 1) {
+        Got g = get_from(w, read_address(p.pictures.l[k].address, none), WANT_PICTURE);
+        if (g.what == CAME) { open_picture(p.pictures, k, g.body); came += 1; }
+    }
+    return came;
+}

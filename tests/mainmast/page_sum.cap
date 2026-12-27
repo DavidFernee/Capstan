@@ -1,0 +1,26 @@
+// A page drawn at one size, as one line: how deep it is, how many links can be seen, and a sum of every dot. schooner.py builds this
+// into the browser's programs for Schooner and into a program of this machine, and the two have to say the same.
+export const int SUM_WIDE = 640;
+export const int SUM_HIGH = 480;
+
+export string page_line(Page p, List<Font> fonts) {
+    lay_out_page(p, fonts, SUM_WIDE, SUM_HIGH);
+    Pixmap pm = new_pixmap(SUM_WIDE, SUM_HIGH);
+    draw_page(p, new_canvas(pm), fonts, 0, 0, SUM_WIDE, SUM_HIGH, 0, 1, -1);
+    Tainted int s = 0;
+    for (int i = 0; i < pm.px.len(); i += 1) { s = (s * 31 + pm.px[i]) & 0xffffff; }
+    for (int k = 0; k < p.patches.len(); k += 1) {
+        Patch q = p.patches[k];
+        s = (s * 31 + q.x * 1000 + q.y) & 0xffffff;
+        for (int i = 0; i < q.dots.len(); i += 1) { s = (s * 31 + text_byte(taint_char(q.dots.at(i)), 0)) & 0xffffff; }
+    }
+    string cut = "";
+    if (p.cut_short) { cut = ", cut short"; }
+    return "deep " + digits_of(p.deep / FX) + ", links " + int_to_str(links_between(p, 0, SUM_HIGH * FX, 200).len()) + ", pictures " + int_to_str(p.patches.len()) + ", sum " + digits_of(s) + cut;
+}
+// A number that came from the page, below 2^24, as text that is safe to print.
+string digits_of(Tainted int n) {
+    int v = 0;
+    for (int step = 1 << 23; step > 0; step = step >> 1) { if (v + step <= n) { v += step; } }
+    return int_to_str(v);
+}

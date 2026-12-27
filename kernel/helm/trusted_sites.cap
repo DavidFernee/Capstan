@@ -1,0 +1,18 @@
+// Which sites the browser's ordinary window may reach, for the start plan: the same list as lib/mainmast/trusted.cap, so that what
+// the window says and what the network program allows can't come apart.
+//
+// Built with lib/mainmast/trusted.cap.
+import "plan.cap";
+
+// Gives a program of the plan the whole list. Returns the entries that a plan has no way to say, which the window then can't
+// open either: a plan wants two parts or more in a name, so a whole ending such as gov is one.
+export List<string> give_trusted_sites(Plan p, int program) {
+    List<string> left = new List<string>();
+    for (int g = 0; g < TRUST_GROUPS; g += 1) {
+        List<Trusted> l = trusted_in(g);
+        for (int i = 0; i < l.len(); i += 1) {
+            if (is_site(l[i].at)) { p.sites.push(new PlanSite{program: program, name: l[i].at, below: l[i].reach == REACH_BELOW}); } else { left.push(l[i].at); }
+        }
+    }
+    return left;
+}

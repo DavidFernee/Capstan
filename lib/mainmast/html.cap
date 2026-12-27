@@ -150,12 +150,12 @@ export struct Reader {
         self.p += 1;
         Tainted int c = self.peek(0);
         if (c == '#') { self.number_reference(out); return; }
-        if (!is_letter(c) && !is_digit(c)) { out.push('&'); return; }
+        if (!a_letter(c) && !a_digit(c)) { out.push('&'); return; }
         int n = self.names.longest(self.src, self.p);
         if (n == 0) { out.push('&'); return; }
         if (in_value && self.src[self.p + n - 1] != ';') {
             Tainted int next = self.peek(n);
-            if (next == '=' || is_letter(next) || is_digit(next)) { out.push('&'); return; }
+            if (next == '=' || a_letter(next) || a_digit(next)) { out.push('&'); return; }
         }
         out.push(self.names.first);
         if (self.names.second != 0) { out.push(self.names.second); }
@@ -170,7 +170,7 @@ export struct Reader {
         while (true) {
             Tainted int c = self.peek(at);
             Tainted int d = -1;
-            if (hex) { d = hex_value(c); } else if (is_digit(c)) { d = c - '0'; }
+            if (hex) { d = hex_value(c); } else if (a_digit(c)) { d = c - '0'; }
             if (d < 0) { break; }
             if (v <= 0x10FFFF) { if (hex) { v = v * 16 + d; } else { v = v * 10 + d; } }
             digits += 1;

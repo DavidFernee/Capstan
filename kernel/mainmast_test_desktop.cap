@@ -1,0 +1,25 @@
+// The desktop, for tests/mainmast/schooner.py: a person approves one site and then another, and the untrusted window starts afresh for each.
+import "helm/ask.cap";
+import "helm/plan.cap";
+import "helm/internet.cap";
+
+const int PRESS = 35;                       // to the test's kernel: the person presses something
+const int VISITS = 36;                      // ... and: how many starts of the window are done? -1 if there is nothing for it to open
+
+int main() {
+    List<string> sites = new List<string>();
+    sites.push("one.example"); sites.push("two.example");
+    if (schooner_ask(VISITS, 0, 0, 0, 0) < 0) { sites = new List<string>(); }
+    for (int i = 0; i < sites.len(); i += 1) {
+        while (schooner_ask(VISITS, 0, 0, 0, 0) < i + 1) { rest(); }
+        schooner_ask(PRESS, 0, 0, 0, 0);
+        if (schooner_ask(ASK_AFRESH, 0, 0, 0, 0) != SAID_DONE) { println("not afresh"); return 1; }
+        int start = schooner_word(0);
+        // The person takes a moment, and the window waits for it.
+        for (int k = 0; k < 20; k += 1) { rest(); }
+        println("approved " + sites[i] + ": " + int_to_str(internet_approve(start, bytes_of_text(sites[i]))));
+    }
+    while (schooner_ask(VISITS, 0, 0, 0, 0) < sites.len() + 1 && sites.len() > 0) { rest(); }
+    println("that is all");
+    return 0;
+}

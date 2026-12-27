@@ -47,8 +47,8 @@ export int key(string s) {
     return k;
 }
 
-Tainted bool starts_word(Tainted int c) { return is_letter(c) || c == '_' || c >= 128; }
-Tainted bool in_word(Tainted int c) { return starts_word(c) || is_digit(c) || c == '-'; }
+Tainted bool starts_word(Tainted int c) { return a_letter(c) || c == '_' || c >= 128; }
+Tainted bool in_word(Tainted int c) { return starts_word(c) || a_digit(c) || c == '-'; }
 
 export struct CssReader {
     List<Tainted int> src;
@@ -64,7 +64,7 @@ export struct CssReader {
     bool number_here() {
         int k = 0;
         if (self.peek(0) == '+' || self.peek(0) == '-') { k = 1; }
-        if (is_digit(self.peek(k)) || (self.peek(k) == '.' && is_digit(self.peek(k + 1)))) { return true; }
+        if (a_digit(self.peek(k)) || (self.peek(k) == '.' && a_digit(self.peek(k + 1)))) { return true; }
         return false;
     }
     void escaped(List<Tainted int> out) {
@@ -90,22 +90,22 @@ export struct CssReader {
         if (self.peek(0) == '-') { minus = true; }
         if (self.peek(0) == '-' || self.peek(0) == '+') { self.p += 1; }
         Tainted int v = 0;
-        while (is_digit(self.peek(0))) { v = clamp_in(v * 10 + self.peek(0) - '0', 0, MOST_NUM / 1000); self.p += 1; }
+        while (a_digit(self.peek(0))) { v = clamp_in(v * 10 + self.peek(0) - '0', 0, MOST_NUM / 1000); self.p += 1; }
         v = v * 1000;
-        if (self.peek(0) == '.' && is_digit(self.peek(1))) {
+        if (self.peek(0) == '.' && a_digit(self.peek(1))) {
             self.p += 1;
             int place = 100;
-            while (is_digit(self.peek(0))) { v += (self.peek(0) - '0') * place; place = place / 10; self.p += 1; }
+            while (a_digit(self.peek(0))) { v += (self.peek(0) - '0') * place; place = place / 10; self.p += 1; }
         }
         // An exponent: rare, and only small ones mean anything within the bounds.
         int sign = 0;
         if (self.peek(1) == '+' || self.peek(1) == '-') { sign = 1; }
-        if (small(self.peek(0)) == 'e' && is_digit(self.peek(1 + sign))) {
+        if (small(self.peek(0)) == 'e' && a_digit(self.peek(1 + sign))) {
             bool down = false;
             if (self.peek(1) == '-') { down = true; }
             self.p += 1 + sign;
             Tainted int e = 0;
-            while (is_digit(self.peek(0))) { e = clamp_in(e * 10 + self.peek(0) - '0', 0, 20); self.p += 1; }
+            while (a_digit(self.peek(0))) { e = clamp_in(e * 10 + self.peek(0) - '0', 0, 20); self.p += 1; }
             for (int i = 0; i < e; i += 1) { if (down) { v = v / 10; } else { v = clamp_in(v * 10, 0, MOST_NUM); } }
         }
         v = clamp_in(v, 0, MOST_NUM);
@@ -542,7 +542,7 @@ bool nth(List<CssToken> t, int from, int to, SelectorTest k) {
             minus = true;
             at += 1;
             Tainted int v = 0; bool some = false;
-            while (at < l.len()) { if (!is_digit(l[at])) { return false; } v = clamp_in(v * 10 + l[at] - '0', 0, 1000000); some = true; at += 1; }
+            while (at < l.len()) { if (!a_digit(l[at])) { return false; } v = clamp_in(v * 10 + l[at] - '0', 0, 1000000); some = true; at += 1; }
             if (some) { k.b = -v; }
         }
     }

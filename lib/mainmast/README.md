@@ -21,7 +21,7 @@ and open Mainmast.
 
 | Missing | What a page does without it |
 |---|---|
-| A network | Nothing can be fetched. The pilot opens pages kept inside it, and files the person picks |
+| A network, outside Schooner | Nothing can be fetched. The pilot opens pages kept inside it, and files the person picks. For Schooner see below |
 | Other sites' pictures, WebP, AVIF, SVG, `srcset`, `<picture>`, background pictures | A grey box with the picture's description, or nothing for a background. The same box stands for one that is damaged or too big. Many sites keep their pictures on another site's address, so many will show boxes |
 | Forms | Boxes and buttons are drawn; none can be filled in |
 | Chinese, Japanese, Korean, Arabic, Hebrew, Indian scripts | Empty boxes. No right-to-left order |
@@ -31,6 +31,23 @@ and open Mainmast.
 | Encodings other than UTF-8 | Wrong letters outside plain ASCII |
 
 Sites that are programs rather than pages (mail, maps, documents, most video) show little or nothing.
+
+## On Schooner
+
+Each of the browser's two windows is a program of its own there, with no network of its own. It asks Schooner's network program for one
+thing of one site at a time (`kernel/helm/pages.cap`), and there are two judges of every address:
+
+- The window. A site that says "go there instead" isn't obeyed: the new address is read like any other, and has to be one the window
+  may open. An answer is used only as what the site says it is, so a file isn't taken for a page.
+- The start plan, which the window can't change. The ordinary window's part is made from the same trusted list
+  (`kernel/helm/trusted_sites.cap`); the untrusted window has no sites until a person approves one, and is wiped before the next.
+
+What a page needs for its looks comes from its own site or not at all. Only GET is sent, with nothing about who asks.
+
+Still missing: the windows have no place on Schooner's screen, so this is a test that prints what a page came to, not a browser to use.
+The sites `gov` and `int` can't be written in a start plan yet, so they don't open (170 of the 172 entries do). Everything a page brings
+along is a connection of its own. A page of more than 1 MiB isn't opened, and one that needs more memory than its window has
+ends the window, and nothing else. No real site has been opened this way.
 
 ## What it has no way to do
 
@@ -83,6 +100,7 @@ None is in the repository's test suite yet. `html5lib`, `hostile` and `trusted` 
 |---|---|
 | `tests/mainmast/html5lib.py` | 1,686 of 1,686 trees as the standard has them; 6 tests older than today's standard are left out in the script, and those that need scripts are not run |
 | `tests/mainmast/hostile.py` | 63 pages made to hurt, 21 more with pictures made to, and 100 damaged pictures: none stopped it, slowest 2.8 seconds. 600 damaged real pages held before pictures were added, and have not been run since |
+| `tests/mainmast/schooner.py` | On Schooner in an emulator, over its own network program and TLS: 29 addresses in the ordinary window, 8 in the untrusted one. Pages come out dot for dot as they do outside Schooner; the rest are turned away with the reason; no other site is asked for anything |
 | `tests/mainmast/address.py` | 40,000 made addresses against Node's reading of the URL standard: never a different host |
 | `tests/mainmast/trusted.py` | 172 sites on the list, none a name the public can register under; 25,504 addresses made to look like them or be mistaken for them: none let in, none opened without encryption |
 | 130 saved pages from Mozilla's Readability tests | All open, none cut short, slowest 0.3 seconds. They are not kept here |

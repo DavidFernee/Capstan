@@ -72,10 +72,10 @@ bool is_slash(Tainted int c) { if (c == '/' || c == '\\') { return true; } retur
 bool two_slashes(List<Tainted int> l, int at) { if (at + 1 >= l.len()) { return false; } return is_slash(l[at]) && is_slash(l[at + 1]); }
 // Just past the colon of "name:", or 0.
 int scheme_end(List<Tainted int> l, int at) {
-    if (!is_letter(l[at])) { return 0; }
+    if (!a_letter(l[at])) { return 0; }
     for (int i = at + 1; i < l.len(); i += 1) {
         if (l[i] == ':') { return i + 1; }
-        if (!is_letter(l[i]) && !is_digit(l[i]) && l[i] != '+' && l[i] != '-' && l[i] != '.') { return 0; }
+        if (!a_letter(l[i]) && !a_digit(l[i]) && l[i] != '+' && l[i] != '-' && l[i] != '.') { return 0; }
     }
     return 0;
 }
@@ -91,7 +91,7 @@ Address with_host(List<Tainted int> l, int at, bool raised) {
         Tainted int c = small(l[k]);
         if (c == ':') { if (i - k == 4 && !raised) { if (l[k + 1] == '4' && l[k + 2] == '4' && l[k + 3] == '3') { break; } } if (i - k == 1) { break; } return refused(HAS_A_PORT); }
         if (c > 126) { return refused(OTHER_LETTERS); }
-        if (!is_letter(c) && !is_digit(c) && c != '-' && c != '.') { return refused(NOT_AN_ADDRESS); }
+        if (!a_letter(c) && !a_digit(c) && c != '-' && c != '.') { return refused(NOT_AN_ADDRESS); }
         host.push(c);
     }
     int why = host_fault(host);
@@ -111,7 +111,7 @@ int host_fault(List<Tainted int> h) {
     for (int i = 0; i < n; i += 1) {
         if (h[i] == '.') { if (label == 0 || h[i - 1] == '-') { return NOT_AN_ADDRESS; } dots += 1; label = 0; digits = true; continue; }
         if (label == 0 && h[i] == '-') { return NOT_AN_ADDRESS; }
-        if (!is_digit(h[i]) && !(label == 1 && h[i] == 'x')) { digits = false; }
+        if (!a_digit(h[i]) && !(label == 1 && h[i] == 'x')) { digits = false; }
         label += 1;
         if (label > 63) { return NOT_AN_ADDRESS; }
     }

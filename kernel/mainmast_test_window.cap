@@ -1,0 +1,59 @@
+// What both of the browser's windows do in the test: ask the test's kernel for an address, get the page and say what came of it. A real
+// window has the desktop in the kernel's place, and shows the page instead of its sum.
+import "helm/ask.cap";
+import "helm/internet.cap";
+import "helm/pages.cap";
+
+export const int NEXT = 33;                 // the next address, in the message, as often as this start has asked. Its length, or 0 when there is none
+
+int hex_of(int ch) { if (ch >= 'a') { return ch - 87; } return ch - 48; }
+export List<Font> page_fonts() {
+    List<Font> fonts = new List<Font>();
+    for (int f = 0; f < PAGE_FACES; f += 1) {
+        string hex = face_hex(f);
+        List<string> l = new List<string>();
+        for (int i = 0; i + 1 < hex.len(); i += 2) { l.push(char_str(16 * hex_of(hex.at(i)) + hex_of(hex.at(i + 1)))); }
+        if (let font = font_load(taint(join(l, "")))) { fonts.push(font); }
+    }
+    return fonts;
+}
+
+export List<Tainted int> next_address(int k) {
+    int long = schooner_ask(NEXT, k, 0, 0, 0);
+    List<Tainted int> l = new List<Tainted int>();
+    for (int i = 0; i < long; i += 1) { l.push((schooner_word(i / 8) >>> (8 * (i % 8))) & 255); }
+    return l;
+}
+
+// Letters that came from outside, for a line of the test: each one as one of ours, and none that can't be seen.
+string shown(List<Tainted int> l) {
+    List<string> o = new List<string>();
+    for (int i = 0; i < l.len(); i += 1) { for (int c = 33; c < 127; c += 1) { if (l[i] == c) { o.push(char_str(c)); break; } } }
+    return join(o, "");
+}
+string no_blanks(Bytes b) {
+    List<Tainted int> l = new List<Tainted int>();
+    for (int i = 0; i < b.len(); i += 1) { Tainted int c = text_byte(taint_char(b.at(i)), 0); if (c == ' ') { c = '_'; } l.push(c); }
+    return shown(l);
+}
+
+export string opened(Window w, List<Tainted int> typed, List<Font> fonts, Entities names) {
+    int from = time_now();
+    Got g = get_from(w, read_address(typed, none), WANT_PAGE);
+    string at = "";
+    if (g.at.why == GO) { at = " " + shown(address_words(g.at)); }
+    if (g.what == NOT_THIS_WINDOW) { return "not for this window:" + at; }
+    if (g.what == MOVED_AWAY) { return "it says to go to:" + at; }
+    if (g.what == BAD_MOVE) { return "a move to nowhere"; }
+    if (g.what == TOO_MANY_MOVES) { return "moved too often"; }
+    if (g.what == NO_ANSWER) { return "no answer: " + no_blanks(g.why); }
+    if (g.what == NOT_SHOWN) { return "not a page:" + at; }
+    int came = time_now();
+    Page p = page_from(g, names);
+    int brought = bring_along(w, p);
+    int all = time_now();
+    string line = page_line(p, fonts);
+    // Times are the emulator's, and only to be looked at.
+    println("took " + int_to_str((came - from) / 1000) + " ms for the page, " + int_to_str((all - came) / 1000) + " for what it brings along, " + int_to_str((time_now() - all) / 1000) + " to lay it out and draw it");
+    return int_to_str(g.status) + at + ": brought " + int_to_str(brought) + ", " + line;
+}

@@ -299,7 +299,8 @@ class World(threading.Thread):
 
 # ---- The image ----
 
-def build(root, capstanc, board, tmp, point):
+def build(root, capstanc, board, tmp, point, programs=PROGRAMS, image="internet_image", image_files=()):
+    """The kernel with its programs. A program is built with these files of lib, or with others by their whole path, without the .cap."""
     runtime = os.path.join(root, "lib", "native", "rt.cap")
     flags = ["--rt", runtime] + board.flags
     table = os.path.join(tmp, "table.cap")
@@ -314,13 +315,13 @@ export List<NetRoot> network_roots() {
 ''' % (int(time.time()) + 60, point.hex()))
 
     def program(name):
-        image = os.path.join(tmp, name + ".cap")
-        more = [os.path.join(root, "lib", n + ".cap") for n in PROGRAMS[name]] + ([table] if name == "network_stack" else [])
-        return image, run(capstanc, "native", "--program", "-o", image, *flags, os.path.join(root, "kernel", name + ".cap"), *more)
+        made = os.path.join(tmp, name + ".cap")
+        more = [os.path.join(root, "lib", n + ".cap") for n in programs[name]] + ([table] if name == "network_stack" else [])
+        return made, run(capstanc, "native", "--program", "-o", made, *flags, os.path.join(root, "kernel", name + ".cap"), *more)
     with ThreadPoolExecutor(4) as pool:
-        built = list(pool.map(program, PROGRAMS))
+        built = list(pool.map(program, programs))
     kernel = os.path.join(tmp, "internet.elf")
-    built.append((kernel, run(capstanc, "native", "--kernel", "-o", kernel, *flags, os.path.join(root, "kernel", "internet_image.cap"), *[image for image, _ in built])))
+    built.append((kernel, run(capstanc, "native", "--kernel", "-o", kernel, *flags, os.path.join(root, "kernel", image + ".cap"), *image_files, *[made for made, _ in built])))
     for name, (status, out) in built:
         if status != 0:
             sys.exit("building %s: %s" % (os.path.basename(name), out[-3000:]))

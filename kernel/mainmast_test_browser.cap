@@ -1,0 +1,29 @@
+// The browser's ordinary window, for tests/mainmast/schooner.py.
+import "helm/ask.cap";
+import "helm/internet.cap";
+import "helm/pages.cap";
+import "mainmast_test_window.cap";
+
+// How many of these the network program takes when the window's own judgement is left out.
+int let_through() {
+    List<string> all = new List<string>();
+    all.push("one.example"); all.push("evilgov.au"); all.push("gov.au.evil.example"); all.push("abc.net.au.example"); all.push("gov"); all.push("a..gov.au");
+    int n = 0;
+    for (int i = 0; i < all.len(); i += 1) { if (internet_ask(WAY_GET, bytes_of_text(all[i]), bytes("/"), BODY_NONE, bytes(""), 1000) != INTERNET_REFUSED) { n += 1; } }
+    return n;
+}
+
+int main() {
+    println("let through: " + int_to_str(let_through()));
+    List<Font> fonts = page_fonts();
+    if (fonts.len() != PAGE_FACES) { println("no fonts"); return 1; }
+    Entities names = new_entities();
+    Window w = new Window{untrusted: false, only: NO_WORD, patience: 0};
+    for (int k = 0; k < 1000; k += 1) {
+        List<Tainted int> a = next_address(k);
+        if (a.len() == 0) { break; }
+        println(int_to_str(k) + " " + opened(w, a, fonts, names));
+    }
+    println("that is all");
+    return 0;
+}

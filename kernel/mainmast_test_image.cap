@@ -1,0 +1,131 @@
+// Mainmast's two windows on Schooner's network, for tests/mainmast/schooner.py: the kernel, the start plan and the addresses that are opened.
+// The addresses, one to a line, come from the test: page_list(), and visit_list(start) for each start of the untrusted window. So does
+// window_pages(), the memory of the ordinary one.
+import "helm/live.cap";
+import "helm/machine.cap";
+import "helm/plan.cap";
+import "helm/program.cap";
+import "helm/start.cap";
+import "helm/trusted_sites.cap";
+
+const int CARD = 0;
+const int STACK = 1;
+const int BROWSER = 2;
+const int DESKTOP = 3;
+const int VISITOR = 4;
+const int END = 600000000;                  // microseconds
+const int SEACHEST_PAGES = 100000;
+const int VISITOR_PAGES = 49152;            // 192 MiB, of which a program can use some 107: the largest of 130 real pages needed 72, without its pictures
+
+Plan plan() {
+    Plan p = new Plan{
+        edition: Edition.Devices, balances: false, programs: new List<PlanProgram>(), links: new List<PlanLink>(), areas: new List<PlanArea>(), sites: new List<PlanSite>(), network: none,
+        chip: 0, safety_time: 100, control_time: 100, planning_time: 3900, network_time: 5900, front_time: 0
+    };
+    int visiting = 100;                     // the time goes to the window that has something to open
+    if (visit_list(0) != "") { visiting = 3300; }
+    p.programs.push(new PlanProgram{role: Role.NetworkCard, budget: 900, period: 10000, memory: 1024, screen: 0, window: 0, core: 0, spares: 0});
+    p.programs.push(new PlanProgram{role: Role.Network, budget: 4500, period: 10000, memory: SEACHEST_PAGES, screen: 0, window: 0, core: 0, spares: 0});
+    p.programs.push(new PlanProgram{role: Role.Browser, budget: 3400 - visiting, period: 10000, memory: window_pages(), screen: 0, window: 0, core: 0, spares: 0});
+    p.programs.push(new PlanProgram{role: Role.Screen, budget: 100, period: 10000, memory: 1024, screen: 0, window: 0, core: 0, spares: 0});
+    p.programs.push(new PlanProgram{role: Role.Visitor, budget: visiting, period: 10000, memory: VISITOR_PAGES, screen: 0, window: 0, core: 0, spares: 0});
+    p.links.push(new PlanLink{program: STACK, door: Door.Wire});
+    p.links.push(new PlanLink{program: BROWSER, door: Door.Internet});
+    p.links.push(new PlanLink{program: DESKTOP, door: Door.Approve});
+    p.links.push(new PlanLink{program: VISITOR, door: Door.Internet});
+    List<string> left = give_trusted_sites(p, BROWSER);
+    println("sites in the plan: " + int_to_str(p.sites.len()) + ", left out: " + join(left, " "));
+    // 2a00:1000::10, and the directory at 2a00:1000::1:53
+    p.network = new PlanNetwork{own_high: 0x2a00100000000000, own_low: 0x10, router: 0xfeffffffffff, directory: "directory.example", directory_high: 0x2a00100000000000, directory_low: 0x10053};
+    return p;
+}
+
+string name_of(int i) {
+    if (i == CARD) { return "card"; }
+    if (i == STACK) { return "stack"; }
+    if (i == BROWSER) { return "browser"; }
+    if (i == DESKTOP) { return "desktop"; }
+    return "visitor";
+}
+
+// Put line k of the list in the program's message. Returns its length.
+int give_line(Running r, string list, int k) {
+    int from = 0;
+    for (int n = 0; n < k; n += 1) {
+        while (from < list.len() && list.at(from) != 10) { from += 1; }
+        from += 1;
+    }
+    if (from >= list.len()) { return 0; }
+    int to = from;
+    while (to < list.len() && list.at(to) != 10) { to += 1; }
+    int w = 0;
+    for (int i = from; i < to; i += 1) {
+        w = w | (list.at(i) << (8 * ((i - from) % 8)));
+        if ((i - from) % 8 == 7 || i + 1 == to) { set_message_word(r.loaded, (i - from) / 8, w); w = 0; }
+    }
+    return to - from;
+}
+
+void watch(Live l) {
+    List<bool> told = new List<bool>(l.programs.len(), false);
+    int visits = 0;
+    while (live_time(l) < END) {
+        int i = live_until(l, live_time(l) + 20000);
+        if (i >= 0) {
+            Running r = live_program(l, i);
+            int asked = register_of(r, REG_RAX);
+            int first = register_of(r, REG_RDI);
+            int answer = 0;
+            if (asked == 1) { say(name_of(i), program_text(r.loaded, first)); flush(); }
+            if (asked == 33 && i == BROWSER) { answer = give_line(r, page_list(), first); }
+            if (asked == 33 && i == VISITOR) { answer = give_line(r, visit_list(visits), first); }
+            if (asked == 34 && i == VISITOR) { visits += 1; }
+            if (asked == 35) { live_pressed(l); }
+            if (asked == 36) { if (visit_list(0) == "") { answer = -1; } else { answer = visits; } }
+            set_register(r, REG_RAX, answer);
+        }
+        bool all = true;
+        for (int k = 0; k < l.programs.len(); k += 1) {
+            if (l.ended[k] != STILL_RUNNING && !told[k]) {
+                println(name_of(k) + " stopped: " + int_to_str(l.ended[k]));
+                told[k] = true;
+            }
+            all = all && (told[k] || k == CARD || k == STACK || k == VISITOR);
+        }
+        if (all || told[CARD] || told[STACK]) { return; }
+    }
+}
+
+// The system that the plan makes, or none with the reason printed.
+Started? started(Plan p) {
+    match (plan_start(p, 0)) {
+        case Running(system) { return system; }
+        case Refused(why) {
+            println("refused: " + why);
+            return none;
+        }
+    }
+}
+
+int count(Started system) { return system.threads.len(); }
+
+int main() {
+    Plan p = plan();
+    List<string> images = new List<string>();
+    images.push(network_card_image());
+    images.push(network_stack_image());
+    images.push(mainmast_test_browser_image());
+    images.push(mainmast_test_desktop_image());
+    images.push(mainmast_test_visitor_image());
+    if (let system = started(p)) {
+        match (start_planned(p, images)) {
+            case Programs(programs) {
+                watch(live_new(system, p, programs));
+                println("mainmast image: done");
+                return 0;
+            }
+            case Not(why) { println(int_to_str(count(system)) + " programs did not start: " + why); }
+        }
+    }
+    return 1;
+}

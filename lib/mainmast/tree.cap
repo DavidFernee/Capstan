@@ -1332,14 +1332,14 @@ void read_all(Tree t) {
         if (c == '&') { refer(t); continue; }
         if (c != '<') { t.letter(c); r.p += 1; continue; }
         Tainted int d = r.peek(1);
-        if (is_letter(d)) {
+        if (a_letter(d)) {
             r.p += 1;
             if (let tag = r.tag(TOKEN_START)) { r.last_start = tag.letters; t.start(tag); }
             continue;
         }
         if (d == '/') {
             Tainted int e = r.peek(2);
-            if (is_letter(e)) { r.p += 2; if (let tag = r.tag(TOKEN_END)) { t.end(tag); } continue; }
+            if (a_letter(e)) { r.p += 2; if (let tag = r.tag(TOKEN_END)) { t.end(tag); } continue; }
             if (e == '>') { r.p += 3; continue; }
             if (e == NONE_LEFT) { t.letter('<'); t.letter('/'); r.p += 2; continue; }
             r.p += 2;
@@ -1394,10 +1394,10 @@ void read_raw(Tree t) {
                 r.p += 4; stage = 1; dashes = 2;
                 continue;
             }
-            if (c == '<' && ((stage == 1 && is_letter(r.peek(1))) || (stage == 2 && r.peek(1) == '/'))) {
+            if (c == '<' && ((stage == 1 && a_letter(r.peek(1))) || (stage == 2 && r.peek(1) == '/'))) {
                 int skip = stage;
                 int k = skip;
-                while (is_letter(r.peek(k))) { k += 1; }
+                while (a_letter(r.peek(k))) { k += 1; }
                 Tainted int e = r.peek(k);
                 bool ends = false;
                 if (is_blank(e) || e == '/' || e == '>') { ends = true; }

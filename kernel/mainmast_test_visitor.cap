@@ -1,0 +1,25 @@
+// The browser's untrusted window, for tests/mainmast/schooner.py. The first address of a start is the one a person approved.
+import "helm/ask.cap";
+import "helm/internet.cap";
+import "helm/pages.cap";
+import "mainmast_test_window.cap";
+
+const int VISITED = 34;                     // this start is done
+
+int main() {
+    List<Font> fonts = page_fonts();
+    if (fonts.len() != PAGE_FACES) { println("no fonts"); return 1; }
+    Entities names = new_entities();
+    List<Tainted int> first = next_address(0);
+    println("left over: " + int_to_str(internet_look().said));
+    if (first.len() > 0) {
+        Window w = new Window{untrusted: true, only: read_address(first, none).host, patience: 500};
+        for (int k = 0; k < 1000; k += 1) {
+            List<Tainted int> a = next_address(k);
+            if (a.len() == 0) { break; }
+            println(int_to_str(k) + " " + opened(w, a, fonts, names));
+        }
+    }
+    schooner_ask(VISITED, 0, 0, 0, 0);
+    while (true) { rest(); }
+}

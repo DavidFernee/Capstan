@@ -1,0 +1,31 @@
+// The same page, opened on this machine from a folder.   here FOLDER FONTS PAGE     Files are found by the last part of their address.
+Tainted last_part(List<Tainted int> address) {
+    int from = 0;
+    for (int i = 0; i < address.len(); i += 1) { if (address[i] == '/') { from = i + 1; } }
+    Tainted name = taint("");
+    for (int i = from; i < address.len(); i += 1) { name = name + taint_char(address[i] & 127); }
+    return name;
+}
+Tainted file_of(Directory d, Tainted name) {
+    if (let n = validate_name(name)) { if (let t = dir_read(d, n, 1048576)) { return t; } }
+    return taint("");
+}
+int main() {
+    List<Tainted> a = args(4, 4096, 16384);
+    if (a.len() != 3) { println("here FOLDER FONTS PAGE"); return 1; }
+    List<string> names = new List<string>();
+    names.push("Page-Sans.ttf"); names.push("Page-Bold.ttf"); names.push("Page-Serif.ttf"); names.push("Page-SerifBold.ttf"); names.push("Page-Italic.ttf"); names.push("Page-Mono.ttf");
+    List<Font> fonts = new List<Font>();
+    if (let d = host_arg_directory(1, "read")) { for (int i = 0; i < names.len(); i += 1) { if (let f = font_load(file_of(d, taint(names[i])))) { fonts.push(f); } } }
+    if (fonts.len() != PAGE_FACES) { println("no fonts"); return 1; }
+    if (let d = host_arg_directory(0, "read")) {
+        List<bool> cut = new List<bool>();
+        Page p = open_page(read_letters(file_of(d, a[2]), cut), new_entities(), read_address(letters("https://www.harbour.gov.au/"), none));
+        for (int k = 0; k < p.kept.len(); k += 1) { p.kept[k].letters = read_letters(file_of(d, last_part(p.kept[k].address)), cut); }
+        for (int k = 0; k < p.pictures.l.len(); k += 1) { open_picture(p.pictures, k, bytes_of_text(file_of(d, last_part(p.pictures.l[k].address)))); }
+        println(page_line(p, fonts));
+        return 0;
+    }
+    println("no folder");
+    return 1;
+}
