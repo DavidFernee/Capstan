@@ -81,6 +81,7 @@ void sky(Mood m, Pixmap pm, int w, int hz, int u) {
     List<int> c = new List<int>(cw * ch, 0);
     int horizon = hz / s;
     int sx = w * m.sun_x / 1000 / s; int sy = horizon - m.sun_y;
+    List<Line> over_ = new_lines(6); List<Line> behind_ = new_lines(4);
     for (int y = 0; y < ch; y += 1) {
         int v = int_max(0, horizon - y);
         int base = along(m.sky, y * 256 / int_max(1, horizon));
@@ -92,11 +93,11 @@ void sky(Mood m, Pixmap pm, int w, int hz, int u) {
             // Clouds lie on a ceiling that runs away to the horizon.
             int lay = 46000 * 256 / (v + 46);
             int cx = (x - cw / 2) * lay / 23040 + 9000; int cy = lay * 5 / 256;
-            int thick = billow(cx, cy, 31, 6) - m.cover;
+            int thick = billow_line(over_, cx, cy, 31, 6) - m.cover;
             int fade = int_min(256, v * 5);
             if (thick > 0) {
                 int lean = -dx * 70 / (int_abs(dx) + 160);
-                int behind = billow(cx + lean, cy + 50, 31, 4) - m.cover;
+                int behind = billow_line(behind_, cx + lean, cy + 50, 31, 4) - m.cover;
                 int bright = 118 + (thick - behind) * 2 + warm * 3 / 2 - thick / 3;
                 int cloud = blend2(m.cloud_dark, m.cloud_lit, bright);
                 cloud = blend2(cloud, base, 60);
@@ -229,6 +230,7 @@ void shore(Mood m, Pixmap pm, int w, int hz, int u) {
 
 void sea(Mood m, Pixmap pm, int w, int h, int hz, int u) {
     int sx = w * m.sun_x / 1000;
+    Line la = new_line(); Line lb = new_line(); Line lc = new_line();
     for (int y = hz; y < h; y += 1) {
         int down = (y - hz) * FX / u;                      // points below the horizon
         int t = (y - hz) * 256 / (h - hz);
@@ -238,9 +240,9 @@ void sea(Mood m, Pixmap pm, int w, int h, int hz, int u) {
         for (int x = 0; x < w; x += 1) {
             int px = (x - w / 2) * FX / u;
             int wx = px * lay / 1500 + 40000; int wy = lay * 4;
-            int a = cloudy(wx, wy * 2, 61) - 512;
-            int b = cloudy(wx * 3 + 90, wy * 5, 62) - 512;
-            int c = cloudy(wx / 3, wy / 2, 63) - 512;
+            int a = along_line(la, wx, wy * 2, 61) - 512;
+            int b = along_line(lb, wx * 3 + 90, wy * 5, 62) - 512;
+            int c = along_line(lc, wx / 3, wy / 2, 63) - 512;
             int slope = (a * 5 + b * 3 + c * 3) / 11;
             int my = hz - 1 - (y - hz) * 9 / 10 - slope * push * u / 300 / FX;
             int mx = clamp(x + b * push * u / 2600 / FX, 0, w - 1);
