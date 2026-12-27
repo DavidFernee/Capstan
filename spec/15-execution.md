@@ -5,6 +5,29 @@
 Execution of a program begins by initialising its constants, in the order of their
 declarations (§7.3). It then calls the entry point, `main` (§7.6), with no arguments.
 
+Before it initialises any constant, an implementation shall establish that the program runs with
+address-space layout randomisation and with data execution prevention, and otherwise shall not
+run the program. That is, it shall refuse to run when:
+
+- the addresses of the program's code, data, stack or heap are not randomised for this
+  execution, including when randomisation has been turned off for the process;
+- any memory of the process is both writable and executable, or the stack is executable;
+- any object loaded into the process, the program's own executable and every library included,
+  permits memory that is both writable and executable or asks for an executable stack.
+- a library could have run in the process before these conditions were established: where the
+  system can be made to load a library into a program from its environment (a dynamic loader
+  that honours a list of libraries to preload, for example), the program shall be one that such a
+  library cannot reach, such as one with no dynamic loader.
+
+No code of the program, and no library, runs before these conditions are established: only the
+system's own start-up code. A program that is refused writes a diagnostic, which says how to fix
+the environment, to its standard error stream and reports failure to
+the environment with a status distinct from the status of every program that finishes with status
+0. An implementation that cannot establish one of these conditions shall refuse to run. None of
+the program has then been evaluated. How each condition is established is implementation-defined
+(§C.1). No library is called by a program except one that meets these conditions; an
+implementation facility that loads or calls a library shall refuse one that does not.
+
 ## 15.2 Finishing
 
 A program *finishes* when the call of `main` completes. It reports a status to its environment:

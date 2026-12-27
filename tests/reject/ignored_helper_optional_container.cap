@@ -1,0 +1,25 @@
+// expect: error[CWE-252]: 'o' may hold, passed with it to put_opt(), the Saved that save() returned
+// spec: types.enum types.list types.optional decl.function
+// No stage-0 marker: stage 0 leaves results held in names to the checker, and accepts this (docs/SPEC.md).
+// An optional list is a container too (B2 of #1188): a helper may unwrap it and store the result
+// passed with it, so the optional holds the result afterwards and must be read.
+enum Saved { Written, Unchanged }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+int count_written(List<Saved> xs) {
+    int w = 0;
+    for (int i = 0; i < xs.len(); i += 1) {
+        if (xs[i] == Saved.Written) { w += 1; }
+    }
+    return w;
+}
+void put_opt(List<Saved>? o, Saved v) {
+    if (let l = o) { l.push(v); }
+}
+int main() {
+    List<Saved>? o = new List<Saved>();
+    put_opt(o, save(-1));
+    return 0;
+}

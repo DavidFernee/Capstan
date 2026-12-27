@@ -1,0 +1,26 @@
+// Struck things: their pitches against a real bar's, how long they ring, and the same blow on four materials.
+//   struck_checks            the checks          struck_checks steel|aluminium|wood|concrete          the sound itself, a whole number a line, 48,000 a second
+Ringing bar_of(Stuff m,int long_,int wide,int thick){int e=0;int d=0;int z=0;if(let x=m.known(DRY,STIFFNESS)){e=x;}if(let x=m.known(DRY,DENSITY)){d=x;}if(let x=m.known(DRY,DAMPING)){z=x;}return bar_rings(e,d,z,long_,wide,thick,Q_ONE/20,Q_ONE);}
+// A steel hammer of 0.2 kg with a face rounded to 25 mm, at 1 m/s.
+Blow hammer(Stuff m){int e=q_int(1000);int p=qn(3,10);if(let x=m.known(DRY,STIFFNESS_ACROSS)){e=x;}if(let x=m.known(DRY,POISSON)){p=x;}return blow_(qn(2,10),Q_ONE,qn(25,1000),stiff_of(e,p,q_int(210000),qn(3,10)),48000);}
+Stuff named(int i){if(i==0){return mild_steel_stuff();}if(i==1){return aluminium_stuff();}if(i==2){return white_oak_stuff();}return concrete_stuff();}
+List<int> plays(int i,int n){Stuff m=named(i);return bar_of(m,qn(6,10),qn(7,100),qn(1,100)).sounds(hammer(m).push,48000,n);}
+// Ups through nought in a second: the pitch, heard.
+int crossings(List<int> s){int n=0;int first=0;int last=0;for(int i=1;i<s.len();i+=1){if(s[i-1]<0&&s[i]>=0){int at_=(i-1)*Q_ONE+q_div(-s[i-1],s[i]-s[i-1]);if(n==0){first=at_;}last=at_;n+=1;}}if(n<2){return 0;}return q_div((n-1)*48000*Q_ONE,last-first);}
+int loudest(List<int> s,int a,int b){int m=0;for(int i=a;i<b;i+=1){m=q_max(m,q_abs(s[i]));}return m;}
+int fades(int i){Ringing r=bar_of(named(i),qn(6,10),qn(7,100),qn(1,100));return q_exp(-q_mul(q_mul(qn(12566371,10000000),r.hz[0]),r.dies[0]));}      // 2 pi x 0.2 s
+int main(){
+    List<Tainted> a=args(1,12,16);if(a.len()==1){int which=0;if(a[0]=="aluminium"){which=1;}if(a[0]=="wood"){which=2;}if(a[0]=="concrete"){which=3;}List<int> s=plays(which,96000);for(int i=0;i<s.len();i+=1){println($"{q_to(s[i],1000)}");}return 0;}
+    Tester t=new Tester{passed:0,failed:0};
+    // A real steel bar, 1 m by 70 mm by 10 mm, hung on two threads and struck: https://www.mdpi.com/2673-3161/1/2/10/html , table 2. The aim, 5%, was set before the first run.
+    List<int> real=new List<int>();real.push(5083);real.push(14040);real.push(27474);real.push(45694);real.push(67890);Ringing own=bar_rings(q_int(200000),q_int(7820),qn(5,10000),Q_ONE,qn(7,100),qn(1,100),Q_ONE/20,Q_ONE);Ringing lib_=bar_of(mild_steel_stuff(),Q_ONE,qn(7,100),qn(1,100));
+    for(int i=0;i<5;i+=1){t.near(own.hz[i],qn(real[i],100),50000,$"pitch {i+1} of a real steel bar, by its own stiffness and weight, Hz");}for(int i=0;i<5;i+=1){t.near(lib_.hz[i],qn(real[i],100),50000,$"pitch {i+1}, by the library's mild steel, Hz");}
+    // What comes out is what was asked for: one pitch alone, its cycles counted, and how it dies: e^(-2 pi damping hz t).
+    Ringing one=new Ringing{hz:new List<int>(),dies:new List<int>(),loud:new List<int>()};one.hz.push(q_int(440));one.dies.push(qn(1,1000));one.loud.push(Q_ONE);List<int> tap=new List<int>(1,q_int(100));List<int> s=one.sounds(tap,48000,48000);
+    t.near(crossings(s),q_int(440),100,"cycles counted in the sound, Hz");t.near(q_div(loudest(s,47000,48000),loudest(s,23000,24000)),q_exp(-qn(13823,10000)),5000,"what is left of it half a second later");
+    // Hertz's blow of a steel ball on steel: greatest push and time by his formulas, 1.14 (m^2 E^2 R v)^(1/5)... worked by hand for 0.2 kg, 1 m/s, 25 mm and 115.385 GPa.
+    Blow b=blow_(qn(2,10),Q_ONE,qn(25,1000),stiff_of(q_int(210000),qn(3,10),q_int(210000),qn(3,10)),48000);t.near(b.most/1000,qn(6211359,1000000),5000,"a hammer on steel: greatest push, kN");t.near(b.lasts*1000,qn(118460,1000000),10000,"and how long it is on, ms");
+    // High pitches die first. After a second and a half only oak's lowest is left, and what it loses in a fifth of a second is foretold: e^(-2 pi damping hz t).
+    List<int> steel=plays(0,76800);List<int> wood=plays(2,76800);int kw=q_div(loudest(wood,72000,76800),loudest(wood,62400,67200));t.near(kw,fades(2),50000,"oak, a second and a half on: what is left after another 0.2 s");
+    int hs=q_div(loudest(steel,19200,24000),loudest(steel,0,4800));int hw=q_div(loudest(wood,19200,24000),loudest(wood,0,4800));t.that(hw<hs,$"after 0.4 s steel still has {q_to(hs,1000)} thousandths of its sound, and oak {q_to(hw,1000)}");
+    println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;}
