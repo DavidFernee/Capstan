@@ -8,3 +8,5 @@
   once, and no longer keeps the processor busy when the kernel rests.
 - Schooner: programs share all memory from 512 MiB up, to 8 GiB, instead of 192 MiB. A start plan states each program's memory; one that
   does not is refused, and if the programs do not all fit in the machine, none starts.
+- Schooner: the desktop has Anchor's window. How several programs will share one desktop is proposed in
+  `docs/schooner/RFC-schooner-windows.md`; none of it is built.

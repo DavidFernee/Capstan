@@ -485,8 +485,9 @@ the start plan, the motion gate and the robot's programs are the same Capstan co
 The same kernel also starts on a real processor, in a virtual machine on an Apple M2: `tools/schooner_mac` makes the
 machine and `tests/helm/mac.py` checks what ran there. It is not in the test suite, since it needs a Mac. On 27 December
 2026 the 218 language programs gave the right results and the 58 hostile programs were kept in. The robot's image kept
-every safety rule but was up to 25 microseconds late, against a limit of 10, and one program was cut off once; the cause is
-not known yet, and macOS shares that processor.
+every safety rule but was 8 to 56 microseconds late, against a limit of 10, so it fails its own test there. macOS takes the
+processor away from the machine for 10 microseconds or more about 20 to 30 times a second, which is probably why. Only a
+real board can show the timing.
 
 Not done: a real board. Each needs its serial port, its interrupt controller (many have GIC version 3), its random
 number generator, often a start at EL2, and care for caches that the emulated processor does not have. The
@@ -526,7 +527,7 @@ no test in the suite yet: it needs the files of the design, which are in another
 
 The windows on it (My things, Aldis, Letters, Drafting, Photographs and Anchor) are all drawn by that one program from sample
 data. They are kept from the rest of the machine, not from each other: each becomes a program of its own when programs can
-own windows. Anchor's assistants give sample answers, and nothing is sent anywhere.
+own windows ([how](RFC-schooner-windows.md)). Anchor's assistants give sample answers, and nothing is sent anywhere.
 
 What it does not do yet: the image has one program and no start plan, so the screen is not yet a capability that a plan
 gives. With two pixels to a point the desktop needs a heap of 512 MiB, so a machine with 2 GiB: every window keeps its own
