@@ -1,0 +1,50 @@
+// Does a jockey move as real ones have been measured to?   perch_checks
+// The seat is eight moments of the first build of horse at racing pace, as horse_down gives them. How far a part goes is from its lowest or hindmost place in the stride to its highest or foremost, mm.
+List<int> gallop_(){
+    List<int> l=new List<int>();
+    l.push(-302);l.push(1590);l.push(0);l.push(-190);l.push(1223);l.push(241);l.push(-190);l.push(1222);l.push(-241);l.push(-631);l.push(1575);l.push(107);l.push(-632);l.push(1572);l.push(-105);
+    l.push(-300);l.push(1553);l.push(0);l.push(-189);l.push(1187);l.push(242);l.push(-189);l.push(1186);l.push(-241);l.push(-649);l.push(1530);l.push(106);l.push(-650);l.push(1527);l.push(-104);
+    l.push(-308);l.push(1516);l.push(0);l.push(-195);l.push(1151);l.push(241);l.push(-195);l.push(1150);l.push(-241);l.push(-664);l.push(1481);l.push(106);l.push(-665);l.push(1480);l.push(-105);
+    l.push(-317);l.push(1498);l.push(0);l.push(-201);l.push(1135);l.push(241);l.push(-201);l.push(1135);l.push(-241);l.push(-670);l.push(1457);l.push(106);l.push(-668);l.push(1460);l.push(-108);
+    l.push(-325);l.push(1513);l.push(0);l.push(-207);l.push(1151);l.push(240);l.push(-207);l.push(1152);l.push(-241);l.push(-661);l.push(1472);l.push(105);l.push(-659);l.push(1477);l.push(-108);
+    l.push(-325);l.push(1549);l.push(0);l.push(-207);l.push(1187);l.push(240);l.push(-207);l.push(1188);l.push(-240);l.push(-644);l.push(1519);l.push(107);l.push(-643);l.push(1521);l.push(-108);
+    l.push(-319);l.push(1587);l.push(0);l.push(-202);l.push(1223);l.push(240);l.push(-202);l.push(1224);l.push(-241);l.push(-629);l.push(1565);l.push(106);l.push(-629);l.push(1564);l.push(-105);
+    l.push(-310);l.push(1605);l.push(0);l.push(-196);l.push(1239);l.push(241);l.push(-196);l.push(1239);l.push(-241);l.push(-623);l.push(1589);l.push(106);l.push(-625);l.push(1587);l.push(-104);
+    return l;
+}
+struct Tally { int right;int wrong; }
+void held(Tally t,string what,int is_,int least,int most,string from){
+    string mark="ok     ";if(is_<least||is_>most){mark="NOT YET";t.wrong+=1;}else{t.right+=1;}
+    println($"{mark} {what}: {is_}, published {least} to {most} ({from})");
+}
+struct Swing { int lo;int hi; void at(int v){self.lo=m_min(self.lo,v);self.hi=m_max(self.hi,v);} int far(){return (self.hi-self.lo)/PER_MM;} }
+Swing swing(){return new Swing{lo:1000000000,hi:-1000000000};}
+int main(){
+    List<int> n=gallop_();List<int> l=new List<int>(15,0);Tally t=new Tally{right:0,wrong:0};
+    for(int i=0;i<8;i+=1){for(int k=0;k<15;k+=1){l[k]=l[k]+n[i*15+k];}}
+    for(int k=0;k<15;k+=1){l[k]=l[k]/8;}
+    int up=0;int fro=0;int head=0;int hard_=0;int miss=0;int same=0;int other=0;
+    for(int who=0;who<RIDERS;who+=1){
+        Physique b=jockey_build(who);
+        for(int d=0;d<2;d+=1){
+            Swing hy=swing();Swing hz=swing();Swing ky=swing();int high=0;int fore=0;
+            for(int i=0;i<8;i+=1){
+                Perched q=perched(b,seated_at(n,i*15),seated_at(n,(i+6)%8*15),seated_at(l,0),d*1000,rocks_of(who));
+                P3 h=q.g.pelvis.o;hy.at(h.y);hz.at(h.z);ky.at(q.g.head.o.y);miss=m_max(miss,q.short_);
+                int horse=(n[i*15+1]-l[1]);high+=horse*(h.y/PER_MM-1700);
+                int along=l[0]-n[i*15];fore+=along*(h.z/PER_MM+100);
+            }
+            if(d==0){up+=hy.far();fro+=hz.far();head+=ky.far();if(high>0){same+=1;}if(fore<0){other+=1;}}else{hard_+=ky.far();}
+        }
+    }
+    held(t,"hips up and down, mean of 24 jockeys",up/RIDERS,73,99,"86, spread 13, Walker and others");
+    held(t,"hips to and fro",fro/RIDERS,33,78,"33 racing, Horan and others; 61, spread 17, riding out");
+    held(t,"head up and down",head/RIDERS,50,90,"60, 50 to 90 in races, PMC12033360");
+    held(t,"head up and down, riding hard",hard_/RIDERS,50,110,"the same, and more: no figure was found for a finish, so the 110 is ours");
+    held(t,"jockeys whose hips rise as the horse does",same,24,24,"in step, Walker and others");
+    held(t,"jockeys whose hips go forward as the horse goes back",other,24,24,"opposite, Walker and others");
+    held(t,"how far a hand or foot is from the rein or iron",miss/PER_MM,0,1,"they hold them");
+    println($"{t.right} of {t.right+t.wrong} as published");
+    if(t.wrong>0){return 1;}
+    return 0;
+}

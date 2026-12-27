@@ -42,6 +42,10 @@ void wide_stand(Built o,Front f,int rows,int floors,int top,int seed){
     // The roof goes up towards the track. Ribs are over it.
     f.plate(o,PAINTED_,WHITE,-600,l+600,back,-5000,top+900,top+4300,380);
     f.box(o,PAINTED_,0xD9D6CE,-600,l+600,-5200,-4700,top+3700,top+4900);
+    // Lamps in rows under the roof, a loudspeaker by each rib, flower boxes along the front wall, and doors and pictures on the wall behind each floor.
+    for(int x=1500;x<l-1500;x+=3000){f.box(o,LIT,0xFFF3D8,x,x+1300,-12000,-11750,top+2300,top+2380);f.box(o,LIT,0xFFF3D8,x,x+1300,-8000,-7750,top+3050,top+3130);}
+    for(int x=9000;x<l;x+=9000){f.box(o,PAINTED_,0x2B2E30,x-350,x+350,-6600,-6000,top+2500,top+3400);}
+    for(int x=600;x<l-2000;x+=2600){f.box(o,PAINTED_,0xDFDBD0,x,x+1900,-420,0,2200,2650);f.box(o,ROSES,0xC22338,x+60,x+1840,-400,-20,2650,3000);}
     for(int x=0;x<=l;x+=l/(l/9000)){
         f.box(o,STEEL,0xD8DAD8,x-180,x+180,back,back+700,0,top+900);
         f.plate(o,STEEL,0xE2E3E0,x-160,x+160,back,-5000,top+2500,top+4700,520);
@@ -59,6 +63,9 @@ void grandstand_2000(Built o){
         f.plate(o,PAINTED_,WHITE,0,l,-52000,out+1700,at-500,at-500,500);
         glazed(o,f,200,l-200,out,at,at+3600,3000);
         for(int r=0;r<3;r+=1){for(int x=900;x<l-900;x+=1100){if(dice(k*31+r,x)<600){o.person(f.at(x,out-900-r*900,at+r*250),f.faces,SITS);}}}
+        for(int x=4500;x<l-200;x+=9000){f.box(o,PAINTED_,0xCFC8BA,x-60,x+60,out-5200,out-100,at,at+3600);}
+        for(int x=1200;x<l-1000;x+=2200){f.box(o,LIT,0xFFEFC9,x,x+500,out-2600,out-2100,at+2900,at+3000);}
+        for(int x=0;x<l;x+=3000){f.box(o,STEEL,0xE4E6E4,x-40,x+40,out+1500,out+1580,at-500,at+3700);}
         o.four(LIT,0xF2E6CC,f.at(200,out-5200,at),f.at(l-200,out-5200,at),f.at(l-200,out-5200,at+3600),f.at(200,out-5200,at+3600));
     }
     int top=y+600+5*4100;
@@ -112,6 +119,12 @@ void club_stand(Built o){
             ring(o,LIT,0xEFE2C8,in_-7000,y,in_-7000,y+high-1100,0,ROUND);
             for(int t=0;t<ROUND;t+=6){P3 p=oval(t,in_-900,y);o.block(STEEL,0xD9DBD8,round_(p,170,0),round_(p,170,high-1000));}
         }
+        if(k>0&&k<=floors){
+            for(int t=0;t<ROUND;t+=3){
+                int edge=petal(t,k)-2200-k*900-700;if(k==floors){edge=-9000+petal(t,k)-900;}
+                P3 p=oval(t,edge,y);post_round(o,PAINTED_,0xD8D2C4,p,230,0,300,520);knob(o,PLANTS,0x3F6A35,p3(p.x,p.y,p.z),470,900);
+            }
+        }
         if(k>0&&k<floors){
             for(int t=2;t<ROUND/2-2;t+=1){for(int j=0;j<3;j+=1){if(dice(k*7+j,t)<430){P3 p=oval(t,petal(t,k)+in_-900-j*900,y);o.person(p,75+(dice(t,k+j)-512)*60/512,STANDS);}}}
         }
@@ -141,12 +154,12 @@ void club_stand(Built o){
     }
 }
 P3 p_part(P3 a,P3 b,int t){return p3(a.x+(b.x-a.x)*t/1024,a.y+(b.y-a.y)*t/1024,a.z+(b.z-a.z)*t/1024);}
-List<P3> round_(P3 p,int r,int up){
+export List<P3> round_(P3 p,int r,int up){
     List<P3> l=new List<P3>();
     for(int i=0;i<8;i+=1){l.push(p3(p.x+r*cos_fine(i*8192)/16384,p.y+up,p.z+r*sin_fine(i*8192)/16384));}
     return l;
 }
-void post_round(Built o,int of_,int colour,P3 p,int r0,int y0,int r1,int y1){
+export void post_round(Built o,int of_,int colour,P3 p,int r0,int y0,int r1,int y1){
     List<P3> l=round_(p,r0,y0);List<P3> h=round_(p,r1,y1);o.block(of_,colour,l,h);
 }
 void knob(Built o,int of_,int colour,P3 p,int r,int y){
@@ -267,7 +280,7 @@ export Built stalls(){
     for(int i=0;i<5;i+=1){box_(o,STEEL,0x33383A,3500,4500,0,900,-900-i*6500,-300-i*6500);}
     return o;
 }
-void box_(Built o,int of_,int colour,int x0,int x1,int y0,int y1,int z0,int z1){
+export void box_(Built o,int of_,int colour,int x0,int x1,int y0,int y1,int z0,int z1){
     List<P3> l=new List<P3>();List<P3> h=new List<P3>();
     l.push(p3(x0,y0,z0));l.push(p3(x1,y0,z0));l.push(p3(x1,y0,z1));l.push(p3(x0,y0,z1));
     for(int i=0;i<4;i+=1){h.push(p3(l[i].x,y1,l[i].z));}

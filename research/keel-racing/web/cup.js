@@ -5,7 +5,7 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), ease = (a, b, x) => { x 
 const SUN = V.one([-.465, .836, -.291]);
 const split = u => { let i = 0; while (u[i] !== 10) i++; return [JSON.parse(new TextDecoder().decode(u.subarray(0, i))), u.subarray(i + 1)]; };
 let got = 0;
-const SIZE = 40.6e6;
+const SIZE = 26.7e6;
 async function get(name) {
   const r = await fetch(name);
   if (!r.ok) throw Error(name + ' did not load');
@@ -16,14 +16,14 @@ async function get(name) {
     all.push(value); got += value.length;
     $('wait').textContent = 'Walking to the barrier, ' + Math.min(99, Math.round(got / SIZE * 100)) + '%';
   }
-  const o = new Uint8Array(all.reduce((s, a) => s + a.length, 0));
-  let i = 0;
-  for (const a of all) { o.set(a, i); i += a.length; }
-  return split(o);
+  // Files are squeezed; the browser opens them out again. One that was not squeezed is taken as it is.
+  let o = new Blob(all);
+  if (all[0][0] === 0x1f && all[0][1] === 0x8b) o = await new Response(o.stream().pipeThrough(new DecompressionStream('gzip'))).blob();
+  return split(new Uint8Array(await o.arrayBuffer()));
 }
 
 async function begin() {
-  const canvas = $('course'), gl = canvas.getContext('webgl2', { antialias: true, alpha: false, preserveDrawingBuffer: !!window.STILL });
+  const canvas = $('course'), gl = canvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: !!window.STILL });
   if (!gl) throw Error('This page needs WebGL 2, which this browser does not offer.');
   const small = Math.min(screen.width, screen.height) < 700;
   const [[C, cb], [races, rb], [fans, fb], ...rest] = await Promise.all(['course.bin', 'races.bin', 'fans.bin', 'horse0.bin', 'horse1.bin', 'horse2.bin', ...FIELD.map((_, i) => 'rider_' + i + '.bin')].map(get));
@@ -36,7 +36,7 @@ async function begin() {
     horse: program(gl, HORSE_VS, HORSE_FS), horseDark: program(gl, HORSE_VS, HORSE_DARK), rider: program(gl, RIDER_VS, RIDER_FS), riderDark: program(gl, RIDER_VS, DARK_FS),
     fan: program(gl, FAN_VS, FAN_FS), fanDark: program(gl, FAN_VS, DARK_FS), bake: program(gl, FAN_VS, BAKE_FS), card: program(gl, CARD_VS, CARD_FS),
     cardDark: program(gl, CARD_VS, 'in vec2 U;flat in float skip;uniform sampler2D look;void main(){if(texture(look,U).a<.42)discard;}'),
-    tree: program(gl, TREE_VS, TREE_FS), treeDark: program(gl, TREE_VS, TREE_DARK), blade: program(gl, BLADE_VS, BLADE_FS), clod: program(gl, CLOD_VS, CLOD_FS), sky: program(gl, SKY_VS, SKY_FS)
+    tree: program(gl, TREE_VS, TREE_FS), treeDark: program(gl, TREE_VS, TREE_DARK), blade: program(gl, BLADE_VS, BLADE_FS), clod: program(gl, CLOD_VS, CLOD_FS), sky: program(gl, SKY_VS, SKY_FS), last: program(gl, LAST_VS, LAST_FS)
   };
   const FL = gl.FLOAT, B = gl.BYTE, U8 = gl.UNSIGNED_BYTE, S = gl.SHORT, A = gl.ARRAY_BUFFER, E = gl.ELEMENT_ARRAY_BUFFER;
   const made = fill => { const a = gl.createVertexArray(); gl.bindVertexArray(a); const o = fill() || {}; gl.bindVertexArray(null); return { a, ...o }; };
@@ -44,46 +44,68 @@ async function begin() {
   // ---- what stands still ----
   const ground = made(() => { const g = f32('ground'); buffer(gl, g); feed(gl, [['pos', 4, FL, false, 0], ['uv', 1, FL, false, 16]], 20); return { n: g.length / 5 }; });
   const solid = n => made(() => { buffer(gl, part(cb, n)); feed(gl, [['pos', 3, FL, false, 0], ['nor', 4, B, true, 12], ['col', 4, U8, true, 16], ['uv', 2, S, false, 20]], 24); buffer(gl, part(cb, n + '_i'), E); return { n: C[n + '_i'][1] / 4 }; });
+  for (const n of ['inst', 'inst1']) gl.vertexAttrib4f(SLOT[n], 0, 0, 0, 0);          // what is stood in one place only is not moved from it
   const near = solid('near'), far = solid('far'), stalls = solid('gates');
   const square = made(() => { buffer(gl, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1])); feed(gl, [['pos', 2, FL, false, 0]], 8); });
 
-  // One tree twelve metres high: a trunk, and sprays of leaves on a few round heads. Trees stand in many sizes, each turned its own way.
-  const treeMesh = many => {
-    const o = []; let seed = 7;
+  // Four kinds of tree, twelve metres high as made: a plane or elm, a gum, a cypress and a shrub. Each is a trunk, and sprays of leaves on round heads. They stand in many sizes, each turned its own way.
+  const KINDS = [
+    { trunk: [[0, 0, 0], [.1, 4.2, 0], .30, .20], heads: [[0, 8.6, 0, 3.0], [1.9, 6.9, .8, 2.4], [-1.8, 6.6, .9, 2.3], [.3, 6.4, -2.0, 2.4], [-.9, 9.6, -.7, 2.0], [1.0, 9.4, .6, 2.0], [-.3, 5.4, 1.9, 1.9]], flat: .8, card: 1 },
+    { trunk: [[0, 0, 0], [.5, 5.4, .2], .26, .15], heads: [[.4, 10.6, .2, 1.7], [2.2, 9.0, .9, 1.5], [-1.9, 9.4, .5, 1.6], [.9, 8.0, -2.1, 1.4], [-1.1, 7.2, -1.3, 1.1], [1.5, 10.6, -.9, 1.3], [-.6, 8.2, 2.1, 1.4], [2.7, 7.0, -.5, 1.0]], flat: .62, card: .88 },
+    { trunk: [[0, 0, 0], [0, 2.0, 0], .20, .16], heads: [[0, 2.6, 0, 1.15], [0, 4.4, 0, 1.2], [0, 6.2, 0, 1.05], [0, 8.0, 0, .85], [0, 9.6, 0, .6], [0, 11.0, 0, .35]], flat: 1.2, card: .62 },
+    { trunk: [[0, 0, 0], [0, 1.4, 0], .22, .2], heads: [[0, 4.5, 0, 4.4], [3.4, 3.4, 1.5, 3.4], [-3.2, 3.6, 1.1, 3.3], [.6, 3.3, -3.5, 3.4], [-.8, 7.6, .4, 3.0]], flat: .9, card: 1.5 }];
+  const treeMesh = (many, kind) => {
+    const o = [], { trunk, heads, flat, card } = KINDS[kind], n = heads.length; let seed = 7 + kind;
     const r = () => (seed = seed * 48271 % 2147483647) / 2147483647;
     const put = (p, n, u, l) => o.push(...p, ...n, l, ...u);
-    const limb = (a, b, w0, w1) => {
+    const limb = (a, b, w0, w1, k = 6) => {
       const d = V.one(V.less(b, a)), x = V.one(V.cross(d, [.3, .1, 1])), y = V.cross(d, x);
-      for (let i = 0; i < 6; i++) {
-        const c = k => { const t = k / 6 * 6.2832; return V.plus(x.map(v => v * Math.cos(t)), y, Math.sin(t)); }, p = c(i), q = c(i + 1);
+      for (let i = 0; i < k; i++) {
+        const c = j => { const t = j / k * 6.2832; return V.plus(x.map(v => v * Math.cos(t)), y, Math.sin(t)); }, p = c(i), q = c(i + 1);
         for (const [e, s] of [[a, p], [a, q], [b, p], [a, q], [b, q], [b, p]]) put(V.plus(e, s, e === a ? w0 : w1), s, [0, 0], 0);
       }
     };
-    limb([0, 0, 0], [.1, 4.2, 0], .30, .20);
-    const heads = [[0, 8.6, 0, 3.0], [1.9, 6.9, .8, 2.4], [-1.8, 6.6, .9, 2.3], [.3, 6.4, -2.0, 2.4], [-.9, 9.6, -.7, 2.0], [1.0, 9.4, .6, 2.0], [-.3, 5.4, 1.9, 1.9]];
-    for (const h of heads) limb([.1, 3.8, 0], h, .14, .04);
+    limb(...trunk, many > 100 ? 8 : 3);
+    if (many > 30) for (const h of heads) limb(V.plus(trunk[1], [0, -.3, 0]), h, trunk[3] * .7, .04, many > 100 ? 5 : 3);
+    const size = many > 200 ? .85 : many > 40 ? 1.5 : 2.7;
     for (let i = 0; i < many; i++) {
-      const h = heads[i % 7], a = r() * 6.2832, z = r() * 2 - 1, q = Math.sqrt(1 - z * z), n = [q * Math.cos(a), z, q * Math.sin(a)], k = .55 + .45 * Math.sqrt(r()), c = [h[0] + n[0] * h[3] * k, h[1] + n[1] * h[3] * k * .8, h[2] + n[2] * h[3] * k];
-      const w = V.one([r() - .5, r() - .5, r() - .5]), x = V.one(V.cross(w, n)), y = V.cross(V.one(V.plus(n, w, .6)), x), s = (many > 200 ? .85 : 1.5) * (.8 + .5 * r());
+      const h = heads[i % n], a = r() * 6.2832, z = r() * 2 - 1, q = Math.sqrt(1 - z * z), m = [q * Math.cos(a), z, q * Math.sin(a)], k = (many < 30 ? .3 : .5) + .5 * Math.sqrt(r()), c = [h[0] + m[0] * h[3] * k, h[1] + m[1] * h[3] * k * flat, h[2] + m[2] * h[3] * k];
+      const w = V.one([r() - .5, r() - .5, r() - .5]), x = V.one(V.cross(w, m)), y = V.cross(V.one(V.plus(m, w, .6)), x), s = size * card * (.8 + .5 * r());
       const at = (u, v) => V.plus(V.plus(c, x, (u * 2 - 1) * s), y, (v * 2 - 1) * s);
-      for (const [u, v] of [[0, 0], [1, 0], [0, 1], [1, 0], [1, 1], [0, 1]]) put(at(u, v), n, [u, v], 1);
+      for (const [u, v] of [[0, 0], [1, 0], [0, 1], [1, 0], [1, 1], [0, 1]]) put(at(u, v), m, [u, v], 1);
     }
     return new Float32Array(o);
   };
-  const T = f32('trees'), closeT = [], farT = [], path = f32('path');
-  const PATHS = path.length / 2;
-  for (let i = 0; i < T.length; i += 3) {
-    let d = 1e9;
-    for (let k = 0; k < path.length; k += 16) d = Math.min(d, Math.hypot(path[k] - T[i], path[k + 1] - T[i + 1]));
-    (d < 90 ? closeT : farT).push(T[i], 0, T[i + 1], T[i + 2]);
-  }
-  // Trees are kept in squares, so that those out of sight need not be drawn.
-  const grove = (many, list, side) => {
-    const m = treeMesh(many), shape = buffer(gl, m), o = new Map();
-    for (let i = 0; i < list.length; i += 4) { const k = Math.floor(list[i] / side) + ',' + Math.floor(list[i + 2] / side); (o.get(k) || o.set(k, []).get(k)).push(...list.slice(i, i + 4)); }
-    return [...o].map(([k, l]) => ({ mid: k.split(',').map(x => (+x + .5) * side), r: side * .75 + 12, ...made(() => { gl.bindBuffer(A, shape); feed(gl, [['pos', 3, FL, false, 0], ['nor', 4, FL, false, 12], ['uv', 2, FL, false, 28]], 36); buffer(gl, new Float32Array(l)); feed(gl, [['inst', 4, FL, false, 0]], 16, true); return { n: m.length / 9, m: l.length / 4 }; }) }));
+  const path = f32('path'), PATHS = path.length / 2;
+  // Whatever stands in many places is kept in squares, so that those out of sight need not be drawn, and each square is drawn more simply the further off it is.
+  const inSquares = (l, wide, side) => {
+    const o = new Map();
+    for (let i = 0; i < l.length; i += wide) { const k = Math.floor(l[i] / side) + ',' + Math.floor(l[i + 2] / side); (o.get(k) || o.set(k, []).get(k)).push(...l.subarray(i, i + wide)); }
+    return [...o].map(([k, l]) => ({ mid: k.split(',').map(x => (+x + .5) * side), r: side * .75 + 8, l: new Float32Array(l), m: l.length / wide }));
   };
-  const groves = [...grove(small ? 220 : 380, closeT, 200), ...grove(small ? 36 : 70, farT, 400)];
+  const groves = [];
+  {
+    const T = f32('trees'), by = KINDS.map(() => []);
+    for (let i = 0; i < T.length; i += 4) by[T[i + 3]].push(T[i], 0, T[i + 1], T[i + 2]);
+    by.forEach((l, kind) => {
+      const shapes = (small ? [170, 34, 10] : [380, 70, 16]).map(n => { const m = treeMesh(n, kind); return { b: buffer(gl, m), n: m.length / 9 }; });
+      for (const g of inSquares(new Float32Array(l), 4, 160)) {
+        const b = buffer(gl, g.l);
+        groves.push({ ...g, kind, v: shapes.map(s => ({ n: s.n, ...made(() => { gl.bindBuffer(A, s.b); feed(gl, [['pos', 3, FL, false, 0], ['nor', 4, FL, false, 12], ['uv', 2, FL, false, 28]], 36); gl.bindBuffer(A, b); feed(gl, [['inst', 4, FL, false, 0]], 16, true); }) })) });
+      }
+    });
+  }
+  // Cars, umbrellas, lamps and the rest: how far off each is still drawn, and how far off it still has a shadow.
+  const things = [], fitting = n => { const v = buffer(gl, part(cb, n)), e = (gl.bindVertexArray(null), buffer(gl, part(cb, n + '_i'), E)); return { v, e, n: C[n + '_i'][1] / 4 }; };
+  const stood = (m, list, side, seen_, shade_) => { for (const g of inSquares(list, 8, side)) things.push({ ...g, n: m.n, seen: seen_, shade: shade_, ...made(() => { gl.bindBuffer(A, m.v); feed(gl, [['pos', 3, FL, false, 0], ['nor', 4, B, true, 12], ['col', 4, U8, true, 16], ['uv', 2, S, false, 20]], 24); gl.bindBuffer(E, m.e); const b = buffer(gl, g.l); feed(gl, [['inst', 4, FL, false, 0], ['inst1', 4, FL, false, 16]], 32, true); }) }); };
+  {
+    const l = f32('at_car'), kinds = [[], [], []];
+    for (let i = 0; i < l.length; i += 8) kinds[l[i + 7] < .42 ? 0 : l[i + 7] < .8 ? 1 : 2].push(...l.subarray(i, i + 8));
+    ['hatch', 'wagon', 'ute'].forEach((n, i) => stood(fitting(n), new Float32Array(kinds[i]), 100, small ? 380 : 800, 170));
+    for (const [n, seen_] of [['umbrella', 900], ['lamp', 500], ['kiosk', 900], ['carriage', 1500]]) stood(fitting(n), f32('at_' + n), 100, seen_, 250);
+  }
+  // An ambulance and a car go round after the field, on the grass inside the rail.
+  const followers = [['ambulance', 26, 0xf4f3ee], ['wagon', 40, 0xf4f3ee]].map(([n, back, c]) => { const m = fitting(n), b = gl.createBuffer(); return { back, c: linear(c), b, n: m.n, ...made(() => { gl.bindBuffer(A, m.v); feed(gl, [['pos', 3, FL, false, 0], ['nor', 4, B, true, 12], ['col', 4, U8, true, 16], ['uv', 2, S, false, 20]], 24); gl.bindBuffer(E, m.e); gl.bindBuffer(A, b); gl.bufferData(A, 32, gl.DYNAMIC_DRAW); feed(gl, [['inst', 4, FL, false, 0], ['inst1', 4, FL, false, 16]], 32, true); }) }; });
 
   // ---- horses and jockeys ----
   const both = b => [buffer(gl, b), (gl.bindVertexArray(null), buffer(gl, b, E))];
@@ -162,7 +184,7 @@ async function begin() {
     return { s: o[0] / 16, d: o[1] / 100, v: o[2] / 100, push: o[3] / 1000, e: o[4] / 1000 };
   };
   const first = along(0), STALLS = M.axes([-first.u[0], 0, -first.u[1]], [0, 1, 0], [-first.r[0], 0, -first.r[1]], [first.p[0], 0, first.p[1]]);
-  const horses = FIELD.map((f, i) => ({ i, f, b: builds[i % 3], w: riders[i], coat: coatOf(i), off: i * .618 % 1, silk: linear(f.silk), mark: linear(f.mark), sleeve: linear(f.sleeve), cap: linear(f.cap), hard: 0 }));
+  const horses = FIELD.map((f, i) => ({ i, f, b: builds[i % 3], w: riders[i], coat: coatOf(i), white: whiteOf(i), off: i * .618 % 1, silk: linear(f.silk), mark: linear(f.mark), sleeve: linear(f.sleeve), cap: linear(f.cap), hard: 0 }));
   const seat = (m, t, n) => { const a = m[t[0]].seat, b = m[t[1]].seat; return [0, 1, 2].map(k => (a[n * 3 + k] + (b[n * 3 + k] - a[n * 3 + k]) * t[2]) / 1000); };
   const place = (h, t) => {
     Object.assign(h, row(h.i, Math.max(t, 0)));
@@ -222,7 +244,22 @@ async function begin() {
   const wide = shadowMap(gl, small ? 1024 : 2048), close = shadowMap(gl, small ? 1024 : 2048); let wideAt = null, wideC = [1e9, 0, 0], wideR = 0;
   const sunView = (c, r, deep) => M.mul(M.flat(r, 0, deep * 2), M.look(V.plus(c, SUN, deep), c));
   const inSight = (g, m) => { const [x, z] = g.mid, w = m[3] * x + m[11] * z + m[15], r = g.r; for (const [i, k] of [[0, 1], [0, -1], [1, 1], [1, -1]]) { const a = m[3] + k * m[i], b = m[7] + k * m[4 + i], c = m[11] + k * m[8 + i], d = m[15] + k * m[12 + i]; if (a * x + b * 6 + c * z + d < -r * Math.hypot(a, b, c)) return false; } return w > -r; };
-  const treeTime = (u, m, dark) => { gl.uniform1f(u.time, clock); gl.uniform1f(u.soft_, dark ? .8 : 1); for (const g of groves) if (inSight(g, m)) { gl.bindVertexArray(g.a); gl.drawArraysInstanced(gl.TRIANGLES, 0, g.n, g.m); } };
+  const offBy = g => Math.max(0, Math.hypot(g.mid[0] - cam.eye[0], g.mid[1] - cam.eye[2]) - g.r);
+  const treeTime = (u, m, dark) => { gl.uniform1f(u.time, clock); gl.uniform1f(u.soft_, dark ? .8 : 1); for (const g of groves) if (inSight(g, m)) { const d = offBy(g) * Math.min(1, zoom * 2.5), v = g.v[Math.max(dark ? 1 : 0, d < 70 ? 0 : d < 330 ? 1 : 2)]; if (u.kind) gl.uniform1i(u.kind, g.kind); gl.bindVertexArray(v.a); gl.drawArraysInstanced(gl.TRIANGLES, 0, v.n, g.m); } };
+  const setAbout = (u, m, dark) => { gl.uniformMatrix4fv(u.model, false, ONE); for (const g of things) if (offBy(g) * Math.min(1, zoom * 2.5) < (dark ? g.shade : g.seen) && inSight(g, m)) { gl.bindVertexArray(g.a); gl.drawElementsInstanced(gl.TRIANGLES, g.n, gl.UNSIGNED_INT, 0, g.m); } };
+  const follow = u => { gl.uniformMatrix4fv(u.model, false, ONE); for (const g of followers) { gl.bindVertexArray(g.a); gl.drawElementsInstanced(gl.TRIANGLES, g.n, gl.UNSIGNED_INT, 0, 1); } };
+  // What is drawn goes to a picture first, with how far off everything in it is, and from there to the screen.
+  let zoom = 1, film = null, before = null, gap_ = 1 / 60, lastWhat = '';
+  const filmed = (w, h) => {
+    if (film && film.w === w && film.h === h) return film;
+    if (film) { film.t.forEach(t => gl.deleteTexture(t)); film.r.forEach(r => gl.deleteRenderbuffer(r)); film.f.forEach(f => gl.deleteFramebuffer(f)); }
+    const many = Math.min(4, gl.getParameter(gl.MAX_SAMPLES)), f = [gl.createFramebuffer(), gl.createFramebuffer()], r = [gl.createRenderbuffer(), gl.createRenderbuffer()], t = [gl.createTexture(), gl.createTexture()];
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f[0]);
+    [[gl.RGBA8, gl.COLOR_ATTACHMENT0], [gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT]].forEach(([k, at], i) => { gl.bindRenderbuffer(gl.RENDERBUFFER, r[i]); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, many, k, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, at, gl.RENDERBUFFER, r[i]); });
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f[1]); gl.activeTexture(gl.TEXTURE4);
+    [[gl.RGBA8, gl.COLOR_ATTACHMENT0, gl.LINEAR], [gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT, gl.NEAREST]].forEach(([k, at, how], i) => { gl.bindTexture(gl.TEXTURE_2D, t[i]); gl.texStorage2D(gl.TEXTURE_2D, 1, k, w, h); for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, how); for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, p, gl.CLAMP_TO_EDGE); gl.framebufferTexture2D(gl.FRAMEBUFFER, at, gl.TEXTURE_2D, t[i], 0); });
+    return film = { w, h, f, r, t };
+  };
   let clock = 0, F = null;
   const ONE = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
   const mesh = (g, u, at = ONE) => { gl.uniformMatrix4fv(u.model, false, at); gl.bindVertexArray(g.a); gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_INT, 0); };
@@ -244,8 +281,12 @@ async function begin() {
     const what = view === 'cover' ? cover(F) : view, shot = shots[what](F);
     Object.assign(cam, shot); cam.what = what;
     const w = canvas.width, hgt = canvas.height, ratio = w / hgt, high = ratio < 1 ? 2 * Math.atan(Math.tan(cam.high / 2) * Math.min(1.5, 1 / ratio)) : cam.high;
-    const V_ = M.look(cam.eye, cam.to), dist = V.far(cam.eye, cam.to), VP = M.mul(M.lens(high, ratio, what === 'jockey' ? .06 : .25, 9000), V_), zoom = Math.tan(high / 2);
+    const V_ = M.look(cam.eye, cam.to), dist = V.far(cam.eye, cam.to), close_ = what === 'jockey' ? .06 : .25, VP = M.mul(M.lens(high, ratio, close_, 9000), V_); zoom = Math.tan(high / 2);
+    if (what !== lastWhat || !before) before = [VP, VP];
+    else if (dt > 0) { before = [before[1], VP]; gap_ = dt; } else if (before[1].some((x, i) => x !== VP[i])) before = [VP, VP];
+    lastWhat = what;
     if (playing) for (const h of horses) throwUp(h, dt);
+    for (const g of followers) { const s = Math.max(pack[23] - g.back, -40 - g.back), a = along(s), p = spot(s, -12.5); gl.bindBuffer(A, g.b); gl.bufferSubData(A, 0, new Float32Array([p[0], 0, p[2], Math.atan2(a.u[1], a.u[0]), ...g.c, 0])); }
 
     // shadows: of what stands still, drawn again only when the place has changed; and of the horses, every time
     const R = clamp(dist * zoom * 2.2, 120, 420), c = cam.to.map((x, i) => i === 1 ? 0 : Math.round(x / 30) * 30), g = [0, 0, 0];
@@ -253,31 +294,31 @@ async function begin() {
     if (V.far(c, wideC) > R * .3 || Math.abs(R - wideR) > .25 * wideR) {
       wideC = c; wideR = R; wideAt = sunView(c, R * 1.4, 600);
       gl.bindFramebuffer(gl.FRAMEBUFFER, wide.f); gl.viewport(0, 0, wide.size, wide.size); gl.clear(gl.DEPTH_BUFFER_BIT);
-      gl.useProgram(P.solidDark.p); gl.uniformMatrix4fv(P.solidDark.u.view, false, wideAt); mesh(near, P.solidDark.u); mesh(stalls, P.solidDark.u, STALLS);
+      gl.useProgram(P.solidDark.p); gl.uniformMatrix4fv(P.solidDark.u.view, false, wideAt); mesh(near, P.solidDark.u); mesh(stalls, P.solidDark.u, STALLS); setAbout(P.solidDark.u, wideAt, true);
       gl.useProgram(P.treeDark.p); gl.uniformMatrix4fv(P.treeDark.u.view, false, wideAt); treeTime(P.treeDark.u, wideAt, true);
       gl.useProgram(P.cardDark.p); gl.uniformMatrix4fv(P.cardDark.u.view, false, wideAt); cards(P.cardDark, V.plus(c, SUN, 3000), [0, 0, 0, 0]);
     }
     const nr = clamp(dist * zoom * 1.7, 9, 55), nc = what === 'jockey' ? V.plus(cam.eye, F.h.u, 8) : cam.to, nearAt = sunView([nc[0], 1, nc[2]], nr, 60);
     gl.bindFramebuffer(gl.FRAMEBUFFER, close.f); gl.viewport(0, 0, close.size, close.size); gl.clear(gl.DEPTH_BUFFER_BIT);
-    gl.useProgram(P.solidDark.p); gl.uniformMatrix4fv(P.solidDark.u.view, false, nearAt); mesh(near, P.solidDark.u); if (time < 40) mesh(stalls, P.solidDark.u, STALLS);
+    gl.useProgram(P.solidDark.p); gl.uniformMatrix4fv(P.solidDark.u.view, false, nearAt); mesh(near, P.solidDark.u); if (time < 40) mesh(stalls, P.solidDark.u, STALLS); follow(P.solidDark.u);
     const by = horses.filter(h => V.far(h.at, nc) < nr * 1.6 + 4);
     gl.useProgram(P.horseDark.p); gl.uniformMatrix4fv(P.horseDark.u.view, false, nearAt); gl.uniform1f(P.horseDark.u.time, clock); for (const h of by) drawHorse(h, P.horseDark.u, 1);
     gl.useProgram(P.riderDark.p); gl.uniformMatrix4fv(P.riderDark.u.view, false, nearAt); gl.uniform1f(P.riderDark.u.time, clock); for (const h of by) drawRider(h, P.riderDark.u, 1);
     gl.disable(gl.POLYGON_OFFSET_FILL);
 
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, hgt); gl.clear(gl.DEPTH_BUFFER_BIT);
+    const reel = filmed(w, hgt); gl.bindFramebuffer(gl.FRAMEBUFFER, reel.f[0]); gl.viewport(0, 0, w, hgt); gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, wide.t); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, close.t);
     const use = p => { gl.useProgram(p.p); const u = p.u; gl.uniformMatrix4fv(u.view, false, VP); gl.uniform3fv(u.eye, cam.eye); gl.uniform3fv(u.sun, SUN); gl.uniform1f(u.time, clock); gl.uniformMatrix4fv(u.wideAt, false, wideAt); gl.uniformMatrix4fv(u.nearAt, false, nearAt); gl.uniform1i(u.wideShade, 0); gl.uniform1i(u.nearShade, 1); return u; };
     gl.disable(gl.DEPTH_TEST); gl.depthMask(false);
     let u = use(P.sky); const [rx, ry, rz] = M.rays(V_, high, ratio); gl.uniform3fv(u.rx, rx); gl.uniform3fv(u.ry, ry); gl.uniform3fv(u.rz, rz); gl.bindVertexArray(square.a); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     u = use(P.ground); gl.bindVertexArray(ground.a); gl.drawArrays(gl.TRIANGLES, 0, ground.n);
     gl.enable(gl.DEPTH_TEST); gl.depthMask(true);
-    u = use(P.solid); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, screenT); gl.uniform1i(u.screen, 2); mesh(near, u); mesh(far, u); if (time < 60) mesh(stalls, u, STALLS);
+    u = use(P.solid); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, screenT); gl.uniform1i(u.screen, 2); mesh(near, u); mesh(far, u); if (time < 60) mesh(stalls, u, STALLS); setAbout(u, VP, false); follow(u);
     u = use(P.tree); treeTime(u, VP, false);
 
     const lod = h => { const px = hgt / 2 * 2.6 / (Math.max(V.far(h.at, cam.eye), 1) * zoom); return px > 260 ? 0 : px > 55 ? 1 : 2; };
     u = use(P.horse); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, digits); gl.uniform1i(u.digits, 2);
-    for (const h of horses) { gl.uniform3fv(u.body, h.coat[0]); gl.uniform3fv(u.under, h.coat[1]); gl.uniform3fv(u.points, h.coat[2]); gl.uniform3f(u.cloth, .80, .79, .74); gl.uniform1f(u.number, h.i + 1); gl.uniform1f(u.sweat, clamp(1 - h.e, 0, 1)); drawHorse(h, u, lod(h)); }
+    for (const h of horses) { gl.uniform3fv(u.body, h.coat[0]); gl.uniform3fv(u.under, h.coat[1]); gl.uniform3fv(u.points, h.coat[2]); gl.uniform3f(u.cloth, .80, .79, .74); gl.uniform1f(u.number, h.i + 1); gl.uniform1f(u.sweat, clamp(1 - h.e, 0, 1)); gl.uniform4f(u.white, ...h.white.slice(0, 4)); gl.uniform4f(u.white_, h.white[4], 0, 0, 0); gl.uniform1f(u.dapple, h.f.coat === 'grey' ? .9 - .5 * (h.i % 2) : 0); drawHorse(h, u, lod(h)); }
     u = use(P.rider);
     for (const h of horses) { gl.uniform3fv(u.silk, h.silk); gl.uniform3fv(u.sleeve, h.sleeve); gl.uniform3fv(u.cap, h.cap); gl.uniform3fv(u.mark, h.mark); gl.uniform1i(u.pattern, h.f.pattern); gl.uniform1i(u.capped, h.f.capped); drawRider(h, u, lod(h)); }
 
@@ -304,7 +345,15 @@ async function begin() {
     let n = 0;
     for (const o of clods) { if (o.t > 2) continue; o.t += dt; o.v[1] -= 9.8 * dt; for (let i = 0; i < 3; i++) o.p[i] += o.v[i] * dt; if (o.p[1] < 0) { o.t = 9; continue; } clodData.set([...o.p, o.w], n * 4); n++; }
     if (n) { gl.bindBuffer(A, clodB); gl.bufferSubData(A, 0, clodData.subarray(0, n * 4)); u = use(P.clod); gl.uniform3f(u.right, V_[0], V_[4], V_[8]); gl.uniform3f(u.above, V_[1], V_[5], V_[9]); gl.bindVertexArray(clodA.a); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n); }
-    gl.bindVertexArray(null);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, reel.f[0]); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, reel.f[1]);
+    gl.blitFramebuffer(0, 0, w, hgt, 0, 0, w, hgt, gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.disable(gl.DEPTH_TEST);
+    u = P.last.u; gl.useProgram(P.last.p); reel.t.forEach((t, i) => { gl.activeTexture(gl.TEXTURE4 + i); gl.bindTexture(gl.TEXTURE_2D, t); }); gl.uniform1i(u.scene, 4); gl.uniform1i(u.deep, 5);
+    gl.uniform3fv(u.rx, rx); gl.uniform3fv(u.ry, ry); gl.uniform3fv(u.rz, rz); gl.uniform3fv(u.eye, cam.eye); gl.uniformMatrix4fv(u.was, false, before[0]); gl.uniform2f(u.size, w, hgt); gl.uniform2f(u.reach, close_, 9000);
+    // open for a hundred and tenth of a second, or as much less as the race is slowed
+    gl.uniform1f(u.open_, Math.min(1, speed / 110 / Math.max(gap_, 1e-4))); gl.uniform1f(u.focus, dist * 1.25); gl.uniform1f(u.soft, what === 'jockey' || what === 'above' ? .25 : clamp(7 / dist, .1, .5));
+    gl.bindVertexArray(square.a); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.bindVertexArray(null); gl.activeTexture(gl.TEXTURE0);
   }
 
   // ---- what is said about it ----
@@ -369,7 +418,7 @@ async function begin() {
     fit(); draw(dt); tell(); requestAnimationFrame(frame);
   };
   $('wait').hidden = true;
-  window.CUP = { at(t, v, w = -1, n) { if (n !== undefined && n !== day) { load(n); $('race').value = n; } time = t; clock = t + 20; view = v; watch = w; for (const h of horses) h.was = undefined; tell.at = -1e9; fit(); draw(0); for (let i = 0; i < 8; i++) { for (const h of horses) throwUp(h, .05); draw(.05); } tell(); draw(0); tell.at = -1e9; tell(); return cam.what; }, cam, level, races, horses, gl };
+  window.CUP = { at(t, v, w = -1, n) { if (n !== undefined && n !== day) { load(n); $('race').value = n; } time = t; clock = t + 20; view = v; watch = w; for (const h of horses) h.was = undefined; tell.at = -1e9; fit(); draw(0); for (let i = 0; i < 3; i++) { for (const h of horses) throwUp(h, .12); draw(.12); } tell(); time = t - 1 / 60; draw(0); time = t; draw(1 / 60); tell.at = -1e9; tell(); return cam.what; }, cam, level, races, horses, gl };
   if (!window.STILL) requestAnimationFrame(t => { last = t; frame(t); });
 }
 begin().catch(e => { $('wait').hidden = false; $('wait').textContent = 'The race could not start. ' + e.message; console.error(e); });

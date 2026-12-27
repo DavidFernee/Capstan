@@ -1,0 +1,127 @@
+// Keel racing: fittings. What is set about a racecourse and its streets over and over: cars, umbrellas over tables, lamps, a kiosk, a railway carriage. Each is
+// built once here and stood in many places by web/course.py.
+//
+//   Built o=car(0);          0 a hatchback, 1 a wagon, 2 a utility, 3 an ambulance. Its nose is towards +x, the ground is y=0 and its middle is at nought
+//   Built o=umbrella();      open, over a round table and four chairs
+//   Built o=lamp();  Built o=kiosk();  Built o=carriage();      a carriage is 23.6 m long, along x
+//
+// Whatever is OWN_COLOUR is painted when it is stood somewhere: every car, umbrella and carriage its own. No maker's shape or mark is on anything; sizes are
+// ordinary ones, supposed.
+export const int OWN_COLOUR=16;
+struct Rib { int x;int y;int half;int of_; }           // one place along the top of a car: how high, how wide there, and what the piece from here to the next is
+Rib rib(int x,int y,int half,int of_){return new Rib{x:x,y:y,half:half,of_:of_};}
+int tone_of(int of_){if(of_==GLASSED_){return 0x26343A;}return 0xE8E8E8;}
+// Whatever is not glass takes the car's own colour.
+void shell(Built o,List<Rib> l,int belt,int sill,int half){
+    for(int i=0;i+1<l.len();i+=1){
+        Rib a=l[i];Rib b=l[i+1];int c=tone_of(a.of_);
+        o.four(a.of_,c,p3(a.x,a.y,-a.half),p3(b.x,b.y,-b.half),p3(b.x,b.y,b.half),p3(a.x,a.y,a.half));
+        for(int s=-1;s<2;s+=2){
+            int ya=m_min(a.y,belt);int yb=m_min(b.y,belt);
+            // From the top down to the belt line, and from there to the sill.
+            if(a.y>belt||b.y>belt){
+                int of_=GLASSED_;if(a.y<belt+60&&b.y<belt+60){of_=OWN_COLOUR;}
+                o.four(of_,tone_of(of_),p3(a.x,ya,s*half),p3(b.x,yb,s*half),p3(b.x,b.y,s*b.half),p3(a.x,a.y,s*a.half));
+            }
+            o.four(OWN_COLOUR,0xE8E8E8,p3(a.x,sill,s*(half-30)),p3(b.x,sill,s*(half-30)),p3(b.x,yb,s*half),p3(a.x,ya,s*half));
+        }
+    }
+}
+void wheel(Built o,int x,int side,int half,int r){
+    for(int i=0;i<10;i+=1){
+        int a=i*6554;int b=(i+1)*6554;int xa=x+r*cos_fine(a)/16384;int ya=r+r*sin_fine(a)/16384;int xb=x+r*cos_fine(b)/16384;int yb=r+r*sin_fine(b)/16384;
+        o.four(PAINTED_,0x18191A,p3(xa,ya,side*(half-190)),p3(xb,yb,side*(half-190)),p3(xb,yb,side*(half+12)),p3(xa,ya,side*(half+12)));
+        o.four(PAINTED_,0x18191A,p3(xa,ya,side*(half+12)),p3(xb,yb,side*(half+12)),p3(x+(xb-x)*6/10,r+(yb-r)*6/10,side*(half+14)),p3(x+(xa-x)*6/10,r+(ya-r)*6/10,side*(half+14)));
+        o.four(STEEL,0xA9ACAE,p3(x+(xa-x)*6/10,r+(ya-r)*6/10,side*(half+14)),p3(x+(xb-x)*6/10,r+(yb-r)*6/10,side*(half+14)),p3(x,r,side*(half-10)),p3(x,r,side*(half-10)));
+    }
+}
+export Built car(int kind){
+    Built o=built();List<Rib> l=new List<Rib>();int nose=2200;int tail=-2200;int half=890;int belt=930;
+    l.push(rib(nose,300,700,OWN_COLOUR));l.push(rib(nose+20,560,760,OWN_COLOUR));l.push(rib(nose-90,760,800,OWN_COLOUR));l.push(rib(nose-1010,960,800,GLASSED_));l.push(rib(nose-1720,1430,600,OWN_COLOUR));
+    if(kind==0){l.push(rib(-700,1470,590,OWN_COLOUR));l.push(rib(tail+430,1390,570,GLASSED_));l.push(rib(tail+70,960,740,OWN_COLOUR));}
+    if(kind==1){belt=1020;l.push(rib(-900,1640,610,OWN_COLOUR));l.push(rib(tail+260,1600,600,GLASSED_));l.push(rib(tail+60,1040,740,OWN_COLOUR));}
+    if(kind==2){l.push(rib(-230,1650,600,GLASSED_));l.push(rib(-420,1000,760,PAINTED_));l.push(rib(tail-300,1000,800,OWN_COLOUR));tail-=330;}
+    if(kind==3){
+        half=960;belt=1300;l=new List<Rib>();nose=2750;tail=-2900;
+        l.push(rib(nose,320,800,OWN_COLOUR));l.push(rib(nose+20,700,840,OWN_COLOUR));l.push(rib(nose-250,1020,860,OWN_COLOUR));l.push(rib(nose-900,1240,860,GLASSED_));l.push(rib(nose-1500,2080,760,OWN_COLOUR));l.push(rib(nose-1900,2560,860,OWN_COLOUR));l.push(rib(tail+80,2560,880,OWN_COLOUR));
+    }
+    l.push(rib(tail,560,770,OWN_COLOUR));l.push(rib(tail+20,320,700,PAINTED_));l.push(rib(nose,300,700,OWN_COLOUR));
+    if(kind==3){
+        // The body behind the cab is closed, with a chequered band round it, red cross-pieces left out: nothing real is copied.
+        for(int s=-1;s<2;s+=2){
+            o.four(OWN_COLOUR,0xE8E8E8,p3(tail,1300,s*975),p3(950,1300,s*975),p3(950,2560,s*890),p3(tail+80,2560,s*890));
+            for(int k=0;k<12;k+=1){int c=0xC3281F;if(k%2==1){c=0xF2C21A;}o.four(PAINTED_,c,p3(tail+k*300,1000,s*978),p3(tail+k*300+300,1000,s*978),p3(tail+k*300+300,1290,s*978),p3(tail+k*300,1290,s*978));}
+        }
+        List<P3> a=new List<P3>();List<P3> b=new List<P3>();a.push(p3(900,2560,-700));a.push(p3(1080,2560,-700));a.push(p3(1080,2560,700));a.push(p3(900,2560,700));for(int k=0;k<4;k+=1){b.push(p3(a[k].x,2700,a[k].z));}
+        o.block(LIT,0x2C5CFF,a,b);
+    }
+    shell(o,l,belt,300,half);
+    for(int s=-1;s<2;s+=2){
+        wheel(o,nose-800,s,half,325);wheel(o,tail+820,s,half,325);
+        o.four(LIT,0xF6F4EA,p3(nose+30,620,s*760),p3(nose+30,620,s*470),p3(nose-40,730,s*470),p3(nose-40,730,s*770));
+        o.four(LIT,0xB01A16,p3(tail-8,700,s*770),p3(tail-8,700,s*500),p3(tail+30,900,s*500),p3(tail+30,900,s*770));
+    }
+    return o;
+}
+export Built umbrella(){
+    Built o=built();P3 z=p3(0,0,0);
+    post_round(o,STEEL,0xDDDCD6,z,22,0,22,2650);
+    for(int i=0;i<8;i+=1){
+        int a=i*8192;int b=a+8192;
+        P3 p=p3(1500*cos_fine(a)/16384,2150,1500*sin_fine(a)/16384);P3 q=p3(1500*cos_fine(b)/16384,2150,1500*sin_fine(b)/16384);
+        P3 m=p3(p.x/2,2520,p.z/2);P3 n=p3(q.x/2,2520,q.z/2);
+        int c=0xE8E8E8;int of_=OWN_COLOUR;if(i%2==1){of_=CANVASED_;c=0xF3F1EA;}
+        o.four(of_,c,p,q,n,m);o.four(of_,c,m,n,p3(0,2690,0),p3(0,2690,0));o.four(of_,c,p3(p.x,1980,p.z),p3(q.x,1980,q.z),q,p);
+    }
+    post_round(o,PAINTED_,0xF1EFE8,z,430,700,430,735);
+    List<P3> top=round_(z,430,735);for(int i=0;i<4;i+=1){o.four(PAINTED_,0xF1EFE8,top[i],top[i+1],top[(i+2)%8],z_up_(735));}for(int i=4;i<8;i+=1){o.four(PAINTED_,0xF1EFE8,top[i],top[(i+1)%8],z_up_(735),z_up_(735));}
+    for(int i=0;i<4;i+=1){
+        int a=8192+i*16384;int c=cos_fine(a);int s=sin_fine(a);
+        P3 m=p3(850*c/16384,0,850*s/16384);
+        o.block(PAINTED_,0xF4F2EC,square_(m,210,c,s,430),square_(m,210,c,s,460));
+        P3 back=p3(1050*c/16384,0,1050*s/16384);
+        List<P3> l=new List<P3>();int w=200;
+        l.push(p3(back.x-w*s/16384,460,back.z+w*c/16384));l.push(p3(back.x+w*s/16384,460,back.z-w*c/16384));l.push(p3(back.x+w*s/16384+40*c/16384,860,back.z-w*c/16384+40*s/16384));l.push(p3(back.x-w*s/16384+40*c/16384,860,back.z+w*c/16384+40*s/16384));
+        o.four(PAINTED_,0xF4F2EC,l[0],l[1],l[2],l[3]);
+        List<P3> f=square_(m,190,c,s,0);
+        for(int k=0;k<4;k+=1){o.block(PAINTED_,0xDCDAD2,square_(f[k],14,c,s,0),square_(f[k],14,c,s,430));}
+    }
+    return o;
+}
+P3 z_up_(int y){return p3(0,y,0);}
+List<P3> square_(P3 m,int half,int c,int s,int y){
+    List<P3> l=new List<P3>();
+    for(int k=0;k<4;k+=1){int a=half;int b=half;if(k==1||k==2){a=-half;}if(k>1){b=-half;}l.push(p3(m.x+(a*c-b*s)/16384,y,m.z+(a*s+b*c)/16384));}
+    return l;
+}
+export Built lamp(){
+    Built o=built();P3 z=p3(0,0,0);
+    post_round(o,STEEL,0x8E9496,z,95,0,55,8600);
+    box_(o,STEEL,0x8E9496,0,1700,8560,8640,-40,40);box_(o,LIT,0xE9E6DA,1300,1950,8480,8560,-130,130);
+    return o;
+}
+// Somewhere to buy a drink: a counter, open in front, with a striped awning and shelves behind.
+export Built kiosk(){
+    Built o=built();
+    box_(o,PAINTED_,0xF2EFE6,-2600,2600,0,1080,1150,1300);box_(o,PAINTED_,0x6B4A33,-2700,2700,1080,1140,1050,1420);
+    box_(o,PAINTED_,0xE4DFD2,-2600,2600,0,2900,-1300,-1200);box_(o,PAINTED_,0xE4DFD2,-2600,-2480,0,2900,-1300,1300);box_(o,PAINTED_,0xE4DFD2,2480,2600,0,2900,-1300,1300);
+    box_(o,PAINTED_,0xEDEAE2,-2700,2700,2900,3050,-1400,1400);
+    for(int k=0;k<18;k+=1){int of_=OWN_COLOUR;int c=0xE8E8E8;if(k%2==1){of_=CANVASED_;c=0xF5F3EC;}int x=-2700+k*300;o.four(of_,c,p3(x,2450,2500),p3(x+300,2450,2500),p3(x+300,2960,1300),p3(x,2960,1300));o.four(of_,c,p3(x,2250,2500),p3(x+300,2250,2500),p3(x+300,2450,2500),p3(x,2450,2500));}
+    for(int r=0;r<3;r+=1){box_(o,PAINTED_,0x8A6A4C,-2400,2400,1300+r*450,1340+r*450,-1200,-900);for(int k=0;k<20;k+=1){int c=0x2F5D3A;if((k+r)%3==0){c=0xD8C27A;}if((k*7+r)%5==0){c=0x8E1F2B;}box_(o,PAINTED_,c,-2300+k*230,-2180+k*230,1340+r*450,1620+r*450,-1120,-1000);}}
+    o.person(p3(-900,0,300),90,STANDS);
+    return o;
+}
+export Built carriage(){
+    Built o=built();int l=11800;int w=1500;
+    for(int s=-1;s<2;s+=2){
+        o.four(OWN_COLOUR,0xE8E8E8,p3(-l,1000,s*w),p3(l,1000,s*w),p3(l,1950,s*w),p3(-l,1950,s*w));
+        o.four(GLASSED_,0x2B383D,p3(-l,1950,s*w),p3(l,1950,s*w),p3(l,2850,s*(w-30)),p3(-l,2850,s*(w-30)));
+        o.four(STEEL,0xD9DBDA,p3(-l,2850,s*(w-30)),p3(l,2850,s*(w-30)),p3(l,3600,s*(w-420)),p3(-l,3600,s*(w-420)));
+        for(int k=0;k<9;k+=1){int x=-l+k*2*l/8;box_(o,STEEL,0xD9DBDA,m_max(x-260,-l),m_min(x+260,l),1950,2860,s*w-25,s*w+25);}
+        for(int k=0;k<3;k+=1){int x=-7600+k*7600;box_(o,PAINTED_,0xE9B52A,x-700,x+700,1000,2900,s*w-35,s*w+35);box_(o,GLASSED_,0x2B383D,x-520,x+520,1900,2700,s*w-45,s*w+45);}
+    }
+    o.four(STEEL,0xC9CCCB,p3(-l,3600,-w+420),p3(l,3600,-w+420),p3(l,3600,w-420),p3(-l,3600,w-420));
+    for(int e=-1;e<2;e+=2){o.four(OWN_COLOUR,0xE8E8E8,p3(e*l,1000,-w),p3(e*l,1000,w),p3(e*l,3600,w-420),p3(e*l,3600,-w+420));box_(o,PAINTED_,0x2A2C2D,e*7800-1500,e*7800+1500,150,950,-1200,1200);}
+    box_(o,PAINTED_,0x2A2C2D,-l,l,900,1000,-1400,1400);box_(o,PAINTED_,0x3A3D3E,-4000,4000,3600,3900,-800,800);
+    return o;
+}

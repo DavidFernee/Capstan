@@ -8,4 +8,4 @@ make_people_() { out=$1; shift; build/capstanc-native native --release --root . 
 racing_people() { local mine=${N:-}; N=research/keel-athletes; . "$N/sources.sh"
   RIDERS="$(without "outline scenes likeness crowd feeling tape touch gait holding three sports") $R/lib/perch.cap"      # whole people who sit on a horse
   N=$mine; }
-GROUNDS="research/keel-k7/lib/materials/materials.cap research/keel-k7/lib/core/noise.cap research/keel-k7/lib/core/mesh.cap research/keel-k7/lib/motion/skeleton.cap $R/lib/grounds.cap $R/lib/flemington.cap"      # stands, lawns and posts
+GROUNDS="research/keel-k7/lib/materials/materials.cap research/keel-k7/lib/core/noise.cap research/keel-k7/lib/core/mesh.cap research/keel-k7/lib/motion/skeleton.cap $R/lib/grounds.cap $R/lib/flemington.cap $R/lib/fittings.cap"      # stands, lawns and posts

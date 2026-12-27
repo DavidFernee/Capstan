@@ -14,3 +14,4 @@ python3 "$W/fans.py" "$OUT/fans.bin" 4 "$CROWD"/crowd_*.kfn
 for b in 0 1 2; do python3 "$W/horses.py" "$OUT/horse$b.bin" $b "$B/horses"; mkdir -p "$B/seats$b"; python3 "$W/seats.py" "$B/horses" $b "$B/seats$b/seats.csv"; done
 seq 0 23 | xargs -P3 -I{} sh -c 'cd "$0/seats$(({}%3))"; "$0/jockey_down" {} > "$0/men/{}.txt"; python3 -W ignore "$1/riders.py" "$2/rider_{}.bin" "$0/men/{}.txt"; rm "$0/men/{}.txt"' "$B" "$W" "$OUT"
 cp "$W/index.html" "$W"/*.js "$OUT"
+for f in "$OUT"/*.bin; do gzip -9n "$f"; mv "$f.gz" "$f"; done      # squeezed; the page opens them out

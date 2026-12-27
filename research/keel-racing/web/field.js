@@ -41,3 +41,5 @@ const COATS = {
   grey: [[.400, .395, .385], [.520, .515, .500], [.130, .128, .128]]
 };
 const coatOf = i => { const k = .80 + .42 * (i * .618 % 1), w = 1 + .16 * ((i * .381 % 1) - .5); return COATS[FIELD[i].coat].map(c => [c[0] * k * w, c[1] * k, c[2] * k / w]); };
+// White marks: on the face and on each of the four legs. The builds of horse carry a blaze and socks; each horse keeps only its own.
+const whiteOf = i => [.5, .45, .4, .6, .55].map((often, k) => ((i + 1) * (k * 2 + 3) * .618034 + k * .27) % 1 < often ? 1 : 0);
