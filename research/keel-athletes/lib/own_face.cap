@@ -128,7 +128,7 @@ bool opened_(Mesh_ m,Pulls p){int jaw=p.mean(AU_JAW);int part=p.mean(AU_PART);in
     for(int v=0;v<n;v+=1){int y=m.at[v*3+1];int off=m_clamp(m_abs(m.at[v*3])-corner,0,14*MARK_);with_[v]=m_clamp((line+4*MARK_+off/2-y)*1000/(20*MARK_+off),0,1000);}
     List<int> up=marks_of("61 185 40 39 37 0 267 269 270 409 291 184 74 73 72 11 302 303 304 408 183 42 41 38 12 268 271 272 407 191 80 81 82 13 312 311 310 415");for(int i=0;i<up.len();i+=1){with_[up[i]]=0;}List<int> lo=marks_of(LOWER_LIP_);for(int i=0;i<lo.len();i+=1){int x=m_abs(m.at[lo[i]*3]);with_[lo[i]]=m_clamp((corner-x)*2400/corner,300,1000);}with_[61]=350;with_[291]=350;with_[78]=350;with_[308]=350;
     int turn=jaw*23*WHOLE_TURN/36000;for(int v=0;v<n;v+=1){int a=turn*with_[v]/1000;if(a==0){continue;}int sn=turn_sine_(a)>>4;int cs=turn_cosine_(a)>>4;int o=v*3+1;int y=m.at[o]+20*MARK_;int e=v*3+2;int z=m.at[e]-6*MARK_;m.at[o]=((y*cs-z*sn)>>16)-20*MARK_;m.at[e]=((z*cs+y*sn)>>16)+6*MARK_;}
-    List<int> a=marks_of(UPPER_);List<int> b=marks_of(LOWER_);int half=m_max(m_abs(m.at[78*3]),1);for(int i=1;i<10;i+=1){int x=m_abs(m.at[a[i]*3]);int w=m_clamp(1000-x*x/half*1000/half,0,1000);int u=a[i]*3+1;int d=b[i]*3+1;m.at[u]=m.at[u]+(part*24+sm*10)*MARK_/1000*w/1000;m.at[d]=m.at[d]-part*30*MARK_/1000*w/1000;}
+    List<int> a=marks_of(UPPER_);List<int> b=marks_of(LOWER_);int half=m_max(m_abs(m.at[78*3]),1);for(int i=1;i<10;i+=1){int x=m_abs(m.at[a[i]*3]);int w=m_clamp(1000-x*x/half*1000/half,0,1000);int u=a[i]*3+1;int d=b[i]*3+1;m.at[u]=m.at[u]+(part*24+sm*30)*MARK_/1000*w/1000;m.at[d]=m.at[d]-(part*30+sm*14)*MARK_/1000*w/1000;}
     return m.at[13*3+1]-m.at[14*3+1]>MARK_;}
 // The edge of the jaw is a bone under some millimetres of skin and fat: it turns under in a curve, where the marks have a fold. l: the marks along it.
 void rounded_(Paper_ p,List<int> there,List<int> l){int w=p.wide;List<int> much=new List<int>(w*w,0);int out=w*15/512;
@@ -168,3 +168,8 @@ export Carved brows_on(Sheet_ s,At_ h,int u,int rgb,int full,int thick,int seed)
 // A place on the sheet between dots, 256 times finer than the rest is measured.
 P3 place_between_(Sheet_ s,int x,int y){int i=m_clamp(x>>10,0,s.wide-2);int j=m_clamp(y>>10,0,s.wide-2);int fx=x&1023;int fy=y&1023;P3 a=sheet_place_(s,i,j);P3 b=sheet_place_(s,i+1,j);P3 c=sheet_place_(s,i,j+1);P3 d=sheet_place_(s,i+1,j+1);
     return p3(((a.x*(1024-fx)+b.x*fx)/1024*(1024-fy)+(c.x*(1024-fx)+d.x*fx)/1024*fy)/1024,((a.y*(1024-fx)+b.y*fx)/1024*(1024-fy)+(c.y*(1024-fx)+d.y*fx)/1024*fy)/1024,((a.z*(1024-fx)+b.z*fx)/1024*(1024-fy)+(c.z*(1024-fx)+d.z*fx)/1024*fy)/1024);}
+// The eyes, moved to lie behind the lids of the sheet.
+export void eyes_to_sheet(Carved f,Sheet_ s,Sculptor c){int n=f.pos.len()/6;for(int k=0;k<2;k+=1){P3 to=s.eyes[k];P3 was=c.f.back(c.p((k*2-1)*c.eye_x,c.eye_y,c.eye_z));for(int i=k*n;i<(k+1)*n;i+=1){P3 q=c.f.back(p3(f.pos[i*3],f.pos[i*3+1],f.pos[i*3+2]));P3 v=p3((q.x-was.x)*PER_MM/c.u+to.x,(q.y-was.y)*PER_MM/c.u+to.y,(q.z-was.z)*PER_MM/c.u+to.z);
+        // Outside the opening no part of the eye comes out through the skin.
+        P3 w=s.way_of(v);int open=s.read(s.a,w,24,255)/256-128;int most=s.read(s.a,w,0,65535)/256*PER_MM/256-22-m_clamp(-open/4,0,14);if(open<6&&w.z>most&&most>0){v=p3(v.x*most/w.z,(v.y+SHEET_LOW*PER_MM)*most/w.z-SHEET_LOW*PER_MM,v.z*most/w.z);}
+        P3 p=c.f.put(v.x*c.u/PER_MM,v.y*c.u/PER_MM,v.z*c.u/PER_MM);f.pos[i*3]=p.x;f.pos[i*3+1]=p.y;f.pos[i*3+2]=p.z;}}size_up(f);}

@@ -13,6 +13,7 @@ PHOTO="$BODY $N/lib/camera.cap $N/lib/sheet.cap $N/lib/skin_tone.cap $N/lib/pain
 #   $(without "likeness feeling")        $PHOTO, but for those files
 leaving() {
     gone_=" $1 "; shift; case "$gone_" in *" athlete "*) gone_="$gone_ swings moving still unmoving ";; esac      # hair that swings goes with the hair, and is not needed where nobody is carried
+    case "$gone_" in *" visage "*|*" head "*|*" person "*) gone_="$gone_ face_table own_face ";; esac      # faces go with those who wear them
     case "$gone_" in *" plays "*) gone_="$gone_ moments ";; esac; case "$gone_" in *" holding "*) gone_="$gone_ ready ";; esac      # which are made from them
     kept_=""; for f in "$@"; do
         case "$gone_" in *" $(basename "$f" .cap) "*) continue;; esac
