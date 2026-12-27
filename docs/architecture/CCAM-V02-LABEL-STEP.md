@@ -67,7 +67,9 @@ The intrinsics of R1 compute their result and keep the operand's mark:
   checksum or text rebuilt from bytes cannot be made storable by validating or escaping it again.
 - **No intrinsic lowers a mark.** `unmark` (decision 10) removes an integer's `tainted` label only
   under the exemption of §6, and leaves the value counted as `derived`, mirroring the source's
-  transfer rule `derived(unmark(e)) = true` (#1110).
+  transfer rule `derived(unmark(e)) = true` (#1110). The source builtin of that name was removed on
+  27 December 2026 (G1-C14); the intrinsic stands for the pinned compiler's own assignments that
+  drop a label (decision 16).
 - Each intrinsic has a reference definition in Capstan, which the evaluator runs, and vectors.
 
 ## 4. R2: derived values are compare-only (decision 14b)
