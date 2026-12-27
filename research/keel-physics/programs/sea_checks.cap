@@ -1,0 +1,20 @@
+// The Enterprize at sea, checked. sea_checks short / long: only steps, to count memory.
+int main(){
+    List<Tainted> a=args(1,8,16);if(a.len()==1){int n=60;if(a[0]=="long"){n=600;}Voyage v=voyage(si(13,10),si(46,10));sailed(v,20);sailed(v,n);if(v.w.ticks!=n+20){return 1;}return 0;}
+    Tester t=new Tester{passed:0,failed:0};
+    // The sea.
+    Running r=running(si(13,10),si(46,10),turn_of(38,1),24,800);r.lay(q_int(100),si(700,1),-si(300,1));int far=0;int sum=0;int n=0;for(int i=0;i<256;i+=1){for(int j=0;j<256;j+=1){int x=si(113*i,256);int z=si(113*j,256);int h=r.waves.surface(si(700,1)+x,z-si(300,1));int seen=(r.sea.fold_[0][j*256+i]&1048575)-524288;far=f_most(far,f_abs(f_to(h,10000)-seen));sum+=q_mul(f_to_q(h),f_to_q(h));n+=1;}}
+    t.that(far<=2,$"the sea that is drawn and the sea that lifts her are one: they part by at most {far} tenths of a millimetre at 65,536 places (allowed 2)");t.near(4*q_sqrt(sum/n),qn(13,10),30000,"its height, four times the spread of the surface, m, against the height asked for");
+    // The ship in calm water.
+    Hull h=hull_enterprize();Wetside s=sea_skin(h,36,14);World w=world(AT_SEA);Rigid b=sea_ship();int _i=w.add(b);w.rest=false;w.load();Swell flat=swell(1025);calm(w,b,s,flat,AT_SEA*60);t.that(f_abs(b.m32)<si(1,2000)&&f_abs(b.m21)<si(1,2000),$"in calm water she lies upright and level, within {f_to(f_most(f_abs(b.m32),f_abs(b.m21)),1000000)} millionths");
+    int moved=q_mul(f_to_q(s.volume()),Q_ONE);t.that(moved>0,"her skin is closed and the right way out");t.near(q_mul(f_to_q(s.fy),qn(1025,1000)),q_int(72),100,"calm water holds up, tonnes, against her published weight");int line=f_to(b.y(),1000)-f_to(s.p[1]-si(hull_at(h,1024,0,-1,0).y,1000),1000)*-1;println($"NOTE: she floats {-line} mm deeper than the line she is drawn with");
+    int gm=0;b.turned(F_ONE,0,0,turn_of(1,1));s.gather(b,flat,no_air(),1000000000);gm=q_div(-q_div(f_to_q(s.tx),f_to_q(s.fy)),q_sin(f_to_q(turn_of(1,1))));t.near(gm,qn(9,10),30000,"righting arm at one degree over its sine, m: the 0.9 m asked for");
+    // Let go from five degrees: her roll.
+    b.turned(F_ONE,0,0,turn_of(4,1));b.halt();int seen=0;int first=0;int last=0;int was=b.m32;for(int i=0;i<AT_SEA*60&&seen<5;i+=1){calm(w,b,s,flat,1);if(was<0&&b.m32>=0){last=w.ticks;if(seen==0){first=last;}seen+=1;}was=b.m32;}println($"NOTE: she rolls once in {(last-first)*10/(4*AT_SEA)} tenths of a second; no published figure was found to set it beside");
+    // At sea.
+    Voyage v=voyage(si(13,10),si(46,10));sailed(v,AT_SEA*20);int up=0;int most=0;int pitch=0;int speed=0;int off=0;for(int i=0;i<AT_SEA*180;i+=1){sailed(v,1);up+=f_to(v.ship.y(),1000000);most=f_most(most,f_abs(v.ship.m32));pitch=f_most(pitch,f_abs(v.ship.m21));speed+=f_to(-v.ship.vx,1000000);off=f_most(off,f_abs(v.ship.m31));}
+    int mean=up/(AT_SEA*180)-f_to(b.y(),1000000);println($"NOTE: three minutes in that sea: {speed/(AT_SEA*180)*1944/1000000} thousandths of a knot, heels to {f_to(most,573)} tenths of a degree, pitches to {f_to(pitch,573)}");t.that(most<si(1,2),"she stays on her feet");t.that(off<si(1,5),$"and keeps her course, within {f_to(off,573)} tenths of a degree");t.that(q_abs(mean)<60000,$"and rides, on the average, {mean/1000} mm from her calm height (allowed 60)");
+    Voyage y=voyage(si(13,10),si(46,10));sailed(y,AT_SEA*30);Voyage z=voyage(si(13,10),si(46,10));sailed(z,AT_SEA*30);t.that(y.w.checksum()==z.w.checksum(),"the same passage twice agrees to the last bit");
+    println($"at sea: {t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;
+}
+void calm(World w,Rigid b,Wetside s,Swell flat,int steps){for(int i=0;i<steps;i+=1){flat.at_step(w.ticks,w.hz);s.afloat(b,flat,no_air(),w.hz);w.step();}}

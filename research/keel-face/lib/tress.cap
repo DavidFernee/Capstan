@@ -1,0 +1,79 @@
+// Keel face library: tress. Many thousands of hairs, each a run of thin tapering bars, kept in cells of two millimetres.
+// Light walks from cell to cell in the order it meets them and stops at the first hair (J. Amanatides and A. Woo, 1987).
+const int FINE=11;
+export struct Tress {
+    List<int> bar;List<int> pale;int grey;int pale_now;                                                            // root, how far to the tip, half thickness at the root and at the tip; its shade, in hundredths, or 1000 if it is grey; the shade of the next
+    int ox;int oy;int oz;int nx;int ny;int nz;List<int> from;List<int> which;List<int> clear;   // clear: how many cells off the nearest hair is
+    int t;int hit;int hx;int hy;int hz;                                       // the last answer: how far, which bar, and which way it faces there
+    void add(int x,int y,int z,int dx,int dy,int dz,int r0,int r1){List<int> b=self.bar;b.push(x);b.push(y);b.push(z);b.push(dx);b.push(dy);b.push(dz);b.push(r0);b.push(r1);self.pale.push(self.grey);}
+    // Sort the bars into cells. Call once, when all are in.
+    void settle(){
+        List<int> l=self.bar;int n=l.len()/8;if(n==0){return;}int far=1<<40;List<int> lo=new List<int>(3,far);List<int> hi=new List<int>(3,-far);
+        for(int i=0;i<n;i+=1){for(int a=0;a<3;a+=1){int p=l[i*8+a];int q=p+l[i*8+3+a];lo[a]=fx_min(lo[a],fx_min(p,q));hi[a]=fx_max(hi[a],fx_max(p,q));}}
+        self.ox=lo[0]-2048;self.oy=lo[1]-2048;self.oz=lo[2]-2048;self.nx=((hi[0]-lo[0])>>FINE)+3;self.ny=((hi[1]-lo[1])>>FINE)+3;self.nz=((hi[2]-lo[2])>>FINE)+3;
+        int all=self.nx*self.ny*self.nz;List<int> count=new List<int>(all+1,0);
+        for(int pass=0;pass<2;pass+=1){
+            for(int i=0;i<n;i+=1){
+                // Only the cells a bar truly passes: step along it in half millimetres.
+                int o=i*8;int x=l[o]-self.ox;int y=l[o+1]-self.oy;int z=l[o+2]-self.oz;int dx=l[o+3];int dy=l[o+4];int dz=l[o+5];int steps=fx_max(fx_abs(dx),fx_max(fx_abs(dy),fx_abs(dz)))/300+1;int last=-1;
+                for(int k=0;k<=steps;k+=1){int q=(((z+dz*k/steps)>>FINE)*self.ny+((y+dy*k/steps)>>FINE))*self.nx+((x+dx*k/steps)>>FINE);if(q==last){continue;}last=q;if(pass==1){self.which[self.from[q]+count[q]]=i;}count[q]=count[q]+1;}
+            }
+            if(pass==0){int sum=0;for(int q=0;q<all;q+=1){self.from.push(sum);sum+=count[q];count[q]=0;}self.from.push(sum);self.which=new List<int>(fx_max(sum,1),0);}
+        }
+        self.sound();
+    }
+    // How far every cell is from one that holds a hair, counting a slanting step as one: once forwards through them all and once back.
+    void sound(){
+        int nx=self.nx;int ny=self.ny;int nz=self.nz;int all=nx*ny*nz;List<int> d=new List<int>(all,30);for(int q=0;q<all;q+=1){if(self.from[q+1]>self.from[q]){d[q]=0;}}
+        for(int k=0;k<nz;k+=1){for(int j=0;j<ny;j+=1){for(int i=0;i<nx;i+=1){int q=(k*ny+j)*nx+i;int m=d[q];if(m==0){continue;}
+            for(int b=-1;b<=1;b+=1){if(j+b<0||j+b>=ny){continue;}for(int a=-1;a<=1;a+=1){if(i+a<0||i+a>=nx){continue;}if(k>0){m=fx_min(m,d[q+(b-ny)*nx+a]+1);}if(b<0||(b==0&&a<0)){m=fx_min(m,d[q+b*nx+a]+1);}}}d[q]=m;}}}
+        for(int k=nz-1;k>=0;k-=1){for(int j=ny-1;j>=0;j-=1){for(int i=nx-1;i>=0;i-=1){int q=(k*ny+j)*nx+i;int m=d[q];if(m==0){continue;}
+            for(int b=-1;b<=1;b+=1){if(j+b<0||j+b>=ny){continue;}for(int a=-1;a<=1;a+=1){if(i+a<0||i+a>=nx){continue;}if(k<nz-1){m=fx_min(m,d[q+(ny+b)*nx+a]+1);}if(b>0||(b==0&&a>0)){m=fx_min(m,d[q+b*nx+a]+1);}}}d[q]=m;}}}
+        self.clear=d;
+    }
+    // The first bar met within far of a place, going one way. wide: never thinner than this, so that distant hair does not sparkle.
+    bool meets(int x0,int y0,int z0,int dx,int dy,int dz,int far,int wide){
+        self.hit=-1;self.t=far;if(self.from.len()==0){return false;}int t0=0;int t1=far;
+        for(int a=0;a<3;a+=1){
+            int p=x0-self.ox;int d=dx;int w=self.nx<<FINE;if(a==1){p=y0-self.oy;d=dy;w=self.ny<<FINE;}if(a==2){p=z0-self.oz;d=dz;w=self.nz<<FINE;}
+            if(fx_abs(d)<8){if(p<0||p>=w){return false;}continue;}int e=((0-p)<<16)/d;int f=((w-1-p)<<16)/d;if(e>f){int h=e;e=f;f=h;}t0=fx_max(t0,e);t1=fx_min(t1,f);
+        }
+        if(t0>=t1){return false;}
+        int x=x0+((dx*t0)>>16);int y=y0+((dy*t0)>>16);int z=z0+((dz*t0)>>16);self.t=far-t0;t1-=t0;int px=x-self.ox;int py=y-self.oy;int pz=z-self.oz;
+        List<int> from=self.from;List<int> which=self.which;List<int> clear=self.clear;int nx=self.nx;int ny=self.ny;int nz=self.nz;int big=1<<50;int t=0;
+        int gx=0;int gy=0;int gz=0;int ex=big;int ey=big;int ez=big;int sx=1;int sy=1;int sz=1;if(dx<0){sx=-1;}if(dy<0){sy=-1;}if(dz<0){sz=-1;}
+        if(fx_abs(dx)>=8){gx=(1<<32)/dx;ex=(1<<27)/fx_abs(dx);}if(fx_abs(dy)>=8){gy=(1<<32)/dy;ey=(1<<27)/fx_abs(dy);}if(fx_abs(dz)>=8){gz=(1<<32)/dz;ez=(1<<27)/fx_abs(dz);}
+        for(int leap=0;leap<200;leap+=1){
+            int i=fx_clamp((px+((dx*t)>>16))>>FINE,0,nx-1);int j=fx_clamp((py+((dy*t)>>16))>>FINE,0,ny-1);int k=fx_clamp((pz+((dz*t)>>16))>>FINE,0,nz-1);
+            int c=clear[(k*ny+j)*nx+i];if(c>1){t+=((c-1)<<FINE)+8;if(t>t1||t>self.t+120){break;}continue;}
+            int tx=big;int ty=big;int tz=big;if(gx!=0){tx=((((i+(sx+1)/2)<<FINE)-px)*gx)>>16;}if(gy!=0){ty=((((j+(sy+1)/2)<<FINE)-py)*gy)>>16;}if(gz!=0){tz=((((k+(sz+1)/2)<<FINE)-pz)*gz)>>16;}
+            bool done=false;
+            for(int go=0;go<800;go+=1){
+                int q=(k*ny+j)*nx+i;if(clear[q]>2){t+=8;break;}int end=from[q+1];for(int e=from[q];e<end;e+=1){self.ask_(which[e],x,y,z,dx,dy,dz,wide);}
+                if(tx<=ty&&tx<=tz){i+=sx;t=tx;tx+=ex;if(i<0||i>=nx){done=true;}}else if(ty<=tz){j+=sy;t=ty;ty+=ey;if(j<0||j>=ny){done=true;}}else{k+=sz;t=tz;tz+=ez;if(k<0||k>=nz){done=true;}}
+                if(done||t>t1||t>self.t+120){done=true;break;}
+            }
+            if(done){break;}
+        }
+        self.t+=t0;return self.hit>=0;
+    }
+    void ask_(int i,int x,int y,int z,int dx,int dy,int dz,int wide){
+        List<int> l=self.bar;int o=i*8;int wx=x-l[o];int wy=y-l[o+1];int wz=z-l[o+2];int bx=l[o+3];int by=l[o+4];int bz=l[o+5];
+        // Where the two lines pass nearest, then held to the length of the hair.
+        int fine=dx*bx+dy*by+dz*bz;int b=fine>>16;int c=bx*bx+by*by+bz*bz;int d=(dx*wx+dy*wy+dz*wz)>>16;int e=bx*wx+by*wy+bz*wz;int m=c-b*b;if(m<1){return;}
+        int s=fx_clamp(((e-((fine*d)>>16))<<12)/m,0,4096);int t=((b*s)>>12)-d;if(t<40||t>=self.t){return;}
+        int px=wx+((dx*t)>>16)-((bx*s)>>12);int py=wy+((dy*t)>>16)-((by*s)>>12);int pz=wz+((dz*t)>>16)-((bz*s)>>12);
+        int r=fx_max(l[o+6]+(((l[o+7]-l[o+6])*s)>>12),wide);int q=px*px+py*py+pz*pz;if(q>r*r){return;}
+        self.t=t;self.hit=i;int in_=fx_sqrt(r*r-q);self.hx=px*ONE/r-dx*in_/r;self.hy=py*ONE/r-dy*in_/r;self.hz=pz*ONE/r-dz*in_/r;
+    }
+    // One hair in several pieces, from a root, first one way and by the tip another, bending evenly.
+    void hair(Spot root,Spot first,Spot last,int long_,int thick,int pieces){
+        int x=root.x;int y=root.y;int z=root.z;
+        for(int i=0;i<pieces;i+=1){
+            int a=(2*i+1)*ONE/(2*pieces);int dx=first.x+(((last.x-first.x)*a)>>16);int dy=first.y+(((last.y-first.y)*a)>>16);int dz=first.z+(((last.z-first.z)*a)>>16);
+            int l=fx_max(fx_sqrt(dx*dx+dy*dy+dz*dz),1);int e=long_/pieces;dx=dx*e/l;dy=dy*e/l;dz=dz*e/l;
+            self.add(x,y,z,dx,dy,dz,thick-thick*i*3/(4*pieces),thick-thick*(i+1)*3/(4*pieces));x+=dx;y+=dy;z+=dz;
+        }
+    }
+}
+export Tress tress(){return new Tress{bar:new List<int>(),pale:new List<int>(),grey:100,pale_now:0,ox:0,oy:0,oz:0,nx:0,ny:0,nz:0,from:new List<int>(),which:new List<int>(),clear:new List<int>(),t:0,hit:-1,hx:0,hy:0,hz:0};}

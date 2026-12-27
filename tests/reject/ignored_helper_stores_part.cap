@@ -1,0 +1,29 @@
+// expect: error[CWE-252]: 'xs' may hold, passed with it to put_part(), a value holding the Saved that save() returned
+// spec: types.enum types.list types.struct decl.function
+// No stage-0 marker: stage 0 leaves results held in names to the checker, and accepts this (docs/SPEC.md).
+// A helper may store only a part of an argument in a container passed with it: the container
+// can take what the argument holds at any depth, so it holds the result afterwards and must be
+// read (B1 of #1188). Here it is never read.
+enum Saved { Written, Unchanged }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+int count_written(List<Saved> xs) {
+    int w = 0;
+    for (int i = 0; i < xs.len(); i += 1) {
+        if (xs[i] == Saved.Written) { w += 1; }
+    }
+    return w;
+}
+struct Box {
+    Saved s;
+}
+void put_part(List<Saved> q, Box b) {
+    q.push(b.s);
+}
+int main() {
+    List<Saved> xs = new List<Saved>();
+    put_part(xs, new Box{s: save(-1)});
+    return 0;
+}

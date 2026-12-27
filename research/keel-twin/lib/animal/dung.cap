@@ -7,8 +7,8 @@
 // short of water leaves small hard dry ones that roll apart; a frightened one leaves them loose, and they slump. How much of each is supposed.
 export const int DUNG=49;
 const int G=9810;const int S=16;                                                                   // mm a second a second; sixteenths of a mm
-export struct Lump { P3 at_;int long_;int high;int wide;int yaw;int tip;int leaves;int broken; }           // at_: where it comes to rest, from the middle of the heap, mm; leaves: ms after the first; broken: thousandths of it torn open
-export struct Heap { int seed;int green;int hard;List<Lump> l;int rows;int round_;                                     // green: fed on grass 1000, on chaff and grain 0; hard: 0 slack, 500 as it should be, 1000 dried out
+export struct Dropping { P3 at_;int long_;int high;int wide;int yaw;int tip;int leaves;int broken; }           // at_: where it comes to rest, from the middle of the heap, mm; leaves: ms after the first; broken: thousandths of it torn open
+export struct Heap { int seed;int green;int hard;List<Dropping> l;int rows;int round_;                                     // green: fed on grass 1000, on chaff and grain 0; hard: 0 slack, 500 as it should be, 1000 dried out
     // The same, made of fewer pieces, for one seen from far off.
     void coarse(){self.rows=8;self.round_=12;}
     int count(){return self.l.len();}
@@ -16,8 +16,8 @@ export struct Heap { int seed;int green;int hard;List<Lump> l;int rows;int round
     int lasts(){return self.l[self.l.len()-1].leaves;}
     int falls(int high){return m_isqrt(m_max(high,0)*2*1000000/G);}                                  // ms to drop so far
     // Where a lump is, so long after the first left a place so high over the heap: held a moment, then falling, then at rest.
-    P3 place(int i,int x,int high,int ms){Lump q=self.l[i];int t=ms-q.leaves;if(t<HELD){int o=m_max(t,0)*46/HELD;return p3(x+o*7/10,high-o*7/10,0);}t-=HELD;int from=high-32;int all=self.falls(from-q.at_.y);if(t>=all){return q.at_;}int f=t*1000/m_max(all,1);return p3(x+32+(q.at_.x-x-32)*f/1000,from-t*t*G/2000000,q.at_.z*f/1000);}
-    bool lies(int i,int high,int ms){Lump q=self.l[i];return ms-q.leaves-HELD>=self.falls(high-32-q.at_.y);}
+    P3 place(int i,int x,int high,int ms){Dropping q=self.l[i];int t=ms-q.leaves;if(t<HELD){int o=m_max(t,0)*46/HELD;return p3(x+o*7/10,high-o*7/10,0);}t-=HELD;int from=high-32;int all=self.falls(from-q.at_.y);if(t>=all){return q.at_;}int f=t*1000/m_max(all,1);return p3(x+32+(q.at_.x-x-32)*f/1000,from-t*t*G/2000000,q.at_.z*f/1000);}
+    bool lies(int i,int high,int ms){Dropping q=self.l[i];return ms-q.leaves-HELD>=self.falls(high-32-q.at_.y);}
     // How long since it struck, ms, or a very long time.
     int struck(int i,int high,int ms){return ms-self.l[i].leaves-HELD-self.falls(high-32-self.l[i].at_.y);}
     // from: where they leave the horse; at_: the middle of the heap on the ground; ms: since the first began to leave.
@@ -26,7 +26,7 @@ export struct Heap { int seed;int green;int hard;List<Lump> l;int rows;int round
             self.lump(s,i,p,at_,down,from.y,ms,dry,give);if(down){self.crumbs(s,i,at_,dry);}}}
     // how far its ends are bent up or down from its middle, mm
     int bent_(int i){return some(self.seed+i,8,13);}
-    void lump(Scene s,int i,P3 p,P3 at_,bool down,int high,int ms,int dry,int give){Lump q=self.l[i];int turn_1=q.yaw;int tip=q.tip;if(!down){int t=m_max(ms-q.leaves-HELD,0);tip+=t*(3+q.yaw%5)/2;}
+    void lump(Scene s,int i,P3 p,P3 at_,bool down,int high,int ms,int dry,int give){Dropping q=self.l[i];int turn_1=q.yaw;int tip=q.tip;if(!down){int t=m_max(ms-q.leaves-HELD,0);tip+=t*(3+q.yaw%5)/2;}
         int cy=m_cos(turn_1&4095);int sy=m_sin(turn_1&4095);int ct=m_cos(tip&4095);int st=m_sin(tip&4095);List<P3> net=new List<P3>();List<int> look=new List<int>();int own=self.seed*13+i*171;
         for(int j=0;j<=self.rows;j+=1){int v=j*2048/self.rows-1024;for(int k=0;k<self.round_;k+=1){int a=k*4096/self.round_;int along=m_sin(v&4095);int c=m_cos(v&4095);int up=c*m_cos(a)/16384;int out_=c*m_sin(a)/16384;
             // a blunt cushion, uneven all over: noise on the ball the lump was pressed from
@@ -53,15 +53,15 @@ export struct Heap { int seed;int green;int hard;List<Lump> l;int rows;int round
             P3 z=p_unit(p_cross(n,p3(some(own+t,35,9000),some(own+t,36,9000),some(own+t,37,9000))));int l=7+dice(own+t,38)*13/1023;int stick=2+look[e*4]*9/1000;List<P3> way=new List<P3>();for(int m=0;m<3;m+=1){int f=(m-1)*l/2;way.push(p3(w.x+z.x*f/16384+n.x*(1+m*stick/2)/16384,m_max(w.y+z.y*f/16384+n.y*(1+m*stick/2)/16384,1),w.z+z.z*f/16384+n.z*(1+m*stick/2)/16384));}
             int from_=s.pos.len()/3;lock_(s,way,1,n,tint(DUNG,mixed(mixed(0x84602F,0x776838,self.green),0x4A3218,dice(own+t,39))),t);for(int v=from_;v<s.pos.len()/3;v+=1){s.tex[v]=0;}}}
     // Bits that broke off as it struck.
-    void crumbs(Scene s,int i,P3 at_,int dry){Lump q=self.l[i];int own=self.seed*7+i*91;for(int k=0;k<3;k+=1){int a=dice(own+k,41)*4;int far=45+dice(own+k,42)*95/1023;int r=2+dice(own+k,43)*dice(own+k,44)/1023*8/1023;crumb_(s,p3(at_.x+q.at_.x+m_cos(a&4095)*far/16384,r*6/10,at_.z+q.at_.z+m_sin(a&4095)*far/16384),r,own+k,mixed(mixed(0x6B4C24,0x5F5626,self.green),0x8C7850,dry*6/10+dice(own+k,45)/4));}}
+    void crumbs(Scene s,int i,P3 at_,int dry){Dropping q=self.l[i];int own=self.seed*7+i*91;for(int k=0;k<3;k+=1){int a=dice(own+k,41)*4;int far=45+dice(own+k,42)*95/1023;int r=2+dice(own+k,43)*dice(own+k,44)/1023*8/1023;crumb_(s,p3(at_.x+q.at_.x+m_cos(a&4095)*far/16384,r*6/10,at_.z+q.at_.z+m_sin(a&4095)*far/16384),r,own+k,mixed(mixed(0x6B4C24,0x5F5626,self.green),0x8C7850,dry*6/10+dice(own+k,45)/4));}}
 }
 const int HELD=260;const int ROWS=26;const int ROUND=36;const int SOFT=26;
 int whole_(int a){if(a<0){return -((-a+S/2)/S);}return (a+S/2)/S;}
 void crumb_(Scene s,P3 at_,int r,int seed,int rgb){int f=s.pos.len()/3;for(int j=0;j<=4;j+=1){int v=j*512-1024;for(int k=0;k<7;k+=1){int a=k*4096/7;int c=m_cos(v&4095);int far=r*(700+dice(seed+k,j)*6/10)/1000;P3 n=p3(c*m_cos(a)/16384,m_sin(v&4095),c*m_sin(a)/16384);int e=vertex(s,p3(at_.x+whole_(n.x*far*S/16384),m_max(at_.y+whole_(n.y*far*S/16384),0),at_.z+whole_(n.z*far*S/16384)),n,tint(DUNG,rgb));s.tex[e]=120;if(j<4){int g=f+j*7+k;int h=f+j*7+(k+1)%7;put3(s,g,g+7,h);put3(s,h,g+7,h+7);}}}}
 // A heap, one lump after another: each comes down near the middle and settles in the lowest place it finds there.
-export Heap heap(int seed,int green,int hard){List<Lump> l=new List<Lump>();int n=9+dice(seed,1)*5/1023+m_max(hard-600,0)/100;int press=m_clamp(610+hard*30/100,600,930);int out_=44+m_max(hard-500,0)*60/500;int t=0;
-    for(int i=0;i<n;i+=1){int r=33+dice(seed+i,2)*6/1023-m_max(hard-500,0)*8/500;Lump q=new Lump{at_:p3(0,0,0),long_:r*(1130+dice(seed+i,3)*22/100)/1000,high:r*(1000-m_max(500-hard,0)*30/100)/1000,wide:r*(960+dice(seed+i,4)*14/100)/1000,yaw:dice(seed+i,5)*4,tip:dice(seed+i,6)/3-170,leaves:t,broken:0};if(dice(seed+i,7)>430){q.broken=350+dice(seed+i,8)*5/10;}
-        int best=1<<30;for(int k=0;k<26;k+=1){int a=dice(seed+i*31,k+60)*4;int far=dice(seed+i*31,k+90)*(out_+i*7)/1023;int x=m_cos(a&4095)*far/16384;int z=m_sin(a&4095)*far/16384;int y=r*86/100;for(int m=0;m<i;m+=1){Lump o=l[m];int d=(r+(o.long_+o.high)/2)*press/1000;int dx=x-o.at_.x;int dz=z-o.at_.z;int left=d*d-dx*dx-dz*dz;if(left>0){y=m_max(y,o.at_.y+m_isqrt(left));}}int cost=y*4+far;if(cost<best){best=cost;q.at_=p3(x,y,z);}}
+export Heap heap(int seed,int green,int hard){List<Dropping> l=new List<Dropping>();int n=9+dice(seed,1)*5/1023+m_max(hard-600,0)/100;int press=m_clamp(610+hard*30/100,600,930);int out_=44+m_max(hard-500,0)*60/500;int t=0;
+    for(int i=0;i<n;i+=1){int r=33+dice(seed+i,2)*6/1023-m_max(hard-500,0)*8/500;Dropping q=new Dropping{at_:p3(0,0,0),long_:r*(1130+dice(seed+i,3)*22/100)/1000,high:r*(1000-m_max(500-hard,0)*30/100)/1000,wide:r*(960+dice(seed+i,4)*14/100)/1000,yaw:dice(seed+i,5)*4,tip:dice(seed+i,6)/3-170,leaves:t,broken:0};if(dice(seed+i,7)>430){q.broken=350+dice(seed+i,8)*5/10;}
+        int best=1<<30;for(int k=0;k<26;k+=1){int a=dice(seed+i*31,k+60)*4;int far=dice(seed+i*31,k+90)*(out_+i*7)/1023;int x=m_cos(a&4095)*far/16384;int z=m_sin(a&4095)*far/16384;int y=r*86/100;for(int m=0;m<i;m+=1){Dropping o=l[m];int d=(r+(o.long_+o.high)/2)*press/1000;int dx=x-o.at_.x;int dz=z-o.at_.z;int left=d*d-dx*dx-dz*dz;if(left>0){y=m_max(y,o.at_.y+m_isqrt(left));}}int cost=y*4+far;if(cost<best){best=cost;q.at_=p3(x,y,z);}}
         l.push(q);
         // they come in ones and twos, with a push between
         if(dice(seed+i,9)<330){t+=170+dice(seed+i,10)*120/1023;}else{t+=420+dice(seed+i,11)*620/1023;}}

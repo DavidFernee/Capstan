@@ -1,0 +1,122 @@
+// Keel physics: water. Moving water, and what it does to any closed shape: holds it up, rights it, carries it and slows it.
+//
+//   Swell sea=swell(1025);  sea.wave(si(30,1),si(5,10),0,0);      30 m long, half a metre from the middle to the crest, going towards +x
+//   Wetside s=box_skin(si(1,1),si(1,2),si(1,1));                     or hull_skin(hull,...); in the body's own axes, about its centre of mass
+//   sea.at_step(w.ticks,w.hz);s.afloat(b,sea,air(),w.hz);w.step();
+//
+// BUOYANCY is not a rule about boats. Every step, each triangle of the skin is cut at the water and the pressure on what lies under is
+// added up exactly, for a pressure that varies in a straight line across it. Stability, trim and rolling all come from that sum.
+// WAVES are Airy's, for deep water: a sum of trains, each with w^2 = g k. Pressure and movement die away downwards as e^(-kd), d being
+// measured from the moving surface. The boat does not disturb the water: no bow wave, wake, spray or water on deck.
+// DRAG: a triangle moving into the water feels half rho C vn^2 on its face, and a rubbing half rho Cf v^2 along it.
+// ADDED MASS, and the damping by waves she makes herself, are not worked out from her shape. They are numbers given with the skin, along
+// and about her own axes, ASSUMED by whoever gives them. Every push given before afloat() that step has to move the added mass too. Blows from
+// other bodies of the world do not: for those she is as light as she is dry.
+// UNITS: metres, seconds, newtons. RANGE: a triangle's area times its depth under 2,000 m3, and that times its distance from the centre
+// under 2,000 m4 (cut large faces up); waves from 1 m long; sums right to about 1/2^26 m3, so shapes should be over 50 mm across.
+export const int G_F=658113141;                   // 9.80665 m/s2
+export const int TURN_F=421657429;                // 2 pi
+export struct Swell { int density;                // kg/m3, science/real's numbers
+    List<int> k;List<int> kt;List<int> cx;List<int> cz;List<int> om;List<int> amp;List<int> start;List<int> now_;     // 1/m; turns a metre; heading; rad/s; m; turns
+    List<int> co;List<int> sn;List<int> cosine;List<int> fade;
+    int up;int u;int v;int w;int du;int dv;int dw;                               // answers: height, m; the water's speed, m/s, and its rate of change
+    // A train of waves: length and height of a crest above the middle, m; heading and phase in radians (heading 0: towards +x).
+    void wave(int length,int height,int heading,int phase){int kk=f_div(TURN_F,length);self.k.push(kk);self.kt.push(f_div(F_ONE,length));self.cx.push(q_to_f(q_cos(f_to_q(heading))));self.cz.push(q_to_f(q_sin(f_to_q(heading))));
+        self.om.push(q_to_f(q_sqrt(q_mul(STANDARD_G,f_to_q(kk)))));self.amp.push(height);self.start.push(f_div(phase,TURN_F));self.now_.push(self.start[self.start.len()-1]);self.co.push(0);self.sn.push(0);}
+    // The middle of the step about to be taken: what pushes in the middle of a step gains and loses no energy to first order.
+    void at_step(int ticks,int hz){self.at_time(q_div((2*ticks+1)*Q_ONE,2*hz*Q_ONE));}
+    void at_time(int seconds){for(int i=0;i<self.k.len();i+=1){self.now_[i]=self.start[i]-q_to_f(q_div(q_mul(seconds,f_to_q(self.om[i])),2*HALF_TURN)&(Q_ONE*1024-1));}}
+    int cos_(int turns){int i=(turns>>14)&4095;return self.cosine[i]+(((self.cosine[i+1]-self.cosine[i])*(turns&16383))>>14);}
+    int dies(int a){if(a<=0){return F_ONE;}int i=a>>18;if(i>=4095){return 0;}return self.fade[i]+(((self.fade[i+1]-self.fade[i])*(a&262143))>>18);}
+    // Height of the surface over a place.
+    int surface(int x,int z){int h=0;for(int i=0;i<self.k.len();i+=1){int p=f_mul(self.kt[i],f_mul(self.cx[i],x)+f_mul(self.cz[i],z))+self.now_[i];int c=self.cos_(p);self.co[i]=c;self.sn[i]=self.cos_(p-F_ONE/4);h+=f_mul(self.amp[i],c);}self.up=h;return h;}
+    // Pressure at a height, as metres of still water; under nought above the surface. Leaves co and sn for the place.
+    int head(int x,int y,int z){int d=self.surface(x,z)-y;if(d<=0||self.k.len()==0){return d;}int h=-y;for(int i=0;i<self.k.len();i+=1){h+=f_mul(f_mul(self.amp[i],self.co[i]),self.dies(f_mul(self.k[i],d)));}return h;}
+    // How the water moves there. u = a w cos, v = a w sin, and their rates of change.
+    void stirs(int x,int y,int z){int d=self.surface(x,z)-y;self.u=0;self.v=0;self.w=0;self.du=0;self.dv=0;self.dw=0;
+        for(int i=0;i<self.k.len();i+=1){int a=f_mul(f_mul(self.amp[i],self.om[i]),self.dies(f_mul(self.k[i],d)));int b=f_mul(a,self.om[i]);int c=f_mul(a,self.co[i]);int s=f_mul(b,self.sn[i]);
+            self.u+=f_mul(c,self.cx[i]);self.w+=f_mul(c,self.cz[i]);self.v+=f_mul(a,self.sn[i]);self.du+=f_mul(s,self.cx[i]);self.dw+=f_mul(s,self.cz[i]);self.dv-=f_mul(b,self.co[i]);}}
+}
+export Swell swell(int density){List<int> c=new List<int>();for(int i=0;i<=4096;i+=1){c.push(q_to_f(q_cos(q_mul(2*HALF_TURN,qn(i,4096)))));}List<int> f=new List<int>();for(int i=0;i<=4096;i+=1){f.push(q_to_f(q_exp(-qn(i,256))));}
+    return new Swell{density:q_int(density),k:new List<int>(),kt:new List<int>(),cx:new List<int>(),cz:new List<int>(),om:new List<int>(),amp:new List<int>(),start:new List<int>(),now_:new List<int>(),co:new List<int>(),sn:new List<int>(),cosine:c,fade:f,up:0,u:0,v:0,w:0,du:0,dv:0,dw:0};}
+
+export struct Wetside { List<int> p;List<int> t;     // corners in the body's own axes, m; triangles, corners going round anticlockwise seen from outside
+    List<int> at_;List<int> hd;                   // where they are now, from her centre along the world's axes; pressure there
+    int form;int rub;int windage;                 // C and Cf in water, and C in air
+    int m1;int m2;int m3;int i1;int i2;int i3;     // added mass along her axes over her own mass; added moment of inertia about them over her own
+    int d1;int d2;int d3;int t1;int t2;int t3;     // damping along and about them, 1/s
+    int fx;int fy;int fz;int tx;int ty;int tz;     // the last step's sum over the skin: m3 of water, and m4
+    int vx;int vy;int vz;int wx;int wy;int wz;int air;                            // speed through the water, rate of turn, and air's density over the water's
+    int corner_(int x,int y,int z){self.p.push(x);self.p.push(y);self.p.push(z);self.at_.push(0);self.at_.push(0);self.at_.push(0);self.hd.push(0);return self.hd.len()-1;}
+    void tri_(int a,int b,int c){self.t.push(a);self.t.push(b);self.t.push(c);}
+    void four(int a,int b,int c,int d){self.tri_(a,b,c);self.tri_(a,c,d);}
+    // Volume inside, m3, and the height of its middle, in the skin's own axes: by the divergence theorem. Any closed skin.
+    int volume(){int s=0;for(int i=0;i<self.t.len();i+=3){int a=self.t[i]*3;int b=self.t[i+1]*3;int c=self.t[i+2]*3;List<int> p=self.p;
+        s+=f_dot(p[a],p[a+1],p[a+2],f_mul(p[b+1],p[c+2])-f_mul(p[b+2],p[c+1]),f_mul(p[b+2],p[c])-f_mul(p[b],p[c+2]),f_mul(p[b],p[c+1])-f_mul(p[b+1],p[c]));}return f_over(s,6);}
+    // Move every corner: a skin's own axes must be about the body's centre of mass.
+    void shift(int x,int y,int z){for(int i=0;i<self.p.len();i+=3){self.p[i]+=x;self.p[i+1]=self.p[i+1]+y;self.p[i+2]=self.p[i+2]+z;}}
+    // One wet triangle, corners from her centre and pressures there.
+    void wet(int ax,int ay,int az,int ah,int bx,int by_,int bz,int bh,int cx,int cy,int cz,int ch){
+        int ux=bx-ax;int uy=by_-ay;int uz=bz-az;int vx=cx-ax;int vy=cy-ay;int vz=cz-az;int sx=(f_mul(uy,vz)-f_mul(uz,vy))/2;int sy=(f_mul(uz,vx)-f_mul(ux,vz))/2;int sz=(f_mul(ux,vy)-f_mul(uy,vx))/2;
+        int rx=(ax+bx+cx)/3;int ry=(ay+by_+cy)/3;int rz=(az+bz+cz)/3;int hs=ah+bh+ch;int hm=hs/3;
+        int gx=(3*f_mul(hs,rx)+f_dot(ah,bh,ch,ax,bx,cx))/12;int gy=(3*f_mul(hs,ry)+f_dot(ah,bh,ch,ay,by_,cy))/12;int gz=(3*f_mul(hs,rz)+f_dot(ah,bh,ch,az,bz,cz))/12;
+        int px=self.vx+f_mul(self.wy,rz)-f_mul(self.wz,ry);int py=self.vy+f_mul(self.wz,rx)-f_mul(self.wx,rz);int pz=self.vz+f_mul(self.wx,ry)-f_mul(self.wy,rx);
+        int area=f_length(sx,sy,sz);if(area<1){return;}int nx=f_div(sx,area);int ny=f_div(sy,area);int nz=f_div(sz,area);int vn=f_dot(px,py,pz,nx,ny,nz);
+        if(vn>0&&self.form!=0){int more=f_mul(self.form,f_div(f_mul(vn,vn)/2,G_F));hm+=more;gx+=f_mul(more,rx);gy+=f_mul(more,ry);gz+=f_mul(more,rz);}
+        self.fx-=f_mul(sx,hm);self.fy-=f_mul(sy,hm);self.fz-=f_mul(sz,hm);self.tx-=f_mul(gy,sz)-f_mul(gz,sy);self.ty-=f_mul(gz,sx)-f_mul(gx,sz);self.tz-=f_mul(gx,sy)-f_mul(gy,sx);
+        if(self.rub!=0){int qx=px-f_mul(vn,nx);int qy=py-f_mul(vn,ny);int qz=pz-f_mul(vn,nz);int k=f_mul(f_mul(self.rub,area),f_div(f_length(qx,qy,qz),2*G_F));qx=f_mul(k,qx);qy=f_mul(k,qy);qz=f_mul(k,qz);
+            self.fx-=qx;self.fy-=qy;self.fz-=qz;self.tx-=f_mul(ry,qz)-f_mul(rz,qy);self.ty-=f_mul(rz,qx)-f_mul(rx,qz);self.tz-=f_mul(rx,qy)-f_mul(ry,qx);}
+    }
+    // Where the water cuts the side from a wet corner to a dry one, as a part of its length.
+    int cut(int wet_,int dry){return f_div(wet_,f_most(wet_-dry,1));}
+    void clip(int i,int j,int k){List<int> q=self.at_;int a=i*3;int b=j*3;int c=k*3;int ha=self.hd[i];int hb=self.hd[j];int hc=self.hd[k];
+        int ax=q[a];int ay=q[a+1];int az=q[a+2];int bx=q[b];int by_=q[b+1];int bz=q[b+2];int cx=q[c];int cy=q[c+1];int cz=q[c+2];
+        if(ha>0){int m=self.cut(ha,hb);int n=self.cut(ha,hc);self.wet(ax,ay,az,ha,ax+f_mul(m,bx-ax),ay+f_mul(m,by_-ay),az+f_mul(m,bz-az),0,ax+f_mul(n,cx-ax),ay+f_mul(n,cy-ay),az+f_mul(n,cz-az),0);return;}
+        int m=self.cut(hb,ha);int n=self.cut(hc,ha);int ux=bx+f_mul(m,ax-bx);int uy=by_+f_mul(m,ay-by_);int uz=bz+f_mul(m,az-bz);int vx=cx+f_mul(n,ax-cx);int vy=cy+f_mul(n,ay-cy);int vz=cz+f_mul(n,az-cz);
+        self.wet(ux,uy,uz,0,bx,by_,bz,hb,cx,cy,cz,hc);self.wet(ux,uy,uz,0,cx,cy,cz,hc,vx,vy,vz,0);}
+    // The wind on a dry triangle.
+    void blown(int i,int j,int k,Air a){List<int> q=self.at_;int o=i*3;int e=j*3;int c=k*3;int ux=q[e]-q[o];int uy=q[e+1]-q[o+1];int uz=q[e+2]-q[o+2];int vx=q[c]-q[o];int vy=q[c+1]-q[o+1];int vz=q[c+2]-q[o+2];
+        int sx=(f_mul(uy,vz)-f_mul(uz,vy))/2;int sy=(f_mul(uz,vx)-f_mul(ux,vz))/2;int sz=(f_mul(ux,vy)-f_mul(uy,vx))/2;int area=f_length(sx,sy,sz);if(area<1){return;}
+        int vn=f_div(f_dot(self.vx+self.ux-a.wx,self.vy+self.uy-a.wy,self.vz+self.uz-a.wz,sx,sy,sz),area);if(vn<=0){return;}int h=f_mul(f_mul(self.windage,self.air),f_div(f_mul(vn,vn)/2,G_F));
+        int rx=(q[o]+q[e]+q[c])/3;int ry=(q[o+1]+q[e+1]+q[c+1])/3;int rz=(q[o+2]+q[e+2]+q[c+2])/3;sx=f_mul(sx,h);sy=f_mul(sy,h);sz=f_mul(sz,h);self.fx-=sx;self.fy-=sy;self.fz-=sz;self.tx-=f_mul(ry,sz)-f_mul(rz,sy);self.ty-=f_mul(rz,sx)-f_mul(rx,sz);self.tz-=f_mul(rx,sy)-f_mul(ry,sx);}
+    int ux;int uy;int uz;                         // the water's own speed about her
+    // Adds up the skin for a body, as it will be half a step from now.
+    void gather(Rigid b,Swell sea,Air a,int hz){
+        int n=2*hz;int ox=b.x()+f_over(b.vx,n);int oy=b.y()+f_over(b.vy,n);int oz=b.z()+f_over(b.vz,n);sea.stirs(ox,oy,oz);self.ux=sea.u;self.uy=sea.v;self.uz=sea.w;
+        self.vx=b.vx-sea.u;self.vy=b.vy-sea.v;self.vz=b.vz-sea.w;self.wx=b.wx;self.wy=b.wy;self.wz=b.wz;self.air=q_to_f(q_div(a.density,sea.density));self.fx=0;self.fy=0;self.fz=0;self.tx=0;self.ty=0;self.tz=0;
+        for(int i=0;i<self.hd.len();i+=1){int o=i*3;int x=self.p[o];int y=self.p[o+1];int z=self.p[o+2];int c=f_dot(b.m11,b.m12,b.m13,x,y,z);int d=f_dot(b.m21,b.m22,b.m23,x,y,z);int e=f_dot(b.m31,b.m32,b.m33,x,y,z);
+            int c2=c+f_over(f_mul(b.wy,e)-f_mul(b.wz,d),n);int d2=d+f_over(f_mul(b.wz,c)-f_mul(b.wx,e),n);int e2=e+f_over(f_mul(b.wx,d)-f_mul(b.wy,c),n);self.at_[o]=c2;self.at_[o+1]=d2;self.at_[o+2]=e2;self.hd[i]=sea.head(ox+c2,oy+d2,oz+e2);}
+        for(int i=0;i<self.t.len();i+=3){int p=self.t[i];int q=self.t[i+1];int r=self.t[i+2];bool wa=self.hd[p]>0;bool wb=self.hd[q]>0;bool wc=self.hd[r]>0;int k=0;if(wa){k+=1;}if(wb){k+=1;}if(wc){k+=1;}
+            if(k==0){if(self.windage!=0){self.blown(p,q,r,a);}continue;}
+            if(k==3){List<int> l=self.at_;self.wet(l[p*3],l[p*3+1],l[p*3+2],self.hd[p],l[q*3],l[q*3+1],l[q*3+2],self.hd[q],l[r*3],l[r*3+1],l[r*3+2],self.hd[r]);continue;}
+            bool odd=k==1;if(wa==odd){self.clip(p,q,r);}else if(wb==odd){self.clip(q,r,p);}else{self.clip(r,p,q);}}
+    }
+    int e1;int e2;int e3;int u1;int u2;int u3;    // what the water does, along and about her own axes: m/s2 and N m
+    // Once a step, after everything else that pushes her this step and before the step itself.
+    void afloat(Rigid b,Swell sea,Air a,int hz){if(b.fixed()){return;}self.press(b,sea,a,hz);self.carry(b);}
+    // The two halves apart, for a world that steps many times faster than water need be worked out: press now and then, hz times a second, and carry every step.
+    void press(Rigid b,Swell sea,Air a,int hz){
+        self.gather(b,sea,a,hz);int m=f_to_q(b.mass);
+        b.inward(self.fx,self.fy,self.fz);int f1=lifted(b.h1,sea.density,m);int f2=lifted(b.h2,sea.density,m);int f3=lifted(b.h3,sea.density,m);
+        b.inward(self.vx,self.vy,self.vz);int v1=b.h1;int v2=b.h2;int v3=b.h3;b.inward(sea.du,sea.dv,sea.dw);
+        self.e1=f1-f_mul(eased_(self.d1,hz),v1)+f_mul(self.m1,b.h1);self.e2=f2-f_mul(eased_(self.d2,hz),v2)+f_mul(self.m2,b.h2);self.e3=f3-f_mul(eased_(self.d3,hz),v3)+f_mul(self.m3,b.h3);
+        int big=b.moment();int w=q_mul(sea.density,STANDARD_G);b.inward(self.tx,self.ty,self.tz);self.u1=q_mul(w,f_to_q(b.h1));self.u2=q_mul(w,f_to_q(b.h2));self.u3=q_mul(w,f_to_q(b.h3));b.inward(b.wx,b.wy,b.wz);
+        self.u1-=q_mul(q_div(big,f_to_q(b.r1)),f_to_q(f_mul(eased_(self.t1,hz),b.h1)));self.u2-=q_mul(q_div(big,f_to_q(b.r2)),f_to_q(f_mul(eased_(self.t2,hz),b.h2)));self.u3-=q_mul(q_div(big,f_to_q(b.r3)),f_to_q(f_mul(eased_(self.t3,hz),b.h3)));}
+    // Water, weight and every other push so far must move the added mass as well as her own.
+    void carry(Rigid b){
+        int g1=-f_mul(b.m21,G_F);int g2=-f_mul(b.m22,G_F);int g3=-f_mul(b.m23,G_F);b.inward(b.ax,b.ay,b.az);int f1=shared(self.e1+b.h1,g1,self.m1);int f2=shared(self.e2+b.h2,g2,self.m2);int f3=shared(self.e3+b.h3,g3,self.m3);b.arm(f1,f2,f3);b.ax=b.h1;b.ay=b.h2;b.az=b.h3;
+        int big=b.moment();b.inward(b.bx,b.by,b.bz);int a1=self.u1+q_mul(big,f_to_q(b.h1));int a2=self.u2+q_mul(big,f_to_q(b.h2));int a3=self.u3+q_mul(big,f_to_q(b.h3));a1=q_div(a1,Q_ONE+f_to_q(self.i1));a2=q_div(a2,Q_ONE+f_to_q(self.i2));a3=q_div(a3,Q_ONE+f_to_q(self.i3));
+        // Turned back to the world's axes, in units of a 1,024th so that large ones fit.
+        b.arm(q_to_f(a1/1024),q_to_f(a2/1024),q_to_f(a3/1024));int x=b.h1*1024;int y=b.h2*1024;int z=b.h3*1024;b.bx=0;b.by=0;b.bz=0;b.twist(x,y,z);}
+}
+// The weight of so many m3 of water, as an acceleration of her mass.
+int lifted(int volume,int density,int mass){return q_to_f(q_mul(q_div(q_mul(f_to_q(volume),density),mass),STANDARD_G));}
+int shared(int a,int g,int more){return f_div(a+g,F_ONE+more)-g;}
+int eased_(int d,int hz){return d-f_over(f_mul(d,d),2*hz);}
+export Wetside skin(){return new Wetside{p:new List<int>(),t:new List<int>(),at_:new List<int>(),hd:new List<int>(),form:0,rub:0,windage:0,m1:0,m2:0,m3:0,i1:0,i2:0,i3:0,d1:0,d2:0,d3:0,t1:0,t2:0,t3:0,fx:0,fy:0,fz:0,tx:0,ty:0,tz:0,vx:0,vy:0,vz:0,wx:0,wy:0,wz:0,air:0,ux:0,uy:0,uz:0,e1:0,e2:0,e3:0,u1:0,u2:0,u3:0};}
+// A box, by its half sizes.
+export Wetside box_skin(int hx,int hy,int hz){Wetside s=skin();for(int i=0;i<8;i+=1){int x=hx;int y=hy;int z=hz;if((i&1)==0){x=-hx;}if((i&2)==0){y=-hy;}if((i&4)==0){z=-hz;}int _c=s.corner_(x,y,z);}
+    s.four(0,2,3,1);s.four(4,5,7,6);s.four(0,4,6,2);s.four(1,3,7,5);s.four(0,1,5,4);s.four(2,6,7,3);return s;}
+// A ball, of so many bands from pole to pole: a little small, as any flat-sided ball is; ask its volume.
+export Wetside ball_skin(int r,int bands){Wetside s=skin();int round=bands*2;for(int j=0;j<=bands;j+=1){int a=q_mul(HALF_TURN,qn(j,bands));int y=f_mul(r,q_to_f(q_cos(a)));int o=f_mul(r,q_to_f(q_sin(a)));for(int i=0;i<round;i+=1){int e=q_mul(2*HALF_TURN,qn(i,round));int _c=s.corner_(f_mul(o,q_to_f(q_cos(e))),y,f_mul(o,q_to_f(q_sin(e))));}}
+    for(int j=0;j<bands;j+=1){for(int i=0;i<round;i+=1){int k=(i+1)%round;s.four(j*round+i,j*round+k,(j+1)*round+k,(j+1)*round+i);}}return s;}

@@ -1,0 +1,26 @@
+// Keel wardrobe: leather leggings, for anybody. From the ankle boot to below the knee, over the ends of breeches: stiff brown leather, as light horsemen and other mounted men wore between about 1890 and 1940.
+//
+//   List<Carved> l=leather_leggings(b,rig,clay,breeches,HIDE,paints);      // the breeches are drawn in at the top of them
+//
+// READ: Anzac Memorial, Sydney, the light horseman, "Stowasser leggings". Those are one stiff piece of leather shaped to the calf that closes down the outside, with a strap at the top. JUDGED by eye: 6 mm off the calf, 2 mm
+// thick, how high they come, how broad the straps are.
+export const int HIDE=0x5A3820;
+export List<Carved> leather_leggings(Physique b,Rig r,Clay q,Carved cloth,int rgb,Paints p){List<Carved> l=new List<Carved>();int hide=leather_of(p,rgb);int brass=brass_of(p);int per=PER_MM*(b.tall*1000/1750)/1000;for(int s=0;s<2;s+=1){At_ d=r.shin[s];P3 a=d.o;P3 e=r.foot[s].o;int out_=125*per;int high=-46*per;int low=-r.shank+30*per;
+        Cast m=q.mould(88,6*PER_MM,p3(m_min(a.x,e.x)-out_,m_min(a.y,e.y)-out_,m_min(a.z,e.z)-out_),p3(m_max(a.x,e.x)+out_,m_max(a.y,e.y)+out_,m_max(a.z,e.z)+out_));List<int> g=new List<int>();
+        for(int k=0;k<m.near.len();k+=1){P3 v=d.back(corner_of_(m.f,k));int t=m_max(v.y-high,low-v.y);t=m_max(t,whole_root_(v.x*v.x+v.z*v.z)-96*per);g.push(m_clamp(t,-40*per,40*per));}
+        m=largest_(cut_along(m,g));Carved shell=stiffened_(m.f,d,high,low);Glade round=glade(shell);Carved o=carved();int n=o.part(OF_CLOTH,hide,0);o.parts[n].extra=1000+IS_BAND*4;int c=o.part(OF_CLOTH,brass,0);o.parts[c].extra=1000+IS_BAND*4;
+        rolled_edges_(o,n,shell);l.push(o);
+        // The straps, one at the top and one at the ankle, buckled on the outside.
+        Ring brim=ring_round(round,new At_{o:d.put(0,high-14*per,0),x:d.x,y:d.y,z:d.z},52*PER_MM,0);brim.other=r.shin[1-s];brim.draws_in(cloth,5*PER_MM/2,WHOLE_THING,60*PER_MM,250);lies_on_him(cloth,q,brim.f,90*PER_MM,PER_MM);
+        for(int k=0;k<2;k+=1){int y=high-24*per;int wide=22;if(k==1){y=low+34*per;wide=18;}Ring w=ring_round(round,new At_{o:d.put(0,y,0),x:d.x,y:d.y,z:d.z},wide*PER_MM,0);Carved belt=w.strap(hide,5*PER_MM/2);l.push(belt);List<int> along=w.along();int side=STRAP_STEPS/4;if(s==1){side=STRAP_STEPS*3/4;}Carved z=carved();int zp=z.part(OF_CLOTH,brass,0);z.parts[zp].extra=1000+IS_BAND*4;At_ at=w.place(along[side]);at.o=along_by(at.o,at.z,5*PER_MM/2);buckle_on(z,zp,at,24*PER_MM,(wide+6)*PER_MM,3*PER_MM);smoothed_(z);l.push(z);}}
+    return l;}
+// Leather this thick doesn't show every muscle: it is evened out round about, ten times over.
+Carved stiffened_(Carved f,At_ d,int high,int low){int n=f.pos.len()/3;for(int pass=0;pass<10;pass+=1){List<int> sum=new List<int>(n*3,0);List<int> many=new List<int>(n,0);for(int t=0;t<f.tri.len();t+=3){for(int e=0;e<3;e+=1){int a=f.tri[t+e];int b=f.tri[t+(e+1)%3];many[a]=many[a]+1;many[b]=many[b]+1;for(int c=0;c<3;c+=1){sum[a*3+c]=sum[a*3+c]+f.pos[b*3+c];sum[b*3+c]=sum[b*3+c]+f.pos[a*3+c];}}}
+        for(int i=0;i<n;i+=1){if(many[i]<1){continue;}P3 was=corner_of_(f,i);P3 v=d.back(was);P3 w=d.back(p3(sum[i*3]/many[i],sum[i*3+1]/many[i],sum[i*3+2]/many[i]));int a=whole_root_(v.x*v.x+v.z*v.z);int b=whole_root_(w.x*w.x+w.z*w.z);
+            // Never nearer than it was: the leg is under it. Its edges stay level.
+            int x=w.x;int z=w.z;if(b<a-PER_MM&&b>0){x=w.x*(a-PER_MM)/b;z=w.z*(a-PER_MM)/b;}int y=w.y;if(v.y>high-PER_MM*2||v.y<low+PER_MM*2){y=v.y;}P3 q=d.put(x,y,z);f.pos[i*3]=q.x;f.pos[i*3+1]=q.y;f.pos[i*3+2]=q.z;}}
+    smoothed_(f);return f;}
+// A sheet given its thickness at its edges: a rim turned in, 3 mm deep. Where it lies on the leather is round it and up it, for its grain.
+void rolled_edges_(Carved o,int part,Carved f){int n=f.pos.len()/3;for(int i=0;i<n*3;i+=1){o.pos.push(f.pos[i]);o.nor.push(f.nor[i]);}for(int i=0;i<n;i+=1){put3_(o.grain,f.pos[i*3]+f.pos[i*3+2],f.pos[i*3+1],400);}for(int t=0;t<f.tri.len();t+=3){o.face_(part,f.tri[t],f.tri[t+1],f.tri[t+2],false);}
+    Table_ seen=pairs_(f.tri.len());for(int t=0;t<f.tri.len();t+=3){for(int e=0;e<3;e+=1){int a=f.tri[t+e];int b=f.tri[t+(e+1)%3];int lo=m_min(a,b);int hi=m_max(a,b);seen.put(lo,hi,m_max(seen.find(lo,hi),0)+1);}}
+    for(int t=0;t<f.tri.len();t+=3){for(int e=0;e<3;e+=1){int a=f.tri[t+e];int b=f.tri[t+(e+1)%3];if(seen.find(m_min(a,b),m_max(a,b))!=1){continue;}int k=o.pos.len()/3;for(int c=0;c<4;c+=1){int i=a;if(c==1||c==2){i=b;}P3 q=corner_of_(f,i);if(c>1){q=p3(q.x-((f.nor[i*3]*3*PER_MM)>>14),q.y-((f.nor[i*3+1]*3*PER_MM)>>14),q.z-((f.nor[i*3+2]*3*PER_MM)>>14));}put3_(o.pos,q.x,q.y,q.z);put3_(o.nor,f.nor[i*3],f.nor[i*3+1],f.nor[i*3+2]);put3_(o.grain,q.x+q.z,q.y,0);}o.face_(part,k,k+1,k+2,true);o.face_(part,k,k+2,k+3,true);}}size_up(o);}

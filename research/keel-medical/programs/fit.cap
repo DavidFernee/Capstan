@@ -1,0 +1,18 @@
+// fit: reads marks from standard input, a number a line: age; the distance between the pupils or 0; how many photographs; then
+// for each, 22 marks across and down (-1 where one is not seen). Prints the measurements. Then the test that matters: each
+// photograph in turn is kept back, a head is made from the others, and it is asked where the marks in the one kept back
+// should be. Beside it, how the average head does at the same.
+int next_number(){if(let t=read_line(32)){if(let v=validate_int(t)){return v;}}return -9;}
+List<Photo> but(List<Photo> all,int left_out){List<Photo> l=new List<Photo>();for(int i=0;i<all.len();i+=1){if(i!=left_out){Photo p=photo();for(int k=0;k<MARKS*2;k+=1){p.at_[k]=all[i].at_[k];}l.push(p);}}return l;}
+int misses(Photo f,Measured m){Photo p=photo();for(int k=0;k<MARKS*2;k+=1){p.at_[k]=f.at_[k];}List<int> out_=new List<int>(MARKS,0);List<int> l=new List<int>();if(best_camera(p,m,3000,out_)>=0){for(int k=0;k<MARKS;k+=1){if(out_[k]>=0){l.push(out_[k]);}}}return middle(l);}
+string mm(int t){return $"{t/10}.{t%10}";}
+int main(){
+    int age=next_number();int pupils=next_number();int n=next_number();if(n<2||n>40){println("fit: two to forty photographs");return 1;}
+    List<Photo> all=new List<Photo>();for(int i=0;i<n;i+=1){Photo p=photo();for(int k=0;k<MARKS*2;k+=1){int v=next_number();if(v< -1||v>100000){println("fit: a mark is missing or out of range");return 1;}p.at_[k]=v;}all.push(p);}
+    match(likeness(but(all,-1),Agreed.ItIsMe,grown_up(age),pupils)){
+        case Done(who){for(int i=0;i<9;i+=1){string sure="from the photographs";if(!who.settled(i)){sure="not shown by the photographs: the average";}if(i==7&&pupils>0){sure="as given";}println($"{mm(who.number(i))} mm  {measure_name(i)}  ({sure})");}println($"marks miss by {mm(who.usual_miss())} mm, middling");}
+        case TooFewPhotos{println("too few photographs");return 2;}case TooFewMarks(i){println($"too few marks in photograph {i+1}");return 2;}case PoorFit(miss){println($"no head fits: {mm(miss)} mm");return 2;}}
+    int ours=0;int theirs=0;
+    for(int i=0;i<n;i+=1){if(n<3){break;}match(likeness(but(all,i),Agreed.ItIsMe,grown_up(age),pupils)){case Done(who){int a=misses(all[i],who.head());int b=misses(all[i],usual_head());ours+=a;theirs+=b;println($"photograph {i+1} kept back: this head misses by {mm(a)} mm, the average head by {mm(b)} mm");}else {println($"photograph {i+1} kept back: no head");}}}
+    if(n>=3){println($"over all: {mm(ours/n)} mm against {mm(theirs/n)} mm");}return 0;
+}

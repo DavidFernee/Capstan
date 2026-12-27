@@ -1,0 +1,24 @@
+// Keel library: animal/breath. How a galloping horse is heard to breathe: one breath to each stride. Nothing recorded.
+//
+//   Windpipe w=windpipe(seed);  int p=w.sounds(flow);     what comes out of its nostrils a metre off, millionths of a pascal, 48,000 to the second, while so many litres a second go through
+//
+// Air rushing through a narrow place breaks away from the walls, and where it does it shakes: by some parts in a hundred of the pressure that drives it. Those shakes are noise, highest where
+// speed over size has it, and they run up and down the passage from nostril to throat, which is a pipe open at one end, and so has notes of its own. What gets out moves the air as a small source does.
+//
+// PUBLISHED (read as summaries): 60 to 80 litres a second at the most breathing out and 65 to 75 breathing in, one breath to a stride at the canter and gallop, out while the forelegs carry, and
+// out for about as long as in: Upper airway function of normal horses during exercise (veteriankey.com). The whole airway is 1,127 to 4,516 mm2 across: PMC11703841.
+// SUPPOSED: 2,600 mm2 where it is narrowest, both sides together, and slits 13 mm wide; 4 parts in 100 of shaking, the round figure for air that breaks away from a wall and comes back to it; 0.6 m from nostril to throat, and that
+// six tenths of a sound turns back at the nostril. NOT HERE: a snort, the flutter of the false nostril, and a horse that roars.
+const int NARROW=2600;                                    // mm2
+const int BACK_=168;                                      // samples to the throat and back: 1.2 m
+const int SLIT=13;                                        // mm: how wide it is there
+export struct Windpipe { int s;int low;int low2;int high;int mean;List<int> pipe;int at_;int was;     // mean: the square of what comes through the sieve, over the last tenth of a second or so
+    // flow: thousandths of a litre a second, which is cm3.
+    int sounds(int flow){int v=flow*1000/NARROW;int q=v/100*v/100*6;      // mm/s; 0.6 v2, thousandths of a pascal
+        // Loudest at a fifth of speed over size, and falling away on both sides of it.
+        int hz=m_clamp(v/5/SLIT,60,4000);int k=hz*6283/(RATE/1000);self.s=mix_hash(self.s,7919);int x=self.s%4097*1000;self.low+=(x-self.low)/1000*k/1000;self.low2+=(self.low-self.low2)/1000*k/1000;self.high+=(self.low2-self.high)/1000*k/3000;int n=(self.low2-self.high)/100;self.mean+=(n*n-self.mean)/4800;
+        int rough=n*1000/m_max(m_isqrt(self.mean),1)*q/100*4;           // 4 parts in 100 of what drives it, millionths of a pascal
+        // Up and down the pipe; then out of the nostrils, where the air that moves is pressure x area / (weight x speed of sound), and what is heard is how fast that changes.
+        int y=rough-self.pipe[self.at_]*6/10;self.pipe[self.at_]=y;self.at_=(self.at_+1)%BACK_;int d=y-self.was;self.was=y;return d*463/10000;}      // 48,000 x 0.0026 / 343 x 1.6 / (4 pi)
+}
+export Windpipe windpipe(int seed){return new Windpipe{s:mix_hash(seed,611953),low:0,low2:0,high:0,mean:1000000,pipe:new List<int>(BACK_,0),at_:0,was:0};}

@@ -1,0 +1,31 @@
+// Keel medical library: twin/warmth. The heat of the body as two parts, a core and a skin round it, after A. Gagge's
+// two-node model (1971): the blood carries heat out to the skin, more when it is hot and less when it is cold; the skin
+// loses it to the air and by sweat; and a cold body shivers. A simulation, not fitted or validated.
+// The strengths are round figures of the size used with that model, for 1.8 square metres of skin, light clothes and still air.
+// Temperatures are thousandths of a degree Celsius, heat is milliwatts. One step is a second.
+export struct Warmth {
+    int core;int skin;int air;int makes;                                      // makes: heat made at rest or at work, milliwatts
+    int flow;int sweat;int shiver;                                            // skin blood, thousandths of the usual; grams an hour; milliwatts
+    // Heat passes from the core to the skin through the flesh and, far more, in the blood: 5.28 watts a degree through the
+    // flesh, and 1.163 for every litre an hour that runs in the skin, which is 6.3 litres an hour at rest and can be sixty
+    // times that. Milliwatts for each thousandth of a degree.
+    int carries(){return 5280+self.flow*7326/1000;}
+    void second(){
+        int hot=fx_max(self.core-36800,0);int cold=fx_max(33700-self.skin,0);                    // cold skin narrows the vessels; shivering waits until it is colder still
+        int warm=hot*(300+fx_clamp((self.skin-29000)*700/4700,0,700))/1000+fx_max(self.skin-33700,0)/10;
+        int want=(1000+hot*56)*1000/(1000+cold*5/10);self.flow+=(fx_clamp(want,120,67000)-self.flow)/40;
+        self.sweat+=(fx_clamp(warm*34/100,0,1400)-self.sweat)/60;
+        // Shivering: the skin's cold calls for a little, the core's for much more.
+        self.shiver=fx_clamp(fx_max(31000-self.skin,0)*4+fx_max(36500-self.core,0)*520/100,0,400000);
+        int out_=(self.core-self.skin)*self.carries()/1000;
+        int lost=(self.skin-self.air)*73/10;int dry=11000+self.sweat*675;                                               // to the air; and by water, which takes 0.675 W for each gram an hour
+        // Sweat that runs off cools nothing, and evaporation cannot carry the skin below the wet air about it: at most to
+        // two degrees under the air, which stands here for the wet-bulb temperature of ordinary air.
+        int floor_=self.air-2000;if(self.skin-floor_<2000){dry=dry*fx_max(self.skin-floor_,0)/2000;}
+        self.core+=(self.makes+self.shiver-out_-7000)/223000;self.skin+=(out_-lost-dry)/24000;self.near(out_-lost-dry);
+    }
+    void near(int left){if(fx_abs(left)<24000&&left!=0){if(left>8000){self.skin+=1;}else if(left< -8000){self.skin-=1;}}}
+}
+export Warmth warmth(int air){return warmth_making(air,105000);}
+// A body making so much heat at rest, in thousandths of a watt.
+export Warmth warmth_making(int air,int makes){return new Warmth{core:36800,skin:33700,air:fx_clamp(air,-20000,50000),makes:fx_clamp(makes,40000,220000),flow:1000,sweat:0,shiver:0};}

@@ -23,7 +23,14 @@ export struct Rough { List<int> t;
         return ((a*(256-f)+b*f)*(256-g)+(c*(256-f)+d*f)*g)*1000/67043328;}
 }
 export Rough rough(){List<int> t=new List<int>();for(int i=0;i<16384;i+=1){t.push(dice(i,4177));}return new Rough{t:t};}
-export struct Field { Scene s;Day d;Lamp sun;List<Lamp> sky;Roots root;List<int> lin;List<int> tone;P3 mid;int reach;int foot;int gone;Dust dust;Shot shot;Relief under;int dent;List<int> flow;int passing;Rough noise;P3 was;P3 was_n;int run_;int wr;int wg;int wb;List<int> glow;List<int> frames;int r;int g;int b;
+// A trench across the ground: x of its near edge, where those who attack come to it, and its width and depth; it runs along z, and they go toward -x.
+export struct Cut { int x;int wide;int deep; }
+// How high the ground stands: level but for the trenches. Each has the earth that was dug from it in a low bank along both sides, more on the side the
+// enemy is, a broken edge, and walls that have crumbled a little.
+export int ground_by(Rough noise,Cut c,int x,int z){int edge=(noise.at_(z,c.x+40,640)-500)*13/100+(noise.at_(z+3000,c.x,170)-500)*7/100;int s=c.x-x;int off=-s;int high=235;if(s*2>c.wide){off=s-c.wide;high=125;}off+=edge;
+    if(off<0){int in_=m_min(-off*c.deep/190,c.deep);int lump=(noise.at_(x,z,260)-500)*m_min(-off,120)/900;if(in_==c.deep){lump+=(noise.at_(x+900,z,420)-500)*12/100;}return lump-in_;}
+    if(off>1250){return 0;}int k=m_clamp((off-90)*1000/330,0,1000);if(off>420){k=m_clamp((1250-off)*1000/830,0,1000);}k=k*k/1000*(3000-2*k)/1000;return high*k/1000*(640+noise.at_(x,z,900)*72/100)/1000+(noise.at_(x+500,z,240)-500)*k/1000*42/1000+(noise.at_(x+900,z,90)-500)*k/1000*15/1000;}
+export struct Field { Swells lies; List<Cut> cuts; Scene s;Day d;Lamp sun;List<Lamp> sky;Roots root;List<int> lin;List<int> tone;P3 mid;int reach;int foot;int gone;Dust dust;Shot shot;Relief under;int dent;List<int> flow;int passing;Rough noise;P3 was;P3 was_n;int run_;int wr;int wg;int wb;List<int> glow;List<int> frames;int r;int g;int b;
     int seen(Lamp q,P3 p,P3 n,bool fine){Lens l=q.map.l;int off=l.wide*2/l.w+4;int x=p.x+n.x*off/16384-l.eye.x;int y=p.y+n.y*off/16384-l.eye.y;int z=p.z+n.z*off/16384-l.eye.z;
         int d=(x*l.ahead.x+y*l.ahead.y+z*l.ahead.z)/EYE;int a=(x*l.right.x+y*l.right.y+z*l.right.z)/EYE;int b=(x*l.up.x+y*l.up.y+z*l.up.z)/EYE;int u=l.w*8+a*16*l.w/l.wide-8;int v=l.h*8-b*16*l.w/l.wide-8;int c=u>>4;int r=v>>4;if(c<2||r<2||c+3>=l.w||r+3>=l.h){return 256;}
         int want=DEEP/4096-d*65536;List<int> m=q.map.deep;int o=r*l.w+c;if(!fine){if(m[o]>want){return 0;}return 256;}
@@ -92,7 +99,21 @@ export struct Field { Scene s;Day d;Lamp sun;List<Lamp> sky;Roots root;List<int>
             int k2=16384-nv;int sheen=(330+k2*13/100)*m_max(n.y+7000,0)/23384*amb/1000;or+=(y.zr+y.hr)/2*sheen/30000;og+=(y.zg+y.hg)/2*sheen/30000;ob+=(y.zb+y.hb)/2*sheen/30000;}
         self.r=or;self.g=og;self.b=ob;
     }
-    void ground(P3 at_,int far,int foot){P3 p=p3(at_.x-self.gone,at_.y,at_.z);
+    int by_cut_(int x){for(int i=0;i<self.cuts.len();i+=1){Cut c=self.cuts[i];if(x<c.x+1380&&x>c.x-c.wide-1380){return i;}}return -1;}
+    // How far along a line of sight the ground is met, 0 if it is not. Over swells it goes on by what is certainly clear, since no slope here is steeper than one in six;
+    // trenches are for level ground only, and swells win where a scene has both. Past three kilometres the ground is not followed.
+    int lands_(P3 eye,P3 e){Swells g=self.lies;if(g.fall==0&&g.big==0){if(e.y>=0){return 0;}return eye.y*EYE/(-e.y);}
+        int z=0;int close=m_max(m_abs(e.y)+EYE/6,EYE/12);for(int k=0;k<160;k+=1){int over=eye.y+e.y*z/EYE-g.at_(eye.x+e.x*z/EYE,eye.z+e.z*z/EYE);if(over<=m_max(z/4000,2)){return z;}z+=over*(EYE/64)/(close/64)+1;if(z>3000000){break;}}
+        if(e.y>=0||z>3000000){return 0;}return z;}
+    // How far along a line of sight the ground near a trench is met, or -1.
+    int met_(P3 eye,P3 e,int flat_){for(int i=0;i<self.cuts.len();i+=1){Cut c=self.cuts[i];if(e.x==0){continue;}int a=(c.x+1370-eye.x)*EYE/e.x;int b=(c.x-c.wide-1370-eye.x)*EYE/e.x;if(a>b){int o=a;a=b;b=o;}a=m_max(a,m_max((330-eye.y)*EYE/m_min(e.y,-1),0));b=m_min(b,(-c.deep-90-eye.y)*EYE/m_min(e.y,-1));if(a>=b||flat_<a){continue;}
+            int z=a;int before=a;int step=m_max(m_min(70*EYE/m_max(m_abs(e.x),EYE/9),70*EYE/m_max(m_abs(e.y),EYE/40)),a/500+6);
+            while(z<b){int h=ground_by(self.noise,c,eye.x+e.x*z/EYE,eye.z+e.z*z/EYE);if(eye.y+e.y*z/EYE<=h){int lo=before;int hi=z;for(int k=0;k<7;k+=1){int mid=(lo+hi)/2;if(eye.y+e.y*mid/EYE<=ground_by(self.noise,c,eye.x+e.x*mid/EYE,eye.z+e.z*mid/EYE)){hi=mid;}else{lo=mid;}}return hi;}before=z;z+=step;}
+            if(flat_>a&&flat_<b){return b;}}
+        return -1;}
+    // Whether the sun reaches a place by a trench over the ground between, 0 to 256.
+    int lit_(Cut c,P3 at_){P3 q=self.d.sun;int least=256;for(int k=1;k<44;k+=1){int go=k*k*2+k*24;int x=at_.x+q.x*go/16384;int y=at_.y+q.y*go/16384+14;if(y>330||x>c.x+1380||x<c.x-c.wide-1380){break;}int over=y-ground_by(self.noise,c,x,at_.z+q.z*go/16384);if(over<=0){return 0;}least=m_min(least,over*256*16/m_max(go,1));}return least;}
+    void ground(P3 at_,int far,int foot){int dip=at_.y;bool rolls=self.lies.fall!=0||self.lies.big!=0;if(rolls){dip=0;}P3 p=p3(at_.x-self.gone+dip*9/8,dip,at_.z+dip/2);
         Day y=self.d;int e=y.earth;int r=self.lin[(e>>16)&255];int g=self.lin[(e>>8)&255];int b=self.lin[e&255];P3 n=p3(0,16384,0);
         if(y.plain==0){
             // Baked earth: broad stains, a crust broken by hooves, and gravel. Each size of roughness shows only where a pixel is small enough to hold it.
@@ -106,19 +127,24 @@ export struct Field { Scene s;Day d;Lamp sun;List<Lamp> sky;Roots root;List<int>
             // Dead scrub, too far off to be made of stalks: a tuft is a dark foot and a pale top.
             if(far>7000&&foot<140){int cell=900;int i=(p.x+9000000)/cell;int j=(p.z+9000000)/cell;int q=dice(i,j+31);if(q>560+self.noise.at_(p.x,p.z,9000)*3/10){int cx=i*cell+200+dice(i+3,j)/2-9000000;int cz=j*cell+200+dice(i,j+3)/2-9000000;int dx=p.x-cx;int dz=(p.z-cz);int rr=70+q%90;int dd=dx*dx/2+dz*dz/3;if(dd<rr*rr){int in_=(rr*rr-dd)*1000/(rr*rr);f=f*(1000-in_*38/100)/1000;b=b*(1000-in_/4)/1000;}}}
             r=r*f/1000;g=g*f/1000;b=b*f/1000;}
-        int nl=m_max((n.x*y.sun.x+n.y*y.sun.y+n.z*y.sun.z)/16384,0);int sh=256;P3 up=p3(0,16384,0);sh=self.seen(self.sun,at_,up,true);bool near=m_abs(at_.x-self.mid.x)<self.reach&&m_abs(at_.z-self.mid.z)<self.reach;self.bathed(p3(at_.x,2000,at_.z),n,false);int ir=self.r;int ig=self.g;int ib=self.b;
-        if(near){self.foot=foot*16;self.bathed(at_,up,true);ir=self.r;ig=self.g;ib=self.b;}
+        int dug=-1;if(rolls){Swells q=self.lies;int sx=(q.at_(at_.x+400,at_.z)-q.at_(at_.x-400,at_.z))*16384/800;int sz=(q.at_(at_.x,at_.z+400)-q.at_(at_.x,at_.z-400))*16384/800;n=self.root.unit(n.x-sx,n.y,n.z-sz);}else{dug=self.by_cut_(at_.x);}int open_=1000;int lit=256;if(dug>=0){Cut c=self.cuts[dug];int by=m_max(foot,9);int sx=(ground_by(self.noise,c,at_.x+by,at_.z)-ground_by(self.noise,c,at_.x-by,at_.z))*16384/(by*2);int sz=(ground_by(self.noise,c,at_.x,at_.z+by)-ground_by(self.noise,c,at_.x,at_.z-by))*16384/(by*2);n=self.root.unit(n.x-sx/2,n.y/2,n.z-sz/2);
+            // earth fresh from under the crust: darker and redder while it is damp, and pale where it has dried on the bank
+            int fresh=0;if(at_.y<-30){fresh=m_clamp(-at_.y*2,0,1000);open_=m_clamp(1000+at_.y*760/m_max(c.wide,1),260,1000);}else if(at_.y>15){fresh=-m_clamp(at_.y*4,0,500);}int layer=(self.noise.at_(at_.y*5,at_.z/9,300)-500)*fresh/5000;r=r*(1000-fresh*22/100+layer)/1000;g=g*(1000-fresh*30/100+layer)/1000;b=b*(1000-fresh*36/100+layer)/1000;lit=self.lit_(c,at_);}
+        int nl=m_max((n.x*y.sun.x+n.y*y.sun.y+n.z*y.sun.z)/16384,0);int sh=256;P3 up=p3(0,16384,0);sh=self.seen(self.sun,at_,up,true)*lit/256;bool near=m_abs(at_.x-self.mid.x)<self.reach&&m_abs(at_.z-self.mid.z)<self.reach;self.bathed(p3(at_.x,2000,at_.z),n,false);int ir=self.r;int ig=self.g;int ib=self.b;
+        if(near){self.foot=foot*16;self.bathed(at_,up,true);ir=self.r;ig=self.g;ib=self.b;}ir=ir*open_/1000;ig=ig*open_/1000;ib=ib*open_/1000;
         self.r=r*(y.sr*nl/16384*sh/256+ir)/4096;self.g=g*(y.sg*nl/16384*sh/256+ig)/4096;self.b=b*(y.sb*nl/16384*sh/256+ib)/4096;
     }
     // Low hills a long way off, two ranges of them, pale with the air between.
     void hills(P3 d){int a=d.x*16384/m_max(m_abs(d.x)+m_abs(d.z),1);if(d.z>0){a=32768-a;}a+=80000;for(int k=0;k<2;k+=1){int top=90+k*(-60)+(self.noise.at_(a+k*9000,7,3400)*(330-k*150)+self.noise.at_(a+k*5000,99,900)*120+self.noise.at_(a,55+k,260)*34)/1000;if(d.y<top){Day y=self.d;int e=y.earth;int f=300+k*190;int r=self.lin[(e>>16)&255]*(y.sr/3+y.zr)/4096;int g=self.lin[(e>>8)&255]*(y.sg/3+y.zg)/4096;int b=self.lin[e&255]*(y.sb/3+y.zb)/4096;int hr=self.r;int hg=self.g;int hb=self.b;int edge=m_min((top-d.y)*1000/14,1000);self.r=hr+(r-hr)*f/1000*edge/1000;self.g=hg+(g-hg)*f/1000*edge/1000;self.b=hb+(b-hb)*f/1000*edge/1000;}}}
     void sample(Sight v,int x,int y){
-        Lens l=v.l;P3 e=ray(l,x,y);int o=y*l.w+x;int t=v.which[o];P3 d=self.root.unit(e.x/64,e.y/64,e.z/64);int z=0;if(t>=0){z=distance_at(v,o);}int far=0;if(e.y<0){far=l.eye.y*EYE/(-e.y);}
+        Lens l=v.l;P3 e=ray(l,x,y);int o=y*l.w+x;int t=v.which[o];P3 d=self.root.unit(e.x/64,e.y/64,e.z/64);int z=0;if(t>=0){z=distance_at(v,o);}int far=0;bool rolls=self.lies.fall!=0||self.lies.big!=0;if(e.y<0||rolls){far=self.lands_(l.eye,e);if(!rolls&&self.cuts.len()>0){int near_cut=self.met_(l.eye,e,far);if(near_cut>0){far=near_cut;}}}int falls=0;if(rolls){falls=self.lies.at_(l.eye.x+e.x*far/EYE,l.eye.z+e.z*far/EYE);}else if(far>0&&self.cuts.len()>0&&self.by_cut_(l.eye.x+e.x*far/EYE)>=0){falls=l.eye.y+e.y*far/EYE;}
         if(t>=0&&(far==0||z<=far+30)){P3 p=p3(l.eye.x+e.x*(z*16)/EYE/16,l.eye.y+e.y*(z*16)/EYE/16,l.eye.z+e.z*(z*16)/EYE/16);self.foot=z*16/l.focal*2;self.surface(t,p,d);}
-        else if(far>0&&far<40000000){z=far;P3 p=p3(l.eye.x+e.x*far/EYE,0,l.eye.z+e.z*far/EYE);self.ground(p,far,far/l.focal+1);}
+        else if(far>0&&far<40000000){z=far;P3 p=p3(l.eye.x+e.x*far/EYE,falls,l.eye.z+e.z*far/EYE);self.ground(p,far,far/l.focal+1);}
         else{self.sky_of(d.x,m_max(d.y,0),d.z);if(self.d.plain==0){self.hills(d);}return;}
         int r=self.r;int g=self.g;int b=self.b;int q=z/64*1000/m_max(self.d.haze/64,1);int f=1000-1000000/(1000+q+q*q/2000);self.sky_of(d.x,250,d.z);self.r=r+(self.r-r)*f/1000;self.g=g+(self.g-g)*f/1000;self.b=b+(self.b-b)*f/1000;
     }
+    // For a scene hundreds of metres long: shadows are worked out finely round one place, so many mm across, and there are none beyond it.
+    void shades(P3 mid,int across){self.sun=lamp_on(self.s,self.d.sun,DAY_MAP,mid,across);List<Lamp> l=new List<Lamp>();for(int i=0;i<self.sky.len();i+=1){l.push(lamp_on(self.s,self.sky[i].way,GLOW_MAP,mid,across));}self.sky=l;}
     int shown(int c){return self.tone[m_clamp(c/4,0,8191)];}
     Pixmap take(Lens want){
         int w=want.w;int h=want.h;Lens fine=new Lens{eye:want.eye,right:want.right,up:want.up,ahead:want.ahead,w:w*2,h:h*2,focal:want.focal*2,flat:false,wide:0,mirror:false};Sight v=sight(self.s,fine);Pixmap pm=new_pixmap(w,h);
@@ -130,7 +156,7 @@ export struct Field { Scene s;Day d;Lamp sun;List<Lamp> sky;Roots root;List<int>
     Pixmap swept(Lens l,Sight v,Pixmap pm){int w=l.w;int h=l.h;List<int> vx=new List<int>(w*h,0);List<int> vy=new List<int>(w*h,0);List<int> far=new List<int>(w*h,90000000);Scene s=self.s;
         for(int y=0;y<h;y+=1){for(int x=0;x<w;x+=1){int o=(y*2+1)*w*2+x*2+1;int t=v.which[o];P3 e=ray(l,x,y);int z=0;P3 m=p3(self.passing,0,0);
             if(t>=0){z=distance_at(v,o);int a=s.tri[t*3];if(a*3+2<self.flow.len()){int b=s.tri[t*3+1];int c=s.tri[t*3+2];m=p3((self.flow[a*3]+self.flow[b*3]+self.flow[c*3])*16/3,(self.flow[a*3+1]+self.flow[b*3+1]+self.flow[c*3+1])*16/3,(self.flow[a*3+2]+self.flow[b*3+2]+self.flow[c*3+2])*16/3);}else{m.x=m.x*16;}}
-            else if(e.y<0){z=l.eye.y*EYE/(-e.y);m.x=m.x*16;}else{continue;}
+            else{z=self.lands_(l.eye,e);if(z<=0){continue;}m.x=m.x*16;}
             if(z<200){continue;}int i=y*w+x;far[i]=z;int a=(m.x*l.right.x+m.y*l.right.y+m.z*l.right.z)/EYE;int b=(m.x*l.up.x+m.y*l.up.y+m.z*l.up.z)/EYE;int d=(m.x*l.ahead.x+m.y*l.ahead.y+m.z*l.ahead.z)/EYE;
             vx[i]=m_clamp((a*l.focal-(x-w/2)*d)/z,-640,640);vy[i]=m_clamp((-b*l.focal-(y-h/2)*d)/z,-640,640);}}      // sixteenths of a pixel
         // The fastest thing in each square, and then in the squares round it.
@@ -148,7 +174,7 @@ export struct Field { Scene s;Day d;Lamp sun;List<Lamp> sky;Roots root;List<int>
         return o;}
     // What is nearer or further than the focus falls out of it, by the thin lens: a disc on the film as wide as the iris seen from there.
     Pixmap lensed(Lens l,Sight v,Pixmap pm){int w=l.w;int h=l.h;List<int> size=new List<int>(w*h,0);List<int> far=new List<int>(w*h,0);Shot c=self.shot;
-        for(int y=0;y<h;y+=1){for(int x=0;x<w;x+=1){int k=v.deep[(y*2+1)*w*2+x*2+1];int z=90000000;if(k>0){z=DEEP/k;}P3 e=ray(l,x,y);if(e.y<0){z=m_min(z,l.eye.y*EYE/(-e.y));}far[y*w+x]=z;size[y*w+x]=m_min(m_abs(z-c.focus)*16/m_max(z/64,1)*l.focal/64*c.open/m_max(c.focus,1)/2,13*16);}}      // sixteenths of a pixel, its radius
+        for(int y=0;y<h;y+=1){for(int x=0;x<w;x+=1){int k=v.deep[(y*2+1)*w*2+x*2+1];int z=90000000;if(k>0){z=DEEP/k;}P3 e=ray(l,x,y);int g=self.lands_(l.eye,e);if(g>0){z=m_min(z,g);}far[y*w+x]=z;size[y*w+x]=m_min(m_abs(z-c.focus)*16/m_max(z/64,1)*l.focal/64*c.open/m_max(c.focus,1)/2,13*16);}}      // sixteenths of a pixel, its radius
         Pixmap o=new_pixmap(w,h);List<int> back=new List<int>();for(int i=0;i<256;i+=1){back.push(i*i);}
         for(int y=0;y<h;y+=1){for(int x=0;x<w;x+=1){int i=y*w+x;int mine=size[i];int own=pm.px[i];int r=back[(own>>16)&255];int g=back[(own>>8)&255];int b=back[own&255];int all=1;int turn_1=dice(x,y)*4;
             int wide=mine;if(mine<16){ // a sharp place may still be overlapped by something nearer that is not
@@ -180,6 +206,6 @@ int film_(int c){int x=c*112/100;int top=x*(251*x/100+123)/4096;int low=x*(243*x
 export Field field(Scene s,Day d){
     List<Lamp> l=new List<Lamp>();for(int i=0;i<GLOW;i+=1){int y=16384*(2*i+1)/(2*GLOW);int out_=m_isqrt(16384*16384-y*y);int a=i*1565+200;l.push(lamp(s,p3(out_*m_cos(a)/16384,y,out_*m_sin(a)/16384),GLOW_MAP));}
     List<int> lin=new List<int>();for(int i=0;i<256;i+=1){lin.push(i*i*4096/65025);}List<int> tone=new List<int>();for(int i=0;i<8192;i+=1){int x=i*4;tone.push(film_(x));}
-    Field f=new Field{s:s,d:d,sun:lamp(s,d.sun,DAY_MAP),sky:l,root:roots(),lin:lin,tone:tone,mid:p_mix(s.lo,s.hi,1,2),reach:m_max(s.hi.x-s.lo.x,s.hi.z-s.lo.z)*9/10+600,foot:16,gone:0,dust:new Dust{l:new List<int>()},shot:plain_shot(),under:relief(),dent:0,flow:new List<int>(),passing:0,noise:rough(),was:p3(0,0,0),was_n:p3(0,0,0),run_:99,wr:0,wg:0,wb:0,glow:new List<int>(),frames:new List<int>(),r:0,g:0,b:0};
+    Field f=new Field{lies:level_(),cuts:new List<Cut>(),s:s,d:d,sun:lamp(s,d.sun,DAY_MAP),sky:l,root:roots(),lin:lin,tone:tone,mid:p_mix(s.lo,s.hi,1,2),reach:m_max(s.hi.x-s.lo.x,s.hi.z-s.lo.z)*9/10+600,foot:16,gone:0,dust:new Dust{l:new List<int>()},shot:plain_shot(),under:relief(),dent:0,flow:new List<int>(),passing:0,noise:rough(),was:p3(0,0,0),was_n:p3(0,0,0),run_:99,wr:0,wg:0,wb:0,glow:new List<int>(),frames:new List<int>(),r:0,g:0,b:0};
     for(int i=0;i<GLOW;i+=1){P3 w=l[i].way;f.sky_of(w.x,w.y,w.z);f.glow.push(f.r);f.glow.push(f.g);f.glow.push(f.b);}return f;
 }

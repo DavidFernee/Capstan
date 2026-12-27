@@ -1,0 +1,329 @@
+// Keel medical library: form/solid. A piece of anatomy as a solid: how far any place is from its surface, below nothing
+// inside. It is built up as a sculptor builds in clay, a lump at a time, each melted into the last or cut out of it.
+//   Solid s=solid(HEART,MYOCARDIUM);s.egg(p,r,40);s.limb(a,20,b,14,30);s.hollow();s.egg(q,t,10);
+// Written for Keel. Known methods used: distance fields melted together by a polynomial, and the approximate distance to an
+// ellipsoid, both as published by I. Quilez; curves by Catmull and Rom (1974).
+// Places and sizes are given in tenths of a millimetre and kept in 1024ths. Axes are Keel's: -X is in front, +Y is up and
+// +Z is the body's own left.
+export struct Spot { int x;int y;int z; }
+export Spot spot(int x,int y,int z){return new Spot{x:x,y:y,z:z};}
+// The same place on the other side of the body.
+export Spot mirrored(Spot a,int side){return spot(a.x,a.y,a.z*side);}
+export const int STEP=20;                                                     // whole numbers to a lump
+const int EGG=0;const int LIMB=1;const int SLAB=2;
+const int ADD=0;const int CUT=1;const int KEEP=2;
+// How a surface is roughened, once its lumps are laid. See relief().
+export const int SMOOTH=0;export const int GRAINED=1;export const int FOLDED=2;export const int COBBLED=3;export const int PITTED=4;export const int RIBBED=5;export const int LOBED=6;export const int FIBRED=7;
+export struct Solid {
+    int structure;int tissue;List<int> lumps;int mode;int side;
+    int relief_;int cell;int height;int seed;                                 // roughening: kind, grain (a power of two), height
+    int layer;                                                                // which cuts pass through it: see form/scan
+    List<int> lo;List<int> hi;
+    void hollow(){self.mode=CUT;}                                             // what follows is cut away
+    void build(){self.mode=ADD;}                                              // what follows is added
+    void within(){self.mode=KEEP;}                                            // only what lies inside what follows is kept
+    void rough(int kind,int cell,int height){self.relief_=kind;self.cell=cell;self.height=tenths(height)/10;}
+    void in_layer(int which){self.layer=which;}
+    void reach_(Spot a,int r){
+        if(self.mode!=ADD){return;}
+        int x=tenths(a.x);int y=tenths(a.y);int z=tenths(a.z);int q=tenths(r);
+        self.lo[0]=fx_min(self.lo[0],x-q);self.lo[1]=fx_min(self.lo[1],y-q);self.lo[2]=fx_min(self.lo[2],z-q);
+        self.hi[0]=fx_max(self.hi[0],x+q);self.hi[1]=fx_max(self.hi[1],y+q);self.hi[2]=fx_max(self.hi[2],z+q);
+    }
+    // An egg: half its length along each of its own axes, which are turned by yaw, pitch and roll in tenths of a degree.
+    int how_many(){return self.lumps.len()/STEP;}                             // how many lumps the solid is made of
+    void egg(Spot at_,Spot r,int melt){self.turned_egg(at_,r,0,0,0,melt);}
+    void turned_egg(Spot at_,Spot r,int yaw,int pitch,int roll,int melt){self.turned_(EGG,at_,r,yaw,pitch,roll,melt);}
+    // A block with every edge rounded by round.
+    void slab(Spot at_,Spot r,int yaw,int pitch,int roll,int round,int melt){self.turned_(SLAB,at_,r,yaw,pitch,roll,melt);self.lumps[self.lumps.len()-2]=tenths(round);}
+    void turned_(int kind,Spot at_,Spot r,int yaw,int pitch,int roll,int melt){
+        List<int> l=self.lumps;l.push(self.mode);l.push(kind);l.push(tenths(melt));
+        l.push(tenths(at_.x));l.push(tenths(at_.y));l.push(tenths(at_.z));l.push(fx_max(tenths(r.x),64));l.push(fx_max(tenths(r.y),64));l.push(fx_max(tenths(r.z),64));
+        int cy=fx_cos(yaw*ONE/3600)>>2;int sy=fx_sin(yaw*ONE/3600)>>2;int cp=fx_cos(pitch*ONE/3600)>>2;int sp=fx_sin(pitch*ONE/3600)>>2;int cr=fx_cos(roll*ONE/3600)>>2;int sr=fx_sin(roll*ONE/3600)>>2;
+        // Rows are the lump's own axes as the body sees them.
+        l.push((cy*cp)>>14);l.push(sp);l.push((-sy*cp)>>14);
+        l.push((sy*sr-((cy*sp)>>14)*cr)>>14);l.push((cp*cr)>>14);l.push((cy*sr+((sy*sp)>>14)*cr)>>14);
+        l.push((sy*cr+((cy*sp)>>14)*sr)>>14);l.push((-cp*sr)>>14);l.push((cy*cr-((sy*sp)>>14)*sr)>>14);
+        l.push(0);l.push(0);self.reach_(at_,fx_max(r.x,fx_max(r.y,r.z))*18/10);
+    }
+    // A rounded bar from one place to another, thick at each end by its own radius.
+    void limb(Spot a,int ra,Spot b,int rb,int melt){
+        List<int> l=self.lumps;int ax=tenths(a.x);int ay=tenths(a.y);int az=tenths(a.z);int dx=tenths(b.x)-ax;int dy=tenths(b.y)-ay;int dz=tenths(b.z)-az;
+        l.push(self.mode);l.push(LIMB);l.push(tenths(melt));l.push(ax);l.push(ay);l.push(az);l.push(dx);l.push(dy);l.push(dz);
+        l.push(tenths(ra));l.push(tenths(rb)-tenths(ra));l.push(fx_max(dx*dx+dy*dy+dz*dz,1));for(int i=0;i<8;i+=1){l.push(0);}
+        self.reach_(a,ra);self.reach_(b,rb);
+    }
+    // A tube through a run of places, smooth at every bend, its radius going evenly from one end to the other.
+    void run_(List<Spot> way,int from,int to_,int melt){
+        List<Spot> p=curve(way,5);int n=p.len()-1;
+        for(int i=0;i<n;i+=1){self.limb(p[i],from+(to_-from)*i/n,p[i+1],from+(to_-from)*(i+1)/n,melt);}
+    }
+}
+export Solid solid(int structure,int tissue){
+    int far=1<<30;return new Solid{structure:structure,tissue:tissue,lumps:new List<int>(),mode:ADD,side:0,relief_:SMOOTH,cell:10,height:0,seed:structure*131+1,layer:0,
+        lo:new List<int>(3,far),hi:new List<int>(3,-far)};
+}
+export List<Spot> way3(Spot a,Spot b,Spot c){List<Spot> l=new List<Spot>();l.push(a);l.push(b);l.push(c);return l;}
+export List<Spot> way4(Spot a,Spot b,Spot c,Spot d){List<Spot> l=way3(a,b,c);l.push(d);return l;}
+export List<Spot> way5(Spot a,Spot b,Spot c,Spot d,Spot e){List<Spot> l=way4(a,b,c,d);l.push(e);return l;}
+export List<Spot> way6(Spot a,Spot b,Spot c,Spot d,Spot e,Spot f){List<Spot> l=way5(a,b,c,d,e);l.push(f);return l;}
+// A smooth line through the places given (Catmull and Rom), so many pieces between each two.
+export List<Spot> curve(List<Spot> w,int pieces){
+    List<Spot> o=new List<Spot>();int n=w.len();
+    for(int i=0;i<n-1;i+=1){
+        Spot a=w[fx_max(i-1,0)];Spot b=w[i];Spot c=w[i+1];Spot d=w[fx_min(i+2,n-1)];
+        for(int k=0;k<pieces;k+=1){
+            int f=k*1024/pieces;int g=f*f/1024;int h=g*f/1024;int wa=-f+2*g-h;int wb=2048-5*g+3*h;int wc=f+4*g-3*h;int wd=h-g;
+            o.push(spot((a.x*wa+b.x*wb+c.x*wc+d.x*wd)/2048,(a.y*wa+b.y*wb+c.y*wc+d.y*wd)/2048,(a.z*wa+b.z*wb+c.z*wc+d.z*wd)/2048));
+        }
+    }
+    o.push(w[n-1]);return o;
+}
+// Two distances melted together over a width k.
+int melt_(int a,int b,int k){int d=fx_abs(a-b);int m=fx_min(a,b);if(d>=k){return m;}int h=k-d;return m-h*h/(4*k);}
+// How far a place is from one lump alone.
+int from_lump(List<int> l,int o,int x,int y,int z){
+    int px=x-l[o+3];int py=y-l[o+4];int pz=z-l[o+5];int kind=l[o+1];
+    if(kind==LIMB){
+        int bx=l[o+6];int by=l[o+7];int bz=l[o+8];int h=fx_clamp(((px*bx+py*by+pz*bz)<<12)/l[o+11],0,4096);
+        px-=(bx*h)>>12;py-=(by*h)>>12;pz-=(bz*h)>>12;
+        return fx_sqrt(px*px+py*py+pz*pz)-l[o+9]-((l[o+10]*h)>>12);
+    }
+    int u=(px*l[o+9]+py*l[o+10]+pz*l[o+11])>>14;int v=(px*l[o+12]+py*l[o+13]+pz*l[o+14])>>14;int w=(px*l[o+15]+py*l[o+16]+pz*l[o+17])>>14;
+    int rx=l[o+6];int ry=l[o+7];int rz=l[o+8];
+    if(kind==EGG){
+        int a=(u<<12)/rx;int b=(v<<12)/ry;int c=(w<<12)/rz;int k0=fx_sqrt(a*a+b*b+c*c);
+        a=(a<<12)/rx;b=(b<<12)/ry;c=(c<<12)/rz;int k1=fx_sqrt(a*a+b*b+c*c);
+        if(k1<1){return -fx_min(rx,fx_min(ry,rz));}
+        return k0*(k0-4096)/k1;
+    }
+    int round=l[o+18];int a=fx_abs(u)-rx+round;int b=fx_abs(v)-ry+round;int c=fx_abs(w)-rz+round;
+    int in_=fx_min(fx_max(a,fx_max(b,c)),0);a=fx_max(a,0);b=fx_max(b,0);c=fx_max(c,0);
+    return fx_sqrt(a*a+b*b+c*c)+in_-round;
+}
+int joined_(int op,int best,int d,int k){
+    if(op==ADD){if(best>(1<<39)){return d;}return melt_(best,d,k);}
+    if(op==CUT){return -melt_(-best,d,k);}
+    return -melt_(-best,-d,k);
+}
+// How far a place is from the surface before it is roughened.
+export int plain_distance(List<int> l,int x,int y,int z){
+    int best=1<<40;int n=l.len();for(int o=0;o<n;o+=STEP){best=joined_(l[o],best,from_lump(l,o,x,y,z),fx_max(l[o+2],1));}return best;
+}
+// The same solid with only the lumps that can matter within reach of a place. A lump that adds is left out where what is
+// added in the same spell is nearer by more than the melt; one that cuts, where it does not reach what is there.
+export Solid near_only(Solid s,int x,int y,int z,int reach){
+    List<int> l=s.lumps;int n=l.len()/STEP;List<int> d=new List<int>(n,0);List<int> all=new List<int>(n,0);int best=1<<40;int first=0;
+    // Two lumps melt by the width of the later one, so each is judged by the widest there is.
+    int widest=0;for(int i=0;i<n;i+=1){widest=fx_max(widest,l[i*STEP+2]);}
+    for(int i=0;i<n;i+=1){
+        int o=i*STEP;d[i]=from_lump(l,o,x,y,z);int was=best;best=joined_(l[o],best,d[i],fx_max(l[o+2],1));
+        if(i>0&&l[o]!=l[o-STEP]){first=i;all[i]=was;}
+        if(l[o]==ADD){for(int k=first;k<=i;k+=1){all[k]=best;}}else if(i>first){all[i]=all[first];}
+    }
+    List<int> keep=new List<int>();
+    for(int i=0;i<n;i+=1){
+        int o=i*STEP;bool in_=true;
+        if(l[o]==ADD){in_=d[i]<=all[i]+widest+reach*3;}else if(l[o]==CUT){in_=d[i]<=widest-all[i]+reach*3;}
+        if(in_){for(int e=0;e<STEP;e+=1){keep.push(l[o+e]);}}
+    }
+    Solid q=solid(s.structure,s.tissue);q.lumps=keep;q.side=s.side;q.relief_=s.relief_;q.cell=s.cell;q.height=s.height;q.seed=s.seed;q.layer=s.layer;return q;
+}
+// The fine shape of a surface: how far it stands out from the smooth solid under it.
+export int relief(Solid s,int x,int y,int z,Cells c){
+    if(s.relief_==SMOOTH){return 0;}int e=s.cell;int n=0;
+    if(s.relief_==GRAINED){n=(fx_noise(x,y,z,e,s.seed)*2+fx_noise(x,y,z,e-1,s.seed+1))/3;}
+    else if(s.relief_==FOLDED){ // the folds of the brain: winding ridges, each about a centimetre across, parted by narrow clefts
+        int u=x+((fx_noise(x,y,z,e+1,s.seed)*3000)>>16)+((fx_noise(x,y,z,e,s.seed+3)*1500)>>16);int v=y+((fx_noise(x,y,z,e+1,s.seed+1)*3000)>>16)+((fx_noise(x,y,z,e,s.seed+4)*1500)>>16);int w=z+((fx_noise(x,y,z,e+1,s.seed+2)*3000)>>16);
+        int f=fx_abs(fx_noise(u,v,w,e,s.seed+5)*3+fx_noise(u,v,w,e-1,s.seed+6))/3;n=fx_min(fx_root(fx_min(f*3,ONE)),ONE)-ONE;
+    }
+    else if(s.relief_==COBBLED){fx_cells(c,x,y,z,e,s.seed);n=fx_step(c.gap,0,26000)-ONE;}
+    else if(s.relief_==PITTED){n=fx_noise(x,y,z,e,s.seed);n=-fx_max(n-14000,0)*2;}
+    else if(s.relief_==RIBBED){n=fx_sin(((y+((fx_noise(x,y,z,e+1,s.seed)*600)>>16))*(ONE>>6))>>(e-6));}
+    else if(s.relief_==LOBED){fx_cells(c,x,y+((fx_noise(x,y,z,e,s.seed+9)*900)>>16),z,e,s.seed);n=fx_step(c.gap,0,12000)-ONE+fx_noise(x,y,z,e-1,s.seed+1)/6;}
+    else{n=fx_noise(x*4,y/3,z*4,e,s.seed);}
+    return (n*s.height)>>16;
+}
+// Only near the surface is the fine shape worth working out.
+export int distance_to(Solid s,int x,int y,int z,Cells c){
+    int d=plain_distance(s.lumps,x,y,z);if(s.relief_==SMOOTH){return d;}
+    if(fx_abs(d)>s.height*2+2048){return d;}
+    return d-relief(s,x,y,z,c);
+}
+// Where the pieces of a solid actually lie: the box that holds their own places and ends, in millimetres. Unlike lo and
+// hi, which are generous so that nothing is missed, this says where the thing itself is.
+// How far a solid's lumps reach, in millimetres: the first three numbers the near corner, the last three the far one.
+// Unlike pieces_, which gives where the lumps are placed, this takes in how fat each one is, so it is the room the solid
+// really needs. Melting is not counted: it moves a surface by less than the melt itself.
+// The same solid turned about a place: yaw, pitch and roll in tenths of a degree, as turned_egg takes them. Every lump
+// is turned with it, its own axes too, so a bent knee carries the shin's bones, muscles and skin round with it rather
+// than sliding them. Radii and melting are untouched, so nothing changes size or softness by being moved.
+export Solid turned_about(Solid s,Spot at_,int yaw,int pitch,int roll){
+    int cy=fx_cos(yaw*ONE/3600)>>2;int sy=fx_sin(yaw*ONE/3600)>>2;int cp=fx_cos(pitch*ONE/3600)>>2;int sp=fx_sin(pitch*ONE/3600)>>2;int cr=fx_cos(roll*ONE/3600)>>2;int sr=fx_sin(roll*ONE/3600)>>2;
+    // The same three rows turned_() builds, in 16384ths.
+    List<int> r=new List<int>();
+    r.push((cy*cp)>>14);r.push(sp);r.push((-sy*cp)>>14);
+    r.push((sy*sr-((cy*sp)>>14)*cr)>>14);r.push((cp*cr)>>14);r.push((cy*sr+((sy*sp)>>14)*cr)>>14);
+    r.push((sy*cr+((cy*sp)>>14)*sr)>>14);r.push((-cp*sr)>>14);r.push((cy*cr-((sy*sp)>>14)*sr)>>14);
+    int px=tenths(at_.x);int py=tenths(at_.y);int pz=tenths(at_.z);
+    int far=1<<30;
+    Solid t=new Solid{structure:s.structure,tissue:s.tissue,lumps:new List<int>(),mode:s.mode,side:s.side,
+        relief_:s.relief_,cell:s.cell,height:s.height,seed:s.seed,layer:s.layer,lo:new List<int>(3,far),hi:new List<int>(3,-far)};
+    List<int> l=s.lumps;
+    for(int o=0;o<l.len();o+=STEP){
+        for(int k=0;k<STEP;k+=1){t.lumps.push(l[o+k]);}
+        int b=t.lumps.len()-STEP;
+        turn_three(t.lumps,b+3,r,px,py,pz,true);                              // where the lump sits
+        if(l[o+1]==1){turn_three(t.lumps,b+6,r,0,0,0,false);}                 // a tube's reach, turned but not moved
+        else{for(int row=0;row<3;row+=1){turn_rows(t.lumps,b+9+row*3,r);}}    // a lump's own axes
+        for(int k=0;k<3;k+=1){                                                // the box the solid is known to lie in, grown again
+            int far_=fx_max(t.lumps[b+6],fx_max(t.lumps[b+7],fx_max(t.lumps[b+8],t.lumps[b+9])))*2+t.lumps[b+2];
+            t.lo[k]=fx_min(t.lo[k],t.lumps[b+3+k]-far_);t.hi[k]=fx_max(t.hi[k],t.lumps[b+3+k]+far_);
+            if(s.lumps[o+1]==1){t.lo[k]=fx_min(t.lo[k],t.lumps[b+3+k]+t.lumps[b+6+k]-far_);t.hi[k]=fx_max(t.hi[k],t.lumps[b+3+k]+t.lumps[b+6+k]+far_);}
+        }
+    }
+    return t;
+}
+// Turns the three numbers at k about a place, or about nothing when it is not a place.
+void turn_three(List<int> l,int k,List<int> r,int px,int py,int pz,bool about){
+    int x=l[k]-px;int y=l[k+1]-py;int z=l[k+2]-pz;
+    int u=((x*r[0]+8192)>>14)+((y*r[1]+8192)>>14)+((z*r[2]+8192)>>14);      // rounded, not cut off, so a turn does not creep inwards
+    int v=((x*r[3]+8192)>>14)+((y*r[4]+8192)>>14)+((z*r[5]+8192)>>14);
+    int w=((x*r[6]+8192)>>14)+((y*r[7]+8192)>>14)+((z*r[8]+8192)>>14);
+    l[k]=u+px;l[k+1]=v+py;l[k+2]=w+pz;
+    if(!about){l[k]=u;l[k+1]=v;l[k+2]=w;}
+}
+// A row of the lump's own frame turns the other way about, since it reads the world rather than standing in it.
+void turn_rows(List<int> l,int k,List<int> r){
+    int x=l[k];int y=l[k+1];int z=l[k+2];
+    l[k]=((x*r[0]+8192)>>14)+((y*r[3]+8192)>>14)+((z*r[6]+8192)>>14);
+    l[k+1]=((x*r[1]+8192)>>14)+((y*r[4]+8192)>>14)+((z*r[7]+8192)>>14);
+    l[k+2]=((x*r[2]+8192)>>14)+((y*r[5]+8192)>>14)+((z*r[8]+8192)>>14);
+}
+// The same solid, carried bodily. by is in tenths of a millimetre, as every place here is.
+export Solid moved_(Solid s,Spot by){
+    int far=1<<30;
+    Solid t=new Solid{structure:s.structure,tissue:s.tissue,lumps:new List<int>(),mode:s.mode,side:s.side,
+        relief_:s.relief_,cell:s.cell,height:s.height,seed:s.seed,layer:s.layer,lo:new List<int>(3,far),hi:new List<int>(3,-far)};
+    int dx=tenths(by.x);int dy=tenths(by.y);int dz=tenths(by.z);
+    for(int i=0;i<s.lo.len();i+=1){t.lo[i]=s.lo[i];t.hi[i]=s.hi[i];}
+    t.lo[0]=t.lo[0]+dx;t.hi[0]=t.hi[0]+dx;t.lo[1]=t.lo[1]+dy;t.hi[1]=t.hi[1]+dy;t.lo[2]=t.lo[2]+dz;t.hi[2]=t.hi[2]+dz;
+    List<int> l=s.lumps;
+    for(int o=0;o<l.len();o+=STEP){
+        for(int k=0;k<STEP;k+=1){t.lumps.push(l[o+k]);}
+        int b=t.lumps.len()-STEP;int x=b+3;int y=b+4;int z=b+5;t.lumps[x]=t.lumps[x]+dx;t.lumps[y]=t.lumps[y]+dy;t.lumps[z]=t.lumps[z]+dz;
+    }
+    return t;
+}
+// The same solid, pulled out or squeezed along each of the three ways on its own: 1024ths again. A tube's girth follows
+// the two ways across it, since a tube has no girth of its own in a third direction.
+export Solid stretched(Solid s,Spot about,int by_x,int by_y,int by_z){
+    int gx=fx_clamp(by_x,64,8192);int gy=fx_clamp(by_y,64,8192);int gz=fx_clamp(by_z,64,8192);
+    int px=tenths(about.x);int py=tenths(about.y);int pz=tenths(about.z);int far=1<<30;
+    Solid t=new Solid{structure:s.structure,tissue:s.tissue,lumps:new List<int>(),mode:s.mode,side:s.side,
+        relief_:s.relief_,cell:s.cell,height:s.height,seed:s.seed,layer:s.layer,lo:new List<int>(3,far),hi:new List<int>(3,-far)};
+    List<int> l=s.lumps;int girth=(gx+gy+gz)/3;
+    for(int o=0;o<l.len();o+=STEP){
+        for(int k=0;k<STEP;k+=1){t.lumps.push(l[o+k]);}
+        int b=t.lumps.len()-STEP;
+        t.lumps[b+3]=px+(((t.lumps[b+3]-px)*gx)>>10);t.lumps[b+4]=py+(((t.lumps[b+4]-py)*gy)>>10);t.lumps[b+5]=pz+(((t.lumps[b+5]-pz)*gz)>>10);
+        if(l[o+1]==1){
+            t.lumps[b+6]=(t.lumps[b+6]*gx)>>10;t.lumps[b+7]=(t.lumps[b+7]*gy)>>10;t.lumps[b+8]=(t.lumps[b+8]*gz)>>10;
+            t.lumps[b+9]=(t.lumps[b+9]*girth)>>10;t.lumps[b+10]=(t.lumps[b+10]*girth)>>10;
+            int dx=t.lumps[b+6];int dy=t.lumps[b+7];int dz=t.lumps[b+8];t.lumps[b+11]=fx_max(dx*dx+dy*dy+dz*dz,1);
+            t.lumps[b+2]=(t.lumps[b+2]*girth)>>10;
+        }else{
+            t.lumps[b+6]=fx_max((t.lumps[b+6]*gx)>>10,64);t.lumps[b+7]=fx_max((t.lumps[b+7]*gy)>>10,64);t.lumps[b+8]=fx_max((t.lumps[b+8]*gz)>>10,64);
+            t.lumps[b+2]=(t.lumps[b+2]*girth)>>10;if(t.lumps[b+1]==2){t.lumps[b+18]=(t.lumps[b+18]*girth)>>10;}
+        }
+        for(int k=0;k<3;k+=1){
+            int wide=fx_max(t.lumps[b+6],fx_max(t.lumps[b+7],fx_max(t.lumps[b+8],t.lumps[b+9])))*2+t.lumps[b+2];
+            t.lo[k]=fx_min(t.lo[k],t.lumps[b+3+k]-wide);t.hi[k]=fx_max(t.hi[k],t.lumps[b+3+k]+wide);
+            if(l[o+1]==1){t.lo[k]=fx_min(t.lo[k],t.lumps[b+3+k]+t.lumps[b+6+k]-wide);t.hi[k]=fx_max(t.hi[k],t.lumps[b+3+k]+t.lumps[b+6+k]+wide);}
+        }
+    }
+    return t;
+}
+// The same solid, grown or shrunk about a place: by in 1024ths, so 1024 is as it was and 2048 twice as wide. Everything
+// goes with it — where each lump sits, how fat it is, how far a tube reaches and how softly the lumps melt together — so
+// a lung that fills is the same lung, larger, and not a different shape.
+export Solid grown_(Solid s,Spot about,int by){
+    int g=fx_clamp(by,64,8192);int px=tenths(about.x);int py=tenths(about.y);int pz=tenths(about.z);
+    int far=1<<30;
+    Solid t=new Solid{structure:s.structure,tissue:s.tissue,lumps:new List<int>(),mode:s.mode,side:s.side,
+        relief_:s.relief_,cell:s.cell,height:s.height,seed:s.seed,layer:s.layer,lo:new List<int>(3,far),hi:new List<int>(3,-far)};
+    List<int> l=s.lumps;
+    for(int o=0;o<l.len();o+=STEP){
+        for(int k=0;k<STEP;k+=1){t.lumps.push(l[o+k]);}
+        int b=t.lumps.len()-STEP;
+        t.lumps[b+2]=(t.lumps[b+2]*g)>>10;                                    // the melt
+        t.lumps[b+3]=px+(((t.lumps[b+3]-px)*g)>>10);t.lumps[b+4]=py+(((t.lumps[b+4]-py)*g)>>10);t.lumps[b+5]=pz+(((t.lumps[b+5]-pz)*g)>>10);
+        if(l[o+1]==1){
+            for(int k=0;k<3;k+=1){t.lumps[b+6+k]=(t.lumps[b+6+k]*g)>>10;}     // how far the tube reaches
+            t.lumps[b+9]=(t.lumps[b+9]*g)>>10;t.lumps[b+10]=(t.lumps[b+10]*g)>>10;
+            int dx=t.lumps[b+6];int dy=t.lumps[b+7];int dz=t.lumps[b+8];t.lumps[b+11]=fx_max(dx*dx+dy*dy+dz*dz,1);
+        }else{for(int k=0;k<3;k+=1){t.lumps[b+6+k]=fx_max((t.lumps[b+6+k]*g)>>10,64);}if(t.lumps[b+1]==2){t.lumps[b+18]=(t.lumps[b+18]*g)>>10;}}
+        for(int k=0;k<3;k+=1){
+            int wide=fx_max(t.lumps[b+6],fx_max(t.lumps[b+7],fx_max(t.lumps[b+8],t.lumps[b+9])))*2+t.lumps[b+2];
+            t.lo[k]=fx_min(t.lo[k],t.lumps[b+3+k]-wide);t.hi[k]=fx_max(t.hi[k],t.lumps[b+3+k]+wide);
+            if(l[o+1]==1){t.lo[k]=fx_min(t.lo[k],t.lumps[b+3+k]+t.lumps[b+6+k]-wide);t.hi[k]=fx_max(t.hi[k],t.lumps[b+3+k]+t.lumps[b+6+k]+wide);}
+        }
+    }
+    return t;
+}
+export List<int> span_(Solid s){
+    List<int> b=new List<int>();int far=1<<30;for(int k=0;k<3;k+=1){b.push(far);}for(int k=0;k<3;k+=1){b.push(-far);}
+    List<int> l=s.lumps;
+    for(int o=0;o<l.len();o+=STEP){
+        if(l[o]!=0){continue;}                                                // only what is added: a lump that cuts or keeps is not the solid's own reach
+        for(int end=0;end<2;end+=1){
+            if(end==1&&l[o+1]!=1){continue;}
+            for(int k=0;k<3;k+=1){
+                int v=l[o+3+k];int r=l[o+6+k];
+                if(l[o+1]==1){if(end==1){v+=r;}r=fx_max(l[o+9],l[o+9]+l[o+10]);}
+                v=v*10/MM;r=fx_max(r,0)*10/MM;
+                b[k]=fx_min(b[k],v-r);b[k+3]=fx_max(b[k+3],v+r);
+            }
+        }
+    }
+    for(int k=0;k<6;k+=1){b[k]=b[k]/10;}
+    return b;
+}
+// The box round just the material near one end of a solid, high or low, within `depth` millimetres of that end. A
+// whole bone's box says little about where its far end sits when the bone is oblique, and a joint is at an end.
+export List<int> end_box(Solid s,bool high,int depth){
+    List<int> w=span_(s);int cut=(w[1]+depth)*10;if(high){cut=(w[4]-depth)*10;}
+    List<int> b=new List<int>();int far=1<<30;for(int k=0;k<3;k+=1){b.push(far);}for(int k=0;k<3;k+=1){b.push(-far);}
+    List<int> l=s.lumps;
+    for(int o=0;o<l.len();o+=STEP){
+        if(l[o]!=0){continue;}
+        for(int end=0;end<2;end+=1){
+            if(end==1&&l[o+1]!=1){continue;}
+            int y=l[o+4];int ry=l[o+7];
+            if(l[o+1]==1){if(end==1){y+=l[o+7];}ry=fx_max(l[o+9],l[o+9]+l[o+10]);}
+            y=y*10/MM;ry=fx_max(ry,0)*10/MM;
+            if(high){if(y+ry<cut){continue;}} else {if(y-ry>cut){continue;}}
+            for(int k=0;k<3;k+=1){
+                int v=l[o+3+k];int r=l[o+6+k];
+                if(l[o+1]==1){if(end==1){v+=r;}r=fx_max(l[o+9],l[o+9]+l[o+10]);}
+                v=v*10/MM;r=fx_max(r,0)*10/MM;
+                b[k]=fx_min(b[k],v-r);b[k+3]=fx_max(b[k+3],v+r);
+            }
+        }
+    }
+    for(int k=0;k<6;k+=1){b[k]=b[k]/10;}
+    return b;
+}
+export List<int> pieces_(Solid s){
+    List<int> b=new List<int>();int far=1<<30;for(int k=0;k<3;k+=1){b.push(far);}for(int k=0;k<3;k+=1){b.push(-far);}
+    List<int> l=s.lumps;
+    for(int o=0;o<l.len();o+=STEP){
+        if(l[o]!=0){continue;}                                                // likewise
+        for(int end=0;end<2;end+=1){
+            if(end==1&&l[o+1]!=1){continue;}
+            for(int k=0;k<3;k+=1){int v=l[o+3+k];if(end==1){v+=l[o+6+k];}v=v*10/MM;b[k]=fx_min(b[k],v);b[k+3]=fx_max(b[k+3],v);}
+        }
+    }
+    for(int k=0;k<6;k+=1){b[k]=b[k]/10;}
+    return b;
+}

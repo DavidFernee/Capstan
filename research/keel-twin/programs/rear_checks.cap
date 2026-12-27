@@ -1,0 +1,23 @@
+// A horse's back and quarters held to published horses, standing and through the stride. Sources are in HORSES.md. Status 1 if any fails.
+struct Judge { int good;int bad;void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}} }
+void stands_square(Judge t,Horse h,string who){Bones b=h.posed(h.gaits(millimetres_a_second(0)),0);Rear r=rear_of(b,fleshed(h,b,roots()));int low=r.top[lowest_at(r)];
+    t.that(low>=940&&low<=970,who+$": the back is lowest at {low} thousandths of the withers; 41 Lipizzaners 944 to 966");
+    int a=back_angle(b,r);t.that(a>=1500&&a<=1660,who+$":   withers, back and croup at {a/10} degrees; 48 Arabians and Thoroughbreds 153, and it is let be a little flatter");
+    t.that(hump(r)<=14,who+$":   the line from back to croup rises evenly, at most {hump(r)} in 40 mm");t.that(rear_corner(r,17)<=40,who+$":   behind, from dock to thigh, the sharpest corner {rear_corner(r,17)}");
+    Leg l=b.legs[LH];P3 p=hock_point(l,h.bone);int far=-9999;for(int i=0;i<8;i+=1){far=m_max(far,r.behind[i]);}int off=far-p.x*1000/h.now;t.that(off>=-25&&off<=35,who+$":   a line dropped from the buttock passes {off} thousandths behind the point of the hock");}
+Rear stride_rear(Horse h,Bones b,Roots root){return rear_of(b,fleshed(h,b,root));}
+int turned_pelvis(Bones b){return b.pitch+b.tuck;}
+void swings(Judge t,int got,int want,int slack,string what){t.that(m_abs(got-want)<=slack,"cantering, "+what+$" {got}; Dunbar's three horses {want}, let be {slack} out");}
+void moving_(Judge t,Horse h,Roots root){
+    // The gallop, sixteen times in a stride: no hump behind the saddle, and no corner under the buttock.
+    int hump_=0;int cut=0;for(int i=0;i<16;i+=1){Rear r=stride_rear(h,h.posed(h.gaits(millimetres_a_second(13000)),i*4096),root);hump_=m_max(hump_,hump(r));cut=m_max(cut,rear_corner(r,9));}
+    t.that(hump_<=16,$"galloping, back to croup rises at most {hump_} in 40 mm at any time");t.that(cut<=95,$"galloping, the sharpest corner behind the buttock {cut}");
+    // How far the trunk pitches and the pelvis turns in a stride of the canter, against horses filmed.
+    List<int> q=new List<int>();for(int i=0;i<64;i+=1){q.push(turned_pelvis(h.posed(h.gaits(millimetres_a_second(7300)),i*1024)));}int pelvis=span_of(q)*3600/65536;t.that(m_abs(pelvis-158)<=13,$"cantering, the pelvis turns through {pelvis} tenths of a degree; Faber's five horses 158, give or take 13");
+    Carried c=carried_through(h,5800,48);swings(t,span_of(c.withers),180,50,"the withers rise and fall, mm");swings(t,span_of(c.dock),200,40,"the dock rises and falls, mm");swings(t,span_of(c.ear),230,60,"the ears rise and fall, mm");
+    swings(t,span_of(c.trunk),80,20,"withers to dock pitches through, tenths of a degree");swings(t,span_of(c.neck),80,30,"the neck swings through");swings(t,span_of(c.head),100,40,"the head swings through");swings(t,-mean_of(c.head),550,40,"the head is carried below level by");}
+int main(){Judge t=new Judge{good:0,bad:0};Roots root=roots();
+    for(int i=0;i<4;i+=1){match(horse(breed_number(i),years(8),stamp_of(breed_number(i)).weighed_at)){case Refused(why){t.that(false,why);}case Foaled(h){stands_square(t,h,h.kind.name);}}}
+    for(int i=0;i<TROOP;i+=1){Horse h=trooper(i,root);stands_square(t,h,h.nature.name);}
+    moving_(t,trooper(0,root),root);
+    println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}

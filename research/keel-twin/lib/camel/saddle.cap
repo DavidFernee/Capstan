@@ -1,0 +1,158 @@
+// Keel library: camel/saddle. The riding saddle, load and bridle of the Imperial Camel Corps, fitted to a dromedary.
+//
+//   match(camel_saddled(portrait,camel,stance,full_load(),roots)){case Fitted(k){ k.seat  k.feet  k.water ... }case NoFit(why){println(why);}}
+//
+// WHAT IT IS, from two at the Australian War Memorial and a trooper's own account (CAMELS.md gives them): a wooden tree of two A frames, their uprights joined
+// by metal plates; wooden side panels on canvas pads stuffed with felt; a curved wooden seat, open down the middle so that it does not touch the hump; a
+// padded canvas seat covered with brown leather; a wooden peg before and behind; two canvas saddlebags; a galvanised water tank (the men's fantassie) and a
+// bag of millet hung level from the pegs, one each side; a canvas water bag; four folded blankets to sit on; a leather apron for the feet; a yellow webbing
+// girth and breast band; and a bridle with a felt-lined nosepiece, brass rings, a brass chain and a plaited rawhide rein. Every size is by eye but one: the tank holds
+// nine gallons. No rifle bucket, for no account of where it hung was found. No maker's mark is on it.
+//
+// The camel is measured first. The tree is stiff: it is made once for the camel standing, as wide as its back needs, and moves with the trunk as one piece.
+// Inside this file lengths are sixteenths of a mm, from a place over the middle of the back: x to the tail, y up, z to its left, before the back tips.
+const int U=16;
+const int PADS=0x7F755D;const int BAGS_=0x877B61;const int ASH_WOOD=0x6B5033;const int SEAT_HIDE=0x432A1A;const int APRON_HIDE=0x4A3120;const int WEBBING=0x806A3A;const int CAMP_BLANKET=0x4A3A2C;const int ZINC=0x7F827F;const int BRASSY=0x7E6A40;const int RAWHIDE=0xA98A5C;const int IRON_=0x4A4744;const int BRIDLE_HIDE=0x4A2F1D;
+export struct CamelKit { bool saddle;bool bridle;bool bags;bool tank;bool millet;bool waterbag;bool blankets;bool apron; }
+export CamelKit full_load(){return new CamelKit{saddle:true,bridle:true,bags:true,tank:true,millet:true,waterbag:true,blankets:true,apron:true};}
+export CamelKit bare_tree(){return new CamelKit{saddle:true,bridle:true,bags:false,tank:false,millet:false,waterbag:false,blankets:false,apron:false};}
+// seat: where a rider sits, on top of what is there; feet: where the ankles cross on the apron; rein: the end of the rein; water: what the tank holds, millilitres;
+// clear: how near the frames and seat come to the hump, mm; first: the first corner of the scene that is saddle and not camel.
+export struct CamelTack { P3 seat;P3 feet;P3 rein;int water;int clear;int first;int bridled; }
+export enum CamelFit { Fitted(CamelTack tack), NoFit(string why) }
+const int YOUNGEST=4;                  // years: supposed
+export CamelFit camel_saddled(CamelPortrait p,Camel c,Stance b,CamelKit kit,Roots root){
+    if(c.kind.two){return CamelFit.NoFit("this saddle stands over one hump, and a "+c.kind.name+" has two");}
+    if(c.age.as_months()<YOUNGEST*12){return CamelFit.NoFit($"a camel of {c.age.said()} is too young to be ridden: {YOUNGEST} years is the least allowed here");}
+    // Fitted to it standing square; its back is the same shape whatever its legs do.
+    Stance still=c.posed(c.goes(millimetres_a_second(0)),0);TreeCut t=cut_tree_(saddler_(empty_scene(),c,still,root));return CamelFit.Fitted(tacked_up_(p,b,kit,saddler_(p.s,c,b,root),t));}
+// Places on the saddle, and how they stand in the world.
+struct TreeFrame { Stance b;P3 o;int mid;int c;int s;
+    P3 fine(P3 l){int x=self.o.x*U+l.x;int y=self.o.y*U+l.y;int dy=y-self.mid*U;int h=self.mid*U+(dy*self.c-x*self.s)/16384+self.b.rise*U;return p3((x*self.c+dy*self.s)/16384,h,l.z+self.b.sway*h/m_max(self.mid,1));}
+    P3 way(P3 n){return p3((n.x*self.c+n.y*self.s)/16384,(n.y*self.c-n.x*self.s)/16384,n.z);}
+    P3 mm(P3 l){P3 q=self.fine(l);return p3(near_whole_(q.x),near_whole_(q.y),near_whole_(q.z));}
+}
+int near_whole_(int a){if(a<0){return -((-a+U/2)/U);}return (a+U/2)/U;}
+struct Saddler { Scene s;Stance b;Flesh f;List<int> all;List<int> every_;TreeFrame t;bool head;     // head: what is made is laid on the head, and turns with it
+    // How far along a straight line from one place on the saddle towards another the camel's skin is met.
+    int met(P3 from,P3 to_){P3 a=self.t.fine(from);P3 e=self.t.fine(to_);P3 w=p_unit(p_sub(e,a));return self.f.meet_fine(self.all,p3(near_whole_(a.x),near_whole_(a.y),near_whole_(a.z)),w,1000);}
+    // How far out the side is at x, y; and how high the back is at x.
+    int side_at(int x,int y,int side){return 800*U-self.met(p3(x,y,800*U*side),p3(x,y,0));}
+    int back_at(int x){return 700*U-self.met(p3(x,700*U,0),p3(x,0,0));}
+    // Round the barrel: from a line through it at height y, at an angle from straight up, 4096 to the turn; off: how far it stands from the skin.
+    P3 round_at(int x,int y,int a,int off){int c=m_cos(a);int n=m_sin(a);int far_=800*U;P3 o=p3(x,y+far_*c/16384,far_*n/16384);int r=far_-self.met(o,p3(x,y,0))+off;return p3(x,y+r*c/16384,r*n/16384);}
+    // Which way is straight out from the skin near a place.
+    P3 outward(P3 q){int h=5*U;return p_unit(p3((self.free(p_add(q,h,0,0))-self.free(p_add(q,-h,0,0)))*64,(self.free(p_add(q,0,h,0))-self.free(p_add(q,0,-h,0)))*64,(self.free(p_add(q,0,0,h))-self.free(p_add(q,0,0,-h)))*64));}
+    int free(P3 l){P3 q=l;if(!self.head){q=self.t.fine(l);}List<int> none_=new List<int>();return self.f.far(self.every_,none_,q.x,q.y,q.z);}      // legs and all
+    int corner_(P3 l,P3 n,int mat,int rgb){
+        if(self.head){P3 q=p3(near_whole_(l.x),near_whole_(l.y),near_whole_(l.z));int k=self.b.fine_share_(q);P3 e=self.b.looked_way(n,k);if(self.b.how.turn!=0){q=self.b.looked_at(q,k);}return vertex(self.s,q,e,tint(mat,rgb));}
+        return vertex(self.s,self.t.mm(l),self.t.way(n),tint(mat,rgb));}
+    // A sheet with some thickness to it: rows of places on its upper face, and which way that faces, roughly. grain: how uneven its colour is, thousandths.
+    void sheet(List<P3> p,int cols,P3 up,int thick,int mat,int rgb,int grain){int rows=p.len()/cols;List<P3> n=new List<P3>();
+        for(int i=0;i<rows;i+=1){for(int j=0;j<cols;j+=1){P3 u=p_sub(p[m_min(i+1,rows-1)*cols+j],p[m_max(i-1,0)*cols+j]);P3 v=p_sub(p[i*cols+m_min(j+1,cols-1)],p[i*cols+m_max(j-1,0)]);P3 m=p_unit(p_cross(u,v));if(m.x*up.x+m.y*up.y+m.z*up.z<0){m=p3(-m.x,-m.y,-m.z);}n.push(m);}}
+        int f=self.s.pos.len()/3;for(int k=0;k<2;k+=1){for(int i=0;i<p.len();i+=1){P3 m=n[i];P3 q=p[i];if(k==1){q=p3(q.x-m.x*thick/16384,q.y-m.y*thick/16384,q.z-m.z*thick/16384);m=p3(-m.x,-m.y,-m.z);}
+            int row=i/cols;int col=i%cols;int tone=1000+(soft(p[i].x/U+4000,p[i].y/U+p[i].z/U+4000,70)-512)*grain/512+(dice(i,rgb&255)-512)*grain/2048;if(row==0||col==0||row==rows-1||col==cols-1){tone=tone*78/100;}int own=self.corner_(q,m,mat,worn_tone_(rgb,tone));if(own<0){return;}}}
+        for(int k=0;k<2;k+=1){for(int i=0;i+1<rows;i+=1){for(int j=0;j+1<cols;j+=1){int a=f+k*p.len()+i*cols+j;put3(self.s,a,a+1,a+cols+1);put3(self.s,a,a+cols+1,a+cols);}}}
+        for(int j=0;j+1<cols;j+=1){self.edge_(f,p.len(),j,j+1);self.edge_(f,p.len(),(rows-1)*cols+j,(rows-1)*cols+j+1);}for(int i=0;i+1<rows;i+=1){self.edge_(f,p.len(),i*cols,(i+1)*cols);self.edge_(f,p.len(),i*cols+cols-1,(i+1)*cols+cols-1);}}
+    void edge_(int f,int n,int a,int b){put3(self.s,f+a,f+b,f+n+b);put3(self.s,f+a,f+n+b,f+n+a);}
+    // Something long: round, or flat with square edges, lying with its flat to up. Half widths.
+    void rod(List<P3> p,P3 up,int wide,int high,bool flat_,int mat,int rgb){int n=p.len();if(n<2){return;}int sides=10;if(flat_){sides=4;}int f=self.s.pos.len()/3;
+        for(int i=0;i<n;i+=1){P3 t=p_unit(p_sub(p[m_min(i+1,n-1)],p[m_max(i-1,0)]));P3 u=up;if(m_len(up)==0){u=p_unit(p3(0,p[i].y+330*U,p[i].z));}int d=(u.x*t.x+u.y*t.y+u.z*t.z)/16384;u=p_unit(p3(u.x-t.x*d/16384,u.y-t.y*d/16384,u.z-t.z*d/16384));P3 w=p_cross(u,t);w=p3(w.x/16384,w.y/16384,w.z/16384);
+            for(int j=0;j<sides;j+=1){int a=j*4096/sides;if(flat_){a+=512;}int c=m_cos(a);int e=m_sin(a);int k=16384;if(flat_){k=23170;}int x=c*wide/16384*k/16384;int y=e*high/16384*k/16384;P3 m=p_unit(p3(w.x*c/m_max(wide,1)+u.x*e/m_max(high,1),w.y*c/m_max(wide,1)+u.y*e/m_max(high,1),w.z*c/m_max(wide,1)+u.z*e/m_max(high,1)));
+                int v=self.corner_(p3(p[i].x+(w.x*x+u.x*y)/16384,p[i].y+(w.y*x+u.y*y)/16384,p[i].z+(w.z*x+u.z*y)/16384),m,mat,worn_tone_(rgb,960+dice(i,j)*80/1023));if(i>0){int o=v-sides;int q=f+i*sides+(j+1)%sides;put3(self.s,o,v,q);put3(self.s,o,q,q-sides);}}}
+        for(int z=0;z<2;z+=1){int o=f;P3 t=p_unit(p_sub(p[0],p[1]));P3 at_=p[0];if(z==1){o=f+(n-1)*sides;t=p_unit(p_sub(p[n-1],p[n-2]));at_=p[n-1];}int m=self.corner_(at_,t,mat,rgb);for(int j=0;j<sides;j+=1){put3(self.s,m,o+j,o+(j+1)%sides);}}}
+    // A strap lying on the skin, its flat to it, and eased clear wherever an edge would cut in. level: its flat upright, whatever the skin does.
+    void strap(List<P3> p,int wide,int high,bool level,int mat,int rgb){int n=p.len();int f=self.s.pos.len()/3;
+        for(int i=0;i<n;i+=1){P3 t=p_unit(p_sub(p[m_min(i+1,n-1)],p[m_max(i-1,0)]));P3 o=p3(0,0,0);for(int k=-2;k<=2;k+=1){P3 e=self.outward(p[m_clamp(i+k,0,n-1)]);o=p_add(o,e.x/5,e.y/5,e.z/5);}if(level){o.y=0;}int d=(o.x*t.x+o.y*t.y+o.z*t.z)/16384;o=p_unit(p3(o.x-t.x*d/16384,o.y-t.y*d/16384,o.z-t.z*d/16384));P3 w=p_cross(o,t);w=p3(w.x/16384,w.y/16384,w.z/16384);int lift=0;for(int k=0;k<14;k+=1){int more=0;for(int q=-1;q<2;q+=1){more=m_max(more,high+U-self.free(p3(p[i].x+(w.x*wide*q+o.x*lift)/16384,p[i].y+(w.y*wide*q+o.y*lift)/16384,p[i].z+(w.z*wide*q+o.z*lift)/16384)));}lift+=more;if(more<=0){break;}}
+            for(int j=0;j<4;j+=1){int x=wide;int y=high;if(j==1||j==2){x=-wide;}if(j>1){y=-high;}y+=lift;P3 m=o;if(j>1){m=p3(-o.x,-o.y,-o.z);}int v=self.corner_(p3(p[i].x+(w.x*x+o.x*y)/16384,p[i].y+(w.y*x+o.y*y)/16384,p[i].z+(w.z*x+o.z*y)/16384),m,mat,worn_tone_(rgb,930+dice(i,j)*140/1023));if(i>0){int e=v-4;int q=f+i*4+(j+1)%4;put3(self.s,e,v,q);put3(self.s,e,q,q-4);}}}}
+    void bar_to(P3 a,P3 e,P3 up,int wide,int high,bool flat_,int mat,int rgb){List<P3> l=new List<P3>();for(int i=0;i<=6;i+=1){l.push(p_mix(a,e,i,6));}self.rod(l,up,wide,high,flat_,mat,rgb);}
+    // A swollen thing, longest along the camel. square: 0 an egg, up to 1000 a box with round corners; slack: how much lower it sags than it rises; lumps: mm.
+    void egg(P3 o,int rx,int ry,int rz,int square,int slack,int lumps,int mat,int rgb,int seed){int rows=26;int cols=40;int f=self.s.pos.len()/3;
+        for(int i=0;i<=rows;i+=1){int a=i*2048/rows;int cx=-m_cos(a);int r=m_sin(a);r=r+(m_isqrt(m_max(r,0)*16384)-r)*square/1000;for(int j=0;j<cols;j+=1){int q=j*4096/cols;int cy=boxed_(m_cos(q),square);int cz=boxed_(m_sin(q),square);int out_=1000+(soft(i*90+seed*700,j*70+seed*300,170)-512)*lumps/512;int ey=ry;if(cy<0){ey=ry*(1000+slack)/1000;}
+            P3 n=p_unit(p3(cx*64/m_max(rx/64,1),m_cos(q)*64/16384*r/m_max(ey/64,1),m_sin(q)*64/16384*r/m_max(rz/64,1)));int tone=1000+(soft(i*60+seed*91,j*50+900,110)-512)*150/512;if(mat==METAL){tone=970+dice(i,j)*60/1023;}
+            int v=self.corner_(p3(o.x+cx*rx/16384*out_/1000,o.y+cy*ey/16384*r/16384*out_/1000,o.z+cz*rz/16384*r/16384*out_/1000),n,mat,worn_tone_(rgb,tone));if(i>0){int e=f+i*cols+(j+1)%cols;put3(self.s,v-cols,v,e);put3(self.s,v-cols,e,e-cols);}}}}
+}
+int boxed_(int c,int square){int a=m_abs(c);int b=m_isqrt(a*16384);b=a+(b-a)*square/1000;if(c<0){return -b;}return b;}
+int worn_tone_(int rgb,int f){int o=0;for(int k=0;k<24;k+=8){o=o|(m_clamp(((rgb>>k)&255)*f/1000,0,255)<<k);}return o;}
+// What the tree is cut to, for one camel: half its spread at the panels, how high the seat is, how wide its frames stand at the top.
+const int FRONT_=-200*U;const int REAR_=230*U;const int PANEL_TOP=-10*U;const int PANEL_LOW=-190*U;
+struct TreeCut { int out_;int seat;int apex;int clear; }
+TreeCut cut_tree_(Saddler w){int out_=0;int top=0;for(int x=FRONT_-60*U;x<=REAR_+60*U;x+=30*U){for(int y=PANEL_LOW;y<=PANEL_TOP;y+=45*U){for(int q=-1;q<2;q+=2){out_=m_max(out_,w.side_at(x,y,q));}}if(x>=FRONT_&&x<=REAR_){top=m_max(top,w.back_at(x));}}
+    TreeCut t=new TreeCut{out_:out_+34*U,seat:m_max(top,60*U)+38*U,apex:40*U,clear:0};
+    // The frames are opened at the top until nothing of them comes within a finger's breadth of the hump.
+    for(int i=0;i<30;i+=1){t.clear=frames_clear_(w,t);if(t.clear>=26*U){break;}t.apex+=8*U;}return t;}
+P3 upright_(TreeCut t,int x,int side,int f){return p3(x,PANEL_LOW+60*U+(t.seat+30*U-PANEL_LOW-60*U)*f/1000,side*(t.out_+16*U+(t.apex-t.out_-16*U)*f/1000));}
+int frames_clear_(Saddler w,TreeCut t){int m=1<<30;for(int e=0;e<2;e+=1){int x=FRONT_;if(e==1){x=REAR_;}for(int i=0;i<=20;i+=1){for(int q=-1;q<2;q+=2){m=m_min(m,w.free(upright_(t,x,q,i*50))-22*U);}}}return m;}
+// The hollow of the seat: how high it is so far along, 0 to 1024 from the front frame to the rear.
+int hollow_at_(TreeCut t,int u){int v=u-512;return t.seat+54*U*(v*v/256)/1024;}
+CamelTack tacked_up_(CamelPortrait p,Stance b,CamelKit kit,Saddler w,TreeCut t){
+    int first=p.s.pos.len()/3;CamelTack k=new CamelTack{seat:b.saddle,feet:b.saddle,rein:b.rope,water:0,clear:t.clear/U,first:first,bridled:first};
+    if(kit.saddle){pressed_flat_(p,w,t);tree_(w,t);girths_(w,t);if(kit.apron){apron_(w,t);}load_(w,t,kit,k);k.seat=w.t.mm(p3(20*U,hollow_at_(t,560)+on_seat_(kit),0));k.feet=w.t.mm(w.round_at(-330*U,-250*U,0,50*U));}
+    k.bridled=p.s.pos.len()/3;if(kit.bridle){bridled_(w,t,k);}bound(p.s);return k;}
+int on_seat_(CamelKit k){if(k.blankets){return 104*U;}return 30*U;}
+Saddler saddler_(Scene s,Camel c,Stance b,Roots root){Flesh f=camel_fleshed(c,b,root);return new Saddler{s:s,b:b,f:f,all:f.every_of(1),every_:f.every(),t:new TreeFrame{b:b,o:c.on_trunk(20,1800,0),mid:c.on_trunk(0,1400,0).y,c:cos_fine(b.pitch),s:sin_fine(b.pitch)},head:false};}
+// Long hair under the pads lies flat: whatever locks begin there are taken out of the scene.
+void pressed_flat_(CamelPortrait p,Saddler w,TreeCut t){Scene s=p.s;List<int> l=new List<int>();P3 o=w.t.o;for(int i=0;i<s.tri.len();i+=3){bool under=false;if(i>=p.skin){for(int e=0;e<3;e+=1){int v=s.tri[i+e]*3;P3 q=w.b.untipped(p3(s.pos[v],s.pos[v+1],s.pos[v+2]));under=under||((q.x-o.x)*U>FRONT_-100*U&&(q.x-o.x)*U<REAR_+100*U&&(q.y-o.y)*U>PANEL_LOW-40*U&&m_abs(q.z)<t.out_);}}if(!under){l.push(s.tri[i]);l.push(s.tri[i+1]);l.push(s.tri[i+2]);}}s.tri=l;}
+void tree_(Saddler w,TreeCut t){P3 up=p3(0,16384,0);List<int> backs=new List<int>();for(int j=0;j<=34;j+=1){backs.push(w.back_at(FRONT_-80*U+(REAR_-FRONT_+160*U)*j/34));}
+    for(int q=-1;q<2;q+=2){P3 out_=p3(0,3000,16000*q);
+        // Pads, between the camel and the boards; and two boards a side, straight and stiff.
+        List<P3> l=new List<P3>();int rows=12;int cols=34;for(int i=0;i<=rows;i+=1){for(int j=0;j<=cols;j+=1){int x=FRONT_-80*U+(REAR_-FRONT_+160*U)*j/cols;int y=PANEL_LOW-34*U+(PANEL_TOP-PANEL_LOW+92*U)*i/rows;int rim=m_min(m_min(i,rows-i)*3,m_min(j,cols-j)*2);int puff=m_min(rim,6)*6*U/6+m_abs(m_sin(j*4096/cols*4))*5*U/16384;y=m_min(y,backs[j]-14*U);int z=w.side_at(x,y,q);l.push(p3(x,y,q*m_max(z+9*U,m_min(z+15*U+puff,t.out_-2*U))));}}
+        l=stood_off_(w,l,10*U);w.sheet(l,cols+1,out_,8*U,CANVAS,PADS,120);
+        for(int k=0;k<2;k+=1){int y=PANEL_LOW+20*U+k*104*U;List<P3> d=new List<P3>();for(int i=0;i<=6;i+=1){for(int j=0;j<=24;j+=1){d.push(p3(FRONT_-60*U+(REAR_-FRONT_+120*U)*j/24,y+(i-3)*14*U,q*(t.out_+16*U-m_abs(i-3)*U)));}}w.sheet(d,25,out_,17*U,TIMBER,ASH_WOOD,170);}
+        for(int e=0;e<2;e+=1){int x=FRONT_;if(e==1){x=REAR_;}List<P3> l2=new List<P3>();for(int i=0;i<=10;i+=1){P3 a=upright_(t,x,q,i*100);l2.push(p3(a.x,a.y,a.z+q*17*U));}w.rod(l2,p3(16384,0,0),21*U,17*U,false,TIMBER,ASH_WOOD);
+            P3 g=upright_(t,x,q,0);for(int h=0;h<2;h+=1){w.bar_to(p3(x-34*U,g.y+(h*52-20)*U,g.z+q*22*U),p3(x+34*U,g.y+(h*52+6)*U,g.z+q*22*U),out_,9*U,3*U,true,HORN,RAWHIDE);}}          // rawhide lashings
+        // The seat's own boards, either side of the open channel, and what carries them from frame to frame.
+        List<P3> d=new List<P3>();for(int i=0;i<=5;i+=1){for(int j=0;j<=20;j+=1){d.push(p3(FRONT_+(REAR_-FRONT_)*j/20,hollow_at_(t,j*1024/20)-i*i*U*3/2,q*(34*U+i*27*U)));}}w.sheet(d,21,up,15*U,TIMBER,ASH_WOOD,170);
+    }
+    for(int e=0;e<2;e+=1){int x=FRONT_;int lean=-1;if(e==1){x=REAR_;lean=1;}
+        P3 a=upright_(t,x,-1,960);P3 z=upright_(t,x,1,960);w.bar_to(p3(a.x+lean*20*U,a.y,a.z-20*U),p3(z.x+lean*20*U,z.y,z.z+20*U),p3(16384*lean,0,0),30*U,3*U,true,METAL,IRON_);w.bar_to(p3(a.x,a.y,a.z-10*U),p3(z.x,z.y,z.z+10*U),p3(16384,0,0),24*U,16*U,true,TIMBER,ASH_WOOD);
+        List<P3> l=new List<P3>();for(int i=0;i<=6;i+=1){l.push(p3(x+lean*i*4*U,t.seat+(i*36-10)*U,0));}w.rod(l,p3(16384,0,0),23*U,23*U,false,TIMBER,ASH_WOOD);w.egg(p3(x+lean*25*U,t.seat+214*U,0),29*U,24*U,29*U,0,0,0,TIMBER,ASH_WOOD,3);}                           // the peg, with a knob
+    List<P3> l=new List<P3>();for(int i=0;i<=16;i+=1){for(int j=0;j<=24;j+=1){int v=(i-8)*128;int u=60+j*904/24;l.push(p3(FRONT_+(REAR_-FRONT_)*u/1024,hollow_at_(t,u)+30*U-26*U*(v*v/1024)/1024-m_max(m_abs(v)-900,0)*U/9,v*178*U/1024));}}w.sheet(l,25,up,22*U,PAINT,SEAT_HIDE,260);}
+void girths_(Saddler w,TreeCut t){
+    int x=FRONT_+75*U;List<P3> l=new List<P3>();for(int q=-1;q<2;q+=2){w.bar_to(p3(x,PANEL_LOW+30*U,q*(t.out_+21*U)),w.round_at(x,-330*U,q*930,14*U),p3(0,0,16384*q),34*U,3*U,true,CLOTH,WEBBING);}
+    for(int i=0;i<=48;i+=1){l.push(w.round_at(x,-330*U,900+i*2296/48,8*U));}w.strap(stood_off_(w,l,8*U),35*U,3*U,false,CLOTH,WEBBING);
+    for(int q=-1;q<2;q+=2){P3 a=w.round_at(x,-330*U,q*960,15*U);w.bar_to(p3(a.x-42*U,a.y,a.z),p3(a.x+42*U,a.y,a.z),p3(0,0,16384*q),10*U,5*U,true,METAL,IRON_);}
+    // The breast band: from the front of one panel, round the breast below the neck, to the other.
+    // It is let down until its upper edge is clear of the neck, which comes forward over it.
+    int drop=430*U;int best=-(1<<30);for(int d=430*U;d<=640*U;d+=14*U){int y=PANEL_LOW+30*U-d;int x0=-1200*U+w.met(p3(-1200*U,y,0),p3(-300*U,y,0));int clear=m_min(w.free(p3(x0-14*U,y+38*U,0)),w.free(p3(x0-14*U,y+60*U,0)));if(clear>best){best=clear;drop=d;}if(clear>=6*U){break;}}
+    l=new List<P3>();for(int i=-24;i<=24;i+=1){int a=(24-m_abs(i))*1024/24;int side=1;if(i<0){side=-1;}int y=PANEL_LOW+30*U-m_sin(a)*drop/16384;int c=m_cos(a);int n=m_sin(a);P3 from=p3(-300*U-900*U*n/16384,y,side*900*U*c/16384);int d=w.met(from,p3(-300*U,y,0))-9*U;l.push(p3(from.x+d*n/16384,y,from.z-side*d*c/16384));}
+    l=stood_off_(w,eased_line_(l,3),12*U);l=stood_off_(w,eased_line_(l,2),10*U);w.strap(l,30*U,3*U,true,CLOTH,WEBBING);for(int q=-1;q<2;q+=2){int e=0;if(q>0){e=l.len()-1;}w.bar_to(l[e],p3(FRONT_-40*U,PANEL_LOW+30*U,q*(t.out_+22*U)),p3(0,0,16384*q),32*U,3*U,true,CLOTH,WEBBING);}}
+List<P3> eased_line_(List<P3> p,int times){for(int t=0;t<times;t+=1){List<P3> l=new List<P3>();for(int i=0;i<p.len();i+=1){P3 a=p[m_max(i-1,0)];P3 b=p[i];P3 c=p[m_min(i+1,p.len()-1)];if(i==0||i==p.len()-1){l.push(b);}else{l.push(p3((a.x+2*b.x+c.x)/4,(a.y+2*b.y+c.y)/4,(a.z+2*b.z+c.z)/4));}}p=l;}return p;}
+// What has come too near the skin is pushed straight out from it.
+List<P3> stood_off_(Saddler w,List<P3> p,int off){List<P3> l=new List<P3>();for(int i=0;i<p.len();i+=1){P3 q=p[i];for(int k=0;k<8;k+=1){int d=w.free(q);if(d>=off){break;}P3 n=w.outward(q);int by=off-d+4;q=p3(q.x+n.x*by/16384,q.y+n.y*by/16384,q.z+n.z*by/16384);}l.push(q);}return l;}
+void apron_(Saddler w,TreeCut t){List<P3> l=new List<P3>();int rows=22;int cols=36;for(int i=0;i<=rows;i+=1){int x=FRONT_-24*U-i*330*U/rows;int most=720-i*i*i*330/(rows*rows*rows);for(int j=0;j<=cols;j+=1){int a=(j-cols/2)*most/(cols/2);l.push(w.round_at(x,-250*U,a,16*U+m_abs(m_sin(i*4096/rows*3))*5*U/16384));}}w.sheet(l,cols+1,p3(0,16384,0),9*U,HORN,APRON_HIDE,280);
+    for(int q=-1;q<2;q+=2){w.bar_to(w.round_at(FRONT_-40*U,-250*U,q*200,22*U),p3(FRONT_-10*U,t.seat-40*U,q*(t.apex+20*U)),p3(0,0,16384*q),11*U,2*U,true,HORN,BRIDLE_HIDE);}}
+// The tank: an egg flattened at the sides, 620 mm long, 420 high and 300 through, which is nine gallons.
+const int TANK_X=310;const int TANK_Y=210;const int TANK_Z=150;
+export int tank_holds(){return TANK_X*TANK_Y*TANK_Z/1000*4189/1000;}
+void load_(Saddler w,TreeCut t,CamelKit kit,CamelTack k){int z=t.out_+30*U;P3 up=p3(0,16384,0);int mid=(FRONT_+REAR_)/2;
+    if(kit.bags){for(int q=-1;q<2;q+=2){int deep=74*U;int far_=z;for(int x=-240;x<=240;x+=80){for(int y=-470;y<=-200;y+=45){far_=m_max(far_,w.side_at(mid+x*U,y*U,q)+10*U);}}w.egg(p3(mid,-330*U,q*(far_+deep)),255*U,165*U,deep,620,90,26,CANVAS,BAGS_,5+q);
+            // its flap, and the straps it hangs by
+            List<P3> l=new List<P3>();for(int i=0;i<=8;i+=1){for(int j=0;j<=20;j+=1){int x=(j-10)*24*U;l.push(p3(mid+x,(-190-i*20)*U-m_abs(j-10)*U,q*(far_+deep+(58+m_sin(m_min(i*150,1024))*28/16384)*U-m_max(m_abs(j-10)-7,0)*9*U)));}}w.sheet(l,21,p3(0,2000,16000*q),4*U,CANVAS,PADS,120);
+            for(int e=-1;e<2;e+=2){int x=mid+e*150*U;List<P3> s=new List<P3>();s.push(p3(x,PANEL_TOP-70*U,q*(t.out_+22*U)));s.push(p3(x,-176*U,q*(far_+deep)));s.push(p3(x,-200*U,q*(far_+deep+76*U)));s.push(p3(x,-300*U,q*(far_+deep+92*U)));s.push(p3(x,-390*U,q*(far_+deep+84*U)));w.rod(s,p3(0,0,16384*q),13*U,3*U,true,HORN,BRIDLE_HIDE);}}}
+    // Slung level from the pegs: the tank on the off side, the millet on the near.
+    int high=40*U;for(int q=-1;q<2;q+=2){bool tank=q<0;if((tank&&!kit.tank)||(!tank&&!kit.millet)){continue;}int rx=TANK_X*U;int ry=TANK_Y*U;int rz=TANK_Z*U;int square=0;int slack=2*U;if(!tank){rx=300*U;ry=150*U;rz=135*U;square=260;slack=7*U;}
+        int lean=m_max(m_abs(upright_(t,mid,q,(high+ry/2-PANEL_LOW-60*U)*1000/m_max(t.seat+90*U-PANEL_LOW-60*U,1)).z)+40*U,z);P3 o=p3(mid,high,q*(lean+rz));
+        if(tank){w.egg(o,rx,ry,rz,0,0,0,METAL,ZINC,1);k.water=tank_holds();P3 cap=p3(mid-120*U,high+ry*92/100-6*U,o.z);w.bar_to(cap,p3(cap.x-14*U,cap.y+40*U,cap.z),p3(16384,0,0),30*U,30*U,false,BRASS,BRASSY);hoop_(w,o,rx,ry,rz,0,0,METAL,ZINC,5);}       // the filler and its cap; the riveted seam
+        else{w.egg(o,rx,ry,rz,square,160,36,CANVAS,BAGS_,9);P3 e=p3(o.x+rx-10*U,o.y+10*U,o.z);w.egg(p3(e.x+34*U,e.y,e.z),44*U,46*U,46*U,0,0,120,CANVAS,BAGS_,4);w.bar_to(p3(e.x-2*U,e.y,e.z),p3(e.x+12*U,e.y,e.z),up,40*U,40*U,false,LAID,RAWHIDE);}
+        for(int e=-1;e<2;e+=2){hoop_(w,o,rx+4*U,ry+slack,rz+slack,square,e*150*U,HORN,BRIDLE_HIDE,14);int x=FRONT_;if(e>0){x=REAR_;}int cut=m_isqrt(1048576-150*150*1048576/m_max(rx/U*(rx/U),1));w.bar_to(p3(o.x+e*150*U,o.y+ry*cut/1024,o.z),p3(x+e*14*U,t.seat+110*U,q*24*U),p3(0,16384,8000*q),7*U,7*U,false,LAID,RAWHIDE);}}
+    if(kit.waterbag){int x=REAR_+165*U;int out_=m_max(w.side_at(x,-150*U,1),w.side_at(x,-60*U,1))+70*U;P3 o=p3(x,-130*U,out_);w.egg(o,82*U,135*U,46*U,300,160,40,CANVAS,PADS,6);w.bar_to(p3(o.x+30*U,o.y+128*U,o.z),p3(o.x+42*U,o.y+176*U,o.z),p3(16384,0,0),13*U,13*U,false,PAINT,0x4C5A4C);w.bar_to(p3(o.x+42*U,o.y+176*U,o.z),p3(o.x+45*U,o.y+190*U,o.z),p3(16384,0,0),10*U,10*U,false,TIMBER,RAWHIDE);
+        for(int e=-1;e<2;e+=2){w.bar_to(p3(o.x+e*40*U,o.y+118*U,o.z),p3(REAR_+50*U,PANEL_TOP-30*U,t.out_+24*U),p3(0,0,16384),6*U,6*U,false,LAID,RAWHIDE);}}
+    if(kit.blankets){for(int n=0;n<4;n+=1){List<P3> l=new List<P3>();int wide=(214-n*5)*U;for(int i=0;i<=24;i+=1){for(int j=0;j<=26;j+=1){int v=(i-12)*1024/12;int u=78+j*868/26;int fold=(soft(i*40+n*999,j*46+n*77,120)-512)*5*U/512;l.push(p3(FRONT_+(REAR_-FRONT_)*u/1024+dice(n,i/4)*8*U/1023,hollow_at_(t,u)+(48+n*19)*U-34*U*(v*v/1024)/1024-m_max(m_abs(v)-760,0)*46*U/264+fold,v*wide/1024));}}int rgb=CAMP_BLANKET;if(n==1){rgb=0x6B6558;}if(n==2){rgb=0x55493A;}w.sheet(l,27,up,17*U,CLOTH,rgb,150);}}}
+// A strap or a seam round the tank or the bag, in the plane across the camel, so far along from its middle.
+void hoop_(Saddler w,P3 o,int rx,int ry,int rz,int square,int at_,int mat,int rgb,int half){int a=m_abs(at_)*1024/rx;int cut=m_isqrt(m_max(1048576-a*a,0));cut=cut+(m_isqrt(cut*1024)-cut)*square/1000;List<P3> l=new List<P3>();for(int i=0;i<=32;i+=1){int e=i*128;int down=ry;if(square>0&&m_cos(e)<0){down=ry*116/100;}l.push(p3(o.x+at_,o.y+down*cut/1024*boxed_(m_cos(e),square)/16384,o.z+rz*cut/1024*boxed_(m_sin(e),square)/16384));}int f=l.len();for(int i=0;i+1<f;i+=1){P3 n=p_unit(p3(0,l[i].y+l[i+1].y-2*o.y,l[i].z+l[i+1].z-2*o.z));w.bar_to(l[i],l[i+1],n,half*U,2*U,true,mat,rgb);}}
+// ---- the bridle ----
+// A place on the head: along from the poll to the lips, and round from the top (0) to under the jaw (2048), 4096 to the turn.
+P3 on_face_(Saddler w,int along,int round_,int off){Stance b=w.b;int mid=74;if(along<200){mid=60;}P3 c=b.face(along,mid,0);P3 o=b.face(along,mid-260*m_cos(round_)/16384,260*m_sin(round_)/16384);P3 way=p_unit(p3((c.x-o.x)*64,(c.y-o.y)*64,(c.z-o.z)*64));int d=w.f.meet_fine(w.all,o,way,400)-off;return p3(o.x*U+way.x*d/16384,o.y*U+way.y*d/16384,o.z*U+way.z*d/16384);}
+void bridled_(Saddler w,TreeCut t,CamelTack k){Stance b=w.b;w.head=true;int nose=296;
+    // The nosepiece, right round above the nostrils, on its felt; and two straps back from its rings, crossing behind the crown and buckled on the off side.
+    for(int e=0;e<2;e+=1){List<P3> l=new List<P3>();for(int i=0;i<=40;i+=1){l.push(on_face_(w,nose,i*4096/40,(5+e*4)*U));}for(int i=0;i<40;i+=1){P3 m=b.face(nose,74,0);P3 n=p_unit(p3((l[i].x+l[i+1].x)/2-m.x*U,(l[i].y+l[i+1].y)/2-m.y*U,(l[i].z+l[i+1].z)/2-m.z*U));int half=19*U;int col=BRIDLE_HIDE;if(e==0){half=23*U;col=0x7B7362;}w.bar_to(l[i],l[i+1],n,half,2*U,true,HORN,col);}}
+    for(int q=-1;q<2;q+=2){List<int> at_=nums("296 240 170 105 50 12 -22 ");List<int> turn_=nums("1060 1080 1130 1150 1000 700 -120 ");List<P3> l=new List<P3>();for(int i=0;i+1<at_.len();i+=1){for(int e=0;e<4;e+=1){int r=turn_[i]+(turn_[i+1]-turn_[i])*e/4;l.push(on_face_(w,at_[i]+(at_[i+1]-at_[i])*e/4,r*q,8*U));}}
+        l=stood_off_(w,eased_line_(l,3),6*U);l=stood_off_(w,eased_line_(l,2),5*U);w.strap(l,11*U,2*U,false,HORN,BRIDLE_HIDE);
+        P3 r=l[0];ring_flat_(w,r,q,15*U,BRASSY);if(q<0){P3 e=l[10];w.bar_to(p3(e.x-10*U,e.y,e.z-4*U),p3(e.x+10*U,e.y,e.z-4*U),p3(0,0,-16384),14*U,3*U,true,METAL,BRASSY);}}
+    // The chain hangs under the jaw from ring to ring, and the rein goes from it to the front peg, clear of the neck on the near side.
+    P3 a=on_face_(w,nose,1060,14*U);P3 z=on_face_(w,nose,-1060,14*U);P3 low=b.face(nose+6,262,0);List<P3> ch=new List<P3>();for(int i=0;i<=20;i+=1){P3 u=p_mix(a,p3(low.x*U,low.y*U,0),m_min(i,10),10);if(i>10){u=p_mix(p3(low.x*U,low.y*U,0),z,i-10,10);}ch.push(p3(u.x,u.y-m_sin(i*2048/20)*10*U/16384,u.z+m_max(0,0)));}links_(w,ch);
+    P3 peg=w.t.fine(p3(FRONT_-30*U,t.seat+60*U,40*U));List<P3> l=new List<P3>();int n=44;P3 from=p3(low.x*U,low.y*U-10*U,0);for(int i=0;i<=n;i+=1){P3 u=p_mix(from,peg,i,n);u.y-=m_sin(i*2048/n)*260*U/16384;int out_=m_sin(m_min(i*3,n)*1024/n)*40*U/16384;List<int> none_=new List<int>();for(int j=0;j<60;j+=1){if(w.f.far(w.all,none_,u.x,u.y,u.z+out_)>=20*U){break;}out_+=8*U;}u.z+=out_;l.push(u);}
+    l=eased_line_(l,6);w.rod(l,p3(0,16384,0),8*U,8*U,false,LAID,RAWHIDE);P3 e=l[n/2];k.rein=p3(near_whole_(e.x),near_whole_(e.y),near_whole_(e.z));w.head=false;}
+void ring_flat_(Saddler w,P3 o,int side,int r,int rgb){List<P3> l=new List<P3>();for(int i=0;i<=16;i+=1){l.push(p3(o.x+r*m_cos(i*256)/16384,o.y+r*m_sin(i*256)/16384,o.z+side*3*U));}w.rod(l,p3(0,0,16384*side),4*U,4*U,false,BRASS,rgb);}
+void links_(Saddler w,List<P3> l){for(int i=0;i+1<l.len();i+=1){P3 a=l[i];P3 b=l[i+1];P3 up=p3(0,0,16384);if(i%2==1){up=p3(16384,0,0);}w.bar_to(p3(a.x-(b.x-a.x)/5,a.y-(b.y-a.y)/5,a.z-(b.z-a.z)/5),p3(b.x+(b.x-a.x)/5,b.y+(b.y-a.y)/5,b.z+(b.z-a.z)/5),up,8*U,3*U,true,BRASS,BRASSY);}}

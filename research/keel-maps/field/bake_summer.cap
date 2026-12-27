@@ -1,0 +1,54 @@
+// For April to October 1917, for the page: barley ready to cut, and the floor of a church under the sand at Shellal.
+// SUPPOSED: the barley. The floor is NOT A COPY of the Shellal Mosaic, which is in the Australian War Memorial: it is a plain one made up here in the same
+// manner, a vine that loops into rounds with a bird, a beast or a basket in each, inside a plaited border, with a corner lost to a machine-gun pit.
+void out_(string name,Soup s,int cell,int unit,bool hard){Lump l=lump();l.soup_(s);l.write(name,cell,unit,hard);}
+int some_(int i,int k,int far){return (dice(i,k)-512)*far/512;}
+void pane(Soup s,int mat,int rgb,P3 a,P3 b,P3 c,P3 d){quad(s,0,mat,rgb,a,b,c,d,0,0,9,9);}
+Soup barley(int k,int n){Soup s=soup();for(int i=0;i<n;i+=1){int q=i+k*70;int x=some_(q,3,760);int z=some_(q,4,760);int a=dice(q,5)*4;int h=760+dice(q,6)*260/1023;int lean=60+dice(q,7)*150/1023;int cx=m_cos(a);int cz=m_sin(a);int tone=0xA89A58;if(i%4==1){tone=0x96904E;}if(i%4==2){tone=0xB8A766;}tone=shade_by(tone,84+dice(q,8)*32/1023);int w=9;P3 b0=p3(x-cz*w/16384,-30,z+cx*w/16384);P3 b1=p3(x+cz*w/16384,-30,z-cx*w/16384);P3 t=p3(x+cx*lean/16384,h,z+cz*lean/16384);tri(s,0,CLOTH,shade_by(tone,86),b0,0,0,b1,9,0,t,0,9);
+        // The ear, bent over, with its beard.
+        P3 e=p3(t.x+cx*78/16384,h-14,t.z+cz*78/16384);tri(s,0,CLOTH,shade_by(tone,116),p3(t.x,h-7,t.z),0,0,e,9,0,p3(t.x+cx*40/16384,h+9,t.z+cz*40/16384),0,9);if(n>20){for(int w3=-1;w3<2;w3+=1){P3 b=p3(t.x+cx*(30+w3*14)/16384,h,t.z+cz*(30+w3*14)/16384);P3 g=p3(t.x+cx*(165+w3*8)/16384-cz*w3*34/16384,h+20+w3*26,t.z+cz*(165+w3*8)/16384+cx*w3*34/16384);tri(s,0,CLOTH,shade_by(tone,130),b,0,0,g,9,0,p3(b.x,b.y+5,b.z),0,9);}}else{tri(s,0,CLOTH,shade_by(tone,124),e,0,0,p3(t.x+cx*170/16384,h+16,t.z+cz*170/16384),9,0,p3(e.x,e.y+12,e.z),0,9);}if(i%3==0){P3 u=p3(x+cx*(lean+130)/16384+cz*30/16384,h*5/10,z+cz*(lean+170)/16384);tri(s,0,CLOTH,shade_by(tone,96),p3(x,h*4/10,z),0,0,p3(x+cz*6/16384,h*4/10+16,z-cx*6/16384),9,0,u,0,9);}}return s;}
+// ---- the floor ----
+const int WIDE=120;const int LONG=96;const int STONE=50;
+int ground_(){return 0xD9CDB0;}
+// Small beasts, eleven stones by nine: a dot is ground, and the figures pick from the four colours of the floor.
+string beast(int k){
+    if(k==0){return "...........|.......11..|......1121.|..11111111.|.1222222...|.122222....|11.22.2....|1...3.3....|...33.33...";}
+    if(k==1){return ".1.......1.|.11.....11.|..1111111..|..1222221..|..1212121..|..1222221..|...12221...|..11...11..|.11.....11.";}
+    if(k==2){return "...11111...|..1.....1..|.1.......1.|.111111111.|.121212121.|.112121211.|..1212121..|..1111111..|...11111...";}
+    if(k==3){return "..11.......|.1221......|.121.......|..11....1..|..1222211..|..122222211|...12222.11|....3.3....|...33.33...";}
+    if(k==4){return ".........1.|.1......11.|.11.111111.|..12222221.|..1222222..|..1222222..|..11...11..|..1.....1..|.11....11..";}
+    return "...1...1...|..121.121..|.12221221..|..1222221..|...12221...|....121....|.....1.....|..33131....|....11.....";}
+int pick_(int c){if(c==49){return 0x3C3630;}if(c==50){return 0x9C4A34;}return 0xB98A3E;}
+int stone_(int x,int y){int edge=m_min(m_min(x,WIDE-1-x),m_min(y,LONG-1-y));int along=x;if(m_min(x,WIDE-1-x)==edge){along=y;}
+    if(edge<1){return 0x3C3630;}if(edge<2){return ground_();}
+    // The plait: two strands that cross.
+    if(edge<9){int e=edge-2;int a=3+m_sin(along*190)*3/16384;int b=3-m_sin(along*190)*3/16384;bool over=(along*190/2048)%2==0;if(m_abs(e-a)<2&&m_abs(e-b)<2){if(over){return 0x9C4A34;}return 0x5E6F73;}if(m_abs(e-a)<2){return 0x9C4A34;}if(m_abs(e-b)<2){return 0x5E6F73;}if((along+e)%6==0){return 0xB98A3E;}return ground_();}
+    if(edge<10){return 0x3C3630;}if(edge<11){return ground_();}
+    // Rounds of vine, five by four.
+    int w=(WIDE-22)/5;int h=(LONG-22)/4;int cx=(x-11)/w;int cy=(y-11)/h;if(cx>4||cy>3){return ground_();}int u=(x-11)-cx*w-w/2;int v=(y-11)-cy*h-h/2;int d=u*u+v*v;int turn=(cx+cy)%2;
+    if(d>62&&d<84){if((u*3+v*5+90)%7<2){return 0x9C4A34;}return 0x5C6B3E;}
+    if(d>=84){int l=(m_abs(u)-7)*(m_abs(u)-7)+(m_abs(v)-7)*(m_abs(v)-7);if(l<4){if(turn==0){return 0x6E7F46;}return 0x9C4A34;}return ground_();}
+    int bx=u+5;if(turn==1){bx=5-u;}int by=v+4;if(bx<0||bx>10||by<0||by>8){return ground_();}string b=beast((cx*3+cy*5)%6);int c=b.at(by*12+bx);if(c==46){return ground_();}return pick_(c);}
+Soup floor(){Soup s=soup();int n=0;for(int y=0;y<LONG;y+=1){int x=0;while(x<WIDE){int c=stone_(x,y);
+        // Where the gun stood, and here and there a stone gone.
+        int hole=(x-108)*(x-108)+(y-14)*(y-14)+some_(x/3+y/3*40,9,90);if(hole<430){c=0x6B5C44;}int e=x+1;while(e<WIDE&&e-x<14){int c2=stone_(e,y);int h2=(e-108)*(e-108)+(y-14)*(y-14)+some_(e/3+y/3*40,9,90);if(h2<430){c2=0x6B5C44;}if(c2!=c){break;}e+=1;}
+        int x0=(x-WIDE/2)*STONE;int x1=(e-WIDE/2)*STONE;int z0=(y-LONG/2)*STONE;int z1=z0+STONE;int up=24;if(hole<430){up=-20;}int tone=shade_by(c,90+dice(x*7+y*131,10)*20/1023);pane(s,CLOTH,tone,p3(x0,up,z0),p3(x0,up,z1),p3(x1,up,z1),p3(x1,up,z0));n+=1;x=e;}}println($"// {n} runs of stone");return s;}
+Soup cover(int k){Soup s=soup();int n=5;for(int i=0;i<n;i+=1){for(int j=0;j<n;j+=1){P3 q=p3(0,0,0);List<P3> l=new List<P3>();for(int c=0;c<4;c+=1){int a=i;int b=j;if(c==1){b+=1;}if(c==2){a+=1;b+=1;}if(c==3){a+=1;}int lift=56+some_(a*9+b*31+k*77,11,17);if(a==0||b==0||a==n||b==n){lift=46;}q=p3(-320+a*128,lift,-320+b*128);l.push(q);}pane(s,CLOTH,shade_by(0xB09A70,92+dice(i*5+j+k*40,12)*12/1023),l[0],l[1],l[2],l[3]);}}return s;}
+// ---- a tank ----
+// Mark I, to the published size: 8.05 m long without its wheels, 4.19 m wide over the sponsons, 2.45 m high. The first on this front.
+const int ARMOUR=0x7E7050;
+List<P3> track_(int z){List<P3> l=new List<P3>();l.push(p3(-4020,1500,z));l.push(p3(-3560,2130,z));l.push(p3(-2500,2330,z));l.push(p3(1500,2180,z));l.push(p3(3500,1560,z));l.push(p3(4020,1020,z));l.push(p3(3820,560,z));l.push(p3(1900,60,z));l.push(p3(-1500,0,z));l.push(p3(-2900,260,z));l.push(p3(-3850,940,z));return l;}
+void loop_(Soup s,int z0,int z1){List<P3> a=track_(z0);List<P3> b=track_(z1);int n=a.len();for(int i=1;i+1<n;i+=1){tri(s,0,62,ARMOUR,a[0],0,0,a[i],9,0,a[i+1],0,9);tri(s,0,62,ARMOUR,b[0],0,0,b[i+1],9,0,b[i],0,9);}
+    for(int i=0;i<n;i+=1){P3 p=a[i];P3 q=a[(i+1)%n];P3 u=b[i];P3 v=b[(i+1)%n];int k=1+(m_abs(p.x-q.x)+m_abs(p.y-q.y))/330;for(int j=0;j<k;j+=1){P3 c0=p3(p.x+(q.x-p.x)*j/k,p.y+(q.y-p.y)*j/k,z0);P3 c1=p3(p.x+(q.x-p.x)*(j+1)/k,p.y+(q.y-p.y)*(j+1)/k,z0);P3 d0=p3(c0.x,c0.y,z1);P3 d1=p3(c1.x,c1.y,z1);int tone=0x4C4638;if(j%2==1){tone=0x5E5644;}pane(s,62,tone,c0,d0,d1,c1);pane(s,62,tone,c0,c1,d1,d0);}}}
+void block_(Soup s,int rgb,int x0,int x1,int y0,int y1,int z0,int z1){pane(s,62,rgb,p3(x0,y1,z0),p3(x0,y1,z1),p3(x1,y1,z1),p3(x1,y1,z0));pane(s,62,shade_by(rgb,70),p3(x0,y0,z0),p3(x1,y0,z0),p3(x1,y0,z1),p3(x0,y0,z1));pane(s,62,rgb,p3(x0,y0,z0),p3(x0,y0,z1),p3(x0,y1,z1),p3(x0,y1,z0));pane(s,62,rgb,p3(x1,y0,z0),p3(x1,y1,z0),p3(x1,y1,z1),p3(x1,y0,z1));pane(s,62,shade_by(rgb,92),p3(x0,y0,z0),p3(x0,y1,z0),p3(x1,y1,z0),p3(x1,y0,z0));pane(s,62,shade_by(rgb,92),p3(x0,y0,z1),p3(x1,y0,z1),p3(x1,y1,z1),p3(x0,y1,z1));}
+Soup tank(){Soup s=soup();for(int k=-1;k<2;k+=2){int z0=k*1270-280;int z1=k*1270+280;loop_(s,z0,z1);int o=k*1550;int p=k*2090;int a=m_min(o,p);int b=m_max(o,p);block_(s,shade_by(ARMOUR,106),-1050,1150,820,1760,a,b);
+        // The six-pounder, forward along the side, in a turning shield.
+        block_(s,0x5A523E,-1500,-900,1080,1560,m_min(k*1700,k*2060),m_max(k*1700,k*2060));tube_(s,p3(-1400,1330,k*1880),p3(-2950,1330,k*1880),62);}
+    block_(s,ARMOUR,-2700,3000,520,2000,-990,990);block_(s,shade_by(ARMOUR,110),-2850,-1500,1900,2440,-800,800);block_(s,0x201C16,-2870,-2840,2160,2280,-560,-180);block_(s,0x201C16,-2870,-2840,2160,2280,180,560);block_(s,0x5A523E,600,1300,2000,2180,-300,300);return s;}
+void tube_(Soup s,P3 a,P3 b,int r){for(int i=0;i<8;i+=1){int u=i*512;int v=u+512;P3 c0=p3(a.x,a.y+m_cos(u)*r/16384,a.z+m_sin(u)*r/16384);P3 c1=p3(a.x,a.y+m_cos(v)*r/16384,a.z+m_sin(v)*r/16384);pane(s,62,0x3E392E,c0,c1,p3(b.x,c1.y,c1.z),p3(b.x,c0.y,c0.z));pane(s,62,0x3E392E,c0,p3(b.x,c0.y,c0.z),p3(b.x,c1.y,c1.z),c1);}}
+// ---- earth ----
+// A length of bank before a trench, four metres and a half along z, with a few bags on it; its near side towards -x.
+Soup bank(){Soup s=soup();for(int i=0;i<9;i+=1){int z0=-2300+i*511;int z1=z0+511;int h0=560+some_(i,21,110);int h1=560+some_(i+1,21,110);if(i==0){h0=560;}if(i==8){h1=560;}if(i==0){h0=560;}int c=shade_by(0x8A7450,92+dice(i,22)*16/1023);P3 a0=p3(-1500,-60,z0);P3 a1=p3(-1500,-60,z1);P3 b0=p3(-420,h0,z0);P3 b1=p3(-420,h1,z1);P3 d0=p3(180,h0-60,z0);P3 d1=p3(180,h1-60,z1);P3 e0=p3(700,-60,z0);P3 e1=p3(700,-60,z1);pane(s,CLOTH,c,a0,a1,b1,b0);pane(s,CLOTH,shade_by(c,108),b0,b1,d1,d0);pane(s,CLOTH,shade_by(c,84),d0,d1,e1,e0);if(i%2==0){ball(s,CLOTH,shade_by(0xA08E68,94+dice(i,23)*14/1023),p3(-150,h0+60,z0+250),190,110,300);}}return s;}
+Soup spoil(){Soup s=soup();for(int i=0;i<12;i+=1){for(int j=0;j<16;j+=1){List<P3> l=new List<P3>();for(int c=0;c<4;c+=1){int a=i;int b=j;if(c==1){b+=1;}if(c==2){a+=1;b+=1;}if(c==3){a+=1;}int x=-2100+a*350;int z=-2800+b*350;int d=x*x/4410+z*z/7840;int h=620*m_max(0,1000-d)/1000+some_(a*17+b,31,130)-40;if(a==0||b==0||a==12||b==16||d>1000){h=-90;}l.push(p3(x+some_(a+b*17,32,90),h,z+some_(a+b*17,33,90)));}pane(s,CLOTH,shade_by(0x8E7850,88+dice(i*16+j,34)*20/1023),l[0],l[1],l[2],l[3]);}}return s;}
+Soup white(){Soup s=soup();for(int i=0;i<4;i+=1){int y0=0-i*95;int d0=m_sin(i*9000)*50/16384;int d1=m_sin((i+1)*9000)*50/16384;P3 a=p3(d0,y0,0);P3 b=p3(d0,y0,430);P3 c=p3(d1,y0-95,430);P3 d=p3(d1,y0-95,0);pane(s,CLOTH,0xE4DECB,a,b,c,d);pane(s,CLOTH,0xE4DECB,a,d,c,b);}return s;}
+int main(){out_("tank",tank(),3,1,true);out_("trench bank",bank(),3,1,false);out_("spoil",spoil(),30,1,false);out_("white cloth",white(),3,1,false);out_("barley 0",barley(0,46),3,1,false);out_("barley 1",barley(1,46),3,1,false);out_("barley far",barley(2,20),5,1,false);out_("church floor",floor(),6,1,true);out_("sand patch",cover(0),6,1,true);return 0;}

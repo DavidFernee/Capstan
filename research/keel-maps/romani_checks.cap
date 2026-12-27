@@ -1,0 +1,24 @@
+// Goes through Romani as five kinds of trooper: with the sergeant, slow to follow, straight past the man on foot, looking the wrong way, and asleep.
+import "romani.cap";
+export int rides_to(Ride r, int x, int z, int stop) { int d = turned_to(facing_to(x - r.x, z - r.z) - r.angle); int k = 0; if (r.mounted == 1) { if (d > 700) { k = K_LEFT; } if (d < -700) { k = K_RIGHT; } } else { turn_head(r, hold(d, -900, 900), 0); } if (far_off(r, x, z) < stop) { return K_BACK * r.mounted; } return k + K_ON; }
+export int look_at_one(Ride r) { int best = 0; int least = 1 << 30; for (int i = 0; i < FOES; i += 1) { int o = i * F_; if (r.foe[o + 2] != 0 && r.foe[o + 2] != 5) { continue; } int d = size_(r.foe[o] - r.x) * 2 + size_(r.foe[o + 1] - r.z); if (d < least) { least = d; best = i; } } if (least == (1 << 30)) { return 0; } turn_head(r, hold(turned_to(facing_to(r.foe[best * F_] - r.x, r.foe[best * F_ + 1] - r.z) - r.angle), -500, 500), 0); return 0; }
+export bool romani_checks() {
+    bool good = true; if (rise_steepest() > 460) { good = false; println($"FAIL: the sand is too steep to ride, {rise_steepest()} in a thousand"); }
+    for (int v = 0; v < 15; v += 1) {
+        int kind = v % 5; Ride r = ride_(); to_romani(r, v % 12, 90 + v * 7); int t = 0; int saw = 0; int most = 0;
+        while (r.state == 0 && t < 40000) {
+            int k = 0; if (r.act == 0 || r.act == 1 || r.act == 4) { if (kind != 3) { k = look_at_one(r); } else { r.angle = 49152; } }
+            else if (r.act == 2) { if (r.city[LWAY] >= 3) { k = rides_to(r, r.city[HX], r.city[HZ], 1200); } else if (kind != 1 || t % 900 > 500) { if (away_(r) > 2600) { k = rides_to(r, r.city[SGT_X], r.city[SGT_Z], 2400); } else if (kind != 3) { k = look_at_one(r); } } }
+            else if (r.act == 3) { if (kind != 2 && r.city[TWO_UP] == 0) { k = rides_to(r, FOUND_X, FOUND_Z, 5200); if (r.speed > 3000 && far_off(r, FOUND_X, FOUND_Z) < 24000) { k = K_BACK; } } else { k = rides_to(r, 0, RIDGE - 60000, 900); } }
+            else if (r.act == 5 && kind != 4) { if (away_(r) > 2600) { k = rides_to(r, r.city[SGT_X], r.city[SGT_Z], 2400); } if (r.act_at + 40000 < r.ms) { k = rides_to(r, 0, RIDGE + 1000, 900); } }
+            if (kind == 4 && r.act != 2 && r.act != 3) { k = 0; }
+            rom_tick(r, k); r.heard[0] = 0; t += 1; saw = saw | (1 << r.act); if (t % 25 == 0) { rom_scene(r); most = int_max(most, r.view[0]); for (int i = 0; i < r.view[0]; i += 1) { if (model_name(r.view[1 + i * V_]) == "") { good = false; println($"FAIL: no model {r.view[1 + i * V_]}"); r.state = 9; } } for (int i = 0; i < FIT; i += 1) { if (r.fit[i] < 0 || r.fit[i] > 1000) { good = false; } } }
+        }
+        int fell = 0; for (int i = 0; i < MATES; i += 1) { if (r.mate[i * M + 5] != 0) { fell += 1; } }
+        if (v < 5 || t >= 40000) { println($"Romani {kind}: {t / 50} s, ends {r.end_}, act {r.act}, I hit {r.downed}, {fell} of us down, two up {r.city[TWO_UP]}, hurt {r.hurt}, {most} things drawn"); }
+        if (t >= 40000 || (r.end_ == 8 && saw != 63) || (r.end_ != 8 && r.end_ != 3) || most >= VIEWS || (kind == 2 && r.city[TWO_UP] == 1)) { good = false; println($"FAIL: Romani {v}: parts {saw}, of {VIEWS}, stopped at {r.x} {r.z}, act {r.act}, way {r.city[LWAY]}, him {r.city[SGT_X]} {r.city[SGT_Z]}"); }
+        if (kind == 3 && r.downed > 6) { good = false; println("FAIL: he hits men he is not looking at"); }
+    }
+    if (good) { println("PASS: Romani, with the sergeant and without"); } return good;
+}
+int rise_steepest() { int most = 0; for (int z = -1080000; z < 260000; z += 4000) { for (int x = -80000; x < 80001; x += 8000) { int a = dune_at(x, z); most = int_max(most, int_max(size_(dune_at(x, z + 4000) - a), size_(dune_at(x + 4000, z) - a)) / 4); } } return most; }

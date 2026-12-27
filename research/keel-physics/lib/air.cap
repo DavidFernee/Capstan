@@ -1,0 +1,41 @@
+// Keel physics: air. Drag and wind on balls and on thin light things.
+//
+//   Air a=air();  a.blows(si(5,1),0,0);   a.on_ball(b,radius,g,w.hz);w.step();         g: what gravity adds, m/s2, downwards
+//   Vane f=feather();                     f.flutter(b,a,w.hz);w.step();
+//
+// A smooth ball's drag follows Schiller and Naumann's rule, Cd = 24/Re (1 + 0.15 Re^0.687) up to Re 1,000, and 0.44 above. The sudden
+// fall in drag near Re 300,000 is left out, so a fast cricket ball or football is slowed too much. No spin: nothing swerves.
+// A thin plate is felt by its faces: half rho Cn A v^2 square to each panel, Cn = 1/(0.222 + 0.283/sin a) for the angle a the air meets it
+// at (Rayleigh's shape of rule, 1.98 flat on). It is for things that fall and flutter, not for wings: there is no lift from curvature.
+export struct Air { int density;int thin;int wx;int wy;int wz;int re;int cd;      // kg/m3 and m2/s (kinematic viscosity) in science/real's numbers, the second times 1,024; wind, m/s; the last Reynolds number and Cd
+    int fixed_;                                    // over nought: this Cd whatever the speed
+    void blows(int x,int y,int z){self.wx=x;self.wy=y;self.wz=z;}
+    int drag_of(int re){if(self.fixed_>0){return self.fixed_;}if(re>=q_int(1000)){return qn(44,100);}int r=q_max(re,qn(1,100000));return q_mul(q_div(q_int(24),r),Q_ONE+q_mul(qn(15,100),q_pow(r,qn(687,1000))));}
+    // How fast the air takes speed from a ball going at v, 1/s.
+    int slows(int v,int radius,int mass){if(self.density==0||v<=0){return 0;}int r=f_to_q(radius);int s=f_to_q(v);self.re=q_div(q_mul(q_mul(s,2*r),q_int(1024)),self.thin);self.cd=self.drag_of(self.re);
+        return q_to_f(q_div(q_mul(q_mul(q_mul(self.density,self.cd),q_mul(HALF_TURN/2,q_mul(r,r))),s),f_to_q(mass)));}
+    // The push of the middle of the step, from the speed there, so that a steady fall is steady at the right speed however long the step.
+    void on_ball(Rigid b,int radius,int g,int hz){int r=f_to_q(radius);int up=0;if(self.density!=0){up=q_to_f(q_mul(f_to_q(g),q_div(q_mul(self.density,q_mul(HALF_TURN*4/3,q_mul3(r,r,r))),f_to_q(b.mass))));}
+        int vx=b.vx-self.wx;int vy=b.vy-self.wy;int vz=b.vz-self.wz;int fall=up-g;int k=self.slows(f_length(vx,vy,vz),radius,b.mass);int mx=vx;int my=vy;int mz=vz;
+        for(int i=0;i<3;i+=1){int d=F_ONE+f_over(k,2*hz);mx=f_div(vx,d);my=f_div(vy+f_over(fall,2*hz),d);mz=f_div(vz,d);k=self.slows(f_length(mx,my,mz),radius,b.mass);}
+        b.ax-=f_mul(k,mx);b.ay+=up-f_mul(k,my);b.az-=f_mul(k,mz);}
+}
+export Air air(){return new Air{density:qn(1225,1000),thin:q_div(q_int(1024),q_int(68493)),wx:0,wy:0,wz:0,re:0,cd:0,fixed_:0};}      // 15 C at sea level: 1.225 kg/m3, 14.6 mm2/s
+export Air no_air(){Air a=air();a.density=0;return a;}
+// Thin panels fixed in a body. Air must be moved aside to move them face on: pi/4 rho width^2 for each metre, the flat plate's added mass.
+export struct Vane { List<int> p;int extra;       // for each panel, in the body's axes: middle x y z, m; normal x y z; area, 1/1024 m2. extra: that added mass over the body's own
+    void panel(int x,int y,int z,int nx,int ny,int nz,int area){self.p.push(x);self.p.push(y);self.p.push(z);int l=f_most(f_length(nx,ny,nz),1);self.p.push(f_div(nx,l));self.p.push(f_div(ny,l));self.p.push(f_div(nz,l));self.p.push(area);}
+    void flutter(Rigid b,Air a,int hz){if(a.density==0){return;}int m=f_to_q(b.mass);
+        b.inward(b.vx-a.wx,b.vy-a.wy-f_over(G_F,2*hz)+f_over(b.ay,2*hz),b.vz-a.wz);int v1=b.h1;int v2=b.h2;int v3=b.h3;b.inward(b.wx,b.wy,b.wz);int w1=b.h1;int w2=b.h2;int w3=b.h3;int f1=0;int f2=0;int f3=0;int t1=0;int t2=0;int t3=0;
+        for(int i=0;i<self.p.len();i+=7){int x=self.p[i];int y=self.p[i+1];int z=self.p[i+2];int nx=self.p[i+3];int ny=self.p[i+4];int nz=self.p[i+5];int ux=v1+f_mul(w2,z)-f_mul(w3,y);int uy=v2+f_mul(w3,x)-f_mul(w1,z);int uz=v3+f_mul(w1,y)-f_mul(w2,x);
+            int vn=f_dot(ux,uy,uz,nx,ny,nz);int v=f_most(f_length(ux,uy,uz),f_abs(vn));if(vn==0||v<F_ONE/10000){continue;}
+            // Cn v^2 with sin a = vn/v: v vn / (0.222 sin a + 0.283)
+            int c=f_div(f_mul(v,vn),f_mul(si(222,1000),f_div(f_abs(vn),v))+si(283,1000));int k=q_to_f(q_div(q_mul(q_mul(a.density/2,f_to_q(c)),f_to_q(self.p[i+6])/1024),m));    // m/s2
+            int px=f_mul(k,nx);int py=f_mul(k,ny);int pz=f_mul(k,nz);f1-=px;f2-=py;f3-=pz;t1-=f_mul(y,pz)-f_mul(z,py);t2-=f_mul(z,px)-f_mul(x,pz);t3-=f_mul(x,py)-f_mul(y,px);}
+        // The panels lie much across her own y axis, so the air they carry counts along it, and about the other two in the same proportion.
+        int g2=-f_mul(b.m22,G_F);f2=f_div(f2+g2,F_ONE+self.extra)-g2;t1=f_div(t1,F_ONE+self.extra);t3=f_div(t3,F_ONE+self.extra);b.arm(f1,f2,f3);b.ax+=b.h1;b.ay+=b.h2;b.az+=b.h3;
+        b.arm(t1,t2,t3);int k=f_most(b.k>>12,1);b.bx+=q_to_f(q_div(f_to_q(b.h1),k));b.by+=q_to_f(q_div(f_to_q(b.h2),k));b.bz+=q_to_f(q_div(f_to_q(b.h3),k));}
+}
+// A feather 100 mm by 20 mm of 0.1 g, ASSUMED, curved along its length and slightly to one side of its quill. Laid along x.
+export Rigid feather_body(){return solid_block(si(1,10000),si(50,1000),si(5,1000),si(10,1000));}
+export Vane feather(){Vane f=new Vane{p:new List<int>(),extra:si(385,1000)};for(int i=0;i<10;i+=1){int x=-45+i*10;for(int s=-1;s<=1;s+=2){int a=si(1024,10000);if(s>0){a=si(1126,10000);}f.panel(si(x,1000),si(x*x,300000)-si(3,1000),si(5*s,1000),-si(2*x,300),F_ONE,-si(12*s,100),a);}}return f;}

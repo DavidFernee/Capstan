@@ -1,0 +1,26 @@
+// Keel library: render/spin. Things that turn while the shutter is open: rotors, propellers, wheels, fans.
+//
+//   Spin p=spin(scene,hub,axis,ahead,rate,phase,reach);   eye.spins.push(p);
+//
+// slide, rise: how far it also moves along x and y meanwhile, mm, for a camera that travels with something else.
+// A turning thing keeps its own triangles and its own tree, built once with its axis upright. For each sample it is set to where it
+// was at that instant, and the ray is turned into its frame instead of its triangles being turned into ours. Many samples, many
+// instants: the blur is what a camera would record, and the shadow it throws is blurred by the same motion.
+export struct Spin { Scene s;Tree t;P3 hub;P3 ex;P3 ey;P3 ez;int rate;int phase;int reach;int co;int si;int slide;int rise;int x0;int y0;             // axes 1/2^20; rate: 1/65536 of a turn while the shutter is open
+    int ox;int oy;int oz;int dx;int dy;int dz;
+    // when: how far through the exposure, 1/65536.
+    void set(int when){if(self.slide!=0||self.rise!=0){self.hub=p3(self.x0+((self.slide*when)>>16),self.y0+((self.rise*when)>>16),self.hub.z);}int a=self.phase+((self.rate*when)>>16);self.co=wave_(a+16384);self.si=wave_(a);}
+    // The ray in the thing's own frame. False if it passes wide of it.
+    bool turn_in(int ox,int oy,int oz,int dx,int dy,int dz,int far){int lx=self.hub.x-ox;int ly=self.hub.y-oy;int lz=self.hub.z-oz;int along=(lx*dx+ly*dy+lz*dz)>>20;if(along< -self.reach||along-self.reach>far){return false;}if(lx*lx+ly*ly+lz*lz-along*along>self.reach*self.reach){return false;}
+        P3 a=self.ex;P3 b=self.ey;P3 c=self.ez;int u=-(lx*a.x+ly*a.y+lz*a.z)>>10;int w=-(lx*c.x+ly*c.y+lz*c.z)>>10;self.oy=-(lx*b.x+ly*b.y+lz*b.z)>>20;self.ox=(u*self.co-w*self.si)>>30;self.oz=(w*self.co+u*self.si)>>30;
+        u=(dx*a.x+dy*a.y+dz*a.z)>>20;w=(dx*c.x+dy*c.y+dz*c.z)>>20;self.dy=(dx*b.x+dy*b.y+dz*b.z)>>20;self.dx=(u*self.co-w*self.si)>>20;self.dz=(w*self.co+u*self.si)>>20;return true;}
+    // A direction of its own, turned back into ours.
+    P3 out_of(int x,int y,int z){int u=(x*self.co+z*self.si)>>20;int w=(z*self.co-x*self.si)>>20;P3 a=self.ex;P3 b=self.ey;P3 c=self.ez;return p3((u*a.x+y*b.x+w*c.x)>>20,(u*a.y+y*b.y+w*c.y)>>20,(u*a.z+y*b.z+w*c.z)>>20);}
+}
+// Sine of a in 1/65536 of a turn, 1/2^20, smooth between the table's steps.
+int wave_(int a){int i=(a>>4)&4095;int f=a&15;return (m_sin(i)*(16-f)+m_sin((i+1)&4095)*f)*4;}
+P3 fine_unit_(P3 a){int l=m_max(m_len(a),1);return p3(a.x*1048576/l,a.y*1048576/l,a.z*1048576/l);}
+P3 fine_cross_(P3 a,P3 b){return p3((a.y*b.z-a.z*b.y)>>20,(a.z*b.x-a.x*b.z)>>20,(a.x*b.y-a.y*b.x)>>20);}
+// axis: which way its own upright points. ahead: roughly which way its own x points when the phase is nought.
+export Spin spin(Scene s,P3 hub,P3 axis,P3 ahead,int rate,int phase){P3 y=fine_unit_(axis);P3 z=fine_unit_(fine_cross_(fine_unit_(ahead),y));P3 x=fine_cross_(y,z);int r=0;for(int i=0;i+2<s.pos.len();i+=3){r=m_max(r,m_isqrt(s.pos[i]*s.pos[i]+s.pos[i+1]*s.pos[i+1]+s.pos[i+2]*s.pos[i+2]));}
+    return new Spin{s:s,t:tree(s),hub:hub,ex:x,ey:y,ez:z,rate:rate,phase:phase,reach:r+20,co:1048576,si:0,slide:0,rise:0,x0:hub.x,y0:hub.y,ox:0,oy:0,oz:0,dx:0,dy:0,dz:0};}

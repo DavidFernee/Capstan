@@ -1,0 +1,42 @@
+// Keel wardrobe: loose_shoe. A shoe by itself, with nobody in it: its corners and triangles, what it weighs and where, how it grips, gives and bends. For physics.
+//
+//   if(let s=shoe_read(text)){ ... }         read from a file that programs/shoe.cap wrote; none if it is not whole
+//   s.pos  s.tri                             corners, x y z in 1/32 mm: a left shoe, x outward, y up from the ankle, z to the toe; three to a triangle
+//   s.mass[i]                                what a corner weighs, micrograms; s.milligrams() for all of it
+//   s.middle()  s.turning()                  where its weight centres, and how hard it is to turn about there: what a rigid body needs
+//   s.bent(degrees)                          its corners with the sole bent up at the ball; s.holds_back(degrees) is how hard it tries to straighten
+//   s.figures                                grip, dry and wet; how the heel gives; how much of a blow comes back
+//   LooseShoe r=s.other();                   the right shoe of the pair
+//
+// THIS FILE STANDS ALONE. It needs no body, no paint and no other file of any Keel library.
+//
+// Its skin is closed, inside and out, so it can be dropped, thrown, filled or floated; a sandal's straps are single sheets on a closed sole.
+export struct ShoeFigures { int grip;int wet;int bend;int give;int back;int ball; }          // grip on a hard smooth floor, dry and wet, thousandths; bend: mN m to the degree at the ball of the foot; give: N to the mm under the heel; back: how much of a blow's work the heel gives back, thousandths; ball: how far ahead of the ankle it bends, 1/32 mm
+export struct LooseShoe { ShoeFigures figures;List<int> pos;List<int> tri;List<int> mass;
+    int corners(){return self.pos.len()/3;}
+    int milligrams(){int n=0;for(int i=0;i<self.mass.len();i+=1){n+=self.mass[i];}return n/1000;}
+    int lowest(){int y=1<<40;for(int i=1;i<self.pos.len();i+=3){if(self.pos[i]<y){y=self.pos[i];}}return y;}
+    // x, y and z of the middle of its weight, 1/32 mm.
+    List<int> middle(){List<int> o=new List<int>(3,0);int all_=0;for(int i=0;i<self.mass.len();i+=1){all_+=self.mass[i];for(int c=0;c<3;c+=1){o[c]=o[c]+self.mass[i]*self.pos[i*3+c];}}if(all_>0){for(int c=0;c<3;c+=1){o[c]=o[c]/all_;}}return o;}
+    // About its middle, g mm2: round x, y and z, then the products xy, yz and zx.
+    List<int> turning(){List<int> m=self.middle();List<int> o=new List<int>(6,0);for(int i=0;i<self.mass.len();i+=1){int w=self.mass[i];int x=self.pos[i*3]-m[0];int y=self.pos[i*3+1]-m[1];int z=self.pos[i*3+2]-m[2];
+            o[0]=o[0]+w*(y*y+z*z)/1024;o[1]=o[1]+w*(z*z+x*x)/1024;o[2]=o[2]+w*(x*x+y*y)/1024;o[3]=o[3]+w*x*y/1024;o[4]=o[4]+w*y*z/1024;o[5]=o[5]+w*z*x/1024;}for(int c=0;c<6;c+=1){o[c]=o[c]/1000000;}return o;}
+    // What it takes to hold it bent so far, mN m. Straight up to 45 degrees, as shoes measure; beyond that this says too little.
+    int holds_back(int degrees){return self.figures.bend*degrees;}
+    // Bent toe up by so many degrees, up to 60, in ten small turns over 60 mm about the ball of the foot. The sole keeps its length.
+    List<int> bent(int degrees){if(degrees<0){degrees=0;}if(degrees>60){degrees=60;}List<int> p=new List<int>();for(int i=0;i<self.pos.len();i+=1){p.push(self.pos[i]);}int low=self.lowest();
+        // cosine and sine of a tenth of it, 1/2^20
+        int a=degrees*18301/10;int s=a-((a*a)>>20)*a/6291456;int c=1048576-((a*a)>>21);for(int k=9;k>=0;k-=1){int at_=self.figures.ball-960+k*192+96;for(int i=0;i<p.len();i+=3){int z=p[i+2]-at_;if(z>0){int y=p[i+1]-low;p[i+1]=low+((y*c+z*s)>>20);p[i+2]=at_+((z*c-y*s)>>20);}}}return p;}
+    LooseShoe other(){List<int> p=new List<int>();for(int i=0;i<self.pos.len();i+=3){p.push(-self.pos[i]);p.push(self.pos[i+1]);p.push(self.pos[i+2]);}List<int> t=new List<int>();for(int i=0;i+2<self.tri.len();i+=3){t.push(self.tri[i]);t.push(self.tri[i+2]);t.push(self.tri[i+1]);}List<int> m=new List<int>();for(int i=0;i<self.mass.len();i+=1){m.push(self.mass[i]);}return new LooseShoe{figures:self.figures,pos:p,tri:t,mass:m};}
+}
+// ---- the file ----
+// Least byte first. "KSH1"; the six figures, how many corners and how many triangles, four bytes each; the corners, three bytes to a number with 2^23 added; the triangles, three bytes to a corner; what each corner weighs, four bytes.
+export const int SHOE_MOST=2000000;            // bytes
+struct ShoeLeaf_ { Tainted t;int at_;int next(int n){int v=0;for(int k=0;k<n;k+=1){v=v|(self.t.at(self.at_+k)<<(k*8));}self.at_+=n;return v;} }
+export LooseShoe? shoe_read(Tainted t){int all_=t.len();if(all_<36||all_>SHOE_MOST){return none;}ShoeLeaf_ r=new ShoeLeaf_{t:t,at_:0};if(r.next(4)!=0x3148534B){return none;}
+    List<int> f=new List<int>();for(int i=0;i<8;i+=1){int v=r.next(4);if(v>1000000){return none;}f.push(v);}int n=f[6];int m=f[7];if(n>60000||m>120000||all_!=36+n*13+m*9){return none;}
+    LooseShoe g=new LooseShoe{figures:new ShoeFigures{grip:f[0],wet:f[1],bend:f[2],give:f[3],back:f[4],ball:f[5]},pos:new List<int>(),tri:new List<int>(),mass:new List<int>()};
+    for(int i=0;i<n*3;i+=1){int v=r.next(3)-8388608;if(v>200000||v< -200000){return none;}g.pos.push(v);}for(int i=0;i<m*3;i+=1){int v=r.next(3);if(v>=n){return none;}g.tri.push(v);}for(int i=0;i<n;i+=1){int v=r.next(4);if(v>100000000){return none;}g.mass.push(v);}return g;}
+struct ShoeInk_ { string part;List<string> code;void many(int v,int n){for(int i=0;i<n;i+=1){self.part+=self.code[(v>>(i*8))&255];}} }
+export bool send_shoe(StandardOutput to,LooseShoe g){ShoeInk_ o=new ShoeInk_{part:"",code:new List<string>()};for(int i=0;i<256;i+=1){o.code.push(char_str(i));}ShoeFigures f=g.figures;o.many(0x3148534B,4);o.many(f.grip,4);o.many(f.wet,4);o.many(f.bend,4);o.many(f.give,4);o.many(f.back,4);o.many(f.ball,4);o.many(g.corners(),4);o.many(g.tri.len()/3,4);
+    for(int i=0;i<g.pos.len();i+=1){o.many(g.pos[i]+8388608,3);}for(int i=0;i<g.tri.len();i+=1){o.many(g.tri[i],3);}for(int i=0;i<g.mass.len();i+=1){o.many(g.mass[i],4);}return stdout_write(to,o.part)==0;}

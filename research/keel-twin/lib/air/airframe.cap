@@ -3,7 +3,7 @@
 //   Airframe a=airframe(livery,length);  a.both(shell,rgb);  a.one(shell,rgb);  a.attitude(pitch,roll,heading,place);   a.parts()
 //
 // What is measured (skin, volume, cross-section) is measured from the same shells that are drawn.
-export struct Airframe { Draft d;int length;int span;int height;Livery coat;Soup skin;Soup fine;List<Shell> shells;List<Shell> vanes;
+export struct Airframe { Draft d;int length;int span;int height;Livery coat;Soup skin;Soup fine;List<Shell> shells;List<Shell> vanes;List<Whirl> whirls;
     void one(Shell s,int rgb){s.lay(self.skin,FAIR_TOP,rgb,self.d);self.shells.push(s);}
     void both(Shell s,int rgb){self.one(s,rgb);self.one(s.mirrored(),rgb);}
     // Wings, tails and fins. The tip is closed flat; the root is inside the body.
@@ -14,12 +14,14 @@ export struct Airframe { Draft d;int length;int span;int height;Livery coat;Soup
         for(int i=0;i<l.len();i+=1){List<int> t=l[i].t;for(int k=0;k<t.len();k+=18){for(int c=0;c<3;c+=1){int o=k+3+c*5;P3 p=turned_(p3(t[o]-self.length*54/100,t[o+1],t[o+2]),pitch,roll,heading);t[o]=p.x+place.x;t[o+1]=p.y+place.y;t[o+2]=p.z+place.z;}}}
         return l;
     }
+    // Her rotors and propellers in the same attitude, for a shutter open so many microseconds.
+    List<Spin> turning(int pitch,int roll,int heading,P3 place,int shutter){List<Spin> l=new List<Spin>();for(int i=0;i<self.whirls.len();i+=1){Whirl w=self.whirls[i];List<Soup> one=new List<Soup>();one.push(w.s);P3 h=turned_(p_add(w.hub,-self.length*54/100,0,0),pitch,roll,heading);P3 a=turned_(w.axis,pitch,roll,heading);P3 f=turned_(p3(-16384,0,0),pitch,roll,heading);if(m_abs(w.axis.x)>12000){f=turned_(p3(0,16384,0),pitch,roll,heading);}if(let s=scene(one)){l.push(spin(s,p_add(h,place.x,place.y,place.z),a,f,w.rpm10*65536/600*shutter/1000000,w.phase+i*3700));}}return l;}
 }
 P3 turned_(P3 p,int pitch,int roll,int heading){
     int c=m_cos(roll);int s=m_sin(roll);int y=(p.y*c+p.z*s)/16384;int z=(p.z*c-p.y*s)/16384;c=m_cos(pitch);s=m_sin(pitch);int x=(p.x*c+y*s)/16384;y=(y*c-p.x*s)/16384;
     c=m_cos(heading);s=m_sin(heading);return p3((x*c-z*s)/16384,y,(z*c+x*s)/16384);
 }
-export Airframe airframe(Livery coat,int length,int span,int height){return new Airframe{d:coat.d,length:length,span:span,height:height,coat:coat,skin:soup(),fine:soup(),shells:new List<Shell>(),vanes:new List<Shell>()};}
+export Airframe airframe(Livery coat,int length,int span,int height){return new Airframe{d:coat.d,length:length,span:span,height:height,coat:coat,skin:soup(),fine:soup(),shells:new List<Shell>(),vanes:new List<Shell>(),whirls:new List<Whirl>()};}
 // What was drawn, measured. Sections are filled on a grid so that parts running through each other are counted once.
 export struct Measured { int wetted_cm2;int volume_l;int widest_cm2;int widest_at;List<int> areas; }
 export Measured measure(Airframe a,int slices){

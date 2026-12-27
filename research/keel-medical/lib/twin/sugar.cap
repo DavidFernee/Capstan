@@ -1,0 +1,20 @@
+// Keel medical library: twin/sugar. Glucose in the blood and the insulin that answers it: R. Bergman's minimal model (1979),
+// with a meal taken up from the gut. A simulation, not fitted or validated. It must never be used to choose a dose.
+// Rates are round figures of the size published for healthy people. Glucose is micromoles a litre (5000 is 5.0 mmol/l),
+// insulin thousandths of a milliunit a litre; shares are 65536ths. One step is ten seconds.
+export struct Sugar {
+    int glucose;int insulin;int pull;int gut;int near_;                       // pull: how much faster insulin is clearing glucose, millionths a minute; glucose in the stomach, and in the bowel, milligrams
+    int hears;int gives;                                                      // how well the body hears insulin and how much the pancreas gives, percent of the healthy
+    void ten_seconds(){
+        int leaves=self.gut/120;self.gut-=leaves;self.near_+=leaves;int taken=self.near_/90;self.near_-=taken;
+        // Of the sugar that enters, the liver holds back about half; the rest is spread through 15 litres: a milligram
+        // in a litre is 5.551 micromoles.
+        int rise=taken*45/100*5551/1000/15;
+        int own=26000;self.glucose+=rise+((5000-self.glucose)*own/1000000-self.glucose*self.pull/1000000)/6;
+        self.pull+=((self.insulin-8000)*self.hears/100*49/1000-self.pull*25/1000)/6;self.pull=fx_max(self.pull,-9000);
+        self.insulin+=((8000-self.insulin)*20/100+fx_max(self.glucose-5000,0)*self.gives/100*63/100)/6;self.glucose=fx_max(self.glucose,1000);
+    }
+    void live(int seconds){for(int i=0;i<seconds/10;i+=1){self.ten_seconds();}}
+    bool eat(int grams){if(grams<0||grams>300){return false;}self.gut+=grams*1000;return true;}
+}
+export Sugar sugar(){return new Sugar{glucose:5000,insulin:8000,pull:0,gut:0,near_:0,hears:100,gives:100};}

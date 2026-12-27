@@ -1,0 +1,49 @@
+// Keel physics: tether. A line between a place on a body and a place ashore: it hangs, stretches, pulls and parts. And what a ship lies against.
+//
+//   Tether t=tether(x,y,z,  X,Y,Z,  length,weight,stretches,parts);      the chock, from her centre along her own axes; the bollard, in the world; m
+//   each step, before afloat():  t.haul(ship);                           t.pull is what it pulls with at the chock, N
+//   Buffer f=buffer(x,y,z,face,stiffness,settles,rub);  f.bear(ship);    a fender hung there, and a quay wall facing +z at z = face
+//
+// THE LINE hangs in a true catenary, worked out afresh each step for where its ends are, as if it had had time to settle: right for a line whose
+// own swinging is much quicker than the ship. With x across, z up and S its stretched length, sqrt(S^2 - z^2) = 2 a sinh(x/2a), a = H/w, gives H,
+// the pull along the ground, the same all along it. Stretch is taken from the mean pull, H times the chord over x. It cannot push, does not touch
+// the ground or the water, and has no weight of its own to be swung about.
+// UNITS: metres, newtons. weight N/m; stretches: the pull that would double its length if it held (EA), N; parts: the pull that breaks it, N: all three in
+// science/real's numbers. RANGE: up to 200 m, pulls to 10 MN, and at least 20 mm across; steeper than that it is taken as 20 mm out.
+export struct Tether { int x;int y;int z;int bx;int by;int bz;int long_;int weight;int stretches;int parts;int lossy;       // lossy: seconds; a stretching rope pulls harder by its stretching speed times this
+    int pull;int most;bool parted;int level;int spread;int rise;int dx;int dz;int was;                       // N now and at the most; H; m across and up; which way, 1 = whole
+    // H for ends so far apart: by halving between limits, forty times, to a part in 10^9 of the range.
+    int settle(int across,int up_,int length){
+        int chord=q_sqrt(q_mul(across,across)+q_mul(up_,up_));int lo=q_div(q_mul(self.weight,across),q_int(12));int hi=self.parts*4;
+        for(int i=0;i<44&&hi-lo>q_max(lo>>27,64);i+=1){int h=(lo+hi)/2;int t=q_div(q_mul(h,chord),across);int s=length+q_mul(length,q_div(t,self.stretches));
+            // Both sides less x, so that a line nearly straight loses no figures.
+            int e=q_mul(s-chord,s+chord);int spare=q_div(e,q_sqrt(q_max(q_mul(across,across)+e,0))+across);int u=q_div(q_mul(self.weight,across),2*h);if(q_mul(across,over_sinh(u))>spare){lo=h;}else{hi=h;}}
+        return (lo+hi)/2;}
+    void haul(Rigid b,int hz){self.pull=0;if(self.parted){return;}
+        b.arm(self.x,self.y,self.z);int ax=b.h1;int ay=b.h2;int az=b.h3;b.speed_at(ax,ay,az);int n=2*hz;int px=b.x()+ax+f_over(b.h1,n);int py=b.y()+ay+f_over(b.h2,n);int pz=b.z()+az+f_over(b.h3,n);
+        int ex=f_to_q(self.bx-px);int ez=f_to_q(self.bz-pz);int up_=f_to_q(self.by-py);int across=q_max(q_sqrt(q_mul(ex,ex)+q_mul(ez,ez)),qn(2,100));self.dx=q_div(ex,across);self.dz=q_div(ez,across);self.spread=across;self.rise=up_;
+        int h=self.settle(across,up_,self.long_);int chord=q_sqrt(q_mul(across,across)+q_mul(up_,up_));int taut=chord-self.long_;
+        // Rope loses work inside itself: it pulls harder as it is stretched than as it is let go.
+        if(taut>0){int fast=-(q_mul(q_mul(f_to_q(b.h1),self.dx)+q_mul(f_to_q(b.h3),self.dz),across)+q_mul(f_to_q(b.h2),up_));fast=q_div(fast,chord);h=q_max(h+q_mul(q_mul(self.stretches,q_div(q_mul(fast,self.lossy),self.long_)),q_div(across,chord)),q_div(q_mul(self.weight,across),q_int(12)));}      // it never pulls less than its own weight makes it
+        self.level=h;int down=self.weighs(h);self.pull=q_sqrt(q_mul(h/1024,h/1024)+q_mul(down/1024,down/1024))*1024;self.most=q_max(self.most,self.pull);if(self.pull>self.parts){self.parted=true;self.pull=0;return;}
+        b.push_at(ax,ay,az,q_to_f(q_mul(h,self.dx)),-q_to_f(down),q_to_f(q_mul(h,self.dz)));}
+    // The line's downward pull at the chock, N: half its weight, less what the bollard being higher takes of it.
+    int weighs(int h){int u=q_div(q_mul(self.weight,self.spread),2*h);int steep=q_div(Q_ONE+even(u,1),Q_ONE+over_sinh(u));      // cosh over (sinh over u)
+        return q_mul(self.weight,self.long_)/2-q_mul(q_div(h,self.spread),q_mul(self.rise,steep));}
+    // Where it hangs, for drawing: height over the chock at a share of the way across, m.
+    int hangs(int share){if(self.parted||self.level<=0){return 0;}int a=q_div(self.level,self.weight);int u=q_div(self.spread,2*a);int s=q_mul(self.spread,share);
+        // y = a (cosh((s - m)/a) - cosh(m/a)), with m, the lowest place, from the slope at the chock.
+        int slope=-q_div(self.weighs(self.level),self.level);int m=-q_mul(a,ash(slope));if(u<qn(1,1000)){return q_mul(self.rise,share);}return q_mul(a,even(q_div(s-m,a),1)-even(q_div(m,a),1));}
+}
+// sinh(u)/u - 1, and cosh(u) - 1, by their series, without the loss of figures of taking nearly equal numbers apart. u to 12.
+export int over_sinh(int u){return even(u,2);}
+int even(int u,int first){int q=q_mul(u,u);int t=Q_ONE;int s=0;int n=first;for(int i=0;i<30;i+=1){t=q_mul(t,q)/(n*(n+1));if(t==0){break;}s+=t;n+=2;}return s;}
+int ash(int v){int a=q_abs(v);int r=q_ln(a+q_sqrt(q_mul(a,a)+Q_ONE));if(v<0){return -r;}return r;}
+export Tether tether(int x,int y,int z,int bx,int by,int bz,int length,int weight,int stretches,int parts){return new Tether{x:x,y:y,z:z,bx:bx,by:by,bz:bz,long_:f_to_q(length),weight:weight,stretches:stretches,parts:parts,lossy:qn(15,100),pull:0,most:0,parted:false,level:0,spread:Q_ONE,rise:0,dx:0,dz:0,was:0};}
+// A fender against a wall that faces +z. Pressed, it pushes back as a spring, and harder while it is being pressed; it does not pull; and it rubs.
+export struct Buffer { int x;int y;int z;int face;int stiff;int slow;int rub;int push;int most;      // slow: seconds, as above; N now and at the most
+    void bear(Rigid b,int hz){self.push=0;b.arm(self.x,self.y,self.z);int ax=b.h1;int ay=b.h2;int az=b.h3;b.speed_at(ax,ay,az);int in_=f_to_q(self.face-(b.z()+az+f_over(b.h3,2*hz)));if(in_<=0){return;}
+        int n=q_max(q_mul(self.stiff,in_)-q_mul(q_mul(self.stiff,self.slow),f_to_q(b.h3)),0);self.push=n;self.most=q_max(self.most,n);int v=q_sqrt(q_mul(f_to_q(b.h1),f_to_q(b.h1))+q_mul(f_to_q(b.h2),f_to_q(b.h2)));int r=q_div(q_mul(n,self.rub),v+qn(2,100));
+        b.push_at(ax,ay,az,-q_to_f(q_mul(r,f_to_q(b.h1))),-q_to_f(q_mul(r,f_to_q(b.h2))),q_to_f(n));}
+}
+export Buffer buffer(int x,int y,int z,int face,int stiff,int slow,int rub){return new Buffer{x:x,y:y,z:z,face:face,stiff:stiff,slow:slow,rub:rub,push:0,most:0};}

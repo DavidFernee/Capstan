@@ -1,0 +1,126 @@
+// Keel medical library: skeleton/stature. How tall a body is, worked out from one of its long bones, by the regression
+// equations of M. Trotter and G. C. Gleser, "Estimation of stature from long bones of American Whites and Negroes",
+// American Journal of Physical Anthropology 10 (1952) 463-514, table 13, for the American White samples.
+// Lengths are the greatest length of the bone, in tenths of a millimetre; the answer is stature in tenths of a millimetre.
+// These are here to check the skeleton this library builds against something published, and because the same arithmetic
+// is what a forensic anthropologist does with a bone. Two warnings that belong with the numbers rather than in a footnote:
+//   - They are of one time and place. The men's statures were measured at military induction in the 1940s; the women's
+//     were cadaver lengths from the Terry Collection, less 25 mm, from only 63 bodies. They are not Australian, not of
+//     this century, and the women's sample is small.
+//   - A regression answers for a population, not a person. The standard error of estimate is 31 to 45 millimetres, which
+//     is the width of the answer and not a rounding.
+//   - The tibia is the weak one of the six. R. L. Jantz and others showed that Trotter and Gleser measured the tibia by
+//     a protocol that did not do what it says, and later work leaves the tibia equation out on that account. It is kept
+//     here because it is what they published, and nothing in this library is fitted to it.
+// There is no equation here for a woman's fibula: it is in the 1952 table but I could not put my hands on the two
+// numbers from a source I could check, and a made-up constant beside five real ones is worse than a gap.
+export enum LongBone { Femur, Tibia, Fibula, Humerus, Radius, Ulna }
+export const int LONG_BONES=6;
+export LongBone nth_long_bone(int i){
+    if(i<=0){return LongBone.Femur;}if(i==1){return LongBone.Tibia;}if(i==2){return LongBone.Fibula;}
+    if(i==3){return LongBone.Humerus;}if(i==4){return LongBone.Radius;}return LongBone.Ulna;
+}
+export string bone_named(LongBone b){
+    match(b){case Femur{return "femur";}case Tibia{return "tibia";}case Fibula{return "fibula";}
+        case Humerus{return "humerus";}case Radius{return "radius";}case Ulna{return "ulna";}}
+}
+// Slope in ten-thousandths, intercept in tenths of a millimetre (6141 is 61.41 cm), and the standard error in millimetres.
+struct Line_ { int slope;int at_zero;int error; }
+Line_? line_for(LongBone b,bool woman){
+    if(woman){
+        match(b){
+            case Femur{return new Line_{slope:24700,at_zero:5410,error:372};}
+            case Tibia{return new Line_{slope:29000,at_zero:6153,error:366};}
+            case Fibula{return none;}                                         // not sourced; see the note above
+            case Humerus{return new Line_{slope:33600,at_zero:5797,error:445};}
+            case Radius{return new Line_{slope:47400,at_zero:5493,error:445};}
+            case Ulna{return new Line_{slope:42700,at_zero:5776,error:430};}
+        }
+    }
+    match(b){
+        case Femur{return new Line_{slope:23800,at_zero:6141,error:327};}
+        case Tibia{return new Line_{slope:25200,at_zero:7862,error:337};}
+        case Fibula{return new Line_{slope:26800,at_zero:7178,error:329};}
+        case Humerus{return new Line_{slope:30800,at_zero:7045,error:306};}
+        case Radius{return new Line_{slope:37800,at_zero:7901,error:332};}
+        case Ulna{return new Line_{slope:37000,at_zero:7405,error:332};}
+    }
+}
+// Whether there is an equation here for that bone and those ranges at all.
+export bool have_line(LongBone b,bool woman){if(let l=line_for(b,woman)){return l.slope>0;}return false;}
+// The stature these equations give for a bone of that greatest length, in tenths of a millimetre. none where this
+// library has no equation it could check.
+export int? stature_from(LongBone b,int bone_long,bool woman){
+    if(let l=line_for(b,woman)){return l.slope*fx_clamp(bone_long,500,8000)/10000+l.at_zero;}
+    return none;
+}
+// The length of bone that goes with a stature, which is the same line read the other way.
+export int? bone_for(LongBone b,int tall,bool woman){
+    if(let l=line_for(b,woman)){return (fx_clamp(tall,10000,25000)-l.at_zero)*10000/l.slope;}
+    return none;
+}
+// How wide the answer is: the standard error of the estimate, in tenths of a millimetre.
+export int? stature_error(LongBone b,bool woman){if(let l=line_for(b,woman)){return l.error;}return none;}
+// The greatest length of a solid: the furthest apart two points of its surface lie, taking each lump as far across as
+// it is fat. For a bone laid as a run of bars that is its length from one end to the other, whatever way it leans,
+// which is what the equations above are measured from. Melting is left out, as in span_.
+export int greatest_length(Solid s){
+    List<int> l=s.lumps;int most=0;
+    for(int o=0;o<l.len();o+=STEP){
+        if(l[o]!=0){continue;}                                                // a lump that cuts the bone is not part of its length
+        for(int p=o;p<l.len();p+=STEP){
+            if(l[p]!=0){continue;}
+            for(int i=0;i<2;i+=1){
+                for(int k=0;k<2;k+=1){
+                    if(i==1&&l[o+1]!=1){continue;}
+                    if(k==1&&l[p+1]!=1){continue;}
+                    int ax=l[o+3];int ay=l[o+4];int az=l[o+5];if(i==1){ax+=l[o+6];ay+=l[o+7];az+=l[o+8];}
+                    int bx=l[p+3];int by=l[p+4];int bz=l[p+5];if(k==1){bx+=l[p+6];by+=l[p+7];bz+=l[p+8];}
+                    int dx=(ax-bx)*10/MM;int dy=(ay-by)*10/MM;int dz=(az-bz)*10/MM;
+                    most=fx_max(most,fx_sqrt(dx*dx+dy*dy+dz*dz)+fat_(l,o,i)+fat_(l,p,k));
+                }
+            }
+        }
+    }
+    return most;
+}
+// How far a lump reaches out from the point taken, in tenths of a millimetre.
+int fat_(List<int> l,int o,int end){
+    if(l[o+1]==1){int r=l[o+9];if(end==1){r=l[o+9]+l[o+10];}return fx_max(r,0)*10/MM;}
+    return fx_max(l[o+6],fx_max(l[o+7],l[o+8]))*10/MM;
+}
+
+// How much longer than a plain scaling one bone should be at this stature, in 1024ths. It comes from the equations
+// above and nowhere else: the length this plan's equation asks for at this stature, over the length a plain scaling
+// of the base skeleton would give. The base skeleton is a man's at 1750 mm, so the denominator is always the men's
+// equation there: a man built at 1750 mm does not move, and a woman's limbs differ from his at every stature,
+// including that one, by as much as the two equations differ. Read at one stature these equations say a woman's
+// femur is the longer, which is the way round that stature-matched measurement finds too (see the README).
+// tall is in millimetres here, as the atlas counts, not in the tenths the equations take.
+// A segment of a limb follows its own bone: a thigh the femur, a shin the fibula, an upper arm the humerus, a forearm
+// its two bones together. One scale for a whole limb cannot suit bones whose lines have their own slopes.
+int? ratio_for(LongBone b,int tall,bool woman){
+    int t=fx_clamp(tall*10,13000,22000);
+    if(let want=bone_for(b,t,woman)){
+        if(let at_usual=bone_for(b,17500,false)){
+            int plain=at_usual*t/17500;
+            if(plain>0){return fx_clamp(want*1024/plain,700,1500);}
+        }
+    }
+    return none;
+}
+export int thigh_of(int tall,bool woman){if(let r=ratio_for(LongBone.Femur,tall,woman)){return r;}return 1024;}
+// The shin follows the fibula, not the tibia, because the tibia's equation is the one whose protocol was shown to be
+// wrong. Where there is no fibula equation the femur's ratio stands in, which is nearer than nothing.
+export int shin_of(int tall,bool woman){
+    if(let r=ratio_for(LongBone.Fibula,tall,woman)){return r;}
+    return thigh_of(tall,woman);
+}
+export int upper_arm_of(int tall,bool woman){if(let r=ratio_for(LongBone.Humerus,tall,woman)){return r;}return 1024;}
+export int forearm_of(int tall,bool woman){
+    int sum=0;int n=0;
+    if(let r=ratio_for(LongBone.Radius,tall,woman)){sum+=r;n+=1;}
+    if(let r=ratio_for(LongBone.Ulna,tall,woman)){sum+=r;n+=1;}
+    if(n==0){return upper_arm_of(tall,woman);}
+    return sum/n;
+}

@@ -1,0 +1,18 @@
+// Goes to Jericho as five kinds of trooper: one who lets the horse alone; one who hurries him; one who rides at the edge; one who keeps stopping; and one who will not go near the spring.
+import "jericho.cap";
+export bool jri_checks() {
+    bool good = true;
+    for (int v = 0; v < 15; v += 1) {
+        int kind = v % 5; Ride r = ride_(); to_jericho(r, v % 12, 60 + v * 17); fit_fresh(r); fit_add(r, H_WATER, -420); stores_(r); int t = 0; int saw = 0; int most = 0; int edge = 0; int dry = 0; int wet = 0;
+        while (r.state == 0 && t < 60000) {
+            int k = 0; if (r.act == 0) { if (kind == 1) { k = K_ON; } if (kind == 2) { k = K_RIGHT + K_ON; } if (kind == 3 && t % 900 < 500) { k = K_BACK; } edge = int_max(edge, size_(r.x - goat_x(r.z))); }
+            else if (r.act == 1) { k = rides_to(r, 0, SHORE_, 1500); }
+            else { if (r.z > -500000) { k = rides_to(r, 0, r.z - 30000, 900); } else if (kind != 4) { k = rides_to(r, 9000, -560000, 5600); } if (dry == 0) { dry = r.fit[H_WATER]; } wet = int_max(wet, r.fit[H_WATER]); }
+            jri_tick(r, k); r.heard[0] = 0; t += 1; saw = saw | (1 << r.act);
+            if (t % 25 == 0) { jri_scene(r); most = int_max(most, r.view[0]); for (int i = 0; i < r.view[0]; i += 1) { if (model_name(r.view[1 + i * V_]) == "") { good = false; println($"FAIL: no model {r.view[1 + i * V_]}"); r.state = 9; } } for (int i = 0; i < FIT; i += 1) { if (r.fit[i] < 0 || r.fit[i] > 1000) { good = false; } } }
+        }
+        if (v < 5 || t >= 60000) { println($"Jericho {kind}: {t / 50} s, ends {r.end_}, act {r.act}, {edge} mm from the middle at most, horse's water {dry} to {wet}, {most} things drawn"); }
+        if (t >= 60000 || r.end_ != 14 || saw != 7 || most >= VIEWS || edge > 2600 || (kind != 4 && wet < dry + 100)) { good = false; println($"FAIL: Jericho {v}: parts {saw}, stopped at {r.x} {r.z}, act {r.act}, stage {r.city[STAGE]}, held {r.city[HELD]}, edge {edge}, water {dry} {wet}, end {r.end_}"); }
+    }
+    if (good) { println("PASS: Jericho, down in the dark and up in the fog"); } return good;
+}

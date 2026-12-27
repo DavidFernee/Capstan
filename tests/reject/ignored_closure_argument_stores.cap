@@ -1,0 +1,25 @@
+// expect: error[CWE-252]: 'xs' may hold, passed with it to apply(), the Saved that save() returned
+// spec: types.enum types.list decl.closure decl.function
+// No stage-0 marker: stage 0 leaves results held in names to the checker, and accepts this (docs/SPEC.md).
+// A closure passed together with a result (B4 of #1188): apply() may call it with the result, and
+// the closure captured xs, so xs holds the result afterwards. Nothing reads it.
+enum Saved { Written, Unchanged }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+int count_written(List<Saved> xs) {
+    int w = 0;
+    for (int i = 0; i < xs.len(); i += 1) {
+        if (xs[i] == Saved.Written) { w += 1; }
+    }
+    return w;
+}
+void apply(fn(Saved) -> void g, Saved v) {
+    g(v);
+}
+int main() {
+    List<Saved> xs = new List<Saved>();
+    apply(|Saved s| { xs.push(s); }, save(-1));
+    return 0;
+}

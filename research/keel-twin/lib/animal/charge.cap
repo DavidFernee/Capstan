@@ -7,9 +7,12 @@
 // away from it, the nervous further; a horse pushed over pushes the next, so that no two come together.
 export struct Burst { int ms;int x;int z;int loud; }                               // when it bursts; how far ahead of the line's front then, mm; how far along the line; and how loud, 0 to 1000
 export const int LEAD=4000;const int ABREAST=4572;const int LASTS=1700;const int ROOM=2050;      // LEAD: ms the horses go before the first moment that is shown; ROOM: the least from horse to horse, mm
-export struct Charge { Mob m;List<Burst> shells;
+// Lines one behind another: 300 to 500 yards from one to the next, five yards from horse to horse (Wikipedia, "Battle of Beersheba"). The main trenches were four
+// feet wide, and eight deep by Allenby's despatch or ten by the same article; those in front of them were shallow, and no size for them was found.
+export const int BEHIND=274320;export const int TRENCH_WIDE=1219;export const int TRENCH_DEEP=2438;
+export struct Charge { Mob m;List<Burst> shells;List<Ditch> cross;
     // How far the front of the line has come by a moment, mm.
-    int front(int ms){return came_((ms+LEAD)/10*10)+(came_((ms+LEAD)/10*10+10)-came_((ms+LEAD)/10*10))*((ms+LEAD)%10)/10;}
+    int front(int ms){return front_at(ms);}
     // Smoke and earth of the bursts.
     void smokes(Dust d,int ms){for(int k=0;k<self.shells.len();k+=1){Burst q=self.shells[k];int t=ms-q.ms;if(t<0||t>9000){continue;}int x=-self.front(q.ms)-q.x;
         // earth thrown up in a column that spreads as it falls, and the smoke that hangs where it stood
@@ -19,13 +22,19 @@ export struct Charge { Mob m;List<Burst> shells;
 // The pace of the whole, mm a second, at a moment from the start; and the distance come.
 int pace_at_(int t){int v=m_clamp(t*17/10,0,3700);v+=2900*eased_(m_clamp((t-LEAD-2600)*10/22,0,1000))/1000;v+=4400*eased_(m_clamp((t-LEAD-6000)*10/38,0,1000))/1000;return v;}
 int came_(int t){int s=0;for(int k=0;k<t;k+=40){s+=pace_at_(k)*m_min(40,t-k)/1000;}return s;}
+export int front_at(int ms){int t=(ms+LEAD)/10*10;return came_(t)+(came_(t+10)-came_(t))*((ms+LEAD)%10)/10;}
+// A nervous horse sees the ditch late, checks as it comes to it, and makes the ground up afterwards: how far that sets it back, mm.
+int doubts_(Nature q,List<Ditch> cross,int on){int most=0;for(int k=0;k<cross.len();k+=1){int d=cross[k].at_-on;most=m_max(most,m_max(q.nerve-450,0)*22/10*eased_(m_clamp((15000-d)/12,0,1000))/1000*eased_(m_clamp((d+42000)/34,0,1000))/1000);}return most;}
 // How far a horse is pushed aside by what has burst, at a moment, before the others have their say.
 int pushed_(Charge c,Nature q,int z,int t){int all=0;for(int k=0;k<c.shells.len();k+=1){Burst s=c.shells[k];int u=t-s.ms-LEAD-300+q.nerve*12/100;if(u<0){continue;}int dz=z-s.z;int away=1;if(dz<0){away=-1;}int near=m_clamp(1000-m_max(m_abs(dz)-900,0)*1000/11000,0,1000);int much=(900+(1300-q.heart)*19/10)*near/1000*s.loud/1000;all+=away*much*eased_(m_clamp(u*10/9,0,1000))/1000*eased_(m_clamp((6200-u)*10/42,0,1000))/1000;}return all;}
-export Charge charge(List<int> who,List<Burst> shells,Roots root){Charge c=new Charge{m:mob(),shells:shells};int n=who.len();int ticks=(LEAD+LASTS*10)/10;List<Plan> plans=new List<Plan>();List<int> came=new List<int>();int sum=0;for(int i=0;i<ticks;i+=1){came.push(sum/100);sum+=pace_at_(i*10);}
-    for(int i=0;i<n;i+=1){c.m.add(trooper(who[i],root),0,i*ABREAST+some(i,7,260),0);plans.push(new Plan{on:new List<int>(),aside:new List<int>()});}
+export Charge charge(List<int> who,List<Burst> shells,Roots root){return crossing(who,shells,new List<Ditch>(),root);}
+// The same, with trenches across the way, so far ahead of where the line began.
+export Charge crossing(List<int> who,List<Burst> shells,List<Ditch> cross,Roots root){Charge c=new Charge{m:mob(),shells:shells,cross:cross};int n=who.len();int ticks=(LEAD+LASTS*10)/10;List<Plan> plans=new List<Plan>();List<int> came=new List<int>();int sum=0;for(int i=0;i<ticks;i+=1){came.push(sum/100);sum+=pace_at_(i*10);}
+    for(int i=0;i<n;i+=1){c.m.add(trooper(who[i],root),0,i*ABREAST+some(i,7,260),0);plans.push(new Plan{on:new List<int>(),aside:new List<int>(),cross:cross});}
     for(int t=0;t<ticks;t+=1){int ms=t*10;List<int> z=new List<int>();for(int i=0;i<n;i+=1){Nature q=c.m.h[i].nature;
             // a hot horse is ahead of the order, and an easy one behind it
             int early=(q.fire-q.ease)*7/10;int at_=m_clamp((ms+early)/10,0,ticks-1);int on=came[at_]+(came[m_min(at_+1,ticks-1)]-came[at_])*0;int base=came[t]+(on-came[t])*6/10+(q.fire-500)*m_min(ms,9000)/6000+(90+q.fire/4)*m_sin((ms*(3+q.nerve/300)/14+i*700)&4095)/16384*m_min(ms,3000)/3000;
+            base-=doubts_(q,cross,base);
             for(int k=0;k<shells.len();k+=1){Burst s=shells[k];int u=ms-s.ms-LEAD-250;if(u>0&&m_abs(c.m.z[i]-s.z)<9000){base-=(1000-q.heart+300)*4/10*s.loud/1000*eased_(m_clamp(u*10/7,0,1000))/1000*eased_(m_clamp((3600-u)*10/26,0,1000))/1000;}}      // checked for a stride, and then it makes it up
             plans[i].on.push(m_max(base,0));z.push(c.m.z[i]+(50+q.nerve/4)*m_sin((ms*(2+q.nerve/350)/13+i*1900)&4095)/16384*m_min(ms,3000)/3000+pushed_(c,q,c.m.z[i],ms));}
         // room for each: pushed out from the middle of the trouble, one after another, both ways
@@ -34,3 +43,10 @@ export Charge charge(List<int> who,List<Burst> shells,Roots root){Charge c=new C
     for(int i=0;i<n;i+=1){joins_(c,i,plans[i]);}return c;}
 void joins_(Charge c,int i,Plan p){Horse h=c.m.h[i];Nature q=h.nature;Life l=charging(q,24);c.m.lives_as(l);int began=l.clock-LEAD;c.m.goes(i,jolted_(c,i,q,follows(h,l.shown(q,0,began),began,p,5000)));}
 Run jolted_(Charge c,int i,Nature q,Run r){for(int k=0;k<c.shells.len();k+=1){Burst s=c.shells[k];int dz=s.z-c.m.z[i];int side=1;if(dz<0){side=-1;}int by=m_clamp((1000-m_max(m_abs(dz)-2000,0)/26)*(1300-q.heart)/650*s.loud/1000,0,1000);if(by>80){r.jolts.push(new Jolt{at_:s.ms+LEAD+240-q.nerve*11/100,by:by,side:side});}}return r;}
+// Several lines, the first with its shells and its trenches and the rest coming on behind at the same paces, so far from each to the next, mm. One mob holds them all, the
+// first line's horses first. who: the horses of each line, one line after another; many: how many to a line. What happens to one line does not reach the next.
+export Charge in_lines(List<int> who,int many,int apart,List<Burst> shells,List<Ditch> cross,Roots root){Charge all=new Charge{m:mob(),shells:shells,cross:cross};int lines=who.len()/m_max(many,1);
+    for(int k=0;k<lines;k+=1){List<int> own=new List<int>();for(int i=0;i<many;i+=1){own.push(who[k*many+i]);}
+        List<Burst> near_=new List<Burst>();List<Ditch> way=new List<Ditch>();if(k==0){near_=shells;way=cross;}falls_in_(all.m,crossing(own,near_,way,root).m,k*many,k*apart);}
+    return all;}
+void falls_in_(Mob all,Mob line,int first,int back){for(int i=0;i<line.h.len();i+=1){all.add(line.h[i],back,line.z[i]+some(first+i,9,700)*m_min(first,1),0);all.lives_as(line.lives[i]);all.goes(first+i,line.runs[line.ran[i]]);}}

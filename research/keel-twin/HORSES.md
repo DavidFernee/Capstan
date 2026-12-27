@@ -34,7 +34,8 @@ These change the animal, not its scale: a foal is long in the leg and short in t
 | `animal/soft` | The gut in its sling, the ribs, and the muscles as they pull |
 | `animal/life` | What a horse needs, and what that has it do |
 | `animal/hair` | The lie of a coat, single hairs along it, and their shine |
-| `animal/tress` | Long hair that hangs, slides over the horse, and streams |
+| `animal/tress` | Long hair that hangs still and slides over the horse, for one that stands or walks |
+| `animal/stream` | Long hair moved through time by its weight, the air and what it grows on, for one that goes. It knows nothing of horses: any animal can use it |
 | `animal/mob` | Horses in company, what they do to each other, and the dust from each foot |
 | `render/land` | Dry ground, stones, grass, hills, dust, and a lens with a depth of focus |
 
@@ -90,7 +91,9 @@ Numbers 0 to 25 below are the ones a tape can set. Lengths are hundredths of the
 |  | shoulder joint | 102° ± 5° | 98° | 98° | 99° |
 |  | elbow joint | 115° to 145° | 127° | 127° | 128° |
 |  | knee | 180° ± 3° | 180° | 180° | 180° |
-|  | hip joint | 94° ± 8° | 87° | 87° | 86° |
+|  | hip joint | 94° ± 8° | 94° | 94° | 94° |
+|  | withers, lowest of the back, croup | 153° (Arabians and Thoroughbreds) | 159° | 158° | 158° |
+|  | the back at its lowest | 94.4 and 96.6 (Lipizzaners) | 95.5 | 95.3 | 95.3 |
 |  | stifle joint | 125° ± 6° | 125° | 125° | 125° |
 |  | hock joint | 145° ± 4° | 146° | 146° | 146° |
 
@@ -164,7 +167,7 @@ What a sign means follows the RSPCA's guide to horses' body language and publish
 
 The markings of the muscles now travel with the shoulder, elbow and stifle, deepen as the muscle pulls, and show strands that a resting horse does not. After a hoof strikes, the flesh above it shakes for a quarter of a second. Each trooper has its own belly: Parson and Duchess hang low, Tinder is tucked up.
 
-**Supposed:** the spring's own rate (2.1 a second); that the outline shows four fifths of the gut's movement, which moves the flank 56 mm at 9 m/s; how far a muscle swells (5% to 30% of its width, and a third more in relief); that the swelling comes a twentieth of a stride after the nerve's signal; the shaking; how much further the ribs go on the side that does not lead; and that timings from the canter hold at other gaits, stretched to how long the foot is down.
+**Supposed:** the spring's own rate (2.1 a second); that the outline shows seven tenths of the gut's movement, which moves the flank 56 mm at 9 m/s; how far a muscle swells (5% to 30% of its width, and a third more in relief); that the swelling comes a twentieth of a stride after the nerve's signal; the shaking; how much further the ribs go on the side that does not lead; and that timings from the canter hold at other gaits, stretched to how long the foot is down.
 
 ![Major standing, Magpie at the trot](images/waler-skin.jpg)
 
@@ -235,13 +238,53 @@ A few hundred guide hairs are each bent, joint by joint, by weight and wind, and
 
 **Beside two grazing bays.** Later on 25 December the horses were set beside two photographs on Wikimedia Commons, *BayMare.jpg* and *Horses, Castlewellan Road, Clough, May 2010 (01).JPG*, again by eye. A grazing horse stands with its forelegs apart, and reaches forward with its neck; ours stood square, with its neck too steep. A coat's shine is broken up and mostly in the coat's own colour; ours was a pale patch with an edge. The stifle runs into the flank without a knob, and there is no dent before the hip. All four were changed, and every build was fitted to its measurements again. The muzzle still stops about a hand above the ground, at the height of the grass, and the neck is straighter than a real one.
 
+**The gallop set beside a measured one.** Until 26 December the gaps between the feet at a gallop were supposed, and strides a second came from four horses that do not go so fast. Against nine Thoroughbreds that galloped with a sensor on each hoof (Witte and others, 2006):
+
+| | Measured | Before | Now |
+|---|---|---|---|
+| A stride at 9 m/s | 495 ms | 537 ms | 495 ms |
+| A stride at 17 m/s | 415 ms | 349 ms | 414 ms |
+| No foot down | 27% to 29% | 28% | 28% |
+| Two feet down, at 9 m/s | 36% | 34% | 35% |
+| Two feet down, at 17 m/s | 8% or 15%: the paper's milliseconds and its percentage differ | 12% | 15% |
+| Between one hind foot and the other | about 29% of a stride in slower horses | 13% | 18% to 22% |
+| Between one forefoot and the other | 22% to 28% in slower horses | 19% | 18% to 23% |
+
+The gaps stop short of the slower horses' because wider ones would put three feet down at once at 9 m/s, and then two feet would not be down for as long as was measured. The canter's gaps are still supposed: 23% and 21%, against some 32% and 27% measured.
+
 **Muscles that do the moving.** Until 25 December a standing horse's muscles never pulled, whatever its head did, the neck had none that worked, and at the paces a whole shoulder or thigh tightened at once. Now the neck is raised by the muscles over it, lowered with those under it, and bent by those on the side it turns to. They begin before the head moves, and go slack when it hangs to graze. On the shoulder and quarters each muscle pulls in its own part of the stride, bunches along its own length, and shows its strands. The times at the paces are the published ones above; how a neck's muscles share the work, how far flesh bunches and how much of it shows are supposed. The bones are still placed first, and the muscles worked out from where they are about to go: this is not a simulation of force.
+
+**The hump behind the saddle.** Until 26 December the back was drawn almost flat, 98% of the height of the withers at its lowest, so that the croup stood up behind it like a hump. Ten Lipizzaner stallions had backs at 94.4% and 31 mares at 96.6%, and tape on 48 Arabians and Thoroughbreds gave 153 degrees between withers, back and croup. Ours is now at about 95.5% and 158 degrees, a little flatter than the tape's. The point of the hip and the hip joint were moved back 5 cm, and the hind feet with them, so that a line dropped from the buttock passes the point of the hock and runs down the cannon, as the extension services of Missouri and Georgia say it should. The angle of the hip, which nothing was fitted to, went from 87 degrees to 94, which is the surveys' own. The hamstrings hang full behind the thigh when they are slack and run straight when the leg reaches forward; before, the buttock stood out over a hollow. Their shape is by eye.
+
+**The back, neck and head through a stride.** `programs/horse_carry.cap` prints the lines that Dunbar and others drew on three filmed horses at 5.8 m/s.
+
+| At the canter | Measured | Before | Now |
+|---|---|---|---|
+| withers rise and fall | 18 ± 5 cm | 9 | 18 |
+| dock rises and falls | 20 ± 4 cm | 16 | 19 |
+| ears rise and fall | 23 ± 5 cm | 19 | 29 |
+| trunk, withers to dock, pitches through | 8° ± 1° | 11.5° | 9.3° |
+| neck swings through | 8° ± 3° | 10° | 9° |
+| head swings through | 10° ± 4° | 0°, held rigid | 10° |
+| pelvis turns through (7.3 m/s, five horses, Faber and others) | 15.8° ± 1.3° | 17.7° | 15.8° |
+
+The neck sinks from the end of the flight until the leading foreleg lands. The ears go a little further than the average measured, and the trunk pitches a little more. At the gallop the body rises and falls through about 9 cm. Pfau and others give 8.9 cm at 17 m/s and 18.5 at 7; a line between them would give more than 9 at 13 m/s, but a body that only gravity pulls down cannot go further in so short a stride if it moves as evenly as ours does. No measurement of head, neck or pelvis at a full gallop was found, so those are supposed: head and neck as at the canter, and the pelvis turning a little more, through about 18 degrees.
+
+**Set beside films** (26 December, watched and not kept): a [Discover Magazine clip](https://www.youtube.com/watch?v=OcD1_jvhc_g) from a researchers' high-speed camera, square on to one ridden horse for most of a stride, and [track riders in slow motion](https://www.youtube.com/watch?v=c0MCefLiogM), four more horses. They were stopped at some twenty moments and measured by eye on the screen, to about five degrees; how fast they went is not given. By the length of its stride, about 5.4 m, the first went at 11 or 12 m/s.
+
+| At a gallop | Filmed | Ours, 11 m/s |
+|---|---|---|
+| Tail, root of the dock to its end, below the level | 18° to 44°, 30° on the whole | 12° to 48°, 30° on the whole (four horses; `horse_tail`) |
+| Neck, withers to poll, above the level | 24° to 49°, by the rider's hold | 22° to 32° |
+| Withers and croup | level with each other | the same |
+
+The tail lay 36° down before this. What it catches of the air was supposed, and is now set by these (`TAIL_AIR`). In the first film the tail swings through some 17° in a stride; ours through 25° to 30°, which may be too much.
 
 **Legs that went into the body.** Until 25 December the folded foreleg rose through the chest at every gait: at the trot a quarter of Magpie's forearm was inside her, and at the gallop over a third of Bullet's, with his gaskin a quarter in the belly. The elbow may now rise no more than 62 mm as the leg swings, and the knee folds further instead; the stifle and hock pass round the belly. Those limits are supposed, not measured. No forearm or gaskin of the twelve now enters the barrel in sixteen moments of the walk, trot, canter or gallop, going by the middle of the limb. `programs/horse_joints.cap` lists where the joints go.
 
 ## Checks
 
-`programs/horse_checks.cap`: 137 pass. `programs/life_checks.cap`: 126 pass. `programs/run_checks.cap`: 47 pass. They cover the measurements above, size, growth, refusals, gait, natures, hooves that stay put on a standing horse, legs that keep out of the body, heads that do not jump, and the gut, ribs and muscles against the table above. Most of those last were made from the same figures, so they show that the figures are drawn, not that they are right; the fall of the gut is the exception. At the trot, canter and gallop a planted foot moves 1 mm at most; at the walk, 8 mm.
+`programs/horse_checks.cap`: 143 pass. `programs/rear_checks.cap`: 90 pass, on the back and quarters of four breeds and the twelve of the troop, and through a gallop. `programs/life_checks.cap`: 126 pass. `programs/run_checks.cap`: 96 pass. They cover the measurements above, size, growth, refusals, gait, natures, hooves that stay put on a standing horse, legs that keep out of the body, heads that do not jump, and the gut, ribs and muscles against the table above. Most of those last were made from the same figures, so they show that the figures are drawn, not that they are right; the fall of the gut is the exception. At the trot, canter and gallop a planted foot moves 1 mm at most; at the walk, 8 mm.
 
 They also found a fault in `render/light.cap` from #1222: `Roots.of` gave sixteen times the square root of any number under 256. It is corrected here. The ship and aircraft pictures were not redrawn.
 
@@ -257,32 +300,96 @@ They also found a fault in `render/light.cap` from #1222: `Roots.of` gave sixtee
 
 In the checks no two come nearer than 2.8 metres, side to side, and the line is never more than 6.4 metres deep. The trot, canter and gallop are at 3.7, 6.6 and 11 m/s and follow one another within ten seconds, so that all can be seen; at Beersheba they took far longer. Those speeds, where the shells fall, how the bursts look and how far each horse swerves are supposed.
 
+### Three lines
+
+![Three lines at the gallop, 300 yards apart](images/waler-lines.jpg)
+
+`programs/horse_lines.cap` puts three lines one behind another at the distance they rode, through a long lens from 22 metres up (`in_lines` in `animal/charge`). Lines two and three come on at the paces of the first. The troop has twelve horses, so the same twelve come round again, each at another moment of its stride. The air is clearer than in the other pictures, or the third line could not be seen; how clear it was is supposed. What happens to one line does not reach the next.
+
+![The first line on the slope, two more behind it](images/waler-slope.jpg)
+
+**The ground falls** 9 metres in 1,000, as it does over the last miles to the trenches (`beersheba_slope` in `animal/bolt`), worked out from the heights in `research/keel-maps/beersheba_ground.cap`, which are NASA's radar survey. That survey is too coarse to show small unevenness, so low swells are laid over it, 0.8 metres from top to bottom or less, and those are supposed. Each hoof is set down at the height of the ground where it lands, and the trunk follows what is under its fore and hind feet and is carried a little lower where that is steep. In the checks a planted hoof is never more than 11 mm off the ground. `Mob.over` puts any charge on such ground, and `Field.lies` draws it. A swell does not throw its shadow on the next, and a scene with a trench in it must be level.
+
+### The trench
+
+![The line jumps a trench](images/waler-trench.jpg)
+
+The front and main trenches at Beersheba were jumped, and were not wired (Australian War Memorial). `programs/horse_trench.cap` puts one across the way, and each horse jumps it for itself.
+
+- **Coming to it.** Its ears go hard forward. Over the last three seconds or so it takes its strides a little shorter or longer, never by more than 13 in the hundred, so that its hind feet leave from the place it wants: 1.4 to 2 metres short of the edge. A nervous horse checks, takes off further back and hangs over it longer.
+- **Taking off.** It sinks and gathers, its forefeet leave, and the hind feet come down close together and drive it up.
+- **In the air.** For 0.4 to 0.5 seconds no foot is down, and nothing holds it: its body follows the arc of a thing falling, and turns at one rate from forehand up to forehand down. The forelegs stay folded and then reach; the hind legs trail and are then drawn up under it. The neck goes out and down.
+- **Landing.** One forefoot, then the other, the head coming up; then the hind feet, and it gallops on.
+
+The ground has a real hole in it: walls, a broken edge, its own shadow, and the earth thrown up along both sides (`Cut` in `render/land`). In the checks every hoof is held against that ground as it is drawn and clears it by at least 10 centimetres. `programs/horse_jump.cap` lists the jumps in figures.
+
+That the forefeet land one after the other and the hind feet after them, and that over water a horse's arc is flat, are published (Wikipedia, *Jumping (horse)*; St George and others 2021). The trench is one of the main ones: 4 feet wide and 8 deep, which is Allenby's despatch; the Wikipedia article that quotes it also gives 10 deep. (Until 25 December it was guessed, 1.5 metres wide and 1.45 deep.) Those in front of it were shallow, and no size for them was found. Supposed are the banks, how high the body rises, how much it tips, and how the legs fold.
+
 | | |
 |---|---|
 | Five yards from horse to horse | historynet.com; City of Parramatta says 5 metres |
-| Three lines, 300 yards apart; about 800 men | historynet.com. Not drawn yet: one line only |
+| Three lines, 300 yards apart; about 800 men | historynet.com. Wikipedia says 300 to 500 yards. `programs/horse_lines.cap` draws all three, 300 apart, as many to a line as it is told up to 40 |
 | 4.30 pm, 31 October 1917 | 12th Light Horse Regiment's report, Australian War Memorial |
 | Sun 4 degrees up, bearing 251 | Worked out for 31.24 N 34.79 E, taking clocks as two hours ahead of Greenwich |
 | Riding north-west | The attack came from the south-east (Australian War Memorial) |
 | 11 m/s | Supposed. No recorded speed was found |
-| Bare level ground, thin cloud | Supposed |
+| Ground that falls 9 in 1,000 | NASA's radar heights; "a long, slight slope which was bare of cover" (lighthorse.org.au). The other pictures of the charge are on level ground |
+| Thin cloud, and the small unevenness | Supposed |
+
+### The sound of their hooves
+
+`programs/hoofbeats.cap` works out what somebody hears who stands in the way of eight riderless horses, from the first hoof to the last, in two ears
+(`lib/animal/hoofbeat.cap`). Nothing is recorded, and nothing is shaped by ear.
+
+    . research/keel-twin/sources.sh          # after make native; or build everything with check.sh
+    research/keel-twin/programs/hoofbeats.sh research/keel-twin/build/hoofbeats 0 12500 charge.wav       # 0 firm loess, 1 loess trodden to dust
+
+1. **The hoof stops.** 1.1 kg comes down at the measured speed for the horse's pace and is brought up as hard as was measured: 98 times gravity on dust, and on firm ground 167, the hardest there was.
+2. **The leg carries.** Between them the four legs hold up the horse's weight over each stride, for as long as the picture's own feet are down.
+3. **The ground moves the air.** The push shakes the ground round about as well as under the hoof. For deep, even, springy ground the answer is exact (Lamb, 1904). Counting only
+   the patch under the hoof, as `keel-physics` does, came out 12 to 23 decibels too quiet.
+4. **It makes a hole.** What sinks into the ground is no longer in the air, and air closes in behind it. This is most of the thud, some 25 times what the springing of the ground gives, and it was
+   missing at first (`animal/crush`). Firm ground is uneven, so the sole goes down in some 90 patches one after another, and not smoothly. That is the clap: it raised what lies above 1,000 a second by some 6 to 10 decibels.
+5. **The ground breaks.** Clods of 3 to 24 mm knock on one another and on the shoe. How long a knock lasts, and so its pitch, comes from their size and from how stiff the ground is, which was measured.
+   This is the crunch. Dust has hardly any. The toe digs more out as it pushes off, and one clod in twenty is thrown up and patters down after the hoof has gone.
+6. **The shoe knocks.** It is a steel bar held on horn that gives, so it has notes, the lowest at 938 a second. The horn and the ground swallow them within a few thousandths of a second: no bell on earth.
+7. **The horse breathes**, once to each stride, out as its forefeet land: 70 litres a second through its nostrils (`animal/breath`).
+8. **It travels.** Each hoof is heard from where it falls, later and fainter the further off, and at each ear apart.
+
+| | Measured | Supposed |
+|---|---|---|
+| Hoof | speed it lands at, how hard it stops (on turf and artificial track), weight | the shape of the blow; that dry loess stops it as the hardest turf did, which is probably too gentle, and dust as the mean |
+| Leg | how much of the weight is on the forelegs at the gallop | the same at the trot and canter |
+| Ground | firm loess at Beersheba: density, speed of its waves | how far it gives sideways; everything about the dust |
+| Hole and clods | | that half the ground under a hoof packs down; that firm ground is uneven by 2 mm in patches of 12; the sizes of clods, how many, how often each knocks, and how many are thrown |
+| Shoe | the weight of a steel shoe, how far horn gives and how much it swallows | its breadth and thickness, and how much of it touches the ground |
+| Breath | litres a second, one to a stride, out while the forelegs carry | how wide the airway is where it is narrowest, and that 4 parts in 100 of the pressure there turns to noise |
+
+At the loudest second it comes to 77 decibels on firm ground. **No real hoofbeat has been compared with it yet.** There are no stones, no harness and no echo. Most of the thud is below 500 vibrations a second, which a phone's speaker plays badly: use headphones.
 
 ## Known faults
 
 - It is not a photograph. Close to, the coat is smoother than hair, the ears and eyelids are simple, and there is no sweat, foam or tack.
 - The shapes of the muscles, and all the veins and creases, are from general knowledge and by eye. They have been set beside photographs by eye, and not measured against a particular horse.
-- Horses do not stumble, fall or jump. A bolting horse and the line in the charge change gait and steer; others keep one pace on a straight line. The ground is level.
+- Horses do not stumble, fall, get hit or refuse. A bolting horse and the line in the charge change gait and steer; others keep one pace on a straight line. The ground at the trench is level, and nobody is in it.
 - To graze, a horse sets one forefoot forward and the other back, which lets its shoulders down, and bends its neck to the ground: four seconds down and nearly five up, which is supposed and not timed from a horse. A horse finishes grazing before it does its trick. No grass is pulled, and the horse does not step on as it goes.
-- Manes and tails settle to a shape at each moment, under weight and the wind of going. They are not simulated through time, so they do not swing on after a stop. The dust is made to look right and is not calculated.
-- A portrait takes about 14 seconds on one core, and a frame of eight horses in line about 21. Far too slow for 800.
-- Native x86-64 only. The C back end and the repository's full suite were not run.
+- Manes, forelocks and tails are moved through time from a trot upwards (`animal/stream`). Each is some hundreds of hanks that do not stretch, pulled by their weight, by the air across them and by the neck or dock they grow on, and thousands of strands are drawn between those. Known: the hair is 75 to 280 thousandths of a mm thick (Yang and others, tail of an Arabian), its modulus 2.3 GPa (Kasapi and Gosline 1999), a horse's tail with its hair about 1.4 m long (Matherne and others 2018), and hair grows on the top and sides of the dock and not beneath. Checked by hand: one hair by itself streams 6 degrees below level at 13 m/s, and here 7. Supposed: how much air a hank of mane catches for its weight (a tail's is set by films, above), how rough the air is behind a horse, how hard hanks hold one another back, and how high the dock is carried. No published measurement of a galloping horse's tail was found; the films were measured by eye.
+- Standing and walking, hair still settles to a shape at each moment, so it does not swing on after a stop, and it changes at once from the one way to the other as a walk becomes a trot. While the shutter is open it goes with the neck or trunk, not by itself. It is kept out of the horse, but not out of the reins, the saddle or the rider.
+- The dust is made to look right and is not calculated.
+- A portrait takes about 14 seconds on one core. Horses far off are now built of pieces no finer than the picture can show, so 108 in three lines take about a minute. Still far too slow for 800 moving.
+- Shroud saves no picture of more than four megabytes before packing, so none here can be wider than 1364 at 16 to 9.
+- The repository's full suite was not run.
 
 ## Sources
 
 - Needs, read on 25 December as extracts and not in full: water a day, load, and hours without it, awm.gov.au/encyclopedia/horses; swallows, Colin, as given in *Stable Management and Exercise*; chews, *Animals* 15 (2025) 2273 and the EquiWatch study; dung, horseandhound.co.uk and ranvet.com.au; flies, Christensen and others, *Appl. Anim. Behav. Sci.* (2022), and the University of Minnesota's trial of fly protectants (2018); heat, New Mexico State University B-711, thehorse.com, and *Fluid and electrolyte balance in endurance horses*, PubMed 9561693.
+- Jumping, read on 25 December as extracts and not in full: a 4.5 metre water jump at 7.6 m/s, Clayton, Colborne and Burns (1996); arcs over three kinds of fence, St George and others (2021), clok.uclan.ac.uk/38333; the trenches, awmlondon.gov.au/battles/beersheba and awm.gov.au/articles/encyclopedia/beersheba; their size and how far apart the lines were, en.wikipedia.org/wiki/Battle_of_Beersheba_(1917), and the slope, lighthorse.org.au, as page summaries.
+- Hooves, read on 25 December as page summaries: landing speed, Reiser, Peterson, Kawcak and McIlwraith (2005), scholars.uky.edu; weight, Arabian, Lanovaz and Clayton (2001), madbarn.com; how hard they stop, Horan and others, rvc-repository.worktribe.com/OutputFile/1633820; shod weight, stacks.cdc.gov/view/cdc/199205; pushes, *J. Exp. Biol.* 222 (2019) jeb204107 and 209 (2006) 4389; the ground at Beersheba, *Solid Earth* 10 (2019) 379, supplement, page 14.
 Read on 24 December 2026, some through search extracts and page summaries.
 
-- Strides a second: Minetti and others, *J. Exp. Biol.* 202 (1999) 2329. Feet at the gallop: Witte and others, *J. Exp. Biol.* 209 (2006) 4389.
+- Strides a second up to the canter: Minetti and others, *J. Exp. Biol.* 202 (1999) 2329. Feet and strides a second at the gallop: Witte and others, *J. Exp. Biol.* 209 (2006) 4389.
+- Gaps between the feet of a pair, read on 26 December: Robilliard and others, *J. Exp. Biol.* 210 (2007) 187; Hildebrand, *J. Mammal.* 58 (1977) 131, as a page summary.
+- The back and quarters, and the back, neck and head through a stride, read on 26 December as page summaries or abstracts: height of the back, 41 Lipizzaners, *Biotechnology in Animal Husbandry* 32 (2016) 219; angle of the back, dergipark.org.tr article 3277545; the plumb line, extension.missouri.edu G2837 and fieldreport.caes.uga.edu B1400; Dunbar and others, *J. Exp. Biol.* 211 (2008) 3889, PMC2768006; Faber and others, *Equine Vet. J. Suppl.* 33 (2001) 145, doi.org/10.1111/j.2042-3306.2001.tb05378.x; Pfau, Witte and Wilson (2006), as quoted in PMC9197309.
 - Growth: ker.com (Kentucky Equine Research) and horses.extension.org. Height at birth is supposed.
 - Girth, length and weight of 62 Arabians and 138 draught horses: extension.umn.edu.
 - Bone lengths, joint angles, body: 50 Arabian and 50 Thoroughbred racehorses, dergipark.org.tr article 3277545.

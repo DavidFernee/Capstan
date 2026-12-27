@@ -1,0 +1,23 @@
+// The menu picture: hat and bugle on an ammunition box, a saddled horse standing behind them with nobody on it, in the light of
+// half past four on 31 October 1917. In colour, with a great deal of sky and one small horse.     menu WIDE HIGH NAME(0 wide, 1 tall) HORSE(0 or 1)
+int count_(Tainted a,int most){if(let v=validate_int(a)){if(v>=0&&v<=most){return v;}}return -1;}
+// Evening in a dry country: orange at the edge of the world and blue overhead.
+Day evening_(){Day d=dusk();d.sr=13500;d.sg=7900;d.sb=3900;d.zr=60;d.zg=620;d.zb=2700;d.hr=2750;d.hg=1500;d.hb=1000;d.earth=0xC08A4C;d.haze=420000;return d;}
+// As colour film has it: whites that roll off, blacks that stay black, and a little more colour than there was.
+void filmed(Pixmap pm){for(int i=0;i<pm.px.len();i+=1){int p=pm.px[i];int r=(p>>16)&255;int g=(p>>8)&255;int b=p&255;int l=(r*30+g*59+b*11)/100;r=l+(r-l)*122/100;g=l+(g-l)*122/100;b=l+(b-l)*122/100;pm.px[i]=(255<<24)|(curved_(r)<<16)|(curved_(g)<<8)|curved_(b);}}
+int curved_(int v){v=m_clamp(v,0,255);int s=v*v*(765-2*v)/65025;return m_clamp((v*55+s*45)/100,0,255);}
+int main(){
+    List<Tainted> a=args(4,8,48);if(a.len()!=4){return 2;}int wide=count_(a[0],1600);int high=count_(a[1],1600);int tall=count_(a[2],1);int with_=count_(a[3],1);if(wide<64||high<64||tall<0||with_<0){return 2;}
+    if(let dir=host_start_directory("write,create")){Roots root=roots();
+        int fov=462;int aim=1190;if(tall==1){fov=462;aim=1480;}
+        P3 fore_eye=seen_from(205,1500,-8400);P3 fore_at=seen_from(205,aim,0);Lens near_=lens(fore_eye,fore_at,fov,wide,high);
+        Pixmap pm=new_pixmap(wide,high);Day d=evening_();
+        Horse h=trooper(0,root);Manner m=h.nature.now(0,12000);Bones b=h.carried(h.gaits(millimetres_a_second(0)),0,m);Portrait p=bodied(h,b,14,420,root);Back on_=tacked(p,h,b,b,root,marching_order());println($"front arch {clear_of_withers(on_)} mm clear");
+        P3 eye=p3(-15400,1180,-13300);if(tall==1){eye=p3(-10700,1180,-8600);}if(with_==1){sown(p.s,0,0,6000,0,3);bound(p.s);}Field f=field(p.s,d);f.frame(0,p.frame);f.shot=new Shot{focus:9000,open:3,grain:0};
+        Lens far=lens(p3(eye.x,eye.y,eye.z),p3(eye.x+near_.ahead.x/64,eye.y+near_.ahead.y/64,eye.z+near_.ahead.z/64),fov,wide,high);
+        if(with_==1){pm=f.take(far);}
+        Relics o=relics();put_box(o);put_blanket(o,-190,75,330);put_bugle(o,-172,62,-30,-90,520,-60);put_hat(o,196,0,10,240);
+        Field g=field(o.s,d);Still s=still(g);s.over(pm,near_);println($"{o.s.tri.len()/3} triangles in the relics");filmed(pm);title_(pm,tall==1);
+        bool ok=false;if(tall==0){ok=png_write(dir,"still-wide.png",pm);}else{ok=png_write(dir,"still-tall.png",pm);}if(ok){return 0;}}
+    return 1;
+}

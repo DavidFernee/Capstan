@@ -1,0 +1,14 @@
+// A camel of the Imperial Camel Corps, saddled and loaded for five days, 1917.
+//   camel_corps KIND FAT MMS PHASE DOWN VIEW LIGHT KIT WIDE       writes corps.png
+//   FAT 0 to 1000; PHASE 0 to 99 of a stride; DOWN 0 standing to 1000 couched; VIEW 0 near side, 1 off side, 2 front three-quarter, 3 behind, 4 saddle, 5 head; KIT 0 the bare tree, 1 the full load
+int number_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+Lens corps_view_(Camel c,Stance b,int view,int wide){int n=c.now;int y=b.saddle.y;int x=-n*17/100;P3 e=b.looked(b.face(230,60,0));int h=wide*3/4;
+    if(view==1){return lens(p3(x,n*70/100,-n*430/100),p3(x,n*60/100,0),480,wide,h);}if(view==2){return lens(p3(-n*270/100,n*85/100,n*310/100),p3(-n*18/100,n*60/100,0),430,wide,h);}if(view==3){return lens(p3(n*300/100,n*110/100,n*270/100),p3(-n*8/100,n*62/100,0),440,wide,h);}
+    if(view==4){return lens(p3(-n*50/100,y+n*22/100,n*190/100),p3(0,y-n*20/100,0),480,wide,h);}if(view==5){return lens(p3(e.x-n*50/100,e.y+n*3/100,n*80/100),e,400,wide,h);}return lens(p3(x,n*70/100,n*430/100),p3(x,n*60/100,0),480,wide,h);}
+Stance stood_(Camel c,int mms,int phase,int down){if(down>0){return c.barracked(down);}return c.carried(c.goes(millimetres_a_second(mms)),phase,at_ease());}
+int main(){List<Tainted> a=args(9,8,60);if(a.len()!=9){return 2;}int k=number_(a[0],CAMEL_KINDS-1);int fat=number_(a[1],1000);int mms=number_(a[2],20000);int phase=number_(a[3],99);int down=number_(a[4],1000);int view=number_(a[5],5);int light=number_(a[6],2);int load=number_(a[7],1);int wide=number_(a[8],1150);
+    if(k<0||fat<0||mms<0||phase<0||down<0||view<0||light<0||load<0||wide<64){return 2;}
+    if(let dir=host_start_directory("write,create")){Roots root=roots();match(camel(camel_number(k),years(9),camel_stamp(camel_number(k)).weighed_at)){case Unfit(why){println(why);return 1;}case Calved(c){c.fat=fat;Stance b=stood_(c,mms,phase*65536/100,down);CamelPortrait p=camel_bodied(c,b,12,700,root);CamelKit kit=full_load();if(load==0){kit=bare_tree();}
+        match(camel_saddled(p,c,b,kit,root)){case NoFit(why){println(why);return 1;}case Fitted(t){println($"seat {t.seat.x} {t.seat.y} {t.seat.z}, tree {t.clear} mm clear of the hump, {t.water} ml of water, {p.s.tri.len()/3} triangles");}}
+        Day d=studio_day();if(light==1){d=morning();}if(light==2){d=dusk();}if(light>0){sown(p.s,0,0,4600,0,3);bound(p.s);}Field f=field(p.s,d);Pixmap pm=f.take(corps_view_(c,b,view,wide));if(!png_write(dir,"corps.png",pm)){return 4;}}}}
+    return 0;}

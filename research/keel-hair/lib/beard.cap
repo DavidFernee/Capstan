@@ -1,0 +1,85 @@
+// Keel hair: beard. Beards, moustaches, whiskers, brows and lashes.
+//
+//   Hairdo d=do_hair(k,s,h,14);d.bearded(find_beard("Full beard"));           then draw it as before
+//   beard_number(37);                        one of BEARDS_ALL: every one by name, in several lengths
+//
+// A beard says where on the face hair is let grow and how long, not whose face it is. Hair of the beard has 1.7 to 2.1 times the cross-section of hair
+// of the head and is twice as wide as it is thick: J. Soc. Cosmet. Chem. 34, 361 (1983), Table III. It grows down the cheeks, outwards from
+// under the nose and forward off the chin, and what is long hangs. How thickly it grows is judged: to the square centimetre, 120 under the nose, 95 on
+// the chin, 70 along the jaw, 55 on the cheeks and 35 under the jaw.
+export const int LIP_DOWN=0;export const int LIP_OUT=1;export const int LIP_CURLED=2;export const int LIP_HANGS=3;
+export struct Beard {
+    string name;int stub;                                        // stub: what is left everywhere else, tenths of a millimetre; 0 for shaven
+    int lip;int patch;int chin;int jaw;int cheek;int burns;int neck;      // lengths, tenths of a millimetre, 0 for none: moustache, below the lip, chin, along the jaw, cheeks, before the ears, under the jaw
+    int lip_wide;int lip_high;int way;                           // the moustache: half its width, tenths; how much of the way from lip to nose it fills, percent; which way it goes
+    int chin_wide;int line;int point;int fork;                   // half the width of the chin's beard, tenths; how much the line on the cheek is let down, tenths; how far it draws in to a point, percent; and to two
+    int hold;                                                    // wax, thousandths
+    int ends;                                                    // how low the whiskers before the ears come, y; 0 for as far as the jaw
+    Beard lips(int long_,int wide,int high,int way_){self.lip=long_;self.lip_wide=wide;self.lip_high=high;self.way=way_;return self;}
+    Beard chins(int long_,int wide){self.chin=long_;self.chin_wide=wide;return self;}
+    Beard sides(int jaw_,int cheek_,int burns_,int neck_){self.jaw=jaw_;self.cheek=cheek_;self.burns=burns_;self.neck=neck_;return self;}
+    Beard below(int long_){self.patch=long_;return self;}
+    Beard lined(int down){self.line=down;return self;}
+    Beard drawn_in(int percent,int two){self.point=percent;self.fork=two;return self;}
+    Beard ending(int y){self.ends=y;return self;}
+    Beard waxed(int thousandths){self.hold=thousandths;return self;}
+    Beard over_stubble(int tenths){self.stub=tenths;return self;}
+    // The same, let grow or cut back: percent of its lengths. Never to nothing.
+    Beard at_length(int percent){Beard b=whiskers(self.name).lips(grown_to(self.lip,percent),self.lip_wide,self.lip_high,self.way).chins(grown_to(self.chin,percent),self.chin_wide).sides(grown_to(self.jaw,percent),grown_to(self.cheek,percent),grown_to(self.burns,percent),grown_to(self.neck,percent));return b.below(grown_to(self.patch,percent)).lined(self.line).drawn_in(self.point,self.fork).waxed(self.hold).over_stubble(self.stub).ending(self.ends);}
+    // How long it is at a place on the face, tenths of a millimetre: y as #1219 has it, z from the middle, f round from the front, 4096ths; and in self.edge how far that is inside.
+    int long_at(int y,int z,int f,List<int> edge){
+        edge[0]=0;if(y<15190||y>16740||f>1190){return 0;}int most=0;int in_=0;
+        if(self.lip>0&&z>9){int high=15892+146*self.lip_high/100-z*z/m_max(self.lip_wide,1)*60/m_max(self.lip_wide,1);int d=m_min(self.lip_wide-z,m_min(y-15888,high-y)*2);if(d>0){edge[0]=d+10;edge[1]=1;return self.lip;}}
+        bool mouth_=y>15712+z/5&&y<15925&&z<285;if(self.patch>0&&y>15700&&y<15838&&z<70-(15838-y)/6){edge[0]=70;edge[1]=0;return self.patch;}if(mouth_){return 0;}edge[1]=0;
+        int top=15800+m_max(z-300,0)*17/10;if(f>840){top=16720;}top=top-self.line;int inside=top-y;if(f>1010){inside=m_min(inside,(1160-f)*3);}
+        if(self.chin>0&&z<self.chin_wide&&y<15800){most=self.chin;in_=m_min(self.chin_wide-z,15800-y)+8;}
+        if(inside>0){int low=15560+m_max(f-420,0)*22/100;
+            if(self.neck>0&&y<15300){most=m_max(most,self.neck);in_=m_max(in_,60);}
+            if(self.jaw>0&&y<low&&y>=15290){most=m_max(most,self.jaw);in_=m_max(in_,m_min(inside,low-y)+8);}
+            if(self.cheek>0&&y>=low-30&&f<930){most=m_max(most,self.cheek);in_=m_max(in_,inside);}
+            if(self.burns>0&&f>=800&&y>m_max(low-60,self.ends)){most=m_max(most,self.burns);in_=m_max(in_,m_min(m_min(inside+200,(f-790)*3),(y-m_max(low-60,self.ends))*2)+8);}
+            if(most==0&&self.stub>0){most=self.stub;in_=inside;}}
+        else if(self.stub>0&&most==0&&y>15900&&y<16030&&z<300&&z>14){most=self.stub;in_=40;}
+        edge[0]=in_;return most;}
+}
+// How the hair of a place leans, -512 to 512: every tuft of a centimetre and a half its own way, and each running into the next.
+int tuft_lean(int seed,int a,int y){int u=(a+2600)*1024/130;int v=(y-15000)*1024/120;int i=u/1024;int j=v/1024;int f=u%1024;int g=v%1024;int o=dice(seed,i*31+j*7)*(1024-f)+dice(seed,i*31+31+j*7)*f;int q=dice(seed,i*31+j*7+7)*(1024-f)+dice(seed,i*31+38+j*7)*f;return (o/1024*(1024-g)+q/1024*g)/1024-512;}
+int grown_to(int l,int percent){if(l==0){return 0;}return m_max(l*percent/100,6);}
+export Beard whiskers(string name){return new Beard{name:name,stub:0,lip:0,patch:0,chin:0,jaw:0,cheek:0,burns:0,neck:0,lip_wide:300,lip_high:95,way:LIP_DOWN,chin_wide:270,line:0,point:0,fork:0,hold:0,ends:0};}
+// ---- its hairs ----
+// share: how many of the hairs that there are to draw, thousandths, each then standing for more. wind: what it blows at the face, mm/s.
+export void grow_beard(Strands_ o,Skull k,Beard b,HairType t,Fibre f,int share,int film,int frizz,P3 wind,int seed){
+    int ap=root_of(1000000/m_max(MOST_THICK*share/1000,1));int step_=m_max(ap/10,2);List<int> edge=new List<int>(2,0);int n=0;Person p=k.person();Solid_ body_=k.solid_();body_.care=0;
+    // Thicker by the root of its area over that of hair on the head: 1.7 for the straightest kinds of hair, 2.1 for the most coiled.
+    int bend=m_max(t.bend*12/10,24);int limp=m_max(f.droops()*150/100,500);                          // hundredths of a millimetre: stiffer than hair, for its thickness
+    for(int y=15190;y<16745;y+=step_){int turn_=-1190;while(turn_<1190){n+=1;turn_+=m_max(ap*88/1000,1);int yy=y+dice(seed+1,n)*step_/1024;int a=turn_+(dice(seed+2,n)-512)*ap*88/1024000;int g=m_abs(a);P3 q=head_at(p,yy,a);int z=m_abs(q.z);int long_=b.long_at(yy,z,g,edge);if(long_<=0||edge[0]<dice(seed+3,n)*40/1024){continue;}int thick_=55;if(yy<15300){thick_=35;}else if(edge[1]==1){thick_=120;}else if(z<270&&yy<15840){thick_=95;}else if(yy<15560){thick_=70;}if(dice(seed+10,n)*MOST_THICK/1024>=thick_){continue;}
+        Root r=root_at(k,yy,a);if(!k.sculpt_().on_jaw(r.at_,150+dice(seed+12,n)*90/1024)){continue;}if(body_.feel(r.at_.x*16,r.at_.y*16,r.at_.z*16)&&body_.far< -260){continue;}           // skin that lies inside the neck, or the crease of the jaw, grows nothing
+        bool lip=edge[1]==1;int sw=1;if(a<0){sw=-1;}int len=long_*16/10*(700+dice(seed+4,n)*3/10)/1000;if(long_<30){len=long_*16/10;}if(edge[0]<130&&long_>60){len=len*(400+edge[0]*600/130)/1000;}                    // 1/16 mm
+        // The way it grows: down the cheeks and a little back, forward off the chin, out from under the nose; and each tuft a little its own way.
+        int own=dice(seed+5,n)-512;int l1=tuft_lean(81,a,yy);int l2=tuft_lean(82,a,yy);P3 d=p3(-g*4+1500,-12500+l2*4+own*3,sw*g*3+l1*8+own*6);int lift=24;
+        if(yy<15420){d=p3(-7000+g*9,-11000+l2*4,sw*g*3+l1*8+own*8);lift=36;}
+        if(lip){d=p3(-3500,-9500+l2*3,sw*(5200+z*22)+own*7);lift=26;if(b.way==LIP_OUT){d=p3(-2500,-4200,sw*15000+own*4);}if(b.way==LIP_CURLED){d=p3(-2500,-5200+z*6,sw*15000+own*3);}if(b.way==LIP_HANGS){d=p3(-3000,-13000+m_max(240-z,0)*22,sw*(9000-z*18)+own*4);}}
+        P3 way=unit14(d);way=unit14(p3((way.x*(100-lift)+r.out_.x*lift)/100,(way.y*(100-lift)+r.out_.y*lift)/100,(way.z*(100-lift)+r.out_.z*lift)/100));P3 side=unit14(p_cross(way,p3(900,3000,16000)));P3 up=p_cross(side,way);up=p3(up.x/16384,up.y/16384,up.z/16384);
+        int m=m_clamp(len/40,2,90);int piece=m_max(len/m,1);int beat=dice(seed+6,n)*4;int loose=1024-m_min(b.hold,1000)*9/10;int x=r.at_.x*16;int yv=r.at_.y*16;int zz=r.at_.z*16;int tip=dice(seed+7,n)-512;
+        for(int e=0;e<=m;e+=1){int s=e*piece;                                                                              // along it, 1/16 mm
+            // Its curl: an arc at first, then a wave about its own way. Radius 1000/bend mm.
+            int wide=m_min(s*s/256*bend/125,m_min(16000*16/bend*6/10,900))*loose/1024*(1000+frizz/2)/1000;int turn2=beat+s*bend*652/16000;int ca=m_cos(turn2)*wide/16384;int sa=m_sin(turn2)*wide/16384;
+            o.p.push(x+(side.x*ca+up.x*sa)/16384);o.p.push(yv+(side.y*ca+up.y*sa)/16384);o.p.push(zz+(side.z*ca+up.z*sa)/16384);
+            // Which way it goes on from here: it gives to its weight, to the wind, and to how it is dressed.
+            int part=s*1024/m_max(len,1);int give=s*100/16*1024/(limp*6+s*100/16);if(film>150){give=m_min(give+300,1024);}P3 to=way;int hx=way.x;int hy=way.y;int hz=way.z;
+            if(lip&&b.way==LIP_CURLED){int rise=m_clamp((part-420)*3,0,1024);hx=way.x*(1024-rise)/1024+4000*rise/1024;hy=way.y+(17000-way.y)*rise/1024;hz=way.z*(1024-rise/2)/1024;give=give*(1000-m_min(b.hold,1000))/1000;}
+            else if(lip&&b.way==LIP_OUT){give=give*(1000-m_min(b.hold,900))/1000;}
+            to=unit14(p3(hx*(1024-give)/1024,(hy*(1024-give)-16384*give)/1024,hz*(1024-give)/1024));
+            if(!lip&&(b.point>0)&&long_>150){int mid=0;if(b.fork==1){mid=sw*420;}int in2=(mid*16-zz)*b.point/100*part/1024;to=unit14(p3(to.x,to.y,to.z+m_clamp(in2*3,-12000,12000)));}
+            int gust=m_min(s*3,1024);to=unit14(p3(to.x+wind.x*gust/900,to.y+wind.y*gust/900,to.z+wind.z*gust/900));
+            x+=to.x*piece/1024;yv+=to.y*piece/1024;zz+=to.z*piece/1024+tip*piece/3000;}
+        o.from.push(o.p.len()/3);int tint=dice(seed+8,n);if(dice(seed+9,n)*100/1024<t.greyed*m_max(1500-g,900)/1000){tint+=2000;}o.tint.push(tint);o.kind.push(BEARD_HAIR);}}
+}
+const int MOST_THICK=120;
+export const int BEARD_HAIR=2;export const int BROW_HAIR=3;export const int LASH_HAIR=4;
+// Brows and lashes, just where #1219 has them, but each drawn as the one thin hair that it is. l: ten numbers to each, root, middle and tip, 1/16 mm, and which it is.
+export void grow_brows(Strands_ o,List<int> l,int share,int fuller,int seed){
+    for(int i=0;i+9<l.len();i+=10){int kind=l[i+9];int part=share*fuller/100;if(kind==LASH_HAIR){part=share*13/10;}if(dice(seed+21,i)*1000/1024>=part){continue;}
+        int more=(dice(seed+22,i)-512);for(int e=0;e<=6;e+=1){int a=(6-e)*(6-e);int b=2*e*(6-e);int c=e*e;for(int s=0;s<3;s+=1){o.p.push((l[i+s]*a+(l[i+3+s]*2-(l[i+s]+l[i+6+s])/2)*b+l[i+6+s]*c)*16/36+more*e*(s-1)/60);}}
+        o.from.push(o.p.len()/3);o.tint.push(dice(seed+23,i));o.kind.push(kind);}
+}

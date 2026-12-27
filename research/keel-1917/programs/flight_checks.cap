@@ -1,0 +1,22 @@
+// The flight against formulas, the outlines against hand measures, the rules against their own odds. flight_checks short / long: only steps, to count memory.
+void flies(Missile m,int hz,int wx,int wz,int most){for(int i=0;i<most&&m.flying;i+=1){m.on(hz,wx,0,wz);if(m.y<=0){m.flying=false;}}}
+int main(){
+    List<Tainted> a=args(1,8,16);Missile m=missile();if(a.len()==1){int n=20;if(a[0]=="long"){n=400;}List<Figure> l=new List<Figure>();for(int i=0;i<20;i+=1){l.push(rider(q_int(300+i*20),0,0,0));}Chance d=chance(5);Round r=rifle_303();int hits=0;for(int i=0;i<n;i+=1){fired(m,r,0,qn(15,10),0,Q_ONE,0,0,q_int(3),d);while(m.flying){m.on(240,0,0,0);if(meets_horse(m,l[i%20])){hits+=1;m.flying=false;}if(m.y<=0){m.flying=false;}}}if(hits<0){return 1;}return 0;}
+    Tester t=new Tester{passed:0,failed:0};Round r=rifle_303();
+    // No air: v^2/g at 45 degrees.
+    Round slow=eighteen_pounder();slow.speed=q_int(100);m.fixed_=1;m.leaves(slow,0,1,0,Q_ONE,Q_ONE,0);flies(m,240,0,0,240*40);int back=q_div(m.y,m.vy);t.near(m.x-q_mul(back,m.vx),q_div(q_int(10000),STANDARD_FALL),50,"without drag, a shell at 100 m/s and 45 degrees goes, m, v^2/g");
+    // One Cd at every speed, over so short a time that the fall hardly counts: x = ln(1 + k v t)/k.
+    m.fixed_=qn(3,10);m.leaves(r,0,q_int(100),0,Q_ONE,0,0);int k=m.slowing(q_int(700));flies(m,960,0,0,960);int grow=Q_ONE+q_mul(q_mul(k,r.speed),Q_ONE);t.near(m.x,q_div(q_ln(grow),k),200,"with one Cd at every speed, a bullet after a second has gone, m");t.near(m.vx,q_div(r.speed,grow),300,"and is going at, m/s");
+    // A wind across: Didion's rule for flat shots, wind times (time less distance over first speed).
+    m.leaves(r,0,q_int(100),0,Q_ONE,0,0);flies(m,960,0,q_int(4),960);t.near(m.z,q_mul(q_int(4),Q_ONE-q_div(m.x,r.speed)),5000,"a wind of 4 m/s across it carries it aside, m, by Didion's rule");
+    m.fixed_=0;m.leaves(r,0,qn(15,10),0,Q_ONE,qn(1,100),0);flies(m,240,0,0,240*20);int x1=m.x;m.leaves(r,0,qn(15,10),0,Q_ONE,qn(1,100),0);flies(m,3840,0,0,3840*20);t.near(x1,m.x,3000,"where it comes down, 240 steps a second against 3,840, m");
+    // Spread.
+    Chance c=chance(1917);int sum=0;int sq=0;for(int i=0;i<4000;i+=1){fired(m,r,0,q_int(2),0,Q_ONE,0,0,q_int(3),c);int off=q_div(m.vz,m.vx)*1000;sum+=off/4000;sq+=q_mul(off,off)/4000;}t.near(q_sqrt(sq),q_int(3),40000,"hands that wander 3 thousandths of a radian do so, one standard deviation");t.that(q_abs(sum)<qn(2,10),"and no more to one side than the other");
+    // Outlines.
+    Figure man=on_foot(q_int(50),0,0);m.fixed_=0;bool ok=true;for(int i=0;i<2;i+=1){m.leaves(r,q_int(49),q_int(1),qn(215+i*10,1000),Q_ONE,0,0);bool hit=false;for(int s=0;s<3;s+=1){m.on(240,0,0,0);if(meets_man(m,man)){hit=true;}}if(hit!=(i==0)){ok=false;}}t.that(ok,"a shot 215 mm from a man's middle meets him, and one 225 mm away does not, at 744 m/s: nothing is stepped over");
+    Figure horse=rider(q_int(50),0,0,0);m.leaves(r,q_int(40),qn(12,10),0,Q_ONE,0,0);bool h=false;for(int s=0;s<5;s+=1){m.on(240,0,0,0);if(meets_horse(m,horse)){h=true;}}t.that(h,"one at the height of a horse's body meets the horse");m.leaves(r,q_int(40),qn(19,10),q_int(0),0,0,0-Q_ONE);t.that(!meets_man(m,horse),"one going the other way does not");
+    List<Figure> field=new List<Figure>();field.push(rider(q_int(30),0,0,0));field.push(on_foot(q_int(20),0,0));m.leaves(r,q_int(10),qn(12,10),0,Q_ONE,0,0);bool first=false;for(int s=0;s<10&&m.flying;s+=1){m.on(240,0,0,0);match(met(m,field)){case Nothing{}case Earth{}case Man(i){first=i==1;}case Horse(_i){}}}t.that(first,"of two in line, the nearer is met");
+    // Rules.
+    Rules rules=usual();int out_=0;for(int i=0;i<2000;i+=1){List<Figure> one=new List<Figure>();one.push(on_foot(0,0,0));match(falls(rules,Met.Man(0),one,c)){case Unhurt{}case Shaken{}case OutOfAction{out_+=1;}case HorseDown{}}}t.that(out_>1420&&out_<1580,$"the rule of 75 in 100 comes out as {out_/20} in 100");
+    println($"flight: {t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;
+}

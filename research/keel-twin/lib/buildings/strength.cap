@@ -1,0 +1,52 @@
+// Keel library: buildings/strength. Whether a building bears its loads, from what the materials library (research/keel-materials) knows.
+//
+//   Basis b=basis();  int d=b.of(brick_stuff(),DRY,DENSITY);     b.say()       "published figures only", or which are ASSUMED, or which are missing
+//   Shaft t=shaft(...); t.stage(...);  Windy w=t.wind(density,bond);          the winds that first lift its edge, crack it, and turn it over
+//
+// No strength or weight is written here. Every one is asked of the library by name, so when a figure there is replaced by a better one the
+// answers here follow, and say() says what they then rest on. A missing figure is never guessed: the answer that needs it is not given.
+//
+// Units are the materials library's: metres, newtons, MPa, counted in 1/2^28; shapes come in as whole mm. Forces on towers are kept in kN.
+// LEFT OUT: openings, stairs, floors, foundations, decay, gusts in time with the tower's sway, and that walls are weaker than their stone.
+export const int GEE_=2632452565;                 // 9.80665
+const int PI_=843314857;
+export opaque struct Basis { List<string> guessed;List<string> gone;List<string> stood_in;
+    void add_(List<string> l,string w){for(int i=0;i<l.len();i+=1){if(l[i]==w){return;}}l.push(w);}
+    int of(Stuff m,int state,int p){Figure f=m.figure(state,p);string w=m.name()+"'s "+property_name(p);if(f.is_assumed()){self.add_(self.guessed,w);}if(let v=f.best()){return v;}self.add_(self.gone,w);return 0;}
+    // The first's figure, or if it is missing the second's, and that is said.
+    int or_from(Stuff m,Stuff n,int state,int p){if(!m.figure(state,p).missing()){return self.of(m,state,p);}if(!n.figure(state,p).missing()){self.add_(self.stood_in,n.name()+"'s "+property_name(p)+" for "+m.name()+"'s");}return self.of(n,state,p);}
+    int grip(Pair q,int state){Figure f=q.or_estimate(state,GRIP_STILL);if(f.is_assumed()){self.add_(self.guessed,"the grip of "+q.name());}if(let v=f.best()){return v;}self.add_(self.gone,"the grip of "+q.name());return 0;}
+    bool ready(){return self.gone.len()==0;}
+    string say(){string s="published figures only";if(self.guessed.len()>0){s="rests on ASSUMED figures: "+join(self.guessed,", ");}if(self.stood_in.len()>0){s+="; standing in: "+join(self.stood_in,", ");}if(self.gone.len()>0){s="NO ANSWER, missing: "+join(self.gone,", ");}return s;}
+}
+export Basis basis(){return new Basis{guessed:new List<string>(),gone:new List<string>(),stood_in:new List<string>()};}
+export int mm_(int a){return a*Q_ONE/1000;}
+// kPa under a plain wall or column that high: its breadth does not matter.
+export int pressed_by(int density,int high){return q_mul(q_mul(density/1000,GEE_),mm_(high));}
+
+// WIND. Its push on a round tower: half the air's density times the speed squared, times a share for the shape. Both are ASSUMED here, as any handbook has them:
+// 1.225 kg/m3, and 0.7 for a rough cylinder. The wind is taken as equally strong at every height, which overstates it low down.
+const int AIR=328833434;const int ROUND_SHARE=187904819;
+export int wind_speed(int kpa){return q_sqrt(q_div(kpa*2000,AIR));}               // m/s that gives that pressure head on
+// A round tower of stages, each tapering straight. Radii to the outside and thickness of wall, mm. An eight-sided one is taken as round, to the middle of its faces.
+export struct Windy { int lifts;int lifts_at;int cracks;int cracks_at;int turns;int turns_at;int weight;int foot_kpa; }      // speeds m/s; heights mm; weight kN
+export struct Shaft { List<int> v;
+    void stage(int foot,int top,int r0,int r1,int t0,int t1){self.v.push(foot);self.v.push(top);self.v.push(r0);self.v.push(r1);self.v.push(t0);self.v.push(t1);}
+    // Down the tower slice by slice, adding up what is above. bond: MPa the joints hold in tension, nought if none is counted on.
+    // Where the wind's bending just undoes the weight, the windward edge lifts; past the bond it cracks; and with no bond at all the part above turns over on its far edge.
+    Windy wind(int density,int bond){
+        Windy r=new Windy{lifts:FULL,lifts_at:0,cracks:FULL,cracks_at:0,turns:FULL,turns_at:0,weight:0,foot_kpa:0};int w=0;int f=0;int m=0;int n=self.v.len()/6;int unit=q_mul(density/1000,GEE_);
+        for(int i=n-1;i>=0;i-=1){int foot=self.v[i*6];int top=self.v[i*6+1];int cuts=m_max((top-foot)/50,1);
+            for(int k=cuts-1;k>=0;k-=1){int dz=mm_(top-foot)/cuts;int r0=self.v[i*6+2];int t0=self.v[i*6+4];int ro=mm_(r0)+(mm_(self.v[i*6+3])-mm_(r0))/cuts*k;int th=mm_(t0)+(mm_(self.v[i*6+5])-mm_(t0))/cuts*k;int ri=ro-th;int mid=ro+(mm_(self.v[i*6+3])-mm_(r0))/cuts/2;int a=q_mul(PI_,q_mul(ro,ro)-q_mul(ri,ri));int am=a;
+                w+=q_mul(q_mul(unit,am),dz);int df=q_mul(q_mul(ROUND_SHARE,mid*2),dz);m+=q_mul(f,dz)+q_mul(df,dz)/2;f+=df;            // for a wind of 1 kPa
+                int z=q_div(q_mul(PI_/4,q_mul(q_mul(ro,ro),q_mul(ro,ro))-q_mul(q_mul(ri,ri),q_mul(ri,ri))),ro);int press=q_div(w,a);int bend=q_max(q_div(m,z),1);int at_=foot+(top-foot)*k/cuts;
+                int p=q_div(press,bend);if(p<r.lifts){r.lifts=p;r.lifts_at=at_;}p=q_div(press+bond*1000,bend);if(p<r.cracks){r.cracks=p;r.cracks_at=at_;}p=q_div(q_mul(w,ro),q_max(m,1));if(p<r.turns){r.turns=p;r.turns_at=at_;}r.foot_kpa=press;}}
+        r.lifts=wind_speed(r.lifts);r.cracks=wind_speed(r.cracks);r.turns=wind_speed(r.turns);r.weight=w;return r;}
+}
+export Shaft shaft(){return new Shaft{v:new List<int>()};}
+
+// BEAMS. Load spread evenly along a beam on two supports: twice what it would bear in the middle, and it sags 5/8 as far. load.cap has the beam.
+export struct Beam { Shape s;int span;int apart; }                               // m: its span, and how much floor it carries, from beam to beam
+export Beam beam(int wide,int deep,int span,int apart){return new Beam{s:plank_shape(mm_(wide),mm_(deep)),span:mm_(span),apart:mm_(apart)};}
+export int floor_breaks(Beam b,int strength){return q_div(bend_breaks(strength,b.s,b.span,ON_TWO)/500,q_mul(b.span,b.apart));}             // kPa over the whole floor, its own weight included
+export int floor_sags(Beam b,int stiff,int kpa){return bend_give(q_mul(q_mul(kpa,b.span),b.apart)*1000,stiff,b.s,b.span,ON_TWO)*5/8;}       // m

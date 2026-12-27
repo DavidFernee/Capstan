@@ -1,0 +1,501 @@
+# Keel medical library
+
+**Status:** first stage of a research prototype. **Not medical.** Nobody clinical has reviewed it. Do not use it, or describe it as fit, for diagnosis, treatment, dosing, device design or teaching anatomy.
+
+Human models drawn by the physics of light in tissue, and in time digital twins of the body's systems. All of it is Capstan. No library, imported mesh, shader or C renderer is used.
+
+![An invented man's head, drawn by this library](head.jpg)
+
+*Nobody in particular: the head is made from average measurements.*
+
+![The same man at rest, in thin air, after losing blood, and with jaundice](blood.jpg)
+
+*The same man four times: at rest, breathing air at 330 mmHg, after losing 1.1 litres of blood, and with 250 micromoles of bilirubin a litre. Only the blood differs. The first three come from the circulation twin; the bilirubin is set by hand. The colours have not been compared with patients.*
+
+## Apart from the game
+
+The medical library uses nothing from `research/keel-k7`, and the game's build uses nothing from here. An advance made here may be offered to the game as a change of its own. `tests/check.py` fails if either build names the other's files.
+
+## Rules
+
+Keel's Acceptable Use Policy binds this library too (`research/keel-k7/ACCEPTABLE-USE.md`; the project-wide text is #1221).
+
+1. **Everybody is an adult.** An age under eighteen cannot be written down.
+2. **Everybody is clothed.** Below the neck there is a shirt, and a test fails if skin shows through it.
+3. **No real person's photographs, scans, measurements or likeness** may be put in this repository, whoever consents.
+
+## What there is
+
+| Folder | What it holds |
+|---|---|
+| `lib/core` | Whole-number arithmetic, the same to the last bit everywhere; repeatable noise |
+| `lib/tissue` | `optics`: how blood, melanin, bilirubin and scattering colour a tissue. `kinds`: thirty tissues by name |
+| `lib/form` | `atlas`: a body's parts by name, side and system. `solid`: anatomy sculpted from lumps that melt together or cut. `scan`: many solids sampled on a grid. `strand`: single hairs |
+| `lib/light` | `trace`: paths of light that glance off, or go in, scatter, are absorbed and come out elsewhere |
+| `lib/human` | `adult`, `head` (from nine measurements and eight features, such as how low and thick the brows are), `hair` (brows, lashes, cropped hair), `likeness` (those measurements worked out from points marked on two or more photographs) |
+| `lib/skeleton` | `bones`: 179 bones, with 48 cartilages, discs and menisci, each a solid with its own name and side, for any height. `joints`: how far eleven movements go, by sex and age |
+| `lib/heart` | `heart`: ventricles, receiving chambers, great vessels, coronary arteries in their fat; whole or opened, at the size the twin's blood makes it |
+| `lib/twin` | `body`: the systems joined, speaking to one another once a second. `breathing`: air, the gases it carries and the drive to breathe. `kidneys`: water and salt, urine, and fluid moving between blood and tissues. `sugar`: glucose and insulin (Bergman's minimal model). `warmth`: a core and a skin, with blood flow, sweat and shivering (after Gagge's two-node model). `circulation`: heart and blood vessels as a closed loop, with the quick reflex that holds the pressure up, and the oxygen the blood carries. `evidence`: what was measured and what was simulated, as different types |
+| `lib/organs` | `muscles`: 60 named muscles from the jaw to the foot, and the thin sheets of the face, which pull on skin rather than bone. `senses`: eye and its nerve, ear from the lobe to the spiral within, nose, tongue, salivary glands. `lymph`: thymus, tonsils, the great duct and the groups of nodes a clinician feels for. `chest`: airways, lungs, diaphragm, gullet, and the heart set in its place. `belly`: liver, bile, stomach, pancreas, spleen, bowel, kidneys, bladder, glands. `nerves`: brain, cerebellum, brainstem, cord, the limbs' nerves |
+| `lib/person` | **the front door**: a whole person, their twins, their parts by name, and a picture of any of them |
+| `lib/skin` | `record`: numbered spots at known sites, with dated sizes, and whether each is as it was. `body_map`: a plain figure, with no face and no likeness, carrying those spots where they lie. `patch`: a close view of one patch of skin with a spot on it |
+
+No colour of skin is painted. The colour follows from the blood and pigment in it, so a twin whose blood loses oxygen turns blue without anybody choosing that.
+
+## Skeleton and heart
+
+![A skeleton, and its skull, chest, hip and hand closer to](skeleton.jpg)
+
+![A heart full, emptied, and opened from the front](heart.jpg)
+
+*The heart fullest and emptiest in one beat of the circulation twin at rest, then opened. Its blood is the twin's; its colours come from its tissues.*
+
+The bones and the heart are sculpted by eye from general knowledge of anatomy, to usual proportions. **No anatomist has checked them, and they are not for teaching or measuring from.** The skull is made as two bones, and the six of the ears and the hyoid are left out, which is why there are 179 bones and not 206. All bones scale alike with height, which real ones do not. The heart has no valves, papillary muscles or conducting tissue yet, and its receiving chambers do not beat.
+
+## A likeness from photographs
+
+`likeness(photos, agreement, age, pupils)` in `lib/human/likeness.cap` takes points marked on photographs, works out each camera and the head together, and answers `Done`, or says why not. It does not find faces in pictures or recognise anybody: the points are marked by hand. Whoever asks must say whose agreement there is, which nothing here can check. A number the photographs do not settle stays at the average, and `settled()` says so. Size comes from the distance between the pupils; without it the photographs give proportions only.
+
+`programs/fit.cap` runs it, and keeps back each photograph in turn to see how well the others foretell it. Tried on six photographs of one consenting adult, kept out of this repository, the marks in the photograph kept back were missed by 3.3 mm, middling, against 4.3 mm for the average head. That is one person, with marks placed by eye. It settles proportions, not looks: the features, the hair and the skin are still set by hand.
+
+## The front door
+
+`lib/person.cap` is the one file most work needs. Everything else can be ignored until it is wanted.
+
+```java
+Patient p = grown_man(1750);          // or grown_woman(1620), or patient(tall, looks)
+p.live(3600);                         // an hour of breathing, beating, filtering and warming
+List<Simulated> row = p.monitor();    // pulse, pressures, oxygen, breaths, warmth, sugar
+if (let e = p.part_named("liver")) { ... }      // any part, by name
+List<string> gut = p.names_of(System.Digestive);
+if (let s = p.show("left kidney", 8192, 6000)) { ... }   // a stage and a camera, ready to draw
+```
+
+`show()` takes the name of a part, the name of a system (`skeleton`, `breathing`, `digestion`, `nerves`, `water`, `glands`, `circulation`, `lymph`), or `everything`, and works out the grid and the camera itself. `show_asked()` is the same for a name that came from outside: it is matched against the body's own names, so text from outside never reaches anything else.
+
+## Organs
+
+![The airways and lungs, the gut, and the brain and nerves](organs.jpg)
+
+![The muscles, the lymph, the ear's spiral, an eye, and the skeleton](systems.jpg)
+
+357 named parts in all: 179 bones with their cartilages; the airways branching five times into five lung lobes, with the diaphragm and gullet; the liver, gallbladder and bile duct, stomach, pancreas, spleen, small and large bowel and appendix; the kidneys, their tubes, the bladder and the adrenal glands; the thyroid; the brain, cerebellum, brainstem, cord and the great nerves of the limbs; 60 muscles; the eye, ear, nose and tongue; and the thymus, tonsils, lymph duct and node groups. The heart is carried into the chest from `lib/heart`, so the same heart beats there as stands alone.
+
+**Sculpted by eye from general anatomical knowledge and checked by nobody.** The deep muscles, the hand's and foot's own and the small ones of the back are not there, so 60 stands for over 600. The reproductive organs are not here: how they are to be shown is the maintainer's decision.
+
+## Build and check
+
+After `make native`, from the repository root:
+
+```sh
+python3 research/keel-medical/tests/check.py
+research/keel-medical/build/portrait head 480 528 72 0 1 > head.rgb         # raw bytes, red green blue
+research/keel-medical/build/anatomy names                                   # every name this body answers to
+research/keel-medical/build/anatomy 'left kidney' 30 10 300 300 24 0 1 > kidney.rgb
+```
+
+The first word is one of `head`, `front`, `side`, `thin-air`, `bled` or `jaundiced`. `programs/anatomy.cap` takes any name the body answers to, then degrees round and above it; `heart-opened` and `heart-emptied` show the heart alone.
+
+The last two numbers are a band and how many bands, so that a picture can be shared among processors.
+
+## Checked
+
+- Seventy-eight tests in Capstan (`tests/library.cap`): arithmetic, absorption and scattering against the published figures, shapes, hairs, the age rule, the shirt covering everything below its neck, the skin record, the circulation, finding a made-up head again from marks, the skeleton's bones and symmetry, the joints' ranges, the body map's placing of every site on both sides, the mark that never shrinks out of sight, the width and pigment of a patch, and the heart's volumes and arteries, and the whole body at rest, holding its breath, in thin air, after a meal, after losing blood, after drinking, in heat, cold and work; and that every part has its own name and lies where it belongs.
+- At rest the body settles at 93 mmHg of oxygen and 39 of carbon dioxide, 13 breaths a minute of 480 ml, glucose at 5.0 mmol/l, a core of 36.8 °C and a skin of 31.9 °C; 75 g of sugar peaks at 9.3 mmol/l after half an hour and is back under 5 by two hours; at 500 W of work the core reaches 37.5 °C with the skin at 36.5 and 260 g of sweat an hour. The circulation settles at 111/74 mmHg, 68 beats and 5.3 litres a minute, inside the ordinary ranges the test sets. After losing 900 ml it settles at 86/71 and 109 beats. Its strengths were chosen to give a normal rest, so that is not evidence that it is right about anything else.
+- Blood is neither made nor lost, to the last bit.
+- The C-free native build and the C build draw the same picture to the byte.
+- The compiler refuses an age made without the constructor.
+
+## The face
+
+The first face had a heavy bar of bone across the brows, a forehead that sloped back from it, and the eyes set deep
+behind — the proportions of an older kind of human than the one meant. The eye now sits six millimetres further forward,
+its front nearly level with the brow; the brow is two arched ridges with a hollow between them rather than one bar; and
+the forehead stands up instead of sloping. The face carries the fine relief worked out for the close view of a patch of
+skin, which is what the medical work gives back to the portrait.
+
+![the muscles of the face on the skull](face.jpg)
+
+![at rest, smiling, speaking, wincing, surprised](faces.jpg)
+
+What those muscles do to the skin is in `lib/human/expression.cap`. The muscles, their order, their names and their
+scale are not this library's own: they are Keel's, from `research/keel-k7/lib/people/expression.cap`, where the thirteen
+pulls already carry their Facial Action Coding System numbers, their moods, their timing and what work and the sun do to
+a face. A face set there can be drawn here without translation, and what is added here is only what each pull does to
+the skin of a measured head.
+
+The two sessions had each begun a face. Keel's is the better vocabulary — thirteen pulls, two of them a side, a smile
+that goes either way into a frown because it is the same muscle — and this library now uses it rather than a seventh
+of it under other names. `head_moved(measurements, features, expression)` draws the face; what a face is doing is part
+of its `Looks`; and `portrait smiling|speaking|wincing|surprised` are four faces made of those thirteen numbers. An
+open jaw cuts a hole between the lips rather than drawing a longer line.
+
+Nothing here is a feeling. A smile is the corner of the mouth drawn up and out, which is what that muscle does, and
+whether a face means it is not a thing this library knows: Keel's `people/feeling.cap` is where that question is asked.
+
+The muscles of the face are in the atlas with the rest of the muscular system: frontalis, the two rings of the eyes and
+the mouth, corrugator, procerus, nasalis, the levator of the upper lip, both zygomatics, risorius, buccinator, the
+depressors of the mouth corner and lower lip, mentalis, platysma and occipitalis, beside the temporalis and masseter
+that were already there. They are sculpted by eye and no deeper layer of the face is modelled. `anatomy head` and
+`anatomy "head and neck"` draw them: those two ask for a region rather than a system, by where each part's middle lies,
+since the face's muscles, bones, nerves and glands belong to four systems but to one face.
+
+### What the brows were not doing
+
+The thirteen pulls had tests, and they tested the bookkeeping: that `smiling()` sets the smile muscles above a
+threshold, that a pull is held between -1024 and 1024, that asking for a muscle that is not there gives nothing rather
+than a crash. Nothing asked whether the face actually changed, and one of them did not. Walking in from in front of the
+face at each height, raising the brows as far as they go moved nothing at all over the middle two thirds of the face:
+it showed only at the outer ends, towards the temples.
+
+Frontalis does not lift a bony ridge. It lifts the skin of the forehead, and that is what reads as surprise or worry
+from the front. The lift now carries the forehead with the ridges, fading off upwards so the hairline barely moves. The
+test that had said *and nothing else moves with it*, asserting exactly four lumps rise, was asserting the limitation
+rather than the anatomy — the same mistake as the elbow's known limit a few commits earlier. It now asserts five, and a
+second test walks in from in front at thirteen heights across five widths and requires the face to have moved at almost
+all of them, which is the thing that was actually wrong and which no count of lumps would have caught.
+
+Then the same question of all thirteen, from in front and from the side, since a muscle may bulge either way. Two more
+looked dead and only one was. The masseter stands out sideways and shows almost nothing from the front, so a clench
+read as 0.8 mm of movement until the probe was asked to walk in from the side, where it is 3.6 mm and squares the jaw
+in the picture; that was the measurement, not the face. The grief muscles were the real thing: they lift the inner end
+of the brow ridge by 4.6 mm and moved the skin by 0.4, the same burial the brows had, and the forehead now carries them
+too. The brow stays oblique, because the lift reaches the inner end of the ridge, a third of the middle and none of the
+outer end; what it still cannot do is drop the outer end, as a real grieving brow does.
+
+There is now a test that every one of the thirteen moves the face by at least 0.8 mm somewhere, from the front or the
+side. Backing the grief change out makes it fail, which is the point of it: it is the test that would have caught both
+of these rather than a record of having fixed them.
+
+The resting face is untouched through all of it: at rest every lift is zero, and the committed pictures still match to
+the byte.
+
+## Noise
+
+The grain in a picture is Monte-Carlo noise from the walk light takes inside the skin, and nothing else: with the
+surface relief turned off it is unchanged, and with every lamp sampled at every bounce rather than one at random it is
+unchanged. It falls as the square root of the samples — 7.2 at 48 samples a point, 3.7 at 200 — so a picture meant to be
+looked at closely wants a few hundred. A denoiser would be the way to make a quick picture clean, and there is none.
+
+## A body that bends
+
+`turned_about()` turns a built solid about a place: every lump with it, its own axes too, so a bent knee carries the
+shin's bones, muscles and skin round rather than sliding them. The sines and cosines are whole numbers of 65536ths, so
+a turn is not exact: turned and turned back, the surface is within a fifth of a millimetre of where it was, and that is
+what the test asserts.
+
+`skeleton/pose.cap` bends the hip, knee, ankle, shoulder and elbow, in the plane a person walks in. Every angle is
+clamped to what that joint usually does at that age and sex, from `skeleton/joints.cap`, before anything moves: a knee
+asked for two hundred degrees bends as far as a knee bends and no further, and a movement nobody of that age has is
+refused altogether. Joints are taken from the far end inwards, so a thigh carries a bent knee with it. `anatomy skeleton
+30 6 W H SAMPLES BAND BANDS seated` draws it.
+
+The joint a limb turns about is now found from the bones, not from a table. A hinge — the knee, the elbow, the ankle —
+turns about the centre of the condyles at the lower end of the bone above it, which `end_box()` in `form/solid.cap`
+measures: the lowest point of that end, raised by half the end's depth front to back. That is not the line where the
+two bones meet; it stands above it by the radius of the condyles, and turning the limb about the joint line itself
+would swing it about a point too low. A ball — the hip, the shoulder — turns about the centre of the head of the bone
+below it. Only the left bone is read: the right is its mirror in z, and a turn in the walking plane does not use z.
+
+The heights of Drillis and Contini (1966) are kept as the fallback for a frame built without those bones in it, and
+they were what the library used before. The difference is measured by holding on to the one lump of the lower bone that
+touched the upper bone at rest and asking how far from it the bend takes it — minimising over every pair afresh would
+quietly pick a new pair as the limb swings and hide the drift:
+
+| at a knee bent 90° | 1450 mm | 1725 mm | 2000 mm |
+|---|---|---|---|
+| a fraction of stature | 74 mm | 15 mm | −19 mm |
+| from the bone | **6 mm** | **5 mm** | **2 mm** |
+
+At 1750 mm the table was nearly right, which is why this did not show until the limbs stopped scaling with the body.
+Once each segment follows its own bone, the knee is no longer at a fixed fraction of stature, and a joint centre that
+assumes it is goes wrong fastest in the shortest and tallest bodies — the same place the stature equations are hardest
+to satisfy. The two changes needed each other. The elbow was already within 5 mm at every height and is unchanged
+within the measurement.
+
+### The elbow was bending the wrong way
+
+Measuring the elbow the same way showed the ulna being driven up to 15 mm into the humerus at 60 degrees, and I wrote
+that down as the ulna's shape: that its upper end was a solid piece rather than a notch wrapping the trochlea, so there
+was nowhere for it to go. That was wrong twice over. There is a notch, cut in `skeleton/bones.cap` where the humerus's
+condyle bar sits. And the part being driven in was not the notch but the olecranon, closing on the back of the humeral
+shaft from 20 mm to 5 as the joint bent — the opposite of what an elbow does, since flexion lifts the olecranon out of
+its fossa rather than into it.
+
+The forearm was going backwards. At 90 degrees the wrist ended up 249 mm behind the body, on the far side from the
+breastbone. `side_turn()` had the elbow turning the same way as the knee, and the comment above it said so in as many
+words: *a knee and an elbow bend backwards*. A knee does. An elbow does not — the forearm comes forward and up towards
+the shoulder. One sign, and the comment that had licensed it.
+
+The right way round, the contact point holds 6 mm off where it rested at every angle from 20 to 140 degrees instead of
+−15, and that 6 mm is the contact sliding round the trochlea rather than anything parting. The bones were right all
+along; the direction was not, and a limit recorded against the wrong cause hid it for a while. Nothing had tested which way a joint goes, which is how the sign survived, so the
+test now covers all five rather than the two that happened to be in question: the hip and the shoulder carry their
+limbs forward, the knee carries the shin back, the elbow carries the forearm forward, the ankle lifts the toes, and
+every one of them raises what it carries. Front is read off the breastbone's own position in the built body, so no
+change of sign convention can satisfy the test instead of the anatomy.
+
+## Bodies, and why there is no sex in this library
+
+A sex would be one number standing for several facts that vary on their own: which gonads a body has, which inner ducts,
+how it is built, and which published reference ranges its blood, lungs and kidneys should be read against. Those come
+apart in intersex bodies, and in anyone after a hysterectomy or an orchiectomy, and in anyone on hormones for long
+enough. So `lib/human/plan.cap` holds a **plan** — what is there, and which ranges to read it against — and the two
+usual bodies are two settings of it among others.
+
+![three bodies built to three plans](bodies.jpg)
+
+`person_of(height, weight, plan, looks)` is the front door. What the plan decides:
+
+| | the plan says | what follows |
+|---|---|---|
+| Organs | gonads, uterus, tubes, prostate, seminal vesicles | `holds()` decides which parts the atlas builds at all |
+| Build | `frame`, 0 to 1000 | the pelvis widens and the shoulder girdle narrows, each limb carried out with the joint it hangs from |
+| Chest | `chest`, 0 to 1000 | breast tissue in the atlas, and the shape of the figure a skin map is drawn on |
+| Ranges | female or male | blood 65 or 75 ml a kilogram, haemoglobin 135 or 150 g/l, the air left in the lungs after a quiet breath out, what the kidneys filter, the water between the cells, the heat made at rest, and which joint ranges `skeleton/pose` clamps to |
+
+`anatomy man|woman|third ...` draws them. The third is one intersex body given as an example, so that the model can be
+seen to need no special case for it: complete androgen insensitivity, which is 46,XY with testes that have not
+descended, no uterus, tubes or prostate, a female-typical build, and female reference ranges for most of what these
+twins work out. It is one condition among many and stands for none of the others. It was written from the general
+clinical picture and checked by nobody.
+
+The outside of the body is not modelled, for any plan. That was left for David to decide rather than settled here.
+
+The arch below the pubic bones is the surest difference between one pelvis and another, and it is the one thing here
+that is measured rather than eyeballed. The test finds it in the bone the library actually builds: at each height below
+where the two bones meet it looks across the whole depth of the arch for the bone's inner edge, anchors on the apex, and
+reads thirty millimetres down. It comes out at 70 degrees for one build and 97 for the other, inside the published bands
+of about 50 to 82 and 80 to 100. Reading further down the branch would flatten an angle that is defined at the apex, and
+the first version of that test did exactly that and passed anyway, which is why the method is written out here.
+
+What is still weak: the pelvic inlet is only wider and a little flatter, not the different shape it should be; the set
+of the hips, the sciatic notch and the sacral promontory are untouched; and the skull is the same whatever the plan,
+though a skull is one of the things an anatomist reads a body from.
+
+## The long bones, against published equations
+
+`lib/skeleton/stature.cap` holds the stature regression equations of M. Trotter and G. C. Gleser, *Estimation of stature
+from long bones of American Whites and Negroes*, American Journal of Physical Anthropology 10 (1952) 463-514, table 13,
+for the American White samples. `stature_from(bone, length, ranges)` is what a forensic anthropologist does with a bone,
+and it is also how this library's skeleton is checked: measure the bone it builds, read the stature back, and see how
+far that is from the stature the body was built at. Nothing in the skeleton is fitted to these numbers.
+
+At 1750 mm, by the greatest length of the left bone:
+
+| bone | built | reads back | out by | error of the equation |
+|---|---|---|---|---|
+| femur | 468 mm | 1729 mm | −20 | ±32 |
+| tibia | 421 mm | 1847 mm | **+97** | ±33 |
+| fibula | 386 mm | 1753 mm | +3 | ±32 |
+| humerus | 343 mm | 1762 mm | +12 | ±30 |
+| radius | 244 mm | 1712 mm | −37 | ±33 |
+| ulna | 270 mm | 1741 mm | −8 | ±33 |
+
+Four of the six are inside one standard error. Two are not, and both are worth saying out loud rather than quietly
+fixing:
+
+- **The tibia is out by three errors.** R. L. Jantz and others showed that Trotter and Gleser measured the tibia by a
+  protocol that did not do what it says, and later work leaves that equation out on its account. It is kept here because
+  it is what they published, and the test asserts the disagreement rather than the agreement.
+- **The radius is 37 mm short, and the ulna is right.** The two cannot both be mended: this ulna is 26 mm longer than
+  this radius, which is about what a forearm does, so the two equations disagree with each other at this stature, not
+  only with the bone.
+
+That table is the body built to the men's ranges. Built to the women's, the same stature, the femur reads back 32 mm
+short, and the whole of that 32 is this bone's own error carried through: the bone is 13 mm shorter than the women's
+equation asks for, and that equation turns a millimetre of femur into 2.47 of stature. Nothing is left over for the
+plan. The next section is how that came about.
+
+### Built at another height
+
+The table above is at 1750 mm. Measured the same way at every 50 mm from 1450 to 2000, the frame used to scale whole, so
+a bone's length was proportional to stature and its line passed through the origin, while Trotter and Gleser's lines,
+read the other way, have intercepts of 116 to 312 millimetres: a taller person's limb bones are longer than proportion,
+not merely scaled. The agreement fell away on both sides, to 156 mm at 2000 mm.
+
+![read-back error against stature: three ways of scaling the frame across, the two plans down](scaling.png)
+
+So limb length is now affine in stature instead, and each segment follows its own bone. The factor comes from the
+equations themselves — for a bone, the length its equation asks for at that stature over the length a plain scaling from
+1750 mm would give — so it is 1 at 1750 mm by construction and nothing at that height moved. The tibia is left out,
+as it is left out everywhere here: the shin follows the fibula, and falls back to the femur for a woman, for whom there
+is no fibula equation here. `lifted()` in `form/atlas.cap` carries the legs in four zones: the shin to the knee by the
+shin's own factor, the thigh from knee to hip by the thigh's, the pelvis whole (its own shape is not a limb's length,
+and stretching it took the arch out of its band), and the trunk making up the rest so that the top of the head stays
+where it was. The arms, which hang free, are stretched about the shoulder and then about the elbow afterwards, each by
+its own factor divided by the trunk's, since `lifted()` has already carried them with the trunk.
+
+| excluding the tibia | inside one standard error | worst |
+|---|---|---|
+| scaled whole | 34 % | 156 mm |
+| one scale a limb | 59 % | 118 mm |
+| one a segment | 66 % | 93 mm |
+| and anchored to the man at 1750 mm | **69 %** | **78 mm** |
+
+Per bone, the worst across the range falls from 137 to 80 mm at the femur, 125 to 3 at the fibula, 215 to 95 at the
+tibia and 156 to 93 at the radius. The humerus is the one the second step was for: one factor could not serve a whole
+arm, because its bones have their own slopes — 3.08 for the humerus, 3.78 for the radius, 3.70 for the ulna — and it
+stayed at 118 mm; with the upper arm scaled on its own it falls to 23 mm. The ulna goes the other way, 66 to 75 mm, and
+that is where this part of the method stops: the radius and the ulna lie side by side in one forearm, so they must share
+a factor whatever their equations say, and the two cannot both be satisfied. What is left there is a disagreement
+between the equations rather than between the model and either of them.
+
+### The last step, and the one the arithmetic hid
+
+The three steps above each divide a bone's wanted length by what that same plan's equation asks for at 1750 mm. That
+makes every factor exactly 1 at 1750 mm — for both plans — and so a woman and a man built to the same stature came out
+with limbs of exactly the same length, differing only in the pelvis and the girdles. The agreement at 1750 mm was not
+evidence of anything; it was the normalisation.
+
+The base skeleton is one body: a man's, at 1750 mm. So the denominator should be his, whoever is being built. With that
+one change — `bone_for(b, 17500, false)` in `ratio_for` — a man at 1750 mm still does not move, and a woman's limbs are
+scaled from his by however much the two sets of equations differ. At 1750 mm they differ by 12 mm of femur, hers the
+longer. Her read-back, excluding the tibia, goes from 62 % to 69 % inside one standard error and her worst from 93 to
+78 mm; his is untouched, as it must be. Her femur at 1750 mm goes from 51 mm short to 32, and what remains is the base
+skeleton's own error, as the section above sets out.
+
+Reading these equations that way needs care, and the direction is worth checking against something that is not a
+regression at all, because they were fitted the other way round — stature on bone, not bone on stature — and inverting a
+least-squares line is not what it is for. Two stature-matched sources agree with it:
+
+- **ANSUR II**, 4082 men and 1986 women of the US Army measured in 2012, gives median trochanterion heights of 89.9 cm
+  for men and 84.4 cm for women against median statures of 175.5 and 162.6 cm, so trunk-plus-head is 48.8 % of stature
+  in the men and 48.1 % in the women — the women's legs relatively the longer by 0.7 % of stature, which is 12 mm at
+  1750 mm. That is the same direction as the two equations and nearly the same size, from direct measurement of 6068
+  people.
+- **A stature-matched comparison** of men and women over 170 to 179 cm (Japanese sample, 1989) reports the lower limb
+  longer in the women and no sex difference in the upper limb.
+
+The contrary finding — that women have relatively shorter legs — is real but is a comparison at each sex's own mean
+stature, where the women are 13 cm shorter overall; within a sex, taller people have relatively longer legs, and that
+allometry is doing the work. What this library needs is the stature-matched comparison, which is the one that agrees.
+The upper limb is the weaker case: ANSUR II is silent on it here and the Japanese sample found no difference, while the
+equations give the women the longer radius and ulna. That shows in the figure, where her forearm bones end further from
+the line than her femur does.
+
+The arch below the pubic bones holds at every height: 694 to 772 thousandths for one build and 1117 to 1166 for the
+other, inside their published bands at all twelve statures, with a test over the range.
+
+Three warnings belong with the numbers rather than in a footnote. The equations are of one time and place — the men's
+statures were measured at military induction in the 1940s, the women's are cadaver lengths from the Terry Collection
+less 25 mm, from 63 bodies. A regression answers for a population and not for a person. And there is no equation here
+for a woman's fibula: it is in the published table, but I could not get the two constants from a source I could check,
+and a made-up constant beside five real ones is worse than a gap, so that one returns nothing at all.
+
+## The dome of the diaphragm, and a measurement that was wrong
+
+The last version of this file said the liver's dome stood 114 mm above the diaphragm's and the lungs reached 146 mm
+below it. **Both figures were wrong.** `span_()` walked every lump of a solid, and a solid's lumps include the ones that
+*cut* it: the liver's top is cut back by an egg whose own top is at 1300 mm, and the function was reporting that egg as
+if it were liver. `span_()`, `pieces_()` and `greatest_length()` now count only the lumps that add, and the bones they
+measure moved by at most 4 mm, so what is said above about the stature equations stands.
+
+Measured properly, there was still something wrong, smaller and of a different kind. The liver's flesh topped out at
+1204 mm and the diaphragm's at 1186, so the liver stood 18 mm into it. And the lungs were cut back at their base to a
+dome of one shape while the diaphragm muscle was made from another — a dome topping at 1216 against a muscle topping at
+1186 — so the lungs were shaped to a floor that was not there.
+
+There is now one dome, in `organs/chest.cap`, and all three are made from it: the muscle is that shape hollowed, the
+lungs are cut back to it so they rest on it, and the liver lies under its far side. At 1750 mm the diaphragm reaches
+1018 to 1258 mm, the liver 1080 to 1204, the lungs 1156 to 1386. A test samples inside the dome and fails if any lung
+flesh is there, and a second fails if the muscle and the dome drift apart. The dome's top sits just under where the
+heart lies, which is what carries a diaphragm's central tendon.
+
+A lung reaching below the dome's highest place is right rather than wrong: the dome falls away at its edges and the lung
+follows it down into the recess there. That is why the test asks what is inside the dome rather than comparing the tops.
+
+## Known limits
+
+- **Not yet photorealistic.** The mouth and eyelids need the most work, and there are no pores or wrinkles.
+- **Slow and grainy.** There is no use of a graphics card yet and nothing removes noise. Building the grid for a whole skeleton takes about twenty seconds on two cores, down from a hundred: a part is asked for its exact distance only where its own box is near the nearest surface, a block that holds no surface is filled with one safe number, and each block is worked through in eight corners that each ask only the lumps that can reach them. The pictures are the same to the byte as before those three changes.
+- **Judged by eye:** the blood content, gloss and some pigments of each tissue; how hair lies; and how far two measurements of one spot may differ before it counts as change.
+- **The nine head measurements** are round figures near the means of ANSUR II and NIOSH. They have not been checked against the tables, and nor has how much people differ, in `likeness`.
+- **The twins are fitted to nobody and validated against nothing.** Their strengths are round textbook figures, tuned so that a rest comes out as textbooks describe one. They must never be used to choose a dose or a treatment.
+- **What they leave out:** the circulation has no atria of its own and no exercise; breathing has no lung mechanics, no dead-space change and no acid-base chemistry beyond carbon dioxide; the kidneys have no salt, hormones or acid-base; sugar has no glucagon, liver stores or meals of different kinds; warmth has one skin for the whole body, still air and light clothes, and takes the wet-bulb temperature as two degrees under the air.
+- Oxygen in thin air comes out lower than measured in people at that height, because nothing here lets the blood hold oxygen more tightly over days.
+- How far bilirubin stains the skin is by eye.
+- Blood is modelled at three wavelengths only. Light is not bent between tissues inside the body.
+- **The pair of pictures draws the record, not the person.** `side_by_side()` renders the same spot at two visits in one frame from one camera, which is the comparison that finds the melanomas that never grow a feature of their own. What it draws is what was written down at those two visits — two sizes and two counts, laid on an invented piece of skin — and it is not the clinic's photographs and must never be put in their place.
+- **The skin record keeps a count, not a picture.** A visit may now record how many colours and how many dermoscopic structures are in a spot, and `standing()` answers `Different` when that total moves even though the ruler has not, which is the measure Terushkin's slow-growing melanomas moved on. What it still cannot do is the thing that found most of them: of the melanomas excised after digital dermoscopy monitoring, 59 % developed no melanoma-specific feature and were caught only by putting the two images side by side. Two numbers are not two images, and nothing here keeps a picture to hold against another.
+- `Alike` is reserved for a spot whose colours and structures were counted at every visit and did not move. Where nobody counted them the answer is `AlikeInSize`, which says only that the ruler agrees — a record measured with a ruler alone cannot report that a spot looks as it did, and this one no longer pretends to.
+- The growth threshold is still by eye, but it is now bounded on one side: three quarters of slow-growing melanomas followed for a year grew less than 2 mm, so a threshold near 2 mm would miss most of them and 0.5 mm is kept well under. The other side — how far two careful measurements of one spot really differ, which decides how often a steady spot is called grown — wants a clinic's repeat measurements and is the one number that would most improve the record.
+- The skin record has no storage, pictures or privacy controls. Only made-up data belongs in it.
+
+## Next
+
+1. The face: lids that fold rather than a shell over the eye, teeth and a tongue in the opened mouth, a softer hairline. The expressions move the places the lumps are laid; they do not pull on the muscle solids in the atlas, which is what would let a face be driven from the muscles themselves.
+2. The heart's valves, and the receiving chambers beating. The joints turn in the walking plane only: no twist at the hip or shoulder, and no forearm rotation.
+3. The organs moving: lungs that fill, a gut that works, joints that bend.
+4. The other systems, one folder each. The reproductive system waits for David's decision on how it is to be shown.
+5. The skin: the body map's figure is a mannequin of plain limbs, not a fitted body; the patch has no pores, no follicles and no fingerprint lines, and nothing yet draws a ruler beside it.
+
+## The skin, and what a clinic does with it
+
+A clinic watching moles keeps two things: a map of where they are, and a photograph of each one, taken again at every
+visit and compared. `lib/skin` makes both.
+
+![the body map and a patch of skin](skin.jpg)
+
+`skin man|woman|third map ...` draws the map for any of the three bodies, and the figure is built to that body's plan,
+because a map has to match the body it maps or a spot is marked in the wrong place. The figure is bare, as a clinic's
+body map is: it has no face, no hair, no nipples, nothing below the waist and nothing of anybody. It is a place to put
+marks.
+
+The map is a plain figure: no face, no hair, no measurements, nobody. A test fails if its file so much as names the head
+or the likeness code, because a map of somebody's moles must not become a picture of them. Each spot is placed from its
+record alone — a site, a side, and how far across and down that site it lies — by aiming a ray from outside the body and
+letting it come to rest on the skin. A spot is drawn as wide as it was last measured but never smaller than about
+26 mm on the figure, since a four-millimetre mole on a figure a hand high would be a speck; the measured size stays in
+the record, and that is what `standing()` compares from visit to visit.
+
+A spot on an arm, a leg or an ear must say which one: the record refuses Middle there. On the head, the neck and the
+trunk there is one piece of skin, and the side chooses its left half, its right half, or the whole width.
+
+The close view is of invented skin. The colour is not painted: the spot is melanin and blood lying unevenly in the skin,
+and the renderer works out what light comes back from it, so a darker spot is darker because there is more pigment in it.
+The down that grows on nearly all skin is drawn as well, because it is in the clinic's photographs too.
+
+Nothing here says what a spot is. It says where it is, how big it was, and whether it has changed. That is for a doctor.
+
+### Two visits in one frame
+
+![the same spot at two visits, drawn in one frame from one camera](pair.jpg)
+
+The frame is sized from the larger of the two visits and used for both. That is the whole of it: let each visit choose
+a frame to suit itself and a spot that had doubled would fill the same part of both pictures, so the one thing the pair
+is for would be the one thing it could not show. The camera is one camera, and a test asserts that the two stages scan
+the same box at the same spacing, which is what makes the pair worth putting side by side.
+
+Each half carries a scale, as a clinic lays a ruler in the photograph: a white strip notched every millimetre and cut
+right across every fifth, lying on the skin rather than held above it, where it would throw a shadow over the thing it
+is there to measure. The camera looks straight down for the same reason a clinical camera does — an oblique view
+foreshortens the ruler, and the moment a scale is in the frame somebody will measure off it.
+
+Measured off its own ruler, the mark comes to 3.4 mm at the first visit and 7.8 mm at the second, against the 4.0 and
+8.0 the record asked for. The shortfall is the same in both and is the spot's faded edge, which a threshold does not
+count; a single spot measured the same way came to 8.07 mm against 8.0. What the pair shows is that the record
+survives the round trip — written down, built, drawn, and measured back off the scale in the picture.
+
+## Sources
+
+- Breathing: the alveolar ventilation equation and round textbook stores and drives. Sugar: R. Bergman and others' minimal model (1979). Warmth: the two-node model of A. P. Gagge and others (1971), with 5.28 W/K through the flesh and 1.163 W/K for each litre an hour of skin blood.
+- Joints: J. M. Soucie and others, *Haemophilia* 17 (2011) 500, a CDC study; the means as tabulated in *Sensors* 19 (2019) 2629, Table 3.
+- Circulation: the ventricle's stiffening is from the model of Simaan and others as given in arXiv:2403.00177, equation 15; oxygen on haemoglobin from J. Severinghaus (1979).
+- Haemoglobin: S. Prahl, <https://omlc.org/spectra/hemoglobin/summary.html>. Bilirubin: <https://omlc.org/classroom/ece532/class3/bilirubin.html>.
+- Scattering: S. L. Jacques, *Phys. Med. Biol.* 58 (2013) R37, Table 2.
+- Melanin and bloodless tissue: *J. Biomed. Opt.* 25 (2020) 085003, Table 1.
+- Long bones and stature: M. Trotter and G. C. Gleser, *Estimation of stature from long bones of American Whites and
+  Negroes*, *Am. J. Phys. Anthropol.* 10 (1952) 463, table 13. The tibia protocol: R. L. Jantz, D. R. Hunt and L. Meadows,
+  *Am. J. Phys. Anthropol.* 97 (1995) 1.
+- The direction of the sex difference in limb proportion, checked at matched stature against something that is not a
+  regression: ANSUR II, C. C. Gordon and others, *2012 Anthropometric Survey of U.S. Army Personnel*, NATICK/TR-15/007,
+  4082 men and 1986 women (the medians used here are the published summary statistics for stature and trochanterion
+  height); and K. Kato, T. Yajima, M. Kouchi and H. Hoshi, *Sex Difference in Somatometry Viewed from a Comparison of
+  Similarly Tall Men and Women*, *J. Anthropol. Soc. Nippon* 97 (1989) 81, which matched men and women over 170 to
+  179 cm.
+- The skin record's thresholds: V. Terushkin and others, *Changes observed in slow-growing melanomas during long-term
+  dermoscopic monitoring*, *Br J Dermatol* 166 (2012) 1213 (doi:10.1111/j.1365-2133.2012.10846.x); G. Babino and
+  others, *Melanoma diagnosed on digital dermoscopy monitoring*, *J Am Acad Dermatol* 84 (2021) 1568
+  (doi:10.1016/j.jaad.2020.07.013). Both read as abstracts only.
+- Methods are credited at the head of each file that uses them.

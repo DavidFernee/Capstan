@@ -1,0 +1,23 @@
+// paths        a side view of the four rounds, each let go from 1.5 m up with the barrel raised ten thousandths; heights drawn sixty times too tall. Writes build/paths.png; run in the repository root
+export const int MAX_FRAME_LINES=131072;          // Shroud's text wants this from its layout. The value is Shroud's own.
+const int WIDE=1280;const int TALL=640;const int LEFT_=70;const int BASE_=560;
+void ink(Canvas cv,Font f,int size,int x,int y,int rgb,string s){List<int> c=text_codepoints(s);int _end=draw_glyphs(cv,f,size*256,c,0,c.len(),x*256,y*256,hex_rgb(rgb));}
+// Metres to sixteenths of a dot.
+int dots_x(int x){return LEFT_*16+q_to(x,1000)*16*1160/800000;}
+int dots_y(int y){return BASE_*16-q_to(y,1000)*16*1160*60/800000;}
+void dot(Pixmap p,int x,int y,int r,int rgb){for(int j=(y-r)/16-1;j<=(y+r)/16+1;j+=1){for(int i=(x-r)/16-1;i<=(x+r)/16+1;i+=1){if(i<0||j<0||i>=p.w||j>=p.h){continue;}int dx=i*16+8-x;int dy=j*16+8-y;int d=m_isqrt((dx*dx+dy*dy)*256)/16;int a=m_clamp(r-d+8,0,16);if(a==0){continue;}int o=j*p.w+i;int c=p.px[o];int n=0;for(int k=0;k<24;k+=8){int u=(c>>k)&255;int v=(rgb>>k)&255;n=n|((u+(v-u)*a/16)<<k);}p.px[o]=(255<<24)|n;}}}
+void rule_(Pixmap p,int x0,int y0,int x1,int y1,int r,int rgb){int n=m_max(m_max(m_abs(x1-x0),m_abs(y1-y0))/8,1);for(int i=0;i<=n;i+=1){dot(p,x0+(x1-x0)*i/n,y0+(y1-y0)*i/n,r,rgb);}}
+int main(){
+    if(let here=host_start_directory("read,write,create")){if(let r=dir_read(here,"lib/shroud/fonts/DejaVuSans-Latin.ttf",16777216)){if(let q=dir_read(here,"lib/shroud/fonts/DejaVuSans-Bold-Latin.ttf",16777216)){if(let f=font_load(r)){if(let b=font_load(q)){
+        Pixmap p=new_pixmap(WIDE,TALL);for(int i=0;i<p.px.len();i+=1){p.px[i]=(255<<24)|0xF4EFE4;}
+        for(int x=0;x<=800;x+=100){rule_(p,dots_x(q_int(x)),dots_y(0),dots_x(q_int(x)),dots_y(q_int(5)),5,0xDDD5C5);}for(int y=1;y<=5;y+=1){rule_(p,dots_x(0),dots_y(q_int(y)),dots_x(q_int(800)),dots_y(q_int(y)),5,0xDDD5C5);}rule_(p,dots_x(0),dots_y(0),dots_x(q_int(800)),dots_y(0),14,0x8A7658);
+        // A rider, 2.4 m to the top of his hat, for the height.
+        for(int x=100;x<=700;x+=100){rule_(p,dots_x(q_int(x)),dots_y(0),dots_x(q_int(x)),dots_y(qn(24,10)),30,0x9A8F7C);}
+        List<Round> l=new List<Round>();l.push(rifle_303());l.push(ottoman_765());l.push(eighteen_pounder());l.push(krupp_77());List<int> ink_=new List<int>();ink_.push(0x1F5A8C);ink_.push(0xB4472E);ink_.push(0x3F7A4A);ink_.push(0x7A5AA0);Canvas cv=new_canvas(p);Missile m=missile();
+        ink(cv,b,24,70,44,0x2B2620,"The same barrel, raised ten thousandths");ink(cv,f,15,70,72,0x5C5346,"Heights drawn sixty times too tall. Grey bars: a rider, 2.4 m. Speeds and weights published; drag assumed.");
+        for(int k=0;k<4;k+=1){m.leaves(l[k],0,qn(15,10),0,Q_ONE,qn(1,100),0);int x=dots_x(0);int y=dots_y(qn(15,10));int top=0;while(m.flying){m.on(240,0,0,0);if(m.y<=0){m.flying=false;}top=q_max(top,m.y);int u=dots_x(m.x);int v=dots_y(m.y);rule_(p,x,y,u,v,22,ink_[k]);x=u;y=v;}
+            int row=104+k*26;rule_(p,(780)*16,(row-6)*16,(812)*16,(row-6)*16,28,ink_[k]);ink(cv,b,15,824,row,0x2B2620,l[k].name);ink(cv,f,15,985,row,0x2B2620,$"down at {q_to(m.x,1)} m after {q_to(m.seconds,10)/10}.{q_to(m.seconds,10)%10} s");}
+        for(int x=0;x<=800;x+=100){ink(cv,f,14,dots_x(q_int(x))/16-14,BASE_+26,0x5C5346,$"{x}");}ink(cv,f,14,600,BASE_+52,0x5C5346,"metres");for(int y=1;y<=5;y+=1){ink(cv,f,14,24,dots_y(q_int(y))/16+5,0x5C5346,$"{y} m");}
+        if(let name=validate_name("paths.png")){if(png_write(here,path_join("research","keel-1917","build",name),p)){return 0;}}return 4;}}}}}
+    println("run from the repository root");return 1;
+}

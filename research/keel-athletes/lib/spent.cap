@@ -1,0 +1,29 @@
+// Out of breath and bent over, hands on the knees: how somebody stands who has just run as hard as they can. It is one of the four ways people were given to rest between sprints on a bicycle, and it brings the heart down no
+// faster than standing or walking about (Charry and others 2023); people do it all the same, for the arms then carry the chest. How far they bend is by eye.
+//
+//   Movement m=hands_on_knees(body,4000,full);                  bent over for so long, ms, besides HANDS_GO down and as long back up; `full`: how full the lungs look every GT ms from the start, as Lungs.shows says
+//
+// The hands stay where they rest while the chest fills and empties: the arms give by what the breath moves the shoulders.
+// Needs, before it: lib/squats, lib/grounded and lib/up_again.
+export const int HANDS_GO=900;
+const int BENT_HIPS_=44;const int BENT_CHEST_=58;const int BENT_HEAD_=34;const int BENT_KNEES_=250;      // degrees forward from upright; and tenths of a degree the knees give
+const int SINKS_=35;                                                       // how far the hips come down, thousandths of a leg
+const int ABOVE_KNEE_=72;const int OVER_THIGH_=60;                         // where the wrists rest: up the thigh from the knee, and off its middle, thousandths of how tall they are
+// How they are `e` of the way down, of 1024, with the lungs looking this full. The weight is kept over the middle of the feet.
+Placed_ bent_over_(Physique b,int e,int shows){int h=b.tall*PER_MM;int wide=b.hip*h/2000+h*28/1000;int knee=40+(BENT_KNEES_-40)*e/1024;Stance p=calm_pose();trunk_leans(p,BENT_HIPS_*e/1024,BENT_CHEST_*e/1024,BENT_HEAD_*e/1024);
+    int z=0;P3 hip=p3(0,0,0);for(int k=0;k<6;k+=1){hip=on_both_feet_(b,p,wide,12,knee,z);int off=weight_middle_(b,stood_at_(b,p,hip),new List<P3>(),0).z-mid_foot_(b);z-=off;}
+    hips_to_(b,p,hip.y);hands_to_knees_(b,p,e,shows);hips_to_(b,p,hip.y);return new Placed_{p:p,hip:hip,load:new List<P3>()};}
+void hands_to_knees_(Physique b,Stance p,int e,int shows){int h=b.tall*PER_MM;Rig r=boned(b,p);P3 was=r.hand[0].o;r.breathes(shows);P3 moved=less(r.hand[0].o,was);r=boned(b,p);
+    for(int s=0;s<2;s+=1){int o=1-2*s;P3 thigh=one_long(less(r.shin[s].o,r.thigh[s].o));P3 front=one_long(p3(0,-thigh.z,thigh.y));if(front.z<0){front=less_(front);}
+        P3 rests=along_by(along_by(r.shin[s].o,thigh,-h*ABOVE_KNEE_/1000),front,h*OVER_THIGH_/1000*thick_(b)/1000);P3 sh=r.upper[s].o;P3 hangs=p3(sh.x+o*h*32/1000,sh.y-h*318/1000,sh.z+h*22/1000);
+        // On the way they swing a little out and forward, clear of the thighs.
+        int swing=turn_sine_(e*32)>>10;P3 to_=partly_to(hangs,rests,e);to_=p3(to_.x+o*h*30/1000*swing/1024-moved.x*e/1024,to_.y-moved.y*e/1024,to_.z+h*60/1000*swing/1024-moved.z*e/1024);
+        arm_to_(b,p,s,to_,one_long(p3(o*WHOLE,0,-WHOLE*(1536-e)/1024)));P3 along=p.w(s,1);set_way_(p,s,2,one_long(partly_to(along,thigh,e*6/10)));set_way_(p,s,3,one_long(partly_to(p3(-o*WHOLE,0,0),less_(front),e)));p.fingers(s,120+80*e/1024,60+200*e/1024,160+300*e/1024);}}
+// The same from wherever and however somebody already stands, their feet where they are: `e` of the way down, of 1024, their hips now at `hip`, 1/32 mm. A runner who has pulled up goes down like this.
+export Placed_ bends_where_they_stand(Physique b,Stance stood,P3 hip,int e,int shows){if(e<=0){return new Placed_{p:stood,hip:hip,load:new List<P3>()};}int yaw=stood.fine(0)*10/64;Stance was=faces_round_(stood,-yaw);hips_to_(b,was,hip.y);Rig r0=boned(b,was);int from_=weight_middle_(b,r0,new List<P3>(),0).z;Stance p=stance_between(was,was,0,1);
+    for(int k=0;k<3;k+=1){int to=BENT_HIPS_;if(k==1){to=BENT_CHEST_;}if(k==2){to=BENT_HEAD_;}p.finely(k,was.fine(k*3)*(1024-e)/1024,was.fine(k*3+1)+(to*64-was.fine(k*3+1))*e/1024,was.fine(k*3+2)*(1024-e)/1024);}
+    int y=hip.y-leg_mm_(b)*PER_MM*SINKS_/1000*e/1024;int z=0;for(int k=0;k<7;k+=1){P3 at_=p3(0,y,z);hips_to_(b,p,y);for(int s=0;s<2;s+=1){P3 pole=one_long(partly_to(out_of_line_(r0.thigh[s].o,r0.shin[s].o,r0.foot[s].o,was.w(s,8)),one_long(p3((1-2*s)*WHOLE/5,0,WHOLE)),e));ankle_at_(b,p,at_,s,r0.foot[s].o,pole);}z-=weight_middle_(b,stood_at_(b,p,at_),new List<P3>(),0).z-from_;}
+    hips_to_(b,p,y);Stance held=stance_between(p,p,0,1);hands_to_knees_(b,held,1024,shows);for(int s=0;s<2;s+=1){for(int k=0;k<4;k+=1){set_way_(p,s,k,one_long(partly_to(one_long(was.w(s,k)),one_long(held.w(s,k)),e)));}for(int k=33;k<36;k+=1){int o=s*27+k;p.n[o]=was.n[o]+(held.n[o]-was.n[o])*e/1024;}}
+    hips_to_(b,p,y);P3 back=round_by_(p3(0,0,z),yaw);return new Placed_{p:faces_round_(p,yaw),hip:p3(hip.x+back.x,y,hip.z+back.z),load:new List<P3>()};}
+export Movement hands_on_knees(Physique b,int lasts,List<int> full){int ms=(HANDS_GO*2+m_max(lasts,0))/GT*GT;Movement m=movement("hands on the knees",BY_FOOT,0,0);m.maker=b.tall*b.legs;
+    for(int t=0;t<=ms;t+=GT){int e=soft_step_(m_min(t,ms-t),0,HANDS_GO);int shows=0;if(full.len()>0){shows=full[m_min(t/GT,full.len()-1)];}Placed_ w=bent_over_(b,e,shows);m.beat(t,w.p,BOTH_FEET);m.way.push(p3(0,boned(b,w.p).pelvis.o.y,w.hip.z));}return m;}

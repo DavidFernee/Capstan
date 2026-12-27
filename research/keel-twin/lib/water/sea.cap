@@ -12,18 +12,18 @@ const int SIDE=256;const int WAVES=64;const int LEVELS=8;
 const int VAR=4194304;                            // slope squared is kept in 1/2^22
 const int S_OFF=131072;
 export struct Sea {
-    List<List<int>> tile;List<List<int>> fold_;List<int> across;List<int> cosine;List<int> grain;List<int> fade;List<int> mirror;int wind;
+    List<List<int>> tile;List<List<int>> fold_;List<int> across;List<int> per;List<int> cosine;List<int> grain;List<int> fade;List<int> mirror;int wind;
     int sx;int sz;int lost;int fold;int high;
-    // foot: how much sea one sample covers, mm.
+    // foot: how much sea one sample covers, mm. per: 1/256 of a texel for each mm, times 2^24, so that no place needs a division.
     void look(int x,int z,int foot){
         int sx=0;int sz=0;int lost=0;int fold=0;int high=0;
         for(int c=0;c<4;c+=1){
-            int l=self.across[c];int cell=l/SIDE;int k=0;while(k<LEVELS-1&&(cell<<(k+1))<=foot){k+=1;}
+            int l=self.across[c];int per=self.per[c];int cell=l/SIDE;int k=0;while(k<LEVELS-1&&(cell<<(k+1))<=foot){k+=1;}
             int n=SIDE>>k;List<int> t=self.tile[c*LEVELS+k];
-            int u=x%l;if(u<0){u+=l;}int v=z%l;if(v<0){v+=l;}int fu=u*n*256/l;int fv=v*n*256/l;int i=fu>>8;int j=fv>>8;fu=fu&255;fv=fv&255;int i2=(i+1)&(n-1);int j2=(j+1)&(n-1);
+            int pu=((x*per)>>24)&(SIDE*256-1);int pv=((z*per)>>24)&(SIDE*256-1);int fu=pu>>k;int fv=pv>>k;int i=fu>>8;int j=fv>>8;fu=fu&255;fv=fv&255;int i2=(i+1)&(n-1);int j2=(j+1)&(n-1);
             int a=t[j*n+i];int b=t[j*n+i2];int d=t[j2*n+i];int e=t[j2*n+i2];int wa=(256-fu)*(256-fv);int wb=fu*(256-fv);int wd=(256-fu)*fv;int we=fu*fv;
             int px=(((a>>42)*wa+(b>>42)*wb+(d>>42)*wd+(e>>42)*we)>>16)-S_OFF;int pz=((((a>>24)&262143)*wa+((b>>24)&262143)*wb+((d>>24)&262143)*wd+((e>>24)&262143)*we)>>16)-S_OFF;int q=((a&16777215)*wa+(b&16777215)*wb+(d&16777215)*wd+(e&16777215)*we)>>16;
-            sx+=px;sz+=pz;lost+=m_max(q-(px*px+pz*pz)/64,0);if(c<3&&k<4){int f=self.fold_[c][(v*SIDE/l)*SIDE+u*SIDE/l];fold+=(f>>20)-S_OFF;high+=(f&1048575)-524288;}
+            sx+=px;sz+=pz;lost+=m_max(q-(px*px+pz*pz)/64,0);if(c<3&&k<4){int f=self.fold_[c][(pv>>8)*SIDE+(pu>>8)];fold+=(f>>20)-S_OFF;high+=(f&1048575)-524288;}
         }
         self.sx=sx;self.sz=sz;self.lost=lost;self.fold=fold;self.high=high;
     }
@@ -53,8 +53,8 @@ export int ramp_(int a,int b,int x){int t=m_clamp((x-a)*1000/(b-a),0,1000);retur
 struct Train { int n;int m;int phase;int slope_x;int slope_z;int fold;int high; }
 export Sea sea(int wind,int towards){
     List<int> cosine=new List<int>();for(int i=0;i<4096;i+=1){cosine.push(m_cos(i));}
-    List<int> across=new List<int>();across.push(113000);across.push(29000);across.push(6700);across.push(1630);
-    Sea w=new Sea{tile:new List<List<int>>(),fold_:new List<List<int>>(),across:across,cosine:cosine,grain:new List<int>(),fade:new List<int>(),mirror:new List<int>(),wind:wind,sx:0,sz:0,lost:0,fold:0,high:0,flat_:0};
+    List<int> across=new List<int>();across.push(113000);across.push(29000);across.push(6700);across.push(1630);List<int> per=new List<int>();for(int i=0;i<4;i+=1){per.push(((SIDE*256)<<24)/across[i]);}
+    Sea w=new Sea{tile:new List<List<int>>(),fold_:new List<List<int>>(),across:across,per:per,cosine:cosine,grain:new List<int>(),fade:new List<int>(),mirror:new List<int>(),wind:wind,sx:0,sz:0,lost:0,fold:0,high:0,flat_:0};
     for(int i=0;i<500;i+=1){w.fade.push(q_to(q_exp(qn(-i*16-8,1000)),1000));}
     // Reflection of a rough sea seen at a slant (the fit used in #1219's water.frag).
     for(int r=0;r<32;r+=1){int sg=qn(r*170+85,16384);int p=5*q_exp(-q_mul(qn(269,100),sg));int d=Q_ONE+q_mul(qn(227,10),q_pow(sg,qn(3,2)));for(int k=0;k<64;k+=1){int nv=qn(k*2+1,128);w.mirror.push(328+q_to(q_div(q_pow(Q_ONE-nv,p),d),16056));}}

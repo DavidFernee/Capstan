@@ -13,7 +13,7 @@
 // Supposed: the spring's own rate, how much of the gut's movement shows outside, how far a muscle swells, how long it takes to, and how the flesh shakes.
 export const int M_TRICEPS=0;export const int M_SHOULDER=1;export const int M_NECK=2;export const int M_GLUTE=3;export const int M_BICEPS=4;export const int M_HAM=5;export const int M_QUAD=6;export const int M_FLEXOR=7;export const int M_CREST=8;export const int M_THROAT=9;
 const int OWN_RATE=2100;                          // the gut's own rate on its sling, thousandths of a swing a second: supposed
-const int SHOWN=800;                              // how much of its movement the belly's outline shows, thousandths: supposed
+const int SHOWN=720;                              // how much of its movement the belly's outline shows, thousandths: supposed
 export struct Soft { Gait g;int phase;int back;int up;int hang;int effort;List<int> ribs;Curve low;Curve aft;Curve cage; int still;Manner how;       // back, up: where the gut is, mm from where it rests; ribs: rib 10 near and off, rib 16 near and off, mm out
     // How much lower than at rest the underline is at x along the trunk, pattern mm.
     int drop(int x){return ((self.hang*1000/SHOWN-self.up)*self.low.at(x)+self.back*self.aft.at(x))/1000*SHOWN/1000;}
@@ -43,7 +43,7 @@ export Soft soft_of(Bones b){Gait g=b.g;int p=b.phase;Horse h=b.h;
     Soft o=new Soft{g:g,phase:p,back:0,up:0,hang:h.gut-b.how.gaunt*34/1000,effort:0,ribs:new List<int>(4,0),low:curve(nums("-420 0 -300 140 -120 780 10 1000 120 800 220 520 330 260 520 0 ")),aft:curve(nums("-420 0 -200 -160 0 -40 120 460 230 900 330 760 520 0 ")),cage:curve(nums("-560 0 -400 420 -150 1000 80 1000 330 560 560 0 ")),still:0,how:b.how};
     int swing=0;int swing2=0;                       // out and in together, mm
     int c=(g.lands[LF]+g.lands[RF])/2;int near_=((p-g.lands[LH])&65535)+(65536-g.hind)/2;      // near_: nought when the near hind is half way through its swing
-    match(g.pace){
+    match(pace_(g.pace)){
         case Halt{o.still=1;}
         case Walk{o.effort=260;Lagged l=lagged(g.milli*2);o.up=-9*l.much/1000*cos_fine(p*2+deg(60)-l.late)/16384;swing=40;swing2=47;}
         case Trot{o.effort=620;Lagged l=lagged(g.milli*2);o.up=-26*l.much/1000*cos_fine(p*2-deg(70)-l.late)/16384;swing=33;swing2=34;}

@@ -1,0 +1,120 @@
+// Keel medical library: human/likeness. A head made to somebody's own measurements, worked out from points marked on
+// photographs of them. The camera need not be known: for every photograph its turn, tilt, lean and distance are worked out
+// together with the head. What the photographs do not settle stays at the average, and settled() says which that is.
+//
+// It takes marked points, not pictures: it neither finds faces nor recognises anybody. It makes only what human/head can
+// make, a clothed grown person. It cannot be asked without saying whose agreement there is; that is a statement by whoever
+// asks, and nothing here can check it. Marks and results are personal information: keep them out of this repository.
+//
+// Written for Keel. Known methods used: central projection; the best scale and shift for given directions by least squares;
+// a search that steps each number up and down and halves its steps (R. Hooke and T. Jeeves, 1961); large errors counted
+// less (P. Huber, 1964); a pull towards the average in proportion to how much people differ.
+export enum Agreed { ItIsMe, TheyAgreed }
+export const int MARKS=22;
+export const int NOT_SEEN=-1;
+const int NUMBERS=9;const int FIRM=2;
+// One photograph: where each mark is, across and down, in any one unit, or NOT_SEEN. In order: the pupils, right then left;
+// the eyes' corners from the right outer to the left outer; the wings of the nose; under the nose; the corners of the mouth;
+// its middle; the chin; the tops of the ears; the lobes; the tip of the nose; the edges of the face at the cheekbones, then
+// at the mouth. Right and left are the person's own.
+export struct Photo { List<int> at_;int yaw;int pitch;int roll;int away; }
+export Photo photo(){return new Photo{at_:new List<int>(MARKS*2,NOT_SEEN),yaw:0,pitch:0,roll:0,away:7000};}
+List<int> numbers_of(Measured m){List<int> l=new List<int>();l.push(m.length);l.push(m.breadth);l.push(m.cheeks);l.push(m.jaw);l.push(m.face);l.push(m.nose_wide);l.push(m.nose_out);l.push(m.pupils);l.push(m.lips);return l;}
+Measured measured_from(List<int> l){return new Measured{length:l[0],breadth:l[1],cheeks:l[2],jaw:l[3],face:l[4],nose_wide:l[5],nose_out:l[6],pupils:l[7],lips:l[8]};}
+// About how much grown people differ, tenths of a millimetre: rounded, by eye, to be checked with the averages in human/head.
+int spread(int i){if(i==0){return 80;}if(i<=2){return 65;}if(i==3){return 80;}if(i==4){return 75;}if(i==5){return 35;}if(i==6){return 25;}return 38;}
+export string measure_name(int i){if(i==0){return "head length";}if(i==1){return "head breadth";}if(i==2){return "across the cheekbones";}if(i==3){return "across the jaw";}if(i==4){return "root of nose to chin";}if(i==5){return "across the nostrils";}if(i==6){return "nose stands out";}if(i==7){return "between the pupils";}return "across the mouth";}
+// Where a mark is on a head, as human/head shapes it. Tenths of a millimetre.
+export Spot mark_on(Measured m,int i){
+    int side=1;if(i%2==0){side=-1;}int ez=m.pupils/2;int my=-690*(m.face-60)/1160;int down=my/2+15;
+    if(i<2){return spot(-845,0,ez*side);}
+    if(i==2||i==5){if(i==2){side=-1;}else{side=1;}return spot(-770,3,(ez+150)*side);}
+    if(i==3){return spot(-790,-12,-(ez-150));}if(i==4){return spot(-790,-12,ez-150);}
+    if(i<8){return spot(-968,down-62,m.nose_wide/2*side);}
+    if(i==8){return spot(-950,down-125,0);}
+    if(i==9){return spot(-850,my,-m.lips/2);}if(i==10){return spot(-850,my,m.lips/2);}if(i==11){return spot(-962,my,0);}
+    if(i==12){return spot(-700,-m.face+62,0);}                               // the lowest edge seen, which from in front or below lies a little behind the point of the chin
+    if(i==13||i==14){if(i==13){side=-1;}else{side=1;}return spot(50,300,(m.breadth/2+95)*side);}
+    if(i==15||i==16){if(i==15){side=-1;}else{side=1;}return spot(0,-375,(m.breadth/2+50)*side);}
+    if(i==17){return spot(-958-m.nose_out,down+5,0);}
+    if(i<20){return spot(-260,-240,m.cheeks/2*side);}
+    return spot(-190,-640,(m.jaw/2+10)*side);
+}
+// How far, squared, the marks of a photograph lie from where this head would put them, in tenths of a millimetre on the
+// face, with the best scale and shift. out_ has each mark's own distance.
+int misfit(Photo f,Measured m,List<int> out_){
+    int sy=fx_sin(f.yaw);int cy=fx_cos(f.yaw);int sp=fx_sin(f.pitch);int cp=fx_cos(f.pitch);int sr=fx_sin(f.roll);int cr=fx_cos(f.roll);
+    List<int> u=new List<int>(MARKS*2,0);int n=0;int mu=0;int mv=0;int mx=0;int my=0;
+    for(int i=0;i<MARKS;i+=1){
+        out_[i]=NOT_SEEN;if(f.at_[i*2]<0){continue;}Spot q=mark_on(m,i);
+        int x=(q.x*cy-q.z*sy)>>16;int z=(q.x*sy+q.z*cy)>>16;int y=(q.y*cp-x*sp)>>16;x=(x*cp+q.y*sp)>>16;
+        int a=(z*cr-y*sr)>>16;int b=(z*sr+y*cr)>>16;int far=fx_max(f.away+x,800);
+        u[i*2]=((a*f.away)<<8)/far;u[i*2+1]=((-b*f.away)<<8)/far;mu+=u[i*2];mv+=u[i*2+1];mx+=f.at_[i*2]<<8;my+=f.at_[i*2+1]<<8;n+=1;
+    }
+    if(n<6){return 0;}mu=mu/n;mv=mv/n;mx=mx/n;my=my/n;int uu=0;int xu=0;
+    for(int i=0;i<MARKS;i+=1){if(f.at_[i*2]>=0){int a=u[i*2]-mu;int b=u[i*2+1]-mv;uu+=(a*a+b*b)>>8;xu+=(a*((f.at_[i*2]<<8)-mx)+b*((f.at_[i*2+1]<<8)-my))>>8;}}
+    int scale=(xu<<12)/fx_max(uu,1);if(scale<8){return 1<<40;}int all=0;
+    for(int i=0;i<MARKS;i+=1){if(f.at_[i*2]<0){continue;}
+        int a=(((f.at_[i*2]<<8)-mx)<<12)/scale-(u[i*2]-mu);int b=(((f.at_[i*2+1]<<8)-my)<<12)/scale-(u[i*2+1]-mv);int d=fx_sqrt((a>>4)*(a>>4)+(b>>4)*(b>>4));out_[i]=d>>4;
+        if(d>640){all+=2*640*d-640*640;}else{all+=d*d;}                       // beyond 4 mm an error counts by its size and not its square
+    }
+    return all>>8;
+}
+int turned_to(Photo f,int i,int by){if(i==0){f.yaw=fx_clamp(f.yaw+by,-11000,11000);}else if(i==1){f.pitch=fx_clamp(f.pitch+by,-7000,7000);}else if(i==2){f.roll=fx_clamp(f.roll+by,-9000,9000);}else{f.away=fx_clamp(f.away+by,3000,40000);}return i;}
+// The camera that suits a head best, from where it was last thought to be.
+export int best_camera(Photo f,Measured m,int step,List<int> out_){
+    int least=misfit(f,m,out_);int s=step;
+    for(int round=0;round<60&&s>=12;round+=1){
+        bool better=false;
+        for(int i=0;i<4;i+=1){int by=s;if(i==3){by=s*4;}for(int way=0;way<2;way+=1){
+            Photo was=new Photo{at_:f.at_,yaw:f.yaw,pitch:f.pitch,roll:f.roll,away:f.away};if(turned_to(f,i,by)<0){return least;}int now=misfit(f,m,out_);
+            if(now<least){least=now;better=true;break;}f.yaw=was.yaw;f.pitch=was.pitch;f.roll=was.roll;f.away=was.away;by=-by;}}
+        if(!better){s=s/2;}
+    }
+    return misfit(f,m,out_);
+}
+export opaque struct Likeness {
+    Measured found;GrownUp of_age;Agreed by_whom;int error;List<int> pinned;
+    Measured head(){return self.found;}
+    GrownUp age(){return self.of_age;}
+    Agreed agreement(){return self.by_whom;}
+    int usual_miss(){return self.error;}                                      // the middling distance of a mark from where the head puts it, tenths of a millimetre
+    int number(int i){return numbers_of(self.found)[i];}
+    bool settled(int i){return self.pinned[i]>=FIRM;}                            // the photographs, and not the average, decided this one
+}
+export enum Made { Done(Likeness who), TooFewPhotos, TooFewMarks(int photograph), PoorFit(int miss) }
+int whole_misfit(List<Photo> all,List<int> l,int step,List<int> out_){
+    Measured m=measured_from(l);int sum=0;for(int i=0;i<all.len();i+=1){sum+=best_camera(all[i],m,step,out_);}return sum;
+}
+// The pull towards the average: a number one usual spread away costs as much as three marks one and a half millimetres out.
+int strangeness(List<int> l,List<int> usual){int sum=0;for(int i=0;i<NUMBERS;i+=1){int d=(l[i]-usual[i])*26/spread(i);sum+=d*d;}return sum;}
+// pupils: the distance between them in tenths of a millimetre if it has been measured, or nothing. Photographs alone give
+// proportions and never size, so without it every length is as sure as a guess at that one.
+export Made likeness(List<Photo> all,Agreed agreed,GrownUp age,int pupils){
+    if(all.len()<2){return Made.TooFewPhotos;}
+    for(int i=0;i<all.len();i+=1){int n=0;for(int k=0;k<MARKS;k+=1){if(all[i].at_[k*2]>=0&&all[i].at_[k*2+1]>=0){n+=1;}else{all[i].at_[k*2]=NOT_SEEN;}}if(n<8){return Made.TooFewMarks(i);}}
+    List<int> usual=numbers_of(usual_head());if(pupils>450&&pupils<800){usual[7]=pupils;}List<int> l=new List<int>();for(int i=0;i<NUMBERS;i+=1){l.push(usual[i]);}
+    List<int> out_=new List<int>(MARKS,0);List<int> pinned=new List<int>(NUMBERS,9);if(whole_misfit(all,l,3000,out_)<0){return Made.TooFewPhotos;}
+    // Twice: once for all the numbers, then, with those that the photographs leave open put back to the average, again for the rest.
+    for(int pass=0;pass<2;pass+=1){
+        int least=whole_misfit(all,l,1000,out_)+strangeness(l,usual);int s=64;
+        for(int round=0;round<80&&s>=1;round+=1){
+            bool better=false;
+            for(int i=0;i<NUMBERS;i+=1){if(i==7||pinned[i]<FIRM){continue;}for(int way=-1;way<=1;way+=2){
+                l[i]=l[i]+s*way;int far=fx_abs(l[i]-usual[i]);if(far<=spread(i)*4){int now=whole_misfit(all,l,200,out_)+strangeness(l,usual);if(now+2<least){least=now;better=true;break;}}
+                l[i]=l[i]-s*way;}}
+            if(!better){s=s/2;}
+        }
+        if(pass==1){break;}
+        // How firmly each is held: what it costs to move it one spread, against what the average alone would charge.
+        int at_best=whole_misfit(all,l,200,out_);
+        for(int i=0;i<NUMBERS;i+=1){if(i==7){if(usual[7]!=pupils){pinned[i]=0;}continue;}int cost=0;for(int way=-1;way<=1;way+=2){l[i]=l[i]+spread(i)*way;cost+=whole_misfit(all,l,200,out_)-at_best;l[i]=l[i]-spread(i)*way;}pinned[i]=cost/(2*26*26);}
+        for(int i=0;i<NUMBERS;i+=1){if(pinned[i]<FIRM){l[i]=usual[i];}}
+    }
+    List<int> miss=new List<int>();Measured m=measured_from(l);for(int i=0;i<all.len();i+=1){if(best_camera(all[i],m,200,out_)>=0){for(int k=0;k<MARKS;k+=1){if(out_[k]>=0){miss.push(out_[k]);}}}}
+    int mid=middle(miss);if(mid>60){return Made.PoorFit(mid);}
+    return Made.Done(new Likeness{found:m,of_age:age,by_whom:agreed,error:mid,pinned:pinned});
+}
+export int middle(List<int> l){ // the median, by counting
+    if(l.len()==0){return 0;}for(int v=0;v<2000;v+=1){int n=0;for(int i=0;i<l.len();i+=1){if(l[i]<=v){n+=1;}}if(n*2>=l.len()){return v;}}return 2000;
+}

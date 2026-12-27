@@ -1,0 +1,28 @@
+// The front line on horses, checked against the battle's own table. Reads ride.csv (programs/muster.cap) where it is started; needs no men.
+struct Marks { int passed;int failed; void that(bool ok,string what){if(ok){self.passed+=1;println("PASS: "+what);}else{self.failed+=1;println("FAIL: "+what);}} }
+bool refused(string s){match(roll_from(taint(s))){case Called(_r){return false;}case NoRoll(_why){return true;}}}
+Troop riderless(Directory d,Roots root){return troop_of(d,root);}
+// How far the sole of a hoof slides over the earth from when it comes down until the heel lifts and it rolls over its toe, measured as #1230 measures it: the most, and how many footfalls.
+struct Slide { int most;int many;int quickest;int slowest;int tall; }
+void slides(Slide s,Ranks k,int f){List<int> from=new List<int>(4,0);List<int> on=new List<int>(4,0);
+    for(int t=0;t<k.r.ticks;t+=1){int v=k.speed(t,f);s.quickest=m_max(s.quickest,v);s.slowest=m_min(s.slowest,v);feet(s,k.horse_(f),gait_at(k.horse_(f),v),k.phase(t,f),k.r.along(t,f),from,on);}}
+void feet(Slide s,Horse h,Gait g,int phase,int along,List<int> from,List<int> on){feet_of(s,h.posed(g,phase),g,phase,along,from,on);}
+void feet_of(Slide s,Bones b,Gait g,int phase,int along,List<int> from,List<int> on){for(int j=0;j<4;j+=1){if(g.part(j,phase)>=45000){if(on[j]>1){s.many+=1;}on[j]=0;continue;}int at_=along-sole(b.limb(j),b.h.leg).x;s.tall=m_min(s.tall,b.h.now);if(on[j]==0){from[j]=at_;}else{int d=m_abs(at_-from[j]);s.most=m_max(s.most,d);}on[j]+=1;}}
+int sum_of(Scene s){int c=17;int keep=(1<<55)-1;for(int i=0;i<s.pos.len();i+=1){c=((c*31)^(s.pos[i]+100000))&keep;}return c;}
+// The middle of what is drawn at the height of the barrel, from where the battle has the horse.
+List<P3> middles(Scene a,Ranks k,int t){List<P3> l=new List<P3>();for(int i=0;i<3;i+=1){int f=k.r.files-1-i;int x=k.x_of(t,f);int z=k.z_of(t,f);int sx=0;int sz=0;int n=0;for(int q=0;q<a.pos.len();q+=3){if(a.pos[q+1]>900&&a.pos[q+1]<1300&&m_abs(a.pos[q+2]-z)<1000&&m_abs(a.pos[q]-x)<700){sx+=a.pos[q]-x;sz+=a.pos[q+2]-z;n+=1;}}l.push(p3(sx/m_max(n,1),0,sz/m_max(n,1)));}return l;}
+int checks(Marks t,Ranks k,Roots root){Roll r=k.r;
+    Slide s=new Slide{most:0,many:0,quickest:0,slowest:99999,tall:99999};for(int f=0;f<r.files;f+=1){slides(s,k,f);}
+    t.that(s.most<=s.tall*25/1000,$"{s.many} footfalls of {r.files} horses at {s.slowest} to {s.quickest} mm/s: a hoof on the ground slides {s.most} mm at most until its heel lifts");
+    int worst=0;for(int f=0;f<r.files;f+=1){int strides_=k.round_[(r.ticks-1)*r.files+f]-k.round_[f];int far=r.along(r.ticks-1,f)-r.along(0,f);int v=r.going(r.ticks/2,f);int each=v*1000/strides(k.horse_(f),v);int by=m_abs(strides_*1000/65536*each/1000-far)*1000/far;worst=m_max(worst,by);}
+    t.that(worst<=10,$"strides taken times their length is the ground covered, within {worst} parts in 1,000");
+    P3 eye=p3(-6000,1500,-4000);Scene a=k.at_(30,eye,root,40,3,0);int low=99999;for(int i=1;i<a.pos.len();i+=3){low=m_min(low,a.pos[i]);}t.that(low==0&&k.deep<=25,$"nothing is drawn below the ground; {k.deep} mm of hoof was laid on it");
+    List<P3> then_=middles(a,k,30);List<P3> later=middles(k.at_(52,eye,root,40,3,0),k,52);int off=0;for(int i=0;i<3;i+=1){off=m_max(off,m_max(m_abs(later[i].x-then_[i].x),m_abs(later[i].z-then_[i].z)));}int far=r.along(52,0)-r.along(30,0);
+    t.that(off<=80,$"while the battle takes them {far} mm, the drawn barrels keep within {off} mm of where that puts them");
+    int one=sum_of(a);t.that(sum_of(k.at_(30,eye,root,40,3,0))==one,"the same moment drawn twice agrees to the last corner");
+    println($"ride: {t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;
+}
+int main(){Marks t=new Marks{passed:0,failed:0};
+    t.that(refused("2,1,30,0\n0,0,9000,0\n"),"a table that is cut short is refused");t.that(refused("2,1,30,0\n0,0,9000,0\n1,x,9000,0\n"),"and one with a letter in it");t.that(refused("2,1,30,0\n0,0,9000,0\n1,0,9000,7\n"),"and one with a rider in no known state");t.that(!refused("2,1,30,0\n0,0,9000,0\n300,0,9000,0\n"),"and a whole one is not");
+    if(let d=host_start_directory("read")){Roots root=roots();match(roll_in(d)){case NoRoll(why){println(why);return 3;}case Called(r){return checks(t,ranks(r,riderless(d,root)),root);}}}
+    return 1;}

@@ -1,0 +1,110 @@
+// Keel library: arms/smith. Shapes that metal, wood and leather are worked into, and how a finished piece is set down.
+//
+//   Frame f=true_axis();                                         along x from the muzzle, up y, out z (the right hand side is -z)
+//   lath(s,f,WALNUT,rgb,"x top bottom half square ...",3);     a stock, a casing: sections from a table, faired between
+//   lathed(s,f,BLUED,rgb,"x radius ...",24);                   anything from a lathe
+//   sawn_out(s,f,mat,rgb,"x y ...",z0,z1,bevel);               a plate cut to an outline
+//   drawn_rod(s,mat,rgb,path,r);   strapped(s,mat,rgb,path,...);     bar and strap
+//   gun_wheel(s,...)                                              a wooden artillery wheel
+//
+// TENTHS of a millimetre throughout: a whole millimetre is too coarse for a foresight. laid_down() turns, moves and scales a piece.
+// Outward shape only. Nothing here has an inside: see SCOPE.md.
+export const int BLUED=60;        // browned or blued steel
+export const int BURNISHED=61;       // steel polished white by use
+export const int BRASSED=62;
+export const int WALNUT=63;
+export const int LEATHERN=64;
+export const int ENAMELLED=65;      // service paint on steel, chipped
+export const int WEBBING=66;
+export const int EBONITE=67;      // hard rubber; also the dark of a hole
+export const int WHEELWOOD=68;    // painted ash and oak
+export const int TYRED=69;        // iron that runs on the ground
+export const int ROPED=70;        // cord wound round and round
+export const int SACKING=72;      // jute, coarsely woven
+export const int BAIZE=71;       // the cloth a piece lies on
+export struct Frame { P3 o;P3 a;P3 u;P3 w;       // where from; along, up and out, 1/16384
+    P3 at_(int x,int y,int z){return p3(self.o.x+(self.a.x*x+self.u.x*y+self.w.x*z)/16384,self.o.y+(self.a.y*x+self.u.y*y+self.w.y*z)/16384,self.o.z+(self.a.z*x+self.u.z*y+self.w.z*z)/16384);} }
+export Frame true_axis(){return from_(p3(0,0,0));}
+export Frame from_(P3 o){return new Frame{o:o,a:p3(16384,0,0),u:p3(0,16384,0),w:p3(0,0,16384)};}
+// Along the way from a to b, with up as near to `up` as it can be.
+export Frame aligned(P3 a,P3 b,P3 up){P3 l=p_unit(sixteenfold(p_sub(b,a)));P3 w=p_unit(p_cross(l,up));P3 u=p_cross(w,l);return new Frame{o:a,a:l,u:p_unit(p3(u.x/16384,u.y/16384,u.z/16384)),w:w};}
+export P3 sixteenfold(P3 a){return p3(a.x*16,a.y*16,a.z*16);}
+export P3 skyward(){return p3(0,16384,0);}
+// A skin over rings of the same number of points. crisp: an edge along every point; else rounded.
+export void hide_over(Soup s,int mat,int rgb,List<List<P3>> rings,bool crisp,bool shut){
+    int n=rings[0].len();List<int> g=new List<int>();int one=group(s);for(int i=0;i<n;i+=1){if(crisp){g.push(group(s));}else{g.push(one);}}
+    int u0=0;for(int j=1;j<rings.len();j+=1){List<P3> a=rings[j-1];List<P3> b=rings[j];int u1=u0+m_max(m_len(p_sub(b[0],a[0])),m_len(p_sub(b[n/2],a[n/2])));int v0=0;
+        for(int i=0;i<n;i+=1){int k=(i+1)%n;int v1=v0+m_len(p_sub(a[k],a[i]));quad(s,g[i],mat,rgb,a[i],b[i],b[k],a[k],m_min(u0,65535),v0,m_min(u1,65535),m_min(v1,65535));v0=m_min(v1,65535);}u0=u1;}
+    if(shut){for(int e=0;e<2;e+=1){List<P3> r=rings[e*(rings.len()-1)];int x=0;int y=0;int z=0;for(int i=0;i<n;i+=1){x+=r[i].x;y+=r[i].y;z+=r[i].z;}P3 m=p3(x/n,y/n,z/n);for(int i=0;i<n;i+=1){int k=(i+1)%n;if(e==0){tri(s,0,mat,rgb,m,0,0,r[i],0,200,r[k],200,200);}else{tri(s,0,mat,rgb,m,0,0,r[k],0,200,r[i],200,200);}}}}}
+// A section: between a round (square 0) and a box (square 1000).
+export P3 round_or_square(int turn,int square){int c=m_cos(turn);int n=m_sin(turn);int l=m_max(m_abs(c),m_abs(n));int f=16384+(16384*16384/m_max(l,1)-16384)*square/1000;return p3(c*(f/16)/1024,n*(f/16)/1024,0);}
+// table: x top bottom half square, over and over. between: rings between one row and the next; 0 for straight runs with crisp corners.
+export void lath(Soup s,Frame f,int mat,int rgb,string table,int between){
+    List<int> t=nums(table+" ");int n=t.len()/5;int sides=32;List<List<P3>> rings=new List<List<P3>>();List<Curve> c=new List<Curve>();for(int k=1;k<5;k+=1){List<int> q=new List<int>();for(int i=0;i<n;i+=1){q.push(t[i*5]);q.push(t[i*5+k]);}c.push(curve(q));}
+    int m=between+1;for(int i=0;i<n;i+=1){int runs=m;if(i==n-1){runs=1;}for(int j=0;j<runs;j+=1){int x=t[i*5];if(j>0){x+=(t[i*5+5]-x)*j/m;}int top=c[0].at(x);int low=c[1].at(x);int half=c[2].at(x);int sq=c[3].at(x);List<P3> r=new List<P3>();
+        for(int k=0;k<sides;k+=1){P3 p=round_or_square(k*4096/sides+64,sq);r.push(f.at_(x,(top+low)/2+(top-low)*p.y/32768,half*p.x/16384));}rings.push(r);}}
+    hide_over(s,mat,rgb,rings,false,true);}
+// table: x radius, over and over. Every step in the table is a crisp edge.
+export void lathed(Soup s,Frame f,int mat,int rgb,string table,int sides){List<int> t=nums(table+" ");int n=t.len()/2;for(int i=0;i+1<n;i+=1){List<List<P3>> two=new List<List<P3>>();two.push(circle_(f,t[i*2],t[i*2+1],sides));two.push(circle_(f,t[i*2+2],t[i*2+3],sides));hide_over(s,mat,rgb,two,false,false);}
+    lid(s,f,mat,rgb,t[0],t[1],sides);lid(s,f,mat,rgb,t[n*2-2],t[n*2-1],sides);}
+List<P3> circle_(Frame f,int x,int r,int sides){List<P3> l=new List<P3>();for(int k=0;k<sides;k+=1){int a=k*4096/sides;l.push(f.at_(x,r*m_cos(a)/16384,r*m_sin(a)/16384));}return l;}
+export void lid(Soup s,Frame f,int mat,int rgb,int x,int r,int sides){if(r<2){return;}List<P3> c=circle_(f,x,r,sides);P3 m=f.at_(x,0,0);for(int k=0;k<sides;k+=1){tri(s,0,mat,rgb,m,0,0,c[k],0,r,c[(k+1)%sides],r,r);}}
+// The same smoothed over its whole length: knobs and swells.
+export void faired(Soup s,Frame f,int mat,int rgb,string table,int sides,int between){List<int> t=nums(table+" ");Curve c=curve(t);int n=t.len()/2;List<List<P3>> rings=new List<List<P3>>();for(int i=0;i<n;i+=1){int runs=between+1;if(i==n-1){runs=1;}for(int j=0;j<runs;j+=1){int x=t[i*2];if(j>0){x+=(t[i*2+2]-x)*j/(between+1);}rings.push(circle_(f,x,m_max(c.at(x),1),sides));}}hide_over(s,mat,rgb,rings,false,true);}
+// A cylinder with grooves let into it lengthwise: many of them, deep, round corners.
+export void grooved(Soup s,Frame f,int mat,int rgb,int x0,int x1,int r,int many,int deep){int sides=many*6;List<List<P3>> rings=new List<List<P3>>();for(int j=0;j<=12;j+=1){int x=x0+(x1-x0)*j/12;int d=deep;if(j==0||j==12){d=0;}List<P3> l=new List<P3>();for(int k=0;k<sides;k+=1){int a=k*4096/sides;int rr=r-d*(16384-m_cos(k*4096/6))/32768;l.push(f.at_(x,rr*m_cos(a)/16384,rr*m_sin(a)/16384));}rings.push(l);}hide_over(s,mat,rgb,rings,false,true);}
+export void knob(Soup s,int mat,int rgb,P3 c,int r){faired(s,from_(p3(c.x-r,c.y,c.z)),mat,rgb,$"0 1 {r*3/10} {r*71/100} {r} {r} {r*17/10} {r*71/100} {r*2} 1",16,2);}
+// A box between two corners, its edges just broken.
+export void billet(Soup s,Frame f,int mat,int rgb,int x0,int y0,int z0,int x1,int y1,int z1){int b=m_clamp(m_min(x1-x0,m_min(y1-y0,z1-z0))/7,2,30);sawn_out(s,f,mat,rgb,$"{x0} {y0} {x1} {y0} {x1} {y1} {x0} {y1}",z0,z1,b);}
+export int cross_z(P3 a,P3 b,P3 c){return (b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);}
+bool inside_ear(P3 a,P3 b,P3 c,P3 p){return cross_z(a,b,p)>=0&&cross_z(b,c,p)>=0&&cross_z(c,a,p)>=0;}
+// A plate cut to an outline (x y, over and over) from z0 to z1. Corners duller than about thirty degrees are rounded over.
+export void sawn_out(Soup s,Frame f,int mat,int rgb,string outline,int z0,int z1,int bevel){List<int> t=nums(outline+" ");List<P3> p=new List<P3>();for(int i=0;i+1<t.len();i+=2){p.push(p3(t[i],t[i+1],0));}plate_of(s,f,mat,rgb,p,z0,z1,bevel);}
+export void plate_of(Soup s,Frame f,int mat,int rgb,List<P3> p,int z0,int z1,int bevel){
+    int n=p.len();int area=0;for(int i=0;i<n;i+=1){P3 a=p[i];P3 b=p[(i+1)%n];area+=a.x*b.y-b.x*a.y;}if(area<0){List<P3> q=new List<P3>();for(int i=n-1;i>=0;i-=1){q.push(p[i]);}p=q;}
+    // The face stands in from the edge by the bevel.
+    List<P3> in_=new List<P3>();List<bool> sharp=new List<bool>();for(int i=0;i<n;i+=1){P3 a=p[(i+n-1)%n];P3 b=p[i];P3 c=p[(i+1)%n];P3 d=p_unit(sixteenfold(p3(b.x-a.x,b.y-a.y,0)));P3 e=p_unit(sixteenfold(p3(c.x-b.x,c.y-b.y,0)));int nx=-(d.y+e.y);int ny=d.x+e.x;int k=(nx*nx+ny*ny)/32768;if(k<4000){k=4000;}in_.push(p3(b.x+nx*bevel/k,b.y+ny*bevel/k,0));sharp.push((d.x*e.x+d.y*e.y)/16384<14000);}
+    int g=group(s);for(int i=0;i<n;i+=1){if(sharp[i]){g=group(s);}int k=(i+1)%n;P3 a=p[i];P3 b=p[k];P3 c=in_[i];P3 d=in_[k];int l=m_min(m_len(p_sub(b,a)),65535);quad(s,g,mat,rgb,f.at_(a.x,a.y,z0+bevel),f.at_(b.x,b.y,z0+bevel),f.at_(b.x,b.y,z1-bevel),f.at_(a.x,a.y,z1-bevel),0,0,l,m_min(z1-z0,65535));
+        if(bevel>0){quad(s,0,mat,rgb,f.at_(a.x,a.y,z1-bevel),f.at_(b.x,b.y,z1-bevel),f.at_(d.x,d.y,z1),f.at_(c.x,c.y,z1),0,0,l,bevel);quad(s,0,mat,rgb,f.at_(b.x,b.y,z0+bevel),f.at_(a.x,a.y,z0+bevel),f.at_(c.x,c.y,z0),f.at_(d.x,d.y,z0),0,0,l,bevel);}}
+    // Ears off the outline, one at a time.
+    List<int> left=new List<int>();int lo=1<<40;int hy=lo;for(int i=0;i<n;i+=1){left.push(i);lo=m_min(lo,in_[i].x);hy=m_min(hy,in_[i].y);}int guard=n*n+8;int at_=0;
+    while(left.len()>2&&guard>0){guard-=1;int m=left.len();int i=left[at_%m];int j=left[(at_+1)%m];int k=left[(at_+2)%m];P3 a=in_[i];P3 b=in_[j];P3 c=in_[k];bool ear=cross_z(a,b,c)>0||m==3;if(ear&&m>3){for(int q=0;q<m;q+=1){int o=left[q];if(o!=i&&o!=j&&o!=k&&inside_ear(a,b,c,in_[o])){ear=false;}}}
+        if(!ear&&cross_z(a,b,c)!=0){at_+=1;continue;}
+        if(ear){tri(s,0,mat,rgb,f.at_(a.x,a.y,z1),m_clamp(a.x-lo,0,65535),m_clamp(a.y-hy,0,65535),f.at_(b.x,b.y,z1),m_clamp(b.x-lo,0,65535),m_clamp(b.y-hy,0,65535),f.at_(c.x,c.y,z1),m_clamp(c.x-lo,0,65535),m_clamp(c.y-hy,0,65535));tri(s,0,mat,rgb,f.at_(a.x,a.y,z0),m_clamp(a.x-lo,0,65535),m_clamp(a.y-hy,0,65535),f.at_(c.x,c.y,z0),m_clamp(c.x-lo,0,65535),m_clamp(c.y-hy,0,65535),f.at_(b.x,b.y,z0),m_clamp(b.x-lo,0,65535),m_clamp(b.y-hy,0,65535));}
+        List<int> rest=new List<int>();for(int q=0;q<m;q+=1){if(q!=(at_+1)%m){rest.push(left[q]);}}left=rest;at_=0;}}
+export List<P3> way(string table,int steps){List<int> t=nums(table+" ");List<P3> l=new List<P3>();for(int i=0;i+2<t.len();i+=3){l.push(p3(t[i],t[i+1],t[i+2]));}if(steps<2){return l;}return smooth_path(l,steps);}
+export P3 going_to(List<P3> p,int i){return p_unit(sixteenfold(p_sub(p[m_min(i+1,p.len()-1)],p[m_max(i-1,0)])));}
+// A round rod drawn along a way, tapering from ra to rb.
+export void drawn_rod(Soup s,int mat,int rgb,List<P3> p,int ra,int rb){int n=p.len();List<List<P3>> rings=new List<List<P3>>();P3 v=p3(0,0,16384);P3 d=going_to(p,0);if(m_abs(d.z)>13000){v=skyward();}
+    for(int i=0;i<n;i+=1){d=going_to(p,i);P3 w=p_unit(p_cross(d,v));P3 q=p_cross(w,d);v=p_unit(p3(q.x/16384,q.y/16384,q.z/16384));int r=ra+(rb-ra)*i/m_max(n-1,1);List<P3> l=new List<P3>();for(int k=0;k<12;k+=1){int c=m_cos(k*4096/12)*r/16384;int e=m_sin(k*4096/12)*r/16384;l.push(p3(p[i].x+(v.x*c+w.x*e)/16384,p[i].y+(v.y*c+w.y*e)/16384,p[i].z+(v.z*c+w.z*e)/16384));}rings.push(l);}hide_over(s,mat,rgb,rings,false,true);}
+export void bar_stock(Soup s,int mat,int rgb,P3 a,P3 b,int ra,int rb){List<P3> p=new List<P3>();p.push(a);p.push(b);drawn_rod(s,mat,rgb,p,ra,rb);}
+// A flat strap: half wide across `across`, thick through.
+export void strapped(Soup s,int mat,int rgb,List<P3> p,P3 across,int half,int thick){List<List<P3>> rings=new List<List<P3>>();for(int i=0;i<p.len();i+=1){P3 d=going_to(p,i);P3 n=p_unit(p_cross(d,across));List<P3> l=new List<P3>();for(int k=0;k<4;k+=1){int c=half;if(k==1||k==2){c=-half;}int t=thick;if(k>1){t=-thick;}l.push(p3(p[i].x+(across.x*c+n.x*t)/16384,p[i].y+(across.y*c+n.y*t)/16384,p[i].z+(across.z*c+n.z*t)/16384));}rings.push(l);}hide_over(s,mat,rgb,rings,true,true);}
+// A ring standing round z: a tyre, a rim, a swivel.
+export void hoop(Soup s,Frame f,int mat,int rgb,int in_,int out_,int z0,int z1,int sides){int b=m_min((out_-in_)/5,(z1-z0)/5);List<int> r=new List<int>();List<int> z=new List<int>();r.push(in_);z.push(z0+b);r.push(in_+b);z.push(z0);r.push(out_-b);z.push(z0);r.push(out_);z.push(z0+b);r.push(out_);z.push(z1-b);r.push(out_-b);z.push(z1);r.push(in_+b);z.push(z1);r.push(in_);z.push(z1-b);
+    for(int e=0;e<8;e+=1){int q=(e+1)%8;int g=group(s);int run=0;for(int k=0;k<sides;k+=1){int a=k*4096/sides;int c=(k+1)*4096/sides;int l=out_*6434/1024/sides;P3 p0=f.at_(r[e]*m_cos(a)/16384,r[e]*m_sin(a)/16384,z[e]);P3 p1=f.at_(r[q]*m_cos(a)/16384,r[q]*m_sin(a)/16384,z[q]);P3 p2=f.at_(r[q]*m_cos(c)/16384,r[q]*m_sin(c)/16384,z[q]);P3 p3_=f.at_(r[e]*m_cos(c)/16384,r[e]*m_sin(c)/16384,z[e]);quad(s,g,mat,rgb,p0,p1,p2,p3_,m_min(run,65535),0,m_min(run+l,65535),m_len(p_sub(p1,p0)));run+=l;}}}
+// Turning on z, centre c. Dished: the spokes lean out to the rim, as a wheelwright sets them. out_: +1 or -1, which face is outboard.
+export void gun_wheel(Soup s,P3 c,int radius,int broad,int spokes,int out_,int wood,int iron){Frame f=from_(c);int h=broad/2;int tyre=radius-140;int rim=tyre-720;hoop(s,f,TYRED,0x5A5148,tyre,radius,-h,h,84);hoop(s,f,WHEELWOOD,wood,rim,tyre+4,-h*9/10,h*9/10,84);
+    Frame n=new Frame{o:p3(c.x,c.y,c.z),a:p3(0,0,16384*out_),u:skyward(),w:p3(16384,0,0)};lathed(s,n,ENAMELLED,iron,"-1150 620 -1080 760 -420 820 -400 1250 -260 1330 330 1330 420 1250 440 800 1250 700 1330 560 1500 540 1560 430",30);
+    for(int i=0;i<spokes;i+=1){int a=i*4096/spokes;P3 i0=p3(c.x+1200*m_cos(a)/16384,c.y+1200*m_sin(a)/16384,c.z);Frame g=new Frame{o:i0,a:p3(m_cos(a),m_sin(a),0),u:p3(0,0,16384),w:p3(-m_sin(a),m_cos(a),0)};int l=rim-1140;lath(s,g,WHEELWOOD,wood,$"0 300 -300 330 500 {l/4} 290 -290 230 200 {l*3/4} 260 -260 200 100 {l} 250 -250 220 200",1);
+        for(int e=-1;e<2;e+=2){if(i%2==0){knob(s,ENAMELLED,iron,p3(c.x+930*m_cos(a+80)/16384,c.y+930*m_sin(a+80)/16384,c.z+e*360),95);}}
+        if(i%2==1){int b=a+4096/spokes/2;billet(s,new Frame{o:p3(c.x+tyre*m_cos(b)/16384,c.y+tyre*m_sin(b)/16384,c.z),a:p3(-m_sin(b),m_cos(b),0),u:p3(-m_cos(b),-m_sin(b),0),w:p3(0,0,16384)},ENAMELLED,iron,-330,40,-h*9/10-40,330,330,h*9/10+40);}}}
+// ---- finished pieces ----
+// A length somebody published, and which part of the finished mesh must measure that. axis: 0 x, 1 y, 2 z.
+export struct Told { string what;int axis;int size;int slack;string by;int from;int to_; }          // from, to_: which of the mesh's numbers are the part meant; to_ 0 for all of it
+// A part that moves by itself: which of the mesh's numbers it is, from where to where.
+export struct Gear { int kind;int from;int to_; }
+export struct Weapon { string name;Soup s;List<Told> told;List<Gear> gears;P3 muzzle;P3 hold;P3 fore;P3 rest;       // the front end; where the hand closes, where the other hand goes, and where it is shouldered or stands
+    void gear(int kind,int from){self.gears.push(new Gear{kind:kind,from:from,to_:self.s.t.len()});}
+    void says(string what,int axis,int mm,int slack,string by){self.part(what,axis,mm,slack,by,0,0);}
+    void part(string what,int axis,int mm,int slack,string by,int from,int to_){self.told.push(new Told{what:what,axis:axis,size:mm*10,slack:slack*10,by:by,from:from,to_:to_});}
+    int measured(Told t){int to_=t.to_;if(to_==0){to_=self.s.t.len();}return extent_(self.s,t.from,to_).along(t.axis);} }
+export Weapon piece(string name){return new Weapon{name:name,s:soup(),told:new List<Told>(),gears:new List<Gear>(),muzzle:p3(0,0,0),hold:p3(0,0,0),fore:p3(0,0,0),rest:p3(0,0,0)};}
+export struct Extent { P3 lo;P3 hi; int along(int axis){P3 d=p_sub(self.hi,self.lo);if(axis==0){return d.x;}if(axis==1){return d.y;}return d.z;} }
+export Extent arms_extent(Soup s){return extent_(s,0,s.t.len());}
+Extent extent_(Soup s,int from,int to_){P3 lo=p3(1<<40,1<<40,1<<40);P3 hi=p3(-(1<<40),-(1<<40),-(1<<40));for(int i=from;i<to_;i+=18){for(int k=0;k<3;k+=1){int o=i+3+k*5;lo=p3(m_min(lo.x,s.t[o]),m_min(lo.y,s.t[o+1]),m_min(lo.z,s.t[o+2]));hi=p3(m_max(hi.x,s.t[o]),m_max(hi.y,s.t[o+1]),m_max(hi.z,s.t[o+2]));}}return new Extent{lo:lo,hi:hi};}
+// Where a thing is put: turned by roll about its length, pitch (muzzle up) and yaw about the upright, 4096ths of a turn, then moved. over: 1 keeps tenths of a millimetre; 10 gives whole ones, for #1230's scenes.
+export struct Setting { P3 at_;int yaw;int pitch;int roll;int over;
+    P3 of(P3 p){int c=m_cos(self.roll);int n=m_sin(self.roll);int y=(p.y*c-p.z*n)/16384;int z=(p.y*n+p.z*c)/16384;c=m_cos(self.pitch);n=m_sin(self.pitch);int x=(p.x*c+y*n)/16384;y=(y*c-p.x*n)/16384;c=m_cos(self.yaw);n=m_sin(self.yaw);int x2=(x*c+z*n)/16384;z=(z*c-x*n)/16384;return p3(self.at_.x+x2/self.over,self.at_.y+y/self.over,self.at_.z+z/self.over);} }
+export Setting standing_at(P3 at_,int yaw){return new Setting{at_:at_,yaw:yaw,pitch:0,roll:0,over:1};}
+export void laid_down(Soup to,Soup from,Setting q){int base=to.next;for(int i=0;i<from.t.len();i+=18){int g=from.t[i];if(g>0){g+=base;}to.t.push(g);to.t.push(from.t[i+1]);to.t.push(from.t[i+2]);for(int k=0;k<3;k+=1){int o=i+3+k*5;P3 p=q.of(p3(from.t[o],from.t[o+1],from.t[o+2]));to.t.push(p.x);to.t.push(p.y);to.t.push(p.z);to.t.push(from.t[o+3]);to.t.push(from.t[o+4]);}}to.next=base+from.next+1;if(from.bad){to.bad=true;}}

@@ -1,0 +1,300 @@
+// What the war game shows: the live board, drawn over field.png, and every word the player reads.
+import "ground.cap";
+import "forces.cap";
+import "chart.cap";
+import "game.cap";
+
+export const int BOARD_W = 1200;
+export const int BOARD_H = 860;
+
+export struct Table { List<KPoint2> at_; List<string> names; Font plain; Font bold; Pixmap sea; }
+
+Chart sheet_of(Table t, Pixmap pm) {
+    Chart c = chart(t.plain, t.bold, 8, 8, 3461000, 3126500, 82000, 23);
+    c.cv = new_canvas(pm);
+    return c;
+}
+export Table table_(Font plain, Font bold) {
+    Table t = new Table{at_: new List<KPoint2>(), names: new List<string>(), plain: plain, bold: bold, sea: new_pixmap(BOARD_W, BOARD_H)};
+    List<Spot> all = spots();
+    string s = place_ids();
+    int from = 0;
+    for (int i = 0; i <= s.len(); i += 1) { if (i == s.len() || s.at(i) == 32) { Spot q = spot(all, s.slice(from, i)); t.at_.push(q.at_); t.names.push(q.name); from = i + 1; } }
+    // Where there is land, so that no colour is laid on the sea.
+    Chart c = sheet_of(t, t.sea);
+    List<KPoint2> l = c.put_all(land());
+    Path p = new_path();
+    for (int i = 0; i < l.len(); i += 1) { if (i == 0) { p.move_to(l[i].x, l[i].y); } else { p.line_to(l[i].x, l[i].y); } }
+    p.close();
+    c.cv.fill_path(p, solid(hex_rgb(INK)), FILL_NONZERO);
+    return t;
+}
+
+export int pick(Table t, int x, int y) {
+    Chart c = sheet_of(t, t.sea);
+    int best = -1; int least = 46 * 46;
+    for (int p = 0; p < PLACES; p += 1) {
+        KPoint2 q = c.put(t.at_[p]);
+        int dx = q.x / FX - x; int dy = q.y / FX - y;
+        int d = dx * dx + dy * dy;
+        if (d < least) { least = d; best = p; }
+    }
+    return best;
+}
+
+// The ground nearest to one place: the board cut by the line half-way to each other place. next[i] is the
+// place across the side that starts at corner i, or -1 at the board's edge.
+struct Cell { List<KPoint2> corner; List<int> next; }
+Cell cell_of(List<KPoint2> q, int i) {
+    int w = BOARD_W * FX; int h = BOARD_H * FX;
+    Cell c = new Cell{corner: new List<KPoint2>(), next: numbers("-1 -1 -1 -1")};
+    c.corner.push(keel_point2(0, 0)); c.corner.push(keel_point2(w, 0)); c.corner.push(keel_point2(w, h)); c.corner.push(keel_point2(0, h));
+    for (int j = 0; j < q.len(); j += 1) {
+        if (j == i) { continue; }
+        int nx = q[j].x - q[i].x; int ny = q[j].y - q[i].y;
+        int mx = (q[j].x + q[i].x) / 2; int my = (q[j].y + q[i].y) / 2;
+        Cell o = new Cell{corner: new List<KPoint2>(), next: new List<int>()};
+        int n = c.corner.len();
+        for (int k = 0; k < n; k += 1) {
+            KPoint2 a = c.corner[k]; KPoint2 b = c.corner[(k + 1) % n];
+            int da = ((a.x - mx) * nx + (a.y - my) * ny) / 256;
+            int db = ((b.x - mx) * nx + (b.y - my) * ny) / 256;
+            if (da <= 0) { o.corner.push(a); if (db <= 0) { o.next.push(c.next[k]); } else { o.next.push(c.next[k]); } }
+            if ((da <= 0) != (db <= 0)) {
+                int f = da * 1024 / (da - db);
+                KPoint2 m = keel_point2(a.x + (b.x - a.x) * f / 1024, a.y + (b.y - a.y) * f / 1024);
+                o.corner.push(m);
+                if (da <= 0) { o.next.push(j); } else { o.next.push(c.next[k]); }
+            }
+        }
+        c = o;
+        if (c.corner.len() < 3) { return c; }
+    }
+    return c;
+}
+
+void ring(Chart c, KPoint2 q, int r, int width, int color) {
+    List<KPoint2> n = new List<KPoint2>();
+    List<int> u = numbers("256 0 237 98 181 181 98 237 0 256 -98 237 -181 181 -237 98 -256 0 -237 -98 -181 -181 -98 -237 0 -256 98 -237 181 -181 237 -98 256 0");
+    for (int i = 0; i < u.len(); i += 2) { n.push(keel_point2(q.x + u[i] * r / 256, q.y + u[i + 1] * r / 256)); }
+    c.stroke(n, width, color, 0);
+}
+
+void thrust(Chart c, KPoint2 a, KPoint2 b, int color, int width, bool broken_) {
+    int dx = b.x - a.x; int dy = b.y - a.y;
+    int d = isqrt(dx * dx + dy * dy);
+    if (d < 40 * FX) { return; }
+    int gap = 14 * FX;
+    KPoint2 s = keel_point2(a.x + dx * gap / d, a.y + dy * gap / d);
+    KPoint2 tip = keel_point2(b.x - dx * gap / d, b.y - dy * gap / d);
+    KPoint2 stop = keel_point2(b.x - dx * (gap + 15 * FX) / d, b.y - dy * (gap + 15 * FX) / d);
+    List<KPoint2> l = new List<KPoint2>(); l.push(s); l.push(stop);
+    int dash = 0; if (broken_) { dash = 9 * FX; }
+    if (!broken_) { c.stroke(l, width + 4 * FX, 0xF2E7C6, 0); }
+    c.stroke(l, width, color, dash);
+    c.head(s, tip, 24 * FX, color);
+    for (int i = 0; i <= 14; i += 1) { c.busy.push(keel_point2(s.x + (tip.x - s.x) * i / 14, s.y + (tip.y - s.y) * i / 14)); }
+}
+
+export Unit unit_of(Game g, int u) {
+    List<string> tags = new List<string>();
+    tags.push("1 LH"); tags.push("2 LH"); tags.push("NZMR"); tags.push("3 LH"); tags.push("4 LH"); tags.push("5 Mtd"); tags.push("Yeo"); tags.push("7 Mtd"); tags.push("ICC");
+    tags.push("10 Div"); tags.push("53 Div"); tags.push("60 Div"); tags.push("74 Div"); tags.push("52 Div"); tags.push("54 Div"); tags.push("75 Div");
+    tags.push("3 Div"); tags.push("53 Div"); tags.push("54 Div"); tags.push("26 Div"); tags.push("16 Div"); tags.push("27 Div"); tags.push("3 Cav"); tags.push("24 Div"); tags.push("7 Div"); tags.push("19 Div");
+    int side = BRITISH; if (u < 3) { side = ANZAC; } else if (u < 6) { side = AUSTRALIAN; }
+    if (u >= OURS) { side = OTTOMAN; }
+    int arm = FOOT; if (on_horse(u)) { arm = MOUNTED; }
+    return new Unit{id: "", tag: tags[u], name: unit_name(u), group_: side, arm: arm};
+}
+
+// The whole overlay. chosen: a place, or -1. mask: a bit for each of our units that is picked out.
+export Pixmap board_of(Table t, Game g, int chosen, int mask) {
+    Pixmap pm = new_pixmap(BOARD_W, BOARD_H);
+    Chart c = sheet_of(t, pm);
+    List<KPoint2> q = c.put_all(t.at_);
+    List<Cell> cells = new List<Cell>();
+    for (int p = 0; p < PLACES; p += 1) { cells.push(cell_of(q, p)); }
+    for (int p = 0; p < PLACES; p += 1) {
+        if (g.owner[p] == NOBODY || cells[p].corner.len() < 3) { continue; }
+        Path a = new_path();
+        for (int i = 0; i < cells[p].corner.len(); i += 1) { KPoint2 k = cells[p].corner[i]; if (i == 0) { a.move_to(k.x, k.y); } else { a.line_to(k.x, k.y); } }
+        a.close();
+        int tone = with_alpha(hex_rgb(0x9A2E1C), 52); if (g.owner[p] == 1) { tone = with_alpha(hex_rgb(0x2C5468), 66); }
+        c.cv.fill_path(a, solid(tone), FILL_NONZERO);
+    }
+    // Each side's line, drawn a little inside its own ground.
+    for (int p = 0; p < PLACES; p += 1) {
+        int own = g.owner[p];
+        if (own == NOBODY) { continue; }
+        Cell k = cells[p]; int n = k.corner.len();
+        for (int i = 0; i < n; i += 1) {
+            int o = k.next[i];
+            if (o >= 0 && g.owner[o] != own) {
+                KPoint2 a = k.corner[i]; KPoint2 b = k.corner[(i + 1) % n];
+                int dx = q[p].x - q[o].x; int dy = q[p].y - q[o].y; int d = int_max(1, isqrt(dx * dx + dy * dy));
+                List<KPoint2> l = new List<KPoint2>();
+                l.push(keel_point2(a.x + dx * 3 * FX / d, a.y + dy * 3 * FX / d)); l.push(keel_point2(b.x + dx * 3 * FX / d, b.y + dy * 3 * FX / d));
+                int tone = NOW; if (own == 1) { tone = FOE; }
+                c.stroke(l, 5 * FX, tone, 0);
+            }
+        }
+    }
+    for (int i = 0; i < pm.px.len(); i += 1) { if (t.sea.px[i] == 0) { pm.px[i] = 0; } }
+    // The roads.
+    for (int a = 0; a < PLACES; a += 1) { for (int b = a + 1; b < PLACES; b += 1) { if (joined(g, a, b)) { List<KPoint2> l = new List<KPoint2>(); l.push(q[a]); l.push(q[b]); c.stroke(l, 2 * FX, 0x8A7448, 7 * FX); } } }
+    // The blow the airmen have seen gathering.
+    if (g.plan() >= 0 && g.over() == 0) {
+        int from = -1; int most = 0;
+        for (int p = 0; p < PLACES; p += 1) { if (joined(g, p, g.plan())) { int f = g.force_at(p, 1); if (f > most) { most = f; from = p; } } }
+        if (from >= 0) { thrust(c, q[from], q[g.plan()], FOE, 9 * FX, true); }
+        ring(c, q[g.plan()], 22 * FX, 4 * FX, FOE);
+    }
+    for (int u = 0; u < OURS; u += 1) {
+        int to = g.order[u];
+        if (to >= 0 && g.at_[u] >= 0) {
+            bool same = false;
+            for (int v = 0; v < u; v += 1) { if (g.order[v] == to && g.at_[v] == g.at_[u]) { same = true; } }
+            if (!same) { if (may_go(g, u, to) == 2) { thrust(c, q[g.at_[u]], q[to], NOW, 7 * FX, false); } else { thrust(c, q[g.at_[u]], q[to], 0x6B4A1F, 5 * FX, true); } }
+        }
+    }
+    // Where the chosen units could go.
+    for (int p = 0; p < PLACES; p += 1) {
+        int best = 0;
+        for (int u = 0; u < OURS; u += 1) { if (((mask >> u) & 1) == 1) { int k = may_go(g, u, p); if (k > best) { best = k; } } }
+        if (best == 1) { ring(c, q[p], 19 * FX, 4 * FX, 0xF7EBC8); ring(c, q[p], 19 * FX, 2 * FX, 0x6B4A1F); }
+        if (best == 2) { ring(c, q[p], 21 * FX, 6 * FX, NOW); }
+    }
+    if (chosen >= 0 && chosen < PLACES) { ring(c, q[chosen], 15 * FX, 5 * FX, INK); }
+    // Places, then tags.
+    for (int p = 0; p < PLACES; p += 1) { c.dots.push(q[p]); }
+    for (int p = 0; p < PLACES; p += 1) {
+        bool big = p == BEERSHEBA || p == GAZA || g.stack_of(p, 0) + g.stack_of(p, 1) > 0;
+        c.name(new Spot{id: "", name: t.names[p], at_: t.at_[p], trust_: SURE}, big);
+    }
+    for (int p = 0; p < PLACES; p += 1) { if (g.dig[p] > 0) { // works: a tooth for each depth
+        for (int i = 0; i < g.dig[p]; i += 1) { int x = q[p].x + (i * 8 - g.dig[p] * 4) * FX; int tone = NOW; if (g.owner[p] == 1) { tone = FOE; } c.cv.fill_rect(rect(x, q[p].y + 9 * FX, 5 * FX, 6 * FX), solid(hex_rgb(tone))); } } }
+    for (int u = 0; u < ALL; u += 1) {
+        if (g.at_[u] >= 0) { Unit n = unit_of(g, u); n.tag = n.tag + $"  {g.strength[u]}"; c.tag(n, t.at_[g.at_[u]]); }
+    }
+    for (int i = 0; i < pm.px.len(); i += 1) { if (pm.px[i] != 0) { pm.px[i] = unpremultiply(pm.px[i]); } }
+    return pm;
+}
+
+// ---- the words -----------------------------------------------------------------------------------
+export string unit_name(int u) {
+    List<string> n = new List<string>();
+    n.push("1st Light Horse Brigade"); n.push("2nd Light Horse Brigade"); n.push("New Zealand Mounted Rifles Brigade"); n.push("3rd Light Horse Brigade"); n.push("4th Light Horse Brigade"); n.push("5th Mounted Brigade");
+    n.push("Yeomanry Mounted Division"); n.push("7th Mounted Brigade"); n.push("Imperial Camel Corps Brigade");
+    n.push("10th (Irish) Division"); n.push("53rd (Welsh) Division"); n.push("60th (London) Division"); n.push("74th (Yeomanry) Division"); n.push("52nd (Lowland) Division"); n.push("54th (East Anglian) Division"); n.push("75th Division");
+    n.push("3rd Division"); n.push("53rd Division"); n.push("54th Division"); n.push("26th Division"); n.push("16th Division"); n.push("27th Division"); n.push("3rd Cavalry Division"); n.push("24th Division"); n.push("7th Division"); n.push("19th Division");
+    if (u < 0 || u >= ALL) { return ""; }
+    return n[u];
+}
+export string date_of(int t) {
+    List<string> d = new List<string>();
+    d.push("1 July 1917"); d.push("11 July 1917"); d.push("21 July 1917"); d.push("31 July 1917"); d.push("10 August 1917"); d.push("20 August 1917"); d.push("30 August 1917"); d.push("9 September 1917"); d.push("19 September 1917"); d.push("29 September 1917"); d.push("9 October 1917"); d.push("19 October 1917"); d.push("29 October 1917"); d.push("8 November 1917");
+    return d[int_max(0, int_min(13, t - 1))];
+}
+
+// The chain of command. level: 0 commander-in-chief, 1 army or corps, 2 division, 3 brigade; unit: its piece, or -1.
+export struct Link { int side; int level; int unit; string post; string man; }
+void link_(List<Link> l, int side, int level, int unit, string post, string man) { l.push(new Link{side: side, level: level, unit: unit, post: post, man: man}); }
+export List<Link> chain() {
+    List<Link> l = new List<Link>();
+    link_(l, 0, 0, -1, "Egyptian Expeditionary Force", "General Sir Edmund Allenby");
+    link_(l, 0, 1, -1, "Desert Mounted Corps", "Lieutenant General Sir Harry Chauvel");
+    link_(l, 0, 2, -1, "Anzac Mounted Division", "Major General Chaytor");
+    link_(l, 0, 3, 0, unit_name(0), "Brigadier General Cox");
+    link_(l, 0, 3, 1, unit_name(1), "Brigadier General Ryrie");
+    link_(l, 0, 3, 2, unit_name(2), "Brigadier General Meldrum");
+    link_(l, 0, 2, -1, "Australian Mounted Division", "Major General Hodgson");
+    link_(l, 0, 3, 3, unit_name(3), "Brigadier General Wilson");
+    link_(l, 0, 3, 4, unit_name(4), "Brigadier General Grant");
+    link_(l, 0, 3, 5, unit_name(5), "Brigadier General FitzGerald");
+    link_(l, 0, 2, 6, unit_name(6), "Major General Barrow");
+    link_(l, 0, 2, -1, "Corps reserve", "Directly under Chauvel");
+    link_(l, 0, 3, 7, unit_name(7), "Brigadier General Wigan");
+    link_(l, 0, 3, 8, unit_name(8), "Brigadier General Smith");
+    link_(l, 0, 1, -1, "XX Corps", "Lieutenant General Sir Philip Chetwode");
+    link_(l, 0, 2, 9, unit_name(9), "Major General Longley");
+    link_(l, 0, 2, 10, unit_name(10), "Major General Mott");
+    link_(l, 0, 2, 11, unit_name(11), "Major General Shea");
+    link_(l, 0, 2, 12, unit_name(12), "Major General Girdwood");
+    link_(l, 0, 1, -1, "XXI Corps", "Lieutenant General Sir Edward Bulfin");
+    link_(l, 0, 2, 13, unit_name(13), "Major General Hill");
+    link_(l, 0, 2, 14, unit_name(14), "Major General Hare");
+    link_(l, 0, 2, 15, unit_name(15), "Major General Palin");
+    link_(l, 1, 0, -1, "Yildirim Army Group", "General Erich von Falkenhayn");
+    link_(l, 1, 1, -1, "Eighth Army, Gaza to Sheria", "Friedrich Kress von Kressenstein");
+    link_(l, 1, 2, 16, unit_name(16), "XXII Corps, Refet Bey");
+    link_(l, 1, 2, 17, unit_name(17), "XXII Corps, Refet Bey");
+    link_(l, 1, 2, 18, unit_name(18), "XX Corps, Ali Fuad Bey");
+    link_(l, 1, 2, 19, unit_name(19), "XX Corps, Ali Fuad Bey");
+    link_(l, 1, 2, 20, unit_name(20), "XX Corps, Ali Fuad Bey");
+    link_(l, 1, 2, 24, unit_name(24), "Army reserve");
+    link_(l, 1, 2, 25, unit_name(25), "Army reserve");
+    link_(l, 1, 1, -1, "Seventh Army, Beersheba", "Fevzi Pasha");
+    link_(l, 1, 2, 21, unit_name(21), "III Corps, Ismet Bey");
+    link_(l, 1, 2, 22, unit_name(22), "III Corps, Ismet Bey");
+    link_(l, 1, 2, 23, unit_name(23), "III Corps, Ismet Bey");
+    return l;
+}
+
+string steps(int n) { if (n == 1) { return "1 step"; } return $"{n} steps"; }
+
+export string news(Table t, Game g, int i) {
+    if (i < 0 || i >= g.events()) { return ""; }
+    int k = g.event[i * 6]; int p = g.event[i * 6 + 1]; int a = g.event[i * 6 + 2]; int b = g.event[i * 6 + 3]; int c = g.event[i * 6 + 4]; int d = g.event[i * 6 + 5];
+    string at_ = ""; if (p >= 0 && p < PLACES) { at_ = t.names[p]; }
+    if (k == 1) {
+        string s = at_ + " is taken. We lost " + steps(a) + ", they lost " + steps(b) + ".";
+        if (d >= 100) { s = "The horse went in mounted and " + s; d = d - 100; }
+        if (d > 0) { s = s + " The last of the garrison had nowhere to go and surrendered."; }
+        return s;
+    }
+    if (k == 2) { return "The attack on " + at_ + $" failed, at odds of {c} in 100. We lost " + steps(a) + ", they lost " + steps(b) + "."; }
+    if (k == 3) { return unit_name(a) + " has occupied " + at_ + "."; }
+    if (k == 4) {
+        string s = "Push at " + at_ + ": the Ottomans broke in";
+        if (d == 1) { s = s + " and hold it."; } else { s = s + ", then went back for want of water. Nobody holds it."; }
+        if (a > 0) { s = s + " We lost " + steps(a) + ", they lost " + steps(b) + "."; }
+        if (c > 0) { s = s + " Some of ours were cut off and taken."; }
+        return s;
+    }
+    if (k == 5) { return "Push at " + at_ + " held. They lost " + steps(b) + ", we lost " + steps(a) + "."; }
+    if (k == 7) { return "Too little water at " + at_ + $". {a} of our formations there lost a step."; }
+    if (k == 8) { return unit_name(a) + " has arrived at " + at_ + "."; }
+    if (k == 9) { return "Prisoners say the Ottoman " + unit_name(a) + " has reached " + at_ + "."; }
+    if (k == 10) { return "Airmen report troops gathering opposite " + at_ + ". Expect a push there."; }
+    if (k == 11) { return "A staff officer has dropped a haversack of false papers. The enemy is looking hard at Gaza."; }
+    if (k == 12) { return "Reinforcements have been seen marching into " + at_ + "."; }
+    if (k == 13) { if (a == 0) { return "Our troops at " + at_ + " are cut off from supply and are wasting."; } return "The Ottoman garrison of " + at_ + " is cut off and wasting."; }
+    if (k == 14) { return "The push expected at " + at_ + " did not come."; }
+    return "";
+}
+
+export string excuse(int code) {
+    if (code == 1) { return "Not enough supply."; }
+    if (code == 2) { return "That cannot be done there."; }
+    if (code == 3) { return "Already done, or nothing to gain."; }
+    if (code == 4) { return "No room: three formations to a place."; }
+    if (code == 5) { return "That corps already has an attack this turn."; }
+    return "";
+}
+export string verdict(Game g, bool title) {
+    int o = g.over();
+    if (o == GREAT) { if (title) { return "The line is broken"; } return "Beersheba is yours and the Gaza line has gone with it. The road to Jerusalem is open."; }
+    if (o == WON) { if (title) { return "Beersheba is taken"; } return "The town and its wells are in your hands at the start of November, as they were in 1917. The flank of the Gaza line lies open."; }
+    if (o == DRAWN) { if (title) { return "Beersheba still stands"; } return "November has come and the town is still theirs. London will want to know why."; }
+    if (o == BEATEN) { if (title) { return "Thrown back"; } return "The railhead is lost, or the army is too worn to go on. The campaign is over."; }
+    return "";
+}
+export string advice(Table t, Game g) {
+    if (g.plan() >= 0) { string s = "A push is coming at " + t.names[g.plan()] + ". Dig in there, or bring up another formation."; return s; }
+    if (g.turn() < 4) { return "The Gaza works are deep. Beersheba’s trenches face west and south, so look for a way round to the east. That way needs water."; }
+    if (g.turn() < 9) { return "Sink wells at Esani, Khalasa and Asluj before you send brigades that way. Dry camps cost strength every turn."; }
+    return "Time is short. Infantry from the west and horse from the east, in the same turn, will stretch the garrison."; 
+}
+
+// How far across the board a place is, in pixels, so that a narrow screen can bring it into view.
+export int across_of(Table t, int p) { if (p < 0 || p >= PLACES) { return 0; } return sheet_of(t, t.sea).put(t.at_[p]).x / FX; }

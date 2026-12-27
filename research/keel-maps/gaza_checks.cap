@@ -1,0 +1,23 @@
+// Goes to Gaza as five kinds of trooper: with the sergeant; one who loses the column in the fog; one who walks into the hedges; one who will not touch the gun; and one who never shoots.
+import "gaza.cap";
+export bool gaza_checks() {
+    bool good = true;
+    for (int v = 0; v < 15; v += 1) {
+        int kind = v % 5; Ride r = ride_(); to_gaza(r, v % 12, 30 + v * 17); fit_fresh(r); int t = 0; int saw = 0; int most = 0; bool bored = false; int lost = 0; int through = 0;
+        while (r.state == 0 && t < 60000) {
+            int k = 0; int x0 = r.x; int z0 = r.z;
+            if (r.act == 0) { k = rides_to(r, r.city[SGT_X], r.city[SGT_Z], 5000); if (kind == 1 && t > 1500 && t < 2600) { k = K_LEFT; if (t > 1700) { k = K_ON; } } if (r.city[LOST_] > 0) { lost += 1; } }
+            else if (r.act == 1) { k = rides_to(r, 0, r.z - 60000, 900); if (r.city[STAGE] == 1 && r.z < ROAD_Z + 19000) { k = K_BACK; } }
+            else if (r.act == 2) { int g = r.city[STAGE]; if (kind == 2 && t % 400 < 60) { k = rides_to(r, r.x + (t % 3 - 1) * 5000, r.z - 9000, 100); } else if (g < LAST_HEDGE && r.city[PART] == 2 && r.z > hedge_z(g) - 1300) { if (size_(r.x - gap_x(g)) > 900 && r.z > hedge_z(g) + 1000) { k = rides_to(r, gap_x(g), int_max(r.z, hedge_z(g) + 1900), 500); } else { k = rides_to(r, gap_x(g), hedge_z(g) - 3000, 500); } } else if (away_(r) > 3400) { k = rides_to(r, r.city[SGT_X], r.city[SGT_Z], 2600); } else if (kind != 4) { k = look_at_one(r); } }
+            else if (r.act == 3) { if (r.city[BORE] == 1) { bored = true; turn_head(r, hold(turned_to(on_it(r) - r.angle), -40, 40), 0); } else if (kind != 3 && r.ms - r.act_at > 21000) { k = rides_to(r, GUN_X, GUN_Z + 2500, 1400); } else if (away_(r) > 3600) { k = rides_to(r, r.city[SGT_X], r.city[SGT_Z], 2600); } }
+            else if (r.act == 4) { if (away_(r) > 3200) { k = rides_to(r, r.city[SGT_X], r.city[SGT_Z], 2600); } }
+            else { if (r.city[STAGE] == 1) { k = rides_to(r, r.city[HX], r.city[HZ], 1800); } else { k = rides_to(r, 0, r.z - 30000, 900); } }
+            gaz_tick(r, k); r.heard[0] = 0; t += 1; saw = saw | (1 << r.act);
+            if (r.act == 2) { for (int q = 0; q < LAST_HEDGE; q += 1) { int h = hedge_z(q); if ((z0 > h && r.z < h && size_(z0 - r.z) < 5000) && (q >= r.city[CUTS] || size_(r.x - gap_x(q)) > 1600)) { through += 1; } } }
+            if (t % 25 == 0) { gaz_scene(r); most = int_max(most, r.view[0]); for (int i = 0; i < r.view[0]; i += 1) { if (model_name(r.view[1 + i * V_]) == "") { good = false; println($"FAIL: no model {r.view[1 + i * V_]}"); r.state = 9; } } for (int i = 0; i < FIT; i += 1) { if (r.fit[i] < 0 || r.fit[i] > 1000) { good = false; } } }
+        }
+        if (v < 5 || t >= 60000) { println($"Gaza {kind}: {t / 50} s, ends {r.end_}, act {r.act}, I hit {r.downed}, hurt {r.hurt}, lost for {lost / 50} s, rounds {r.city[HITS]}, {most} things drawn"); }
+        if (t >= 60000 || (r.end_ == 11 && saw != 63) || (r.end_ != 11 && r.end_ != 3) || most >= VIEWS || through > 0 || (r.end_ == 11 && (kind != 3) != bored)) { good = false; println($"FAIL: Gaza {v}: parts {saw}, stopped at {r.x} {r.z}, act {r.act}, stage {r.city[STAGE]}, part {r.city[PART]}, held {r.city[HELD]}, cut {r.city[CUTS]}, through {through}, him {r.city[SGT_X]} {r.city[SGT_Z]}, end {r.end_}"); }
+    }
+    if (good) { println("PASS: Gaza, in and out again"); } return good;
+}

@@ -1,0 +1,32 @@
+// Keel physics: lookout. The quick renderer of #1228 with a sea that has height: crests hide what is behind them, and the water rises and falls along
+// the hull. Scenes here are life size, in millimetres, ship's middle at nought.
+//
+//   Scene s=posed(ship,b,on,up);  Pixmap p=lookout(studio_,r,lens,wake);
+// The same scene with the ship as she lies. on, up: her centre of mass in the drawing, mm.
+export Scene posed(Scene s,Rigid b,int on,int up){Scene o=new Scene{pos:new List<int>(),nor:new List<int>(),col:s.col,tex:s.tex,tri:s.tri,lo:p3(MAX_POS,MAX_POS,MAX_POS),hi:p3(-MAX_POS,-MAX_POS,-MAX_POS)};int y0=f_to(b.y(),1000);
+    int a=b.m11>>6;int c=b.m12>>6;int d=b.m13>>6;int e=b.m21>>6;int f=b.m22>>6;int g=b.m23>>6;int h=b.m31>>6;int i=b.m32>>6;int j=b.m33>>6;
+    for(int k=0;k<s.pos.len();k+=3){int x=s.pos[k]-on;int y=s.pos[k+1]-up;int z=s.pos[k+2];int px=(a*x+c*y+d*z)>>20;int py=((e*x+f*y+g*z)>>20)+y0;int pz=(h*x+i*y+j*z)>>20;o.pos.push(px);o.pos.push(py);o.pos.push(pz);o.lo=p3(m_min(o.lo.x,px),m_min(o.lo.y,py),m_min(o.lo.z,pz));o.hi=p3(m_max(o.hi.x,px),m_max(o.hi.y,py),m_max(o.hi.z,pz));
+        x=s.nor[k];y=s.nor[k+1];z=s.nor[k+2];o.nor.push((a*x+c*y+d*z)>>20);o.nor.push((e*x+f*y+g*z)>>20);o.nor.push((h*x+i*y+j*z)>>20);}return o;}
+// How far along a ray the water is, or nought. Past a kilometre and a half the sea is flat.
+int reach_(Running r,P3 eye,P3 e,int most){
+    int top=2600;int t=0;if(eye.y>top){if(e.y>=0){return 0;}t=(eye.y-top)*EYE/(-e.y);}int flat=0;if(e.y<0){flat=eye.y*EYE/(-e.y);}if(t>1500000){return flat;}int last=t;
+    for(int i=0;i<200;i+=1){int y=eye.y+e.y*t/EYE;int gap=y-r.height(eye.x+e.x*t/EYE,eye.z+e.z*t/EYE);
+        if(gap<=0){int a=last;int b=t;for(int k=0;k<8&&b-a>4;k+=1){int m=(a+b)/2;if(eye.y+e.y*m/EYE<r.height(eye.x+e.x*m/EYE,eye.z+e.z*m/EYE)){b=m;}else{a=m;}}return m_max(b,1);}
+        if(t>most){return t;}if(t>1500000||(e.y>=0&&y>top)){return flat;}last=t;t+=m_max(gap*EYE/(m_abs(e.y)+EYE*4/10),t/200+30);}
+    return flat;}
+void look_(Studio st,Running r,Sight v,Sight glass,int x,int y,Wake k,Hue c){
+    P3 e=ray(v.l,x,y);int o=y*v.l.w+x;int t=v.which[o];P3 eye=v.l.eye;P3 d=st.root.unit(e.x/64,e.y/64,e.z/64);int z=0;int most=60000000;if(t>=0){z=distance_at(v,o);most=z;}int far=reach_(r,eye,e,most);
+    if(t>=0&&(far==0||z<=far)){P3 p=p3(eye.x+e.x*z/EYE,eye.y+e.y*z/EYE,eye.z+e.z*z/EYE);st.surface(t,p,d,c);st.air(c,z,d);}
+    else if(far>0&&far<60000000){P3 p=p3(eye.x+e.x*far/EYE,eye.y+e.y*far/EYE,eye.z+e.z*far/EYE);int wide=far/v.l.focal*2+1;int foot=st.root.of(wide*(wide*(far/64)/m_max(eye.y/64,1)));st.water(p,d,far,foot,glass,k,c);st.air(c,far,d);}
+    else{st.sky_at(p3(d.x,m_max(d.y,0),d.z),c,true);}}
+export Pixmap lookout(Studio st,Running r,Lens want,Wake k){
+    st.sea=r.sea;int w=want.w;int h=want.h;Lens fine=new Lens{eye:want.eye,right:want.right,up:want.up,ahead:want.ahead,w:w*2,h:h*2,focal:want.focal*2,flat:false,wide:0,mirror:false};Lens under=new Lens{eye:want.eye,right:want.right,up:want.up,ahead:want.ahead,w:w,h:h,focal:want.focal,flat:false,wide:0,mirror:true};
+    Sight v=sight(st.s,fine);Sight glass=sight(st.s,under);st.light_mirror(glass);Pixmap pm=new_pixmap(w,h);Hue c=new Hue{r:0,g:0,b:0};
+    for(int y=0;y<h;y+=1){for(int x=0;x<w;x+=1){int o=y*2*w*2+x*2;int t0=v.which[o];int t1=v.which[o+1];int t2=v.which[o+w*2];int t3=v.which[o+w*2+1];bool one=t0==t1&&t0==t2&&t0==t3;if(!one&&t0>=0&&t1>=0&&t2>=0&&t3>=0){one=st.alike(t0,t1)&&st.alike(t0,t2)&&st.alike(t0,t3);}
+        int n=4;if(one){n=1;if(t0<0){n=2;}}int a=0;int b=0;int g=0;for(int i=0;i<n;i+=1){int dx=i%2;int dy=i/2;if(n==2){dy=i;}look_(st,r,v,glass,x*2+dx,y*2+dy,k,c);a+=st.shown(c.r);g+=st.shown(c.g);b+=st.shown(c.b);}
+        pm.px[y*w+x]=(255<<24)|((a/n)<<16)|((g/n)<<8)|(b/n);}}
+    return pm;}
+// Two scenes as one, the second moved. Colours and corners are copied, so neither is changed.
+export Scene joined(Scene a,Scene b,int dx,int dz){Scene o=new Scene{pos:new List<int>(),nor:new List<int>(),col:new List<int>(),tex:new List<int>(),tri:new List<int>(),lo:p3(m_min(a.lo.x,b.lo.x+dx),m_min(a.lo.y,b.lo.y),m_min(a.lo.z,b.lo.z+dz)),hi:p3(m_max(a.hi.x,b.hi.x+dx),m_max(a.hi.y,b.hi.y),m_max(a.hi.z,b.hi.z+dz))};
+    onto(o,a,0,0);onto(o,b,dx,dz);return o;}
+void onto(Scene o,Scene s,int dx,int dz){int base=o.pos.len()/3;for(int i=0;i<s.pos.len();i+=3){o.pos.push(s.pos[i]+dx);o.pos.push(s.pos[i+1]);o.pos.push(s.pos[i+2]+dz);}for(int i=0;i<s.nor.len();i+=1){o.nor.push(s.nor[i]);}for(int i=0;i<s.col.len();i+=1){o.col.push(s.col[i]);}for(int i=0;i<s.tex.len();i+=1){o.tex.push(s.tex[i]);}for(int i=0;i<s.tri.len();i+=1){o.tri.push(s.tri[i]+base);}}

@@ -1,0 +1,878 @@
+// One trooper's war: in the saddle, in the trenches and round the remount depot, seen through his eyes.
+//
+//   Ride r=ride_();  set_out(r,horse,works,mounted,town,seed);  tick(r,keys);  scene_of(r);      then r.view says what is where
+//   to_camp(r,horse,lost);  near_of(r);  spoken(r,who);  choose_(r,who,what);
+//
+// Everything lasts in one Ride whose lists never grow, and moves in steps of a fiftieth of a second, so the same keys and the same seed give the
+// same charge. Lengths are millimetres, angles 65536ths of a turn; at angle 0 a horse looks along -x, as #1230's horses are drawn.
+import "ground.cap";
+
+export const int STEP_MS = 20;
+export const int MATES = 39;
+export const int FOES = 44;
+export const int M = 13;              // x z angle speed phase state who coat wave clock high shy push
+export const int F_ = 7;              // x z state clock who line high
+export const int SHELLS = 6;
+export const int PUFFS = 1100;
+const int PF = 7;              // x y z born size kind drift
+export const int VIEWS = 1600;
+const int WING = 126;      // riders on each side beyond the thirty-nine near me, in the same three lines
+export const int V_ = 8;       // model, x, y, z, angle, tip, roll, coat
+
+// At Beersheba nought is the mosque and z runs to where the brigade formed up; the trenches are put a mile out, where the redoubt at Point 980 was.
+export const int LINE_1 = 1600000;      // where the first trench runs
+export const int LINE_2 = 1540000;
+const int TOWN_EDGE = 700000;
+export const int START = 3315000;
+const int FORM = 8250000; export const int CUT = 7350000;      // behind the crest, a mile north of Point 1280; and where two miles and more are passed over
+const int ON_FOOT_FROM = 1985000;
+
+// What the trooper can press.
+export const int K_ON = 1; export const int K_BACK = 2; export const int K_LEFT = 4; export const int K_RIGHT = 8;
+export const int K_JUMP = 16; export const int K_STRIKE = 32; export const int K_STRETCH = 64;
+
+// What may be heard.
+const int S_SHELL = 1; export const int S_BURST = 2; export const int S_RIFLE = 3; const int S_GUN = 4; const int S_HIT = 5; const int S_JUMP = 6;
+const int S_FALL = 7; export const int S_STRIKE = 8; const int S_BUGLE = 9; export const int S_SNORT = 10; export const int S_NEAR = 11; const int S_TROT = 12; const int S_GALLOP = 13; const int S_CHARGE = 14; export const int S_SHOUT = 15; const int S_NEIGH = 16; const int S_FAR = 17; const int S_SERGEANT = 18; const int S_CHEEK = 19; const int S_MAJOR = 20; const int S_ORDERS = 21; const int MAJOR_X = -28300; const int MAJOR_Z = -3400;
+
+export const int NO_HORSE = -1;
+
+const int S_OURS = 28; const int GUNS_Z = 1150000;
+int their_gun(int i) { return i % 3 * 47000 - 52000; } int our_gun(int i) { return 62000 + i * 17000; }
+export struct Ride {
+    int mode;                  // 0 nowhere, 1 a battle, 2 the depot, 3 a street in Cairo (wazza.cap), 4 Beersheba after dark (evening.cap)
+    int x; int z; int high; int up;       // up: mm a second
+    int angle; int look; int tip;         // look: head turned from the horse, or 0 on foot; tip: head raised
+    int speed; int phase; int mounted; int horse;
+    int wind; int sound_; int hurt;       // the horse's breath, 0 to 1000; hits the horse can still take; hits I can
+    int trust; int shod;                  // earned at the depot
+    int ms; int state; int since;         // state: 0 going on, 1 falling from a horse, 2 over
+    int swing; int downed; int crossed; int end_; int word; int until; int shaken;
+    int seed; int works; int town; int broken; int over_line; int met; int asked; int watered; int offered; int began; int unhorsed; int true_; int fed; int called; int cheek; int act; int act_at; int upstairs; int played;       // the last four, and city, are wazza.cap's
+    List<int> city; List<int> fit;       // fit: water, feed, rest and spirits, his and mine (condition.cap)
+    List<int> mate; List<int> foe; List<int> shell; List<int> puff; List<int> heard; List<int> view;      // heard and view begin with how many
+    int puffed; int leg; int dark; int gaze;      // leg: 1 behind the crest, 2 over it and in sight of the town, 0 after that; dark: how far the picture is out, and gaze: how hard he is looking at the town, thousandths
+    int roll_(int n) { self.seed = (self.seed * 1103515245 + 12345) & 0x7FFFFFFF; return (self.seed >> 8) % n; }
+    void hear(int kind, int x, int z) {
+        int n = self.heard[0];
+        if (n >= 24) { return; }
+        self.heard[1 + n * 3] = kind; self.heard[2 + n * 3] = x; self.heard[3 + n * 3] = z; self.heard[0] = n + 1;
+    }
+    void smoke(int x, int y, int z, int size, int kind) {
+        int o = self.puffed * PF; self.puffed = (self.puffed + 1) % PUFFS;
+        self.puff[o] = x; self.puff[o + 1] = y; self.puff[o + 2] = z; self.puff[o + 3] = self.ms; self.puff[o + 4] = size; self.puff[o + 5] = kind; self.puff[o + 6] = self.roll_(1200) - 600;
+    }
+    void tell(int word, int ms) { self.word = word; self.until = self.ms + ms; }
+    void show(int model, int x, int y, int z, int angle, int tip, int roll, int coat) {
+        int n = self.view[0];
+        if (n >= VIEWS) { return; }
+        int o = 1 + n * V_;
+        self.view[o] = model; self.view[o + 1] = x; self.view[o + 2] = y; self.view[o + 3] = z; self.view[o + 4] = angle; self.view[o + 5] = tip; self.view[o + 6] = roll; self.view[o + 7] = coat;
+        self.view[0] = n + 1;
+    }
+}
+List<int> noughts(int n) { List<int> l = new List<int>(); for (int i = 0; i < n; i += 1) { l.push(0); } return l; }
+export Ride ride_() {
+    return new Ride{ mode: 0, x: 0, z: 0, high: 0, up: 0, angle: 0, look: 0, tip: 0, speed: 0, phase: 0, mounted: 0, horse: NO_HORSE, wind: 1000, sound_: 3, hurt: 3, trust: 0, shod: 0,
+        ms: 0, state: 0, since: 0, swing: 0, downed: 0, crossed: 0, end_: 0, word: 0, until: 0, shaken: 0, seed: 1, works: 0, town: 0, broken: 0, over_line: 0, met: 0, asked: 0, watered: 0, offered: 0, began: 0, unhorsed: 0, true_: 0, fed: 0, called: 0, cheek: 0, act: 0, act_at: 0, upstairs: 0, played: 0, city: noughts(32), fit: noughts(STORES),
+        mate: noughts(MATES * M), foe: noughts(FOES * F_), shell: noughts(SHELLS * 5), puff: noughts(PUFFS * PF), heard: noughts(1 + 24 * 3), view: noughts(1 + VIEWS * V_), puffed: 0, leg: 0, dark: 0, gaze: 0 };
+}
+
+// ---- angles -----------------------------------------------------------------------------------------
+// Sine in 16384ths, by Bhaskara's rule: within a hundred and sixtieth part, which is nothing to a horse.
+export int sine(int a) {
+    int k = a & 65535; int s = 1;
+    if (k >= 32768) { k -= 32768; s = -1; }
+    int q = k * (32768 - k) / 1024;
+    return s * (16384 * 4 * q / (1310720 - q));
+}
+export int cosine(int a) { return sine(a + 16384); }
+export int hold(int v, int lo, int hi) { if (v < lo) { return lo; } if (v > hi) { return hi; } return v; }
+export int size_(int v) { if (v < 0) { return -v; } return v; }
+export int turned_to(int a) { int k = a & 65535; if (k > 32767) { k -= 65536; } return k; }
+
+// ---- the ground ----------------------------------------------------------------------------------------
+// At Beersheba it is the real ground (beersheba_ground.cap), smoothed, with small unevenness of my own. Elsewhere long low folds, whose shape is not claimed.
+int letter_(int c) { if (c == 45) { return 62; } if (c == 95) { return 63; } if (c < 58) { return c - 48; } if (c < 91) { return c - 55; } return c - 61; }
+// Between the points it is a quadratic spline, so that the ground has no edges. Millimetres; step in metres.
+int from_table(string t, int nx, int nz, int x, int z, int step, int low, int unit) {
+    int u = hold(x / step + 500, 1500, nx * 1000 - 1501); int v = hold(z / step + 500, 1500, nz * 1000 - 1501); int i = u / 1000; int k = v / 1000; int a = u % 1000; int b = v % 1000; int h = 0;
+    for (int q = 0; q < 3; q += 1) { int w = bell_(b, q); int o = (k + q - 1) * nx + i - 1; int s = 0; for (int p = 0; p < 3; p += 1) { s += (letter_(t.at((o + p) * 2)) * 64 + letter_(t.at((o + p) * 2 + 1))) * bell_(a, p); } h += s / 100 * w; }
+    return h * unit / 1000000 + low;
+}
+int bell_(int t, int i) { if (i == 0) { return (1000 - t) * (1000 - t) / 200; } if (i == 2) { return t * t / 200; } return 10000 - (1000 - t) * (1000 - t) / 200 - t * t / 200; }
+int real_ground(int x, int z) {
+    int in_ = int_min(int_min(x + 1600000, 1600000 - x), int_min(z + 1000000, 10600000 - z)); int far = 0; int near = 0;
+    if (in_ < 400000) { far = from_table(far_ground(), 121, 111, x + 24000000, z + 20000000, 400, -250000, 250); } if (in_ <= 0) { return far; }
+    near = from_table(near_ground(), 65, 233, x + 1600000, z + 1000000, 50, -60000, 50); if (in_ < 400000) { return (near * (in_ / 100) + far * (4000 - in_ / 100)) / 4000; } return near;
+}
+export int rise(Ride r, int x, int z_) {
+    if (r.mode == 5) { return dune_at(x, z_); } if (r.mode == 6) { return plain_at(x, z_); } if (r.mode == 7) { return green_at(x, z_); } if (r.mode == 8) { return fields_at(x, z_); } if (r.mode == 9) { return barley_at(r, x, z_); } if (r.mode == 10) { return hills_at(r, x, z_); } if (r.mode == 11) { return wild_at(r, x, z_); } if (r.mode != 1) { return 0; }
+    if (r.town == 1) { return real_ground(x, z_) + sine(x / 3 + z_ / 5) / 110 + sine(x / 11 - z_ / 47 + 9000) / 110; }
+    int z = z_ - 695000; int k = hold((z - 780000) / 400, 0, 1000);
+    int h = (z - 780000) / 95 + sine(z / 13 + x / 40) * 9 / 32 + sine(x / 11 - z / 47 + 9000) * 7 / 32 + sine(x / 3 + z / 5) / 28;
+    return h * k / 1000;
+}
+
+// ---- the horses ----------------------------------------------------------------------------------------
+// Twelve Walers, after research/keel-twin/lib/animal/troop.cap: months, inches, coat, nerve, fire, temper, wonder, ease, heart. The names are made up.
+List<int> nature_of(int i) {
+    if (i == 0) { return numbers("108 62 0 250 480 180 420 560 850"); }
+    if (i == 1) { return numbers("72 61 1 720 780 350 620 120 480"); }
+    if (i == 2) { return numbers("132 60 2 180 260 220 300 900 700"); }
+    if (i == 3) { return numbers("84 63 0 420 600 860 200 250 760"); }
+    if (i == 4) { return numbers("60 62 6 560 520 200 940 300 560"); }
+    if (i == 5) { return numbers("96 59 1 350 880 420 380 180 900"); }
+    if (i == 6) { return numbers("120 64 2 300 340 300 500 680 620"); }
+    if (i == 7) { return numbers("78 61 0 900 640 260 560 80 220"); }
+    if (i == 8) { return numbers("54 62 3 480 700 150 820 260 520"); }
+    if (i == 9) { return numbers("144 60 4 220 300 720 240 700 660"); }
+    if (i == 10) { return numbers("90 63 0 500 560 340 460 400 600"); }
+    return numbers("66 61 7 640 420 480 700 340 380");
+}
+export const int HORSES_ = 12;
+export string horse_name(int i) {
+    if (i == 0) { return "Major"; } if (i == 1) { return "Tinder"; } if (i == 2) { return "Parson"; } if (i == 3) { return "Vinegar"; } if (i == 4) { return "Magpie"; } if (i == 5) { return "Bullet"; }
+    if (i == 6) { return "Old Tom"; } if (i == 7) { return "Flinch"; } if (i == 8) { return "Smoky"; } if (i == 9) { return "Duchess"; } if (i == 10) { return "Banjo"; } if (i == 11) { return "Copper"; }
+    return "";
+}
+export string horse_sort(int i) {
+    if (i == 0) { return "steady and bold"; } if (i == 1) { return "all fire, never still"; } if (i == 2) { return "asleep if he can be"; } if (i == 3) { return "ears back, dislikes company"; }
+    if (i == 4) { return "must see everything"; } if (i == 5) { return "must be in front"; } if (i == 6) { return "long-striding, unhurried"; } if (i == 7) { return "frightened of his own shadow"; }
+    if (i == 8) { return "young, and everything is new"; } if (i == 9) { return "old, cross and knows her own mind"; } if (i == 10) { return "an ordinary good horse"; } return "easily bored";
+}
+export int coat_no(int i) { if (i < 0) { return 0; } return nature_of(i)[2]; }
+// What a horse can do: how fast it gallops, how long its breath lasts, how it stands noise. 0 to 100, for a card.
+export int horse_can(int i, int what) {
+    if (i < 0 || i >= HORSES_) { return 0; }
+    List<int> n = nature_of(i);
+    if (what == 0) { return hold((n[4] * 6 + (n[1] - 56) * 45 + n[8] * 2) / 72, 5, 100); }
+    if (what == 1) { return hold((n[8] * 5 + n[7] * 3 + 700) / 72, 5, 100); }
+    return hold((1000 - n[3]) * 6 / 100 + n[8] * 4 / 100, 5, 100);
+}
+int top_speed(Ride r) { return still_good_for(r, 10600 + horse_can(r.horse, 0) * 24 + r.shod * 250); }
+export int heart_of(int i) { if (i < 0) { return 500; } return nature_of(i)[8]; }
+int steady(Ride r) { return hold(horse_can(r.horse, 2) + r.trust * 8 + calmer_(r), 5, 98); }
+
+// ---- where a rider sits, stride by stride ---------------------------------------------------------------------
+// The seat's height and how far it tips, from research/keel-tack's perch() on these same strides.
+export int pace_of(int speed) { if (speed < 250) { return 0; } if (speed < 3600) { return 1; } if (speed < 9000) { return 2; } return 3; }
+export int frames_of(int pace) { if (pace == 0) { return 1; } if (pace == 1) { return 8; } if (pace == 2) { return 10; } return 12; }
+export int seat_y(int pace, int f) {
+    if (pace == 1) { return numbers("1601 1612 1609 1598 1601 1612 1609 1598")[f]; }
+    if (pace == 2) { return numbers("1607 1588 1567 1551 1547 1558 1577 1599 1616 1619")[f]; }
+    if (pace == 3) { return numbers("1583 1570 1555 1540 1532 1531 1539 1553 1567 1582 1590 1592")[f]; }
+    return 1628;
+}
+export int seat_x(int pace, int f) {
+    if (pace == 1) { return numbers("-131 -131 -131 -131 -131 -131 -131 -131")[f]; }
+    if (pace == 2) { return numbers("-101 -100 -111 -129 -148 -160 -161 -150 -132 -113")[f]; }
+    if (pace == 3) { return numbers("-109 -107 -111 -121 -132 -144 -152 -154 -150 -141 -129 -117")[f]; }
+    return -133;
+}
+int seat_tip(int pace, int f) {
+    if (pace == 1) { return numbers("552 532 532 566 552 532 547 566")[f]; }
+    if (pace == 2) { return numbers("1626 1640 1245 592 -50 -517 -530 -220 512 1271")[f]; }
+    if (pace == 3) { return numbers("1314 1476 1299 970 572 65 -325 -330 -193 169 532 1080")[f]; }
+    return 544;
+}
+export int stride_on(int phase, int speed) {
+    int p = pace_of(speed); int milli = 0;
+    if (p == 1) { milli = 917 * speed / 1700; } if (p == 2) { milli = 1300 + speed * 70 / 1000; } if (p == 3) { milli = 1350 + speed * 61 / 1000; }
+    return (phase + milli * STEP_MS * 65536 / 1000000) & 65535;
+}
+
+// ---- what there is to draw ----------------------------------------------------------------------------------------
+// A model is a number here; its name is what the baked file calls it. Those with a far form have it one place on.
+export const int MODELS = 240;
+const int H_HALT = 0; const int H_WALK = 4; const int H_CANTER = 20; const int H_GALLOP = 40;         // others' horses, near and far
+const int O_HALT = 64; export const int O_WALK = 66; const int O_CANTER = 74; const int O_GALLOP = 84;        // mine
+export const int RIDER = 96; const int CHARGER = 102; export const int AIM = 108; export const int RUN = 112;
+const int MY_SEAT = 118; const int MY_STROKE = 119; export const int MY_RIFLE = 120; const int MY_THRUST = 121;
+export const int TROOPER = 122; const int FARRIER = 124; const int SENTRY = 126; const int MAJOR = 128;
+const int CAMP = 130;
+export const int TWELVE = 140;
+string crew_name(int k) {
+    if (k < 2) { return $"bags {k}"; } if (k == 2) { return "server"; } if (k == 3) { return "layer"; } if (k == 4) { return "loader"; } if (k == 5) { return "mg gunner"; }
+    if (k == 6) { return "mg loader"; } if (k == 7) { return "their server"; } if (k == 8) { return "their loader"; } return "surrender";
+}
+string numbers_word(int k) { if (k == 0) { return "maxim"; } if (k == 1) { return "krupp"; } if (k == 2) { return "thirteen"; } return "limber"; }
+export string model_name(int i) {
+    if (i < 0) { return ""; }
+    if (i < 64) { string far = ""; if (i % 2 == 1) { far = " far"; } int k = i / 2; if (k < 2) { return $"horse halt {k}" + far; } if (k < 10) { return $"horse walk {k - 2}" + far; } if (k < 20) { return $"horse canter {k - 10}" + far; } return $"horse gallop {k - 20}" + far; }
+    if (i < 66) { return $"own halt {i - 64}"; } if (i < 74) { return $"own walk {i - 66}"; } if (i < 84) { return $"own canter {i - 74}"; } if (i < 96) { return $"own gallop {i - 84}"; }
+    if (i < 112) { string far = ""; if (i % 2 == 1) { far = " far"; } int k = (i - 96) / 2; if (k < 3) { return $"rider {k}" + far; } if (k < 6) { return $"charge {k - 3}" + far; } return $"aim {k - 6}" + far; }
+    if (i < 118) { return $"run {i - 112}"; }
+    if (i == 118) { return "my seat"; } if (i == 119) { return "my stroke"; } if (i == 120) { return "my rifle"; } if (i == 121) { return "my thrust"; }
+    if (i == 122) { return "trooper"; } if (i == 123) { return "trooper far"; } if (i == 124) { return "farrier"; } if (i == 125) { return "farrier far"; } if (i == 126) { return "sentry"; } if (i == 127) { return "sentry far"; } if (i == 128) { return "major seated"; } if (i == 129) { return "major seated far"; }
+    if (i == 130) { return "camp tents"; } if (i == 131) { return "camp yards"; } if (i == 132) { return "camp water"; } if (i == 133) { return "camp stores"; } if (i == 134) { return "camp smithy"; } if (i == 135) { return "camp railway"; } if (i == 136) { return "camp canal"; } if (i == 137) { return "camp lines"; } if (i == 138) { return "trench 0"; } if (i == 139) { return "trench 1"; }
+    if (i >= 140 && i < 164) { return $"of the twelve {(i - 140) / 2} {(i - 140) % 2}"; }
+    if (i >= 164 && i < 168) { return $"cairo street {i - 164}"; }
+    if (i >= 168 && i < 174) { if (i == 168) { return "cairo room"; } if (i == 169) { return "cairo heap"; } if (i == 170) { return "cairo litter"; } if (i == 171) { return "cairo piano"; } if (i == 172) { return "the fall"; } return "cairo chair"; }
+    if (i >= 174 && i < 190) { string far = ""; if (i % 2 == 1) { far = " far"; } if (i < 186) { return $"crowd {(i - 174) / 2}" + far; } if (i < 188) { return "picket" + far; } return "cairo officer" + far; }
+    if (i >= 190 && i < 193) { return $"gang {i - 190}"; } if (i == 193) { return "hurt"; }
+    if (i >= 200 && i < 208) { return $"lead walk {i - 200}"; } if (i == 208) { return "lead halt"; } if (i >= 209 && i < 212) { return $"lead beckon {i - 209}"; } if (i == 212) { return "lead stoop"; } if (i >= 215 && i < 219) { return $"school {i - 215}"; } if (i == 219) { return "well"; } if (i == 220) { return "trough"; } if (i == 221) { return "flag"; } if (i == 222) { return "things"; } if (i == 223) { return "iron bed"; } if (i == 224) { return "lantern"; } if (i >= 225 && i < 233) { return $"medic walk {i - 225}"; } if (i == 233) { return "medic halt"; } if (i >= 234 && i < 237) { return $"medic beckon {i - 234}"; } if (i >= 237 && i < 240) { return $"abed {i - 237}"; } if (i >= 240 && i < 242) { return $"residence {i - 240}"; } if (i == 242 || i == 243) { return $"household {i - 242}"; } if (i >= 244 && i < 252) { return $"mate walk {i - 244}"; } if (i == 252) { return "mate halt"; } if (i >= 253 && i < 256) { return $"mate beckon {i - 253}"; } if (i >= 256 && i < 264) { string far = ""; if (i % 2 == 1) { far = " far"; } return numbers_word(i / 2 - 128) + far; } if (i >= 264 && i < 266) { if (i == 264) { return "thirteen back"; } return "thirteen half"; } if (i >= 266 && i < 286) { string far = ""; if (i % 2 == 1) { far = " far"; } int k = i / 2 - 133; if (k < 8) { return $"advance {k}" + far; } if (k == 8) { return "advance halt" + far; } return "down" + far; } if (i >= CREW && i < CREW + 20) { string far = ""; if (i % 2 == 1) { far = " far"; } return crew_name((i - CREW) / 2) + far; }
+    if (i >= 472) { return camel_name(i); } if (i >= 464) { return relief_name(i); } if (i >= 454) { return jri_name(i); } if (i >= 431) { return jer_name(i); } if (i >= 418) { return ata_name(i); } if (i >= 393) { return gaza_name(i); } if (i >= 386) { return rafa_name(i); } if (i >= 377) { return magdhaba_name(i); } if (i >= 372) { return romani_name(i); } if (i >= 306) { return herd_name(i); }
+    if (i == 213) { return "cairo stairs"; } if (i == 214) { return "cairo skyline"; }
+    if (i >= 194 && i < 200) { string far = ""; if (i % 2 == 1) { far = " far"; } if (i < 196) { return "keeper" + far; } if (i < 198) { return "porter" + far; } return "woman" + far; }
+    return "";
+}
+// More furniture (field/bake_relief.cap).
+export const int TENT_ = 464; export const int STRETCHERS = 465; export const int WATER_CART = 466; export const int DUG_TABLE = 467; export const int BIVOUAC = 468; export const int MESS = 469; export const int SIDING = 470; export const int WHEEL_ = 471;
+export string relief_name(int i) { if (i == TENT_) { return "dressing tent"; } if (i == STRETCHERS) { return "dressing stretchers"; } if (i == WATER_CART) { return "water cart"; } if (i == DUG_TABLE) { return "dug table"; } if (i == BIVOUAC) { return "bivouac"; } if (i == MESS) { return "mess table"; } if (i == SIDING) { return "siding"; } return "water wheel"; }
+export int horse_model(int pace, int f, bool far) {
+    int k = 0; if (far) { k = 1; }
+    if (pace == 1) { return H_WALK + f * 2 + k; } if (pace == 2) { return H_CANTER + f * 2 + k; } if (pace == 3) { return H_GALLOP + f * 2 + k; }
+    return H_HALT + k;
+}
+
+// ---- a battle ---------------------------------------------------------------------------------------------------
+// true_: 1 to follow what happened. Then no more fall than fell, near enough, and the trenches are taken whatever I do; only how I come through is mine.
+// works: how deep the trenches are, 0 to 4; mounted: 1 to charge, 0 to go in on foot from cover; town: 1 for Beersheba.
+export void set_out(Ride r, int horse, int trust, int shod, int works, int mounted, int town, int seed, int true_) {
+    r.mode = 1; r.true_ = true_; r.called = 0; r.horse = horse; r.works = works; r.town = town; r.seed = (seed & 0xFFFFFF) + 11; r.mounted = mounted; r.trust = trust; r.shod = shod;
+    r.x = 0; r.z = START; r.angle = 49152; if (mounted == 0) { r.z = ON_FOOT_FROM; } r.leg = 0; r.dark = 0; r.gaze = 0; if (mounted == 1 && town == 1) { r.leg = 1; r.z = FORM; }
+    r.high = 0; r.up = 0; r.look = 0; r.tip = 0 - 1500 * mounted; r.speed = 0; r.phase = 0; r.wind = 1000; r.hurt = 3; r.sound_ = 2; if (horse_can(horse, 1) > 55) { r.sound_ = 3; }
+    r.ms = 0; r.state = 0; r.since = 0; r.swing = 0; r.downed = 0; r.crossed = 0; r.end_ = 0; r.shaken = 0; r.asked = 0; r.met = 0; r.broken = 0; r.over_line = 0; r.unhorsed = 0; r.began = 0; r.puffed = 0; r.heard[0] = 0;
+    for (int i = 0; i < PUFFS; i += 1) { r.puff[i * PF + 3] = -100000; }
+    for (int i = 0; i < SHELLS; i += 1) { r.shell[i * 5] = 0; }
+    for (int i = 0; i < MATES; i += 1) {
+        // Three lines, five yards from man to man, with a gap left in the second for me: the first is close ahead.
+        int o = i * M; int line = i / 13; int across = (i % 13 - 6) * 4600; if (line == 1) { if (across >= 0) { across += 4600; } else { across -= 400; } } if (across == 0) { across = 1700; }
+        r.mate[o] = across + r.roll_(900) - 450; r.mate[o + 1] = r.z + (line - 1) * 21000 + (line / 2) * 30000 + r.roll_(5200) - 2600; r.mate[o + 2] = 49152; r.mate[o + 3] = 0; r.mate[o + 4] = r.roll_(65536); r.mate[o + 5] = 0;
+        r.mate[o + 6] = r.roll_(3); r.mate[o + 7] = numbers("0 0 1 2 0 1 3 0 2 1 0 6")[r.roll_(12)]; r.mate[o + 8] = line; r.mate[o + 9] = r.roll_(1000); r.mate[o + 10] = 0;
+        if (mounted == 0) { r.mate[o + 1] = r.z + (line - 1) * 12000 + r.roll_(2600) - 1300; } r.mate[o + 11] = 0; r.mate[o + 12] = 0;
+    }
+    for (int i = 0; i < FOES; i += 1) {
+        int o = i * F_; int second = 0; if (works > 0 && i >= 27) { second = 1; }
+        int n = 27; int k = i; if (second == 1) { n = FOES - 27; k = i - 27; } if (works == 0) { n = FOES; }
+        r.foe[o] = (k * 2 - n + 1) * 2650 + r.roll_(1700) - 850; r.foe[o + 1] = LINE_1; if (second == 1) { r.foe[o + 1] = LINE_2; r.foe[o] = (k * 2 - n + 1) * 4100 + r.roll_(2400) - 1200; }
+        r.foe[o + 2] = 0; r.foe[o + 3] = r.roll_(3200); r.foe[o + 4] = r.roll_(2); r.foe[o + 5] = second; r.foe[o + 6] = 0;
+    }
+    if (works < 2) { for (int i = works * 10 + 24; i < FOES; i += 1) { r.foe[i * F_ + 2] = 3; } }       // a thin garrison
+    fit_fresh(r); if (true_ == 1) { night_march(r); }
+    r.tell(1, 9000); if (r.leg == 1) { r.tell(31, 11000); } if (mounted == 0) { r.tell(2, 8000); }
+    r.hear(S_BUGLE, 0, r.z);
+}
+export int yards_to_go(Ride r) { return int_max(0, (r.z - LINE_1) * 11 / 10000); }
+
+int firing(Ride r) { int n = 0; for (int i = 0; i < FOES; i += 1) { if (r.foe[i * F_ + 2] == 0) { n += 1; } } return n; }
+int riding_(Ride r) { int n = 0; for (int i = 0; i < MATES; i += 1) { if (r.mate[i * M + 5] == 0) { n += 1; } } return n; }
+
+void horse_hit(Ride r) {
+    if (r.state != 0 || (r.true_ == 1 && r.roll_(100) < 62)) { return; }
+    r.sound_ -= 1; r.shaken = 700; fit_add(r, H_MOOD, -120); startle(r, 450); fit_add(r, M_MOOD, -60); r.hear(S_HIT, r.x, r.z);
+    if (r.sound_ > 0) { r.tell(5, 3500); r.speed = r.speed * 8 / 10; return; }
+    r.state = 1; r.since = r.ms; r.hear(S_FALL, r.x, r.z); r.tell(6, 7000); r.look = 0;
+}
+export void me_hit(Ride r) {
+    if (r.state == 2) { return; }
+    r.hurt -= 1; r.shaken = 900; fit_add(r, M_MOOD, -150); r.hear(S_HIT, r.x, r.z);
+    if (r.hurt > 0) { r.tell(7, 3500); return; }
+    finish(r, 3);
+}
+void finish(Ride r, int how) { if (r.state == 2) { return; } r.state = 2; r.since = r.ms; r.end_ = how; if (r.true_ == 1 && how == 4) { r.end_ = 1; } }
+
+void mate_down(Ride r, int i) { int o = i * M; if (r.mate[o + 5] != 0 || (r.true_ == 1 && r.roll_(100) < 86)) { return; } r.mate[o + 5] = 1; r.mate[o + 9] = 0; r.hear(S_FALL, r.mate[o], r.mate[o + 1]); for (int k = 0; k < 6; k += 1) { r.smoke(r.mate[o] + r.roll_(2400) - 1200, 300, r.mate[o + 1] + r.roll_(2400) - 1200, 1500, 0); } }
+void foe_down(Ride r, int i) { if (r.foe[i * F_ + 2] != 0) { return; } r.foe[i * F_ + 2] = 1; r.foe[i * F_ + 3] = 0; }
+
+// One shot, at me or at one of us. The closer and the faster we came, the more of it went over: they did not lower their sights.
+// A flash is seen as a spark however far off it is, so its picture never goes below a few points across.
+int glint(Ride r, int size) { return int_max(size, size_(r.z - LINE_1) / 130); }
+void shot(Ride r, int x, int z, int keen) {
+    int me = r.roll_(12); int d = size_(r.z - z) / 1000;
+    if (r.roll_(5) == 0) { r.hear(S_RIFLE, x, z); }
+    if (me == 0 && r.state == 0) {
+        int near = size_(r.x - x) / 1000 + d; int c = 0;
+        if (near < 1500 && keen < 100) { c = 3; } if (near < 850) { c = 3; } if (near < 600) { c = 6; } if (near < 260) { c = 7; } if (near < 40) { c = 18; }
+        if (r.mounted == 1 && r.speed < 5000 && near < 900) { c = c * 2; } if (r.mounted == 0) { c = c * 7 / 10; if (r.speed < 300) { c = c / 2; } }
+        c = c * keen / 100;
+        if (r.roll_(1000) < c) { if (r.mounted == 1 && r.roll_(100) < 66) { horse_hit(r); } else { me_hit(r); } }
+        else if (near < 700) { r.hear(S_NEAR, r.x, r.z); r.smoke(r.x + r.roll_(9000) - 4500, 60, r.z - 2000 - r.roll_(9000), 380, 0); }
+        return;
+    }
+    int k = r.roll_(MATES);
+    if (r.mate[k * M + 5] != 0) { return; }
+    int far = (r.mate[k * M + 1] - z) / 1000; int c = 1; if (far < 700) { c = 3; } if (far < 60) { c = 6; }
+    if (r.roll_(1000) < c * keen / 100) { mate_down(r, k); } else if (r.roll_(3) == 0) { r.smoke(r.mate[k * M] + r.roll_(6000) - 3000, 60, r.mate[k * M + 1] - r.roll_(8000), 380, 0); }
+}
+// The calls are the regulation ones for each order, and the men begin to yell after the last. That they were sounded at Beersheba is not established.
+void calls_(Ride r) {
+    int gone = r.z; for (int i = 0; i < MATES; i += 1) { if (r.mate[i * M + 5] == 0) { gone = int_min(gone, r.mate[i * M + 1]); } }
+    int go = (gone - LINE_1) / 1000;
+    if (r.roll_(130) == 0) { r.hear(S_FAR, r.roll_(6000000) - 3000000, -4000000); }
+    if (r.mounted == 0 && r.unhorsed == 0) { return; }
+    if (r.called == 0 && r.ms > 6500) { r.called = 1; r.hear(S_TROT, -26000, r.z + 9000); }
+    if (r.called == 1 && go < 1420) { r.called = 2; r.hear(S_GALLOP, -26000, r.z + 9000); }
+    if (r.called == 2 && go < 640) { r.called = 3; r.hear(S_CHARGE, -26000, r.z + 9000); }
+    if (r.called == 3 && r.z > TOWN_EDGE + 60000 && r.roll_(26) == 0) { int k = r.roll_(MATES); if (r.mate[k * M + 5] == 0 && size_(r.mate[k * M + 1] - r.z) < 90000) { r.hear(S_SHOUT, r.mate[k * M], r.mate[k * M + 1]); } }
+}
+// How fast those near me are going, and what share of the troop they are, in thousandths: for the sound of them.
+export int company(Ride r, int what) {
+    int n = 0; int v = 0; for (int i = 0; i < MATES; i += 1) { int o = i * M; if (r.mode == 1 && r.mate[o + 5] == 0 && r.mate[o + 3] > 300 && size_(r.mate[o + 1] - r.z) + size_(r.mate[o] - r.x) < 130000) { n += 1; v += r.mate[o + 3]; } }
+    if (what == 1) { return n * 1000 / MATES; } if (n == 0) { return 0; } return v / n;
+}
+// From where they formed up to where the charge is played is two miles and a half of trot and canter. He rides over the crest, sees the town, and then the
+// picture goes dark for a moment and those miles are behind him: everybody is moved on by the same distance.
+void first_leg(Ride r) {
+    int lead = r.z; for (int i = 0; i < MATES; i += 1) { lead = int_min(lead, r.mate[i * M + 1]); }
+    // Pulled up on the crest, he looks hard at what is ahead of him.
+    if (r.leg == 2 && r.speed < 300) { r.gaze = int_min(1000, r.gaze + 14); int to = turned_to(facing_to(-r.x, -r.z) - r.angle); r.look = r.look + (to - r.look) / 9; r.tip = r.tip + (-60 - r.tip) / 9; } else { r.gaze = int_max(0, r.gaze - 40); }
+    if (r.leg == 0) { if (r.dark > 0) { r.dark = int_max(0, r.dark - 16); } return; }
+    if (r.leg == 1 && r.z < 7760000) { r.leg = 2; r.tell(32, 8000); r.hear(S_FAR, 900000, 1000000); }
+    if (r.leg == 2 && r.roll_(210) == 0) { int x = r.roll_(160000) - 80000; int z = r.z - 90000 - r.roll_(90000); r.hear(S_BURST, x, z); for (int k = 0; k < 9; k += 1) { r.smoke(x + r.roll_(5000) - 2500, 22000 + r.roll_(3800), z + r.roll_(5000) - 2500, 2200 + r.roll_(1800), 5); } }
+    if (r.z < CUT + 9000 || lead < CUT - 40000 || r.dark > 0) { r.dark = r.dark + 22; }
+    if (r.dark < 1000) { return; }
+    int on = CUT - START; r.dark = 1000; r.leg = 0; r.z = int_min(r.z - on, START + 90000); for (int i = 0; i < MATES; i += 1) { r.mate[i * M + 1] = r.mate[i * M + 1] - on; } r.wind = int_max(r.wind, 960); fit_add(r, H_WATER, -50); fit_add(r, H_REST, -50); fit_add(r, M_WATER, -40); r.asked = r.ms; r.began = r.ms;
+    for (int i = 0; i < PUFFS; i += 1) { r.puff[i * PF + 3] = -100000; } r.tell(1, 8000);
+}
+void their_fire(Ride r) {
+    int gone = r.z; for (int i = 0; i < MATES; i += 1) { if (r.mate[i * M + 5] == 0) { gone = int_min(gone, r.mate[i * M + 1]); } }
+    int range = (gone - LINE_1) / 1000;
+    for (int i = 0; i < FOES; i += 1) {
+        int o = i * F_; r.foe[o + 3] = r.foe[o + 3] + STEP_MS;
+        if (r.foe[o + 2] == 0 && range < 850 && r.foe[o + 3] > 3300) { r.foe[o + 3] = r.roll_(1500); shot(r, r.foe[o], r.foe[o + 1], 100); r.smoke(r.foe[o] - 80, 480, r.foe[o + 1] + 1080, glint(r, 330), 4); r.smoke(r.foe[o], 500, r.foe[o + 1] + 1500, 700 + r.roll_(500), 1); if (r.roll_(2) == 0) { r.smoke(r.foe[o], 700, r.foe[o + 1] + 1900, 1300 + r.roll_(900), 0); } }
+    }
+    // Two machine guns on the flank, in bursts, until we are too close for them to bear.
+    if (range < 1500 && range > 250 && r.broken == 0) {
+        for (int g = 0; g < 2; g += 1) { int t = (r.ms + g * 2700) % 5400; if (t < 1100 && t % 100 == 0) { int x = (g * 2 - 1) * 95000; if (t == 0) { r.hear(S_GUN, x, LINE_1); } r.smoke(x, 560, LINE_1 + 1150, glint(r, 520), 4); if (t % 300 == 0) { r.smoke(x, 560, LINE_1 + 1700, 900, 1); r.smoke(x, 200, LINE_1 + 2600, 1100, 0); } shot(r, x, LINE_1, 85); } }
+    }
+    // Our battery, over our heads, until we are too near what it is firing at. It is there to be seen and heard: what it hits changes nothing.
+    if (r.town == 1 && range > 900) { for (int i = 0; i < 4; i += 1) { int t = (r.ms + i * 2340) % 9360; int x = our_gun(i); int z = START + 26000;
+        if (t == 0) { r.hear(S_OURS, x, z); r.smoke(x, 1030, z - 2300, 1500, 4); r.smoke(x, 1030, z - 1500, 900, 4); for (int k = 0; k < 5; k += 1) { r.smoke(x + k * 260 - 520, 900 + k * 150, z - 2300 - k * 900, 1100, 1); r.smoke(x + r.roll_(3800) - 1900, 260, z - 1200 - r.roll_(2600), 900 + r.roll_(500), 0); } }
+        if (t == 5200) { int at_ = r.roll_(150000) - 75000; int deep = LINE_1 - 4000 - r.roll_(16000); r.hear(S_FAR, at_, deep); for (int k = 0; k < 9; k += 1) { r.smoke(at_ + r.roll_(5200) - 2600, 300 + r.roll_(4200), deep + r.roll_(4000) - 2000, 1900 + r.roll_(2000), 2); } }
+    } }
+    // Shrapnel over the lines: a flash and a ball of white smoke that hangs. The rounds that can hurt are counted below.
+    if (r.town == 1 && range > 380 && range < 1850 && r.ms % 60 == 0 && r.roll_(16) == 0) {
+        int x = r.roll_(280000) - 140000; int z = gone + r.roll_(150000) - 110000; int up = 17000 + r.roll_(9000); r.hear(S_BURST, x, z); r.smoke(x, up, z, 3200, 4); for (int k = 0; k < 7; k += 1) { r.smoke(x + r.roll_(4200) - 2100, up + r.roll_(3200) - 1600, z + r.roll_(4200) - 2100, 2000 + r.roll_(1700), 5); }
+    }
+    // Shells, while there is ground for them to fall on. They are laid on where we were.
+    for (int i = 0; i < SHELLS; i += 1) {
+        int o = i * 5;
+        if (r.shell[o] == 0) {
+            if (range > 420 && range < 1750 && r.ms > 9000 && r.roll_(620) == 0) {
+                int k = r.roll_(MATES + 5); int x = r.x; int z = r.z; int v = r.speed;
+                if (k < MATES) { if (r.mate[k * M + 5] != 0) { continue; } x = r.mate[k * M]; z = r.mate[k * M + 1]; v = r.mate[k * M + 3]; }
+                r.shell[o] = 1; r.shell[o + 1] = x + r.roll_(26000) - 13000; r.shell[o + 2] = z - v * 11 / 10 + r.roll_(22000) - 8000; r.shell[o + 3] = r.ms + 1500; r.hear(S_SHELL, r.shell[o + 1], r.shell[o + 2]);
+                if (r.town == 1) { int g = their_gun(i); r.smoke(g, 970, GUNS_Z + 2300, 2600, 4); for (int q = 0; q < 3; q += 1) { r.smoke(g + r.roll_(3000) - 1500, 400, GUNS_Z + 1500 + r.roll_(2600), 1300, 0); r.smoke(g, 1000 + q * 200, GUNS_Z + 2600 + q * 800, 1200, 1); } }
+            }
+        } else if (r.ms >= r.shell[o + 3]) {
+            int x = r.shell[o + 1]; int z = r.shell[o + 2]; r.shell[o] = 0; r.hear(S_BURST, x, z);
+            for (int k = 0; k < 16; k += 1) { r.smoke(x + r.roll_(5200) - 2600, 300 + r.roll_(3600), z + r.roll_(5200) - 2600, 1700 + r.roll_(2100), 2); }
+            for (int k = 0; k < MATES; k += 1) { if (size_(r.mate[k * M] - x) + size_(r.mate[k * M + 1] - z) < 7000 && r.roll_(100) < 40) { mate_down(r, k); } }
+            shy_of(r, x, z); int d = size_(r.x - x) + size_(r.z - z);
+            if (d < 34000) { startle(r, 260 - d / 170); r.shaken = int_max(r.shaken, 700 - d / 60); if (r.mounted == 1 && r.state == 0 && r.roll_(100) > steady(r)) { r.angle = (r.angle + (r.roll_(2) * 2 - 1) * (1800 + r.roll_(3200))) & 65535; r.speed = r.speed * 7 / 10; r.hear(S_SNORT, r.x, r.z); r.tell(4, 2500); } }
+            if (d < 7200 && r.state == 0) { if (r.mounted == 1 && r.roll_(100) < 70) { horse_hit(r); } else { me_hit(r); } }
+        }
+    }
+}
+
+// After research/keel-twin's animal/charge (#1340): a burst sends those near it away from it, the nervous further; each checks for a stride and then makes it up.
+const int SHIES = 3000;
+void shy_of(Ride r, int x, int z) {
+    if (r.mounted == 0 && r.unhorsed == 0) { return; }
+    for (int i = 0; i < MATES; i += 1) { int o = i * M; if (r.mate[o + 5] != 0) { continue; } int d = size_(r.mate[o] - x) + size_(r.mate[o + 1] - z); if (d > 24000 || r.mate[o + 3] < 600) { continue; }
+        int away = 1; if (r.mate[o] < x) { away = -1; } int nerve = 500 + (i * 379 + r.mate[o + 7] * 131) % 900; r.mate[o + 11] = SHIES; r.mate[o + 12] = away * nerve * (24000 - d) / 24000; }
+}
+// Up quickly and down slowly, thousandths, by how long it has been since.
+int start_of(int left) { int t = SHIES - left; if (left <= 0) { return 0; } if (t < 500) { return t * 2; } return hold((SHIES - t) * 1000 / 2500, 0, 1000); }
+// Room for each: whoever is pushed over pushes the next.
+void make_room(Ride r) {
+    if (r.mounted == 0 && r.unhorsed == 0) { return; }
+    for (int i = 0; i < MATES; i += 1) { int o = i * M; if (r.mate[o + 5] != 0) { continue; } for (int k = i + 1; k < MATES; k += 1) { int q = k * M; if (r.mate[q + 5] != 0) { continue; } int dz = size_(r.mate[o + 1] - r.mate[q + 1]); if (dz > 3300) { continue; } int dx = r.mate[q] - r.mate[o]; if (size_(dx) >= 2050) { continue; } int by = int_min((2050 - size_(dx)) / 8 + 2, 40); if (dx < 0) { by = 0 - by; } r.mate[o] = r.mate[o] - by; r.mate[q] = r.mate[q] + by; } }
+}
+
+int nearest_foe(Ride r, int x, int z, int within) {
+    int best = -1; int least = within;
+    for (int i = 0; i < FOES; i += 1) { if (r.foe[i * F_ + 2] == 0) { int d = size_(r.foe[i * F_] - x) + size_(r.foe[i * F_ + 1] - z); if (d < least) { least = d; best = i; } } }
+    return best;
+}
+bool passes(int was, int now, int line) { return was > line && now <= line; }
+
+void our_men(Ride r) {
+    make_room(r); int far = r.z;
+    for (int i = 0; i < MATES; i += 1) {
+        int o = i * M; int s = r.mate[o + 5];
+        r.mate[o + 9] = r.mate[o + 9] + STEP_MS;
+        if (s != 0) { continue; }
+        int z = r.mate[o + 1]; int x = r.mate[o]; int to_go = (z - LINE_1) / 1000; int want = 0;
+        if (r.mounted == 1 || r.unhorsed == 1) {
+            // Walk, canter, gallop, as the ground runs out; each line follows the one before.
+            if (r.ms > 3500 + r.mate[o + 8] * 900) { want = 1700; } if (r.ms > 8000 + r.mate[o + 8] * 1000) { want = 6800; } if (to_go < 1330 && r.ms > 9000) { want = 11400 + (i * 37 % 13) * 60; }
+            if (z < LINE_2 - 60000) { want = 6500; } if (z < TOWN_EDGE + 25000) { want = 0; }
+            if (r.town == 0 && z < LINE_2 - 90000) { want = 0; }
+            // They keep with whoever rides in the line with them: the first a length or two ahead, the second knee to knee with him, the third behind.
+            if (r.mounted == 1 && r.speed > 1500 && (z > LINE_1 + 12000 || (r.town == 1 && z < LINE_2 - 8000 && z > TOWN_EDGE + 40000 && r.z > TOWN_EDGE + 40000)) && z - r.z < 90000 && r.z - z < 90000) {
+                int behind = z - r.z - (r.mate[o + 8] - 1) * 15000 + (i * 733 % 9) * 900 - 1200; if (r.speed > 5500) { want = int_min(r.speed, 12000); } want = hold(want + hold(behind / 6, -2200, 2600), 0, 13200);
+            }
+        } else {
+            // On foot, by rushes: one section goes while the others lie and fire.
+            if (r.ms > 4000 && ((r.ms / 4200 + i) % 3 != 0 || to_go < 45)) { want = 3500; } if (z < LINE_2 - 25000) { want = 0; }
+        }
+        int started = start_of(r.mate[o + 11]); if (r.mate[o + 11] > 0) { r.mate[o + 11] = int_max(0, r.mate[o + 11] - STEP_MS); if (r.mate[o + 11] > SHIES - 900) { want = want * 7 / 10; } }
+        int v = r.mate[o + 3]; int most = 90; if (r.mounted == 0 && r.unhorsed == 0) { most = 200; } v += hold(want - v, -most * 2, most); r.mate[o + 3] = v;
+        if (r.mounted == 0 && r.unhorsed == 0) { r.mate[o + 4] = (r.mate[o + 4] + v * STEP_MS / 1000 * 65536 / 1950) & 65535; } else { r.mate[o + 4] = stride_on(r.mate[o + 4], v); }
+        int go = v * STEP_MS / 1000; int next = z - go;
+        // Not into each other, and not into me.
+        int side = 0; if (size_(x - r.x) < 2300 && size_(z - r.z) < 4200) { side = 26; if (x < r.x) { side = -26; } }
+        side += r.mate[o + 12] * started / 1000 * int_min(v, 9000) / 9000 / 11; r.mate[o + 2] = (49152 - r.mate[o + 12] * started / 1000 * 2) & 65535;
+        r.mate[o] = x + side + sine(r.ms * 5 + i * 9000) * v / 11000 / 2600; r.mate[o + 1] = next;
+        if (r.mate[o + 10] > 0) { r.mate[o + 10] = int_max(0, r.mate[o + 10] - STEP_MS); }
+        for (int l = 0; l < 2; l += 1) {
+            int line = LINE_1; if (l == 1) { line = LINE_2; }
+            if (r.works == 0 && l == 1) { continue; }
+            if ((r.mounted == 1 || r.unhorsed == 1) && passes(z - 4300, next - 4300, line)) { r.mate[o + 10] = 740; }
+            if (passes(z, next, line)) { r.crossed += 1; int f = nearest_foe(r, x, line, 9000); if (f >= 0 && r.roll_(100) < 58) { foe_down(r, f); r.hear(S_STRIKE, x, line); } if (r.mounted == 0 && r.unhorsed == 0 && r.roll_(100) < 5 + r.works * 4) { mate_down(r, i); } }
+        }
+        if (v > 5000 && r.ms % 100 == (i % 5) * 20) { r.smoke(x + r.roll_(900) - 450, 180, z + 900 + r.roll_(900), 700 + r.roll_(700), 0); }
+        far = int_min(far, next);
+    }
+    // When the line is broken they go, a few at first and then all.
+    int left = firing(r); int began = 0; for (int i = 0; i < FOES; i += 1) { if (r.foe[i * F_ + 2] != 3) { began += 1; } }
+    if (r.broken == 0 && (left * 100 < began * 55 || r.crossed > 22 || (r.works == 0 && r.crossed > 9))) { r.broken = 1; r.tell(9, 5000); }
+    for (int i = 0; i < FOES; i += 1) {
+        int o = i * F_;
+        if (r.broken == 1 && r.foe[o + 2] == 0 && r.roll_(130) == 0) { r.foe[o + 2] = 2; r.foe[o + 3] = r.roll_(1000); }
+        if (r.foe[o + 2] == 2) { r.foe[o + 1] = r.foe[o + 1] - 3700 * STEP_MS / 1000; if (r.foe[o + 1] < TOWN_EDGE - 20000) { r.foe[o + 2] = 3; } }
+    }
+}
+
+export void puff_of_me(Ride r) { if (r.speed > 4500 && r.ms % 80 == 0) { r.smoke(r.x + r.roll_(900) - 450, 160, r.z + 1500 + r.roll_(700), 700 + r.roll_(600), 0); } }
+
+// The reins, or my own feet.
+export void my_way(Ride r, int keys) {
+    int was = r.z; int bx = r.x;
+    if (r.mounted == 1) {
+        int top = top_speed(r); int v = r.speed;
+        if ((keys & K_ON) != 0) { int most = top; if ((keys & K_STRETCH) != 0) { most = top + 2100; } if (r.wind < 40) { most = 7200; } if (r.mode == 2) { most = 7000; } if (r.mode == 4) { most = 4600; } if (v < most) { v += 62; } }
+        if (v > top && (keys & K_STRETCH) == 0) { v -= 40; }
+        if (r.wind < 40 && v > 7200) { v -= 50; }
+        if ((keys & K_BACK) != 0) { v -= 130; }
+        v = hold(v, 0, top + 2100);
+        int turn = 210 - v * 11 / 1000; if (v < 200) { turn = 150; } if (r.high > 0) { turn = 20; }
+        if ((keys & K_LEFT) != 0) { r.angle = (r.angle + turn) & 65535; } if ((keys & K_RIGHT) != 0) { r.angle = (r.angle - turn) & 65535; }
+        // Left alone he keeps his head the way the others are going, as a troop horse does.
+        if (r.mode == 1 && (keys & (K_LEFT + K_RIGHT)) == 0 && v > 2500 && r.z > TOWN_EDGE) { int off = turned_to(49152 - r.angle); if (size_(off) < 14000) { r.angle = (r.angle + off / 70) & 65535; } }
+        // Breath: a gallop spends it and a walk gives it back.
+        int spend = 0; if (v > 9000) { spend = 235 - horse_can(r.horse, 1) * 3 / 2; } if (v > top + 200) { spend = spend * 3; } if (v < 3600) { spend = -520; } else if (v <= 9000) { spend = -90; } if (spend < 0) { spend = breath_back(r, spend); }
+        r.began += spend; while (r.began >= 1000) { r.began -= 1000; r.wind = int_max(0, r.wind - 1); } while (r.began <= -1000) { r.began += 1000; r.wind = int_min(1000, r.wind + 1); }
+        if ((keys & K_JUMP) != 0 && r.high == 0 && v > 3000) { r.up = 3500; r.hear(S_JUMP, r.x, r.z); }
+        draws_to_water(r, keys); r.speed = v; r.phase = stride_on(r.phase, v);
+        r.x -= cosine(r.angle) * (v * STEP_MS / 1000) / 16384; r.z += sine(r.angle) * (v * STEP_MS / 1000) / 16384;
+    } else {
+        int most = 3900; if (r.mode == 2) { most = 2300; if ((keys & K_STRETCH) != 0) { most = 4600; } }
+        most = on_foot(r, most); int fore = 0; int side = 0; if ((keys & K_ON) != 0) { fore += 1; } if ((keys & K_BACK) != 0) { fore -= 1; } if ((keys & K_LEFT) != 0) { side += 1; } if ((keys & K_RIGHT) != 0) { side -= 1; }
+        int want = 0; if (fore != 0 || side != 0) { want = most; } r.speed += hold(want - r.speed, -400, 260);
+        int a = r.angle; if (side != 0 && fore != 0) { a += side * fore * 8192; if (fore < 0) { a += 32768; } } else if (side != 0) { a += side * 16384; } else if (fore < 0) { a += 32768; }
+        if (want > 0) { r.x -= cosine(a) * (r.speed * STEP_MS / 1000) / 16384; r.z += sine(a) * (r.speed * STEP_MS / 1000) / 16384; } else { r.speed = int_max(0, r.speed - 400); }
+        r.phase = (r.phase + r.speed * STEP_MS / 1000 * 65536 / 2600) & 65535;
+        if ((keys & K_JUMP) != 0 && r.high == 0) { r.up = 2500; }
+    }
+    if (r.up != 0 || r.high > 0) { r.high += r.up * STEP_MS / 1000; r.up -= 9800 * STEP_MS / 1000; if (r.high <= 0) { r.high = 0; r.up = 0; } }
+    if (r.mode >= 4) { return; }
+    if (r.mode == 2) { kept_out(r, bx, was); return; }
+    r.x = hold(r.x, -260000, 260000); if (r.z < 640000) { r.z = 640000; r.speed = 0; } if (r.leg == 0 && r.z > START + 160000) { r.z = START + 160000; } if (r.z > FORM + 160000) { r.z = FORM + 160000; }
+    puff_of_me(r);
+    for (int l = 0; l < 2; l += 1) {
+        int line = LINE_1; if (l == 1) { line = LINE_2; }
+        if (r.works == 0 && l == 1) { continue; }
+        if (passes(was, r.z, line)) {
+            r.over_line = int_max(r.over_line, 1); r.crossed += 1;
+            if (r.mounted == 1 && r.works > 0 && r.high < 160) {
+                // He takes it on his own if he trusts me; if not, he puts a foot in.
+                if (r.roll_(100) < steady(r) - r.works * 12 && r.speed > 4000) { r.up = 3000; r.high = 170; r.hear(S_JUMP, r.x, r.z); r.tell(11, 2500); }
+                else { r.speed = 1500; r.shaken = 900; r.tell(8, 3500); if (r.works > 1 || r.roll_(2) == 0) { horse_hit(r); } }
+            } else if (r.mounted == 1 && r.works > 0) { r.tell(10, 2500); }
+        }
+    }
+}
+void strike(Ride r) {
+    if (r.swing > 0) { return; }
+    r.swing = 520; r.hear(S_STRIKE, r.x, r.z);
+}
+bool stroke_lands(Ride r) {
+    int reach = 3400; if (r.mounted == 0) { reach = 2700; }
+    int fx = -cosine(r.angle + r.look); int fz = sine(r.angle + r.look);
+    for (int i = 0; i < FOES; i += 1) {
+        int o = i * F_; int s = r.foe[o + 2]; if (s != 0 && s != 2) { continue; }
+        int dx = r.foe[o] - r.x; int dz = r.foe[o + 1] - r.z; if (size_(dx) > reach || size_(dz) > reach) { continue; }
+        if (dx * fx + dz * fz > -600 * 16384 && s == 0) { foe_down(r, i); r.downed += 1; r.hear(S_HIT, r.x, r.z); return true; }
+    }
+    return false;
+}
+
+export void turn_head(Ride r, int across, int down) {
+    if (r.state != 0) { return; }
+    if (r.mounted == 1) { r.look = hold(r.look + across, -26000, 26000); } else { r.angle = (r.angle + across) & 65535; }
+    r.tip = hold(r.tip + down, -11000, 9000);
+}
+
+export void tick(Ride r, int keys) {
+    if (r.mode == 0) { return; }
+    r.ms += STEP_MS;
+    if (r.shaken > 0) { r.shaken = int_max(0, r.shaken - STEP_MS); }
+    if (r.mode == 2) { round_camp(r); if (r.roll_(700) == 0) { int k = r.roll_(12); r.hear(S_NEIGH, line_x(0), line_z(k)); } if (r.roll_(260) == 0) { r.hear(S_SNORT, line_x(r.roll_(3)), line_z(r.roll_(12))); } if (r.state == 0) { my_way(r, keys); fit_tick(r, keys); own_life(r, keys); if (far_off(r, 1800, -39800) > 9000) { r.played = 1; } } return; }
+    if (r.state == 1) {
+        // Down goes the horse, and I go on over his head.
+        int t = r.ms - r.since; if (t < 700) { r.speed = r.speed * 95 / 100; r.z -= r.speed * STEP_MS / 1000; } else { r.speed = 0; }
+        if (t > 2600) { r.state = 0; r.mounted = 0; r.unhorsed = 1; r.horse = NO_HORSE; r.x -= 1500; r.z -= 900; r.high = 0; r.up = 0; r.tip = 0; r.phase = 0; r.shaken = 0; }
+    } else if (r.state == 0) {
+        my_way(r, keys);
+        if (r.swing > 0) { int was = r.swing; r.swing = int_max(0, r.swing - STEP_MS); if (r.swing > 120 && r.swing < 470 && stroke_lands(r)) { r.swing = 120; } } else if ((keys & K_STRIKE) != 0) { strike(r); }
+        if (r.mounted == 1 && r.look != 0 && (keys & (K_LEFT + K_RIGHT)) != 0) { r.look = r.look * 97 / 100; }
+    }
+    our_men(r); wings_(r, true); calls_(r); first_leg(r); if (r.state != 2 && r.leg == 0) { their_fire(r); } fit_tick(r, keys); own_life(r, keys);
+    if (r.mounted == 1 && r.wind == 39 && r.state == 0) { r.tell(3, 3000); }
+    if (r.state != 0) { return; }
+    int left = firing(r);
+    if (r.broken == 1 && r.town == 1 && r.z < TOWN_EDGE) { finish(r, 2); }
+    if (left > 0) { r.asked = r.ms; }
+    int wait = 4000; if (r.town == 1 && r.mounted == 1) { wait = 26000; if (r.z < LINE_2 - 30000) { wait = 150000; } }
+    if (r.ms - r.asked > wait) { finish(r, 1); }
+    if (riding_(r) * 100 < MATES * 22 && r.broken == 0) { finish(r, 4); }
+    if (r.ms > 660000) { if (r.broken == 1) { finish(r, 1); } else { finish(r, 4); } }
+}
+
+// What it was worth to the brigade: hundredths added to the weight of its attack.
+export int worth_of(Ride r) {
+    int n = int_min(r.downed, 5);
+    if (r.end_ == 2) { return 13 + n; } if (r.end_ == 1) { if (r.over_line != 1) { return -2; } return 8 + n; }
+    if (r.end_ == 3) { if (r.over_line == 1) { return 2 + n; } return -5; }
+    if (r.end_ == 4) { return -9 + n; }
+    return 0;
+}
+
+// ---- the depot ---------------------------------------------------------------------------------------------------
+// Laid out as research/keel-twin/lib/remount/depot.cap has it. People stand where it says they do.
+export const int WHO_MAJOR = 1; export const int WHO_FARRIER = 2; export const int WHO_WATER = 3; export const int WHO_SENTRY = 4; export const int WHO_TRAIN = 5; export const int WHO_FEED = 6; export const int WHO_LINES = 7; export const int WHO_CANAL = 8; export const int WHO_HORSE = 10;
+const int SERGEANT_X = -25300; const int SERGEANT_Z = 700;
+int line_x(int i) { return 31500 + i * 7620; }
+int line_z(int k) { return -27000 + k * 1524; }
+export void to_camp(Ride r, int horse, int lost, int seed) { r.dark = 0;
+    r.mode = 2; r.unhorsed = 0; r.cheek = 0; r.horse = horse; r.mounted = 0; r.offered = lost; r.met = 0; r.asked = 0; r.watered = 0; r.fed = 0; r.trust = 0; r.shod = 0; r.end_ = 0;
+    r.x = 1800; r.z = -37300; r.angle = 16384; r.look = 0; r.tip = 0; r.speed = 0; r.high = 0; r.up = 0; r.state = 0; r.ms = 0; r.shaken = 0; r.hurt = 3; r.wind = 1000; r.seed = (seed & 0xFFFFFF) + 5; r.played = 0; fit_fresh(r); r.word = 0; r.until = 0; r.heard[0] = 0; r.city[STILL_] = 0; r.city[SPOKE] = 0; r.city[AWAY] = 0; r.since = 0; if (horse == NO_HORSE) { r.tell(28, 7000); } else { r.mounted = 1; r.tell(45, 8000); }
+    for (int i = 0; i < PUFFS; i += 1) { r.puff[i * PF + 3] = -100000; }
+}
+bool in_box(int x, int z, int x0, int z0, int x1, int z1) { return x > x0 && x < x1 && z > z0 && z < z1; }
+bool shut(Ride r, int x, int z) {
+    int e = 350; if (r.mounted == 1) { e = 900; }
+    if (x < -88000 || x > 70000 || z < -43300 || z > 60000) { return true; }
+    // Tents, tanks, bales, carts.
+    for (int j = 0; j < 2; j += 1) { for (int i = 0; i < 6; i += 1) { int dx = x - (22468 - j * 7600); int dz = z - (-25500 + i * 7000); if (dx * dx + dz * dz < (2100 + e) * (2100 + e)) { return true; } } }
+    for (int i = 0; i < 2; i += 1) { int dx = x - (-20000 + i * 3300); int dz = z + 32500; if (dx * dx + dz * dz < (1300 + e) * (1300 + e)) { return true; } }
+    for (int i = 0; i < 3; i += 1) { int tx = -24000 + i * 4200; if (in_box(x, z, tx - 450 - e, -29000 - e, tx + 450 + e, -20000 + e)) { return true; } }
+    if (in_box(x, z, -6600 - e, -28600 - e, 3000 + e, -24000 + e) || in_box(x, z, 4900 - e, -29000 - e, 12600 + e, -26000 + e)) { return true; }
+    if (size_(x - SERGEANT_X) + size_(z - SERGEANT_Z) < 500 + e) { return true; }
+    // The boards by the railway, and the table by the tents.
+    if (in_box(x, z, 4400 - e, -43000 - e, 12000 + e, -39900 + e) || in_box(x, z, 25500 - e, -18200 - e, 29000 + e, -14700 + e)) { return true; }
+    // The Major's tent, and his table.
+    if (near_rail(x, z, e, -31150, -4850, -26850, -4850) || near_rail(x, z, e, -31150, -1150, -26850, -1150) || near_rail(x, z, e, -31150, -4850, -31150, -1150) || (r.mounted == 1 && in_box(x, z, -31200, -4900, -26000, -1100)) || in_box(x, z, -28900 - e, -4400 - e, -27700 + e, -3600 + e)) { return true; }
+    // The railed yard and its race, and the smith's fire and anvil.
+    if (near_rail(x, z, e, -14000, 13500, 4000, 13500) || near_rail(x, z, e, 4000, 13500, 4000, 29500) || near_rail(x, z, e, -14000, 29500, 4000, 29500) || near_rail(x, z, e, -14000, 17100, -14000, 29500) || near_rail(x, z, e, 4950, 13500, 4950, 26900)) { return true; }
+    if (near_rail(x, z, e, -15000, -13000, 9000, -13000) || near_rail(x, z, e, 9000, -13000, 9000, 9000) || near_rail(x, z, e, -15000, 9000, 9000, 9000) || near_rail(x, z, e, -15000, 1200, -15000, 9000) || near_rail(x, z, e, -15000, -13000, -15000, -2600)) { return true; }
+    if (in_box(x, z, -25700 - e, 22500 - e, -23000 + e, 23500 + e)) { return true; }
+    for (int i = 0; i < 3; i += 1) { if (in_box(x, z, -20800 - e, 13400 + i * 2300 - e, -16000 + e, 14200 + i * 2300 + e)) { return true; } if (in_box(x, z, line_x(i) - 1600 - e, line_z(0) - 700 - e, line_x(i) + 1100 + e, line_z(11) + 700 + e) && r.mounted == 1) { return true; } }
+    return false;
+}
+bool near_rail(int x, int z, int e, int x0, int z0, int x1, int z1) { return in_box(x, z, int_min(x0, x1) - e, int_min(z0, z1) - e, int_max(x0, x1) + e, int_max(z0, z1) + e); }
+void kept_out(Ride r, int x, int z) {
+    if (!shut(r, r.x, r.z)) { return; }
+    if (r.high > 500 && r.mounted == 1) { return; }
+    if (!shut(r, r.x, z)) { r.z = z; } else if (!shut(r, x, r.z)) { r.x = x; } else if (!shut(r, x, z)) { r.x = x; r.z = z; r.speed = 0; }
+}
+bool lost_(Ride r, int k) { return ((r.offered >> k) & 1) == 1; }
+export int near_of(Ride r) {
+    if (r.mode != 2) { return 0; }
+    int best = 0; int least = 4200;
+    int d = far_off(r, MAJOR_X, MAJOR_Z); if (d < 5800) { least = d; best = WHO_MAJOR; }
+    d = far_off(r, -23500, 21700); if (d < least) { least = d; best = WHO_FARRIER; }
+    d = far_off(r, -15600, 1700); if (d < least) { least = d; best = WHO_SENTRY; }
+    d = far_off(r, -1100, -23400); if (d < least) { least = d; best = WHO_FEED; }
+    d = far_off(r, 34500, -8500); if (d < least) { least = d; best = WHO_LINES; }
+    d = far_off(r, 86000 * -1, hold(r.z, -30000, 40000)); if (d < least) { least = d; best = WHO_CANAL; }
+    d = far_off(r, 1800, -39800); if (d < least) { least = d; best = WHO_TRAIN; }
+    for (int i = 0; i < 3; i += 1) { d = far_off(r, -24000 + i * 4200, hold(r.z, -29000, -20000)); if (d < 2600 && d < least) { least = d; best = WHO_WATER; } }
+    if (r.mounted == 0) { for (int k = 0; k < HORSES_; k += 1) { if (!lost_(r, k)) { d = far_off(r, line_x(0) - 900, line_z(k)); if (d < 3700 && d < least) { least = d; best = WHO_HORSE + k; } } } }
+    return best;
+}
+export int far_off(Ride r, int x, int z) { return size_(r.x - x) + size_(r.z - z); }
+
+string he(int k) { if (k == 4 || k == 9) { return "She"; } return "He"; }
+export string him(int k) { if (k == 4 || k == 9) { return "her"; } return "him"; }
+export string title_of(int who) {
+    if (who == WHO_MAJOR) { return "Major Paterson"; } if (who == WHO_FARRIER) { return "The farrier"; } if (who == WHO_WATER) { return "The troughs"; } if (who == WHO_SENTRY) { return "The sentry"; } if (who == WHO_TRAIN) { return "The siding"; } if (who == WHO_FEED) { return "The forage stack"; } if (who == WHO_LINES) { return "The picket lines"; } if (who == WHO_CANAL) { return "The Sweet Water Canal"; }
+    if (who >= WHO_HORSE) { return horse_name(who - WHO_HORSE); }
+    return "";
+}
+// What the Major says is made up for the game, and so is what everybody says.
+export string spoken(Ride r, int who) {
+    if (who == WHO_MAJOR) {
+        if (r.cheek == 3 && r.met == 0) { return "Let him be, Sergeant. I have been called worse by editors."; }
+        if (r.cheek == 4 && r.met == 0) { return "Now, trooper. The first line is fit to go. They are not all alike, so take your time."; }
+        if (r.cheek > 0 && r.cheek < 3 && r.met == 0) { return "The Major looks up from his papers."; }
+        if (r.mounted == 1) { return "You have your horse. Water him, let the farrier see his feet, and be on the train tonight."; }
+        if (r.met == 1) { return "First line, under the tents. Walk along their heads and see who looks at you."; }
+        if (r.horse != NO_HORSE) { return "You already have a sound horse, and there are men here with none. Look about by all means."; }
+        if (r.offered == 0) { return "No horse, trooper? Then you have come to the right tent. The regiment can wait an hour for the right horse."; }
+        return "Lost him? I am sorry. It is a hard thing to walk back from. Sit a moment. You will not find the same one, and you should not look for him.";
+    }
+    if (who == WHO_FARRIER) { if (r.mounted == 0) { return "Bring me a horse and I will look at his feet."; } if (r.shod == 1) { return "Those will carry him to Damascus."; } return "Off hind is worn thin. Give me a quarter of an hour and he will not put a foot wrong."; }
+    if (who == WHO_FEED) { if (r.mounted == 0) { return "Baled hay and sacks of grain, three feeds a day. What goes in comes out again, and the carts take that away every morning."; } if (r.fit[H_FEED] > 900) { return "He has a full nosebag and no interest in you."; } return "A nosebag of grain, and time to eat it. Out past the railhead there will be days with neither."; }
+    if (who == WHO_LINES) { return "A rope along the ground, five feet of it to a horse, a head rope each, and a heel rope to a peg behind. They are taught to stand this way here, because it is how they will spend every night until the war ends."; }
+    if (who == WHO_CANAL) { return "Fresh water from the Nile, brought across the desert to Ismailia. The Suez Canal could not have been dug without it, and this army could not stay without it either."; }
+    if (who == WHO_WATER) { if (r.mounted == 0) { return "Twice a day the whole depot comes here to drink. It takes most of the morning, and then it is nearly time to begin again."; } if (r.fit[H_WATER] > 900) { return $"{he(r.horse)} has had {fill(r.horse)} fill."; } return $"{he(r.horse)} pulls towards the water. A horse remembers who let {him(r.horse)} drink."; }
+    if (who == WHO_SENTRY) { return "New horses go loose in here first, so they learn the ropes before anybody asks them to stand on one. There are about two thousand animals in the depot at a time. The rough-riders start in the morning, if you want to see a man fly."; }
+    if (who == WHO_TRAIN) { if (r.mounted == 1) { return "The wagon is waiting. The line runs up through Kantara and across Sinai to the front."; } if (r.horse != NO_HORSE) { return "The train goes back up the line when you are ready."; } return "There is no sense going back up the line on foot. The Major has the tent on the far side, past the troughs."; }
+    if (who >= WHO_HORSE) { int k = who - WHO_HORSE; List<int> n = nature_of(k); return $"{n[0] / 12} years old, {n[1] / 4}.{n[1] % 4} hands. {he(k)} is " + sort_text(k) + ". " + points_of(k) + " " + sign_of(k); }
+    return "";
+}
+export string fill(int k) { if (k == 4 || k == 9) { return "her"; } return "his"; }
+export string sort_text(int k) { if (k == 3) { return "a biter, and dislikes company"; } if (k == 4) { return "inquisitive, and must see everything"; } if (k == 5) { return "a horse that must be in front"; } return horse_sort(k); }
+string points_of(int k) {
+    int fast = horse_can(k, 0); int wind = horse_can(k, 1); int nerve = horse_can(k, 2); string a = "Fast enough"; if (fast > 72) { a = "Very fast"; } if (fast < 45) { a = "Not fast"; }
+    string b = "fair wind"; if (wind > 66) { b = "goes all day"; } if (wind < 45) { b = "short of wind"; } string c = "will stand most noise"; if (nerve > 68) { c = "will stand any noise"; } if (nerve < 45) { c = "will not stand noise"; } return a + ", " + b + ", " + c + ".";
+}
+string sign_of(int k) {
+    if (k == 0) { return "He looks you over once and goes back to his hay."; } if (k == 1) { return "He has not stopped moving since you came."; } if (k == 2) { return "One eye opens."; } if (k == 3) { return "The ears go flat. The groom keeps an arm's length away."; }
+    if (k == 4) { return "She has already been through your pockets."; } if (k == 5) { return "He leans on the rope as if it were a race."; } if (k == 6) { return "He yawns."; } if (k == 7) { return "A tent flap moves, and he shakes all over."; }
+    if (k == 8) { return "He is trying to eat the rope."; } if (k == 9) { return "She turns to see what you think you are doing."; } if (k == 10) { return "He puts his nose in your hand."; } return "He sways from foot to foot, waiting for something to happen.";
+}
+// Up to one thing that can be done with whoever this is; "" if nothing.
+export string offer_of(Ride r, int who) {
+    if (who == WHO_MAJOR && r.met == 0 && r.horse == NO_HORSE) { if (r.cheek == 0) { return "Ask him for a horse"; } if (r.cheek == 4) { return "Thank him and go to the lines"; } return ""; }
+    if (who == WHO_FARRIER && r.mounted == 1 && r.shod == 0) { return "Have him shod"; }
+    if (who == WHO_WATER && r.mounted == 1 && (r.watered == 0 || r.fit[H_WATER] < 850)) { return $"Let {him(r.horse)} drink"; }
+    if (who == WHO_FEED && r.mounted == 1 && (r.fed == 0 || r.fit[H_FEED] < 850)) { return $"Let {him(r.horse)} eat"; }
+    if (who == WHO_TRAIN && r.played == 1 && r.horse != NO_HORSE) { return "Go back to the front"; }
+    if (who >= WHO_HORSE && r.horse == NO_HORSE) { if (r.met == 0) { return ""; } return $"Take {horse_name(who - WHO_HORSE)}"; }
+    return "";
+}
+// A second, less respectful thing to say. Only the once.
+export string cheek_of(Ride r, int who) { if (who == WHO_MAJOR && r.met == 0 && r.cheek == 0 && r.horse == NO_HORSE) { return "You got a horse for us, Banjo?"; } return ""; }
+export void be_cheeky(Ride r, int who) { if (cheek_of(r, who) == "") { return; } r.cheek = 1; r.since = r.ms; r.hear(S_CHEEK, r.x, r.z); r.tell(25, 1900); }
+// I say it, the sergeant hears it, and then the Major speaks. cheek: 1 said, 2 answered, 3 forgiven, 4 sent to the lines, which is also where asking politely leads.
+void answered(Ride r) {
+    int t = r.ms - r.since;
+    if (r.cheek == 1 && t >= 1850) { r.cheek = 2; r.hear(S_SERGEANT, SERGEANT_X, SERGEANT_Z); r.tell(24, 3500); }
+    if (r.cheek == 2 && t >= 5400) { r.cheek = 3; r.hear(S_MAJOR, MAJOR_X, MAJOR_Z); r.tell(100 + WHO_MAJOR, 3700); }
+    if (r.cheek == 3 && t >= 9300) { orders(r); }
+}
+void orders(Ride r) { r.cheek = 4; r.since = r.ms; r.hear(S_ORDERS, MAJOR_X, MAJOR_Z); r.tell(100 + WHO_MAJOR, 7000); }
+// Nothing is pressed here either. Whoever he comes up to speaks, and what can be done is done by stopping there. With the Major it is a matter of
+// manners: stop at the mouth of the tent and he will be asked what he wants; walk up to the table and he says something he should not.
+const int STILL_ = 0; const int SPOKE = 1; const int AWAY = 2;
+void round_camp(Ride r) {
+    if (r.state != 0) { return; }
+    if (r.cheek > 0 && r.cheek < 4) { answered(r); return; }
+    int who = near_of(r); bool still = r.speed < 200; if (still) { r.city[STILL_] = r.city[STILL_] + STEP_MS; } else { r.city[STILL_] = 0; }
+    if (who == 0) { r.city[AWAY] = r.city[AWAY] + STEP_MS; if (r.city[AWAY] > 2500) { r.city[SPOKE] = 0; } return; } r.city[AWAY] = 0;
+    if (who == WHO_MAJOR && r.met == 0 && r.horse == NO_HORSE) {
+        if (r.cheek == 4) { if (r.ms - r.since > 7000) { r.met = 1; r.tell(26, 8000); r.city[SPOKE] = who; } return; }
+        if (far_off(r, MAJOR_X, MAJOR_Z) < 2100) { be_cheeky(r, who); return; }
+        if (r.city[SPOKE] != who) { r.city[SPOKE] = who; r.city[STILL_] = 0; r.tell(100 + who, 5500); } else if (r.city[STILL_] > 4200) { orders(r); }
+        return;
+    }
+    if (r.city[SPOKE] != who) { if (r.ms > r.until || who >= WHO_HORSE) { r.city[SPOKE] = who; r.city[STILL_] = 0; int n = 6000; if (who >= WHO_HORSE) { n = 8000; } r.tell(100 + who, n); } return; }
+    int need = 1800; if (who == WHO_TRAIN) { need = 3500; } if (who >= WHO_HORSE) { need = 5000; }
+    if (r.city[STILL_] >= need && offer_of(r, who) != "") { r.city[STILL_] = 0; choose_(r, who); if (who == WHO_TRAIN) { r.tell(27, 5000); } }
+}
+export void choose_(Ride r, int who) {
+    if (offer_of(r, who) == "") { return; }
+    if (who == WHO_MAJOR) { if (r.cheek == 0) { orders(r); } else { r.met = 1; } }
+    if (who == WHO_FARRIER) { r.shod = 1; r.trust += 1; fit_add(r, H_MOOD, 60); r.tell(21, 4000); }
+    if (who == WHO_WATER) { if (r.watered == 0) { r.trust += 1; } r.watered = 1; r.tell(22, 4000); }
+    if (who == WHO_FEED) { if (r.fed == 0) { r.trust += 1; } r.fed = 1; r.tell(23, 4000); }
+    if (who == WHO_TRAIN) { r.state = 2; r.since = r.ms; r.end_ = 5; }
+    if (who >= WHO_HORSE) { r.horse = who - WHO_HORSE; fit_new_horse(r); r.mounted = 1; r.x = line_x(0) - 5200; r.z = line_z(who - WHO_HORSE); r.angle = 16384; if (r.z > 0) { r.angle = 49152; } r.look = 0; r.tip = 0; r.speed = 0; r.tell(20, 6000); if (r.horse == 4 || r.horse == 10) { r.trust += 1; } r.hear(S_SNORT, r.x, r.z); }
+}
+
+// ---- words ------------------------------------------------------------------------------------------------------
+export string word_of(Ride r) {
+    if (r.ms > r.until) { return ""; }
+    int w = r.word; if (w >= 100 + WHO_HORSE) { return horse_name(w - 100 - WHO_HORSE) + ". " + spoken(r, w - 100); } if (w == 100 + WHO_MAJOR || w == 100 + WHO_FARRIER || w == 100 + WHO_SENTRY) { return "“" + spoken(r, w - 100) + "”"; } if (w > 100) { return spoken(r, w - 100); }
+    if (w >= 40 && w < 60) { return fit_word(r, w); }
+    if (w == 26) { return "“First line, under the tents.” Stand with one for a while and he is yours. Walk on, and he is not."; }
+    if (w == 27) { return "The train pulls out before you have sat down."; }
+    if (w == 28) { return "The remount depot at Moascar, by the Canal. Major Paterson’s tent is on the far side, past the troughs."; }
+    if (w == 1) { return "Two miles and more behind you, and the last mile to go. Do not gallop until the ground runs out. He has to have breath left at the trenches."; }
+    if (w == 31) { return "Half past four, and the first half-mile behind you at a walk. There is a rise ahead. Beersheba is five miles off, and from here you would not know it was there."; }
+    if (w == 32) { return "There it is, five miles down the slope, with the sun going down beyond it. Pull up for a moment if you want to look. They can see you too."; }
+    if (w == 2) { return "Horses back to the holders. One man in four stays with them. The rest go in on foot, by rushes."; }
+    if (w == 3) { return horse_name(r.horse) + " is blown. Ease him."; }
+    if (w == 4) { return horse_name(r.horse) + " shies at the burst."; }
+    if (w == 5) { return horse_name(r.horse) + " is hit, and goes on."; }
+    if (w == 6) { return "Your horse is down. Get up. Go on with the others."; }
+    if (w == 7) { return "You are hit. You can still go on."; }
+    if (w == 8) { return "He puts a foot in the trench and comes up on his knees."; }
+    if (w == 9) { return "Their line is breaking."; }
+    if (w == 10) { return "Over."; }
+    if (w == 11) { return "He takes it on his own."; }
+    if (w == 20) { return horse_name(r.horse) + " is yours. Walk him to the water, or to the farrier, and then to the train."; }
+    if (w == 21) { return "New shoes all round."; }
+    if (w == 25) { return "“You got a horse for us, Banjo?”"; }
+    if (w == 24) { return "“You watch your mouth, mate! Don’t you know that’s Major Paterson?”"; }
+    if (w == 23) { return "He eats, and lets you stand with him."; }
+    if (w == 22) { return "He drinks for a long time."; }
+    return "";
+}
+export string end_title(Ride r) {
+    if (r.end_ == 1) { return "The trenches are taken"; } if (r.end_ == 2) { return "Into the town"; } if (r.end_ == 3) { return "You are hit"; } if (r.end_ == 4) { return "Thrown back"; }
+    return "";
+}
+export string end_words(Ride r) {
+    string s = "";
+    if (r.end_ == 1) { s = "It is suddenly quiet. Men sit down where they are."; }
+    if (r.end_ == 2) { s = "The street is empty. The horses smell the wells before you see them."; }
+    if (r.end_ == 3) { s = "Somebody turns you over, and says you will do. It is a long way back to the dressing station."; }
+    if (r.end_ == 4) { s = "Too few got there. Those who can, come back after dark."; }
+    if (r.horse == NO_HORSE) { s = s + " Your horse is out on the plain. You will have to go down to Moascar and see Major Paterson about another."; }
+    else { s = s + " " + horse_name(r.horse) + " is standing, and wants water."; }
+    return s;
+}
+
+// Which way he faces, as a compass has it. At Beersheba it is the true bearing of the real ground; the others are laid out so that their sun and moon
+// stand where they should, and are supposed.
+export int bearing_of(Ride r) { int nought = 50827; if (r.mode == 5) { nought = 49152; } if (r.mode == 6) { nought = 9466; if (r.act == 5) { nought = 42234; } } if (r.mode == 7) { nought = 60075; if (r.act == 2 || r.act == 3) { nought = 36409; } if (r.act == 4) { nought = 3641; } } if (r.mode == 8) { nought = numbers("58254 38229 21845 21845 21845 56434")[int_min(r.act, 5)]; } if (r.mode == 9) { nought = numbers("60985 60985 60985 49152 32768 2731")[int_min(r.act, 5)]; } if (r.mode == 11) { nought = 0; if (r.act == 2) { nought = 49152; } } if (r.mode == 10) { nought = 0; if (r.act == 1) { nought = 49152; } } if (r.mode == 1 && r.town == 1) { nought = 34734; } if (r.mode == 2) { nought = 16257; } if (r.mode == 4) { nought = 54451; } int by = r.angle; if (r.mounted == 1) { by += r.look; } return (nought - by + 131072) & 65535; }
+// And which way Beersheba lies while he is riding at it; -1 if he is not.
+export int town_bears(Ride r) { if (r.mode != 1 || r.town == 0) { return -1; } return (34734 - facing_to(-r.x, -r.z) + 131072) & 65535; }
+
+// ---- the picture --------------------------------------------------------------------------------------------------
+export int step_of(int phase, int frames) { return (phase & 65535) * frames / 65536; }
+export void mounted_man(Ride r, int x, int y, int z, int angle, int speed, int phase, int who, int coat, int charge, bool far) { mounted_high(r, x, y, z, angle, speed, phase, who, coat, charge, far, 0); }
+// high: how far his head is thrown up, thousandths.
+void mounted_high(Ride r, int x, int y, int z, int angle, int speed, int phase, int who, int coat, int charge, bool far, int high) {
+    int p = pace_of(speed); int f = step_of(phase, frames_of(p)); int k = 0; if (far) { k = 1; }
+    int wet = 0; if (r.mode == 1) { wet = hold(r.ms / 50000, 0, 5); } r.show(horse_model(p, f, far), x, y, z, angle, 0, 0, with_(coat, wet, 0 - high * 5, 0));
+    int sx = seat_x(p, f); int m = RIDER + who * 2 + k; if (charge == 1) { m = CHARGER + who * 2 + k; }
+    r.show(m, x + sx * cosine(angle) / 16384, y + seat_y(p, f), z - sx * sine(angle) / 16384, angle, seat_tip(p, f) * 2 / 3, 0, 0);
+}
+export void rider_on(Ride r, int x, int z, int angle, int speed, int phase, int i) { mounted_man(r, x, 0, z, angle, speed, phase, i % 3, numbers("0 1 5 0 2 1")[i % 6], 0, size_(x - r.x) > 16000); }
+// The guns. Theirs: a Maxim on either flank of the first trench, where the bursts come from, and field guns before the town. Ours: a battery behind the start.
+const int CREW = 286; const int C_SERVER = 290; const int C_LAYER = 292; const int C_LOADER = 294; const int C_MG = 296; const int C_THEIRS = 300; const int C_UP = 304;
+const int BACK_ = 264; export const int ADVANCE = 266;
+export const int MAXIM_ = 256; export const int KRUPP_ = 258; export const int THIRTEEN_ = 260; export const int LIMBER_ = 262;
+export void gun_at(Ride r, int model, int x, int y, int z, int angle) { int far = size_(x - r.x) + size_(z - r.z); if (far > 600000) { return; } int k = 0; if (far > 34000) { k = 1; } r.show(model + k, x, y, z, angle, 0, 0, 0); }
+// One of a crew, placed by the gun's own measure: fore along its barrel, across to its right, and turned from the way it points.
+void hand_(Ride r, int model, int x, int z, int angle, int fore, int across, int turn, int down) {
+    int px = x - fore * cosine(angle) / 16384 + across * sine(angle) / 16384; int pz = z + fore * sine(angle) / 16384 + across * cosine(angle) / 16384; int far = size_(px - r.x) + size_(pz - r.z);
+    if (far > 400000) { return; } int k = 0; if (far > 30000) { k = 1; } r.show(model + k, px, rise(r, px, pz) - down, pz, (angle + turn) & 65535, 0, 0, 0);
+}
+void guns_of_both(Ride r) {
+    bool given_up = r.broken > 0 || r.z < LINE_1;
+    for (int g = 0; g < 2; g += 1) { int x = (g * 2 - 1) * 95000; gun_at(r, MAXIM_, x, rise(r, x, LINE_1) + 520, LINE_1 + 900, 16384); if (given_up) { hand_(r, C_UP, x, LINE_1, 16384, -300, 700, 0, 950); hand_(r, C_UP, x, LINE_1, 16384, -350, -800, 900, 950); } else { hand_(r, C_MG, x, LINE_1, 16384, -720, 0, 0, 200); hand_(r, C_MG + 2, x, LINE_1, 16384, -420, 640, 7000, 200); } }
+    if (r.town == 0) { return; }
+    for (int i = 0; i < 3; i += 1) { int x = their_gun(i); gun_at(r, KRUPP_, x, rise(r, x, GUNS_Z), GUNS_Z, 16384 + i * 500 - 400); }
+    for (int i = 0; i < 3; i += 1) { int x = their_gun(i); int a = 16384 + i * 500 - 400; if (given_up) { for (int k = 0; k < 3; k += 1) { hand_(r, C_UP, x, GUNS_Z, a, 1700 - k * 300, 1500 + k * 900, k * 1300 - 1000, 0); } continue; }
+        hand_(r, C_THEIRS, x, GUNS_Z, a, -1500, 620, -6000, 0); hand_(r, C_THEIRS + 2, x, GUNS_Z, a, -2300, -760, 5000, 0); hand_(r, C_THEIRS + 2, x, GUNS_Z, a, -4200, 1500, 900, 0); }
+    for (int i = 0; i < 4; i += 1) { int x = our_gun(i); int z = START + 26000; int t = (r.ms + i * 2340) % 9360; bool near = size_(x - r.x) + size_(z - r.z) < 34000 && t < 700 && r.ms > 2400;
+        if (near) { int k = 0; if (t > 320) { k = 1; } r.show(BACK_ + k, x, rise(r, x, z), z + 60 - t / 12, 49152, 0, 0, 0); } else { gun_at(r, THIRTEEN_, x, rise(r, x, z), z, 49152); }
+        // The layer keeps his eye to it; the loader stoops to the breech after each shot, and one more brings the next round.
+        hand_(r, C_LAYER, x, z, 49152, -900, 640, 0, 0); if (t > 1400 && t < 5200) { hand_(r, C_SERVER, x, z, 49152, -1750, -620, 6500, 0); } else { hand_(r, C_LOADER, x, z, 49152, -1900, -900, 9000, 0); } hand_(r, C_LOADER, x, z, 49152, -3600 - i % 2 * 700, 1300, 1500, 0); gun_at(r, LIMBER_, x + 4200, rise(r, x + 4200, z + 11000), z + 11000, 49152); }
+}
+// ---- the rest of the two regiments ----
+// Beyond the men near me the lines go on to either side, five yards from man to man. They ride where their line rides; a few of them fall. They are there
+// to be seen: what they do changes nothing.
+int odd_(int i, int k) { int h = (i * 7919 + k * 104729 + 12345) & 0x7FFFFFFF; h = (h * 1103515245 + 12345) & 0x7FFFFFFF; return (h >> 9) % 1000; }
+int line_of(Ride r, int l, int what) { int n = 0; int s = 0; for (int i = l * 13; i < l * 13 + 13; i += 1) { int o = i * M; if (r.mate[o + 5] == 0) { n += 1; if (what == 0) { s += r.mate[o + 1] / 1000; } else { s += r.mate[o + 3]; } } } if (n == 0) { return -1; } if (what == 0) { return s * 1000 / n; } return s / n; }
+int leap_(int z, int line) { int d = size_(z - 2000 - line); if (d > 3900) { return 0; } return 950 - d * d / 16010; }
+void wings_(Ride r, bool dust) {
+    if (r.town == 0 || (r.mounted == 0 && r.unhorsed == 0)) { return; }
+    for (int l = 0; l < 3; l += 1) {
+        int base = line_of(r, l, 0); if (base < 0) { continue; } int v = line_of(r, l, 1); int lead = r.mate[l * 13 * M + 4];
+        for (int i = l; i < WING * 2; i += 3) {
+            int side = 1; int k = i / 6; if (i % 6 > 2) { side = -1; } int x = side * (34000 + k * 4600) + odd_(i, 1) * 2 - 1000; if (l == 2) { x += 2300; }
+            int z = base + odd_(i, 2) * 9 - 4500 + sine(r.ms / 3 + i * 5000) / 14; int end = LINE_1 + 40000 + odd_(i, 4) * 1100; bool falls = odd_(i, 3) < 80;
+            if (falls && z < end && r.leg == 0) { if (!dust && size_(end - r.z) < 500000) { r.show(H_HALT + 1, x, rise(r, x, end) + 330, end, 49152 + odd_(i, 5) * 20, 0, 16000, i % 4); r.show(RIDER + i % 3 * 2 + 1, x + 1900, rise(r, x, end) + 260, end - 1700, 49152 + odd_(i, 6) * 30, 15000, 0, 0); } continue; }
+            if (dust) { if (v > 4500 && (r.ms / STEP_MS + i * 7) % 46 == 0) { r.smoke(x, 300, z + 1800, 1500 + odd_(i, 7), 0); } continue; }
+            int h = 0; if (size_(x) < 100000 && r.works > 0) { h = leap_(z, LINE_1) + leap_(z, LINE_2); } int charge = 0; if (z < LINE_1 + 420000) { charge = 1; }
+            mounted_man(r, x, rise(r, x, z) + h, z, 49152 + odd_(i, 8) - 500, v, (lead + odd_(i, 9) * 65) & 65535, i % 3, numbers("0 1 5 0 2 1 0 3 1 6 0 1")[odd_(i, 10) % 12], charge, true);
+        }
+    }
+}
+export void scene_of(Ride r) {
+    r.view[0] = 0;
+    if (r.mode == 1) {
+        guns_of_both(r); wings_(r, false);
+        for (int i = 0; i < MATES; i += 1) {
+            int o = i * M; int x = r.mate[o]; int z = r.mate[o + 1]; int s = r.mate[o + 5]; int far = size_(x - r.x) + size_(z - r.z);
+            if (far > 700000) { continue; }
+            int y = rise(r, x, z); bool f = far > 38000;
+            if (r.mounted == 0 && r.unhorsed == 0) {
+                int k = 1; if (far < 30000) { k = 0; }
+                if (s == 1) { r.show(ADVANCE + 18 + k, x, y + 160, z, r.mate[o + 2] + i * 2000, 15600, 0, 0); }
+                else if (r.mate[o + 3] < 400) { r.show(ADVANCE + 16 + k, x, y, z, r.mate[o + 2], 0, 0, 0); }
+                else { r.show(ADVANCE + step_of(r.mate[o + 4] + i * 7000, 8) * 2 + k, x, y, z, r.mate[o + 2], 0, 0, 0); }
+                continue;
+            }
+            if (s == 1) { int t = int_min(r.mate[o + 9], 700); r.show(H_HALT + 1, x, y + 330 * t / 700, z, r.mate[o + 2] + i * 700, 0, 16000 * t / 700, r.mate[o + 7]); r.show(RIDER + r.mate[o + 6] * 2 + 1, x + 1900, y + 260, z - 1700 * t / 700, r.mate[o + 2] + i * 3000, 15000 * t / 700, 0, 0); continue; }
+            int h = 0; int a = r.mate[o + 10]; if (a > 0) { h = a * (740 - a) / 210; }
+            int charge = 0; if (z < LINE_1 + 420000) { charge = 1; }
+            mounted_high(r, x, y + h, z, r.mate[o + 2], r.mate[o + 3], r.mate[o + 4], r.mate[o + 6], r.mate[o + 7], charge, f, start_of(r.mate[o + 11]) * size_(r.mate[o + 12]) / 1000);
+        }
+        for (int i = 0; i < FOES; i += 1) {
+            int o = i * F_; int s = r.foe[o + 2]; int x = r.foe[o]; int z = r.foe[o + 1]; int far = size_(x - r.x) + size_(z - r.z);
+            if (s == 3 || far > 900000) { continue; }
+            int y = rise(r, x, z); int k = 0; if (far > 38000) { k = 1; } int deep = 0; if (r.works > 0) { deep = 950; } else { deep = 450; }
+            if (s == 0) { r.show(AIM + r.foe[o + 4] * 2 + k, x, y - deep, z, 16384 + (i * 911 % 1600) - 800, 0, 0, 0); }
+            if (s == 1) { int t = int_min(r.foe[o + 3], 600); r.show(AIM + r.foe[o + 4] * 2 + k, x, y - deep + (deep - 250) * t / 600, z - 700 * t / 600, 16384 + i * 1500, 0 - 15600 * t / 600, 0, 0); }
+            if (s == 2) { r.show(RUN + step_of(r.ms * 90 + i * 9000, 6), x, y, z, 49152, 0, 0, 0); }
+        }
+    }
+    if (r.mode == 2) {
+        for (int i = 0; i < 8; i += 1) { r.show(CAMP + i, 0, 0, 0, 0, 0, 0, 0); }
+        for (int i = 0; i < 3; i += 1) { for (int k = 0; k < 12; k += 1) {
+            if (i == 0 && (lost_(r, k) || r.horse == k)) { continue; }
+            int c = numbers("0 1 0 2 1 3 0 2 6 1 0 4")[(i * 5 + k) % 12]; if (i == 0) { c = coat_no(k); }
+            if (i == 0) { horse_lives(r, k, line_x(i), line_z(k), (k * 1300) % 2200 - 1100, 32, 1, 700); continue; }
+            horse_lives(r, i * 12 + k, line_x(i), line_z(k), (i * 700 + k * 1300) % 2200 - 1100, c + 16, 1, 700);
+        } }
+        for (int k = 0; k < 6; k += 1) {
+            // The loose ones walk round the compound, each on a round of his own.
+            int a = r.ms / 7 + k * 10923; int q = 6500 + k * 520; int x = -3000 + q * cosine(a) / 16384; int z = -2000 + q * sine(a) / 16384; int f = step_of(r.ms * 45 + k * 9000, 8);
+            r.show(horse_model(1, f, false), x, 0, z, -a + 16384 + 32768, 0, 0, numbers("1 0 2 3 0 6")[k] + 16);
+        }
+        r.show(SIDING, 8200, 0, -41450, 0, 0, 0, 0); r.show(MESS, 27200, 0, -16500, 0, 0, 0, 0); r.show(WATER_CART, -11000, 0, -34200, 6000, 0, 0, 0);
+        r.show(387, -26700, 0, 21900, 20000, 0, 0, 0); r.show(389, -21300, 0, 23600, 40000, 0, 0, 0); r.show(SENTRY, SERGEANT_X, 0, SERGEANT_Z, 47500, 0, 0, 0); r.show(MAJOR, -28950, 0, -3950, 32768, 0, 0, 0); r.show(FARRIER, -23500, 0, 21700, 16384, 0, 0, 0); r.show(SENTRY, -15700, 0, 1700, 0, 0, 0, 0); r.show(TROOPER, -22000, 0, -19400, 16384, 0, 0, 0); r.show(TROOPER, 29200, 0, -21900, 32768, 0, 0, 0); r.show(FARRIER, 4300, 0, -19600, 32768, 0, 0, 0); r.show(TROOPER, -15400, 0, 11600, 40000, 0, 0, 0);
+    }
+    if (r.mode == 1 && r.works > 0) { for (int l = 0; l < 2; l += 1) { int line = LINE_1; if (l == 1) { line = LINE_2; } if (size_(r.z - line) < 900000) { for (int i = 0; i < 20; i += 1) { int x = -95000 + i * 10000; r.show(CAMP + 8 + i % 2, x, rise(r, x, line), line, 0, 0, 0, 0); int far = size_(x - r.x) + size_(line - r.z); if (far < 220000) { int k = 0; if (far > 30000) { k = 1; } r.show(CREW + i % 2 * 2 + k, x, rise(r, x, line), line, 0, 0, 0, 0); } } } } }
+    myself_(r);
+}
+export void horse_at(Ride r, int x, int z, int angle, int coat, int graze) { int g = 0; if (graze == 1) { g = 2; } r.show(H_HALT + g, x, 0, z, angle, 0, 0, coat); }
+export void trooper_at(Ride r, int x, int z, int angle) { r.show(TROOPER, x, 0, z, angle, 0, 0, 0); }
+export void sentry_at(Ride r, int x, int z, int angle) { r.show(SENTRY, x, 0, z, angle, 0, 0, 0); }
+// Myself: my horse's neck before me and my own hands.
+export void myself_(Ride r) {
+    int y = rise(r, r.x, r.z) + r.high;
+    if (r.mounted == 1) {
+        int p = pace_of(r.speed); int f = step_of(r.phase, frames_of(p)); int m = O_HALT; if (p == 1) { m = O_WALK + f; } if (p == 2) { m = O_CANTER + f; } if (p == 3) { m = O_GALLOP + f; }
+        int fall = 0; if (r.state == 1) { fall = hold((r.ms - r.since) * 14, 0, 13000); }
+        if (p == 0) { m = own_pose(r, true); } int coat = with_(coat_no(r.horse), wet_of(r), own_bend(r, p == 0), 0); r.show(m, r.x, y - fall / 11, r.z, r.angle, 0, fall, coat); if (r.mode == 2) { heap_of_mine(r); }
+        int sx = seat_x(p, f); int hand = MY_SEAT; if (r.mode == 1 && (r.swing > 0 || yards_to_go(r) < 420)) { hand = MY_STROKE; }
+        int dip = 0; if (r.swing > 0) { dip = 0 - sine((520 - r.swing) * 63) / 7; }
+        if (r.state != 1) { r.show(hand, r.x + sx * cosine(r.angle) / 16384, y + seat_y(p, f), r.z - sx * sine(r.angle) / 16384, r.angle, seat_tip(p, f) * 2 / 3 + dip, 0, 0); }
+    } else if (r.mode == 1 && r.state != 2) {
+        int hand = MY_RIFLE; if (r.swing > 140) { hand = MY_THRUST; }
+        r.show(hand, r.x, y + size_(sine(r.phase * 2)) / 450, r.z, r.angle, 0, 0, 0);
+    }
+}
+// Where I look from: 0 to 2 the place, 3 which way, 4 how far up, 5 how far the world leans.
+export int eye_of(Ride r, int what) {
+    int y = rise(r, r.x, r.z) + r.high; int t = r.ms - r.since;
+    if (r.mounted == 1) {
+        int p = pace_of(r.speed); int f = step_of(r.phase, frames_of(p)); int fore = seat_x(p, f) - 90;
+        int g = f + 1; if (g >= frames_of(p)) { g = 0; } int part = (r.phase * frames_of(p)) & 65535; int sit = seat_y(p, f) + (seat_y(p, g) - seat_y(p, f)) * part / 65536;
+        if (what == 0) { return r.x + fore * cosine(r.angle) / 16384; }
+        if (what == 1) { int h = y + sit + 790; if (r.state == 1) { h -= hold(t * 3, 0, 1750); } if (r.state == 2 && r.end_ == 3) { h -= hold(t * 2, 0, 1500); } return h; }
+        if (what == 2) { return r.z - fore * sine(r.angle) / 16384; }
+        if (what == 3) { return (r.angle + r.look) & 65535; }
+        if (what == 4) { return r.tip + seat_tip(p, f) / 6 + shake(r, 3) + nodding(r); }
+        if (r.state == 1) { return hold(t * 9, 0, 9000); }
+        return shake(r, 7);
+    }
+    if (what == 0) { return r.x; } if (what == 2) { return r.z; } if (what == 3) { return r.angle; }
+    if (what == 1) { int h = y + 1640 + size_(sine(r.phase)) / 420; if (r.state == 2 && r.end_ == 3) { h -= hold(t * 2, 0, 1350); } return h; }
+    if (what == 4) { return r.tip + shake(r, 3); }
+    if (r.state == 2 && r.end_ == 3) { return hold(t * 10, 0, 12000); }
+    return shake(r, 7);
+}
+int shake(Ride r, int k) { if (r.shaken == 0) { return 0; } return sine(r.ms * (300 + k * 40)) * r.shaken / 24000; }

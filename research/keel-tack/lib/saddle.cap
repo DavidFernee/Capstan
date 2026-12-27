@@ -1,0 +1,182 @@
+// Keel tack: saddle. The saddle, bridle and marching order of a light horseman, 1917, made in its own true size and fitted to any horse of #1230.
+//
+//   Portrait p=bodied(horse,bones,11,420,root);  tacked(p,horse,bones,bones,root,marching_order());       then draw it as before
+//   Kit k=riding_only();                         saddle and bridle and nothing hung on them
+//
+// The horse is measured first, as a saddler would: its back is felt from the withers to the loin and from the spine round to the belly,
+// and everything is then placed by how far along the back and how far down the side it lies. So the same saddle sits on any horse, and
+// goes with the back when that tips. Millimetres; inside this file, sixteenths.
+//
+// WHAT IT IS. The Universal Pattern steel arch saddle of 1912. From a real one: Australian War Memorial REL22201.001 and REL30045.004 (brown leather,
+// steel arches, beech side bars, numnah panels of leather and khaki felt, a V attachment with a sweat flap, a split girth with two buckles, two-bar irons,
+// surcingle); Bendigo Military Museum 2013 (61 cm long, 36 wide, 55 high). How it is put on: Australian Light Horse Association, Harness and Saddlery, chapter 5
+// (the blanket two inches past the bars; the arch two fingers clear of the withers; the girth four inches behind the elbow; nothing on the spine), and
+// Standing Orders for Dress (what is hung where). Everything else about its shape is by eye. No maker's or owner's mark is on it.
+export const int FINE=16;
+export const int HIDE_BROWN=0x40291A;export const int OLD_BROWN=0x4A3020;export const int DARK_STRAP=0x33231A;export const int FELT=0x73663F;export const int BEECH=0x9B7447;export const int IRONWORK=0x34302B;export const int BRIGHT=0x6C6C67;export const int YELLOW_METAL=0x82652F;export const int HORSE_BLANKET=0x574F42;export const int DRAB_WOOL=0x565340;export const int CANVAS_=0xA5976E;export const int COTTON_ROPE=0xD6CFBB;export const int TIN=0x9C9C94;
+export struct Kit { bool saddle;bool bridle;bool wallets;bool coat;bool shoes;bool tin;bool nosebag;bool rope;int near_turn;int off_turn;bool held;P3 reins;bool irons;int taken_up; }   // near_turn, off_turn: an iron turned to the foot in it, 1024 across the horse; held, reins: whether a hand has the reins, and where
+export Kit marching_order(){return new Kit{saddle:true,bridle:true,wallets:true,coat:true,shoes:true,tin:true,nosebag:true,rope:true,near_turn:0,off_turn:0,held:false,reins:p3(0,0,0),irons:true,taken_up:0};}
+export Kit riding_only(){return new Kit{saddle:true,bridle:true,wallets:false,coat:false,shoes:false,tin:false,nosebag:false,rope:false,near_turn:0,off_turn:0,held:false,reins:p3(0,0,0),irons:true,taken_up:0};}
+// ---- measuring the back ----
+const int BACK_ROWS=38;export const int BACK_ROUND=49;export const int EVERY=20;export const int FROM_=-500;
+export struct Back { Bones b;List<P3> p;List<P3> n;List<int> run;int arch;int scale;P3 elbow; }     // run: how far round from the spine; arch: where along the back the front arch stands; scale: of the pattern horse's millimetres to a thousand true ones
+export Back felt_back(Horse h,Bones b,Flesh f){
+    List<int> all=f.every_of(1);Back k=new Back{b:b,p:new List<P3>(),n:new List<P3>(),run:new List<int>(),arch:-372,scale:1000,elbow:b.legs[LF].b};
+    Bones still=h.posed(h.gaits(millimetres_a_second(0)),0);k.elbow=b.tipped(still.untipped(still.legs[LF].b));P3 e=h.on_trunk(0,1230,0);P3 g=h.on_trunk(1000,1230,0);k.scale=1000*1000/m_max(g.x-e.x,1);
+    for(int i=0;i<BACK_ROWS;i+=1){int x=FROM_+i*EVERY;int all_=0;P3 last=p3(0,0,0);for(int j=0;j<BACK_ROUND;j+=1){int a=j*2048/(BACK_ROUND-1);P3 axis=b.body(x,1230,0);P3 out_=b.body(x,1230+600*m_cos(a)/16384,600*m_sin(a)/16384);P3 way=p_unit(p_sub(axis,out_));int d=f.meet_fine(all,out_,way,900);
+        P3 q=p3(out_.x*FINE+way.x*d/16384,out_.y*FINE+way.y*d/16384,(out_.z-b.how.sway_z)*FINE+way.z*d/16384);if(j>0){all_+=m_len(p_sub(q,last));}last=q;k.p.push(q);k.run.push(all_);}}
+    for(int i=0;i<BACK_ROWS;i+=1){for(int j=0;j<BACK_ROUND;j+=1){P3 u=p_sub(k.p[m_min(i+1,BACK_ROWS-1)*BACK_ROUND+j],k.p[m_max(i-1,0)*BACK_ROUND+j]);P3 v=p_sub(k.p[i*BACK_ROUND+m_min(j+1,BACK_ROUND-1)],k.p[i*BACK_ROUND+m_max(j-1,0)]);if(j==0||j==BACK_ROUND-1){v=p3(0,0,1000);if(j>0){v=p3(0,0,-1000);}}P3 n=p_unit(p_cross(v,u));k.n.push(n);}}
+    return k;
+}
+export struct Laid { P3 at_;P3 out_; }
+// So far behind the front arch, so far down the side from the spine, standing off by so much: along and down in mm, off in sixteenths.
+export Laid laid(Back k,int along,int down,int off,int side){
+    int x=k.arch*16+along*k.scale*16/1000-FROM_*16;int i=m_clamp(x/(EVERY*16),0,BACK_ROWS-2);int f=m_clamp((x-i*EVERY*16)*1024/(EVERY*16),0,1024);P3 a=p3(0,0,0);P3 n=p3(0,0,0);int s=m_max(down,0)*FINE;
+    for(int e=0;e<2;e+=1){int o=(i+e)*BACK_ROUND;int j=0;while(j<BACK_ROUND-2&&k.run[o+j+1]<s){j+=1;}int g=m_clamp((s-k.run[o+j])*1024/m_max(k.run[o+j+1]-k.run[o+j],1),0,1024);int w=1024-f;if(e==1){w=f;}P3 q=p_mix(k.p[o+j],k.p[o+j+1],g,1024);P3 m=p_mix(k.n[o+j],k.n[o+j+1],g,1024);a=p3(a.x+q.x*w/64,a.y+q.y*w/64,a.z+q.z*w/64);n=p3(n.x+m.x*w/64,n.y+m.y*w/64,n.z+m.z*w/64);}
+    n=p_unit(n);if(down==0){n.z=0;n=p_unit(n);}P3 r=p3(a.x/16+n.x*off/16384,a.y/16+n.y*off/16384,(a.z/16+n.z*off/16384)*side+k.b.how.sway_z*FINE);n.z=n.z*side;return new Laid{at_:r,out_:n};
+}
+// How far round it is to the middle of the belly there, mm.
+export int half_round(Back k,int along){int i=m_clamp((k.arch+along*k.scale/1000-FROM_)/EVERY,0,BACK_ROWS-1);return k.run[i*BACK_ROUND+BACK_ROUND-1]/FINE;}
+// ---- making things ----
+int put_down(Scene s,P3 p,P3 n,int mat,int rgb){return vertex(s,p3(whole_of_(p.x),whole_of_(p.y),whole_of_(p.z)),n,tint(mat,rgb));}
+export int whole_of_(int a){if(a<0){return -((-a+FINE/2)/FINE);}return (a+FINE/2)/FINE;}
+void three(Scene s,int a,int b,int c){s.tri.push(a);s.tri.push(b);s.tri.push(c);}
+export int darker_by(int rgb,int f){int o=0;for(int k=0;k<24;k+=8){o=o|(m_clamp(((rgb>>k)&255)*f/1000,0,255)<<k);}return o;}
+// Rows of places, rows by cols, as a surface; out_ says which way it faces at each.
+void surface_(Scene s,List<P3> p,List<P3> out_,int cols,int mat,List<int> rgb){
+    int rows=p.len()/cols;int f=s.pos.len()/3;for(int i=0;i<rows;i+=1){for(int j=0;j<cols;j+=1){P3 u=p_sub(p[m_min(i+1,rows-1)*cols+j],p[m_max(i-1,0)*cols+j]);P3 v=p_sub(p[i*cols+m_min(j+1,cols-1)],p[i*cols+m_max(j-1,0)]);P3 n=p_unit(p_cross(u,v));P3 o=out_[i*cols+j];if(n.x*o.x+n.y*o.y+n.z*o.z<0){n=p3(-n.x,-n.y,-n.z);}if(m_len(n)<8000){n=o;}put_down(s,p[i*cols+j],n,mat,rgb[i*cols+j]);}}
+    for(int i=0;i+1<rows;i+=1){for(int j=0;j+1<cols;j+=1){int a=f+i*cols+j;three(s,a,a+1,a+cols+1);three(s,a,a+cols+1,a+cols);}}
+}
+// The same of leather, with what use has done to it: PAINT if it is polished by handling, HORN if it is dull. Creases sink and grain stands up, which the light finds.
+void hide_sheet(Scene s,List<P3> p,List<P3> out_,int cols,int mat,List<Patina> l){
+    int rows=p.len()/cols;int f=s.pos.len()/3;List<P3> q=new List<P3>();for(int i=0;i<p.len();i+=1){int h=l[i].high;P3 o=out_[i];q.push(p3(p[i].x*256+o.x*h/16384,p[i].y*256+o.y*h/16384,p[i].z*256+o.z*h/16384));}
+    for(int i=0;i<rows;i+=1){for(int j=0;j<cols;j+=1){P3 u=p_sub(q[m_min(i+1,rows-1)*cols+j],q[m_max(i-1,0)*cols+j]);P3 v=p_sub(q[i*cols+m_min(j+1,cols-1)],q[i*cols+m_max(j-1,0)]);P3 n=p_unit(p_cross(p3(u.x/16,u.y/16,u.z/16),p3(v.x/16,v.y/16,v.z/16)));P3 o=out_[i*cols+j];if(n.x*o.x+n.y*o.y+n.z*o.z<0){n=p3(-n.x,-n.y,-n.z);}if(m_len(n)<8000){n=o;}put_down(s,p[i*cols+j],n,mat,l[i*cols+j].rgb);}}
+    for(int i=0;i+1<rows;i+=1){for(int j=0;j+1<cols;j+=1){int a=f+i*cols+j;three(s,a,a+1,a+cols+1);three(s,a,a+cols+1,a+cols);}}
+}
+// Linen thread: a short stitch from one place to another, standing on the leather.
+void stitch_(Scene s,P3 a,P3 b,P3 n){P3 t=p_unit(p_sub(b,a));P3 w=p3((n.y*t.z-n.z*t.y)/16384*9/8,(n.z*t.x-n.x*t.z)/16384*9/8,(n.x*t.y-n.y*t.x)/16384*9/8);int f=s.pos.len()/3;for(int i=0;i<4;i+=1){P3 e=a;if(i>1){e=b;}int g=16;if(i==0||i==3){g=-16;}put_down(s,p3(e.x+w.x*g/16384+n.x*16/16384,e.y+w.y*g/16384+n.y*16/16384,e.z+w.z*g/16384+n.z*16/16384),n,CLOTH,0x8E7B58);}three(s,f,f+1,f+2);three(s,f,f+2,f+3);}
+// Where a cut edge runs between two rows, times n: a fair curve through them, as a knife goes round.
+int cut_at(List<int> l,int rows,int r,int c,int f,int n){return through_(l[m_max(r-1,0)*4+c]*n,l[r*4+c]*n,l[r*4+4+c]*n,l[m_min(r+2,rows-1)*4+c]*n,f,n);}
+// A piece of leather, felt, cloth or board laid on the horse: rows of how far down, from, to, and how far off its upper face is (mm), with straight edges between; thick in mm.
+void piece_(Scene s,Back k,int side,string cut,int thick,int mat,int rgb){worn_piece(s,k,side,cut,thick,mat,rgb,plain_wear());}
+void worn_piece(Scene s,Back k,int side,string cut,int thick,int mat,int rgb,Wear how){
+    List<int> l=nums(cut);int rows=l.len()/4;int between=6;int cols=17;bool hide=mat==HORN;if(hide){int tall=0;int wide=0;for(int i=0;i<rows;i+=1){wide=m_max(wide,l[i*4+2]-l[i*4+1]);if(i>0){tall=m_max(tall,l[i*4]-l[i*4-4]);}}between=m_clamp(tall/3,6,34);cols=m_clamp(wide/3,17,131);}List<Patina> aged_=new List<Patina>();int first_=l[0]*between;int last_=l[rows*4-4]*between;
+    List<P3> p=new List<P3>();List<P3> o=new List<P3>();List<int> c=new List<int>();List<P3> under=new List<P3>();
+    for(int i=0;i<=(rows-1)*between;i+=1){int r=m_min(i/between,rows-2);int f=i-r*between;int down=l[r*4]*(between-f)+l[r*4+4]*f;int a=l[r*4+1]*(between-f)+l[r*4+5]*f;int b=l[r*4+2]*(between-f)+l[r*4+6]*f;int up=l[r*4+3]*(between-f)+l[r*4+7]*f;if(hide){a=cut_at(l,rows,r,1,f,between);b=cut_at(l,rows,r,2,f,between);}
+        for(int j=0;j<cols;j+=1){int x=(a+(b-a)*j/(cols-1))/between;int round_=0;if(j==0||j==cols-1||i==0||i==(rows-1)*between){round_=thick*FINE*35/100;}Laid q=laid(k,x,down/between,up*FINE/between-round_,side);p.push(q.at_);o.push(q.out_);int e=m_min(m_min(j,cols-1-j)*2,m_min(i,(rows-1)*between-i));int tone=1000+dice(x/7+side*50,down/60)*60/1023-30;if(e==0){tone=700;}else if(e==2){tone=1130;}
+            if(hide){int in_=m_min(m_min(j,cols-1-j)*(b-a)/(cols-1),m_min(down-first_,last_-down))*FINE/between;int rub=how.most*patch_at(x,down/between,how.mx,how.my,how.rx,how.ry)/1000;aged_.push(aged(rgb,(a+(b-a)*j/(cols-1))*FINE/between,down*FINE/between,rub,in_,how.dust,side+3+thick*5+rgb%11));}else{c.push(darker_by(rgb,tone));}under.push(p3(q.at_.x-q.out_.x*thick*FINE/16384,q.at_.y-q.out_.y*thick*FINE/16384,q.at_.z-q.out_.z*thick*FINE/16384));}}
+    if(hide){hide_sheet(s,p,o,cols,HORN,aged_);}else{surface_(s,p,o,cols,mat,c);}
+    if(how.sewn>0){for(int e=0;e<2;e+=1){for(int d=l[0]+how.sewn;d+4<l[rows*4-4]-how.sewn;d+=6){int r=0;while(r+2<rows&&l[r*4+4]<d){r+=1;}int g=l[r*4+4]-l[r*4];int f=d-l[r*4];int x=cut_at(l,rows,r,1+e,f,g)/g+how.sewn*(1-2*e);int x2=cut_at(l,rows,r,1+e,m_min(f+4,g),g)/g+how.sewn*(1-2*e);int up=(l[r*4+3]*(g-f)+l[r*4+7]*f)*FINE/g;Laid q1=laid(k,x,d,up,side);Laid q2=laid(k,x2,d+4,up,side);stitch_(s,q1.at_,q2.at_,q1.out_);}}}
+    // Its edge, all the way round.
+    int n=p.len()/cols;List<int> ring=new List<int>();for(int j=0;j<cols;j+=1){ring.push(j);}for(int i=1;i<n;i+=1){ring.push(i*cols+cols-1);}for(int j=cols-2;j>=0;j-=1){ring.push((n-1)*cols+j);}for(int i=n-2;i>=0;i-=1){ring.push(i*cols);}
+    P3 mid=p_mix(p[0],p[p.len()-1],1,2);int first=s.pos.len()/3;for(int i=0;i<ring.len();i+=1){P3 a=p[ring[i]];P3 w=p_sub(a,mid);P3 h=o[ring[i]];int in_=(w.x*h.x+w.y*h.y+w.z*h.z)/16384;P3 m=p_unit(p3(w.x-h.x*in_/16384,w.y-h.y*in_/16384,w.z-h.z*in_/16384));put_down(s,a,m,mat,darker_by(rgb,620));put_down(s,under[ring[i]],m,mat,darker_by(rgb,480));}
+    for(int i=0;i+1<ring.len();i+=1){int a=first+i*2;three(s,a,a+1,a+3);three(s,a,a+3,a+2);}
+}
+// Something long, of an oval or a flat section, along places; ups: which way its flat faces. Half widths, sixteenths. shape: 0 round, 1 a strap with square edges, 2 round and drawn in at the ends.
+export void long_thing(Scene s,List<P3> path,List<P3> ups,int wide_,int high_,int shape,int mat,int rgb){
+    int n=path.len();if(n<2){return;}int sides=12;if(shape==1){sides=8;}if(shape==1&&mat==HORN&&high_>0){strap_face(s,path,ups,wide_,high_,rgb);}int f=s.pos.len()/3;
+    for(int i=0;i<n;i+=1){P3 t=p_unit(p_sub(path[m_min(i+1,n-1)],path[m_max(i-1,0)]));P3 u=ups[i];int d=(u.x*t.x+u.y*t.y+u.z*t.z)/16384;u=p_unit(p3(u.x-t.x*d/16384,u.y-t.y*d/16384,u.z-t.z*d/16384));P3 w=p3((u.y*t.z-u.z*t.y)/16384,(u.z*t.x-u.x*t.z)/16384,(u.x*t.y-u.y*t.x)/16384);
+        int wide=wide_;int high=high_;if(shape==2&&(i==0||i==n-1)){wide=wide*78/100;high=high*78/100;}for(int j=0;j<sides;j+=1){int c=0;int e=0;P3 m=p3(0,0,0);int tone=1000;
+            if(shape==1){int q=j/2;c=16384;if(q==1||q==2){c=-16384;}e=16384;if(q>=2){e=-16384;}bool flat_=j==0||j==3||j==4||j==7;if(j==1||j==2){flat_=true;}if(j==5||j==6){flat_=true;}int nc=0;int ne=e;if(j==0||j==7){nc=c*3/4;ne=e/3;tone=700;}if(j==3||j==4){nc=c*3/4;ne=e/3;tone=700;}if(!flat_){tone=1000;}m=p_unit(p3((w.x*nc+u.x*ne)/16384,(w.y*nc+u.y*ne)/16384,(w.z*nc+u.z*ne)/16384));}
+            else{int a=j*4096/sides;c=m_cos(a);e=m_sin(a);m=p_unit(p3((w.x*c/m_max(wide,1)+u.x*e/m_max(high,1)),(w.y*c/m_max(wide,1)+u.y*e/m_max(high,1)),(w.z*c/m_max(wide,1)+u.z*e/m_max(high,1))));}
+            int px=c*wide/16384;int py=e*high/16384;put_down(s,p3(path[i].x+(w.x*px+u.x*py)/16384,path[i].y+(w.y*px+u.y*py)/16384,path[i].z+(w.z*px+u.z*py)/16384),m,mat,darker_by(rgb,tone+dice(i,j)*50/1023-25));}}
+    bool faced=shape==1&&mat==HORN&&high_>0;
+    for(int i=0;i+1<n;i+=1){for(int j=0;j<sides;j+=1){if(faced&&j==1){continue;}int a=f+i*sides+j;int b=f+i*sides+(j+1)%sides;three(s,a,b,b+sides);three(s,a,b+sides,a+sides);}}
+    for(int z=0;z<2;z+=1){int o=0;P3 t=p_unit(p_sub(path[0],path[1]));if(z==1){o=n-1;t=p_unit(p_sub(path[n-1],path[n-2]));}int g=put_down(s,path[o],t,mat,darker_by(rgb,850));int r=s.pos.len()/3;for(int j=0;j<sides;j+=1){int v=f+o*sides+j;put_down(s,p3(s.pos[v*3]*FINE,s.pos[v*3+1]*FINE,s.pos[v*3+2]*FINE),t,mat,darker_by(rgb,850));}for(int j=0;j<sides;j+=1){three(s,g,r+j,r+(j+1)%sides);}}
+}
+// Always five steps to a stretch, so that the same strap a moment later matches corner for corner. The upper face of a strap: darkest and smoothest down its middle, where it is handled, and worn pale at its edges and wherever it bends.
+void strap_face(Scene s,List<P3> path,List<P3> ups,int wide,int high,int rgb){
+    int n=path.len();int cols=m_clamp(wide*2/44,5,41);List<P3> p=new List<P3>();List<P3> o=new List<P3>();List<Patina> l=new List<Patina>();int run=0;
+    for(int i=0;i+1<n;i+=1){int far=m_len(p_sub(path[i+1],path[i]));int by=5;int steps=by;if(i+2==n){steps+=1;}for(int e=0;e<steps;e+=1){P3 q=p_mix(path[i],path[i+1],e,by);P3 t0=p_sub(path[m_min(i+1,n-1)],path[m_max(i-1,0)]);P3 t1=p_sub(path[m_min(i+2,n-1)],path[i]);P3 t=p_unit(p_mix(p_unit(t0),p_unit(t1),e,by));P3 u=p_mix(ups[i],ups[i+1],e,by);
+        int d=(u.x*t.x+u.y*t.y+u.z*t.z)/16384;u=p_unit(p3(u.x-t.x*d/16384,u.y-t.y*d/16384,u.z-t.z*d/16384));P3 w=p3((u.y*t.z-u.z*t.y)/16384,(u.z*t.x-u.x*t.z)/16384,(u.x*t.y-u.y*t.x)/16384);int at_=run+far*e/by;
+        for(int j=0;j<cols;j+=1){int c=(j*2048/(cols-1)-1024)*(wide-6)/1024;int up=high+2-(m_abs(c)*6/wide)*m_abs(c)/wide;p.push(p3(q.x+(w.x*c+u.x*up)/16384,q.y+(w.y*c+u.y*up)/16384,q.z+(w.z*c+u.z*up)/16384));o.push(u);l.push(aged(rgb,at_,c,560-m_abs(c)*500/wide,wide-m_abs(c),180,wide%17+rgb%5));}}run+=far;}
+    int mat=PAINT;if(wide>=20*FINE){mat=HORN;}hide_sheet(s,p,o,cols,mat,l);
+}
+// A strap lying on the horse, by places along, down and off (mm), smoothed. half its width, mm; tenths of a mm thick.
+void strap_(Scene s,Back k,int side,List<int> l,int half,int tenths,int rgb,int mat){
+    List<P3> p=new List<P3>();List<P3> u=new List<P3>();int n=l.len()/3;for(int i=0;i+1<n;i+=1){int steps=m_max(m_max(m_abs(l[i*3+4]-l[i*3+1]),m_abs(l[i*3+3]-l[i*3]))/16,1);for(int e=0;e<steps;e+=1){int a=m_max(i-1,0)*3;int d=m_min(i+2,n-1)*3;Laid q=laid(k,through_(l[a],l[i*3],l[i*3+3],l[d],e,steps),through_(l[a+1],l[i*3+1],l[i*3+4],l[d+1],e,steps),through_(l[a+2]*FINE,l[i*3+2]*FINE,l[i*3+5]*FINE,l[d+2]*FINE,e,steps),side);p.push(q.at_);u.push(q.out_);}}
+    Laid z=laid(k,l[n*3-3],l[n*3-2],l[n*3-1]*FINE,side);p.push(z.at_);u.push(z.out_);long_thing(s,p,u,half*FINE,tenths*FINE/20,1,mat,rgb);
+}
+export int through_(int a,int b,int c,int d,int e,int n){int t=e*1024/n;int t2=t*t/1024;int t3=t2*t/1024;return (2*b*1024+(c-a)*t+(2*a-5*b+4*c-d)*t2+(3*b-a-3*c+d)*t3)/2048;}
+// A buckle: a frame and a tongue, standing on a strap.
+export void buckle_(Scene s,Laid q,P3 along,int half,int rgb){P3 t=p_unit(along);P3 u=q.out_;P3 w=p3((u.y*t.z-u.z*t.y)/16384,(u.z*t.x-u.x*t.z)/16384,(u.x*t.y-u.y*t.x)/16384);List<P3> p=new List<P3>();List<P3> o=new List<P3>();int h=half*FINE;int e=h*7/10;List<int> c=nums("1 1 1 0 1 -1 0 -1 -1 -1 -1 0 -1 1 0 1 1 1");for(int i=0;i<9;i+=1){int a=c[i*2]*h;int b=c[i*2+1]*e;p.push(p3(q.at_.x+(w.x*a+t.x*b)/16384,q.at_.y+(w.y*a+t.y*b)/16384,q.at_.z+(w.z*a+t.z*b)/16384));o.push(u);}long_thing(s,p,o,36,26,0,METAL,rgb);
+    p=new List<P3>();o=new List<P3>();for(int i=-1;i<2;i+=2){p.push(p3(q.at_.x+t.x*e*i/16384+u.x*16/16384,q.at_.y+t.y*e*i/16384+u.y*16/16384,q.at_.z+t.z*e*i/16384+u.z*16/16384));o.push(u);}long_thing(s,p,o,22,22,0,METAL,rgb);}
+// A bag or box hung against the horse: its sides stand up steeply and its face is rounded. full: how square, 2 for a cushion, 8 for a tin.
+void bag_(Scene s,Back k,int side,int x0,int x1,int d0,int d1,int base,int deep,int full,int mat,int rgb,int seed){
+    int rows=17;int cols=17;bool hide=mat==HORN;if(hide){rows=m_clamp((d1-d0+deep)/3,17,81);cols=m_clamp((x1-x0+deep)/3,17,81);}List<Patina> l=new List<Patina>();List<P3> p=new List<P3>();List<P3> o=new List<P3>();List<int> c=new List<int>();P3 mid=laid(k,(x0+x1)/2,(d0+d1)/2,base*FINE,side).at_;
+    for(int i=0;i<rows;i+=1){int v=eased_by_(i,rows);for(int j=0;j<cols;j+=1){int u=eased_by_(j,cols);int a=lump_(u,full)*lump_(v,full)/1024;Laid q=laid(k,(x0+x1)/2+(x1-x0)*u/2048,(d0+d1)/2+(d1-d0)*v/2048,base*FINE+deep*FINE*a/1024+(soft((i*(d1-d0)/rows+500)*8+seed*999,(j*(x1-x0)/cols+500)*8,150)-511)*14/511,side);p.push(q.at_);o.push(p_unit(p3((q.at_.x-mid.x)+q.out_.x/12,(q.at_.y-mid.y)+q.out_.y/12,(q.at_.z-mid.z)+q.out_.z/12)));int tone=960+dice(i+seed,j)*80/1023;if(m_abs(u)>900||m_abs(v)>900){tone=700;}c.push(darker_by(rgb,tone));
+        if(hide){int x=(x1-x0)*FINE*u/2048;int y=(d1-d0)*FINE*v/2048;int m=m_max(m_abs(u),m_abs(v));int rim=m_max(1024-m,0)*3;if(m<700&&m>560){rim=(m-560)*2;}l.push(aged(rgb,x,y,patch_at(u,v,0,-250,1100,900)/2,m_max(rim,30),420,seed+side+1));}}}
+    if(hide){hide_sheet(s,p,o,cols,HORN,l);}else{surface_(s,p,o,cols,mat,c);}
+}
+int eased_by_(int i,int n){int t=i*2048/(n-1)-1024;return t*(3*1048576-t*t)/(2*1048576);}
+int lump_(int t,int full){int a=m_abs(t);int b=a;for(int i=1;i<full;i+=1){b=b*a/1024;}return m_isqrt(m_max(1024-b,0)*1024);}
+// ---- the saddle ----
+export int seat_high(int u,int v){int mid=66-78*u/1024*(1024-m_min(u,760))/1024+108*u/1024*u/1024*u/1024;int e=m_abs(v);int edge=58+22*m_max(u-700,0)/324;int r=1024-e*e/1024;return edge*FINE+(mid-edge)*FINE*r/1024;}     // how far the seat stands off the horse, from the front arch (0) to the cantle (1024) and from the middle (0) to its edge, sixteenths
+export int seat_wide(int u){return 96+(m_sin(m_min(u*7/10,1024))*62)/16384;}
+export int seat_back(int u,int v){return -8+u*(418+30*(1024-v*v/1024)/1024)/1024;}
+export void saddle_(Scene s,Back k,Kit kit){
+    int g=girth_at(k);
+    for(int side=-1;side<2;side+=2){
+        // The blanket, folded, two inches past the bars; the felt and leather panels; the beech bars, whose ends stand clear.
+        piece_(s,k,side,"0 -102 622 13 120 -102 622 13 260 -100 620 13 405 -96 616 12",10,CLOTH,HORSE_BLANKET);
+        piece_(s,k,side,"44 10 520 27 60 -34 546 27 110 -46 566 27 158 -34 546 26 172 4 510 24",14,CLOTH,FELT);
+        piece_(s,k,side,"52 24 500 41 70 -30 552 42 100 -52 572 43 134 -42 562 42 150 6 504 40",14,TIMBER,BEECH);
+        // The V of straps from the bar, and the sweat flap that carries the girth.
+        strap_(s,k,side,nums("46 150 48 110 260 34 188 400 23"),16,40,DARK_STRAP,HORN);strap_(s,k,side,nums("392 150 48 318 270 34 206 400 23"),16,40,DARK_STRAP,HORN);
+        worn_piece(s,k,side,"330 128 276 21 400 112 300 19 500 104 304 17 590 122 284 16 622 158 246 15",4,HORN,HIDE_BROWN,wear_at(200,470,110,150,350,650,0));
+        // The leather flap, cut forward for the knee.
+        worn_piece(s,k,side,"108 34 356 59 160 22 352 56 250 -8 342 42 340 -40 322 32 430 -44 294 27 500 -22 262 25 540 20 216 24 552 66 168 24",5,HORN,HIDE_BROWN,wear_at(120,270,170,190,900,330,9));
+        // The girth: two buckles a side, split down its length, four inches behind the elbow.
+        int low=half_round(k,g);for(int q=-1;q<2;q+=2){strap_(s,k,side,lots(g+q*21,470,30,g+q*21,520,24,g+q*22,600,19,g+q*24,700,15,g+q*24,low,13),18,60,OLD_BROWN,HORN);Laid at_=laid(k,g+q*21,585,25*FINE,side);buckle_(s,at_,p_sub(laid(k,g+q*21,600,25*FINE,side).at_,at_.at_),17,BRIGHT);}
+        // The surcingle goes over everything, and lies on the girth.
+        strap_(s,k,side,lots6(200,0,seat_high(470,0)/FINE+4,200,60,seat_high(470,430)/FINE+4,202,120,seat_high(470,880)/FINE+5,(200+g)/2,260,50,g,420,36,g,560,30,g,660,24,g,low,19),25,40,DARK_STRAP,HORN);
+        int turn_=kit.near_turn;if(side<0){turn_=kit.off_turn;}if(kit.irons){stirrup_(s,k,side,turn_,kit.taken_up);}
+    }
+    // The arches: the front clear of the withers, the rear higher and leaning back, with its spoon.
+    List<P3> p=new List<P3>();List<P3> u=new List<P3>();for(int i=-8;i<=8;i+=1){int a=m_abs(i);int side=1;if(i<0){side=-1;}Laid q=laid(k,-4,a*a*118/64*6/10+a*118/8*4/10,(70-26*a*a*a/512)*FINE,side);p.push(q.at_);u.push(q.out_);}long_thing(s,p,u,15*FINE,5*FINE,1,METAL,IRONWORK);
+    p=new List<P3>();u=new List<P3>();for(int i=-8;i<=8;i+=1){int a=m_abs(i);int side=1;if(i<0){side=-1;}Laid q=laid(k,452-14*a*a/64,a*150/8,(148-100*a*a*a/512)*FINE,side);p.push(q.at_);u.push(q.out_);}long_thing(s,p,u,14*FINE,5*FINE,1,METAL,IRONWORK);
+    p=new List<P3>();u=new List<P3>();for(int i=0;i<5;i+=1){Laid q=laid(k,444+i*11,0,(140+i*9-i*i)*FINE,1);p.push(q.at_);u.push(q.out_);}long_thing(s,p,u,30*FINE,3*FINE,0,METAL,IRONWORK);
+    // The seat: leather drawn over webbing between them.
+    int rows=121;int cols=105;p=new List<P3>();u=new List<P3>();List<Patina> c=new List<Patina>();for(int i=0;i<rows;i+=1){int a=i*1024/(rows-1);for(int j=0;j<cols;j+=1){int v=j*2048/(cols-1)-1024;int side=1;if(v<0){side=-1;}Laid q=laid(k,seat_back(a,v),m_abs(v)*seat_wide(a)/1024,seat_high(a,v),side);p.push(q.at_);u.push(q.out_);int wide=m_abs(v)*seat_wide(a)*FINE/1024;int bones=m_max(patch_at(a,m_abs(v),640,330,420,620),patch_at(a,m_abs(v),330,700,330,520)*8/10);int rim=m_min(m_min(i,rows-1-i)*56,(1024-m_abs(v))*seat_wide(a)*FINE/1024);
+        c.push(aged(OLD_BROWN,a*430*FINE/1024,wide*side,150+bones*85/100,rim,m_max(300-bones/2,0),9));}}hide_sheet(s,p,u,cols,PAINT,c);
+    if(kit.wallets){for(int side=-1;side<2;side+=2){bag_(s,k,side,-176,-52,96,318,22,74,4,HORN,HIDE_BROWN,3);
+            worn_piece(s,k,side,"92 -180 -48 92 150 -182 -46 102 210 -180 -48 104 232 -160 -68 103",4,HORN,OLD_BROWN,wear_at(-114,170,70,80,500,420,6));strap_(s,k,side,nums("-114 100 100 -114 180 108 -114 262 103 -114 306 78"),10,36,DARK_STRAP,HORN);Laid q=laid(k,-114,250,109*FINE,side);buckle_(s,q,p_sub(laid(k,-114,266,107*FINE,side).at_,q.at_),12,YELLOW_METAL);}
+        for(int side=-1;side<2;side+=2){strap_(s,k,side,nums("-66 0 66 -70 50 70 -84 104 92"),34,45,HIDE_BROWN,HORN);}}
+    if(kit.coat){roll_(s,k);}
+    if(kit.shoes){bag_(s,k,1,470,612,214,384,24,40,3,HORN,HIDE_BROWN,5);strap_(s,k,1,nums("470 60 100 506 140 60 540 212 60 541 300 69 541 370 50"),10,36,DARK_STRAP,HORN);}
+    if(kit.tin){bag_(s,k,-1,486,604,196,298,26,76,8,METAL,TIN,7);strap_(s,k,-1,nums("474 60 100 520 140 70 545 192 98 545 246 107 545 300 90"),9,36,DARK_STRAP,HORN);}
+    if(kit.nosebag){bag_(s,k,-1,470,622,330,560,22,72,2,CANVAS,CANVAS_,11);strap_(s,k,-1,nums("480 120 60 520 230 34 545 340 60"),9,36,DARK_STRAP,HORN);bag_(s,k,1,600,730,250,452,18,44,3,CANVAS,CANVAS_,13);}
+}
+export List<int> lots(int a,int b,int c,int d,int e,int f,int g,int h,int i,int j,int k,int l,int m,int n,int o){List<int> r=new List<int>();r.push(a);r.push(b);r.push(c);r.push(d);r.push(e);r.push(f);r.push(g);r.push(h);r.push(i);r.push(j);r.push(k);r.push(l);r.push(m);r.push(n);r.push(o);return r;}
+export List<int> lots6(int a,int b,int c,int d,int e,int f,int g,int h,int i,int j,int k,int l,int m,int n,int o,int p,int q,int t,int u,int v,int w,int x,int y,int z){List<int> r=lots(a,b,c,d,e,f,g,h,i,j,k,l,m,n,o);r.push(p);r.push(q);r.push(t);r.push(u);r.push(v);r.push(w);r.push(x);r.push(y);r.push(z);return r;}
+// Four inches behind the point of the elbow, as far behind the front arch as that comes to on this horse.
+export int girth_at(Back k){P3 rest=k.b.untipped(k.elbow);P3 arch=k.b.h.on_trunk(k.arch,1230,0);return m_clamp(rest.x+102-arch.x,-90,260);}
+// A greatcoat rolled and strapped behind the cantle, drooping at the ends.
+void roll_(Scene s,Back k){List<P3> p=new List<P3>();List<P3> u=new List<P3>();for(int i=-14;i<=14;i+=1){int side=1;if(i<0){side=-1;}Laid q=laid(k,534,m_abs(i)*21,(92-m_abs(i)*m_abs(i)*14/196)*FINE,side);p.push(q.at_);u.push(q.out_);}
+    long_thing(s,p,u,58*FINE,56*FINE,2,CLOTH,DRAB_WOOL);
+    for(int i=-1;i<2;i+=1){List<P3> a=new List<P3>();List<P3> o=new List<P3>();int at_=14+i*8;for(int e=-1;e<2;e+=1){P3 d=p_sub(p[at_+1],p[at_-1]);P3 t=p_unit(d);a.push(p3(p[at_].x+t.x*e*11*FINE/16384,p[at_].y+t.y*e*11*FINE/16384,p[at_].z+t.z*e*11*FINE/16384));o.push(u[at_]);}long_thing(s,a,o,61*FINE,59*FINE,0,HORN,DARK_STRAP);}}
+// The leather hangs from its bar behind the front arch, over the flap, and the iron at its end; with no foot in it the iron lies along the horse.
+// The stirrup leather, from its bar down over the flap, hanging straight once it is past the widest of the barrel. A long stirrup, as the Light Horse rode: the tread LEATHER mm under the seat.
+const int PUSHED_OUT=95;
+const int LEATHER=690;
+void leather_(Back k,int side,int taken_up,List<P3> p,List<P3> u){int foot=perch_seat(k).y+(taken_up-LEATHER+124)*FINE;int far=0;P3 out_=p3(0,0,16384*side);int sway=k.b.how.sway_z*FINE;
+    for(int d=150;d<620;d+=20){Laid q=laid(k,70,d,(64-m_min(d-150,260)*28/260)*FINE,side);int z=(q.at_.z-sway)*side;far=m_max(far,z);if(p.len()>0){int across=q.at_.x;if(d>250){across=p[p.len()-1].x;}p.push(p3(across,m_max(q.at_.y,foot),far*side+sway));}else{p.push(q.at_);}u.push(p_unit(p3((q.out_.x+out_.x)/2,(q.out_.y+out_.y)/2,(q.out_.z+out_.z)/2)));if(q.at_.y<foot){break;}}
+    P3 e=p[p.len()-1];while(e.y>foot){e=p3(e.x,m_max(e.y-20*FINE,foot),e.z);p.push(e);u.push(out_);}
+}
+P3 perch_seat(Back k){return laid(k,seat_back(500,0),0,seat_high(500,0),1).at_;}
+P3 tread_(Back k,int side){List<P3> p=new List<P3>();List<P3> u=new List<P3>();leather_(k,side,0,p,u);return p_add(p[p.len()-1],0,-124*FINE,0);}
+void stirrup_(Scene s,Back k,int side,int turn_,int taken_up){List<P3> p=new List<P3>();List<P3> u=new List<P3>();leather_(k,side,taken_up,p,u);
+    // A leg holds its iron out from the horse: as far as a rider of keel-cloth's lib/astride has it (PUSHED_OUT there).
+    int n=p.len();for(int i=0;i<n;i+=1){p[i]=p_add(p[i],0,0,side*PUSHED_OUT*FINE*turn_/1024*i/(n-1));}P3 e=p[p.len()-1];
+    long_thing(s,p,u,14*FINE,5*FINE,1,HORN,OLD_BROWN);Laid at_=new Laid{at_:p3(p[1].x,p[1].y,p[1].z+side*4*FINE),out_:u[1]};buckle_(s,at_,p_sub(p[2],p[1]),15,BRIGHT);
+
+    // The leather twists so that the iron stands across the horse when a foot is in it.
+    int c=m_cos(turn_);int d=m_sin(turn_)*side;P3 face=p3(-d,0,c*side);
+    List<P3> a=new List<P3>();List<P3> o=new List<P3>();List<int> l=nums("-56 -118 -60 -92 -56 -62 -42 -34 -22 -14 0 -6 22 -14 42 -34 56 -62 60 -92 56 -118");for(int i=0;i<11;i+=1){a.push(p3(e.x+l[i*2]*FINE*c/16384,e.y+l[i*2+1]*FINE,e.z+l[i*2]*FINE*d/16384));o.push(face);}long_thing(s,a,o,5*FINE,7*FINE,0,METAL,BRIGHT);
+    for(int q=-1;q<2;q+=2){a=new List<P3>();o=new List<P3>();for(int i=-2;i<=2;i+=1){a.push(p3(e.x+(i*28*c-q*15*d)*FINE/16384,e.y-(120+4-i*i)*FINE,e.z+(i*28*d+q*15*c)*FINE/16384));o.push(p3(0,16384,0));}long_thing(s,a,o,6*FINE,4*FINE,0,METAL,BRIGHT);}
+}
+// Where somebody sits in it, and what their feet are in: for a rider.
+export struct Perch { P3 seat;P3 up;P3 near_iron;P3 off_iron;P3 hands; }
+export Perch perch(Back k){Laid q=laid(k,seat_back(500,0),0,seat_high(500,0),1);Laid h=laid(k,-40,0,170*FINE,1);return new Perch{seat:whole_place(q.at_),up:q.out_,near_iron:whole_place(tread_(k,1)),off_iron:whole_place(tread_(k,-1)),hands:whole_place(h.at_)};}
+export P3 whole_place(P3 p){return p3(whole_of_(p.x),whole_of_(p.y),whole_of_(p.z));}
+export int clear_of_withers(Back k){int least=1<<30;for(int x=-20;x<=12;x+=4){Laid q=laid(k,x,0,0,1);Laid a=laid(k,-4,0,(70-5)*FINE,1);least=m_min(least,m_len(p_sub(a.at_,q.at_)));}return least/FINE-13;}     // from the blanket to the under side of the front arch

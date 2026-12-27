@@ -1,0 +1,25 @@
+// Keel library: animal/rear. The outline of a horse's back and quarters, read off the flesh that is drawn.
+export struct Rear { List<int> top;List<int> behind;List<int> side; }      // thousandths of the height at the withers: how high the back is, every 40 mm from the withers to the dock; how far back the near quarter reaches, seen from the side, every 30 mm from the dock down to the gaskin; how far out it stands, along the point of the hip to the stifle
+export Rear rear_of(Bones b,Flesh f){List<int> all=f.every();Rear r=new Rear{top:new List<int>(),behind:new List<int>(),side:new List<int>()};int now=b.h.now;P3 down=p3(0,-16384,0);P3 on_=p3(-16384,0,0);
+    P3 fore=b.body(-400,1500,0);P3 aft=b.rump(760,1430,0);for(int i=0;i<30;i+=1){P3 q=p3(fore.x+(aft.x-fore.x)*i/29,2400,0);r.top.push((q.y*16-f.meet_fine(all,q,down,q.y))*1000/16/now);}
+    for(int y=1400;y>=860;y-=30){int far=-9999;for(int z=30;z<=290;z+=26){P3 q=b.rump(1300,y,z);far=m_max(far,(q.x*16-f.meet_fine(all,q,on_,1100))*1000/16/now);}r.behind.push(far);}
+    Leg l=b.legs[LH];P3 hip=b.rump(236,1440,0);for(int i=0;i<=12;i+=1){P3 q=p_mix(hip,p3(l.b.x,l.b.y,0),i,12);q.z=700;r.side.push((q.z*16-f.meet_fine(all,q,p3(0,0,-16384),700))*1000/16/now);}
+    return r;}
+// Where the back is lowest between the withers and the loin, thousandths of the height, and how far along that is.
+export int lowest_at(Rear r){int at_=0;for(int i=0;i<16;i+=1){if(r.top[i]<r.top[at_]){at_=i;}}return at_;}
+// The worst fault in the line from the lowest of the back to the top of the croup: any fall on the way up, or the steepest rise, in 40 mm.
+export int hump(Rear r){int low=lowest_at(r);int peak=low;for(int i=low;i<r.top.len();i+=1){if(r.top[i]>r.top[peak]){peak=i;}}int worst=0;for(int i=low+1;i<=peak;i+=1){int d=r.top[i]-r.top[i-1];if(d<0){d=-d*4;}worst=m_max(worst,d);}return worst;}
+// The worst corner in the outline behind the quarter, from the dock to the gaskin: how sharply its slope changes, over 60 mm.
+export int rear_corner(Rear r,int to_){int worst=0;for(int i=2;i<to_-2;i+=1){int a=r.behind[i]-r.behind[i-2];int b=r.behind[i+2]-r.behind[i];worst=m_max(worst,m_abs(b-a));}return worst;}
+// The angle a survey takes with tape: withers, the lowest of the back, the croup; tenths of a degree.
+export int back_angle(Bones b,Rear r){int i=lowest_at(r);int x=b.h.on_trunk(-400+i*40,0,0).x*1000/b.h.now;int w=b.h.on_trunk(-385,0,0).x*1000/b.h.now;int c=b.h.on_trunk(445+b.h.fit[FIT_CROUP_X],0,0).x*1000/b.h.now;int y=r.top[i];return 1800-(m_abs(angle_of(r.top[0]-y,x-w))+m_abs(angle_of(r.top[21]-y,c-x)))*3600/65536;}
+// Head, neck and back through a stride, by the lines Dunbar and others drew on filmed horses: lip to ear, ear to withers, withers to dock. mm, and tenths of a degree above level.
+export struct Carried { List<int> ear;List<int> withers;List<int> dock;List<int> head;List<int> neck;List<int> trunk;List<string> feet; }
+int above_level(P3 from,P3 to_){return angle_of(to_.y-from.y,m_abs(to_.x-from.x))*3600/65536;}
+void carry_one(Carried c,Bones b){P3 lip=in_head(b,625,95,0);P3 ear=in_head(b,20,-20,0);P3 w=b.body(-385,1560,0);P3 d=b.rump(795,1420,0);
+    c.ear.push(ear.y);c.withers.push(w.y);c.dock.push(d.y);c.head.push(-above_level(lip,ear));c.neck.push(above_level(w,ear));c.trunk.push(above_level(d,w));
+    string s="";for(int f=0;f<4;f+=1){string on="-";if(b.legs[f].down){on="X";}s=s+on;}c.feet.push(s);}
+export Carried carried_through(Horse h,int mms,int many){Carried c=new Carried{ear:new List<int>(),withers:new List<int>(),dock:new List<int>(),head:new List<int>(),neck:new List<int>(),trunk:new List<int>(),feet:new List<string>()};
+    for(int i=0;i<many;i+=1){carry_one(c,h.posed(h.gaits(millimetres_a_second(mms)),i*65536/many));}return c;}
+export int span_of(List<int> l){int lo=l[0];int hi=l[0];for(int i=0;i<l.len();i+=1){lo=m_min(lo,l[i]);hi=m_max(hi,l[i]);}return hi-lo;}
+export int mean_of(List<int> l){int s=0;for(int i=0;i<l.len();i+=1){s+=l[i];}return s/m_max(l.len(),1);}

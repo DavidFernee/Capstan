@@ -1,0 +1,116 @@
+// Keel medical library: skin/patch. A close view of one patch of skin, a few centimetres across, with a spot on it: what
+// a clinic photographs beside a ruler at each visit. The colour is not painted. The spot is melanin and blood in the skin,
+// and the renderer works out what comes back from it, so a darker or redder spot is darker or redder because of what is
+// in it. Nothing here says what a spot is: that is for a doctor.
+// Its own frame: the skin lies in the plane of +Y, the patch is centred on the origin, and lengths are tenths of a millimetre.
+export struct Lesion {
+    int long_;int wide;                                                       // across, tenths of a millimetre
+    int raised;                                                               // how far it stands above the skin, tenths
+    int ragged;                                                               // 0 a smooth round edge, 1000 a very ragged one
+    int dark;                                                                 // melanin in it, hundredths of the skin's own
+    int varied;                                                               // how unevenly that melanin lies, 0 to 1000
+    int red;                                                                  // blood in it, hundredths of the skin's own
+    int turn;                                                                 // which way its long axis lies, 65536ths
+    int seed;
+}
+export Lesion plain_spot(int wide,int dark,int seed){return new Lesion{long_:wide,wide:wide,raised:wide/14,ragged:90,dark:dark,varied:120,red:100,turn:0,seed:seed};}
+export struct Patch { List<Solid> parts;List<Tint> tints;Strands hairs_; }
+// across: how wide the piece of skin is, tenths of a millimetre.
+export Patch patch_of(Lesion l,int across,int melanin){
+    List<Solid> parts=new List<Solid>();List<Tint> tints=new List<Tint>();
+    Solid skin=solid(910,SKIN_);int deep=40;                                  // four millimetres of skin: deeper than any light comes back from
+    skin.slab(spot(0,-deep,0),spot(across/2,deep,across/2),0,0,0,fx_min(across/24,16),10);   // the lump's numbers are half-widths
+    skin.rough(COBBLED,11,6);                                                 // the fine squares and furrows of skin
+    parts.push(skin);
+    // The spot itself: a low mound, its edge made ragged by the surface's own roughening.
+    int rl=fx_max(l.long_/2,4);int rw=fx_max(l.wide/2,4);int up=fx_max(l.raised,2);
+    Solid mound=solid(911,SKIN_);
+    mound.turned_egg(spot(0,-up*3/2,0),spot(rl,up*5/2,rw),l.turn*360/65536*10,0,0,up);
+    mound.rough(PITTED,7,fx_clamp(l.ragged*up/600,2,140));parts.push(mound);
+    // What is in it: melanin where the spot is, unevenly, and blood if it is angry.
+    tints.push(new Tint{x:0,y:0,z:0,r:tenths(fx_max(rl,rw)*11/10),blood:ONE*fx_clamp(l.red,40,400)/100,melanin:ONE*fx_clamp(l.dark,40,900)/100});
+    Chance c=chance(l.seed*7+3);
+    int many=fx_clamp(l.varied/70,0,14);
+    for(int i=0;i<many;i+=1){
+        int a=c.ratio();int rr=fx_root(c.ratio());int dx=((fx_cos(a)*rl)>>16)*rr/ONE;int dz=((fx_sin(a)*rw)>>16)*rr/ONE;
+        int how=ONE*(100+(l.varied*((c.ratio()>>14)-1))/300)/100;
+        tints.push(new Tint{x:tenths(dx),y:0,z:tenths(dz),r:tenths(fx_max(rl,rw)*(3+(c.ratio()>>14))/10),blood:ONE,melanin:how*fx_clamp(l.dark,40,900)/100});
+    }
+    // The fine down that grows on nearly every piece of skin.
+    Strands h=strands();Chance g=chance(l.seed*13+1);
+    int hairs=fx_clamp(across*across/320000,30,1400);
+    for(int i=0;i<hairs;i+=1){
+        int x=((g.ratio()>>1)-16384)*across/32768;int z=((g.ratio()>>1)-16384)*across/32768;
+        int lean=(g.ratio()>>2)-8192;int lean2=(g.ratio()>>2)-8192;int long_=tenths(9+(g.ratio()>>13));
+        hair_(h,spot(tenths(x),-tenths(2),tenths(z)),spot(lean*3,ONE/2,lean2*3),spot(lean*6,ONE/4,lean2*6),long_,13+(g.ratio()>>15),2);
+    }
+    h.settle();
+    return new Patch{parts:parts,tints:tints,hairs_:h};
+}
+// Lit as a clinic's camera lights it: a ring of light close in front, so the skin's own texture shows.
+export Stage patch_stage(Patch p,int across,Blood blood,int melanin){
+    int r=across/20+2;                                                        // the piece of skin is across tenths of a millimetre wide: half of that, in millimetres, and a little over
+    Studio q=studio(1100,7000);hang(q,-40,70,30,22,330,3);hang(q,-40,30,-70,24,190,-4);hang(q,10,80,10,30,140,0);
+    return new Stage{scan:scan_of(p.parts,new List<Knife>(),spot(-r,-7,-r),spot(r,4,r),7),hair:p.hairs_,hr:3600,hg:2500,hb:1800,
+        media:media(blood,melanin),studio:q,tints:p.tints,eyes:new List<Iris>()};
+}
+// across is the piece of skin in tenths of a millimetre; the camera works in millimetres, as every camera here does.
+export Camera patch_camera(int across,int turn,int lean){
+    int wide=fx_max(across/10,4);int away=wide*3;int c=fx_cos(turn);int s=fx_sin(turn);int up=fx_cos(lean);int over=fx_sin(lean);
+    return new Camera{x:-(((away*c)>>16)*up)>>16,y:(away*over)>>16,z:(((away*s)>>16)*up)>>16,tx:0,ty:0,tz:0,tall:wide*11/20,wide:0};
+}
+
+// A scale laid on the skin beside the spot, as a clinic lays a ruler in the photograph. A white strip notched every
+// millimetre, with the notch cut right through every fifth one, so a reader can count without being told the width of
+// the frame. Lengths here are tenths of a millimetre, so a millimetre is ten.
+// It is drawn on the skin, not floating: anything above the skin would cast a shadow across the spot it is there to
+// measure.
+export Patch ruled(Patch q,int across){
+    int mm=across*6/10/10;if(mm>12){mm=12;}if(mm<3){return q;}                // a whole number of millimetres that fits
+    int len=mm*10;int x0=-len/2;int zr=across*36/100;int up=3;
+    Solid rule=solid(912,COTTON);
+    rule.slab(spot(0,up,zr),spot(len/2,up,14),0,0,0,0,3);
+    rule.hollow();
+    for(int i=1;i<mm;i+=1){                                                   // a notch at every millimetre
+        int deep=7;if(i%5==0){deep=18;}                                       // and right across the strip at every fifth
+        rule.slab(spot(x0+i*10,up,zr+14-deep/2),spot(1,up*2,deep/2),0,0,0,0,0);
+    }
+    rule.build();
+    q.parts.push(rule);
+    return q;
+}
+
+// ---- the same spot at two visits, in one frame ----
+// Most melanomas found on monitoring never grow a feature of their own: they are caught by holding one image against
+// another. What follows draws the record, not the person. It is two pictures of what was written down at two visits,
+// which is a thing to review, and it is not the clinic's photographs and must never stand in for them.
+// How a spot's own character is drawn from what the record holds. The number is the spot's, so the same spot keeps
+// the same edge and the same lie of its pigment from visit to visit and only what was measured moves. Reading the
+// counts of colours and structures as unevenness and raggedness is a depiction and nothing more: no source says a
+// spot with three colours is this much more mottled than one with two, and nothing may be read back out of it.
+export Lesion? lesion_at(Spotted s,int visit,int dark){
+    if(let v=s.visit(visit)){
+        int varied=120;int ragged=90;
+        if(v.colours!=NOT_COUNTED){varied=fx_clamp(60+v.colours*110,0,1000);}
+        if(v.structures!=NOT_COUNTED){ragged=fx_clamp(40+v.structures*120,0,1000);}
+        return new Lesion{long_:v.long_,wide:v.wide,raised:fx_max(v.wide/14,2),ragged:ragged,dark:dark,varied:varied,
+            red:100,turn:(s.which()*9973)%65536,seed:s.which()*31+7};
+    }
+    return none;
+}
+// Two visits of one spot, both drawn in the same frame and seen by the same camera. The frame is sized from the larger
+// of the two and used for both: were each visit to choose its own, a spot that had doubled would come out the same
+// size in both pictures and the one thing the pair is for would be the one thing it could not show.
+export struct Compared { Stage then_;Stage now_;Camera eye;int across;int long_then;int long_now; }
+export Compared? side_by_side(Spotted s,int a,int b,int dark,Blood blood,int melanin){
+    if(let first=lesion_at(s,a,dark)){
+        if(let second=lesion_at(s,b,dark)){
+            int across=fx_clamp(fx_max(first.long_,second.long_)*7/2,120,WIDEST*4);
+            // Both halves carry the same scale, so the pair says what it is to scale rather than asking to be trusted.
+            return new Compared{then_:patch_stage(ruled(patch_of(first,across,melanin),across),across,blood,melanin),
+                now_:patch_stage(ruled(patch_of(second,across,melanin),across),across,blood,melanin),
+                eye:patch_camera(across,0,16000),across:across,long_then:first.long_,long_now:second.long_};
+        }
+    }
+    return none;
+}

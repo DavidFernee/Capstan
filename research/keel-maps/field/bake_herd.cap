@@ -1,0 +1,39 @@
+// The troop horse doing what animal/life (#1300) has him do: his head going down to graze or drink, a bite, a swallow, dunging, a stamp and a throw of the
+// head at the flies, weary, and frightened. Key poses only; the page bends his neck and swings his tail between them. And each of the twelve half-way down.
+//   bake_herd mob | own | twelve | probe
+Lump of_scene(Scene s){Lump l=lump();for(int i=0;i<s.col.len();i+=1){int c=s.col[i];l.pos.push(s.pos[i*3]);l.pos.push(s.pos[i*3+1]);l.pos.push(s.pos[i*3+2]);l.nor.push(s.nor[i*3]);l.nor.push(s.nor[i*3+1]);l.nor.push(s.nor[i*3+2]);l.rgb.push(((c&255)<<16)|(c&0xFF00)|((c>>16)&255));l.mat.push((c>>24)&63);}for(int i=0;i<s.tri.len();i+=1){l.tri.push(s.tri[i]);}return l;}
+Climate still_air(){return new Climate{air:240,sun:0,flies:0};}
+// Square on his feet, head straight before him and tail still, whatever else he is about: so that one pose runs into the next.
+Manner square(Manner m){m.turn=0;m.tilt=0;m.rested=0;m.cross=0;m.eased=1000;m.tail=0;m.shake=0;m.sway_x=0;m.sway_z=0;m.breath=0;for(int i=0;i<4;i+=1){m.step[i]=0;m.apart[i]=0;m.pick[i]=0;}return m;}
+Manner plain_(){Manner m=square(calm());m.near_ear=90;m.off_ear=90;return m;}
+// Head at the grass, with his forelegs as far apart as #1300 puts them; and part of the way there, in thousandths.
+Manner grazing_(Nature n,int part){Life l=life(500);l.full=300;l.begins(D_GRAZE);l.passes(8,0,0,still_air(),true,false,n);Manner g=l.shown(n,0,l.clock+1200);Manner m=plain_();m.graze=part;m.sway_x=g.sway_x*part/1000;for(int i=0;i<4;i+=1){m.step[i]=g.step[i]*part/1000;m.apart[i]=g.apart[i]*part/1000;}return m;}
+Manner pose_(string what,Nature n){
+    if(what=="low 1"){return grazing_(n,333);}if(what=="low 2"){return grazing_(n,666);}if(what=="graze"){return grazing_(n,1000);}if(what=="bite"){Manner g=grazing_(n,1000);g.jaw=800;g.nose-=3*182;return g;}
+    Life l=life(500);l.passes(5,0,0,still_air(),false,false,n);Manner m=plain_();
+    if(what=="drink 0"||what=="drink 1"){l.level=640;l.dry=30000;l.begins(D_DRINK);l.passes(8,0,0,still_air(),false,true,n);int at_=60;if(what=="drink 1"){at_=460;}Manner d=l.shown(n,0,l.clock+at_);m=grazing_(n,640);m.gulp=d.gulp;m.near_ear=d.near_ear;m.off_ear=d.off_ear;m.nose=d.nose;m.lid=d.lid;return m;}
+    if(what=="dung 0"||what=="dung 1"){l.waste=1900;l.begins(D_DUNG);int at_=600;if(what=="dung 1"){at_=3000;}l.passes(1,0,0,still_air(),false,false,n);return square(l.shown(n,0,l.since+at_));}
+    if(what=="stamp 0"){m.pick[0]=60;return m;}if(what=="stamp 1"){m.pick[0]=130;return m;}
+    if(what=="round 0"||what=="round 1"){int a=500;if(what=="round 1"){a=1000;}m.turn=a*52*182/1000;m.neck-=a*9*182/1000;m.nose+=a*9*182/1000;m.near_ear+=(800-m.near_ear)*a/1000;m.off_ear+=(800-m.off_ear)*a/1000;return m;}
+    if(what=="weary"){l.tired=850;l.dry=34000;return square(l.shown(n,0,l.clock));}
+    if(what=="afraid"){l.fear=1000;return square(l.shown(n,0,l.clock));}
+    return m;
+}
+// The same without a saddle, for the picket lines.
+void bareback(string what,Roots root){Horse h=trooper(0,root);Bones b=h.carried(h.gaits(millimetres_a_second(0)),0,pose_(what,h.nature));Portrait p=bodied(h,b,26,120,root);of_scene(p.s).write($"loose {what}",48,1,false);}
+void herd(string what,bool own,Roots root){Horse h=trooper(0,root);Gait g=h.gaits(millimetres_a_second(0));Bones b=h.carried(g,0,pose_(what,h.nature));int cell=26;if(own){cell=14;}Portrait p=bodied(h,b,cell,120,root);Kit k=marching_order();Back back=tacked(p,h,b,b,root,k);Lump l=of_scene(p.s);Perch s=perch(back);
+    if(own){l=l.within(p3(-3000,0,-2000),p3(s.seat.x+80,3000,2000));l.write($"own {what}",25,1,false);}else{l.write($"herd {what}",48,1,false);}P3 mz=turned(b,in_head(b,590,120,0));println($"// {what}: muzzle {mz.x} {mz.y} {mz.z}");}
+void himself(int who,int f,Roots root){Horse h=trooper(who,root);Gait g=h.gaits(millimetres_a_second(0));Manner m=grazing_(h.nature,f*500);if(f==0){Manner o=h.nature.now(0,2000+who*3100);m.near_ear=o.near_ear;m.off_ear=o.off_ear;m.neck=o.neck;m.nose=o.nose;m.lip=o.lip;m.lid=o.lid;}Bones b=h.carried(g,0,m);Portrait p=bodied(h,b,20,240,root);of_scene(p.s).write($"of the twelve {who} {f}",27,1,false);}
+int main(){List<Tainted> a=args(2,8,16);Roots root=roots();if(a.len()<1){return 2;}
+    if(a[0]=="mob"||a[0]=="loose"){List<string> l=new List<string>();l.push("still");l.push("graze");l.push("low 1");l.push("low 2");l.push("bite");l.push("drink 0");l.push("drink 1");l.push("dung 0");l.push("dung 1");l.push("stamp 0");l.push("stamp 1");l.push("round 0");l.push("round 1");l.push("weary");l.push("afraid");for(int i=0;i<l.len();i+=1){if(a[0]=="mob"){herd(l[i],false,root);}else{bareback(l[i],root);}}return 0;}
+    // A few flies, at twelve moments a twentieth of a second apart, about the place they are put.
+    if(a[0]=="flies"){List<P3> at_=new List<P3>();at_.push(p3(0,0,0));for(int i=0;i<12;i+=1){Scene s=new Scene{pos:new List<int>(),nor:new List<int>(),col:new List<int>(),tex:new List<int>(),tri:new List<int>(),lo:p3(0,0,0),hi:p3(0,0,0)};swarm(s,at_,7,i*50);
+        // Twice and a half as large as life, or a screen could not show them.
+        for(int f=0;f<7;f+=1){for(int k=0;k<3;k+=1){int mid=0;for(int v=0;v<6;v+=1){mid+=s.pos[(f*6+v)*3+k];}mid=mid/6;for(int v=0;v<6;v+=1){int at_v=(f*6+v)*3+k;s.pos[at_v]=mid+(s.pos[at_v]-mid)*5/2;}}}
+        of_scene(s).write($"flies {i}",1,1,false);}return 0;}
+    // Nine balls, some fallen and some falling, as they lie to the horse they came from.
+    if(a[0]=="dung"){Horse d=trooper(0,root);Bones e=d.carried(d.gaits(millimetres_a_second(0)),0,pose_("dung 1",d.nature));Portrait q=bodied(d,e,60,0,root);println($"// {q.s.col.len()}");P3 o=e.rump(800,1330,0);int n=1;for(int i=0;i<3;i+=1){{Scene s=new Scene{pos:new List<int>(),nor:new List<int>(),col:new List<int>(),tex:new List<int>(),tri:new List<int>(),lo:p3(0,0,0),hi:p3(0,0,0)};dunged(s,p3(o.x+95,o.y,0),0,430,n,n*430-60+i/2*900);of_scene(s).write($"dung {i}",9,1,false);}n+=4;}return 0;}
+    if(a[0]=="own"){herd("still",true,root);herd("graze",true,root);herd("low 1",true,root);herd("low 2",true,root);herd("drink 1",true,root);return 0;}
+    if(a[0]=="twelve"){for(int i=0;i<TROOP;i+=1){for(int f=0;f<3;f+=1){himself(i,f,root);}}return 0;}
+    // Where his neck and his tail begin, for the page to bend them about.
+    Horse h=trooper(0,root);Bones b=h.carried(h.gaits(millimetres_a_second(0)),0,h.nature.now(0,3000));Portrait p=bodied(h,b,60,0,root);println($"{p.s.col.len()} points");for(int i=0;i<2;i+=1){P3 q=b.rump(800+i*200,1330,0);println($"rump {q.x} {q.y}");}for(int i=0;i<4;i+=1){P3 q=turned(b,in_head(b,i*200,0,0));println($"head {q.x} {q.y}");}return 0;}

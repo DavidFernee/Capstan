@@ -1,0 +1,21 @@
+// Keel 1917: outline. Whether a shot met somebody. A figure is a few round-ended bars: enough to say a man or a horse was met, and no more. It never says where.
+export enum Met { Nothing, Earth, Man(int which), Horse(int which) }
+export struct Figure { int x;int y;int z;bool mounted;bool lying;int heading;bool there; }     // feet, m; radians, 0 towards +x; there: still in the game
+export Figure on_foot(int x,int y,int z){return new Figure{x:x,y:y,z:z,mounted:false,lying:false,heading:0,there:true};}
+export Figure rider(int x,int y,int z,int heading){return new Figure{x:x,y:y,z:z,mounted:true,lying:false,heading:heading,there:true};}
+// Squared least distance between two straight pieces, m2 (Ericson's method): from a to b and from c to d.
+export int apart2(int ax,int ay,int az,int bx,int by,int bz,int cx,int cy,int cz,int dx,int dy,int dz){
+    int ux=bx-ax;int uy=by-ay;int uz=bz-az;int vx=dx-cx;int vy=dy-cy;int vz=dz-cz;int wx=ax-cx;int wy=ay-cy;int wz=az-cz;int uu=dot3(ux,uy,uz,ux,uy,uz);int vv=dot3(vx,vy,vz,vx,vy,vz);int uv=dot3(ux,uy,uz,vx,vy,vz);int uw=dot3(ux,uy,uz,wx,wy,wz);int vw=dot3(vx,vy,vz,wx,wy,wz);
+    int s=0;int t=0;int deep=q_mul(uu,vv)-q_mul(uv,uv);if(uu<16&&vv<16){s=0;t=0;}else if(uu<16){t=q_clamp(q_div(vw,vv),0,Q_ONE);}else if(vv<16){s=q_clamp(-q_div(uw,uu),0,Q_ONE);}
+    else{if(deep>q_mul(uu,vv)/1000000){s=q_clamp(q_div(q_mul(uv,vw)-q_mul(uw,vv),deep),0,Q_ONE);}t=q_div(q_mul(uv,s)+vw,vv);if(t<0){t=0;s=q_clamp(-q_div(uw,uu),0,Q_ONE);}else if(t>Q_ONE){t=Q_ONE;s=q_clamp(q_div(uv-uw,uu),0,Q_ONE);}}
+    int x=wx+q_mul(ux,s)-q_mul(vx,t);int y=wy+q_mul(uy,s)-q_mul(vy,t);int z=wz+q_mul(uz,s)-q_mul(vz,t);return dot3(x,y,z,x,y,z);}
+int dot3(int a,int b,int c,int x,int y,int z){return q_mul(a,x)+q_mul(b,y)+q_mul(c,z);}
+// Does the last step of a flight pass within a bar of the figure? Along and up in the figure's own frame, m; sizes ASSUMED, a man of 1.7 m and a waler of 15 hands.
+bool bar_(Missile m,Figure f,int c,int s,int a0,int h0,int a1,int h1,int r){return apart2(m.ox,m.oy,m.oz,m.x,m.y,m.z,f.x+q_mul(c,a0),f.y+h0,f.z+q_mul(s,a0),f.x+q_mul(c,a1),f.y+h1,f.z+q_mul(s,a1))<=q_mul(r,r);}
+export bool meets_man(Missile m,Figure f){if(!f.there){return false;}int c=q_cos(f.heading);int s=q_sin(f.heading);if(f.lying){return bar_(m,f,c,s,-qn(7,10),qn(20,100),qn(7,10),qn(20,100),qn(20,100));}if(f.mounted){return bar_(m,f,c,s,0,qn(14,10),qn(1,10),qn(22,10),qn(22,100));}return bar_(m,f,c,s,0,qn(22,100),0,qn(148,100),qn(22,100));}
+export bool meets_horse(Missile m,Figure f){if(!f.there||!f.mounted){return false;}int c=q_cos(f.heading);int s=q_sin(f.heading);return bar_(m,f,c,s,-qn(65,100),qn(12,10),qn(65,100),qn(12,10),qn(30,100))||bar_(m,f,c,s,qn(70,100),qn(135,100),qn(12,10),qn(19,10),qn(18,100))||bar_(m,f,c,s,qn(6,10),qn(1,10),qn(6,10),qn(9,10),qn(10,100))||bar_(m,f,c,s,-qn(6,10),qn(1,10),-qn(6,10),qn(9,10),qn(10,100));}
+// The nearest thing met on the last step, over level earth at height nought. Of two figures the one whose feet are nearer the step's start.
+export Met met(Missile m,List<Figure> all){
+    int best=-1;bool horse=false;int near_=1<<60;int reach=q_abs(m.x-m.ox)+q_abs(m.z-m.oz)+q_int(3);
+    for(int i=0;i<all.len();i+=1){Figure f=all[i];int away=q_abs(f.x-m.ox)+q_abs(f.z-m.oz);if(!f.there||away>reach||away>=near_){continue;}if(meets_man(m,f)){best=i;horse=false;near_=away;}else if(meets_horse(m,f)){best=i;horse=true;near_=away;}}
+    if(best>=0){m.flying=false;if(horse){return Met.Horse(best);}return Met.Man(best);}if(m.y<=0){m.flying=false;return Met.Earth;}return Met.Nothing;}

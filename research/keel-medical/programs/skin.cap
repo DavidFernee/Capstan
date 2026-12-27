@@ -1,0 +1,89 @@
+// skin map TURN LEAN WIDTH HEIGHT SAMPLES BAND BANDS: the body map — a plain figure carrying the spots a clinic watches.
+// skin patch WIDE DARK VARIED RED SEED WIDTH HEIGHT SAMPLES BAND BANDS: a close view of one patch of skin with a spot on
+// it. WIDE is the spot across in tenths of a millimetre, DARK and RED how much melanin and blood are in it as hundredths
+// of the skin's own, VARIED how unevenly the melanin lies, 0 to 1000.
+// skin sites: the places on the body a spot can be recorded at.
+// The spots here are made up, for showing the thing working. A clinic's own record belongs to the clinic and the patient.
+struct Out_ { StandardOutput to;string part;List<string> code;int bad; }
+// Whose body, if the first word says it: 0 a man, 1 a woman, 2 the third example, -1 nobody named. See lib/human/plan.cap.
+int whose_(List<Tainted> a){if(a.len()==0){return -1;}if(a[0]=="woman"){return 1;}if(a[0]=="third"){return 2;}if(a[0]=="man"){return 0;}return -1;}
+Patient whose_body(int whose){
+    if(whose==1){return grown_woman(1640);}
+    if(whose==2){return person_of(1700,62,unresponsive_plan(),plain_looks(grown_up(32),35));}
+    return grown_man(1780);
+}
+List<Spotted> made_up(){
+    List<Spotted> l=new List<Spotted>();
+    if(let s=spotted(1,BodySite.UpperBack,BodySide.Left,400,300)){if(s.saw(0,62,58)){l.push(s);}}
+    if(let s=spotted(2,BodySite.UpperBack,BodySide.Right,620,480)){if(s.saw(0,31,29)){l.push(s);}}
+    if(let s=spotted(3,BodySite.Chest,BodySide.Left,560,620)){if(s.saw(0,44,40)){l.push(s);}}
+    if(let s=spotted(4,BodySite.Forearm,BodySide.Right,500,400)){if(s.saw(0,36,34)){l.push(s);}}
+    if(let s=spotted(5,BodySite.Thigh,BodySide.Left,480,560)){if(s.saw(0,72,55)){l.push(s);}}
+    if(let s=spotted(6,BodySite.Shoulder,BodySide.Right,500,500)){if(s.saw(0,28,26)){l.push(s);}}
+    if(let s=spotted(7,BodySite.LowerLeg,BodySide.Left,420,300)){if(s.saw(0,40,38)){l.push(s);}}
+    if(let s=spotted(8,BodySite.Neck,BodySide.Left,600,500)){if(s.saw(0,26,24)){l.push(s);}}
+    return l;
+}
+int draw_(StandardOutput out_,Shot s,List<int> n){
+    {
+        Out_ o=new Out_{to:out_,part:"",code:new List<string>(),bad:0};for(int i=0;i<256;i+=1){o.code.push(char_str(i));}
+        shoot(s.stage,s.camera,n[0],n[1],n[1]*n[3]/n[4],n[1]*(n[3]+1)/n[4],n[2],100,|int value| -> int {
+            o.part+=o.code[value&255];if(o.part.len()>3000){if(stdout_write(o.to,o.part)!=0){o.bad=1;}o.part="";}return o.bad;});
+        if(o.part.len()>0&&stdout_write(o.to,o.part)!=0){return 2;}
+        return o.bad;
+    }
+}
+int main(){
+    List<Tainted> a=args(13,20,180);if(a.len()<1){println("skin [man|woman|third] map|patch|sites ...");return 1;}
+    int whose=whose_(a);
+    if(whose>=0){List<Tainted> rest=new List<Tainted>();for(int i=1;i<a.len();i+=1){rest.push(a[i]);}a=rest;}
+    Patient p=whose_body(fx_max(whose,0));
+    if(p.many()<100){return 4;}
+    if(a.len()<1){println("skin [man|woman|third] map|patch|sites ...");return 1;}
+    if(a[0]=="sites"){
+        List<Spotted> l=made_up();
+        println("the places a spot is recorded at, and the made-up spots on this map:");
+        for(int i=0;i<l.len();i+=1){Spotted s=l[i];
+            println($"  {s.which()}: {side_named(s.side_of())} {site_named(s.where_())}, across {s.across_()} down {s.down_()}, last {s.last_long()} by {s.last_wide()} tenths of a millimetre, {standing_said(standing(s,0))}");}
+        return 0;
+    }
+    if(a[0]=="map"){
+        if(a.len()!=8){println("skin map TURN LEAN WIDTH HEIGHT SAMPLES BAND BANDS");return 1;}
+        List<int> v=new List<int>();for(int i=1;i<8;i+=1){if(let k=validate_int(a[i])){v.push(k);}else{return 1;}}
+        if(v[2]<8||v[3]<8||v[2]>4096||v[3]>4096||v[4]<1||v[4]>65536||v[6]<1||v[6]>v[3]||v[5]<0||v[5]>=v[6]){return 1;}
+        if(v[0]< -720||v[0]>720||v[1]< -90||v[1]>90){return 1;}
+        List<int> n=new List<int>();n.push(v[2]);n.push(v[3]);n.push(v[4]);n.push(v[5]);n.push(v[6]);
+        if(let out_=host_stdout()){return draw_(out_,p.map_(made_up(),v[0]*65536/360,fx_sin(v[1]*65536/360),260),n);}
+        return 3;
+    }
+    if(a[0]=="patch"){
+        if(a.len()!=11){println("skin patch WIDE DARK VARIED RED SEED WIDTH HEIGHT SAMPLES BAND BANDS");return 1;}
+        List<int> v=new List<int>();for(int i=1;i<11;i+=1){if(let k=validate_int(a[i])){v.push(k);}else{return 1;}}
+        if(v[0]<4||v[0]>400||v[1]<40||v[1]>900||v[2]<0||v[2]>1000||v[3]<40||v[3]>400){return 1;}
+        if(v[5]<8||v[6]<8||v[5]>4096||v[6]>4096||v[7]<1||v[7]>65536||v[9]<1||v[9]>v[6]||v[8]<0||v[8]>=v[9]){return 1;}
+        Lesion l=plain_spot(v[0],v[1],v[4]);l.varied=v[2];l.red=v[3];
+        List<int> n=new List<int>();n.push(v[5]);n.push(v[6]);n.push(v[7]);n.push(v[8]);n.push(v[9]);
+        if(let out_=host_stdout()){return draw_(out_,patch_shot(p,l,fx_clamp(v[0]*4+60,120,900),12000,14000),n);}
+        return 3;
+    }
+    if(a[0]=="pair"){
+        // The same made-up spot at two visits, drawn in one frame from one camera: the comparison that finds the
+        // melanomas which never grow a feature of their own. THEN and NOW are the spot across at each visit, in tenths
+        // of a millimetre. WHICH is 0 for the earlier picture and 1 for the later, so the two can be put beside
+        // each other. This draws the record and not the person, and is not a clinic's photographs.
+        if(a.len()!=11){println("skin pair THEN NOW COLOURS_THEN COLOURS_NOW WHICH WIDTH HEIGHT SAMPLES BAND BANDS");return 1;}
+        List<int> v=new List<int>();for(int i=1;i<11;i+=1){if(let k=validate_int(a[i])){v.push(k);}else{return 1;}}
+        if(v[0]<4||v[0]>400||v[1]<4||v[1]>400||v[2]<0||v[2]>8||v[3]<0||v[3]>8||v[4]<0||v[4]>1){return 1;}
+        if(v[5]<8||v[6]<8||v[5]>4096||v[6]>4096||v[7]<1||v[7]>65536||v[9]<1||v[9]>v[6]||v[8]<0||v[8]>=v[9]){return 1;}
+        if(let sp=spotted(7,BodySite.Forearm,BodySide.Left,400,600)){
+            if(!sp.looked(0,v[0],v[0]*3/4,v[2],2)||!sp.looked(365,v[1],v[1]*3/4,v[3],2)){return 1;}
+            if(let c=side_by_side(sp,0,1,180,healthy_blood(),300)){
+                Stage st=c.then_;if(v[4]==1){st=c.now_;}
+                List<int> n=new List<int>();n.push(v[5]);n.push(v[6]);n.push(v[7]);n.push(v[8]);n.push(v[9]);
+                if(let out_=host_stdout()){return draw_(out_,new Shot{stage:st,camera:c.eye},n);}
+            }
+        }
+        return 3;
+    }
+    println("skin map|patch|pair|sites ...");return 1;
+}

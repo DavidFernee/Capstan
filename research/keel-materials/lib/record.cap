@@ -1,0 +1,98 @@
+// Keel materials: record. What is known of a material, where each number came from, and what is not known.
+//
+//   Stuff m=stuff("jarrah",WOODY,"TIMBER");  m.published(WET,BENDING,q_int(68),WA_SHEETS);  m.assumed_(WET,CRUSH_ACROSS,qn(72,10),"a fifth of ...");
+//   if(let e=m.known(WET,STIFFNESS)){ ... }else{ ... }      a missing figure is none, never nought: the compiler makes the caller say what to do
+//   m.sheet();                                             every figure with its unit, range and source, and a list of what is missing
+//
+// Numbers are science/real's: whole numbers counting 1/2^28. The unit of each property is fixed and is in UNITS below. Lengths are
+// metres, forces newtons and stresses MPa throughout this library.
+//
+// RANGE. A figure may be from 0 to 1,000,000 of its unit; one past that is refused, so that load.cap's limits can count on it.
+//
+// STATES. Timber, rope, cloth and leather are DRY or WET (timber: 12% moisture, and green or soaked). Ground is LOOSE or PACKED. What water does
+// not change, such as metal and glass, is entered once, as DRY, and answers the same when asked for WET.
+// GRAIN. A material without grain answers ACROSS with what it has ALONG. One with grain does not: if only one is known, the other is missing.
+//
+// known() makes an optional, which is a small allocation: call it when setting up. Nothing in load.cap allocates or takes a Stuff (keel-k7 has a Material already: how a surface looks).
+export const int DRY=0;export const int WET=1;export const int LOOSE=2;export const int PACKED=3;export const int STATES=4;
+// How it fails, which is what load.cap goes by.
+export const int DUCTILE=0;                       // yields, stretches, keeps a dent: most metals
+export const int BRITTLE=1;                       // cracks without yielding: glass, stone, brick, concrete, cast iron
+export const int WOODY=2;                         // strong along its fibres and weak across them: timber
+export const int STRINGY=3;                       // pulls but does not push: rope, cloth, leather, wool
+export const int SPRINGY=4;                       // stretches a long way and comes back: rubber
+export const int LOOSELY=5;                       // grains held by weight, friction and a little stickiness: ground
+export const int DENSITY=0;export const int STIFFNESS=1;export const int STIFFNESS_ACROSS=2;export const int POISSON=3;
+export const int PULL=4;export const int PULL_ACROSS=5;export const int YIELD=6;export const int CRUSH=7;export const int CRUSH_ACROSS=8;
+export const int SHEAR=9;export const int BENDING=10;export const int HARDNESS=11;export const int JANKA=12;export const int TOUGHNESS=13;
+export const int STRETCH=14;export const int SWELLS=15;export const int SWELLS_ACROSS=16;export const int CONDUCTS=17;
+export const int FRICTION_ANGLE=18;export const int COHESION=19;export const int HEAT=20;export const int SHRINKS=21;export const int SHRINKS_RADIAL=22;export const int DAMPING=23;export const int PROPERTIES=24;   // SHRINKS is round the rings, the width of a board sawn flat; SHRINKS_RADIAL is across them, the width of one sawn on the quarter
+export const int MOST_=1000000;
+export string property_name(int p){
+    if(p==DENSITY){return "density";}if(p==STIFFNESS){return "stiffness";}if(p==STIFFNESS_ACROSS){return "stiffness across the grain";}if(p==POISSON){return "Poisson's ratio";}
+    if(p==PULL){return "strength in tension";}if(p==PULL_ACROSS){return "strength in tension across the grain";}if(p==YIELD){return "yield stress";}if(p==CRUSH){return "strength in compression";}
+    if(p==CRUSH_ACROSS){return "strength in compression across the grain";}if(p==SHEAR){return "strength in shear";}if(p==BENDING){return "strength in bending";}if(p==HARDNESS){return "indentation hardness";}
+    if(p==JANKA){return "Janka hardness";}if(p==TOUGHNESS){return "fracture toughness";}if(p==STRETCH){return "stretch at breaking";}if(p==SWELLS){return "thermal expansion";}
+    if(p==SWELLS_ACROSS){return "thermal expansion across the grain";}if(p==CONDUCTS){return "thermal conductivity";}if(p==FRICTION_ANGLE){return "angle of internal friction";}if(p==DAMPING){return "damping";}if(p==HEAT){return "specific heat";}if(p==SHRINKS){return "shrinkage from green to 12% moisture, round the rings";}if(p==SHRINKS_RADIAL){return "shrinkage from green to 12% moisture, across the rings";}return "cohesion";
+}
+export string property_unit(int p){
+    if(p==DENSITY){return "kg/m3";}if(p==POISSON||p==STRETCH){return "(ratio)";}if(p==DAMPING){return "of critical";}if(p==JANKA){return "N";}if(p==TOUGHNESS){return "MPa root m";}
+    if(p==SWELLS||p==SWELLS_ACROSS){return "millionths per K";}if(p==CONDUCTS){return "W/m K";}if(p==FRICTION_ANGLE){return "degrees";}if(p==HEAT){return "J/kg K";}if(p==SHRINKS||p==SHRINKS_RADIAL){return "per cent";}if(p==COHESION){return "kPa";}return "MPa";
+}
+export string state_name(int s){if(s==DRY){return "dry";}if(s==WET){return "wet";}if(s==LOOSE){return "loose";}return "packed";}
+export string family_name(int f){if(f==DUCTILE){return "ductile";}if(f==BRITTLE){return "brittle";}if(f==WOODY){return "timber";}if(f==STRINGY){return "fibre";}if(f==SPRINGY){return "rubber";}return "ground";}
+
+// One number, sealed: there is no reading it without meeting the case in which it is missing.
+export opaque struct Figure { bool there;int value;bool ranged;int low;int high;bool guessed;string from;
+    bool missing(){return !self.there;}
+    bool refused(){return !self.there&&self.from.len()>0;}
+    int? best(){if(!self.there){return none;}return self.value;}
+    int? least(){if(!self.there||!self.ranged){return none;}return self.low;}
+    int? greatest(){if(!self.there||!self.ranged){return none;}return self.high;}
+    bool is_assumed(){return self.there&&self.guessed;}
+    string source(){if(self.refused()){return "MISSING: "+self.from;}if(!self.there){return "MISSING";}if(self.guessed){return "ASSUMED: "+self.from;}return self.from;}
+    string told(string unit){if(!self.there){return self.source();}string s=plainly(self.value)+" "+unit;if(self.ranged){s+=" ("+plainly(self.low)+" to "+plainly(self.high)+")";}return s+"; "+self.source();}
+}
+export Figure nothing_known(){return new Figure{there:false,value:0,ranged:false,low:0,high:0,guessed:false,from:""};}
+// Every figure is made here. One past the range, outside its own range, or with no word on where it came from is refused: it reads as missing, and says why.
+export Figure figure_(int value,int low,int high,bool guessed,string from){
+    string why="";if(from.len()==0){why="refused, no source was given";}else if(low<0||high>q_int(MOST_)){why="refused, not between 0 and 1,000,000";}else if(value<low||value>high){why="refused, outside its own range";}
+    if(why.len()>0){return new Figure{there:false,value:0,ranged:false,low:0,high:0,guessed:false,from:why};}
+    return new Figure{there:true,value:value,ranged:low!=high,low:low,high:high,guessed:guessed,from:from};}
+
+export opaque struct Stuff { string called;int family;string look;List<Figure> f;
+    string name(){return self.called;} int fails(){return self.family;}
+    string looks(){return self.look;}                                    // the name of its constant in research/keel-k7/lib/materials/materials.cap, or "" if that has none
+    bool grained(){return self.family==WOODY;}
+    void put_(int state,int property,Figure v){self.f[state*PROPERTIES+property]=v;}
+    void published(int state,int property,int value,string from){self.put_(state,property,figure_(value,value,value,false,from));}
+    void between(int state,int property,int low,int high,string from){self.put_(state,property,figure_(low+(high-low)/2,low,high,false,from));}      // the source gives only a range: the middle is taken
+    // A measured average with its coefficient of variation, in thousandths: the range is one standard deviation either side.
+    void measured(int state,int property,int value,int strays,string from){int d=value/1000*strays;self.put_(state,property,figure_(value,value-d,value+d,false,from));}
+    void assumed_(int state,int property,int value,string why){self.put_(state,property,figure_(value,value,value,true,why));}
+    void assumed_between(int state,int property,int low,int high,string why){self.put_(state,property,figure_(low+(high-low)/2,low,high,true,why));}
+    Figure figure(int state,int property){
+        Figure a=self.f[state*PROPERTIES+property];if(!a.missing()){return a;}
+        int p=property;if(!self.grained()){p=along_of(property);}int s=state;if(s==WET&&self.steady()){s=DRY;}
+        return self.f[s*PROPERTIES+p];}
+    int? known(int state,int property){return self.figure(state,property).best();}
+    // Water does not change it.
+    bool steady(){return self.family==DUCTILE||self.family==BRITTLE||self.family==SPRINGY;}
+    // Resistance to a hard point, MPa. For timber from Janka's test: his force over the 100 mm2 the ball covers.
+    int? resists(int state){if(let h=self.known(state,HARDNESS)){return h;}if(let j=self.known(state,JANKA)){return j/100;}return none;}
+    // Everything it says, a figure to a line, then what is missing in each state it has.
+    List<string> sheet(){List<string> l=new List<string>();l.push(self.called+", "+family_name(self.family));
+        for(int s=0;s<STATES;s+=1){if(!self.has(s)){continue;}List<string> gone=new List<string>();
+            for(int p=0;p<PROPERTIES;p+=1){Figure v=self.figure(s,p);if(!v.missing()){if(self.grained()||along_of(p)==p){l.push("  "+state_name(s)+", "+property_name(p)+": "+v.told(property_unit(p)));}}else if(self.concerns(p)){gone.push(property_name(p));}}
+            if(gone.len()>0){l.push("  "+state_name(s)+", MISSING: "+join(gone,", "));}}
+        return l;}
+    int refusals(){int n=0;for(int i=0;i<self.f.len();i+=1){if(self.f[i].refused()){n+=1;}}return n;}
+    bool has(int state){for(int p=0;p<PROPERTIES;p+=1){if(!self.f[state*PROPERTIES+p].missing()){return true;}}return false;}
+    // Whether a property means anything for this family, so that sand is not reported for want of a Janka hardness.
+    bool concerns(int p){if(p==JANKA||p==SHRINKS||p==SHRINKS_RADIAL){return self.family==WOODY;}if(p==FRICTION_ANGLE||p==COHESION){return self.family==LOOSELY;}if(self.family==LOOSELY){return p==DENSITY;}if(p==YIELD){return self.family==DUCTILE;}if(p==HARDNESS){return self.family!=WOODY;}
+        if(p==CRUSH||p==BENDING){return self.family!=STRINGY;}if(along_of(p)!=p){return self.family==WOODY;}return true;}
+}
+export int along_of(int p){if(p==STIFFNESS_ACROSS){return STIFFNESS;}if(p==PULL_ACROSS){return PULL;}if(p==CRUSH_ACROSS){return CRUSH;}if(p==SWELLS_ACROSS){return SWELLS;}return p;}
+export Stuff stuff(string name,int family,string look){return new Stuff{called:name,family:family,look:look,f:new List<Figure>(STATES*PROPERTIES,nothing_known())};}
+// A number for people: up to four places after the point, without idle noughts.
+export string plainly(int q){int n=q_to(q_abs(q),10000);string s=$"{n/10000}";int r=n%10000;if(r>0){int w=4;while(r%10==0){r=r/10;w-=1;}string low=$"{r}";while(low.len()<w){low="0"+low;}s=s+"."+low;}if(q<0&&n>0){return "-"+s;}return s;}

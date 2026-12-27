@@ -1,0 +1,26 @@
+// Keel medical library: organs/lymph. The lymph: the thymus behind the breastbone, the tonsils, the great duct that
+// empties into the vein at the neck, and the groups of nodes a clinician feels for. Sculpted by eye. The spleen is with
+// the belly's organs, where it lies.
+void node_group(Atlas a,string name,int side,int x,int y,int z,int many,int across,int seed){
+    Solid s=a.part(name,side,System.Lymphatic,LYMPH);Chance c=chance(seed);
+    for(int i=0;i<many;i+=1){
+        int dx=((c.ratio()>>8)-128)*across/128;int dy=((c.ratio()>>8)-128)*across/128;int dz=((c.ratio()>>8)-128)*across/128;
+        s.egg(a.at_(x+dx/10,y+dy/10,z+dz/10),a.at_(5+(c.ratio()>>14),4+(c.ratio()>>14),4+(c.ratio()>>14)),20);
+    }
+    s.rough(COBBLED,9,40);s.in_layer(3);
+}
+export void lymph_of(Atlas a){
+    Solid t=a.part("thymus",0,System.Lymphatic,LYMPH);
+    for(int q=1;q>=-1;q-=2){t.egg(a.at_(-62,1390,14*q),a.at_(16,34,12),40);}t.rough(LOBED,10,30);
+    Solid d=a.part("thoracic duct",0,System.Lymphatic,AIRWAY);
+    d.run_(way5(a.at_(40,1090,10),a.at_(44,1200,14),a.at_(36,1320,10),a.at_(20,1430,16),a.at_(-10,1468,40)),a.size(4),a.size(5),20);
+    for(int q=1;q>=-1;q-=2){
+        Solid n=a.part($"{side_name(q)}tonsil",q,System.Lymphatic,LYMPH);n.egg(a.at_(-10,1556,16*q),a.at_(9,12,7),20);
+        node_group(a,$"{side_name(q)}nodes of the neck",q,-30,1500,44*q,7,180,q*13+5);
+        node_group(a,$"{side_name(q)}nodes of the armpit",q,-4,1400,152*q,6,200,q*17+9);
+        node_group(a,$"{side_name(q)}nodes of the groin",q,-40,920,76*q,6,220,q*23+3);
+        node_group(a,$"{side_name(q)}nodes of the elbow",q,0,1130,208*q,3,120,q*29+1);
+    }
+    node_group(a,"nodes of the belly",0,30,1080,0,9,340,41);
+    node_group(a,"nodes of the chest",0,20,1330,0,6,260,43);
+}

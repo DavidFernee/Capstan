@@ -1,0 +1,143 @@
+// The road to Beersheba: draws every map and writes the page that holds them.
+//     campaign OUT       run from the repository root
+import "ground.cap";
+import "chart.cap";
+import "stages.cap";
+import "forces.cap";
+import "page.cap";
+
+bool listed(string ids, string id) {
+    int from = 0;
+    for (int i = 0; i <= ids.len(); i += 1) {
+        if (i == ids.len() || ids.at(i) == 32) {
+            if (ids.slice(from, i) == id) { return true; }
+            from = i + 1;
+        }
+    }
+    return false;
+}
+
+// The railways as they stood at stage n, counting from 1.
+void railways(Chart c, int n) {
+    string british = "3325000 3108000 3355000 3109500 3380000 3111500";
+    if (n >= 3) { british = british + " 3395000 3116000 3411000 3120800"; }
+    if (n >= 4) { british = british + " 3423500 3126000"; }
+    if (n >= 5) { british = british + " 3430800 3133800 3435800 3141000"; }
+    c.railway(british, 0x5E4E38);
+    c.railway("3475000 3165000 3473000 3153000 3468000 3139600 3472000 3131000 3479100 3124900", 0x5E4E38);
+    c.railway("3479100 3123700 3477500 3113000 3476600 3101600", 0x5E4E38);
+    if (n <= 7) { c.railway("3476600 3101600 3464000 3095000 3439500 3088000", 0x5E4E38); }
+}
+
+// The Ottoman line from Gaza inland, and the works around Beersheba.
+void ottoman(Chart c, int n) {
+    if (n < 5) { return; }
+    c.stroke(c.put_all(points("3442800 3151000 3444500 3149000 3447500 3147500 3453300 3142600 3461000 3138600 3468000 3138600")), 7 * FX, FOE, 9 * FX);
+    c.stroke(c.put_all(points("3472500 3126500 3473000 3122000 3476000 3120500 3480500 3121300 3483500 3123200 3484800 3125200")), 7 * FX, FOE, 9 * FX);
+}
+
+// Places first, then the tags round them.
+void set_down(Chart c, List<Spot> all, List<Unit> u, List<Post> p, string first) {
+    for (int i = 0; i < all.len(); i += 1) { if (all[i].trust_ != BEND) { c.dots.push(c.put(all[i].at_)); } }
+    for (int i = 0; i < p.len(); i += 1) { c.dots.push(c.put(p[i].at_)); }
+    for (int i = 0; i < all.len(); i += 1) { if (all[i].trust_ != BEND && listed(first, all[i].id)) { c.name(all[i], true); } }
+    for (int i = 0; i < p.len(); i += 1) { for (int k = 0; k < u.len(); k += 1) { if (u[k].id == p[i].id) { c.tag(u[k], p[i].at_); } } }
+}
+
+// The ground the war game is played on, with nothing on it.
+bool field_(Directory out, Font plain, Font bold) {
+    Chart c = chart(plain, bold, 1200, 860, 3461000, 3126500, 82000, 23);
+    c.base();
+    railways(c, 8);
+    c.furniture();
+    return png_write(out, "field.png", c.cv.pm);
+}
+
+// The board: Beersheba in lettered squares, at one of its six hours, with each unit's move since the last.
+bool board(Directory out, List<Spot> all, Font plain, Font bold, int n, bool tall) {
+    int w = 1200; int h = 860; int size = 25; int across = 34000;
+    if (tall) { w = 760; h = 1060; size = 24; across = 28500; }
+    Chart c = chart(plain, bold, w, h, 3480500, 3123600, across, size);
+    c.base();
+    c.squares();
+    railways(c, 15);
+    ottoman(c, 15);
+    List<Post> now = posts(hour_posts(n));
+    if (n > 1) {
+        List<Post> was = posts(hour_posts(n - 1));
+        for (int i = 0; i < now.len(); i += 1) { for (int k = 0; k < was.len(); k += 1) {
+            if (was[k].id == now[i].id) {
+                int dx = (now[i].at_.x - was[k].at_.x) * 948 / 1000; int dy = (now[i].at_.y - was[k].at_.y) * 1109 / 1000;
+                if (dx * dx + dy * dy > 1200 * 1200) { List<KPoint2> g = new List<KPoint2>(); g.push(was[k].at_); g.push(now[i].at_); c.march(g, now[i].id.at(0) != 84); }
+            }
+        } }
+    }
+    if (n == 5) { c.march(points("3484200 3120900 3482600 3121700 3479100 3124300"), true); }
+    c.furniture();
+    set_down(c, all, units(), now, "beer saba sakati zanna hill hamman");
+    string kind = "board-wide";
+    if (tall) { kind = "board-tall"; }
+    if (let p = validate_name($"{kind}-{n}.png")) { return png_write(out, p, c.cv.pm); }
+    return false;
+}
+
+bool draw(Directory out, List<Spot> all, List<Stage> st, Font plain, Font bold, int n, bool tall) {
+    int w = 1200; int h = 800; int size = 25;
+    if (tall) { w = 760; h = 860; size = 27; }
+    int lon = 3440500; int lat = 3123500; int across = 132000;
+    if (tall) { across = 128000; }
+    if (n > 0) { lon = st[n - 1].lon; lat = st[n - 1].lat; across = st[n - 1].across; if (tall) { across = across * 9 / 10; } }
+    Chart c = chart(plain, bold, w, h, lon, lat, across, size);
+    c.base();
+    int day = n;
+    if (n == 0) { day = 15; }
+    railways(c, day);
+    ottoman(c, day);
+    // The overview keeps the eight stages that carried the campaign forward in red, the rest in brown.
+    for (int i = 0; i < st.len(); i += 1) {
+        if (n == 0 && !st[i].forward) { for (int k = 0; k < st[i].marches.len(); k += 1) { c.march(way(all, st[i].marches[k]), false); } }
+    }
+    for (int i = 0; i + 1 < n; i += 1) { for (int k = 0; k < st[i].marches.len(); k += 1) { c.march(way(all, st[i].marches[k]), false); } }
+    for (int i = 0; i < st.len(); i += 1) {
+        if ((n == 0 && st[i].forward) || i == n - 1) { for (int k = 0; k < st[i].marches.len(); k += 1) { c.march(way(all, st[i].marches[k]), true); } }
+    }
+    c.furniture();
+    if (n > 0) { List<Unit> u = units(); List<Post> p = posts(stage_posts(n)); set_down(c, all, u, p, st[n - 1].named); }
+    string first = "arish magd rafa gaza beer asluj fara";
+    if (n > 0) { first = st[n - 1].named; }
+    if (n == 0) { set_down(c, all, units(), new List<Post>(), first); }
+    if (n == 0) { for (int i = 0; i < all.len(); i += 1) { if (all[i].trust_ != BEND && !listed(first, all[i].id)) { c.name(all[i], false); } } }
+    string kind = "wide";
+    if (tall) { kind = "tall"; }
+    if (let p = validate_name($"{kind}-{n}.png")) { return png_write(out, p, c.cv.pm); }
+    return false;
+}
+
+int main() {
+    List<Tainted> a = args(1, 4096, 4096);
+    if (a.len() != 1) { println("usage: campaign OUT"); return 2; }
+    List<Spot> all = spots();
+    List<Stage> st = stages();
+    if (ground_faults(all) > 0) { return 3; }
+    println($"ground checked: {all.len()} points on land");
+    if (let cwd = host_start_directory("read")) {
+        Font? plain = none;
+        Font? bold = none;
+        if (let r = dir_read(cwd, "research/keel-maps/fonts/DejaVuSerif-Latin.ttf", 16777216)) { plain = font_load(r); }
+        if (let b = dir_read(cwd, "research/keel-maps/fonts/DejaVuSerif-Bold-Latin.ttf", 16777216)) { bold = font_load(b); }
+        if (let f = plain) { if (let g = bold) {
+            if (let out = host_arg_directory(0, "write,create")) {
+                for (int n = 0; n <= st.len(); n += 1) {
+                    if (!draw(out, all, st, f, g, n, false) || !draw(out, all, st, f, g, n, true)) { println($"map {n} was not written"); return 4; }
+                }
+                if (!field_(out, f, g)) { println("the field was not written"); return 4; }
+                for (int n = 1; n <= 6; n += 1) { if (!board(out, all, f, g, n, false) || !board(out, all, f, g, n, true)) { println($"board {n} was not written"); return 4; } }
+                if (dir_write_html(out, "index.html", page(st)) != 0) { println("the page was not written"); return 5; }
+                println($"{st.len() + 1} maps in two shapes, and the page");
+                return 0;
+            }
+        } }
+    }
+    println("could not open the fonts or the output directory; run from the repository root");
+    return 1;
+}

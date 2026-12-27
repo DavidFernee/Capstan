@@ -1,0 +1,2 @@
+F=/home/claude/saddle/research/keel-maps/field; cd /home/claude/w-furn; cp /home/claude/w-ath/build/capstanc /home/claude/w-ath/build/capstanc.bin build/; cp $F/bake.cap $F/bake_relief.cap research/zz/; N=research/keel-furniture; . $N/sources.sh
+./build/capstanc build -o build/br.c $FURNITURE research/zz/bake.cap research/zz/bake_relief.cap 2>&1 | grep -A3 error | head -30; gcc -O2 -w -std=gnu11 -Iruntime build/br.c -o build/br -lm && time python3 -I -S bin/capstan-launch build/br > /tmp/relief.txt; cut -c1-50 /tmp/relief.txt

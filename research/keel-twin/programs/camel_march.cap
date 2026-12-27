@@ -1,11 +1,11 @@
 // A string of five camels on the march at a walk, each tied to the one before, or the same five couched in camp; low sun.
-//   camel_march FRAME WIDE FINE REST       writes march.png; 25 frames a second; FINE: size of the skin's pieces, mm; REST 1: couched
+//   camel_march FRAME WIDE FINE REST       writes march.png; 25 frames a second; FINE: size of the skin's pieces, mm; REST 1: couched; 2 and 3: the same two, five dromedaries of the Camel Corps, saddled and loaded
 int number_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
 Scene shown_(CamelString m,bool rest,Speed v,int ms,Roots r,int fine){if(rest){return m.rests(ms,r,fine,420);}return m.marches(v,ms,r,fine,420);}
-void joins_(CamelString m,int i,bool rest){List<int> k=nums("0 1 0 3 0 ");List<int> cm=nums("183 181 178 184 187 ");List<int> coat=nums("0 2 1 3 0 ");List<int> fat=nums("850 700 950 900 600 ");List<int> years_=nums("9 7 11 10 14 ");
+void joins_(CamelString m,int i,bool rest){List<int> k=nums("0 1 0 3 0 ");if(m.corps){k[3]=1;}List<int> cm=nums("183 181 178 184 187 ");if(m.corps){cm[3]=179;}List<int> coat=nums("0 2 1 3 0 ");List<int> fat=nums("850 700 950 900 600 ");List<int> years_=nums("9 7 11 10 14 ");
     match(camel(camel_number(k[i]),years(years_[i]),millimetres(cm[i]*10))){case Unfit(why){println(why);}case Calved(c){c.coated(coat[i]);c.fat=fat[i];c.seed=21+i*17;if(rest){m.add(c,i*1500-3000+some(i,5,300),(i%2)*2600-900+some(i,6,300));}else{m.add(c,i*3900-6400,some(i,7,220));}}}}
-int main(){List<Tainted> a=args(4,8,40);if(a.len()!=4){return 2;}int frame=number_(a[0],2000);int wide=number_(a[1],1150);int fine=number_(a[2],60);int rest=number_(a[3],1);if(frame<0||wide<64||fine<8||rest<0){return 2;}
-    if(let dir=host_start_directory("write,create")){Roots root=roots();CamelString m=camel_string();for(int i=0;i<5;i+=1){joins_(m,i,rest==1);}
+int main(){List<Tainted> a=args(4,8,40);if(a.len()!=4){return 2;}int frame=number_(a[0],2000);int wide=number_(a[1],1150);int fine=number_(a[2],60);int rest=number_(a[3],3);if(frame<0||wide<64||fine<8||rest<0){return 2;}
+    if(let dir=host_start_directory("write,create")){Roots root=roots();CamelString m=camel_string();if(rest>1){m.corps=true;rest-=2;}for(int i=0;i<5;i+=1){joins_(m,i,rest==1);}
         // The Imperial Camel Corps reckoned three miles an hour at a walk: 1.34 m/s.
         Speed v=millimetres_a_second(1340);int ms=frame*40;Scene s=shown_(m,rest==1,v,ms,root,fine);int gone=v.as_mms()*ms/1000;P3 eye=p3(-12600,1650,7600);P3 to_=p3(-2900,1050,0);if(rest==1){eye=p3(-7600,1750,7000);to_=p3(-900,560,0);gone=0;}
         sown(s,-1500,1500,9000,gone,3);bound(s);Field f=field(s,dusk());f.gone=gone;f.shot=new Shot{focus:9500,open:12,grain:3};Pixmap pm=f.take(lens(eye,to_,560,wide,wide*9/16));println($"{s.tri.len()/3} triangles");if(!png_write(dir,"march.png",pm)){return 4;}}

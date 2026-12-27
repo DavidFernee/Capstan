@@ -1,0 +1,32 @@
+// charge_film LOWERED WIDTH HEIGHT FIRST LAST        the charge from above, as a game board: charge_LOWERED_frame.png, 24 a second at twelve times real speed; run in the repository root
+export const int MAX_FRAME_LINES=131072;          // Shroud's text wants this from its layout. The value is Shroud's own.
+void letters_(Canvas cv,Font f,int size,int x,int y,int rgb,string s){List<int> c=text_codepoints(s);int _end=draw_glyphs(cv,f,size*256,c,0,c.len(),x*256,y*256,hex_rgb(rgb));}
+void blend(Pixmap p,int i,int j,int rgb,int a){if(i<0||j<0||i>=p.w||j>=p.h||a<=0){return;}int o=j*p.w+i;int c=p.px[o];int n=0;for(int k=0;k<24;k+=8){int u=(c>>k)&255;int v=(rgb>>k)&255;n=n|((u+(v-u)*a/256)<<k);}p.px[o]=(255<<24)|n;}
+// A soft-edged spot; places and sizes in sixteenths of a dot.
+void spot(Pixmap p,int x,int y,int r,int rgb,int a){for(int j=(y-r)/16-1;j<=(y+r)/16+1;j+=1){for(int i=(x-r)/16-1;i<=(x+r)/16+1;i+=1){int dx=i*16+8-x;int dy=j*16+8-y;int d=m_isqrt((dx*dx+dy*dy)*256)/16;blend(p,i,j,rgb,a*m_clamp(r-d+8,0,16)/16);}}}
+void stroke_(Pixmap p,int x0,int y0,int x1,int y1,int r,int rgb,int a){int n=m_max(m_max(m_abs(x1-x0),m_abs(y1-y0))/12,1);for(int i=0;i<=n;i+=1){spot(p,x0+(x1-x0)*i/n,y0+(y1-y0)*i/n,r,rgb,a);}}
+struct Board { Pixmap p;int top;int left;int per; }                                     // top: metres of the trench line's distance shown at the top edge; per: sixteenths of a dot a metre
+int across_(Board b,int z){return b.left*16+q_to(z,64)*b.per/64;}
+int down_(Board b,int x){return b.top-q_to(x,64)*b.per/64;}
+void ground(Board b){Pixmap p=b.p;for(int j=0;j<p.h;j+=1){int y=(b.top-j*16)*16/b.per;for(int i=0;i<p.w;i+=1){int x=(i-b.left)*256/b.per;int n=dice((x/9)*7919+(y+100000)/9,3)%9+dice((x/47)*104729+(y+100000)/47,5)%11+dice((x/160)*1299709+(y+100000)/160,8)%9;p.px[j*p.w+i]=(255<<24)|((178+n)<<16)|((152+n)<<8)|(112+n*3/4);}}}
+void show_(Board b,Battle g){
+    int t=down_(b,q_int(TRENCH));int z0=across_(b,-q_int(20));int z1=across_(b,GAP_Z*FILES+q_int(20));if(t>-400){stroke_(b.p,z0,t+30,z1,t+30,26,0xD9C49A,150);stroke_(b.p,z0,t,z1,t,30,0x4A3B28,235);for(int i=0;i<g.post.len();i+=1){int c=0x8C2F22;if(g.yields[i]){c=0xE9E2D0;}int r=16;if(i>=g.o.rifles){r=36;}spot(b.p,across_(b,g.post[i]),t,r,c,256);}}
+    for(int i=0;i<RIDERS;i+=1){int s=g.state[i];if(s>SHAKEN){continue;}int x=across_(b,g.men[i].z);int y=down_(b,g.men[i].x);if(y>b.p.h*16+900){continue;}int fast=q_to(g.going[i],10);for(int k=1;k<9;k+=1){spot(b.p,x+dice(i*31+k,2)%24-12,y+k*fast*3/4,20+k*5,0xEBDDBB,(10-k)*fast/8);}}
+    for(int i=0;i<RIDERS;i+=1){int s=g.state[i];int x=across_(b,g.men[i].z);int y=down_(b,g.men[i].x);if(s==THROUGH){continue;}if(s==OUT){spot(b.p,x,y,18,0x5E574B,200);continue;}if(s==DOWN){stroke_(b.p,x-18,y+6,x+18,y-6,13,0x5A3A22,210);continue;}int c=0x4A2A16;if(s==SHAKEN){c=0x8A5A30;}stroke_(b.p,x,y-20,x,y+20,13,c,256);spot(b.p,x,y+2,12,0x7C7A4E,256);}
+    for(int m=0;m<g.shots.len();m+=1){Missile s=g.shots[m];if(!s.flying){continue;}int x=across_(b,s.z);int y=down_(b,s.x);stroke_(b.p,x,y,x-q_to(s.vz,16)*b.per/16/60,y+q_to(s.vx,16)*b.per/16/60,5,0xFFF6D0,170);}
+}
+const int GAP_Z=1227133514;
+int main(){
+    List<Tainted> a=args(5,8,48);List<int> n=new List<int>();for(int i=0;i<a.len();i+=1){if(let v=validate_int(a[i])){n.push(v);}}if(n.len()!=5||n[0]<0||n[0]>1||n[1]<640||n[1]>1920||n[2]<360||n[2]>1200||n[3]<0||n[4]>3000){return 2;}
+    if(let here=host_start_directory("read,write,create")){if(let r=dir_read(here,"lib/shroud/fonts/DejaVuSans-Latin.ttf",16777216)){if(let q=dir_read(here,"lib/shroud/fonts/DejaVuSans-Bold-Latin.ttf",16777216)){if(let f=font_load(r)){if(let bold=font_load(q)){
+        Orders o=orders();o.lowered=n[0]==1;Battle g=battle(1917,o);int w=n[1];int h=n[2];int per=h*16/900;int left=w*285/1280;int look=q_int(300);
+        for(int i=0;i<n[4]&&!g.over();i+=1){int to=q_int(TRENCH-g.nearest());if(to<look){to=look;}look=q_min(to,q_int(TRENCH-120));
+            if(i>=n[3]){Board b=new Board{p:new_pixmap(w,h),top:(q_to(look,1)+250)*per,left:left,per:per};ground(b);show_(b,g);Pixmap p=b.p;int u=h/36;for(int y=0;y<h;y+=1){for(int x=0;x<left-u;x+=1){p.px[y*w+x]=(255<<24)|0x26231E;}}
+                Canvas cv=new_canvas(p);letters_(cv,bold,u*13/10,u,u*2,0xF4EBD8,"The charge");letters_(cv,f,u*7/10,u,u*3+u/2,0xB9AE98,"A game, not a history.");letters_(cv,f,u*7/10,u,u*4+u/2,0xB9AE98,"12 times real speed");string s="sights left up";if(n[0]==1){s="sights brought down";}letters_(cv,bold,u*8/10,u,u*6+u/2,0xE8B56A,s);
+                List<string> what=new List<string>();List<int> got=new List<int>();what.push("metres to go");got.push(m_max(g.nearest(),0));what.push("still riding");got.push(g.count(RIDING)+g.count(SHAKEN));what.push("riders out");got.push(g.count(OUT));what.push("horses down");got.push(g.count(DOWN));what.push("over the trench");got.push(g.count(THROUGH));what.push("given up, trench");got.push(g.gave_up());what.push("shots fired");got.push(g.shot);
+                for(int k=0;k<7;k+=1){letters_(cv,f,u*7/10,u,u*9+k*u*3,0xB9AE98,what[k]);letters_(cv,bold,u*11/10,u,u*10+k*u*3+u*3/10,0xF4EBD8,$"{got[k]}");}
+                if(let name=validate_name($"charge_{n[0]}_{10000+i}.png")){if(!png_write(here,path_join("research","keel-1917","build",name),p)){return 4;}}else{return 4;}}
+            for(int k=0;k<15;k+=1){g.tick();}}
+        println($"{g.count(OUT)} out, {g.count(DOWN)} down, {g.count(THROUGH)} through");return 0;}}}}}
+    println("run from the repository root");return 1;
+}

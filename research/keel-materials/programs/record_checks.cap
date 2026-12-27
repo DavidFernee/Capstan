@@ -1,0 +1,26 @@
+// Checks of the record: what is missing stays missing, what is given comes back exactly and says where it came from.
+int main(){
+    Proof t=proof();Stuff w=stuff("test wood",WOODY,"");Stuff g=stuff("test glass",BRITTLE,"");
+    w.published(DRY,BENDING,q_int(105),"a book");w.assumed_(WET,CRUSH_ACROSS,qn(72,10),"a guess");w.between(DRY,DENSITY,q_int(700),q_int(800),"a book");w.published(DRY,JANKA,q_int(5700),"a book");w.published(DRY,CRUSH,q_int(50),"a book");
+    g.published(DRY,STIFFNESS,q_int(70000),"a book");g.published(DRY,PULL,0,"a book that says nought");
+    if(let v=w.known(DRY,BENDING)){t.that(v==q_int(105),"a figure comes back exactly");}else{t.that(false,"a figure comes back exactly");}
+    if(let v=w.known(WET,BENDING)){t.that(false,$"a figure given only dry is missing wet, not {v}");}else{t.that(true,"timber: a figure given only dry is missing when wet");}
+    if(let v=w.known(DRY,CRUSH_ACROSS)){t.that(false,$"across the grain is not taken from along it: {v}");}else{t.that(true,"timber: across the grain is not taken from along it");}
+    if(let v=g.known(WET,STIFFNESS_ACROSS)){t.that(v==q_int(70000),"glass: wet and across the grain are the same as dry and along it");}else{t.that(false,"glass: wet and across are the same as dry and along");}
+    if(let v=g.known(DRY,PULL)){t.that(v==0,"a published nought is a figure");}else{t.that(false,"a published nought is a figure");}
+    t.that(g.figure(DRY,TOUGHNESS).missing(),"a figure nobody gave is missing");
+    if(let v=w.resists(DRY)){t.that(v==q_int(57),"Janka's force over 100 mm2");}else{t.that(false,"Janka's force over 100 mm2");}
+    if(let v=w.resists(WET)){t.that(false,$"no hardness wet: {v}");}else{t.that(true,"no hardness is made up where none is known");}
+    Figure r=w.figure(DRY,DENSITY);if(let a=r.least()){if(let b=r.greatest()){if(let c=r.best()){t.that(a==q_int(700)&&b==q_int(800)&&c==q_int(750),"a range keeps both ends, and the middle is taken");}}}
+    if(let v=w.figure(DRY,BENDING).least()){t.that(false,$"no range where none was given: {v}");}else{t.that(true,"no range where none was given");}
+    g.measured(DRY,CRUSH,q_int(200),105,"a report");if(let a=g.figure(DRY,CRUSH).least()){if(let b=g.figure(DRY,CRUSH).greatest()){t.close_to(a,q_int(179),10,"a measured average, less one standard deviation of 10.5%");t.close_to(b,q_int(221),10,"and more by one");}}
+    t.that(w.figure(WET,CRUSH_ACROSS).source()=="ASSUMED: a guess"&&w.figure(WET,CRUSH_ACROSS).is_assumed(),"a guess says ASSUMED");
+    t.that(w.figure(DRY,BENDING).told("MPa")=="105 MPa; a book","a figure prints its unit and source");
+    t.that(r.told("kg/m3")=="750 kg/m3 (700 to 800); a book","a range prints");t.that(nothing_known().told("MPa")=="MISSING","a missing figure prints as MISSING");
+    t.that(plainly(qn(72,10))=="7.2"&&plainly(qn(5,1000))=="0.005"&&plainly(0)=="0"&&plainly(-qn(5,2))=="-2.5"&&plainly(q_int(MOST_))=="1000000","numbers print plainly");
+    w.published(DRY,STIFFNESS,q_int(MOST_),"the edge");t.that(!w.figure(DRY,STIFFNESS).missing(),"the largest figure allowed is taken");
+    Stuff e=stuff("edges",DUCTILE,"");e.published(DRY,DENSITY,q_int(1),"");e.published(DRY,STIFFNESS,q_int(MOST_)+1,"past the edge");e.published(DRY,PULL,-1,"below nought");e.between(DRY,CRUSH,q_int(9),q_int(3),"upside down");
+    t.that(e.refusals()==4,"no source, over the top, below nought and upside down are each refused");t.that(!e.has(DRY),"and what is refused reads as missing");t.that(e.figure(DRY,DENSITY).told("kg/m3")=="MISSING: refused, no source was given","and says why");
+    for(int p=0;p<PROPERTIES;p+=1){for(int o=0;o<p;o+=1){if(property_name(p)==property_name(o)){t.that(false,"two properties share a name");}}}
+    return t.close();
+}

@@ -3,15 +3,16 @@
 //   CamelString m=camel_string();  m.add(camel,x,z);   Scene s=m.marches(speed,ms,roots,cell,locks);   Scene s=m.rests(ms,roots,cell,locks);
 //
 // Each has its own step, its own way of looking about, and chews in its own time. What sets one off from another is drawn from its number and is supposed.
+// m.corps=true;                                                        saddled and loaded as the Imperial Camel Corps rode; one that cannot be, goes bare
 // m.seats holds, for each camel of the last scene, where a saddle would sit and where the head rope is tied.
-export struct CamelString { List<Camel> all;List<int> x;List<int> z;List<P3> seats;List<P3> ropes;List<P3> tails;
+export struct CamelString { List<Camel> all;List<int> x;List<int> z;List<P3> seats;List<P3> ropes;List<P3> tails;bool corps;
     void add(Camel c,int x,int z){self.all.push(c);self.x.push(x);self.z.push(z);}
     Scene marches(Speed v,int ms,Roots root,int cell,int locks){Scene s=empty_scene();self.seats=new List<P3>();self.ropes=new List<P3>();self.tails=new List<P3>();
         for(int i=0;i<self.all.len();i+=1){Camel c=self.all[i];self.set_down_(s,i,c.carried(c.goes(v),step_of_(c,c.goes(v),ms),idling(c,ms,true)),root,cell,locks);if(i>0){head_rope_(s,self.ropes[i],self.tails[i-1]);}}bound(s);return s;}
     Scene rests(int ms,Roots root,int cell,int locks){Scene s=empty_scene();self.seats=new List<P3>();self.ropes=new List<P3>();self.tails=new List<P3>();for(int i=0;i<self.all.len();i+=1){Camel c=self.all[i];self.set_down_(s,i,c.barracked_as(1000,idling(c,ms,false)),root,cell,locks);}bound(s);return s;}
-    void set_down_(Scene s,int i,Stance b,Roots root,int cell,int locks){int x=self.x[i];int z=self.z[i];CamelPortrait p=camel_bodied(b.c,b,cell,locks,root);laid_in_(s,p.s,x,z);if(p.skin>0){self.seats.push(p_add(b.saddle,x,0,z));self.ropes.push(p_add(b.rope,x,0,z));self.tails.push(p_add(b.body(700,1560,0),x,0,z));}}
+    void set_down_(Scene s,int i,Stance b,Roots root,int cell,int locks){int x=self.x[i];int z=self.z[i];CamelPortrait p=camel_bodied(b.c,b,cell,locks,root);P3 seat=b.saddle;if(self.corps){match(camel_saddled(p,b.c,b,full_load(),root)){case Fitted(k){seat=k.seat;}case NoFit(why){println(why);}}}laid_in_(s,p.s,x,z);if(p.skin>0){self.seats.push(p_add(seat,x,0,z));self.ropes.push(p_add(b.rope,x,0,z));self.tails.push(p_add(b.body(700,1560,0),x,0,z));}}
 }
-export CamelString camel_string(){return new CamelString{all:new List<Camel>(),x:new List<int>(),z:new List<int>(),seats:new List<P3>(),ropes:new List<P3>(),tails:new List<P3>()};}
+export CamelString camel_string(){return new CamelString{all:new List<Camel>(),x:new List<int>(),z:new List<int>(),seats:new List<P3>(),ropes:new List<P3>(),tails:new List<P3>(),corps:false};}
 // Camels of one string go at one speed, so each has the step that its own height gives it, and starts it where it likes.
 int step_of_(Camel c,Going g,int ms){return (g.milli*ms/1000*65536/1000+dice(c.seed,3)*64)&65535;}
 void laid_in_(Scene s,Scene o,int x,int z){int base=s.pos.len()/3;for(int i=0;i<o.pos.len();i+=3){s.pos.push(o.pos[i]+x);s.pos.push(o.pos[i+1]);s.pos.push(o.pos[i+2]+z);}for(int i=0;i<o.nor.len();i+=1){s.nor.push(o.nor[i]);}for(int i=0;i<o.col.len();i+=1){s.col.push(o.col[i]);}for(int i=0;i<o.tex.len();i+=1){s.tex.push(o.tex[i]);}for(int i=0;i<o.tri.len();i+=1){s.tri.push(o.tri[i]+base);}}

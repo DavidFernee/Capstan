@@ -1,0 +1,44 @@
+// Keel materials: fasten. What nails, spikes, bolts and screws in timber bear: drawn straight out, and pushed sideways.
+//
+//   int g=gravity_of(q_int(820));                      jarrah's density in air, kg/m3, to the oven-dry specific gravity these rules go by
+//   nail_draws(g,qn(6,1000),qn(60,1000))               newtons that draw a 6 mm nail from 60 mm of it
+//   bolt_bears(g,g,qn(45,1000),qn(120,1000),qn(16,1000),q_int(310),false)          newtons that push a 16 mm iron bolt sideways through a 45 mm plank and a 120 mm frame
+//
+// Wood Handbook, chapter 8, FPL-GTR-282, 2021, https://www.fpl.fs.usda.gov/documnts/fplgtr/fplgtr282/chapter_08_fpl_gtr282.pdf: fits to many tests of smooth round wire nails and the like, driven into the side of the
+// grain of sound timber that did not split, pulled soon after. Lengths metres; forces newtons; stresses MPa. RANGE as in load.cap. Nothing here allocates or stops the program.
+export int gravity_of(int density){return q_max(density,0)/1120;}
+int draws(int ln_k,int g,int power2,int thick,int deep){return up(ln_k+lg(g)*power2/2+lg(thick)+lg(deep));}
+export int nail_draws(int g,int thick,int deep){return draws(4779953489,g,5,thick,deep);}
+// A drift bolt driven in a hole 3 mm smaller than itself; a wood screw's threaded part; a coach screw's.
+export int drift_draws(int g,int thick,int deep){return draws(4733441216,g,4,thick,deep);}
+export int screw_draws(int g,int thick,int deep){return draws(4966043568,g,4,thick,deep);}
+export int coach_screw_draws(int g,int thick,int deep){return up(4541949489+lg(g)*3/2+lg(thick)*3/4+lg(deep));}
+// What is left of a smooth nail's hold once the timber has dried or been wet and dried again: as little as a quarter. And what clenching its point over adds: 1.45 to 2.7 times, the least taken.
+export const int WORKED_LOOSE=67108864;export const int CLENCHED=389231411;
+// What timber bears under the side of a bolt, MPa, along the grain and across it, and under a nail either way.
+export int bolt_along(int g){return q_mul(g,qn(772,10));}
+export int bolt_across(int g,int thick){return up(1437897679+lg(g)*29/20-(lg(thick)+1854286438)/2);}
+export int nail_side(int g){return up(1272538364+lg(g)*46/25);}
+// Pushed sideways, one timber on another: the least of the six ways that a pin can go, by crushing either timber, by turning in the hole, or by bending once or twice (Johansen's rule; the Handbook's copy of it was garbled, so it is
+// written here from memory, in the American form, and checked against the European: ASSUMED). side_bears and main_bears are what each timber bears under it; yield_ the pin's own yield stress. Friction and the pull of the head are left out.
+// Timbers more than a hundred times apart in thickness or hardness count as a hundred.
+export int pin_bears(int side_bears,int main_bears,int side,int main_,int thick,int yield_){
+    if(side_bears<=0||main_bears<=0||side<=0||main_<=0||thick<=0){return 0;}
+    int e=up(q_clamp(lg(main_bears)-lg(side_bears),-1236190959,1236190959));int r=up(q_clamp(lg(main_)-lg(side),-1236190959,1236190959));int m=lg(main_bears)+MILLION+lg(thick);
+    int one=up(lg(side_bears)+MILLION+lg(thick)+lg(side));int two=up(m+lg(main_));
+    // Turning: k1.
+    int in_=q_mul(e,Q_ONE+2*q_mul(e,Q_ONE+r+q_mul(r,r))+q_mul(q_mul(r,r),q_mul(e,e)));int root=up(lg(in_)/2);int three=up(lg(q_max(root-q_mul(e,Q_ONE+r),0))-lg(Q_ONE+e)+lg(one));
+    // Bending once, in the one or the other: k2 and k3. pin is 2 F D2 / 3 f, over the timber's thickness squared.
+    int ln_pin=LN_2-LN_3+lg(yield_)-lg(main_bears)+2*lg(thick);
+    int k2=up(lg(2*(Q_ONE+e)+q_min(up(ln_pin+lg(Q_ONE+2*e)-2*lg(main_)),q_int(1000000)))/2)-Q_ONE;int four=up(lg(k2)+m+lg(main_)-lg(Q_ONE+2*e));
+    int k3=up(lg(q_div(2*(Q_ONE+e),e)+q_min(up(ln_pin+lg(2*Q_ONE+e)-2*lg(side)),q_int(1000000)))/2)-Q_ONE;int five=up(lg(k3)+m+lg(side)-lg(2*Q_ONE+e));
+    int six=up(2*lg(thick)+MILLION+(LN_2+lg(main_bears)+lg(yield_)-LN_3-lg(Q_ONE+e))/2);
+    return q_min(q_min(q_min(one,two),q_min(three,four)),q_min(five,six));}
+// A bolt through a plank into a frame, the plank pushed along its own grain; the frame's grain runs the same way, or square to it.
+export int bolt_bears(int g_plank,int g_frame,int plank,int frame,int thick,int yield_,bool square){int f=bolt_along(g_frame);if(square){f=q_min(bolt_across(g_frame,thick),f);}return pin_bears(bolt_along(g_plank),f,plank,frame,thick,yield_);}
+export int nail_bears(int g_plank,int g_frame,int plank,int deep,int thick,int yield_){return pin_bears(nail_side(g_plank),nail_side(g_frame),plank,deep,thick,yield_);}
+const int LN_PI_4=-64844470;const int LN_14285=2568126119;
+// Held right through and clenched over a washer or a rove, a nail does not draw: either it parts, or its head comes through the plank. Newtons, from its thickness and its metal's strength in tension, MPa.
+export int nail_parts(int thick,int pull_){return up(LN_PI_4+2*lg(thick)+lg(pull_)+MILLION);}
+// Eurocode 5's rule for the head: 70 x 10^-6 of the density squared, MPa, over the square of the head's width (as https://www.structuralbasics.com/?p=6714 gives it). It is a figure that 19 in 20 pieces beat, so it is on the low side.
+export int head_pulls(int density,int head){return up(2*lg(density)-LN_14285+2*lg(head)+MILLION);}

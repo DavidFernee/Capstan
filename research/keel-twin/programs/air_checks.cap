@@ -16,13 +16,24 @@ int main(){
     // The F-35A as drawn against what is published.
     lightning_(t,lightning_ii());
     fleet_(t);
+    rotors_(t);army_(t);
     println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;
 }
 void row(List<int> l,int a,int b,int c,int d){l.push(a);l.push(b);l.push(c);l.push(d);}
 Curve ellipse_(){List<int> l=new List<int>();for(int i=0;i<=180;i+=1){int a=i*2048/180;l.push(7000-7000*m_cos(a)/16384);l.push(1000*m_sin(a)/16384);}List<int> o=new List<int>();for(int i=0;i+1<l.len();i+=2){if(o.len()==0||l[i]>o[o.len()-2]){o.push(l[i]);o.push(l[i+1]);}}return curve(o);}
 List<int> mirrored_(Curve c){List<int> l=new List<int>();for(int i=0;i<c.x.len();i+=1){l.push(c.x[i]);l.push(-c.y[i]);}return l;}
+// A model rotor in hover: Caradonna and Tung, NASA TM-81232 (1981). Two blades, six chords long, untwisted, 1,250 turns a minute.
+// The model is known to be generous: it must come within a sixth, on the high side, and must not be quietly made better or worse.
+void rotors_(Judge t){Air a=air_at(metres(0,0));Rotor r=rotor(1143,191,2,0,130900,1);t.near(q_to(q_div(r.tip(),a.sound),1000),439,3,"NASA's model rotor: tip Mach number, thousandths");int c8=q_to(r.hover(a,q_div(q_mul(q_int(8),PI),q_int(180))).ct,100000);int c12=q_to(r.hover(a,q_div(q_mul(q_int(12),PI),q_int(180))).ct,100000);
+    t.that(c8>=459&&c8<=459*7/6,$"  thrust at 8 degrees: {c8} against 459 measured, hundred-thousandths, {(c8-459)*100/459}% high");t.that(c12>=796&&c12<=796*7/6,$"  at 12 degrees: {c12} against 796 measured, {(c12-796)*100/796}% high");
+    // A perfect rotor cannot be beaten: power to push air down is never less than momentum theory's least.
+    Hover h=r.hover(a,q_div(q_mul(q_int(8),PI),q_int(180)));int least=q_mul(h.ct,q_sqrt(h.ct/2));t.that(h.induced>least&&h.induced<q_mul(least,qn(150,100)),$"  it spends {q_to(q_div(h.induced,least),100)} hundredths of the least power any rotor could");
+    Rotor b=helicopter(0).r;int w=newtons_of(kilograms(9979));Flight slow=b.fly(a,q_int(5),w,q_int(50));Flight mid=b.fly(a,q_int(35),w,q_int(2100));Flight fast=b.fly(a,q_int(80),w,q_int(10980));int p0=slow.induced+slow.profile+slow.parasite;int p1=mid.induced+mid.profile+mid.parasite;int p2=fast.induced+fast.profile+fast.parasite;t.that(p1<p0&&p1<p2,$"  Black Hawk's rotor needs least at a middling speed: {q_to(p0/1000,1)}, {q_to(p1/1000,1)}, {q_to(p2/1000,1)} kW at 5, 35 and 80 m/s");
+    t.near(q_to(q_mul(b.scale(a),mid.ct),1),q_to(w,1),400,"  and the trim carries her weight, N");}
+void army_(Judge t){for(int i=0;i<HELICOPTERS;i+=1){Helicopter h=helicopter(i);Trimmed m=trim_for(i,55);Airframe a=m.a;List<Soup> l=new List<Soup>();l.push(a.skin);l.push(a.fine);if(let s=scene(l)){int long_=(s.hi.x-s.lo.x)/10;int d=0;int nose=100000;int tail=-100000;for(int k=0;k<a.whirls.len();k+=1){Whirl w=a.whirls[k];int r=0;for(int q=3;q+4<w.s.t.len();q+=18){for(int c=0;c<3;c+=1){int x=w.s.t[q+c*5];int z=w.s.t[q+c*5+2];int y=w.s.t[q+c*5+1];r=m_max(r,m_isqrt(x*x+z*z+y*y));}}r=r/10;if(k==0){d=r*2;}nose=m_min(nose,w.hub.x/10-r);tail=m_max(tail,w.hub.x/10+r);}
+        bool ok=out_by(long_,h.body)&&out_by(d,h.diameter)&&out_by(tail-nose,h.turning);t.that(ok,h.short_+$": body {long_} cm, rotor {d}, {tail-nose} with rotors turning; published {h.body}, {h.diameter}, {h.turning}");}else{t.that(false,h.short_+" does not build");}}}
 // Every type builds, and what is drawn has the published length, span and height, to one part in a hundred or 12 cm.
-void fleet_(Judge t){int n=0;for(int i=0;i<TYPES;i+=1){Craft c=craft(i);Airframe a=built(i);n+=c.number;List<Soup> l=new List<Soup>();l.push(a.skin);l.push(a.fine);if(let s=scene(l)){int x=(s.hi.x-s.lo.x)/10;int z=(s.hi.z-s.lo.z)/10;int y=(s.hi.y-a.d.ground)/10;bool ok=out_by(x,c.length)&&out_by(z,c.span)&&out_by(y,c.height);t.that(ok,c.short_+$": drawn {x} cm long, {z} across, {y} high; published {c.length}, {c.span}, {c.height}; {s.tri.len()/3} triangles");}else{t.that(false,c.short_+" does not build");}}
+void fleet_(Judge t){int n=0;for(int i=0;i<TYPES;i+=1){Craft c=craft(i);Airframe a=built(i);n+=c.number;List<Soup> l=new List<Soup>();l.push(a.skin);l.push(a.fine);if(let s=scene(l)){int front=s.lo.x;for(int k=0;k<a.whirls.len();k+=1){Whirl w=a.whirls[k];int y=0;for(int q=4;q<w.s.t.len();q+=18){y=m_max(y,w.s.t[q]);}front=m_min(front,w.hub.x-y);}int x=(s.hi.x-front)/10;int z=(s.hi.z-s.lo.z)/10;int y=(s.hi.y-a.d.ground)/10;bool ok=out_by(x,c.length)&&out_by(z,c.span)&&out_by(y,c.height);t.that(ok,c.short_+$": drawn {x} cm long, {z} across, {y} high; published {c.length}, {c.span}, {c.height}; {s.tri.len()/3} triangles");}else{t.that(false,c.short_+" does not build");}}
     t.that(n==258,$"{TYPES} types, {n} aircraft");}
 bool out_by(int got,int want){return m_abs(got-want)<=m_max(want/100,12);}
 void lightning_(Judge t,Type_ f){

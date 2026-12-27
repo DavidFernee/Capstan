@@ -1,0 +1,71 @@
+// Writes lib/at_ease.cap: moments of sixteen people standing by the rules of lib/afoot, as what is different from standing to attention.
+//   at_ease_told > research/keel-athletes/lib/at_ease.cap        after a change to lib/afoot or to anyone.cap's `easy`
+int main() {
+    Physique b = adult_of(Grown.Woman, 1690, 66, 35);
+    Stance straight = easy(b);
+    println("// Keel athletes: how somebody stands when nobody has said how. WRITTEN BY programs/at_ease_told.cap; don't change it here.");
+    println("// Nobody stands like a post: most have their weight on one leg, a hip out and a knee slack, and look somewhere. These are sixteen moments of people");
+    println("// standing by the rules of lib/afoot, for a program that shows one moment. One that shows more than a moment uses lib/afoot itself, and they never stop.");
+    println("//   Stance p = at_ease(body, 12);        12: who they are; another number stands otherwise");
+    print("const List<int> AT_EASE = eased_from_(\"");
+    for (int who = 0; who < 16; who += 1) {
+        Afoot a = afoot(b, no_walk_of_their_own(), 0, 0, 0, who * 613 + 11);
+        a.lives(6000 + who * 1700);
+        // A moment when both feet are down and their weight has come to rest, on the left leg and the right one by turns.
+        int tries = 0;
+        while (tries < 3000 && (a.does() != AfootDoes.Stands || (1 - who % 2 * 2) * a.load() < 260 + who % 4 * 60)) {
+            a.lives(40);
+            tries += 1;
+        }
+        Stance p = a.stance();
+        if (who > 0) { print(" "); }
+        print($"{p.n[1] - straight.n[1]}");
+        for (int k = 0; k < 9; k += 1) { print($" {p.fine(k) - straight.fine(k)}"); }
+        for (int s = 0; s < 2; s += 1) {
+            for (int k = 4; k < 9; k += 1) {
+                if (k != 7) {
+                    P3 w = p.w(s, k);
+                    P3 o = straight.w(s, k);
+                    print($" {w.x - o.x} {w.y - o.y} {w.z - o.z}");
+                }
+            }
+        }
+    }
+    println("\");");
+    println("const int AT_EASE_EACH = 34;");
+    println("List<int> eased_from_(string words) {");
+    println("    List<int> l = new List<int>();");
+    println("    int n = 0;");
+    println("    int sign = 1;");
+    println("    for (int i = 0; i <= words.len(); i += 1) {");
+    println("        if (i == words.len() || words.at(i) == 32) {");
+    println("            l.push(n * sign);");
+    println("            n = 0;");
+    println("            sign = 1;");
+    println("        } else if (words.at(i) == 45) {");
+    println("            sign = 0 - 1;");
+    println("        } else {");
+    println("            n = n * 10 + words.at(i) - 48;");
+    println("        }");
+    println("    }");
+    println("    return l;");
+    println("}");
+    println("export Stance at_ease(Physique b, int number) {");
+    println("    Stance p = easy(b);");
+    println("    int o = m_abs(number * 7 + 3) % (AT_EASE.len() / AT_EASE_EACH) * AT_EASE_EACH;");
+    println("    p.n[1] += AT_EASE[o] * b.tall / 1690;");
+    println("    for (int k = 0; k < 9; k += 1) { p.turn_(k, p.fine(k) + AT_EASE[o + 1 + k]); }");
+    println("    int i = o + 10;");
+    println("    for (int s = 0; s < 2; s += 1) {");
+    println("        for (int k = 4; k < 9; k += 1) {");
+    println("            if (k != 7) {");
+    println("                P3 w = p.w(s, k);");
+    println("                p.way_(s, k, w.x + AT_EASE[i], w.y + AT_EASE[i + 1], w.z + AT_EASE[i + 2]);");
+    println("                i += 3;");
+    println("            }");
+    println("        }");
+    println("    }");
+    println("    return p;");
+    println("}");
+    return 0;
+}

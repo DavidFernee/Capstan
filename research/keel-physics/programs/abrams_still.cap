@@ -1,0 +1,15 @@
+// abrams_still VIEW WIDTH SAMPLES STRIP STRIPS        a photograph made by following light, on the twin's own ground, in strips: abrams_strip_0.png ...
+//   0 from the bow quarter      1 from beside her      2 the tracks
+Soup life_size(Soup s){Soup o=soup();for(int i=0;i<s.t.len();i+=1){int c=(i%18-3)%5;int v=s.t[i];if(i%18>2){if(c==0||c==2){v=v/10;}if(c==1){v=(v-LIFT)/10;}}o.t.push(v);}o.next=s.next;return o;}
+void step_(Tank a){a.v.act();a.v.w.step();}
+int main(){
+    List<Tainted> a=args(5,8,48);List<int> n=new List<int>();for(int i=0;i<a.len();i+=1){if(let v=validate_int(a[i])){n.push(v);}}if(n.len()!=5||n[0]<0||n[0]>2||n[1]<160||n[1]>1920||n[2]<1||n[2]>1024||n[3]<0||n[4]<1||n[3]>=n[4]){return 2;}
+    if(let here=host_start_directory("write,create")){Country g=land(sea(700,900),1460,480);World w=world(480);w.land(sampled(g,si(16,1),320));Tank t=abrams(w,g,si(3,1),STANDS+si(g.height(3000,0),1000)+si(5,100),0);w.load();step_(t);
+        // She rolls three metres at a walk and stops there: her track has run, and her springs have taken the ground.
+        for(int i=0;i<480*10;i+=1){if(w.bodies[1].x()>si(2,10)){t.keep(si(1,1));}else{t.keep(0);t.v.brake(F_ONE);}step_(t);}
+        List<Soup> all=new List<Soup>();List<Soup> d=t.drawn();for(int i=0;i<d.len();i+=1){all.push(life_size(d[i]));}for(int k=0;k<5;k+=1){all.push(strewn(g,k*560,k*560+560,36000));}for(int k=0;k<4;k+=1){all.push(bush(g,k*26,k*26+26));all.push(bush(g,1000+k*90,1090+k*90));}
+        P3 e=p3(-10800,2300,-9400);P3 to=p3(-200,1150,0);int fov=440;if(n[0]==1){e=p3(-800,1600,-16500);to=p3(0,1300,0);fov=420;}if(n[0]==2){e=p3(-6000,900,-5200);to=p3(-1500,560,-1500);fov=480;}e.y=e.y+g.height(e.x,e.z);
+        if(let s=scene(all)){Eye y=ashore(s,heaven(p_unit(p3(-6200,7000,-10500)),330,330),g);int tall=n[1]*9/128*8;Lens q=lens(e,to,fov,n[1],tall);int from=tall*n[3]/n[4];int until=tall*(n[3]+1)/n[4];int ex=y.meter(q);int a0=m_max(from-REACH,0);int a1=m_min(until+REACH,tall);
+            List<int> light=clean(y.gather(q,n[2],a0,a1),y.guide,n[1]);List<int> kept=new List<int>();for(int i=(from-a0)*n[1]*3;i<(until-a0)*n[1]*3;i+=1){kept.push(light[i]);}if(let name=validate_name($"abrams_strip_{n[3]}.png")){if(png_write(here,path_join("research","keel-physics","build","frames",name),y.develop(q,kept,ex,from))){return 0;}}return 4;}return 3;}
+    return 1;
+}

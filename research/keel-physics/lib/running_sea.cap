@@ -1,0 +1,37 @@
+// Keel physics: running_sea. A sea that moves, the same one for the ship to float on and for the eye to see.
+//
+//   Running r=running(si(1,1),si(45,10),heading,24,wind);      significant height, m; period of the peak, s; the way it runs, radians; trains; wind, cm/s
+//   r.waves                                                    what lib/water.cap presses on hulls
+//   r.lay(seconds,x,z);  r.sea                                 #1228's painted sea, laid afresh for that moment, with (x,z) at its middle
+//
+// The energy follows Bretschneider's spectrum, S = 5/16 Hs^2 wp^4/w^5 exp(-5/4 (wp/w)^4), shared equally among the trains, their headings
+// spread by a cosine squared about the mean. Each train is bent a little to fit whole into #1228's 113 m tile, so the sea repeats every
+// 113 m. The ripples under 8 m long are #1228's own, sliding at the speed such waves travel: they are seen, and too small to feel.
+export struct Running { Swell waves;Sea sea;List<int> n;List<int> m;List<List<int>> still;List<List<int>> folds;
+    void lay(int seconds,int x,int z){Swell w=self.waves;w.at_time(seconds);int count=w.k.len();List<int> t=self.sea.tile[0];List<int> f=self.sea.fold_[0];List<int> at_=new List<int>();for(int q=0;q<count;q+=1){at_.push(w.now_[q]+f_mul(w.kt[q],f_mul(w.cx[q],x)+f_mul(w.cz[q],z)));}
+        for(int j=0;j<256;j+=1){for(int i=0;i<256;i+=1){int sx=0;int sz=0;int jj=0;int h=0;for(int q=0;q<count;q+=1){int p=(self.n[q]*i+self.m[q]*j)*(F_ONE/256)+at_[q];int c=w.cos_(p);int s=w.cos_(p-F_ONE/4);int a=w.amp[q];int ak=f_mul(a,w.k[q]);int as_=f_mul(ak,s);sx-=f_mul(as_,w.cx[q]);sz-=f_mul(as_,w.cz[q]);jj-=f_mul(ak,c);h+=f_mul(a,c);}
+            int a=sx>>12;int b=sz>>12;t[j*256+i]=((m_clamp(a,-131000,131000)+131072)<<42)|((m_clamp(b,-131000,131000)+131072)<<24)|m_min((a*a+b*b)/64,16777215);f[j*256+i]=((m_clamp(jj>>12,-131000,131000)+131072)<<20)|(m_clamp(f_to(h,10000),-524000,524000)+524288);}}
+        self.smaller(0);for(int c=1;c<4;c+=1){int go=si(28,10);if(c==2){go=si(14,10);}if(c==3){go=si(75,100);}int span=si(self.sea.across[c],1000);int gone_=q_to_f(q_mul(seconds,f_to_q(go)));int dx=f_to(f_div(x-f_mul(gone_,self.cx),span),256);int dz=f_to(f_div(z-f_mul(gone_,self.cz),span),256);
+            List<int> d=self.sea.tile[c*8];List<int> e=self.still[c-1];List<int> g=self.folds[c-1];List<int> o=e;if(c<3){o=self.sea.fold_[c];}for(int j=0;j<256;j+=1){for(int i=0;i<256;i+=1){int from=((j+dz)&255)*256+((i+dx)&255);d[j*256+i]=e[from];if(c<3){o[j*256+i]=g[from];}}}self.smaller(c);}}
+    int cx;int cz;
+    // Each size from the one before, as sea.cap makes them.
+    void smaller(int c){int n=256;for(int k=1;k<8;k+=1){int h=n/2;List<int> now=self.sea.tile[c*8+k-1];List<int> less=self.sea.tile[c*8+k];for(int j=0;j<h;j+=1){for(int i=0;i<h;i+=1){int a=now[j*2*n+i*2];int b=now[j*2*n+i*2+1];int d=now[(j*2+1)*n+i*2];int e=now[(j*2+1)*n+i*2+1];
+        less[j*h+i]=((((a>>42)+(b>>42)+(d>>42)+(e>>42)+2)/4)<<42)|(((((a>>24)&262143)+((b>>24)&262143)+((d>>24)&262143)+((e>>24)&262143)+2)/4)<<24)|(((a&16777215)+(b&16777215)+(d&16777215)+(e&16777215)+2)/4);}}n=h;}}
+    // Height of the water as it is seen, mm, over a place from the middle, mm.
+    int height(int x,int z){int h=0;for(int c=0;c<2;c+=1){int per=self.sea.per[c];int a=((x*per)>>24)&65535;int b=((z*per)>>24)&65535;List<int> t=self.sea.fold_[c];int i=a>>8;int j=b>>8;a=a&255;b=b&255;int i2=(i+1)&255;int j2=(j+1)&255;
+        h+=((((t[j*256+i]&1048575)*(256-a)+(t[j*256+i2]&1048575)*a)*(256-b)+((t[j2*256+i]&1048575)*(256-a)+(t[j2*256+i2]&1048575)*a)*b)>>16)-524288;}return h/10;}
+}
+export Running running(int height,int period,int heading,int count,int wind){
+    int towards=q_to(q_div(f_to_q(heading),2*HALF_TURN),4096);Sea s=sea(wind,towards);Swell w=swell(1025);Running r=new Running{waves:w,sea:s,n:new List<int>(),m:new List<int>(),still:new List<List<int>>(),folds:new List<List<int>>(),cx:q_to_f(q_cos(f_to_q(heading))),cz:q_to_f(q_sin(f_to_q(heading)))};
+    for(int c=1;c<4;c+=1){List<int> a=new List<int>();List<int> b=new List<int>();for(int i=0;i<65536;i+=1){a.push(s.tile[c*8][i]);if(c<3){b.push(s.fold_[c][i]);}}r.still.push(a);r.folds.push(b);}
+    int peak=q_div(2*HALF_TURN,f_to_q(period));int amp=q_mul(f_to_q(height)/4,q_sqrt(qn(2,count)));int seed=77;
+    for(int i=0;i<count;i+=1){int om=q_mul(peak,q_pow(q_div(qn(5,4),-q_ln(qn(2*i+1,2*count))),qn(1,4)));int k=q_div(q_mul(om,om),STANDARD_G);
+        // Heading: chance numbers put through the cosine squared spread, 60 degrees either side at most.
+        int a=0;for(int tries=0;tries<60;tries+=1){seed=(seed*48271)%2147483647;a=qn(seed%2001-1000,1000);seed=(seed*48271)%2147483647;int c=q_cos(a);if(qn(seed%1000,1000)<q_mul(c,c)){break;}}a+=f_to_q(heading);
+        int turns=q_div(q_mul(k,q_int(113)),2*HALF_TURN);int n=q_to(q_mul(turns,q_cos(a)),1);int m=q_to(q_mul(turns,q_sin(a)),1);if(n==0&&m==0){n=1;}
+        // Two trains alike would add into one, and the sea would not be as high as was asked: take the next place that is free.
+        for(int again=0;again<count;again+=1){bool taken=false;for(int o=0;o<r.n.len();o+=1){if(r.n[o]==n&&r.m[o]==m){taken=true;}}if(!taken){break;}if(again%2==0){m+=1;}else{n+=1;}}int l=q_div(q_int(113),q_sqrt(q_int(n*n+m*m)));
+        // Its true heading, by the whole numbers it was bent to.
+        seed=(seed*48271)%2147483647;w.wave(q_to_f(l),q_to_f(amp),0,q_to_f(q_mul(2*HALF_TURN,qn(seed%4096,4096))));w.cx[i]=q_to_f(q_div(q_int(n),q_sqrt(q_int(n*n+m*m))));w.cz[i]=q_to_f(q_div(q_int(m),q_sqrt(q_int(n*n+m*m))));r.n.push(n);r.m.push(m);}
+    return r;
+}

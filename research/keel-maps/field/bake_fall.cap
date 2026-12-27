@@ -1,0 +1,48 @@
+// The piano's fall from the third floor in Cairo, for the page: where each of its pieces is, fifty times a second, by Keel's own physics.
+//
+// The piano, its joints and their strengths are lib/wreck.cap of research/keel-furniture (#1248), unchanged, and so is the engine. Here are only how
+// it leaves the window, which is where wazza.cap has got it to, the wall it falls beside, and the writing down.
+//
+// "@fall bones" names a model for each thing drawn; "@fall" is six numbers for each of them at each step: where, in mm from the foot of the wall
+// under the window, and which way up, as the three turns web/field.js already gives everything (65536 to a turn): roll, pitch, then heading.
+// WHAT IS SUPPOSED: the way it leaves the sill. No soldier's letter says more than that it came out of the window and burst. The turn it is given was picked from eight that were tried, for coming to rest soonest.
+const int SILL_Y=12465;const int SILL_Z=-3050;const int SILL_TIP=7600;          // wazza.cap, at TIP: the middle of the piano, and how far over it is
+const int OUTWARD=870;const int OVER=1250;                                       // mm and thousandths of a radian a second
+const int FALL_FRAMES=287;const int HIDDEN=-30000;
+int angle_to(int y,int x){int a=0;if(x<0){a=8388608;x=-x;y=-y;}while(x>1000000000||f_abs(y)>1000000000){x=x/2;y=y/2;}x=x<<20;y=y<<20;List<int> l=nums_("2097152 1238021 654136 332050 166669 83416 41718 20860 10430 5215 2608 1304 652 326 163 81 41 20 10 5 3 1");
+    for(int i=0;i<l.len();i+=1){int u=x;if(y>=0){x+=y>>i;y-=u>>i;a+=l[i];}else{x-=y>>i;y+=u>>i;a-=l[i];}}return ((a+128)>>8)&65535;}
+struct Bone { string mesh;int piece;int when; }                                 // when: 0 always, 1 while its board is whole, 2 once it has parted
+void put16(List<int> o,int v){o.push(v&255);o.push((v>>8)&255);}
+void pose(List<int> o,Rigid b,bool seen){int y=HIDDEN;if(seen){y=f_to(b.y(),1000);}put16(o,f_to(b.x(),1000));put16(o,y);put16(o,f_to(b.z(),1000));
+    int flat_=f_length(b.m13,b.m33,0);int pitch=angle_to(-b.m23,flat_);int roll=0;int heading=0;if(flat_>F_ONE/2000){roll=-angle_to(b.m21,b.m22);heading=angle_to(b.m13,b.m33);}else{heading=angle_to(-b.m31,b.m11);}
+    put16(o,roll&65535);put16(o,pitch);put16(o,heading);}
+// A piece about its own middle, in quarters of a millimetre: a string is a millimetre thick.
+void mesh_out(Wreck w,string name,Carved c,PianoPart p,int cell){Rigid still=solid_block(F_ONE,F_ONE,F_ONE,F_ONE);still.tw=F_ONE*16;still.tx=0;still.ty=0;still.tz=0;still.adopt();Carved o=carved();w.carry(o,c,still,p);for(int i=0;i<o.pos.len();i+=1){o.pos[i]=o.pos[i]*4;}
+    Furnishing f=pile_of_books(1);f.f=o;Lump l=lump();l.soup_(f.soup());l.write(name,cell,1,true);}
+int main(){
+    Wreck w=dropped(12000,19);
+    // As one body: how it lies at the sill, and how hard it is to turn, by lib/wreck's own sum.
+    int x=0;int y=0;int z=0;int m=0;for(int i=0;i<w.pieces.len();i+=1){PianoPart p=w.pieces[i].part;x+=p.x*p.grams;y+=p.y*p.grams;z+=p.z*p.grams;m+=p.grams;}x=x/m;y=y/m;z=z/m;
+    int a=0;int b=0;int c=0;for(int i=0;i<w.pieces.len();i+=1){PianoPart p=w.pieces[i].part;int dx=(p.x-x)/10;int dy=(p.y-y)/10;int dz=(p.z-z)/10;int xx=dx*dx+p.hx*p.hx/300;int yy=dy*dy+p.hy*p.hy/300;int zz=dz*dz+p.hz*p.hz/300;a+=xx*p.grams;b+=yy*p.grams;c+=zz*p.grams;}
+    World air=world(w.hz);Rigid q=solid_block(si(m,1000),f_root(si(a/m*3,1000000)*F_ONE),f_root(si(b/m*3,1000000)*F_ONE),f_root(si(c/m*3,1000000)*F_ONE));int n=air.add(q);
+    int half=SILL_TIP/2*4096/65536;q.tw=m_cos(half)*(F_ONE/1024);q.tx=m_sin(half)*(F_ONE/1024);q.ty=0;q.tz=0;q.adopt();q.arm(si(x,10000),si(y-6450,10000),si(z,10000));q.put(q.h1,si(SILL_Y,1000)+q.h2,si(SILL_Z,1000)+q.h3);q.moving(si(40,1000),0,si(OUTWARD,1000));q.spinning(si(OVER,1000),si(200,1000),si(-160,1000));air.load();
+    List<Bone> bones=new List<Bone>();int white=0;int black=0;int hammers=0;
+    for(int i=0;i<w.pieces.len();i+=1){PianoPart p=w.pieces[i].part;
+        if(p.name=="white key"){if(white==0){mesh_out(w,"fall white",p.f,p,8);}white+=1;bones.push(new Bone{mesh:"fall white",piece:i,when:0});}
+        else if(p.name=="black key"){if(black==0){mesh_out(w,"fall black",p.f,p,8);}black+=1;bones.push(new Bone{mesh:"fall black",piece:i,when:0});}
+        else if(p.name=="hammer"){if(hammers==0){mesh_out(w,"fall hammer",p.f,p,8);}hammers+=1;bones.push(new Bone{mesh:"fall hammer",piece:i,when:0});}
+        else{if(p.stave==0){int when=0;if(p.staves>1){when=1;}mesh_out(w,$"fall {i}",p.f,p,8);bones.push(new Bone{mesh:$"fall {i}",piece:i,when:when});}
+            if(p.staves>1){mesh_out(w,$"fall stave {i}",w.pieces[i].f,p,8);bones.push(new Bone{mesh:$"fall stave {i}",piece:i,when:2});}}}
+    List<string> names=new List<string>();for(int i=0;i<bones.len();i+=1){names.push(bones[i].mesh);}println("[\"@fall bones\",0,0,0,\""+join(names,",")+"\"],");
+    // Down as one body until a corner is two hundredths of a second from the road; then every piece for itself.
+    List<int> o=new List<int>();int step=0;int lands=0;int frame=0;
+    while(frame<FALL_FRAMES){
+        if(step*50>=frame*w.hz){if(lands==0){place(w,q,x,y,z);}for(int i=0;i<bones.len();i+=1){Bone e=bones[i];bool seen=true;if(e.when>0){seen=w.whole(e.piece);if(lands==0){seen=true;}if(e.when==2){seen=!seen;}}pose(o,w.w.bodies[w.pieces[e.piece].body],seen);}frame+=1;}
+        if(lands==0){air.step();q=air.bodies[n];int low=1<<50;for(int k=0;k<8;k+=1){int cx=PIANO_X;int cy=PIANO_H;int cz=PIANO_Z;if((k&1)==0){cx=-cx;}if((k&2)==0){cy=0;}if((k&4)==0){cz=-cz;}q.arm(si(cx-x,10000),si(cy-y,10000),si(cz-z,10000));low=f_least(low,q.y()+q.h2);}
+            if(low+f_mul(q.vy,si(2,100))<=0){lands=step+1;w.clock_=lands;w.from_ms=w.ms();place(w,q,x,y,z);w.fasten(q,x,y,z);/* The house front, which nothing goes through. */ Rigid wall=solid_block(F_ONE*50,si(5,1),si(3,1),si(1,2));wall.held=true;wall.grip=si(5,10);wall.put(0,si(3,1),si(-4,1));if(w.w.add(wall)<0){println("// no room for the wall");}w.w.load();w.landed=true;}}
+        else{w.step();}step+=1;}
+    int low_=1<<40;int far=0;for(int i=0;i<w.pieces.len();i+=1){Rigid e=w.w.bodies[w.pieces[i].body];low_=m_min(low_,f_to(e.y(),1000));far=m_max(far,f_to(f_length(e.x(),0,e.z()-si(SILL_Z+1400,1000)),1000));}
+    println("[\"@fall\","+$"{frame},{bones.len()},{w.from_ms}"+",\""+base64_(o)+"\"],");
+    println($"// {w.pieces.len()} pieces, {bones.len()} drawn, {w.kg} kg; touches after {w.from_ms} ms; {w.parted} of {w.joints.len()} pins part; {w.still()} still at the end, lowest {low_} mm, farthest {far} mm, lost {w.w.lost}, held back {w.held_back}");return 0;}
+void place(Wreck w,Rigid q,int x,int y,int z){for(int i=0;i<w.pieces.len();i+=1){PianoPart p=w.pieces[i].part;Rigid r=w.w.bodies[w.pieces[i].body];q.arm(si(p.x-x,10000),si(p.y-y,10000),si(p.z-z,10000));int ax=q.h1;int ay=q.h2;int az=q.h3;r.put(q.x()+ax,q.y()+ay,q.z()+az);r.tw=q.qw;r.tx=q.qx;r.ty=q.qy;r.tz=q.qz;r.adopt();
+    r.moving(q.vx+f_mul(q.wy,az)-f_mul(q.wz,ay),q.vy+f_mul(q.wz,ax)-f_mul(q.wx,az),q.vz+f_mul(q.wx,ay)-f_mul(q.wy,ax));r.spinning(q.wx,q.wy,q.wz);}}

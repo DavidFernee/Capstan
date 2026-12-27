@@ -1,0 +1,45 @@
+// Keel 1917: flight. Where a bullet or shell of 1917 goes, for a game and a film about the Light Horse at Beersheba. Not part of the physics engine.
+//
+//   Missile m=missile();  m.leaves(rifle_303(),x,y,z,along,up_,across);  while(m.flying){m.on(240,wind_x,wind_y,wind_z);}
+//
+// Gravity, drag and wind, step by step. What is NOT here, and is not to be added: any sum that finds how to aim; sight or range tables; what a shot does
+// to what it meets; fuzes, bursts and fragments; and anything now in service.
+// DRAG: half rho Cd A v^2, against the air. Cd by speed is one rough curve for pointed bullets and one for shells, ASSUMED, the shape such curves have: low
+// under the speed of sound, highest just over it, then falling. It is fit for a game. It has not been compared with any firing.
+// Left out: spin and its sideways drift, thinner air higher up, the turn of the earth, tumbling.
+// UNITS: metres, seconds, kilograms, in science/real's numbers. RANGE: 1,000 m/s, 20 km.
+export struct Round { string name;int mass;int across;int speed;bool shell; }        // kg x 1,000 (grams), mm, m/s
+export Round rifle_303(){return new Round{name:".303 Mark VII",mass:qn(113,10),across:qn(79,10),speed:q_int(744),shell:false};}        // 174 grains, 2,440 ft/s: published
+export Round ottoman_765(){return new Round{name:"7.65 mm Mauser",mass:qn(1365,100),across:qn(79,10),speed:q_int(650),shell:false};}    // 13.65 g, 650 m/s: published for the rifle of 1903
+export Round eighteen_pounder(){return new Round{name:"18-pounder shell",mass:q_int(8400),across:qn(838,10),speed:q_int(492),shell:true};}         // published
+export Round krupp_77(){return new Round{name:"77 mm shell",mass:q_int(6850),across:q_int(77),speed:q_int(465),shell:true};}              // published
+const int QUARTER_PI=210828714;
+const int SOUND_=91268055040;                     // 340 m/s
+export struct Missile { Round r;int x;int y;int z;int vx;int vy;int vz;int seconds;bool flying;int fixed_;int ox;int oy;int oz;      // place, speed; fixed_: over nought, this Cd at every speed; where it was a step ago
+    int ax;int ay;int az;
+    void leaves(Round r,int x,int y,int z,int along,int up_,int across){int l=q_sqrt(q_mul(along,along)+q_mul(up_,up_)+q_mul(across,across));self.r=r;self.x=x;self.y=y;self.z=z;self.ox=x;self.oy=y;self.oz=z;self.vx=q_mul(r.speed,q_div(along,l));self.vy=q_mul(r.speed,q_div(up_,l));self.vz=q_mul(r.speed,q_div(across,l));self.seconds=0;self.flying=true;}
+    int cd(int v){if(self.fixed_>0){return self.fixed_;}int m=q_div(v,SOUND_);if(self.r.shell){return curve(m,20,21,38,42,40,36);}return curve(m,22,23,42,46,38,31);}
+    void pulled(int vx,int vy,int vz,int wx,int wy,int wz){int ux=vx-wx;int uy=vy-wy;int uz=vz-wz;int v=q_sqrt(q_mul(ux,ux)+q_mul(uy,uy)+q_mul(uz,uz));int k=q_mul(q_mul(self.slowing(v),v),Q_ONE);self.ax=-q_mul(k,ux);self.ay=-STANDARD_FALL-q_mul(k,uy);self.az=-q_mul(k,uz);}
+    // half rho Cd A over the mass, 1/m. Area in mm2 over grams is 1/1,000 of m2 over kg.
+    int slowing(int v){int area=q_mul(QUARTER_PI,q_mul(self.r.across,self.r.across));return q_div(q_mul(q_mul(qn(12250,20000),self.cd(v)),area),self.r.mass)/1000;}
+    // By the pull at the middle of the step, found from a first half step.
+    void on(int hz,int wx,int wy,int wz){if(!self.flying){return;}self.ox=self.x;self.oy=self.y;self.oz=self.z;self.pulled(self.vx,self.vy,self.vz,wx,wy,wz);int n=2*hz;int mx=self.vx+self.ax/n;int my=self.vy+self.ay/n;int mz=self.vz+self.az/n;
+        self.pulled(mx,my,mz,wx,wy,wz);self.x+=mx/hz;self.y+=my/hz;self.z+=mz/hz;self.vx+=self.ax/hz;self.vy+=self.ay/hz;self.vz+=self.az/hz;self.seconds+=Q_ONE/hz;}
+    int fast(){return q_sqrt(q_mul(self.vx,self.vx)+q_mul(self.vy,self.vy)+q_mul(self.vz,self.vz));}
+}
+export const int STANDARD_FALL=2632452565;        // 9.80665 m/s2
+export Missile missile(){return new Missile{r:rifle_303(),x:0,y:0,z:0,vx:0,vy:0,vz:0,seconds:0,flying:false,fixed_:0,ox:0,oy:0,oz:0,ax:0,ay:0,az:0};}
+// Hundredths at 0, 0.8, 1, 1.2, 1.8 and 2.5 times the speed of sound, and straight lines between.
+int curve(int m,int a,int b,int c,int d,int e,int f){if(m<qn(8,10)){return between(m,0,80,a,b);}if(m<Q_ONE){return between(m,80,100,b,c);}if(m<qn(12,10)){return between(m,100,120,c,d);}if(m<qn(18,10)){return between(m,120,180,d,e);}if(m<qn(25,10)){return between(m,180,250,e,f);}return qn(f,100);}
+int between(int m,int m0,int m1,int a,int b){return qn(a,100)+q_mul(qn(b-a,m1-m0),m-qn(m0,100));}
+// ---- chance: the same seed gives the same battle
+export struct Chance { int s;
+    int next(){self.s=(self.s*48271)%2147483647;return self.s;}
+    int part(){return qn(self.next()%1000003,1000003);}                               // nought to one
+    // Spread like a bell: twelve added, less six; one is one standard deviation.
+    int bell(){int n=0;for(int i=0;i<12;i+=1){n+=self.part();}return n-q_int(6);}
+}
+export Chance chance(int seed){Chance c=new Chance{s:q_abs(seed)%2147483000+1};for(int i=0;i<8;i+=1){int _n=c.next();}return c;}
+// Fired along a direction by hands that wander so many thousandths of a radian (one standard deviation) up and across. How much is the game's to say.
+export void fired(Missile m,Round r,int x,int y,int z,int along,int up_,int across,int wander,Chance c){int l=q_max(q_sqrt(q_mul(along,along)+q_mul(across,across)),1);int flat=q_mul(wander,c.bell())/1000;int high=q_mul(wander,c.bell())/1000;
+    m.leaves(r,x,y,z,along-q_mul(across,flat),up_+q_mul(l,high),across+q_mul(along,flat));}

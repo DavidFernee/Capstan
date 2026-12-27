@@ -1,0 +1,59 @@
+// Rides the same charge many times as four kinds of trooper, on every horse, and looks at every step that nothing impossible has happened.
+int yards(Ride r) { return yards_to_go(r); }
+// 0 walks, canters, then gallops, jumps and strikes; 1 gallops from the start; 2 sits still; 3 on foot, straight at them.
+int hands_of(Ride r, int kind) {
+    if (kind == 2) { return 0; }
+    int k = K_ON;
+    if (kind == 0) { if (r.ms < 9000 && r.speed > 1700) { k = 0; } if (yards(r) > 1400 && r.speed > 6900) { k = 0; } }
+    if (kind != 1) { for (int l = 0; l < 2; l += 1) { int line = LINE_1; if (l == 1) { line = LINE_2; } if (r.mounted == 1 && r.z > line && r.z - line < 3600 && r.z - line > 2300) { k = k | K_JUMP; } } if (yards(r) < 9 && r.z > LINE_2 - 9000) { k = k | K_STRIKE; } }
+    // Keeps him pointed at the trenches, whatever he shies at.
+    int want = 49152 + r.x / 14; int off = want - r.angle; if (r.mounted == 1 && off > 500) { k = k | K_LEFT; } if (r.mounted == 1 && off < -500) { k = k | K_RIGHT; }
+    if (r.mounted == 0 && r.z < LINE_2 + 1500 && r.broken == 0) { k = k & ~K_ON; }
+    if (r.mounted == 0 && r.over_line == 1 && r.town == 0 && r.z < LINE_1 - 1000) { k = K_STRIKE; }
+    return k;
+}
+bool sound_state(Ride r) {
+    if (r.wind < 0 || r.wind > 1000 || r.speed < 0 || r.speed > 17000 || r.high < 0 || r.high > 2500 || r.hurt < 0 || r.hurt > 3 || r.view[0] > VIEWS || r.heard[0] > 24) { return false; }
+    if (r.x < -400000 || r.x > 400000 || r.z > START_ + 200000 || r.z < 0) { return false; }
+    for (int i = 0; i < FIT; i += 1) { if (r.fit[i] < 0 || r.fit[i] > 1000) { return false; } }
+    for (int i = 0; i < r.view[0]; i += 1) { if (model_name(r.view[1 + i * V_]) == "") { return false; } }
+    return true;
+}
+const int START_ = 8450000;
+int marks(Ride r) { return r.x * 7 + r.z * 13 + r.downed * 101 + r.wind + r.seed + r.crossed * 17; }
+int main() {
+    bool good = cairo_checks(); if (!evening_checks(false)) { good = false; } if (!condition_checks()) { good = false; } if (!romani_checks()) { good = false; } if (!magdhaba_checks()) { good = false; } if (!rafa_checks()) { good = false; } if (!gaza_checks()) { good = false; } if (!ata_checks()) { good = false; } if (!jer_checks()) { good = false; } if (!jri_checks()) { good = false; } Ride r = ride_(); List<string> who = new List<string>(); who.push("saves his horse"); who.push("gallops from the start"); who.push("sits still"); who.push("goes in on foot");
+    for (int works = 0; works < 4; works += 1) { for (int kind = 0; kind < 4; kind += 1) {
+        List<int> ends = new List<int>(); for (int i = 0; i < 5; i += 1) { ends.push(0); }
+        int lost = 0; int downed = 0; int long_ = 0; int worth = 0; int fell = 0; int blown = 0; int n = 60;
+        for (int g = 0; g < n; g += 1) {
+            int on = 1; if (kind == 3) { on = 0; }
+            set_out(r, g % 12, 1, 1, works, on, g % 2, 1000 + g * 77, 0); int t = 0; bool tired = false;
+            while (r.state != 2 && t < 30000) { tick(r, hands_of(r, kind)); t += 1; if (r.wind < 40) { tired = true; } if (t % 25 == 0) { scene_of(r); if (!sound_state(r)) { good = false; println($"FAIL: impossible at {t}, works {works}, kind {kind}, ride {g}: x {r.x} z {r.z} speed {r.speed} views {r.view[0]}"); t = 90000; } } if (r.heard[0] > 0) { r.heard[0] = 0; } }
+            if (t == 30000) { good = false; println("FAIL: a battle did not end"); }
+            ends[r.end_] = ends[r.end_] + 1; if (r.horse < 0) { lost += 1; } downed += r.downed; long_ += r.ms; worth += worth_of(r); if (tired) { blown += 1; }
+            for (int i = 0; i < MATES; i += 1) { if (r.mate[i * 11 + 5] == 1) { fell += 1; } }
+        }
+        println($"works {works}, " + who[kind] + $": line taken {ends[1]}, into the town {ends[2]}, hit {ends[3]}, thrown back {ends[4]} of {n}; horse lost {lost}, blown {blown}; {long_ / n / 1000} s, {fell * 10 / n} tenths of a comrade, {downed * 10 / n} tenths of a foe, worth {worth / n}");
+    } }
+    // As it happened: the trenches are always taken, and few fall.
+    { int fell = 0; int horses = 0; for (int g = 0; g < 60; g += 1) { set_out(r, g % 12, 2, 1, 2, 1, 1, 300 + g * 91, 1); int t = 0; while (r.state != 2 && t < 30000) { tick(r, hands_of(r, 0)); r.heard[0] = 0; t += 1; } if (r.end_ == 4 || t >= 30000) { good = false; println("FAIL: Beersheba was not taken"); } if (r.horse < 0) { horses += 1; } for (int i = 0; i < MATES; i += 1) { if (r.mate[i * 11 + 5] == 1) { fell += 1; } } } println($"as it happened, 60 rides: {fell / 6} tenths of 39 comrades down each time; my horse lost {horses}"); }
+    // The same seed and the same hands give the same ride.
+    int a = 0; for (int go = 0; go < 2; go += 1) { set_out(r, 5, 0, 0, 1, 1, 1, 4242, 0); for (int t = 0; t < 6000; t += 1) { tick(r, hands_of(r, 0)); r.heard[0] = 0; } if (go == 0) { a = marks(r); } else if (a != marks(r)) { good = false; println("FAIL: the same ride went two ways"); } }
+    // The depot, with nothing pressed: politely and not, to the lines, stand with a horse, and ride him round to the smith, the water and the train.
+    for (int rude = 0; rude < 2; rude += 1) {
+        to_camp(r, NO_HORSE, 1, 9); if (offer_of(r, WHO_HORSE + 3) != "") { good = false; println("FAIL: a horse before the Major was asked"); }
+        List<int> way = numbers("-10000 -36500 -27200 -36500 -27200 -9000 -24000 -8000 -24500 -3200"); for (int i = 0; i + 1 < way.len(); i += 2) { if (!gets_to(r, way[i], way[i + 1], 700)) { good = false; } }
+        if (rude == 1 && !gets_to(r, -27200, -3300, 150)) { good = false; } for (int k = 0; k < 1000; k += 1) { tick(r, 0); }
+        if (r.met != 1 || (r.cheek == 4 && rude == 1) != (rude == 1)) { good = false; println($"FAIL: the Major was not met, {r.cheek}"); }
+        way = numbers("-24500 -3200 -24000 -8000 -27200 -9000 -27200 -36500 14000 -36500 26000 -33000 28500 -24000"); for (int i = 0; i + 1 < way.len(); i += 2) { if (!gets_to(r, way[i], way[i + 1], 700)) { good = false; } }
+        for (int k = 0; k < 500; k += 1) { tick(r, 0); } if (r.mounted != 1) { good = false; println($"FAIL: not mounted, near {near_of(r)}"); }
+        way = numbers("26300 -33500 14000 -36500 2000 -37300"); for (int i = 0; i + 1 < way.len(); i += 2) { if (!gets_to(r, way[i], way[i + 1], 1500)) { good = false; } }
+        for (int k = 0; k < 700 && r.state != 2; k += 1) { tick(r, K_BACK); } if (r.state != 2) { good = false; println($"FAIL: the train would not have him, at {r.x}, {r.z}"); }
+    }
+    println("took " + horse_name(r.horse) + $"; {r.ms / 1000} s at a walk from the train");
+    if (good) { println("PASS: every state possible, every battle ends, the same hands give the same ride, and the depot can be walked"); return 0; }
+    return 1;
+}
+bool gets_to(Ride r, int x, int z, int stop) { int t = 0; while (t < 5000 && (r.x - x) * (r.x - x) + (r.z - z) * (r.z - z) > stop * stop) { towards(r, x, z); int k = K_ON; if (r.mounted == 1 && r.speed > 2600) { k = 0; } tick(r, k); r.heard[0] = 0; t += 1; } if (t >= 5000) { println($"FAIL: stuck on the way to {x}, {z} at {r.x}, {r.z}"); return false; } return true; }
+void towards(Ride r, int x, int z) { int best = 0; int most = -(1 << 60); for (int a = 0; a < 64; a += 1) { int v = (x - r.x) * (0 - cosine(a * 1024)) + (z - r.z) * sine(a * 1024); if (v > most) { most = v; best = a * 1024; } } r.angle = best; }

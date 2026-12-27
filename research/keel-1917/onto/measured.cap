@@ -1,0 +1,8 @@
+// measured WHO        a trooper's measure, for programs/gallopers.cap to seat him by: writes body.csv where it is started
+// Lengths, mm: hip to chest, thigh, shin, upper arm, forearm, from the middle to a hip and to a shoulder, and from sole to ankle.
+int main(){List<Tainted> a=args(1,2,2);if(a.len()!=1){return 2;}int who=-1;if(let v=validate_int(a[0])){if(v>=0&&v<=63){who=v;}}if(who<0){return 2;}
+    Physique b=trooper(who).b;Rig f=rigged(b,arms_out());P3 up=less(chest_place(b,f),hip_place(b,f));
+    List<int> m=new List<int>();m.push(whole_root_(up.x*up.x+up.y*up.y+up.z*up.z)/PER_MM);m.push(f.leg/PER_MM);m.push(f.shank/PER_MM);m.push(f.arm/PER_MM);m.push(f.forearm/PER_MM);m.push(m_abs(f.thigh[0].o.x-f.pelvis.o.x)/PER_MM);m.push(m_abs(f.upper[0].o.x-f.chest.o.x)/PER_MM);m.push(f.foot[0].o.y/PER_MM);
+    CsvText t="";for(int i=0;i<8;i+=1){t+=$"{m[i]}";if(i<7){t+=",";}else{t+="\n";}}
+    println($"{who}: {b.tall} mm, {b.weight} kg; hip to chest {m[0]}, thigh {m[1]}, shin {m[2]}, upper arm {m[3]}, forearm {m[4]}, hip {m[5]} and shoulder {m[6]} from the middle, ankle {m[7]} up");
+    if(let here=host_start_directory("write,create")){if(let name=validate_path("body.csv")){if(dir_write_csv(here,name,t)==0){return 0;}}}return 1;}

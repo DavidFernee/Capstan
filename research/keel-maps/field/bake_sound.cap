@@ -1,0 +1,35 @@
+// The sounds of the charge, one by one, from research/beersheba-sound (#1247), laid end to end in one file for the game to pick from.
+//   bake_sound OUT.wav        and prints, for each: its name, where it starts and how long it lasts, in samples of 48,000 a second
+struct Reel { Stage s; int at;
+    void lay(string name, List<int> x) { self.s.put(even(x, 780), self.at, 1000, 0, 0); println(name + $" {self.at} {x.len()}"); self.at += x.len() + ms(60); }
+    // Something with a left and a right. loop: how much of its end is folded into its beginning, so that it goes round without a seam.
+    void lay2(string name, Stage t, int loop) {
+        int n = t.frames() - loop; int top = 1; for (int i = 0; i < t.frames(); i += 1) { top = most(top, most(size(t.l[i]), size(t.r[i]))); }
+        for (int i = 0; i < n; i += 1) { int a = t.l[i]; int b = t.r[i]; if (i < loop) { a = a / loop * i + t.l[n + i] / loop * (loop - i); b = b / loop * i + t.r[n + i] / loop * (loop - i); } self.s.l[self.at + i] = a / 1024 * (UNIT * 7 / 10) / (top / 1024 + 1); self.s.r[self.at + i] = b / 1024 * (UNIT * 7 / 10) / (top / 1024 + 1); }
+        println(name + $" {self.at} {n}"); self.at += n + ms(60);
+    }
+}
+Stage going(Wheel w, int gait, int stride, int seed) {
+    Stage s = stage(w, ms(8000)); Gaits q = new Gaits{at: new List<int>(), gait: new List<int>(), stride: new List<int>()}; q.at.push(0); q.gait.push(gait); q.stride.push(stride);
+    Troop h = troop(s); for (int i = 0; i < 18; i += 1) { h.horse(q, 0 - ms(1200 - i * 60), s.frames() + ms(500), 4 + i, (i * 577) % 1800 - 900, 0, seed + i); }
+    h.squadrons(q, 0 - ms(1500), s.frames() + ms(200), 40, 60, seed + 70); return s;
+}
+int main() {
+    List<Tainted> a = args(1, 4096, 4200); if (a.len() != 1) { return 2; } Wheel w = wheel(); Reel r = new Reel{s: stage(w, ms(198000)), at: 0};
+    for (int i = 0; i < 8; i += 1) { r.lay($"hoof {i}", hoof(w, 92 + i * 5, i / 5, 1000 + i * 7)); }
+    for (int i = 0; i < 4; i += 1) { r.lay($"irons {i}", jingle(w, 1100 + i)); r.lay($"leather {i}", creak(w, 1300 + i)); r.lay($"blown {i}", breath(w, 185 + i * 6, 0, 1200 + i)); }
+    r.lay("snort 0", breath(w, 720, 700, 21)); r.lay("snort 1", breath(w, 640, 720, 23)); r.lay("neigh 0", neigh(w, 22)); r.lay("neigh 1", neigh(w, 24)); r.lay("neigh 2", neigh(w, 31));
+    for (int i = 0; i < 4; i += 1) { r.lay($"shot {i}", across(w, blast(w, rifle(), 400 + i), 260)); r.lay($"crack {i}", crack(w, 300 + i)); }
+    for (int i = 0; i < 2; i += 1) { Stage t = stage(w, ms(2700)); Battery b = battery(t); b.maxim_burst(0 - ms(1500), 17, 560, 0, 0, 94 + i); r.lay($"maxim {i}", t.l); r.lay($"rico {i}", ricochet(w, 6300 + i)); }
+    for (int i = 0; i < 3; i += 1) { r.lay($"howl {i}", flight(w, 262 + i * 14, 40 + i * 12, 60 * i, 1400, 220 + i)); Stage t = stage(w, ms(2600)); t.put(blast(w, high_explosive(), 95 + i), 0, 1000, 0, 420); t.put(patter(w, 130, 1500, 96 + i), ms(420), 420, 0, 60); t.open_air(); r.lay($"burst {i}", t.l); }
+    for (int i = 0; i < 2; i += 1) { r.lay($"gun {i}", across(w, blast(w, field_gun(), 720 + i), 60)); r.lay($"far {i}", across(w, blast(w, field_gun(), 700 + i), 3200)); }
+    r.lay("call forward", bugler(w, FORWARD, 44)); r.lay("call trot", bugler(w, TROT, 46)); r.lay("call gallop", bugler(w, GALLOP, 47)); r.lay("call charge", bugler(w, CHARGE, 42));
+    for (int i = 0; i < 3; i += 1) { r.lay($"coo {i}", cooee(w, i * 3)); } for (int i = 0; i < YELLS; i += 1) { r.lay($"yell {i}", yell(w, i * 6 + 1)); } for (int i = 0; i < PHRASES; i += 1) { r.lay($"word {i}", shouted(w, i, i * 3 + 2)); }
+    int f = ms(1000); r.lay2("loop walk", going(w, AT_WALK, 1120, 3100), f); r.lay2("loop trot", going(w, AT_TROT, 690, 3200), f); r.lay2("loop gallop", going(w, AT_GALLOP, 480, 3300), f);
+    List<int> up = new List<int>(); up.push(0); up.push(700); Stage t = stage(w, ms(8000)); troop(t).thunder(up, 171); r.lay2("loop thunder", t, f);
+    t = stage(w, ms(8000)); rush(t, up); r.lay2("loop rush", t, f); t = stage(w, ms(9000)); wind(t, 700); r.lay2("loop wind", t, f);
+    // The street in Cairo.
+    r.lay("thud 0", chair_down(w)); r.lay("piano 0", crash(w)); r.lay("hymn 0", hymn(w)); r.lay("roar 0", roar(w)); t = stage(w, ms(9000)); flames(t); r.lay2("loop fire", t, f); t = stage(w, ms(11000)); murmur(t); r.lay2("loop crowd", t, f);
+    List<int> l = new List<int>(); List<int> q = new List<int>(); for (int i = 0; i < r.at; i += 1) { l.push(most(-UNIT, least(UNIT, r.s.l[i]))); q.push(most(-UNIT, least(UNIT, r.s.r[i]))); }
+    if (arg_write(0, wave16_stereo(l, q, RATE)) != 0) { println("the file could not be written"); return 1; } return 0;
+}

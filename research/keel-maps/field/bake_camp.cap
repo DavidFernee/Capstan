@@ -1,0 +1,18 @@
+// The remount depot at Moascar, as research/keel-twin/lib/remount/depot.cap sets it out: everything that stands still.
+Lump of_scene(Scene s){Lump l=lump();for(int i=0;i<s.col.len();i+=1){int c=s.col[i];l.pos.push(s.pos[i*3]);l.pos.push(s.pos[i*3+1]);l.pos.push(s.pos[i*3+2]);l.nor.push(s.nor[i*3]);l.nor.push(s.nor[i*3+1]);l.nor.push(s.nor[i*3+2]);l.rgb.push(((c&255)<<16)|(c&0xFF00)|((c>>16)&255));l.mat.push((c>>24)&63);}for(int i=0;i<s.tri.len();i+=1){l.tri.push(s.tri[i]);}return l;}
+// A length of trench, ten metres along x, its open side to +z: the spoil thrown up before and behind, and the hole itself. The page leaves the ground out over it.
+void trench_(int which){Soup s=soup();List<int> z=nums("2300 1500 1050 690 610 -610 -690 -1050 -1700 -2300 ");List<int> y=nums("-160 330 470 400 -1150 -1150 260 380 250 -160 ");
+    for(int i=0;i<20;i+=1){for(int k=0;k+1<z.len();k+=1){P3 a=dug(i,k,z,y,which);P3 b=dug(i+1,k,z,y,which);P3 c=dug(i+1,k+1,z,y,which);P3 d=dug(i,k+1,z,y,which);int rgb=mixed(0xA98C62,0x937850,dice(which*40+i,k));if(k==3||k==5){rgb=0x6B563A;}if(k==4){rgb=0x4A3B28;}quad(s,0,STRAW,rgb,a,b,c,d,0,0,9,9);}}
+    // The bags along the lip are bake_arms.cap's.
+    Lump l=lump();l.soup_(s);l.write($"trench {which}",30,2,true);}
+P3 dug(int i,int k,List<int> z,List<int> y,int which){int e=i;if(i==20){e=0;}int n=some(e+which*0,k+20,90);if(k==0||k==9){n=0;}if(k>2&&k<7){n=n/4;}return p3(-5000+i*500,y[k]+n,z[k]+n);}
+int main(){Depot d=depot(0,1,0,roots());
+    Scene s=empty_scene();d.tents(s);of_scene(s).write("camp tents",18,4,true);
+    s=empty_scene();d.yards(s);of_scene(s).write("camp yards",24,4,true);s=empty_scene();d.water(s);of_scene(s).write("camp water",24,4,true);s=empty_scene();d.stores(s);of_scene(s).write("camp stores",24,4,true);
+    s=empty_scene();d.smithy(s);of_scene(s).write("camp smithy",9,4,true);s=empty_scene();d.railway(s);of_scene(s).write("camp railway",40,4,true);s=empty_scene();d.far_bank(s);of_scene(s).write("camp canal",330,8,false);
+    // The lines: ropes and pegs, for as many horses as the page draws.
+    s=empty_scene();for(int i=0;i<3;i+=1){int x=LINES_X+i*(HEEL+GANG);int z0=LINES_Z-FRONT;int z1=LINES_Z+12*FRONT;rope_(s,p3(x,24,z0),p3(x,24,z1),0,18);rope_(s,p3(x+HEEL,24,z0),p3(x+HEEL,24,z1),0,14);for(int k=0;k<=12;k+=4){int z=z0+(z1-z0)*k/12;bar_(s,p3(x-60,170,z),p3(x+50,-60,z),26,16,7,POLE_WOOD,0x6A5438);bar_(s,p3(x+HEEL+60,150,z),p3(x+HEEL-50,-60,z),24,14,7,POLE_WOOD,0x6A5438);}}of_scene(s).write("camp lines",12,4,true);
+    for(int w=0;w<2;w+=1){trench_(w);}
+    for(int k=0;k<3;k+=1){s=empty_scene();dry_tuft(s,0,0,40+k*9);if(k>0){dry_tuft(s,260,190,41+k*9);}of_scene(s).write($"scrub {k}",16,1,false);}
+    s=empty_scene();for(int i=0;i<5;i+=1){int q=14+dice(i,8)/34;block_(s,p3(some(i,9,700),q/3,some(i,10,700)),q,q*7/10,q*8/10,dice(i,11)*60,STRAW,mixed(0x6A5C46,0x4E4334,dice(i,12)));}of_scene(s).write("stones",14,1,true);
+    for(int i=0;i<d.places.len();i+=1){Place p=d.places[i];println($"// place {p.who}: {p.x} {p.y} {p.z} {p.face}");}return 0;}

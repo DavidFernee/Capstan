@@ -1,0 +1,13 @@
+// The three lines, 300 yards from each to the next, all at the gallop at half past four on 31 October 1917.   horse_lines MS WIDE HORSES FINE VIEW       writes lines.png
+// HORSES in each line; a regiment's squadron had many more. WIDE is at most 1364. VIEW: 0 through a long lens, from in front and 22 metres up; 1 low, beside the first line, looking back
+const int WIDEST=1364;const int MANY=40;
+// Only the first line has shadows.
+// The dusk of the other pictures with the air clearer, or the third line, half a kilometre back, could not be seen. How clear it was is supposed.
+Day clear_(){Day d=dusk();d.haze=1500000;return d;}
+int number_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+int main(){List<Tainted> a=args(5,8,40);if(a.len()!=5){return 2;}int ms=number_(a[0],15500);int wide=number_(a[1],WIDEST);int n=number_(a[2],MANY);int fine=number_(a[3],40);int view=number_(a[4],1);if(ms<0||wide<64||n<1||fine<5||view<0){return 2;}
+    if(let dir=host_start_directory("write,create")){Roots root=roots();List<int> who=new List<int>();for(int k=0;k<3;k+=1){for(int i=0;i<n;i+=1){who.push((i*5+k*3+i/TROOP)%TROOP);}}
+        Charge c=in_lines(who,n,BEHIND,new List<Burst>(),new List<Ditch>(),root);int left=c.m.over(beersheba_slope());if(left>0){return 3;}int x=-c.front(ms);int across=(n-1)*4572;P3 eye=p3(x-130000,22000,across/2-36000);P3 at_=p3(x+150000,-6000,across/2+30000);int view_wide=240;if(view==1){eye=p3(x-15000,2100,-5200);at_=p3(x+22000,1500,across/3);view_wide=620;}
+        Swells g=beersheba_slope();eye.y+=g.at_(eye.x,eye.z);at_.y+=g.at_(eye.x,eye.z);c.m.shutter=3000;c.m.pan=p3(0,0,0);Scene s=c.m.at_(millimetres_a_second(0),ms,eye,root,fine);bound(s);Field f=field(s,clear_());f.lies=g;int mid=across/2;if(view==1){mid=25000;}f.shades(p3(x,g.at_(x,mid),mid),m_max(m_min(across+20000,190000),30000));f.frames=c.m.frames;f.flow=c.m.flow;f.shot=new Shot{focus:150000,open:0,grain:4};c.m.kicked(f.dust,ms);
+        Pixmap pm=f.take(lens(eye,at_,view_wide,wide,wide*9/16));println($"{s.tri.len()/3} triangles");if(!png_write(dir,"lines.png",pm)){return 4;}}
+    return 0;}

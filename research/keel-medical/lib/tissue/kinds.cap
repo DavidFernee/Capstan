@@ -1,0 +1,49 @@
+// Keel medical library: tissue/kinds. The tissues a body is made of, by name, and what each is to light.
+// Scattering is from the seven classes in Jacques (2013), Table 2: skin, brain, bone, soft, fibrous and fatty tissue.
+// Blood content, vessel size, pigment, gloss: judged by eye, to look like fresh, living tissue. They are not measurements.
+export const int SKIN_=1;export const int LIP=2;export const int BONE=3;export const int CARTILAGE=4;export const int TENDON=5;
+export const int MUSCLE=6;export const int FAT=7;export const int MYOCARDIUM=8;export const int ARTERY=9;export const int VEIN=10;
+export const int LUNG=11;export const int LIVER=12;export const int KIDNEY=13;export const int SPLEEN=14;export const int STOMACH=15;
+export const int BOWEL=16;export const int PANCREAS=17;export const int BLADDER=18;export const int CORTEX=19;export const int NERVE=20;
+export const int GLAND=21;export const int LYMPH=22;export const int BILE=23;export const int EYEBALL_=24;export const int TOOTH_=25;
+export const int COTTON=26;export const int STRAND_=27;export const int AIRWAY=28;export const int DEEP_VEIN=29;
+export const int TISSUES=30;
+Kind of_kind(int a,int b,int blood,int vessel,int rough,int shine){return new Kind{a:a,b:b,blood:blood,vessel:vessel,melanin:0,veil:0,red:0,green:0,blue:0,rough:rough,shine:shine};}
+Kind tinted(Kind k,int red,int green,int blue){k.red=red;k.green=green;k.blue=blue;return k;}
+Kind skinned(int a,int b,int blood,int vessel,int melanin,int veil,int rough,int shine){Kind k=of_kind(a,b,blood,vessel,rough,shine);k.melanin=melanin;k.veil=veil;return k;}
+// How dark a skin is, as the share of melanosomes in the epidermis, in thousandths. About 60 in fair skin and 400 in the
+// darkest, by the source named in tissue/optics.
+export int melanin_of(int depth){return fx_clamp(depth,5,430);}
+export Kind kind_of(int tissue,int melanin){
+    if(tissue==SKIN_){return skinned(460,1421,5,12,melanin_of(melanin),60,26000,1000);}
+    if(tissue==LIP){return skinned(300,1286,22,16,melanin_of(melanin)*2/5,45,21000,1000);}
+    if(tissue==BONE){return tinted(of_kind(229,716,1,12,31000,700),5,14,48);}
+    if(tissue==CARTILAGE){return tinted(of_kind(271,1627,2,10,17000,1000),6,12,24);}
+    if(tissue==TENDON){return tinted(of_kind(271,1627,4,12,20000,1000),4,10,22);}
+    if(tissue==MUSCLE){return tinted(of_kind(120,1286,75,18,19000,1000),60,500,400);}          // the red of muscle is myoglobin as well as blood
+    if(tissue==FAT){return tinted(of_kind(184,672,6,14,16000,1000),2,20,430);}                 // the yellow of fat is carotene
+    if(tissue==MYOCARDIUM){return tinted(of_kind(130,1286,90,18,14500,1000),110,700,560);}
+    if(tissue==ARTERY){return of_kind(230,1627,60,60,15000,1000);}
+    if(tissue==VEIN){return tinted(of_kind(150,1627,190,120,15000,1000),150,150,60);}
+    if(tissue==DEEP_VEIN){return tinted(of_kind(150,1627,190,120,15000,1000),260,330,90);}
+    if(tissue==LUNG){return of_kind(260,1286,34,16,21000,900);}
+    if(tissue==LIVER){return tinted(of_kind(110,1286,170,22,12500,1000),420,700,900);}
+    if(tissue==KIDNEY){return tinted(of_kind(120,1286,150,22,12500,1000),240,420,420);}
+    if(tissue==SPLEEN){return tinted(of_kind(100,1286,260,26,13500,1000),420,420,200);}
+    if(tissue==STOMACH){return tinted(of_kind(210,1286,26,16,14000,1000),10,40,70);}
+    if(tissue==BOWEL){return tinted(of_kind(200,1286,24,16,13500,1000),10,40,110);}
+    if(tissue==PANCREAS){return tinted(of_kind(190,1286,16,14,17000,1000),10,50,300);}
+    if(tissue==BLADDER){return tinted(of_kind(210,1286,16,14,14500,1000),6,30,120);}
+    if(tissue==CORTEX){return tinted(of_kind(242,1611,30,14,13500,1000),12,24,40);}
+    if(tissue==NERVE){return tinted(of_kind(271,1627,3,10,20000,1000),4,14,110);}
+    if(tissue==GLAND){return tinted(of_kind(170,1286,90,18,17000,1000),40,160,200);}
+    if(tissue==LYMPH){return tinted(of_kind(200,1286,18,14,19000,1000),10,40,140);}
+    if(tissue==BILE){return tinted(of_kind(90,1286,10,14,13000,1000),700,260,1500);}
+    if(tissue==EYEBALL_){return of_kind(271,1627,1,10,3300,1000);}
+    if(tissue==TOOTH_){return tinted(of_kind(229,716,0,10,9000,1300),2,8,40);}
+    if(tissue==AIRWAY){return tinted(of_kind(271,1627,8,14,16000,1000),6,16,40);}
+    if(tissue==STRAND_){return tinted(of_kind(60,1286,0,10,24000,1400),9000,14000,21000);}
+    return tinted(of_kind(400,300,0,10,60000,300),60,50,36);                                   // cotton, a mid grey blue
+}
+// The whole table, made ready for this blood and this skin.
+export List<Medium> media(Blood blood,int melanin){List<Medium> all=new List<Medium>();for(int i=0;i<TISSUES;i+=1){Kind k=kind_of(i,melanin);if(i==SKIN_||i==LIP){k.blood=k.blood*blood.fill/100;}else{k.blood=k.blood*10;}all.push(medium(k,blood));}return all;}

@@ -1,0 +1,29 @@
+// The weapons of research/keel-arms, made small: the ones that stand about as models of their own, and the ones that men hold as a list for bake_men.
+//   bake_arms models    guns for the page        bake_arms held    rifles and bayonets, written as a Capstan file
+const int IRON_=62;      // the one stuff that a weapon is made of here; its colours tell wood from steel
+Soup in_mm(Weapon p){Soup s=in_millimetres(p,p3(0,0,0),0,0,0);for(int i=0;i<s.t.len();i+=18){s.t[i+1]=IRON_;}return s;}
+void gun_(string name,Weapon p,int near,int far){Lump l=lump();l.soup_(in_mm(p));l.write(name,near,1,true);l.write(name+" far",far,2,true);println($"// {name}: {l.tri.len()/3} before");}
+// Corners gathered into cells of c tenths of a millimetre, which is how the arms are measured.
+void held_(string name,Weapon p,int c){Soup s=p.s;List<string> l=new List<string>();int n=0;List<int> seen=new List<int>(1<<20,0);
+    for(int i=0;i+17<s.t.len();i+=18){List<int> v=new List<int>();for(int k=0;k<3;k+=1){for(int j=0;j<3;j+=1){int q=s.t[i+3+k*5+j];int f=q/c;if(q<0&&f*c!=q){f-=1;}v.push(f);}}
+        if((v[0]==v[3]&&v[1]==v[4]&&v[2]==v[5])||(v[0]==v[6]&&v[1]==v[7]&&v[2]==v[8])||(v[3]==v[6]&&v[4]==v[7]&&v[5]==v[8])){continue;}
+        int h=17;for(int k=0;k<3;k+=1){int g=mix_hash(mix_hash(mix_hash(5,v[k*3]),v[k*3+1]),v[k*3+2])&0xFFFFFF;h+=g*(g%8191+3);}h=h&0xFFFFFFF;if(seen[h&0xFFFFF]==h){continue;}seen[h&0xFFFFF]=h;
+        for(int k=0;k<9;k+=1){l.push($"{v[k]*c+c/2} ");}l.push($"{s.t[i+2]&0xFFFFFF} ");n+=1;}
+    println("// "+name+$": {n} triangles of {s.t.len()/18}. The hand closes at {p.hold.x} {p.hold.y} {p.hold.z}, the other at {p.fore.x} {p.fore.y} {p.fore.z}.");println("export string "+name+"_(){return \""+join(l,"")+"\";}");}
+// The barrel run back by so many thousandths of its whole recoil, found by going through the drill.
+void back_(string name,int which,int part){int most=0;int at_=0;for(int t=0;t<9000;t+=10){DrillMoment m=gun_drill_at(which,t);if(m.back>most){most=m.back;}}bool past=false;for(int t=0;t<9000;t+=10){DrillMoment m=gun_drill_at(which,t);if(m.back>=most){past=true;}if(past&&m.back<=most*part/1000){at_=t;break;}}
+    DrillMoment m=gun_drill_at(which,at_);Soup s=soup();for(int i=0;i<m.s.t.len();i+=1){s.t.push(m.s.t[i]);}Weapon p=krupp_77();p.s=s;Lump l=lump();l.soup_(in_mm(p));l.write(name,30,1,true);println($"// {name}: {at_} ms, back {m.back} of {most}, muzzle {m.muzzle.x} {m.muzzle.y}");}
+// research/keel-arms' own sandbag, from its programs/firing.cap (#1268), which keeps it to itself. A filled sack lying across the line of fire: fat in the middle, flat at its two sewn ends, puckered where the cloth is gathered in.
+void sack_(Soup s,P3 o,int half,int high,int seed,int dent){List<List<P3>> rings=new List<List<P3>>();int long_=1720;
+    for(int j=0;j<=48;j+=1){int t=(j-24)*1024/24;int q=t*t/1024;int e=q*q/1024;int full=m_isqrt((1024-e)*1024);int end=e*q/1024;int w=half*(560+full*440/1024)/1000;int h=high*(50+full*950/1024)/1000;List<P3> r=new List<P3>();
+        for(int k=0;k<72;k+=1){int a=k*4096/72;P3 c=round_or_square(a,260);int fold=m_sin(a*13+seed*700)*end/1024*70/16384+m_sin(a*7+seed*300+t)*end/1024*50/16384;int lump=m_sin(a*2+t*3+seed*900)*26/16384+m_sin(a*3-t*2+seed*500)*20/16384+m_sin(t*5+a+seed*1300)*16/16384;
+            int x=c.x*(w+lump*full/1024)/16384;int y=c.y*(h+(fold+lump)*(200+full*800/1024)/1000)/16384;if(y<-h*86/100){y=-h*86/100;}if(y>0&&dent>0){int off=m_abs(j-24);if(off<9){y-=dent*(16384+m_cos(off*2048/9))/32768;}}r.push(p3(o.x+x,o.y+y,o.z+t*long_/1024));}rings.push(r);}
+    hide_over(s,SACKING,0x9C8558,rings,false,true);
+    for(int e=-1;e<2;e+=2){for(int k=0;k<13;k+=1){int x=o.x+(k-6)*half*80/1000;int z=o.z+e*(long_-45);bar_stock(s,LEATHERN,0x5A4A30,p3(x-14,o.y+high*9/100,z-e*40),p3(x+20,o.y+high*6/100,z+e*30),9,7);}}}
+// Ten metres of a trench's lip, two rows of them, laid like bricks; tenths of a millimetre, as arms are. Each sack is turned to lie along the lip, or now and then across it.
+void bags_(int which){Soup o=soup();for(int row=0;row<2;row+=1){for(int i=0;i<27;i+=1){int seed=which*200+row*60+i;if(row==1&&dice(seed,3)>690){continue;}int x=-48300+i*3700+row*1800;Soup s=soup();sack_(s,p3(0,0,0),1140,520+dice(seed,4)/12,seed%29,row*40);int turn=1024+strewn_by(seed,5,70);if(dice(seed,6)>900){turn=strewn_by(seed,7,160);}
+        laid_down(o,s,new Setting{at_:p3(x+strewn_by(seed,8,200),4500+row*880+strewn_by(seed,9,60),8300+strewn_by(seed,10,260)),yaw:turn,pitch:strewn_by(seed,11,26),roll:strewn_by(seed,12,30),over:1});}}
+    Lump l=lump();Soup m=soup();for(int i=0;i<o.t.len();i+=18){for(int k=0;k<18;k+=1){int v=o.t[i+k];if(k==1){v=17;}if(k==3||k==4||k==5||k==8||k==9||k==10||k==13||k==14||k==15){v=v/10;}m.t.push(v);}}l.soup_(m);l.write($"bags {which}",44,1,false);l.write($"bags {which} far",120,1,false);println($"// bags {which}: {l.tri.len()/3} before");}
+int main(){List<Tainted> a=args(1,8,16);if(a.len()!=1){return 2;}
+    if(a[0]=="held"){println("// Written by field/bake_arms.cap from research/keel-arms. Do not edit. Tenths of a millimetre: three corners and a colour to a triangle; the muzzle looks along -x.");held_("lee_enfield_small",short_lee_enfield(true),90);held_("lee_enfield",short_lee_enfield(true),30);held_("mauser",mauser_1903(true),50);held_("sword_bayonet",bayonet_1907(),10);return 0;}
+    bags_(0);bags_(1);gun_("maxim",maxim_08(),13,60);gun_("krupp",krupp_77(),28,120);gun_("thirteen",thirteen_pounder(),28,120);gun_("limber",limber(),34,130);back_("thirteen back",THIRTEEN,1000);back_("thirteen half",THIRTEEN,450);return 0;}

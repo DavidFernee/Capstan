@@ -1,0 +1,29 @@
+// A B.E.2c for the page: the two-seater No. 1 Squadron, Australian Flying Corps, flew in Sinai in 1916. Its nose is towards -x, like the horses' heads.
+// PUBLISHED: 11.29 m across, 8.31 m long, 3.39 m high, two bays of struts, a four-bladed propeller, the observer in front of the pilot.
+// SUPPOSED: every curve and thickness, by eye; and the colours. The rings on it are the plain red, white and blue every British machine wore.
+void pane(Soup s,int mat,int rgb,P3 a,P3 b,P3 c,P3 d){quad(s,0,mat,rgb,a,b,c,d,0,0,9,9);}
+void wing(Soup s,int y,int fore,int rgb){for(int k=-1;k<2;k+=2){int n=9;for(int i=0;i<n;i+=1){int z0=k*(i*5480/n);int z1=k*((i+1)*5480/n);int up0=m_abs(z0)*6/100;int up1=m_abs(z1)*6/100;int back0=0;int back1=0;if(i==n-1){back1=420;}if(i==0){back0=0;}
+    // Under side, upper side with its curve, and the ribs as faint bands.
+    P3 a=p3(fore+back0,y+up0,z0);P3 b=p3(fore+back1,y+up1,z1);P3 c=p3(fore+1690-back1,y+up1-30,z1);P3 d=p3(fore+1690-back0,y+up0-30,z0);P3 e=p3(fore+480+back0/2,y+up0+110,z0);P3 f=p3(fore+480+back1/2,y+up1+110,z1);int tone=shade_by(rgb,96+i%2*7);
+    pane(s,CLOTH,tone,a,b,c,d);pane(s,CLOTH,shade_by(tone,108),a,b,f,e);pane(s,CLOTH,shade_by(tone,108),e,f,c,d);}}}
+void ring(Soup s,int x,int y,int z,int rgb,int r,int up){List<P3> l=new List<P3>();for(int i=0;i<13;i+=1){int a=i*4096/12;if(up==1){l.push(p3(x+m_cos(a)*r/16384,y,z+m_sin(a)*r/16384));}else{l.push(p3(x+m_cos(a)*r/16384,y+m_sin(a)*r/16384,z));}}P3 c=p3(x,y,z);for(int i=0;i<12;i+=2){pane(s,CLOTH,rgb,c,l[i],l[i+1],l[i+2]);}}
+void rings(Soup s,int x,int y,int z,int r,int up,int step){int dy=0;int dz=0;if(up==1){dy=step;}else{dz=step;}ring(s,x,y,z,0x33406A,r,up);ring(s,x,y+dy,z+dz,0xDCD6C4,r*2/3,up);ring(s,x,y+dy*2,z+dz*2,0x9A3328,r/3,up);}
+int main(){Soup s=soup();int linen=0xB8AC86;int wood_=0x6E5236;int grey=0x50555A;
+    wing(s,900,-700,linen);wing(s,2720,-1310,linen);
+    // The body, tapering to the tail, with two holes in the top.
+    List<int> x=nums_("-3000 -2300 -900 700 2500 4300 5250");List<int> hy=nums_("300 430 470 460 340 190 90");List<int> hz=nums_("260 370 390 380 260 120 30");
+    for(int i=0;i+1<x.len();i+=1){int rgb=linen;if(i<1){rgb=grey;}int y0=1330;int a=hy[i];int b=hy[i+1];int c=hz[i];int d=hz[i+1];for(int k=-1;k<2;k+=2){pane(s,CLOTH,rgb,p3(x[i],y0-a,k*c),p3(x[i+1],y0-b,k*d),p3(x[i+1],y0+b,k*d),p3(x[i],y0+a,k*c));pane(s,CLOTH,shade_by(rgb,92),p3(x[i],y0+k*a,-c),p3(x[i],y0+k*a,c),p3(x[i+1],y0+k*b,d),p3(x[i+1],y0+k*b,-d));}}
+    pane(s,METAL,0x3A3C3E,p3(-3000,1030,-260),p3(-3000,1030,260),p3(-3000,1630,260),p3(-3000,1630,-260));
+    // Eight cylinders standing up out of the nose, and the two pipes over the wing.
+    for(int i=0;i<4;i+=1){for(int k=-1;k<2;k+=2){tube(s,METAL,0x2E2E30,p3(-2800+i*270,1600,k*110),p3(-2800+i*270,2080,k*330),70,60,7,true);}}for(int k=-1;k<2;k+=2){tube(s,METAL,0x4A3A30,p3(-2750,2060,k*340),p3(-1500,2130,k*360),50,50,6,true);tube(s,METAL,0x4A3A30,p3(-1500,2130,k*360),p3(-1350,3150,k*360),50,50,6,true);}
+    // Men: the observer in front, the pilot behind.
+    for(int i=0;i<2;i+=1){int px=-560+i*1300;ball(s,CLOTH,0x4A3222,p3(px,2010,0),130,150,120);ball(s,CLOTH,0x5A4A34,p3(px+20,1780,0),190,160,250);pane(s,METAL,0x8A9094,p3(px-330,1790,-160),p3(px-330,1790,160),p3(px-260,1980,130),p3(px-260,1980,-130));}
+    // Struts and wires.
+    List<int> zs=nums_("620 2250 4250");for(int i=0;i<3;i+=1){for(int k=-1;k<2;k+=2){int z=zs[i]*k;int up=zs[i]*6/100;for(int e=0;e<2;e+=1){int xx=-600+e*1150;tube(s,TIMBER,wood_,p3(xx,900+up,z),p3(xx-610,2720+up,z),26,26,5,false);}if(i<2){int z2=zs[i+1]*k;int up2=zs[i+1]*6/100;tube(s,METAL,0x7A7A78,p3(-100,920+up,z),p3(-710,2720+up2,z2),7,7,3,false);tube(s,METAL,0x7A7A78,p3(-710,2720+up,z),p3(-100,920+up2,z2),7,7,3,false);}}}
+    // Tail.
+    for(int k=-1;k<2;k+=2){pane(s,CLOTH,linen,p3(4050,1420,0),p3(4350,1420,k*1950),p3(5450,1420,k*2100),p3(5350,1420,0));}pane(s,CLOTH,linen,p3(4500,1450,0),p3(4900,2300,0),p3(5310,2400,0),p3(5310,1250,0));pane(s,CLOTH,0x33406A,p3(5310,1250,0),p3(5310,2400,0),p3(5480,2350,0),p3(5480,1220,0));pane(s,CLOTH,0xDCD6C4,p3(5480,1220,0),p3(5480,2350,0),p3(5650,2280,0),p3(5650,1230,0));pane(s,CLOTH,0x9A3328,p3(5650,1230,0),p3(5650,2280,0),p3(5820,2100,0),p3(5820,1280,0));
+    // Wheels, skids and the propeller, which is a blur when it flies.
+    for(int k=-1;k<2;k+=2){for(int i=0;i<10;i+=1){int a=i*4096/10;int b=(i+1)*4096/10;tube(s,CLOTH,0x2A2826,p3(-1100+m_cos(a)*330/16384,340+m_sin(a)*330/16384,k*880),p3(-1100+m_cos(b)*330/16384,340+m_sin(b)*330/16384,k*880),48,48,5,false);}tube(s,TIMBER,wood_,p3(-1100,340,k*880),p3(-1500,900,k*330),24,24,5,false);tube(s,TIMBER,wood_,p3(-1100,340,k*880),p3(-500,900,k*330),24,24,5,false);tube(s,TIMBER,wood_,p3(-2500,220,k*420),p3(-200,200,k*420),32,32,5,true);}tube(s,METAL,grey,p3(-1100,340,-880),p3(-1100,340,880),22,22,5,false);
+    for(int i=0;i<4;i+=1){int a=i*1024+300;int b=a+90;P3 h=p3(-3090,1330,0);pane(s,TIMBER,wood_,h,p3(-3070,1330+m_sin(a)*1350/16384,m_cos(a)*1350/16384),p3(-3110,1330+m_sin(b+80)*1350/16384,m_cos(b+80)*1350/16384),h);}
+    for(int k=-1;k<2;k+=2){rings(s,-560,2720+4600*6/100-60,k*4600,640,1,-12);rings(s,-560,900+4600*6/100-60,k*4600,640,1,-12);rings(s,3100,1330,k*250,300,0,k*12);}
+    Lump l=lump();l.soup_(s);l.write("aeroplane",12,3,true);return 0;}

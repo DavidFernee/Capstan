@@ -1,0 +1,47 @@
+// Keel library: animal/hoofbeat. The sound of every hoof of a charge, worked out from the horse's weight, how its feet come down and the ground. Nothing recorded.
+//
+//   Heard e=hears(charge,loess_dust(),place,ms,lasts);     e.left, e.right: thousandths of a pascal x 1000 (millionths), 48,000 to the second; e.beats: how many hooves
+//
+// A hoof does two things to the ground. It stops: about a kilogram, coming down at metres a second, is brought up within a few thousandths of a second. And it carries: over its whole time on the ground the legs between them hold up the horse's weight, no more and no less, which fixes how hard each presses.
+// The push shakes not only the ground under the hoof but the ground all round it, and all of that moves the air. For a deep, even, springy ground the whole of it has an exact answer
+// (Lamb 1904), for each direction the sound leaves in: pressure = air x how fast the push changes x T / (2 pi distance), where straight up T = 1 / (density of the ground x speed of its
+// pressure waves). See gives() in thud.cap. A sound is weaker the further it has come, and later by one second in 343 metres.
+//
+// PUBLISHED (read as summaries): a hoof lands at 3.7 m/s at the gallop (10.1 m/s) and 1.9 at the trot (4.4 m/s), 22 horses: Reiser, Peterson, Kawcak and McIlwraith 2005. Hoof 0.99 kg,
+// 91 hooves: Arabian, Lanovaz and Clayton 2001; 1.1 with its shoe: CDC 199205. Brought up at 98 times gravity, upright, at the most, or 167 on firm ground: racehorses galloping on turf
+// and artificial track, Horan and others 2021 (thud.cap). Weight carried 49 parts by the forelegs to 51 by the hind at 11 m/s, each leg's push a half sine: J. Exp. Biol. 222 (2019)
+// jeb204107, which measured 12.3 to 14.0 N/kg at 11.4 m/s. Here the feet are down for less of the stride, and press harder: about 19, which is what Witte, Hirst and Wilson 2006
+// worked out from how long racehorses' forefeet are down (16.8 at 9 m/s, 24.7 at 17).
+// SUPPOSED: that dry loess brings a hoof up as the hardest turf did, and dust as turf and track do in the mean, and the shape of that blow; that at the trot and canter the forelegs carry 57 parts; that the ends of each push are
+// eased; the figures of dust; how far loess gives sideways (Poisson's ratio). A part of the sound that lags by a quarter of a wave is added as if it did not, which an ear cannot tell. Also supposed: that one landing differs from the next by a tenth. What the hoof breaks, the hole it
+// makes and its shoe are in crush.cap, and make most of what is heard; its breath is in breath.cap. NOT HERE: stones, harness and any echo.
+const int AIR_MMS=343000;const int EARS=180;      // EARS: mm from one to the other, supposed
+export struct Heard { List<int> left;List<int> right;int beats;int loudest;int pushed; }      // loudest: millionths of a pascal; pushed: the greatest push of a leg that carries, tenths of a newton for each kilogram of horse
+// How fast a hoof comes down, mm/s, for a horse going at mm/s: a straight line through the two measured speeds, and in proportion below them.
+export int comes_down(int mms){if(mms<=4400){return 1900*m_max(mms,0)/4400;}return 1900+(m_min(mms,14000)-4400)*1800/5700;}
+// The greatest push of a leg that carries so many parts in 1000 of a horse's weight, over a stride and the part of it the foot is down, ms.
+export int carries(int kg,int part,int stride,int down){return kg*981/100*part/1000*stride/m_max(down,1)*1637/1000;}
+// 1637: half of pi, over the 96 parts in 100 that easing the ends leaves. The two together, for a foot that is down for so many ms.
+export List<int> pushes(int kg,int part,int stride,int down,int lands,int hard){List<int> l=new List<int>();List<int> b=blow_of(lands,hard);int n=RATE*down/1000;int most=carries(kg,part,stride,down);int ease=m_max(n/6,1);
+    for(int i=0;i<n;i+=1){int f=q_mul(q_int(most),q_sin(1686629713/2/n*i));int k=m_min(i,n-i);if(k<ease){f=q_mul(f,Q_ONE/2-q_cos(1686629713/2/ease*k)/2);}if(i<b.len()){f+=b[i];}l.push(f);}return l;}
+// What somebody hears who stands at a place in the scene, facing the horses, from a moment, for so long, ms.
+export Heard hears(Charge c,Footing g,P3 place,int from_,int lasts){int n=RATE/1000*lasts;Heard e=new Heard{left:new List<int>(n,0),right:new List<int>(n,0),beats:0,loudest:0,pushed:0};Crumbs small=crumbs(g);
+    for(int i=0;i<c.m.h.len();i+=1){Run r=c.m.runs[c.m.ran[i]];int kg=c.m.h[i].expected().as_kg();
+        for(int f=0;f<4;f+=1){List<Strike> l=r.strikes(f);for(int k=1;k+1<l.len();k+=1){Strike s=l[k];int down=s.up-s.down;int stride=l[k+1].down-s.down;if(down<30||down>900||stride<=down){continue;}
+            int v=r.speed(r.began+s.down);int part=285;if(v>8100){part=245;}if(f>=2){part=500-part;}e.pushed=m_max(e.pushed,carries(kg,part,stride,down)*10/m_max(kg,1));
+            int which=i*100003+f*1009+k;int lands=comes_down(v)*(900+lots(which).next(201))/1000;List<int> x=moves_air(pushes(kg,part,stride,down,lands,brings_up(g)));List<int> y=lands_on(g,small,lands,down,which);P3 at_=c.m.set_(i,p3(s.x/16,0,s.z/16));e.beats+=1;
+            arrives_(e.left,x,g,p3(place.x,place.y,place.z-EARS/2),at_,s.down-LEAD-from_);arrives_(e.right,x,g,p3(place.x,place.y,place.z+EARS/2),at_,s.down-LEAD-from_);reaches_(e.left,y,p3(place.x,place.y,place.z-EARS/2),at_,s.down-LEAD-from_);reaches_(e.right,y,p3(place.x,place.y,place.z+EARS/2),at_,s.down-LEAD-from_);}}
+        breathes_(e,c,r,i,place,from_);}
+    for(int i=0;i<n;i+=1){e.loudest=m_max(e.loudest,m_max(m_abs(e.left[i]),m_abs(e.right[i])));}return e;}
+// One hoof's sound added to what an ear hears.
+void arrives_(List<int> ear,List<int> x,Footing g,P3 at_,P3 from_,int ms){P3 d=p_sub(at_,from_);int away=m_max(m_len(d),300);int along=m_min(m_len(p3(d.x,0,d.z)),away);int t=gives(g,q_div(along,away));
+    int first=ms*(RATE/1000)+away*RATE/AIR_MMS;for(int i=m_max(-first,0);i<x.len()&&first+i<ear.len();i+=1){ear[first+i]=ear[first+i]+q_to(q_mul(x[i],t),1000000)*1000/away;}}
+// The same for a sound already worked out a metre off, millionths of a pascal.
+void reaches_(List<int> ear,List<int> x,P3 at_,P3 from_,int ms){P3 d=p_sub(at_,from_);int away=m_max(m_len(d),300);int first=ms*(RATE/1000)+away*RATE/AIR_MMS;for(int i=m_max(-first,0);i<x.len()&&first+i<ear.len();i+=1){ear[first+i]=ear[first+i]+x[i]*1000/away;}}
+// One horse's breath: out from when its first forefoot lands, and in again before the next, with its nostrils before its feet and higher.
+const int NOSE_ON=900;const int NOSE_UP=1500;const int GALE=70000;      // mm; the most it breathes at the gallop, cm3 a second
+void breathes_(Heard e,Charge c,Run r,int i,P3 place,int from_){List<Strike> l=r.strikes(0);Windpipe w=windpipe(i*7001+17);
+    for(int k=1;k+1<l.len();k+=1){int from=l[k].down;int long_=l[k+1].down-from;if(long_<200||long_>2000){continue;}int v=r.speed(r.began+from);int most=GALE*m_min(v,11000)/11000;P3 a=c.m.set_(i,p3(l[k].x/16,0,l[k].z/16));P3 b=c.m.set_(i,p3(l[k+1].x/16,0,l[k+1].z/16));P3 run=p_sub(b,a);int step_=m_max(m_len(run),1);
+        int n=long_*RATE/1000;int start=(from-LEAD-from_)*(RATE/1000);if(start>e.left.len()||start+n+RATE<0){continue;}int al=0;int ar=0;for(int s=0;s<n;s+=1){
+            if(s%96==0){int on=NOSE_ON+step_*s/n;P3 nose=p3(a.x+run.x*on/step_,NOSE_UP,a.z+run.z*on/step_);al=m_max(m_len(p_sub(p3(place.x,place.y,place.z-EARS/2),nose)),300);ar=m_max(m_len(p_sub(p3(place.x,place.y,place.z+EARS/2),nose)),300);}
+            int flow=q_to(q_abs(q_sin(q_int(s)/n*6283/1000)),most);int p=w.sounds(flow);int tl=start+s+al*RATE/AIR_MMS;int tr=start+s+ar*RATE/AIR_MMS;if(tl>=0&&tl<e.left.len()){e.left[tl]=e.left[tl]+p*1000/al;}if(tr>=0&&tr<e.right.len()){e.right[tr]=e.right[tr]+p*1000/ar;}}}}

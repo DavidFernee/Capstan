@@ -1,0 +1,22 @@
+// Writes a skin made of clay (research/keel-athletes' and research/keel-hands') as a model a page can draw: thirty-seconds of a millimetre, corners gathered by how fine each part must be.
+export struct Pile_ { List<int> pos;List<int> way;List<int> rgb;List<int> mat;List<int> size;List<int> tri; 
+    int put(P3 p,P3 n,int r,int g,int b,int m,int cell){int i=self.mat.len();self.pos.push(p.x);self.pos.push(p.y);self.pos.push(p.z);self.way.push(n.x);self.way.push(n.y);self.way.push(n.z);self.rgb.push(m_clamp(r,0,4095));self.rgb.push(m_clamp(g,0,4095));self.rgb.push(m_clamp(b,0,4095));self.mat.push(m);self.size.push(cell);return i;} }
+// How much of the sky a place sees: what the clay itself keeps off, and the brim of a hat over the brow.
+export int open_(Felt f,P3 p,P3 n,int per){int shut=0;for(int k=1;k<=4;k+=1){int go=k*k*160;P3 q=along_by(p,n,go);f.feel(q.x,q.y,q.z);shut+=m_clamp(go-f.d,0,go)*1000/go*(5-k)/10;}return m_clamp(1000-shut*per/1000,220,1000);}
+export void fine_out(string name,Pile_ g,int coarse){
+    // Corners are gathered into cells, whose size goes by what is there, and each cell keeps its corners' middle, light and colour.
+    int n=g.mat.len();int room=1024;while(room<n*2){room=room*2;}List<int> slot=new List<int>(room,-1);List<int> key=new List<int>();List<int> sum=new List<int>();List<int> home=new List<int>();
+    for(int i=0;i<n;i+=1){int c=g.size[i]*coarse/100;int id=i;int x=0;int y=0;int z=0;if(c>0){x=(g.pos[i*3]+(1<<20))/c;y=(g.pos[i*3+1]+(1<<20))/c;z=(g.pos[i*3+2]+(1<<20))/c;id=-c;}int m=g.mat[i];
+        int h=mix_hash(mix_hash(mix_hash(mix_hash(7,x),y),z),id*64+m)&(room-1);int e=-1;while(e<0){int s=slot[h];if(s<0){e=key.len()/5;slot[h]=e;key.push(x);key.push(y);key.push(z);key.push(id);key.push(m);for(int k=0;k<10;k+=1){sum.push(0);}}else if(key[s*5]==x&&key[s*5+1]==y&&key[s*5+2]==z&&key[s*5+3]==id&&key[s*5+4]==m){e=s;}else{h=(h+1)&(room-1);}}
+        home.push(e);for(int k=0;k<3;k+=1){sum[e*10+k]=sum[e*10+k]+g.pos[i*3+k];sum[e*10+3+k]=sum[e*10+3+k]+g.way[i*3+k];sum[e*10+6+k]=sum[e*10+6+k]+g.rgb[i*3+k];}sum[e*10+9]=sum[e*10+9]+1;}
+    List<int> now=new List<int>(key.len()/5,-1);List<int> kept=new List<int>();List<int> tris=new List<int>();
+    for(int i=0;i+2<g.tri.len();i+=3){if(coarse>100&&g.mat[g.tri[i]]==21&&(mix_hash(g.tri[i]/12,5)&3)!=0){continue;}int a=home[g.tri[i]];int b=home[g.tri[i+1]];int c=home[g.tri[i+2]];if(a==b||b==c||a==c){continue;}for(int k=0;k<3;k+=1){int e=home[g.tri[i+k]];if(now[e]<0){now[e]=kept.len();kept.push(e);}tris.push(now[e]);}}
+    if(kept.len()>65535){println($"// {name}: too many corners, {kept.len()}");return;}
+    List<int> o=new List<int>();for(int i=0;i<kept.len();i+=1){int e=kept[i]*10;int w=sum[e+9];for(int k=0;k<3;k+=1){int v=sum[e+k]/w;o.push(v&255);o.push((v>>8)&255);}
+        int nx=sum[e+3]/w;int ny=sum[e+4]/w;int nz=sum[e+5]/w;int s=m_max(m_abs(nx)+m_abs(ny)+m_abs(nz),1);int a=nx*127/s;int b=nz*127/s;if(ny<0){int a2=127-m_abs(b);int b2=127-m_abs(a);if(a<0){a2=-a2;}if(b<0){b2=-b2;}a=a2;b=b2;}o.push(a&255);o.push(b&255);
+        for(int k=0;k<3;k+=1){o.push(m_clamp(tone_root_(sum[e+6+k]/w*65025/4096),0,255));}o.push(key[kept[i]*5+4]);}
+    for(int i=0;i<tris.len();i+=1){o.push(tris[i]&255);o.push((tris[i]>>8)&255);}while(o.len()%3!=0){o.push(0);}
+    string abc="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";List<string> c64=new List<string>();for(int i=0;i<64;i+=1){c64.push(char_str(abc.at(i)));}List<string> l=new List<string>();for(int i=0;i+2<o.len();i+=3){int v=(o[i]<<16)|(o[i+1]<<8)|o[i+2];l.push(c64[(v>>18)&63]);l.push(c64[(v>>12)&63]);l.push(c64[(v>>6)&63]);l.push(c64[v&63]);}
+    println("[\""+name+$"\",{kept.len()},{tris.len()/3},0.03125,\""+join(l,"")+"\"],");}
+export Pile_ pile_(){return new Pile_{pos:new List<int>(),way:new List<int>(),rgb:new List<int>(),mat:new List<int>(),size:new List<int>(),tri:new List<int>()};}
+int tone_root_(int v){int r=0;for(int b=256;b>0;b=b/2){if((r+b)*(r+b)<=v){r+=b;}}return r;}

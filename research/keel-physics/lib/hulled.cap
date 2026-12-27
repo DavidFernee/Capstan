@@ -1,0 +1,18 @@
+// Keel physics: hulled. The skin of one of #1219's hulls, for the water to press on: read from its own lines, closed at the deck.
+export Wetside hull_skin(Hull h,int along,int down,int middle_y){Wetside s=skin();
+    // Stations from stem to sternpost, corners from the deck edge down to the keel, starboard and port.
+    for(int i=0;i<=along;i+=1){for(int side=-1;side<=1;side+=2){for(int j=0;j<=down;j+=1){P3 q=hull_at(h,1024+6144*j/down,10240*i/along,side,0);int _c=s.corner_(si(q.x,1000),si(q.y,1000)-middle_y,si(q.z,1000));}}}
+    int n=down+1;for(int i=0;i<along;i+=1){int a=i*2*n;int b=a+2*n;for(int j=0;j<down;j+=1){s.four(a+j,b+j,b+j+1,a+j+1);s.four(a+n+j,a+n+j+1,b+n+j+1,b+n+j);}s.four(a,a+n,b+n,b);s.four(a+down,b+down,b+n+down,a+n+down);}
+    int e=along*2*n;for(int j=0;j<down;j+=1){s.four(j,j+1,n+j+1,n+j);s.four(e+j,e+n+j,e+n+j+1,e+j+1);}return s;}
+// The Enterprize afloat. 72 tonnes: published. Her lines are #1219's reconstruction. ASSUMED: her weight spread like a box 13 by 3 by 4.4 m, and
+// so high that her metacentre is 0.9 m above it; added mass of a twentieth of her own ahead, nine tenths up and eight tenths sideways, and of
+// inertia a quarter in roll, six tenths in yaw and eight tenths in pitch; damping by the waves she makes, about a quarter of critical in
+// heave and pitch and a twentieth in roll; C 1 on faces pressed into the water, Cf 0.003, and C 1.2 on what the wind meets.
+export Rigid sea_ship(){return solid_block(si(72000,1),si(65,10),si(15,10),si(22,10));}
+export Wetside sea_skin(Hull h,int along,int down){Wetside s=hull_skin(h,along,down,0);
+    // Metacentre above the middle of the immersed volume: from the righting arm at one degree, exact for the skin.
+    Rigid b=sea_ship();b.turned(F_ONE,0,0,turn_of(1,1));Swell flat=swell(1025);s.gather(b,flat,no_air(),1000000000);int lever=q_to_f(q_div(-q_div(f_to_q(s.tx),f_to_q(s.fy)),q_sin(f_to_q(turn_of(1,1)))));
+    int middle=lever-si(9,10);
+    // Her weight lies over the middle of the water she puts aside, so that she floats on an even keel.
+    int along_=f_div(s.tz,s.fy);s.shift(-along_,-middle,0);
+    s.m1=si(5,100);s.m2=si(9,10);s.m3=si(8,10);s.i1=si(25,100);s.i2=si(6,10);s.i3=si(8,10);s.d2=si(16,10);s.t3=si(16,10);s.t1=si(16,100);s.t2=si(3,10);s.form=F_ONE;s.rub=si(3,1000);s.windage=si(12,10);return s;}
