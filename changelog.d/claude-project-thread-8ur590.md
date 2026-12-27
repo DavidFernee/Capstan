@@ -21,3 +21,5 @@
   the model must meet before it is given real work.
 - Capstan AI runs by itself on a Mac: `tools/ai/mac/` holds the unattended runner, a dashboard page
   written in Capstan, desktop Start and Stop apps, and the five-week training programme.
+- Capstan AI's Mac runner now builds with Capstan's own Mac compiler and starts programs through
+  `capstan-launch.zsh`, so it needs neither Apple's developer tools nor Python.

@@ -13,12 +13,17 @@ set -u
 BASE="${CAPSTAN_AI_BASE:-$HOME/Capstan/capstan-ai}"
 SRC="$BASE/src"
 RUNS="$BASE/runs"
+# Programs come from BASE/bin (built natively by install.sh with Capstan's own Mac compiler) and are
+# started through capstan-launch.zsh, which opens the folders their command line names; macOS has
+# zsh but no Python of its own.
+BIN="$BASE/bin"
+LAUNCH="$BIN/capstan-launch.zsh"
 cd "$SRC" || exit 1
 mkdir -p "$RUNS" "$BASE/exercises"
 
 stamp() { date '+%Y-%m-%d %H:%M'; }
 status() { printf '%s\n' "$(stamp)  $*" > "$BASE/status.txt"; dashboard; }
-dashboard() { python3 -I -S "$SRC/bin/capstan-launch" "$SRC/build/capstan-ai-dashboard" "$BASE" >/dev/null 2>&1 || true; }
+dashboard() { "$LAUNCH" "$BIN/capstan-ai-dashboard" "$BASE" >/dev/null 2>&1 || true; }
 
 ncpu=$(sysctl -n hw.ncpu 2>/dev/null || echo 4)
 workers=$((ncpu - 2)); (( workers > 4 )) && workers=4; (( workers < 1 )) && workers=1
@@ -35,13 +40,16 @@ train_worker() {
     local done; done=$(grep -c ', held-out bits per byte:' "$dir/log.txt" 2>/dev/null || true); done=${done:-0}
     (( done >= rounds )) && { echo "$(stamp) finished: $rounds rounds" >> "$dir/log.txt"; break; }
     echo "$(stamp) round $((done + 1)) of $rounds starting" >> "$dir/log.txt"
-    nice -n 10 "$SRC/bin/capstan-ai" train "$dir" 1 "$steps" "$((seed * 1000 + done))" "$SRC" "$rate" 2>&1 \
+    nice -n 10 "$LAUNCH" "$BIN/capstan-ai-train" "$SRC" "$dir" 1 "$steps" "$((seed * 1000 + done))" "$rate" 2>&1 \
       | sed "s/^round 1 of 1, /round $((done + 1)): /; s/^/$(stamp) /" >> "$dir/log.txt"
     dashboard
   done
 }
 
+# The exercises need `capstan test` and the n-gram model, which wait for the native build of the
+# whole toolchain on the Mac; until then the runner trains only (CAPSTAN_AI_EXERCISES=1 turns them on).
 exercise_worker() {
+  [[ "${CAPSTAN_AI_EXERCISES:-0}" == 1 ]] || return 0
   while [[ ! -e "$BASE/STOP" ]]; do
     local day; day=$(date +%Y-%m-%d)
     local dir="$BASE/exercises/$day"
@@ -56,7 +64,7 @@ exercise_worker() {
   done
 }
 
-status "week 1 running: $workers training workers, exercises once a day"
+status "week 1 running: $workers training workers"
 i=0
 while IFS=' ' read -r name seed rate rounds steps; do
   (( i >= workers )) && break
