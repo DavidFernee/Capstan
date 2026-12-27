@@ -11,11 +11,13 @@ function camera() { const k = $('camera').value; if (k !== 'own') return her.sho
   return { from: [m[0] + Math.sin(own.round) * c * own.far, Math.max(m[1] + Math.sin(own.up) * own.far, .12), m[2] + Math.cos(own.round) * c * own.far], to: m, lens: 60 }; }
 function sized() { const w = canvas.clientWidth, h = canvas.clientHeight, d = Math.min(devicePixelRatio, 2) * scale; her.size([Math.max(w * d & ~7, 64), Math.max(h * d & ~7, 64)]); }
 
-// Fewer dots when the chip can't keep up, more when it can.
-function fitted(ms) { frames.push(ms); if (frames.length < 40) return; const s = frames.sort((a, b) => a - b)[20]; frames = []; if (s > 15 && scale > .4) scale = Math.max(scale * Math.sqrt(12 / s), .4); else if (s < 8 && scale < 1) scale = Math.min(scale * Math.sqrt(11 / s), 1); }
+// Fewer dots only when pictures really come late (the chip's own timings grow when it is idling, so they can't say that by themselves), never so few that they blur, and more again when there is room.
+function fitted(ms, passed) { frames.push([ms, passed]); if (frames.length < 60) return; const mid = k => frames.map(f => f[k]).sort((a, b) => a - b)[30], s = mid(0), late = mid(1) > 21; frames = []; if (late && s > 12 && scale > .7) scale = Math.max(scale * Math.sqrt(12 / s), .7); else if (!late && scale < 1 && s / scale ** 2 < 13) scale = 1; }
+// The music's clock moves in steps, so the dance keeps its own, from picture to picture, and leans gently toward the music; only when far from it does it jump.
+const kept_time = passed => { const off = music.currentTime * 1000 - at - passed; return at + passed + (Math.abs(off) > 150 ? off : off * .04); };
 function turn(now) { requestAnimationFrame(turn); if (busy) return; const passed = Math.min(now - last, 100); last = now;
-  if (going) { at = sound && !typed && !music.paused ? music.currentTime * 1000 : at + passed; if (at >= her.lasts) { at = her.lasts; stop(); } her.go(at); $('at').value = at; $('clock').textContent = `${said(at)} / ${said(her.lasts)}`; }
-  sized(); her.draw(camera(), { seed: now % 1000 }); const m = her.marks?.ms; if (m) { fitted(m.all); lost++; if (lost % 30 === 1) $('rate').textContent = `${m.all.toFixed(1)} ms a picture on the graphics chip, ${canvas.width} × ${canvas.height}`; } }
+  if (going) { at = sound && !typed && !music.paused ? kept_time(passed) : at + passed; if (at >= her.lasts) { at = her.lasts; stop(); } her.go(at); $('at').value = at; $('clock').textContent = `${said(at)} / ${said(her.lasts)}`; }
+  sized(); her.draw(camera(), { seed: now % 1000 }); const m = her.marks?.ms; if (m) { fitted(m.all, passed); lost++; if (lost % 30 === 1) $('rate').textContent = `${m.all.toFixed(1)} ms a picture on the graphics chip, ${canvas.width} × ${canvas.height}`; } }
 
 function stop() { going = false; music.pause(); $('play').textContent = 'Play'; }
 function play() { if (at >= her.lasts) moved(0); going = true; $('play').textContent = 'Pause'; last = performance.now(); if (sound && !typed) { music.currentTime = at / 1000; music.play().catch(() => { sound = false; named(); }); } }

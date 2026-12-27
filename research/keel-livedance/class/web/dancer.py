@@ -40,16 +40,16 @@ def scalped(skin, colour, hair, hairs):
     from scipy.spatial import cKDTree
     t = cKDTree(hair[::3]); near = np.flatnonzero(t.query(skin, distance_upper_bound=12 * 32)[0] < 12 * 32); many = np.array([len(x) for x in t.query_ball_point(skin[near], 12 * 32)]); u = np.clip(many / max(np.percentile(many, 70), 1) * 1.5 - .35, 0, 1)[:, None] * .9; colour[near] = colour[near] * (1 - u) + hairs.mean(0) * .45 * u; return colour
 def tucked(d, deep=6 * 32):
-    """Where one garment is worn under another, the one beneath is drawn in, or its fewer and larger faces would show through."""
+    """Where one garment is worn under another, the one beneath is drawn in, or its fewer and larger faces would show through. It begins only under the other's edge, and gently, or a pucker is seen beside it."""
     from scipy.spatial import cKDTree
     of = {m: [t for t in d['items'] if t['parts'][0, 0] == m] for m in (JERSEY, HOSE)}
     if not of[JERSEY] or not of[HOSE]: return
     def against(ts, us):
         p, n = (np.concatenate([u[k] for u in us]).astype(float) for k in ('pos', 'nor')); tree = cKDTree(p); o = []
-        for t in ts: r, j = tree.query(t['pos'], distance_upper_bound=20 * 32); near = np.isfinite(r); v = np.full(len(r), np.nan); m = np.zeros((len(r), 3)); m[near] = n[j[near]] / 16384; v[near] = ((t['pos'][near] - p[j[near]]) * m[near]).sum(1); o.append((v, m))
+        for t in ts: r, j = tree.query(t['pos'], distance_upper_bound=20 * 32); near = np.isfinite(r); v = np.full(len(r), np.nan); m = np.zeros((len(r), 3)); m[near] = n[j[near]] / 16384; d_ = t['pos'][near] - p[j[near]]; v[near] = (d_ * m[near]).sum(1); aside = np.full(len(r), np.inf); aside[near] = np.linalg.norm(d_ - v[near][:, None] * m[near], axis=1); bare = aside > 5 * 32; u = np.clip((cKDTree(t['pos'][bare]).query(t['pos'])[0] / 32 - 2) / 12, 0, 1) if bare.any() else np.ones(len(r)); o.append((v, m, np.where(bare, 0, u * u * (3 - 2 * u))))
         return o
-    off = against(of[JERSEY], of[HOSE]); inner, outer = (JERSEY, HOSE) if np.nanmedian(np.concatenate([v for v, _ in off])) < 0 else (HOSE, JERSEY); moved = 0
-    for t, (v, m) in zip(of[inner], off if inner == JERSEY else against(of[HOSE], of[JERSEY])): k = np.nan_to_num(v, nan=-1e9) > -deep; t['pos'] = np.where(k[:, None], t['pos'] - m * (np.nan_to_num(v) + deep)[:, None], t['pos']); t['under'] = True; moved += k.sum()
+    off = against(of[JERSEY], of[HOSE]); inner, outer = (JERSEY, HOSE) if np.nanmedian(np.concatenate([o[0] for o in off])) < 0 else (HOSE, JERSEY); moved = 0
+    for t, (v, m, part) in zip(of[inner], off if inner == JERSEY else against(of[HOSE], of[JERSEY])): k = (np.nan_to_num(v, nan=-1e9) > -deep) & (part > 0); t['pos'] = np.where(k[:, None], t['pos'] - m * ((np.nan_to_num(v) + deep) * part)[:, None], t['pos']); t['under'] = True; moved += k.sum()
     print('under:', inner, 'drawn in', moved)
 def main(folder, who, out):
     d = F.person(folder, who); tucked(d); base = F.base_form(d); pairs, bg = giving(d); mv = F.moves(folder, who); eye = d['eye'].astype(float); print('ready', len(pairs))
