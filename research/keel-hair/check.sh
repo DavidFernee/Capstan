@@ -14,6 +14,7 @@ for p in sweep list_styles sheet weather_sheet trial hello_hair portrait meter t
 on_people(){ p=$1; shift; made research/keel-hair/build/"$p" "$@" research/keel-hair/onto/"$p".cap; }
 ( N=research/keel-athletes; . "$N/sources.sh"; UNUSED_="likeness outline tape girths moments posing touch sports scenes anyone three plays"
   on_people hat_checks $(without "$UNUSED_ borne") research/keel-hair/onto/under_hat.cap
+  on_people arm_checks $(without "$UNUSED_ borne")
   on_people swing_checks $(bare $(without "$UNUSED_ gait")) research/keel-hair/lib/proof.cap )
-"$N/build/hat_checks"; for s in 0 1 2; do "$N/build/swing_checks" "$s"; done
+"$N/build/hat_checks"; "$N/build/arm_checks"; for s in 0 1 2; do "$N/build/swing_checks" "$s"; done
 if [ "${1:-}" = all ]; then "$N/build/sweep" 0 1; "$N/build/through" 0 1; else "$N/build/sweep" 7 100; fi

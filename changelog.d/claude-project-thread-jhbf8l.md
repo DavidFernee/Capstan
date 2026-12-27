@@ -24,3 +24,5 @@
   `anyone` or `person_for` has this hair without a program choosing it, and long hair swings when they are carried by `lively`.
 - Research prototype (`research/keel-hair/`): hair goes under a hat. It is pressed into the room inside a cap, a beanie or a brimmed hat, none comes through
   the cloth, a tail goes out by the opening in the back of a cap, and a hat sits higher on thick hair (`onto/under_hat.cap`).
+- Research prototype (`research/keel-hair/`): long hair and braids hang behind arms that are held up beside the head, where braids stood up like horns, and
+  such arms are no longer darkened as if they were scalp. `hat_press` takes how high the strap across a cap's opening is.
