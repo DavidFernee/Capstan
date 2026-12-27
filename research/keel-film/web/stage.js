@@ -15,6 +15,7 @@ async function open(wasm) {
     make(from, how) { const b = new TextEncoder().encode(from); const p = x.room(b.length); new Uint8Array(x.memory.buffer, p, b.length).set(b); const n = x.make(how); if (n >= 0) text = b; return n; },
     ask: (what, i = 0, j = 0) => x.ask(what, i, j), change: (what, i, j, which) => x.change(what, i, j, which) !== 0,
     words(what, i = 0) { const p = x.words(what, i); return new TextDecoder().decode(new Uint8Array(x.memory.buffer, p, x.said_())); },
+    back: () => x.back() !== 0,
     part: (a, b) => new TextDecoder().decode(text.subarray(a, b)),
     shapes(scene) { const n = x.shapes(scene), l = []; for (let i = 0; i < n; i++) l.push(list(x, x.shape(i)).slice()); return l; },
     sky: scene => [...list(x, x.sky(scene))], picture: ms => list(x, x.picture(Math.round(ms))).slice() };
@@ -36,5 +37,28 @@ async function open(canvas, wasm, light = false) {
     },
     draw(maker, ms) { this.set(maker, maker.ask(10, maker.ask(4, Math.round(ms)), 0)); const l = maker.picture(ms); scene.draw(l, l, 1, ms / 1000); } };
 }
-return { open };
+// A film's first place as a desktop's background, for Schooner: the list, and its two pictures as canvases. `none` if nobody is there.
+// `canvas` is drawn on meanwhile, and is best one of its own. each(done, all) is called as it goes, and what it gives is waited for. only: no more of them than this, for a quick look.
+async function backdrop(canvas, wasm, maker, each = () => 0, only = 1e9) {
+  if (!maker.back()) return null;
+  const [W, H, HIGH, fw, ft, across, down, middle, foot, wide, tall] = Array.from({ length: 11 }, (_, i) => maker.ask(60 + i)), all = across * down, stage = await open(canvas, wasm);
+  const page = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; }, still = page(W, H), moves = page(fw * across, ft * down), one = page(fw, ft);
+  const about = maker.sky(-1), o = {}; let at = 0; for (const [name, k] of SKY) { const v = about.slice(at, at + k).map(v => v / (name === 'thick' ? 1e6 : 1000)); o[name] = k === 1 ? v[0] : v; at += k; }
+  const s = stage.scene; s.weather(o); s.cleared(); for (const l of maker.shapes(-1)) s.model(l[0], l[1], l.subarray(2)); s.settled();
+  // The time is held, so that grass, cloud and sea are the same in every one. The first few settle the light.
+  const draw = (which, times) => { const l = maker.picture(which); for (let i = 0; i < times; i++) s.draw(l, l, 1, 5.2); };
+  canvas.width = W; canvas.height = H; draw(-1, 4); still[1].drawImage(canvas, 0, 0);
+  // Seen from the same place and as large as they will be shown, but no wider than it has to be.
+  const fine = ft / tall; canvas.height = Math.round(HIGH * fine); canvas.width = Math.ceil(Math.max(canvas.height * 1.4, 2 * (Math.abs(middle) + wide / 2) * fine) / 2) * 2;
+  const x = canvas.width / 2 + (middle - wide / 2) * fine, y = canvas.height - (foot + tall) * fine, g = one[1];
+  for (let i = 0; i < Math.min(all, only); i++) {
+    draw(-2 - i, i ? 1 : 4); g.globalCompositeOperation = 'copy'; g.drawImage(canvas, x, y, fw, ft, 0, 0, fw, ft);
+    // Clear at the edges, where it is the same as the still.
+    g.globalCompositeOperation = 'destination-in'; const soft = 22 * fine;
+    for (const [x1, y1, l] of [[fw, 0, fw], [0, ft, ft]]) { const r = g.createLinearGradient(0, 0, x1, y1); r.addColorStop(0, '#0000'); r.addColorStop(soft / l, '#000'); r.addColorStop(1 - soft / l, '#000'); r.addColorStop(1, '#0000'); g.fillStyle = r; g.fillRect(0, 0, fw, ft); }
+    moves[1].drawImage(one[0], i % across * fw, Math.floor(i / across) * ft); await each(i + 1, all);
+  }
+  return { text: maker.words(2), pictures: [still[0], moves[0]] };
+}
+return { open, backdrop };
 })();

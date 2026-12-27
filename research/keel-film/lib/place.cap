@@ -310,10 +310,17 @@ export void fm_place_shapes(int place, int light, FmWall wall) {
 
 // ---- what moves by itself ----
 export KeelSea fm_sea() { return keel_sea(60).wave(9000, 17000, 520, 0).wave(15000, 9000, 260, 21000).wave(4000, 5200, 120, 9000); }
+export struct FmSpot { int x; int y; int z; }
+// Before the lit windows of the house there, and the middle of the tower's lamp.
+export FmSpot fm_home(int place) {
+    int x = 200; int z = -19000;
+    if (place == FM_MEADOW) { x = 9500; z = -21000; }
+    if (place == FM_SNOW) { x = 7000; z = -17000; }
+    return new FmSpot{x: x, y: fm_ground(place, x, z) + 1500, z: z + 2900};
+}
+export FmSpot fm_beacon() { return new FmSpot{x: FM_TOWER_X, y: fm_ground(FM_LIGHTHOUSE, FM_TOWER_X, FM_TOWER_Z) - 200 + FM_TOWER_LAMP + 350, z: FM_TOWER_Z}; }
 export void fm_place_puts(int place, int light, int weather, int ms, KeelSea sea, FmWall wall) {
-    int house_x = 200; int house_z = -19000;
-    if (place == FM_MEADOW) { house_x = 9500; house_z = -21000; }
-    if (place == FM_SNOW) { house_x = 7000; house_z = -17000; }
+    int house_x = fm_home(place).x; int house_z = fm_home(place).z - 2900;
     if (place != FM_DESERT) {
         int y = fm_ground(place, house_x, house_z);
         // Smoke from the chimney, blown along.
@@ -335,7 +342,7 @@ export void fm_place_puts(int place, int light, int weather, int ms, KeelSea sea
     if (place != FM_LIGHTHOUSE) { return; }
     sea.at(ms * 60 / 1000);
     wall.on_sea(sea);
-    int up = fm_ground(place, FM_TOWER_X, FM_TOWER_Z) - 200 + FM_TOWER_LAMP + 350;
+    int up = fm_beacon().y;
     int turn = ms % FM_TURN_MS * 65536 / FM_TURN_MS;
     wall.put(FM_K_LENS, fm_frame(FM_TOWER_X * FM_MM, up * FM_MM, FM_TOWER_Z * FM_MM, turn));
     if (light == FM_DAY) { return; }

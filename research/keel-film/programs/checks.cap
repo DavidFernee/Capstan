@@ -72,6 +72,38 @@ bool c_can_be_shown(FmFilm f, string from, Dice d) {
     fm_film_puts(f, c_any(d, f.long()), sea, w); 
     return w.all().len() > 14 && c_reads_back(f, from);
 }
+// Every act, feeling and place as a desktop's background: no leap from one of its pictures to the next, nor from the last to the first, and a list that is within what a list may say.
+void c_backdrops(List<string> scripts, List<int> bad) {
+    bool good = true; int many = 0; int most_ = 0;
+    for (int n = 0; n < 14 * 3; n += 1) {
+        FmFilm f = fm_film(); int _s = f.add_scene(n % FM_PLACES, n % FM_LIGHTS, n / 3 % FM_WEATHERS);
+        for (int m = 0; m <= n % 4; m += 1) { int _m = f.add_cast((m + n) % FM_KINDS, m, (n + m) % 2); }
+        int _i = f.add_shot(0, FM_CLOSE, FM_PAN, 30, FM_EVERYBODY, n / 3, n % 7);
+        if (let b = fm_backdrop(f)) {
+            many += 1;
+            FbCut c = b.where();
+            if (c.wide < 100 || c.tall < 100 || c.tall > FB_HIGH || gf_size(c.middle) > 1080 || c.foot < 0 || b.wide() * FB_ACROSS > 4400 || b.tall() * FB_DOWN > 4400) { good = false; println($"  {n}: {c.middle} {c.foot} {c.wide} {c.tall}"); }
+            most_ = gf_most(most_, b.wide() * b.tall() * FB_FRAMES + FB_WIDE * FB_HIGH * FB_FINE * FB_FINE / 4);
+            for (int m = 0; m < b.film().cast_count(); m += 1) {
+                // How much each number changes in a tenth of a second at most, but across the seam, and across the seam.
+                FmActor was = fm_backdrop_acts(b, m, 0); FmActor first = was; List<int> usual = new List<int>(FP_ALL + 1, 0);
+                for (int i = 1; i <= FB_FRAMES; i += 1) {
+                    FmActor a = first; if (i < FB_FRAMES) { a = fm_backdrop_acts(b, m, i); }
+                    for (int k = 0; k <= FP_ALL; k += 1) {
+                        int go = 0; if (k < FP_ALL) { go = gf_size(a.pose[k] - was.pose[k]); } else { go = gf_size(a.yaw - was.yaw) % 65536; go = gf_least(go, 65536 - go); }
+                        if (i < FB_FRAMES) { usual[k] = gf_most(usual[k], go); } else if (go > gf_most(usual[k], 60) * 5 / 4) { good = false; println($"  {n}, member {m + 1}: number {k} leaps by {go}, and by {usual[k]} at most before"); }
+                    }
+                    was = a;
+                }
+            }
+        } else { good = false; }
+    }
+    c_says(good && most_ <= 12000000, $"{many} backgrounds go round with no leap where they meet, and hold {most_} dots at most of 12000000", bad);
+    bool plain = true;
+    for (int i = 0; i < scripts.len(); i += 1) { if (let b = fm_backdrop(fm_told(taint(scripts[i])).film())) { string t = b.text(); if (t.len() > 400) { plain = false; } } else { plain = false; } }
+    if (let _b = fm_backdrop(fm_told(taint("The sea.")).film())) { plain = false; }
+    c_says(plain, "every script here has a background, and a place with nobody in it has none", bad);
+}
 int main() {
     List<int> bad = new List<int>(); Dice d = new Dice{at_: 5};
     List<string> three = new List<string>(); three.push(C_ONE); three.push(C_TWO); three.push(C_THREE);
@@ -91,6 +123,9 @@ int main() {
     string other = "EXT. DESERT - DAY\n\nWICK, a penguin in a blue scarf, runs in.\n\nWICK\n(angrily)\nWho took my hat?\n";
     FmFilm two = fm_told(taint(other)).film();
     c_says(two.scene(0, 0) == FM_DESERT && two.member(0, 0) == FM_PENGUIN && two.shot(0, FS_ACT) == FM_RUN && two.shot(1, FS_FEELS) == FM_ANGRY && c_mark(one, 500) != c_mark(two, 500), "other words are another film", bad);
+    FmFilm pair = fm_told(taint("A penguin in a red scarf dances in the snow at sunset with a wombat in a blue coat.")).film();
+    c_says(pair.cast_count() == 2 && pair.member(0, 0) == FM_PENGUIN && pair.member(0, 1) == 1 && pair.member(1, 0) == FM_WOMBAT && pair.member(1, 1) == 2 && pair.shot(0, FS_WHO) == FM_EVERYBODY && pair.shot(0, FS_ACT) == FM_DANCE, "one who dances with another has company, and each wears their own colour", bad);
+    c_backdrops(three, bad);
     // Spoiled, a letter at a time.
     string good = c_whole(one, C_ONE); bool exact = true; int taken = 0;
     List<string> with = new List<string>(); with.push("9"); with.push(" "); with.push("\n"); with.push("a"); with.push("<"); with.push("-"); with.push("");

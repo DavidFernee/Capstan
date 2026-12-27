@@ -24,8 +24,9 @@ const int FT_THEY = 13;                      // 1300 whoever it was, 1301 all of
 const int FT_ANOTHER = 14;
 const int FT_AND = 15;
 const int FT_ENDS = 16;                      // the end of a sentence
+const int FT_WITH = 17;
 
-const string FT_SAID = "0 cut fade dissolve the of in on at to is it its that this which who a an my your our me i we you us will can could should please make makes made create film movie story scene shot about for from into over under up down out off then so very just all through across by if when how like good little new with as his her their him has have had there it's towards toward onto camera ext int day's while carrying holding carries holds wearing wears dressed near beside outside inside path where says say said asks tells but not no what isn't always is are be am was were do does did come comes somewhere anybody anyone everybody's back again still top bottom side front slowly quickly"
+const string FT_SAID = "0 cut fade dissolve the of in on at to is it its that this which who a an my your our me i we you us will can could should please make makes made create film movie story scene shot about for from into over under up down out off then so very just all through across by if when how like good little new as his her their him has have had there it's towards toward onto camera ext int day's while carrying holding carries holds wearing wears dressed near beside outside inside path where says say said asks tells but not no what isn't always is are be am was were do does did come comes somewhere anybody anyone everybody's back again still top bottom side front slowly quickly"
     + "/100 lighthouse headland cliff cliffs sea ocean island beach coast shore harbour/101 meadow field fields park garden hill hills grass farm countryside/102 desert outback sand dunes canyon/103 snow snowy winter mountains mountain arctic forest woods"
     + "/200 day daytime morning noon afternoon sunny daylight/201 sunset dusk evening dawn sunrise/202 night midnight dark moonlight moonlit/300 clear fine/301 rain rainy raining storm stormy wet snowing drizzle/302 fog foggy mist misty"
     + "/400 wombat bear dog cat animal keeper/401 penguin bird duck/500 yellow gold/501 red scarlet/502 blue/503 green/504 orange/505 purple violet/506 pink/507 white/508 brown"
@@ -33,7 +34,7 @@ const string FT_SAID = "0 cut fade dissolve the of in on at to is it its that th
     + "/800 stand stands standing waits wait waiting stops stop stopping/801 walk walks walking arrives arrive enters enter wanders steps strolls trudges approaches/802 run runs running rushes hurries races/803 wave waves waving/804 jump jumps jumping hops leaps bounces/805 turn turns turning spins spin twirls/806 look looks looking watches watch searches stares gazes peers/807 nod nods nodding agrees/808 shake shakes refuses disagrees/809 point points pointing/810 dance dances dancing/811 laugh laughs laughing giggles chuckles/812 sleep sleeps sleeping snores asleep yawns/813 leave leaves leaving exits exit"
     + "/900 calm calmly quiet quietly softly/901 happy happily glad cheerful smiles smiling smile excited joyful delighted grins proud relieved/902 worried worriedly nervous nervously afraid scared anxious frightened/903 sad sadly unhappy lonely cries crying lost sighs/904 surprised shocked amazed astonished gasps startled/905 angry angrily cross furious frowns grumpy annoyed/906 sleepy tired sleepily weary"
     + "/1000 wide establishing/1001 medium/1002 close closeup close-up/1101 push zoom/1102 pull/1103 orbit circle circles/1104 pan pans"
-    + "/1200 called named/1300 he she they him them/1301 both everyone everybody together/1400 another second other/1500 and";
+    + "/1200 called named/1300 he she they him them/1301 both everyone everybody together/1400 another second other/1500 and/1700 with";
 
 export opaque struct FmTold {
     FmFilm made;
@@ -287,7 +288,7 @@ void ft_happens(FmTold t, Tainted text, int first, bool shown) {
     int n = t.code.len();
     int who = -1; int pair = -1; bool all_ = false;
     List<int> acts = new List<int>(); List<int> by = new List<int>();
-    int feels = -1; int place = -1; int light = -1; int weather = -1; bool another = false; int wears = -1; bool lantern = false; bool seen = false; bool and_ = false; bool since = false;
+    int feels = -1; int place = -1; int light = -1; int weather = -1; bool another = false; int wears = -1; bool lantern = false; bool seen = false; bool and_ = false; bool since = false; bool with_ = false; int last = -1;
     for (int i = first; i < n; i += 1) {
         int c = t.code[i]; int group = c / 100; int which = c % 100;
         if (c < 0) { group = -1; }
@@ -316,15 +317,18 @@ void ft_happens(FmTold t, Tainted text, int first, bool shown) {
         }
         else if (group == FT_THEY) { if (which == 1) { all_ = t.made.cast_count() > 1; } if (t.who >= 0) { now = t.who; } }
         if (now >= 0) {
-            if (and_ && who >= 0 && who != now && !since) { all_ = true; pair = now; } else { who = now; }
+            last = now;
+            // `dances with a wombat`: they both do, and what is worn after that is the wombat's.
+            if (with_ && who >= 0 && who != now) { all_ = true; pair = now; for (int k = 0; k < by.len(); k += 1) { if (by[k] == who) { by[k] = FM_EVERYBODY; } } }
+            else if (and_ && who >= 0 && who != now && !since) { all_ = true; pair = now; } else { who = now; }
             since = false;
             if (wears >= 0) { bool _w = t.made.set_cast(now, 1, wears); wears = -1; }
         }
-        if (group >= 0 && group != FT_SMALL) { and_ = group == FT_AND; }
+        if (group >= 0 && group != FT_SMALL) { and_ = group == FT_AND; if (group != FT_WEARS) { with_ = group == FT_WITH; } }
         if (group == FT_WEARS) {
             bool worn = false;
             for (int k = i + 1; k < gf_least(n, i + 4); k += 1) { if (t.code[k] / 100 == FT_GARMENT) { worn = true; } }
-            if (worn && who >= 0) { bool _w = t.made.set_cast(who, 1, which); }
+            if (worn && last >= 0) { bool _w = t.made.set_cast(last, 1, which); }
             else if (worn || (i + 1 < n && t.code[i + 1] / 100 == FT_KIND)) { wears = which; }
         }
         if (group == FT_LANTERN && !(i > first && t.code[i - 1] / 100 == FT_PLACE)) { lantern = true; }

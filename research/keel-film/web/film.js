@@ -9,7 +9,7 @@ const IDEAS = [['Anybody out there?', 'EXT. LIGHTHOUSE - NIGHT - RAIN\n\nWICK, a
 const [PLACE, LIGHT, WEATHER, KIND, WEARS, CARRIES, SIZE, MOVE, ACT, FEELS] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 const SAY = { stands: 'Stands still', walks: 'Walks in', runs: 'Runs in', leaves: 'Walks away', looks: 'Looks around', turns: 'Turns around', shakes: 'Shakes their head', nods: 'Nods', still: 'Keeps still', push: 'Moves closer', pull: 'Moves back', orbit: 'Goes around', pan: 'Moves sideways', close: 'Close up', plain: 'Nothing', clear: 'Fine' };
 const say = w => SAY[w] || named(w);
-let maker, code, stage, ms = 0, playing = false, last = 0, shot = 0, was = [], busy = false, slow = 0, scale = 1, dirty = true;
+let desk = null, making = 0, maker, code, stage, ms = 0, playing = false, last = 0, shot = 0, was = [], busy = false, slow = 0, scale = 1, dirty = true;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, long = () => maker.ask(3), word = (list, i) => maker.words(1, list * 100 + i);
 const who = m => maker.part(maker.ask(21, m), maker.ask(22, m)) || named(word(KIND, maker.ask(20, m, 0)));
 const line = i => maker.ask(10, i, 7) ? maker.part(maker.ask(12, i), maker.ask(13, i)) : '';
@@ -72,8 +72,20 @@ function draw() {
   [...$('line').children].forEach((b, k) => { b.lastChild.style.width = k < i ? '100%' : k > i ? 0 : `${t / maker.ask(10, i, 3)}%`; });
   if (i !== shot && playing) { shot = i; marked(); if (!document.activeElement?.matches('#shot select')) choices(); }
 }
+// The first scene, drawn ahead as a background: a picture, and whoever is there, 48 times. A page draws one between two others, so it can still be used.
+async function background() {
+  const mine = ++making, from = await Maker.open(code), said = $('drawn'); go(false); from.make(text(), 0); desk = null; $('behind').hidden = false; $('desk').disabled = true; said.textContent = 'Drawing it';
+  $('desktop').getContext('2d').clearRect(0, 0, 1280, 800);
+  try {
+    const own = document.createElement('canvas'), made = await Stage.backdrop(own, un(SCENE), from, (i, n) => { if (i % 4 === 0) said.textContent = `Drawing it, ${i} of ${n}`; return new Promise(r => setTimeout(r)); });
+    own.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext(); if (mine !== making) return;
+    if (made) { desk = Desktop.open($('desktop'), made); desk.draw(0); window.film.desk = desk; }
+    said.textContent = made ? 'This is the first scene of your film, made to go around without an end. Schooner will be able to show it behind its home screen.' : 'There is nobody in the first scene, so there is nothing to move. Put somebody in it and try again.';
+  } catch (e) { console.error(e); said.textContent = 'This browser could not draw it.'; }
+  $('desk').disabled = false; $('behind').scrollIntoView({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' });
+}
 function tick(now) {
-  requestAnimationFrame(tick); const gone = Math.min(now - last, 100); last = now; if (!maker || document.hidden) return;
+  requestAnimationFrame(tick); if (desk && !calm && !document.hidden && now - (tick.was || 0) > 80) { tick.was = now; desk.draw(now); } const gone = Math.min(now - last, 100); last = now; if (!maker || document.hidden) return;
   if (playing) {
     ms += gone; if (ms >= long()) { ms = long() - 1; draw(); ms = 0; go(false); ms = 1200; shot = 0; marked(); choices(); }
     // A card that cannot keep up draws fewer dots.
@@ -88,6 +100,7 @@ function tick(now) {
     $('make').onclick = () => use($('script').value, 1); $('play').onclick = () => go(!playing);
     $('undo').onclick = async () => { const [t, s] = was.pop(); $('undo').disabled = !was.length; const next = await Maker.open(code); if (next.make(t, 0) >= 0) { maker = next; $('script').value = s; $('heard').replaceChildren(); ms = Math.min(ms, long() - 1); shown(); } };
     $('drop').onclick = () => { keep(); if (!maker.change(3, shot, 0, 0)) was.pop(); ms = Math.min(ms, long() - 1); shown(); };
+    $('desk').onclick = background;
     $('whole').onclick = () => $('scene').parentElement.requestFullscreen?.().catch(() => { });
     $('copy').onclick = () => navigator.clipboard.writeText($('text').value).then(() => { $('used').textContent = 'Copied.'; }, () => { $('text').select(); $('used').textContent = 'Press Ctrl or Command and C.'; });
     $('use').onclick = async () => { $('used').textContent = await use($('text').value, 0) ? '' : 'That is not a film in these words, so nothing changed.'; };

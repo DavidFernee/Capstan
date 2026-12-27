@@ -30,6 +30,7 @@ API(open) void open_(void) { if (the) cap_stop(-8); cap_top = ((uintptr_t)&__hea
 API(room) char *room(int letters) { fresh(); if (letters < 0 || letters > 100000) cap_stop(-7); given = cap_alloc(sizeof(CapStr) + (size_t)letters + 1); given->len = letters; return given->data; }
 API(make) int make(int how) { if (!the || !given) cap_stop(-6); int r = (int)cv_fn_page_make(the, how, given); given = NULL; mark_ = cap_top; return r; }
 API(change) int change(int what, int i, int j, int which) { fresh(); int r = cv_fn_page_change(the, what, i, j, which); mark_ = cap_top; return r; }
+API(back) int back(void) { fresh(); int r = cv_fn_page_back(the); mark_ = cap_top; return r; }
 API(ask) int ask(int what, int i, int j) { fresh(); return (int)cv_fn_page_ask(the, what, i, j); }
 API(words) const char *words(int what, int i) { fresh(); said = cv_fn_page_words(the, what, i); return said->data; }
 API(said_) int said_(void) { return said ? (int)said->len : 0; }

@@ -13,7 +13,7 @@ fm = sys.argv[1]
 read = lambda path: open(path, encoding="utf-8").read()
 packed = lambda path: base64.b64encode(open(path, "rb").read()).decode()
 page = read(fm + "/web/film.html")
-js = read("research/keel-draw/web/screen.js") + read("research/keel-draw/web/scene.js") + read(fm + "/web/stage.js") + read(fm + "/web/film.js")
+js = read("research/keel-draw/web/screen.js") + read("research/keel-draw/web/scene.js") + read(fm + "/web/stage.js") + read(fm + "/web/desktop.js") + read(fm + "/web/film.js")
 for key, value in (("JS", js), ("SCENE", packed("build/scene.wasm")), ("WASM", packed("build/film.wasm"))): page = page.replace("@" + key + "@", value)
 open("build/film.html", "w", encoding="utf-8").write(page)
 P

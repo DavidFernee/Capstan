@@ -36,12 +36,19 @@ The page shows which words were passed over.
 | `lib/script.cap` | scripts and plain sentences into films |
 | `lib/acting.cap` | what they do at any moment, as a sum of the time alone |
 | `lib/shots.cap` | cameras, and the list that the shared renderer draws |
+| `lib/backdrop.cap` | a film's first scene as a moving picture behind a desktop |
+
+## As a desktop's background
+
+**Desktop background** on the page turns the first scene into one: a still, and whoever is there drawn 48 times, a tenth of a second apart, going round with no end. `node programs/backdrop.mjs script.txt out_folder` writes the same as `list.txt`, `0.webp` and `1.webp`, in the form that `examples/shroud/schooner/pilot/BACKGROUNDS.md` gives (on the home screen's own branch for now). The list holds only numbers and fixed words, so nothing that anybody typed gets into it.
+
+What moves is whoever is there, rain and snow, and the tower's lamp. Clouds, grass and sea stand still. Whoever walks in has already come. The page's own preview is `web/desktop.js`; Schooner draws it with `living.cap`.
 
 ## What cannot be said
 
 A film has no words for a file, an address or a program. Every word in one is from a fixed list and every number has a least and a most; anything else and there is no film. Names and spoken lines are the only free text. Capstan keeps only where they are in what was typed, how long they are, and the shape that each letter gives a mouth; the page shows its own copy, as text and never as markup. The compiler refuses the programs in `refused/`.
 
-Outside Capstan's protection: the page's JavaScript (`web/film.js`, `web/stage.js`), its C glue (`web/film.c`), and all that the shared renderer's README lists.
+Outside Capstan's protection: the page's JavaScript (`web/film.js`, `web/stage.js`, `web/desktop.js`), its C glue (`web/film.c`), and all that the shared renderer's README lists.
 
 ## Checks
 
@@ -54,4 +61,5 @@ To look at stills: `node programs/stills.mjs script.txt out.jpg 3 480 each`.
 - The reader takes one line at a time and does not understand a story. An animal, place or action that it has no word for is passed over.
 - Everybody in a scene stands in a row, and nobody touches or carries anything but the lantern.
 - Mouths follow the letters of a line, not its sounds.
+- A background keeps to the first scene and to one action.
 - Not timed on a real graphics card. The page draws fewer dots if it falls behind.

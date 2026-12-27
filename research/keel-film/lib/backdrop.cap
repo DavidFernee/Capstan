@@ -1,0 +1,150 @@
+// Keel film: backdrop. A film's first place as a picture behind a desktop: a still of it, and whoever is in it, who goes on doing what they did there and never comes to an end.
+//
+//     if (let b = fm_backdrop(f)) { ... b.text() ... }                      // the list that Schooner reads, examples/shroud/schooner/pilot/BACKGROUNDS.md
+//     fm_backdrop_still(b, sea, wall);                                      // its picture 0, with nobody there: fm_sky as told by fm_backdrop_sky
+//     fm_backdrop_moves(b, i, sea, wall);                                   // one of the FB_FRAMES of its picture 1, seen from the same place
+//
+// Whoever draws them cuts from the second a piece `cut`, softens its edges, and lays the pieces side by side. The two agree round the edges, so nothing shows where they meet.
+// A list has no words of a script in it, only numbers, so nothing that anybody typed gets as far as a desktop.
+export const int FB_FRAMES = 48;             // a tenth of a second each
+export const int FB_ACROSS = 12;
+export const int FB_DOWN = 4;
+export const int FB_WIDE = 1600;             // the still, in points of a desktop's view, which is 600 high and up to 1440 wide
+export const int FB_HIGH = 600;
+export const int FB_FINE = 3;                // halves of a dot to a point, in the still
+const int FB_LONG = 4800;                    // ms
+const int FB_MEET = 1200;                    // the last of it, in which it turns into the beginning
+const int FB_LENS = 1700;
+const int FB_ROOM = 26;                      // points to each side of whoever is there, for the soft edge
+
+export struct FbCut { int middle; int foot; int wide; int tall; }   // points: across from the middle, and up from the bottom
+export opaque struct FmBackdrop {
+    FmFilm f;                                // one scene, and a shot or two that are never seen as such
+    bool goes_on;                            // what they do has no end of its own, as sleeping
+    FmView view;
+    FbCut cut;
+    int dots_wide;
+    int dots_tall;
+    FmFilm film() { return self.f; }
+    FbCut where() { return self.cut; }
+    int wide() { return self.dots_wide; }    // one frame of picture 1, in dots
+    int tall() { return self.dots_tall; }
+    string text() {
+        List<string> l = new List<string>();
+        l.push("background 1");
+        l.push($"picture {FB_WIDE * FB_FINE / 2} {FB_HIGH * FB_FINE / 2} {FB_FINE}");
+        l.push($"picture {self.dots_wide * FB_ACROSS} {self.dots_tall * FB_DOWN} 2");
+        l.push("sky 0 0 900");
+        fb_lights(self, l);
+        l.push($"figure 1 {FB_ACROSS} {FB_DOWN} 1 {self.cut.middle} {self.cut.foot} {self.cut.tall}");
+        if (self.f.scene(0, 2) == FM_RAIN) { if (self.f.scene(0, 0) == FM_SNOW) { l.push("snow 220"); } else { l.push("rain 220 12"); } }
+        l.push("");
+        return join(l, "\n");
+    }
+}
+
+// Whoever comes into the first place, together, once they have come: walking up to a desktop again every five seconds would be a nuisance.
+export FmBackdrop? fm_backdrop(FmFilm f) {
+    if (f.shot_count() == 0) { return none; }
+    int s = f.shot(0, FS_SCENE); int act = FM_STAND; int feels = FM_CALM;
+    List<bool> here = new List<bool>(f.cast_count(), false);
+    for (int i = 0; i < f.shot_count(); i += 1) {
+        if (f.shot(i, FS_SCENE) != s) { continue; }
+        int who = f.shot(i, FS_WHO);
+        if (who == 0) { continue; }
+        for (int m = 0; m < f.cast_count(); m += 1) { if (who == FM_EVERYBODY || who == m + 1) { here[m] = true; } }
+        int does = f.shot(i, FS_ACT);
+        if (does != FM_STAND && does != FM_LEAVE && !fm_comes(does)) { act = does; }
+        feels = f.shot(i, FS_FEELS);
+    }
+    FmFilm g = fm_film();
+    int _s = g.add_scene(f.scene(s, 0), f.scene(s, 1), f.scene(s, 2));
+    for (int m = 0; m < f.cast_count(); m += 1) { if (here[m]) { int _m = g.add_cast(f.member(m, 0), f.member(m, 1), f.member(m, 2)); } }
+    if (g.cast_count() == 0) { return none; }
+    bool on_ = act == FM_SLEEP || act == FM_DANCE || act == FM_LAUGH;
+    int first = FM_STAND; int long = FB_LONG / 100; if (on_) { first = act; long = 150; }
+    int _a = g.add_shot(0, FM_WIDE, FM_STILL, long, FM_EVERYBODY, first, feels);
+    int _b = g.add_shot(0, FM_WIDE, FM_STILL, FB_LONG / 100, FM_EVERYBODY, act, feels);
+    // The eye: to the left of them, so that they stand to the right, clear of a desktop's clock and cards, with the place's tower or house in the middle.
+    int place = g.scene(0, 0); int back = 100 + (g.cast_count() - 1) * 34;
+    int ex = -2900 * back / 100; int ez = 1960 * back / 100; int ey = gf_most(fm_ground(place, 0, 0) + 640 * back / 100, fm_ground(place, ex, ez) + 300);
+    int way = 25 * 65536 / 360;
+    FmView v = new FmView{ex: ex, ey: ey, ez: ez, ax: ex + keel_sin(way) * 10000 / KEEL_ONE, ay: ey + 1950, az: ez - keel_cos(way) * 10000 / KEEL_ONE, lens: FB_LENS};
+    FmBackdrop b = new FmBackdrop{f: g, goes_on: on_, view: v, cut: new FbCut{middle: 0, foot: 0, wide: 0, tall: 0}, dots_wide: 0, dots_tall: 0};
+    // What they take up, whatever they do.
+    int left = 9999; int right = -9999; int low = 9999; int high = -9999;
+    for (int i = 0; i < FB_FRAMES; i += 1) { for (int m = 0; m < g.cast_count(); m += 1) {
+        FmActor a = fb_acts(b, m, i * 100); int y = fm_ground(place, a.x, a.z);
+        for (int e = -1; e <= 1; e += 2) {
+            // To each side as they are seen, wide enough for a brim, a lantern or a raised arm.
+            int sx = a.x + e * keel_cos(way) * 620 / KEEL_ONE; int sz = a.z + e * keel_sin(way) * 620 / KEEL_ONE;
+            FbSpot p = fb_seen(b, sx, y - 90, sz + 120); FbSpot q = fb_seen(b, sx, y + 1130 + a.pose[FP_LIFT] / FM_MM, sz);
+            left = gf_least(left, p.x); right = gf_most(right, p.x); low = gf_least(low, p.up); high = gf_most(high, q.up);
+        }
+    } }
+    // Whole points, an even number of them, and within what a list may say.
+    left = gf_most(left - FB_ROOM, -FB_WIDE / 2); right = gf_least(right + FB_ROOM, FB_WIDE / 2); low = gf_most(low - FB_ROOM, 0); high = gf_least(high + FB_ROOM, FB_HIGH);
+    int wide = (right - left) / 8 * 8; int tall = (high - low) / 4 * 4;
+    b.cut = new FbCut{middle: left + wide / 2, foot: low, wide: wide, tall: tall};
+    // No picture is more than 4400 dots across, and the two together are well under what a list may hold.
+    int most = gf_least(4400 / FB_ACROSS, wide * 5 / 4);
+    b.dots_wide = most / 4 * 4; b.dots_tall = tall * b.dots_wide / wide;
+    return b;
+}
+
+struct FbSpot { int x; int up; int far; }
+// Where a place is on a desktop: points from the middle, and up from the bottom.
+FbSpot fb_seen(FmBackdrop b, int x, int y, int z) {
+    FmWall w = fm_wall(); w.clear(); fm_aims(b.view, w);
+    List<int> l = w.all();
+    int dx = x * FM_MM - l[1]; int dy = y * FM_MM - l[2]; int dz = z * FM_MM - l[3];
+    int across = (dx * (l[4] / 1024) + dy * (l[5] / 1024) + dz * (l[6] / 1024)) / KEEL_ONE; int up = (dx * (l[7] / 1024) + dy * (l[8] / 1024) + dz * (l[9] / 1024)) / KEEL_ONE;
+    int far = gf_most((dx * (l[10] / 1024) + dy * (l[11] / 1024) + dz * (l[12] / 1024)) / KEEL_ONE, 1);
+    return new FbSpot{x: across * FB_LENS / 1000 * (FB_HIGH / 2) / far, up: FB_HIGH / 2 + up * FB_LENS / 1000 * (FB_HIGH / 2) / far, far: far / FM_MM};
+}
+// Lamps that come and go: the tower's as it comes round, and a window.
+void fb_lights(FmBackdrop b, List<string> l) {
+    int place = b.f.scene(0, 0);
+    if (b.f.scene(0, 1) == FM_DAY || place == FM_DESERT) { return; }
+    FmSpot home = fm_home(place); FbSpot p = fb_seen(b, home.x, home.y, home.z);
+    l.push($"light {p.x} {p.up} 60 255 170 80 260 0 0 -1");
+    if (place == FM_LIGHTHOUSE) { FmSpot lamp = fm_beacon(); FbSpot q = fb_seen(b, lamp.x, lamp.y, lamp.z); l.push($"light {q.x} {q.up} 190 255 226 160 900 7 7 -1"); }
+}
+
+// Somebody at a moment of the round. Its last part turns, little by little, into how they were just before its beginning, so there is no seam.
+FmActor fb_acts(FmBackdrop b, int m, int ms) {
+    int shot = 1; int t = ms; int before = ms; if (b.goes_on) { shot = 0; t = ms + FB_LONG; }
+    FmActor a = fm_acts(b.f, shot, m, t); FmActor c = fm_acts(b.f, 0, m, before);
+    // They look towards whoever is looking.
+    int k = fm_ramp(ms, FB_LONG - FB_MEET, FB_LONG);
+    if (a.yaw - c.yaw > 32768) { a.yaw -= 65536; }
+    a.yaw = a.yaw + (c.yaw - a.yaw) * k / 1000 - 10300; a.swing = a.swing + (c.swing - a.swing) * k / 1000;
+    a.x = a.x + (c.x - a.x) * k / 1000; a.z = a.z + (c.z - a.z) * k / 1000;
+    for (int i = 0; i < FP_ALL; i += 1) { a.pose[i] = a.pose[i] + (c.pose[i] - a.pose[i]) * k / 1000; }
+    return a;
+}
+export FmActor fm_backdrop_acts(FmBackdrop b, int m, int i) { return fb_acts(b, m, i * 100); }
+export List<int> fm_backdrop_sky(FmBackdrop b) {
+    // Rain and snow move, so the desktop draws them and the still has none.
+    List<int> l = fm_sky(b.f.scene(0, 0), b.f.scene(0, 1), b.f.scene(0, 2));
+    l[23] = 0;
+    return l;
+}
+export void fm_backdrop_still(FmBackdrop b, KeelSea sea, FmWall wall) { fb_puts(b, 0, false, sea, wall); }
+export void fm_backdrop_moves(FmBackdrop b, int i, KeelSea sea, FmWall wall) { fb_puts(b, gf_within(i, 0, FB_FRAMES - 1) * 100, true, sea, wall); }
+void fb_puts(FmBackdrop b, int ms, bool them, KeelSea sea, FmWall wall) {
+    int place = b.f.scene(0, 0); int light = b.f.scene(0, 1);
+    wall.clear();
+    for (int m = 0; m < b.f.cast_count(); m += 1) {
+        FmActor a = fb_acts(b, m, ms); int y = fm_ground(place, a.x, a.z);
+        FmFrame? flame = fm_puts(wall, b.f.member(m, 0), FM_FIRST + m * FK_ALL, fm_frame(a.x * FM_MM, y * FM_MM, a.z * FM_MM, a.yaw), a.pose, b.f.member(m, 2) == 1, a.swing);
+        // Their lights are there without them too, so that the grass is as bright in both pictures.
+        if (light == FM_NIGHT) { wall.lamp((a.x - 900) * FM_MM, (y + 1350) * FM_MM, (a.z + 1000) * FM_MM, 2300, 0x54503F); }
+        if (let at_ = flame) { if (light != FM_DAY) { wall.lamp(at_.x, at_.y, at_.z, 3100, 0xFFB45E); } }
+    }
+    if (!them) { wall.nobody(); }
+    // Everything else stands still, at a moment when the tower's light looks another way.
+    fm_place_puts(place, light, b.f.scene(0, 2), 5200, sea, wall);
+    wall.no_puffs();
+    fm_aims(b.view, wall);
+}
