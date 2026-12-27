@@ -192,7 +192,8 @@ void show_there(NGen g, int table) {
 export void emit_kernel_move(NGen g) {
     int too_old = new_label(g);
     int no_chance = new_label(g);
-    if (!g.arm) { emit_protections(g, too_old, no_chance); }
+    int remembers = new_label(g);
+    if (!g.arm) { emit_protections(g, too_old, no_chance, remembers); }
     loaded_words(g, R14);
 
     // The code, in pages of 4 KiB: one of about 2^27 places. r13 = that place.
@@ -367,7 +368,9 @@ export void emit_kernel_move(NGen g) {
     unary(g, 6, RDI);                        // div rdi
     mov_rr(g, RAX, RDX);
     ret_i(g);
-    if (!g.arm) { refuse(g, too_old, "Helm: this CPU lacks SMEP or SMAP; halted\n", 2); }
+    if (g.arm) { return; }
+    refuse(g, too_old, "Helm: this CPU lacks SMEP or SMAP; halted\n", 2);
+    refuse(g, remembers, "Helm: this CPU cannot clear its branch predictor; halted\n", 2);
 }
 
 // rax = 64 bits from the processor's random number generator, or go to `none_yet` if it has none to give.
@@ -544,7 +547,7 @@ void emit_gates(NGen g) {
 }
 
 // Turn on what the kernel relies on, and refuse a processor without it.
-void emit_protections(NGen g, int too_old, int no_chance) {
+void emit_protections(NGen g, int too_old, int no_chance, int remembers) {
     // CR4: programs may not read the clock (TSD), and the kernel may not run or touch a program's pages
     // through the program's addresses (SMEP, SMAP). A processor without those two is refused, so that no
     // machine runs with less. Where the processor offers it, programs may not ask where the kernel's tables
@@ -566,6 +569,19 @@ void emit_protections(NGen g, int too_old, int no_chance) {
     loaded_words(g, RDI);
     nhex(g, "c1 ea 1a 83 e2 01");            // shr edx, 26; and edx, 1
     store(g, RDI, NKW_CAN_FORGET, RDX);
+    // What one program teaches the branch predictor must not reach the next. A processor that cannot clear it is
+    // refused. The only exception is QEMU's own emulated processor, which has none, and gives its name.
+    int clears = new_label(g);
+    op_rr(g, 133, RDX, RDX);
+    jcc_l(g, CC_NE, clears);
+    nhex(g, "b8 00 00 00 40 0f a2");         // mov eax, 0x40000000; cpuid
+    nhex(g, "81 fb 54 43 47 54");            // cmp ebx, "TCGT"
+    jcc_l(g, CC_NE, remembers);
+    nhex(g, "81 f9 43 47 54 43");            // cmp ecx, "CGTC"
+    jcc_l(g, CC_NE, remembers);
+    nhex(g, "81 fa 47 54 43 47");            // cmp edx, "GTCG"
+    jcc_l(g, CC_NE, remembers);
+    bind(g, clears);
     nhex(g, "0f 20 e0");                     // mov rax, cr4
     op_rr(g, 9, RAX, RSI);
     nhex(g, "0f 22 e0");                     // mov cr4, rax
