@@ -127,6 +127,10 @@ So the first half minute of a hose is about right, and the bedroom goes out. **W
 - **A big hall with its roof open burns very fiercely.** 2,000 m2 with 100 m2 of doors and a 200 m2 hole over an 8 m room holds 1,000 to 1,150 MW inside. That needs about 360 kg/s of air, or 3 m/s through the doors, which the draught of a hot hall that high can draw. Kawagoe's rule for wood fires would give 312 MW for the doors, but it is for walls with windows, not open roofs. The gas soon reaches our 1,227 C cap, so the heat is more likely too high than too low, and no test this big was found to check it.
 - **Shut in fires burn out too soon.** In the Ulster hall with 9.6 m2 open, about 26 MW is driven off the wood where Kawagoe's rule gives about 15, and the rest leaves unburnt. Tying the fuel to the air that reaches it was tried, before the steps were mended: it took Ulster's third hall no nearer to its 111 minutes, so it was taken out again. Even Kawagoe's rate would empty that hall in about half an hour from flashover, so something else held the real one back.
 
+## Fire the water cannot reach
+
+`hides` on a thing that burns is the share of what is alight that no hose reaches, behind or under goods. That share burns on and can keep the edge walking, until the caller lowers it as crews get in and turn things over. **It is 0 unless set, because no published share was found.** What was found: a front row of pallets kept the spray wholly off the row behind (Sardqvist 2000, Lund TVBB-1021, paper V), and three hose tests with a wall in the way still put the fire out, with 0.77 litres to the square metre against 0.38 to 0.85 without (Sardqvist 1999, Lund 3106).
+
 ## The quick version
 
 `known` burns 16 steady fires in the detailed model of one building, which takes about 2 s. Each run then looks up the smoke instead of working it out. A run of 72 minutes takes about 2.4 ms, or about 400 a second on one processor core: a million runs in about 40 minutes.
@@ -138,6 +142,8 @@ Beside the detailed model in 24 invented buildings, each with a hose that arrive
 | Floor area burnt | under 1% | 8% |
 | Hottest moment | 5% | 25% |
 | Heat given in the hour | 3% | 18% |
+
+In 12 more, with openings on two sides and a wind of 3 to 20 m/s: area 1%, 15% at worst; hottest moment 5%, 24%; heat 1%, 8%. The wind is set on the building's openings before `known`, so each wind needs a table of its own. What wind does to a real fire has been checked only in the detailed model, on fires 2 and 5 of the furnished flat.
 
 The worst are small, shut up buildings after flashover. That is how far it is from the detailed model, on top of how far that is from real fires.
 
@@ -157,5 +163,6 @@ The worst are small, shut up buildings after flashover. That is how far it is fr
 - Madrzykowski and Kerber, NIST TN 1618: wind. https://nvlpubs.nist.gov/nistpubs/Legacy/TN/nbstechnicalnote1618.pdf
 - Stroup and Evans, NISTIR 4625: the hose tests. https://nvlpubs.nist.gov/nistpubs/Legacy/IR/nistir4625.pdf
 - Babrauskas 1981, NBSIR 81-2271, will the second item ignite: its figure 13. https://nvlpubs.nist.gov/nistpubs/Legacy/IR/nbsir81-2271.pdf
+- Sardqvist's hose tests and thesis, through a web reader's extract: https://lup.lub.lu.se/search/files/4905619/1266413 and https://core.ac.uk/download/83773856.pdf
 - Ulster's three: https://orbi.uliege.be/bitstream/2268/294800/1/TRAFIR_FinalReport_revised.pdf and https://pure.ulster.ac.uk/ws/files/223294688/fire-08-00244.pdf . x-ONE: https://link.springer.com/article/10.1007/s10694-021-01162-6 . Both read through a web reader's extract. The sill and head of Ulster 2 and 3's openings are not given there and are ASSUMED.
 - Plumes, flame height, ceiling jets, openings, conduction, 13.1 MJ/kg of oxygen and the flashover rule: Heskestad, Alpert 1972, Emmons, Huggett 1980, and McCaffrey, Quintiere and Harkleroad 1981, used from memory of the published equations.

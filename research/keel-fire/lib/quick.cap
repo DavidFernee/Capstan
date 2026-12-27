@@ -10,7 +10,7 @@
 // The goods burn, walk and are put out by the very code in goods.cap. What is quick is the building: how hot the smoke gets, how much heat falls on the floor
 // and how much air is left are looked up from the steady fires, by the size of the fire now and by how long a fire of that size would have needed to give all
 // the heat given so far. An opening that opens part way through (a roof) has a second `Known`, made with it open. One room; the others count only as they
-// stand round it. How far it is from the detailed model: ROOMS.md and programs/goods_tests.cap.
+// stand round it. Wind: set `wind` on the building's gaps (see wind_push) before `known`, and make one `Known` for each wind. How far it is from the detailed model: ROOMS.md and programs/goods_tests.cap.
 const int SIZES=16;const int TIMES=20;                  // steady fires, each half as big again as the last; readings of each, two minutes apart
 export struct Known { int high;int outside;int least;List<int> falls;List<int> air;List<int> hot;List<int> fire;List<int> low;
     // Between the four readings nearest: which list, the place among the sizes and among the times, both with fractions.
@@ -21,7 +21,9 @@ export struct Known { int high;int outside;int least;List<int> falls;List<int> a
 export Known known(Inside b,int room){
     FireRoom r=b.rooms[room];int most=0;for(int i=0;i<b.gaps.len();i+=1){Gap o=b.gaps[i];if(o.from==room||o.to==room){most+=q_mul(q_mul(o.wide,o.top-o.sill)+o.hole,o.open);}}
     // the biggest fire is well past what the openings can feed: 2,500 kW for each square metre of them, and what the air inside could do in five minutes
-    int size=q_mul(most,q_int(2500))+r.volume*12;for(int i=1;i<SIZES;i+=1){size=size*2/3;}
+    // and as much again as the wind blows in: 0.6 of the opening, 13.1 MJ for each kg of oxygen
+    int blown=0;for(int i=0;i<b.gaps.len();i+=1){Gap o=b.gaps[i];if(o.from==room&&o.to==OUTSIDE&&o.wind>0){blown+=q_mul3(q_mul3(o.wide,o.top-o.sill,o.open),q_sqrt(q_mul(o.wind,qn(24,10))),q_int(1800));}}
+    int size=q_mul(most,q_int(2500))+r.volume*12+blown;for(int i=1;i<SIZES;i+=1){size=size*2/3;}
     Known k=new Known{high:r.high,outside:b.outside,least:size,falls:new List<int>(),air:new List<int>(),hot:new List<int>(),fire:new List<int>(),low:new List<int>()};
     for(int i=0;i<SIZES;i+=1){Inside c=again(b);Burner f=c.burner(room,0,q_max(across(size/500),Q_ONE/2),OPEN_FLOOR,part(300),part(15));f.live=size;FireRoom x=c.rooms[room];
         for(int j=0;j<TIMES;j+=1){k.falls.push(x.shine);k.air.push(q_div(x.low.air,x.low.kg));k.hot.push(x.t_up());k.fire.push(q_div(x.fire,size));k.low.push(x.smoke());for(int n=0;n<60;n+=1){c.step(2*Q_ONE);}}

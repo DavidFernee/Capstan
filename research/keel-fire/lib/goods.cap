@@ -29,6 +29,7 @@ export struct Goods { Fuel of;int room;int x;int y;int long;int wide;int base;
     int alight;int reached;int out;int spent;int fed;                 // m2 burning, ever reached, put out by water, burnt away; MJ burnt so far by the spot lit first
     List<int> edges;List<int> feds;int behind;                        // where the edge was, and what had burnt by then
     List<int> areas;
+    int hides;                                                        // 0 to 1 of what burns that no water reaches, behind or under goods; lower it as crews get in and turn things over. 0 unless you set it: no published share was found
     int hose;int litres;int skill;                                    // litres a second landing; so far; how many times the least flow it is worked at
     int warm;int kw;Burner burner;                                    // kW/m2 the surface ahead has felt of late; heat it gives now
     void light(int at_x,int at_y){if(self.edge<0){self.at_x=at_x;self.at_y=at_y;self.edge=Q_ONE/4;}}
@@ -61,12 +62,13 @@ export struct Goods { Fuel of;int room;int x;int y;int long;int wide;int base;
         self.out=q_max(self.out-q_mul(self.out,q_div(now_spent-self.spent,was)),0);self.spent=now_spent;int left=q_max(self.reached-self.spent,0);
         // Water: what it takes, less what the fire gives back where it lands. Where nobody is pouring, great heat lights it again.
         int held=q_mul(q_int(HELD),f.faces);int given=q_mul(q_int(GIVEN_MW)/1000,f.faces)+falls;
-        if(self.hose>0){self.litres+=q_mul(self.hose,dt);int takes_=q_mul3(self.hose,f.reach,q_int(TAKES));int foot=q_min(q_div(takes_,given*self.skill),q_max(left-self.out,0));self.out+=q_mul(q_div(q_max(takes_-q_mul(foot,given),0),held),dt);}
+        int open=q_mul(left,Q_ONE-self.hides);
+        if(self.hose>0){self.litres+=q_mul(self.hose,dt);int takes_=q_mul3(self.hose,f.reach,q_int(TAKES));int foot=q_min(q_div(takes_,given*self.skill),q_max(open-self.out,0));self.out+=q_mul(q_div(q_max(takes_-q_mul(foot,given),0),held),dt);}
         else{if(falls>f.takes){self.out-=q_mul3(self.out,q_div(falls-f.takes,held),dt);}}
-        self.out=q_clamp(self.out,0,left);self.alight=left-self.out;if(self.alight<Q_ONE/1000){self.alight=0;}
+        self.out=q_clamp(self.out,0,open);self.alight=left-self.out;if(self.alight<Q_ONE/1000){self.alight=0;}
         self.kw=q_mul(self.alight,per);}
 }
-export Goods goods_(int room,int x,int y,int long,int wide,Fuel of,Burner u){return new Goods{of:of,room:room,x:x,y:y,long:long,wide:wide,base:0,line:false,at_x:0,at_y:0,edge:-1,back:0,alight:0,reached:0,out:0,spent:0,fed:0,edges:new List<int>(),feds:new List<int>(),behind:0,areas:new List<int>(),hose:0,litres:0,skill:4,warm:0,kw:0,burner:u};}
+export Goods goods_(int room,int x,int y,int long,int wide,Fuel of,Burner u){return new Goods{of:of,room:room,x:x,y:y,long:long,wide:wide,base:0,line:false,at_x:0,at_y:0,edge:-1,back:0,alight:0,reached:0,out:0,spent:0,fed:0,edges:new List<int>(),feds:new List<int>(),behind:0,areas:new List<int>(),hides:0,hose:0,litres:0,skill:4,warm:0,kw:0,burner:u};}
 export struct Contents { Inside b;List<Goods> goods;List<Beam> beams;
     Goods put(int room,int x,int y,int long,int wide,Fuel of){Burner u=self.b.burner(room,0,Q_ONE,OPEN_FLOOR,of.shines,of.soot);u.live=0;
         Goods g=goods_(room,x,y,long,wide,of,u);self.goods.push(g);return g;}
