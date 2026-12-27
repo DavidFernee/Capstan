@@ -69,3 +69,5 @@
   and only once for each press by the person. Tested on both of QEMU's boards (`tests/helm/front.py`).
 - HOL: `lib/hol/front_time.cap` proves that every program keeps its own time, whoever is in front. The proof is about the
   scheduler's source, which `tools/hol_sched_check.py` compares with the text that it is about.
+- Schooner: a design draft for more than one processor core (`docs/schooner/RFC-schooner-cores.md`): a whole kernel on each core, which
+  share nothing but messages and windows.
