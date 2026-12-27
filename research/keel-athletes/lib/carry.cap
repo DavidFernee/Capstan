@@ -43,7 +43,15 @@ Figure_ lumped(Figure_ f,List<int> parts,List<bool> hair,int cell){
     return o;}
 // cell: how wide, in 1/32 mm, are the cubes whose corners become one; 0 to keep them all.
 // ball: a pill for what she carries, seven numbers, or none.
-export void carry(Sender o,Camera_ c,Rig rig,int halves,int cell,List<int> ball){Figure_ f=figure_of(c,rig.head.o,halves);List<int> room=pills_of_(f,rig);for(int i=0;i<ball.len();i+=1){room.push(ball[i]);}if(cell>0){f=lumped(f,f.ends,f.hairy,cell);}sent_(o,f,room);}
+export void carry(Sender o,Camera_ c,Rig rig,int halves,int cell,List<int> ball){Figure_ f=figure_of(c,rig.head.o,halves);List<int> room=pills_of_(f,rig);for(int i=0;i<ball.len();i+=1){room.push(ball[i]);}if(cell>0){if(halves!=0){f=welded_(f);}f=lumped(f,f.ends,f.hairy,cell);}sent_(o,f,room);}
+// Cloth cut finer has every corner once for each triangle beside it. They become one again here, or `lumped` would take every one of them for an edge and keep them all: a man in a singlet and shorts was three times as large as he need be.
+Figure_ welded_(Figure_ f){Figure_ o=new Figure_{pos:new List<int>(),nor:new List<int>(),ink:new List<int>(),rough:new List<int>(),tri:new List<int>(),ends:f.ends,hairy:f.hairy};int n=f.ink.len();Table_ seen=pairs_(n+16);List<int> to=new List<int>(n,-1);int part=0;
+    for(int t=0;t<f.tri.len();t+=1){while(part<f.ends.len()-1&&t>=f.ends[part]*3){part+=1;}int v=f.tri[t];
+        if(to[v]<0){int way_=0;int most=0;for(int q=0;q<3;q+=1){int e=f.nor[v*3+q];if(m_abs(e)>most){most=m_abs(e);way_=q*2;if(e<0){way_+=1;}}}
+            int key=m_clamp(f.pos[v*3]+65536,0,131071);key=key*131072+m_clamp(f.pos[v*3+1]+16384,0,131071);key=key*131072+m_clamp(f.pos[v*3+2]+65536,0,131071);key=(key*8+way_)*64+part%64;int a=key>>22;int b=key&4194303;int k=seen.find(a,b);
+            if(k<0){k=o.ink.len();seen.put(a,b,k);for(int q=0;q<3;q+=1){o.pos.push(f.pos[v*3+q]);}for(int q=0;q<3;q+=1){o.nor.push(f.nor[v*3+q]);}o.ink.push(f.ink[v]);o.rough.push(f.rough[v]);}to[v]=k;}
+        o.tri.push(to[v]);}
+    return o;}
 // Things that are nobody's, such as a wicket or a ball: they take up no room, so they are never moved to make way for anyone.
 export void carry_things(Sender o,Camera_ c,int halves){sent_(o,figure_of(c,p3(0,0,0),halves),no_ball());}
 void sent_(Sender o,Figure_ f,List<int> room){int n=f.ink.len();o.bytes(0x3247464B,4);o.bytes(n,4);o.bytes(f.tri.len()/3,4);
