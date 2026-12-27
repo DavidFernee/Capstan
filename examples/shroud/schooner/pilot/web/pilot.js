@@ -157,7 +157,8 @@ const load=async(at,v,key,address)=>{const sites=kinds[at],s={key,x:null,links:[
  catch(e){console.warn('site stopped',e);if(sites.get(v[1])!==s)return;report(at,seq,4)}see()};
 const web=at=>{const L=live.get(at),sites=kinds[at],o=m.web(at)>>2,v=ints().slice(o,o+20),address=hear(m,v[18]),tabs=new Set(v.subarray(10,10+v[9]));for(const[t,s]of sites)if(!tabs.has(t)){s.links.forEach(e=>e.remove());sites.delete(t)}
  for(const[t,s]of sites)if(t!==v[1]||v[0]!==1){s.links.forEach(e=>e.remove());s.links=[]}
- if(L?.shot&&v[0]!==1){L.shot.style.display='none';L.of=null}if(!L||v[0]!==1)return;const key=[v[2],v[6],v[7]].join(),s=sites.get(v[1]);if(!s||s.key!==key){if(L.shot&&s?.key.split(',')[0]!==''+v[2]){L.shot.style.display='none';L.of=null}load(at,v,key,address);return}if(!s.x){if(L.shot&&L.of&&![...sites.values()].some(q=>q.x===L.of))L.shot.style.display='none';return}
+ if(L?.shot&&v[0]!==1){L.shot.style.display='none';L.of=null}if(!L||v[0]!==1)return;if(v[6]<1||v[7]<1){soon();return}   // opened, and not drawn yet: it has no size
+ const key=[v[2],v[6],v[7]].join(),s=sites.get(v[1]);if(!s||s.key!==key){if(L.shot&&s?.key.split(',')[0]!==''+v[2]){L.shot.style.display='none';L.of=null}load(at,v,key,address);return}if(!s.x){if(L.shot&&L.of&&![...sites.values()].some(q=>q.x===L.of))L.shot.style.display='none';return}
  const pn=m.web_part(at);if(pn&&!s.sought){s.sought=true;const y=s.x.site_part(write(s.x,hear(m,pn)));m.web_found(at,y);s.sought=false;soon();return}
  // It lies on the window in a canvas of its own, so that neither is drawn for the other's sake.
  if(L.of===s.x&&L.at===v[3])return;
