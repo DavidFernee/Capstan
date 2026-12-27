@@ -8,11 +8,11 @@ int boat_whole_(Tainted a, int most) {
     }
     return -1;
 }
-// Four people aboard, all invented and each from a number and a place of their own. rough: divers on stand-in bodies.
-void crewed_(Camera_ c, P3 at_, int round, bool rough) {
+// Four people aboard, all invented and each from a number and a place of their own. rough: divers on stand-in bodies. fine: as for `stands_aboard`.
+void crewed_(Camera_ c, P3 at_, int round, bool rough, int fine) {
     Paints p = c.paints;
     int astern = round + 180;
-    // about to step off the platform
+    // about to step off the platform, their fins out over its edge
     Athlete a = person_from(adult_of(Grown.Man, 1770, 74, 29).trained(460), 203, SOUTH_ASIA, p);
     a.cut = SHORT;
     Athlete b = person_from(adult_of(Grown.Woman, 1690, 66, 45).trained(380), 318, EUROPE_NORTH, p);
@@ -23,11 +23,11 @@ void crewed_(Camera_ c, P3 at_, int round, bool rough) {
     for (int i = 0; i < 2; i += 1) {
         Diver d = diver(two[i], 2 - i * 2);
         d.pose = easy(two[i].b);
-        P3 place = on_the_boat(at_, round, 3700 - i * 7300, boat_deck(0) + 12, -15900 + i * 500);
-        d.lies = stood_up(two[i].b, d.pose, place, astern - 14 + i * 40);
+        P3 place = on_the_boat(at_, round, 3700 - i * 7300, boat_deck(0) + 12, -16100);
+        d.lies = stood_up(two[i].b, d.pose, place, astern - 8 + i * 22);
         d.bar10 = 2070;
         d.draft = rough;
-        d.fine = 1000 + i * 200;
+        d.fine = fine;
         if (rough) {
             d.fine = 2000;
         }
@@ -38,13 +38,17 @@ void crewed_(Camera_ c, P3 at_, int round, bool rough) {
     }
     // a hand on the dive deck, and the lookout above
     Athlete e = person_from(adult_of(Grown.Man, 1740, 79, 52).trained(400), 427, FIRST_AUSTRALIA, p);
-    e.top = 0x2F5E8C;
-    e.bottoms = 0xB9AD93;
-    stands_aboard(c, e, on_the_boat(at_, round, -350, boat_deck(1), -11500), astern + 12);
+    e.top = kit_(p, 0, 0x2F5E8C, 0x2F5E8C, 0x2F5E8C, 0, 0);
+    e.bottoms = kit_(p, 0, 0xB9AD93, 0xB9AD93, 0xB9AD93, 0, 0);
+    e.socks = kit_(p, 0, 0xE6E5E0, 0xE6E5E0, 0xE6E5E0, 0, 0);
+    e.sock_top = 300;
+    stands_aboard(c, e, on_the_boat(at_, round, -350, boat_deck(1), -11500), astern + 12, fine);
     Athlete f = person_from(adult_of(Grown.Woman, 1650, 59, 26).trained(420), 512, SOUTHEAST_ASIA, p);
-    f.top = 0xE4C62A;
-    f.bottoms = 0x26303C;
-    stands_aboard(c, f, on_the_boat(at_, round, 2300, boat_deck(2), -11650), astern - 20);
+    f.top = kit_(p, 0, 0xE4C62A, 0xE4C62A, 0xE4C62A, 0, 0);
+    f.bottoms = kit_(p, 0, 0x26303C, 0x26303C, 0x26303C, 0, 0);
+    f.socks = kit_(p, 0, 0xE6E5E0, 0xE6E5E0, 0xE6E5E0, 0, 0);
+    f.sock_top = 300;
+    stands_aboard(c, f, on_the_boat(at_, round, 2300, boat_deck(2), -11650), astern - 20, fine);
 }
 int main() {
     List<Tainted> l = args(5, 6, 40);
@@ -86,7 +90,7 @@ int main() {
         w.ready();
         Camera_ c = camera_at(from_, mid, lens, 0, paints());
         if (view == 1 || view == 2) {
-            crewed_(c, at_, round, n < 8);
+            crewed_(c, at_, round, n < 8, 500 + view * 1000);
         }
         Under u = under(c, w, lee_of_reef(), water_of(outer_reef()));
         u.stand(liveaboard(at_, round));

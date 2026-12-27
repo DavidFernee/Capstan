@@ -54,7 +54,9 @@ These were read through a tool that summarises pages. Read the source before rel
 ## What is ours, and what is not right yet
 
 - The reef is invented, not a survey of a real one. The boat is nobody's boat, and nothing carries a maker's or an operator's name.
-- Corals and sand have colours chosen by eye. Their published reflectance by wavelength has not been read yet.
+- Corals and sand have colours chosen by eye. Only one published spectrum could be read, and only its blue and green half: a Montipora at Heron
+  Reef gives back 13 per cent at 450 nm and 17 per cent at 540 nm. Our tan branching coral gives back 10 and 25: a little greener, and in the same
+  range. The rest of that library, 105 kinds, is at https://doi.pangaea.de/10.1594/PANGAEA.804589 (Roelfsema and Phinn 2012, CC BY 3.0).
 - How bright open water glows, and how much scattered light still helps make the picture, are chosen so that the picture looks right.
 - Breaths a minute, bubble sizes and the boat's draught are reasonable figures, not sourced ones.
 - Pictures are stills. The diver's physics runs in time, but nobody has been filmed.
