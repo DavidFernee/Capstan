@@ -445,3 +445,15 @@ Soup thinned(Soup s,int first,int cell){
         for(int k=0;k<18;k+=1){o.t.push(s.t[i+k]);}}
     return o;
 }
+// ---- on somebody whom Keel's athletes made ----
+// Their skin where evening clothes leave it bare (people/made has the same for every day). low: how far down the chest and the back clothes may leave bare; bare_arms: up to the shoulder; legs: from under a skirt to the
+// ankle, where people/evening's shoes begin. What everybody wears next to the skin is there too, in the colour of the dress. Tenths.
+export void made_evening(Soup s,Made m,int low,int sleeve,bool legs,int lining){
+    int g=group(s);int h=group(s);for(int i=0;i<m.tri.len();i+=3){int a=m.tri[i];int b=m.tri[i+1];int c=m.tri[i+2];int what=m.what[a];if(what!=IS_SKIN&&what!=IS_CLOTH){continue;}int y=m.at_[a*3+1];int bone=m.code[a]&15;int high=m_max(y,m_max(m.at_[b*3+1],m.at_[c*3+1]));if(high>=NECK_LINE){continue;}
+        if(what==IS_CLOTH){if(y>low*4){tri(s,h,CLOTH,lining,off_grid_(m.corner(a)),m.code[a]&0x0F0F,m.along_[a],off_grid_(m.corner(b)),m.code[b]&0x0F0F,m.along_[b],off_grid_(m.corner(c)),m.code[c]&0x0F0F,m.along_[c]);}continue;}
+        bool seen=false;if(bone<=2){seen=y>low*4&&(legs||m_abs(m.at_[a*3+2])<4200);}else if(bone<=6){seen=y<sleeve*4;}else if(legs){int deep=m_min(y,m_min(m.at_[b*3+1],m.at_[c*3+1]));int fore=m_max(-m_min(m.at_[a*3],m_min(m.at_[b*3],m.at_[c*3]))-500,0);seen=y<33200&&deep>3400+fore*6;}if(seen){living_piece(s,m,g,a,b,c);}}}
+// Where an earring hangs, tenths: the foot of the left ear. An ear is what stands furthest out from a head between the mouth and the eyes.
+export P3 lobe_of(Made m){int far=0;P3 top=p3(60,15960,745);for(int i=0;i<m.what.len();i+=1){P3 p=m.corner(i);if(m.what[i]==IS_SKIN&&m.code[i]==514&&p.y>63500&&p.y<66500&&p.z>far){far=p.z;top=p;}}
+    int low=1<<30;P3 at_=top;for(int i=0;i<m.what.len();i+=1){P3 p=m.corner(i);if(m.what[i]==IS_SKIN&&m.code[i]==514&&p.z>far-600&&p.y<low&&p.y>62400&&m_abs(p.x-top.x)<900){low=p.y;at_=p;}}return p3(at_.x/4,at_.y/4+30,at_.z/4);}
+// Their skin in one colour, as it is above the ankle, for what is still drawn in one.
+export int made_tone(Made m){int r=0;int g=0;int b=0;int n=0;for(int i=0;i<m.what.len();i+=1){int y=m.at_[i*3+1];if(m.what[i]==IS_SKIN&&y>4000&&y<8000){r+=(m.rgb[i]>>16)&255;g+=(m.rgb[i]>>8)&255;b+=m.rgb[i]&255;n+=1;}}n=m_max(n,1);return ((r/n)<<16)|((g/n)<<8)|(b/n);}

@@ -25,8 +25,9 @@ float shade(vec3 p,vec3 n){
   float px=1./float(textureSize(uShadow,0).x);float r=0.,a=.4;
   int N=uPass==1?4:22;
   // The sun is half a degree across, so a shadow is sharp at the foot of what throws it and soft far
-  // from it. How far off the caster is, in metres, is found by asking again from nearer the sun.
-  float deep=uUp.w/px*3.,gap=0.;if(uPass==0){float last=0.;for(int k=0;k<5;k++){float m=.4*pow(2.4,float(k));vec2 j=vec2(cos(a+float(k)*2.4),sin(a+float(k)*2.4))*px*2.5;if(texture(uShadow,vec3(s.xy+j,s.z-m/deep))<.5)gap=m;}}
+  // from it. How far off the caster is, in metres, is found by asking again from nearer the sun. It must
+  // grow and shrink evenly across a rope's shadow: taken as there or not, it left the shadow of a rope on a shirt a stripe with a ragged edge.
+  float deep=uUp.w/px*3.,gap=0.;if(uPass==0){float last=0.;for(int k=0;k<5;k++){float m=.4*pow(2.4,float(k));vec2 j=vec2(cos(a+float(k)*2.4),sin(a+float(k)*2.4))*px*2.5;float z=s.z-.0006-m/deep;gap=max(gap,m*(1.-.5*texture(uShadow,vec3(s.xy+j,z))-.5*texture(uShadow,vec3(s.xy-j,z))));}}
   float soft_=clamp(gap*.0060/uUp.w,1.5,11.);
   int k=0;for(int i=N-1;i>=0;i--){float f=sqrt((float(i)+.5)/float(N))*soft_*px;float g=a+float(i)*2.39996;k++;
     r+=texture(uShadow,vec3(s.xy+vec2(cos(g),sin(g))*f,s.z-.0006-soft_*.00006));if(k==5&&(r<.01||(r>4.99&&gap==0.)))break;}

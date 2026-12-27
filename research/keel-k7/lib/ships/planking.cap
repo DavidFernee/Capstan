@@ -12,6 +12,20 @@ export void name_board(Soup s,P3 o,P3 up_,List<string> name,int high,int half){
     for(int k=0;k<2;k+=1){int d=high/38+3;int rgb=0x140A05;P3 at_=p_add(base,37,0,0);if(k==0){rgb=0xF0B858;at_=p_add(base,33-up.x*d/16384,-d,-d);}
         Sign w=sign(at_,p3(0,0,-16384),up,high);w.slant=190;int free=2*half*86/100-w.width(name)*high/1000;w.track+=m_max(free*1000/high/m_max(name.len()-1,1),0);w.write(s,10,rgb,name);}
 }
+// Her name again at each bow, on a small gilt board just forward of her fore shrouds and half way down from the rail; from David's photograph of her under sail. x: its middle.
+const int NAMED_AT=-4820;const int NAMED_HALF=335;const int NAMED_HIGH=180;const int NAMED_LEVEL=660;
+P3 bow_board(Hull h,int side,int a,int b,int out){ // a: along her, aft; b: up, from the board's middle; out: off her planks
+    P3 p=hull_at(h,NAMED_LEVEL-b*1024/h.bulwark,t_of_x(h,NAMED_AT+a),side,-out);p.x=NAMED_AT+a;return p;}
+void bow_names(Soup s,Hull h){int hh=NAMED_HIGH/2;int n=6;for(int side=-1;side<=1;side+=2){int g=group(s);
+    for(int i=0;i<n;i+=1){int a=-NAMED_HALF+2*NAMED_HALF*i/n;int b=-NAMED_HALF+2*NAMED_HALF*(i+1)/n;P3 p=bow_board(h,side,a,hh,34);P3 q=bow_board(h,side,b,hh,34);P3 r=bow_board(h,side,b,-hh,34);P3 u=bow_board(h,side,a,-hh,34);
+        if(side>0){quad(s,g,TIMBER,0xC08A2E,p,u,r,q,1000+a,0,1000+b,800);}else{quad(s,g,TIMBER,0xC08A2E,p,q,r,u,1000+a,0,1000+b,800);}
+        tube(s,TIMBER,0xD8A746,p,q,16,16,6,false);tube(s,TIMBER,0xD8A746,u,r,16,16,6,false);}
+    for(int k=-1;k<=1;k+=2){tube(s,TIMBER,0xD8A746,bow_board(h,side,k*NAMED_HALF,hh,34),bow_board(h,side,k*NAMED_HALF,-hh,34),16,16,6,false);}
+    // Letter by letter, for the board bends with her side. Read from outside, with her bow to the right on the starboard side and to the left on the port.
+    List<string> name=spell("ENTERPRIZE");int high=NAMED_HIGH*54/100;int way=1;if(side<0){way=-1;}int wide=0;for(int i=0;i<name.len();i+=1){wide+=letter(new List<Stroke>(),name[i])*high/1000;}
+    int gap=(2*NAMED_HALF*90/100-wide)/(name.len()-1);int at_=-NAMED_HALF*90/100;P3 up=p_unit(p_sub(bow_board(h,side,0,hh,0),bow_board(h,side,0,-hh,0)));
+    for(int i=0;i<name.len();i+=1){int w=letter(new List<Stroke>(),name[i])*high/1000;P3 along=p_unit(p_sub(bow_board(h,side,(at_+w)*way,0,0),bow_board(h,side,at_*way,0,0)));
+        List<string> one=new List<string>();one.push(name[i]);sign(bow_board(h,side,at_*way,-high/2,38),along,up,high).write(s,3,0x2A1408,one);at_+=w+gap;}}}
 // ---- planks ----
 // Material 22, a plank that is a thing of its own. u: centimetres along it. v: 0 to 65535 across it, edge to
 // edge, so that the shader can put caulking in the seam, wear on the arris and fastenings where they belong.
@@ -225,7 +239,7 @@ export void hull_mesh(Soup s,Hull h){
         for(int i=0;i<rim.len()-1;i+=1){tube(s,TIMBER,0x3A1A0E,rim[i],rim[i+1],34,34,6,false);}
         // Her name, dark on gold, and her port below it; from David's photograph of the stern.
         P3 up=p_sub(hull_at(h,500,10240,1,9000),hull_at(h,2000,10240,1,9000));P3 o=hull_at(h,830,10240,1,9000);o.z=0;o.x+=40+CROWN;name_board(s,o,up,spell("ENTERPRIZE"),218,1340);
-        P3 q=hull_at(h,1400,10240,1,9000);q.z=0;q.x+=40+CROWN;name_board(s,q,up,spell("MELBOURNE"),128,850);
+        P3 q=hull_at(h,1400,10240,1,9000);q.z=0;q.x+=40+CROWN;name_board(s,q,up,spell("MELBOURNE"),128,850);bow_names(s,h);
     }
     // Taffrail across the head of the transom.
     P3 tl=hull_at(h,0,10240,-1,-60);P3 tr=hull_at(h,0,10240,1,-60);tl.y+=35;tr.y+=35;tl.x-=30;tr.x-=30;

@@ -61,3 +61,6 @@
   deck, by `research/keel-sailing/lib/fendering.cap` (Keel sailing's, unchanged); her six fenders hang one to a gap between the new shrouds.
 - Research prototype (`research/keel-k7/`): her crew and the party's guests are made again from Keel's published people, with polos and jackets cut on them. A
   climbing harness and a lifejacket's belt follow the shirt under them, and a harness's leg loops go below its hem.
+- Research prototype (`research/keel-k7/`): the shadows of *Enterprize*'s rigging fall softly on whoever stands under it, where they were stripes with ragged edges; and
+  a chest no longer comes through a polo below the throat when its wearer leans.
+- Research prototype (`research/keel-k7/`): *Enterprize* carries her name at each bow on a small gilt board, from David's photograph of her under sail.

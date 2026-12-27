@@ -28,7 +28,12 @@ export struct Made {
         int low=1<<30;for(int i=1;i<g.at_.len();i+=3){low=m_min(low,g.at_[i]);}for(int i=0;i<self.head.len();i+=1){self.over.push(-1);}self.dressed=true;
         for(int i=0;i<self.tri.len();i+=3){int c=self.tri[i];int w=self.what[c];int y=self.at_[c*3+1];if((w==IS_SKIN||w==IS_CLOTH||w==IS_SOCK)&&(y<low+800||y>NECK_LINE)){self.lay(i);}}
         int from=self.what.len();int first=self.tri.len();for(int i=0;i<g.code.len();i+=1){for(int e=0;e<3;e+=1){self.at_.push(g.at_[i*3+e]);self.nor.push(0);}self.rgb.push(0);self.what.push(IS_WORN);self.code.push(g.code[i]);self.along_.push(g.along_[i]);}
-        for(int i=0;i<g.tri.len();i+=1){self.tri.push(g.tri[i]+from);}for(int i=first;i<self.tri.len();i+=3){self.lay(i);}self.shirt=g;self.dressed=false;}
+        for(int i=0;i<g.tri.len();i+=1){self.tri.push(g.tri[i]+from);}for(int i=first;i<self.tri.len();i+=3){self.lay(i);}self.lies_under(from);self.shirt=g;self.dressed=false;}
+    // Cloth cut to lie a millimetre off a chest has the chest come through it when they lean: what is drawn of the trunk under it is taken in until there is a finger's breadth between.
+    void lies_under(int skins){List<int> in_=new List<int>(skins,0);
+        for(int i=0;i<skins;i+=1){int y=self.at_[i*3+1];if(self.what[i]!=IS_SKIN||(self.code[i]&15)>2||y>=NECK_LINE||y<CHEST_LOW){continue;}P3 n=p3(self.nor[i*3],self.nor[i*3+1],self.nor[i*3+2]);P3 p=self.corner(i);
+            int h=self.out_through(p3((p.x-n.x*800/16384)/4,(p.y-n.y*800/16384)/4,(p.z-n.z*800/16384)/4),n,600);if(h>=0&&self.what[self.tri[self.hit]]==IS_WORN){in_[i]=m_max(FINGER+200-h,0)*4;}}
+        for(int i=0;i<skins;i+=1){for(int e=0;e<3&&in_[i]>0;e+=1){self.at_[i*3+e]=self.at_[i*3+e]-self.nor[i*3+e]*in_[i]/16384;}}}
     void wearing(bool on){if(let _g=self.shirt){if(self.dressed!=on){self.out_=new List<int>();}self.dressed=on;}}
     // From a place inside, how far it is out through the skin, or through what is close over it; below nothing if it is further than reach. Tenths; d a unit of 16384.
     int out_through(P3 q,P3 d,int reach){
@@ -80,18 +85,8 @@ export void made_limbs(Soup s,Made m,int sleeve,bool legs){
     int open_=56000;if(let _g=m.shirt){open_=54000;}                      // a collar with its buttons undone is open further down
     int g=group(s);for(int i=0;i<m.tri.len();i+=3){int a=m.tri[i];int b=m.tri[i+1];int c=m.tri[i+2];if(m.what[a]!=IS_SKIN){continue;}if(m.hid.len()>0&&m.hid[a]+m.hid[b]+m.hid[c]==3&&((m.code[a]&15)>2||m.at_[a*3+1]<57200)){continue;}int y=m.at_[a*3+1];int bone=m.code[a]&15;int high=m_max(y,m_max(m.at_[b*3+1],m.at_[c*3+1]));if(high>=NECK_LINE){continue;}
         bool seen=false;if(bone<=2){seen=y>open_;}else if(bone<=6){seen=y<sleeve*4;}else if(legs){seen=y<28800&&y>6000&&bone!=9&&bone!=12;}if(seen){living_piece(s,m,g,a,b,c);}}}
-void living_piece(Soup s,Made m,int g,int a,int b,int c){s.t.push(g);s.t.push(LIVING);s.t.push(s.paint.len());skin_corner(s,m,a,4,m.code[a],m.along_[a]);skin_corner(s,m,b,4,m.code[b],m.along_[b]);skin_corner(s,m,c,4,m.code[c],m.along_[c]);}
-// The same for evening clothes. low: how far down the chest and the back clothes may leave bare; bare_arms: up to the shoulder; legs: from under a skirt to the
-// ankle, where people/evening's shoes begin. What everybody wears next to the skin is there too, in the colour of the dress. Tenths.
-export void made_evening(Soup s,Made m,int low,int sleeve,bool legs,int lining){
-    int g=group(s);int h=group(s);for(int i=0;i<m.tri.len();i+=3){int a=m.tri[i];int b=m.tri[i+1];int c=m.tri[i+2];int what=m.what[a];if(what!=IS_SKIN&&what!=IS_CLOTH){continue;}int y=m.at_[a*3+1];int bone=m.code[a]&15;int high=m_max(y,m_max(m.at_[b*3+1],m.at_[c*3+1]));if(high>=NECK_LINE){continue;}
-        if(what==IS_CLOTH){if(y>low*4){tri(s,h,CLOTH,lining,off_grid_(m.corner(a)),m.code[a]&0x0F0F,m.along_[a],off_grid_(m.corner(b)),m.code[b]&0x0F0F,m.along_[b],off_grid_(m.corner(c)),m.code[c]&0x0F0F,m.along_[c]);}continue;}
-        bool seen=false;if(bone<=2){seen=y>low*4&&(legs||m_abs(m.at_[a*3+2])<4200);}else if(bone<=6){seen=y<sleeve*4;}else if(legs){int deep=m_min(y,m_min(m.at_[b*3+1],m.at_[c*3+1]));int fore=m_max(-m_min(m.at_[a*3],m_min(m.at_[b*3],m.at_[c*3]))-500,0);seen=y<33200&&deep>3400+fore*6;}if(seen){living_piece(s,m,g,a,b,c);}}}
-// Where an earring hangs, tenths: the foot of the left ear. An ear is what stands furthest out from a head between the mouth and the eyes.
-export P3 lobe_of(Made m){int far=0;P3 top=p3(60,15960,745);for(int i=0;i<m.what.len();i+=1){P3 p=m.corner(i);if(m.what[i]==IS_SKIN&&m.code[i]==514&&p.y>63500&&p.y<66500&&p.z>far){far=p.z;top=p;}}
-    int low=1<<30;P3 at_=top;for(int i=0;i<m.what.len();i+=1){P3 p=m.corner(i);if(m.what[i]==IS_SKIN&&m.code[i]==514&&p.z>far-600&&p.y<low&&p.y>62400&&m_abs(p.x-top.x)<900){low=p.y;at_=p;}}return p3(at_.x/4,at_.y/4+30,at_.z/4);}
-// Their skin in one colour, as it is above the ankle, for what is still drawn in one.
-export int made_tone(Made m){int r=0;int g=0;int b=0;int n=0;for(int i=0;i<m.what.len();i+=1){int y=m.at_[i*3+1];if(m.what[i]==IS_SKIN&&y>4000&&y<8000){r+=(m.rgb[i]>>16)&255;g+=(m.rgb[i]>>8)&255;b+=m.rgb[i]&255;n+=1;}}n=m_max(n,1);return ((r/n)<<16)|((g/n)<<8)|(b/n);}
+const int CHEST_LOW=48000;const int FINGER=120;                                  // 1200 mm up, in fortieths; and tenths
+export void living_piece(Soup s,Made m,int g,int a,int b,int c){s.t.push(g);s.t.push(LIVING);s.t.push(s.paint.len());skin_corner(s,m,a,4,m.code[a],m.along_[a]);skin_corner(s,m,b,4,m.code[b],m.along_[b]);skin_corner(s,m,c,4,m.code[c],m.along_[c]);}
 // How high a place on this face is on the face that the shaders know: chin, lips, eyes, and all between. Where the lips meet there they must meet here, all along,
 // for that is where a mouth opens. 1/40 mm. seam_: how high that is, by how far out; lips_known: the same on theirs, people/face lip_line.
 int seam_(Made m,int z){int wide=m_max((m_abs(m.land[2].z)+m_abs(m.land[3].z))/2,400);int a=m_min(m_abs(z),wide);return m.land[4].y+((m.land[2].y+m.land[3].y)/2-m.land[4].y)*a/wide*a/wide;}
@@ -197,4 +192,4 @@ export void made_shirt(Soup s,Made m,int rgb,int loose,int sleeve,int fold,int s
         // Where it was cut the edge is turned in, towards the skin.
         for(int k=0;k<o.len();k+=1){Cut_ a=o[k];Cut_ b=o[(k+1)%o.len()];if(a.f!=0||b.f!=0){continue;}P3 c=p_add(p_mix(a.in_,a.a,150,1024),0,120,0);P3 d=p_add(p_mix(b.in_,b.a,150,1024),0,120,0);tri(s,hem_,CLOTH,rgb,off_grid_(b.a),b.u,b.v,off_grid_(a.a),a.u,a.v,off_grid_(c),a.u,a.v);tri(s,hem_,CLOTH,rgb,off_grid_(b.a),b.u,b.v,off_grid_(c),a.u,a.v,off_grid_(d),b.u,b.v);}}
 }
-P3 off_grid_(P3 a){return p3(a.x/4,a.y/4,a.z/4);}
+export P3 off_grid_(P3 a){return p3(a.x/4,a.y/4,a.z/4);}
