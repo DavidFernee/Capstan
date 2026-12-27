@@ -97,20 +97,22 @@ the force right from how fast they go and what the foot is doing. Until then a c
 1. **What the body asks.** Its hips slow, turn or set off by so many m/s2; that takes a share of its weight along the floor. An easy running step asks 0.2 to 0.5, a hard stop or turn in our drills 0.66 to 0.8. Measured: 0.53 to 0.77 of the load
    in a side cut and a shuffle ([forces](https://ojs.ub.uni-konstanz.de/cpa/article/view/300/257), [cuts](https://pmc.ncbi.nlm.nih.gov/articles/PMC5702506/)), and 0.74 give or take 0.20 at the worst moment of a cut (Shorten, ISB 2003).
 2. **What the floor gives:** 0.785 of the load at most, from the rubber's own grip. Below that the shoe stands, silent.
-3. **How far it slides:** what is left over drives the foot, the shin and half the thigh, some 8 kg, and the leg gives as it slides away (`squeak.cap`, `slips`). A hard step that asks 0.92 slips 5 cm at 0.5 m/s and is all but silent; one that asks 1.15 slides 11 cm at 1.6 m/s, some 28 dB louder. Under two thirds of the load both are far fainter.
+3. **How far it slides:** what is left over drives the foot, the shin and half the thigh, some 8 kg, and the leg gives as it slides away (`squeak.cap`, `slips`). A hard step that asks 1.05 at its height slips under 4 cm at 0.5 m/s and is all but silent; one that asks 1.45 slides 8 cm at 1.6 m/s, some 40 dB louder.
    That a slow slide is silent was not put in. Nor was this: on a slicker floor the same slide hardly sounds at all.
 
-**The sixth, 27 December, beside two real practices** (heard in a browser, counted by the same code; ours is 58 seconds of ten people in basketball shoes, moved as in our netball match, three runs with different chances):
+**The sixth and seventh, 27 December, beside two real practices** (heard in a browser, counted by the same code; ours is 58 seconds of ten people in basketball shoes, moved as in our netball match, with different chances each run: three runs of the
+sixth, six of the seventh, none of them among the runs it was set by):
 
-| | Two real practices | Fifth | Sixth, three runs |
-|---|---|---|---|
-| Clear squeaks a minute, 26 dB over the hall | 12.5 and 19.3 | 30 | 13.4, 14.5, 16.6 |
-| Very loud ones, 32 dB over | 0 to 2.5 | 6 | 4.1, 2.1, 3.1 |
-| Faint ones too, 20 dB over | 49 and 63 | 51 | 26, 25, 27 |
-| How long one is heard, middle, ms | 25 and 32 | 42 | 45, 50, 45 |
+| | Two real practices | Fifth | Sixth | Seventh |
+|---|---|---|---|---|
+| Clear squeaks a minute, 26 dB over the hall | 12.5 and 19.3 | 30 | 13 to 17 | 9 to 19 |
+| Very loud ones, 32 dB over | 0 to 2.5 | 6 | 2 to 4 | 2 to 5 |
+| Faint ones too, 20 dB over | 49 and 63 | 51 | 25 to 27 | 34 to 38 |
+| How long one is heard, middle, ms | 25 and 32 | 42 | 45 to 50 | 27 to 42 |
+| All together, 0 being a real practice | | 1.74 | 1.76 | 1.23, from 0.72 to 1.68 |
 
-Nearly all come from sharp turns and stops. **Taken together it is no closer than the fifth** (1.76 on our one measure, on average, against 1.74): nearer in how often shoes squeak loudly, further in how few faint ones there are. A squeak still
-lasts too long, and neither 5 kg behind the foot instead of 8 nor half the echo made it shorter. Nobody has yet listened to it and said that it convinces.
+The sixth's squeaks lasted too long. Neither 5 kg behind the foot instead of 8 nor half the echo made them shorter; a leg twice as stiff, 20 kN/m, did (`squeak.cap`, LEG). A shoe then stops sooner and more softly, so the push is taken at its height, 15 in
+100 above its average over a tenth of a second (`web/shoes.js`, PEAKS). Both numbers were picked because the sound then comes out like real play; neither was measured. Nearly all squeaks come from sharp turns and stops. Still apart: too few faint ones. Nobody has yet listened to it and said that it convinces.
 
 Landing at 3 m/s with 15 kg behind the foot on a swept floor, each shoe stops itself in 55 to 58 thousandths of a second, over 103 to 109 mm. dB at 1 m, above 800 a second, in the loudest hundredth:
 
@@ -130,7 +132,7 @@ The canvas shoes, the slip on and the gum trainer give a rough scrape and no cle
 - How the grip falls with speed (1.3 to 0.5), the dusty floor, the 0.01 mm of sliding it takes the grip to change, the 0.15 m/s at which creeping rubber has half its grip, how uneven the floor is, and the 0.01 mm gap the air creeps through.
 - The push of a landing, 1,500 newtons in 30 thousandths of a second, and what the hall's walls give back.
 - We found no published loudness of a squeak.
-- How much of the leg slides with the foot in the game's sounds, 8 kg; the grain of the floor, its battens and the heel's pad; that a microphone hears a shoe as from five times nearer and with the bass turned down, how much of a sole squeaks, how much a step's load differs from the last one's, how quick a pivot must be to squeak, and the hall's quiet rush (`web/shoes.js`); that a sliding foot's push falls by 10 kN for each metre; the floor's weight and bounce (`lib/steps.cap`).
+- How much of the leg slides with the foot in the game's sounds, 8 kg; the grain of the floor, its battens and the heel's pad; that a microphone hears a shoe as from five times nearer and with the bass turned down, how much of a sole squeaks, how much a step's load differs from the last one's, how quick a pivot must be to squeak, and the hall's quiet rush (`web/shoes.js`); that a sliding foot's push falls by 20 kN for each metre and is at its height 15 in 100 above what the hips show; the floor's weight and bounce (`lib/steps.cap`).
 
 ## Not there yet
 
