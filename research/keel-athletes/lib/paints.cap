@@ -20,8 +20,8 @@ export void skin_look(Look_ k,Stock_ s,int red,int lip,int shadow,int px,int py,
     k.rough=490-m_max(lip,0)*120/1000+(soft3(px,py,pz,300)-512)*50/512;k.shine=480;k.through=-1;if(near&&foot<30){k.bump=430;}}
 export void eye_look(Look_ k,Stock_ s,int x,int y,int z){
     k.rough=70;k.shine=560;int r=whole_root_(x*x+y*y);if(z<0){r=1000;}int iris=198;int pupil=56;
-    if(r>iris){k.r=1190;k.g=1080;k.b=990;int w=m_clamp((r-iris-165)*2,0,220);          // white for 5 mm outside the iris; nearer, the red of the corners made eyes look sore
-        tint_to(k,1230,760,640,w);int v=soft(x*3+y,y*2,60);if(v>700){tint_to(k,1230,520,450,(v-700)*w/900);}int l=m_clamp((iris+26-r)*30,0,700);tint_to(k,700,650,650,l);}
+    if(r>iris){k.r=1040;k.g=950;k.b=880;int w=m_clamp((r-iris-165)*2,0,220);          // white for 5 mm outside the iris; nearer, the red of the corners made eyes look sore
+        tint_to(k,1080,680,580,w);int v=soft(x*3+y,y*2,60);if(v>700){tint_to(k,1080,470,410,(v-700)*w/900);}int l=m_clamp((iris+26-r)*30,0,700);tint_to(k,700,650,650,l);}
     else if(r>pupil){int a=0;if(r>0){a=(x*1000/r+1000)*40+(y*1000/r+1000)*7;}int in_=m_clamp((pupil+62+dice(a/5200,s.seed+9)*22/1024-r)*22,0,1000);int v=dice(a/2600,s.seed)/4+dice(a/900+((r-pupil)/34)*7919,s.seed+5)/5+470+(r-pupil)*2;          // threads that run out from the pupil, broken by a ruffle about 2 mm from it
         int c=s.which;k.r=((c>>16)&255)*((c>>16)&255)*4096/65025*v/800;k.g=((c>>8)&255)*((c>>8)&255)*4096/65025*v/800;k.b=(c&255)*(c&255)*4096/65025*v/800;int grey=(k.r+k.g+k.b)/3;tint_to(k,grey,grey,grey,m_clamp(120+grey*2/5,120,420));if(in_>0){tint_to(k,k.r*13/10,k.g*98/100,k.b*60/100,in_*7/10);}times_(k,640,640,640);int edge=m_clamp((r-iris+44)*20,0,640);times_(k,1000-edge,1000-edge,1000-edge);}
     else{k.r=22;k.g=20;k.b=20;}
@@ -42,11 +42,11 @@ export int k_bump_(int x,int y,int z,int matter,int g0,int g1,int g2,int axis){i
 export void seen_as(Paints p,Look_ k,Stock_ s,int g0,int g1,int g2,int ax,int ay,int az,int px,int py,int pz,int foot,bool near){
     int m=s.matter;
     if(m==OF_SKIN&&s.extra>0){OwnSkin h=p.hides[(s.extra-1)/32];int bone=(s.extra-1)%32;
-        if(bone==H_HEAD){if(let e=h.sheet){P3 v=h.now[H_HEAD].back(p3(px,py,pz));int on=sheet_on(e,v,h.sheet_u);own_look(k,h,H_HEAD,g0+(265-g0)*on/1000,g1*(1000-on)/1000,g2*(1000-on*m_clamp((46*h.sheet_u-v.y)*1000/(6*h.sheet_u),0,1000)/1000)/1000,px,py,pz,foot,near);sheet_look(k,e,v,h.sheet_u);return;}}
         own_look(k,h,bone,g0,g1,g2,px,py,pz,foot,near);return;}
     if(m==OF_SKIN){skin_look(k,s,g0,g1,g2,px,py,pz,foot,near);return;}
     if(m==OF_FINGERNAIL){nail_look(k,s.which,s.seed,g0,g1,g2);return;}      // the hands' own library: lib/complexion
-    if(m==OF_TOOTH){int q=s.which;k.r=((q>>16)&255)*((q>>16)&255)*4096/65025;k.g=((q>>8)&255)*((q>>8)&255)*4096/65025;k.b=(q&255)*(q&255)*4096/65025;k.rough=170;k.shine=540;return;}
+    // Light goes into teeth and lips from every side and comes out at their fronts, which no ray here follows, so without help they are as dark as a cave: by eye, twice what falls on them comes back.
+    if(m==OF_TOOTH){int q=s.which;k.r=((q>>16)&255)*((q>>16)&255)*7400/65025;k.g=((q>>8)&255)*((q>>8)&255)*7400/65025;k.b=(q&255)*(q&255)*7400/65025;k.rough=170;k.shine=540;return;}
     if(m==OF_EYEBALL){eye_look(k,s,g0,g1,g2);return;}
     if(m==OF_CLOTH){kit_look(p,k,p.kits[s.which],s,g0,g1,g2,foot,near);return;}
     if(m==OF_SOCK){Strip_ c=p.kits[s.which];int down=-(g1+s.seed)/PER_MM;p.rgb(k,c.a);if(c.style==1&&down>14&&down<70&&(down/14)%2==1){p.rgb(k,c.b);}if(c.style==2&&down<46){p.rgb(k,c.b);}if(near&&foot<60){int u=(g0*3/2+g2+400000)%96;if(u<34){times_(k,760,760,760);}}k.rough=850;k.shine=420;k.sheen=2200;k.bump=500;return;}

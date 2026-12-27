@@ -75,7 +75,11 @@ export void own_colours(Cast m,OwnSkin h,Physique b,Rig r,int flush,bool head){
 // Each bone's skin becomes a part of its own, so that freckles and moles can be asked where on it they are. n: which hide.
 export void own_parts(Carved f,List<int> near,int n,OwnSkin h){f.parts.clear();for(int b=0;b<H_BONES;b+=1){f.parts.push(stock_of(OF_SKIN,h.melanin,h.seed,1+n*32+b));}for(int t=0;t<f.of_.len();t+=1){f.of_[t]=bone_under(near[f.tri[t*3]]);}}
 // What skin looks like at a place, given what its corners carry.
+// As the skin looks at one place; where a new face lies on the head, as that says.
 export void own_look(Look_ k,OwnSkin h,int bone,int red,int lip,int dark,int px,int py,int pz,int foot,bool near){
+    if(bone==H_HEAD){if(let e=h.sheet){P3 v=h.now[H_HEAD].back(p3(px,py,pz));int on=sheet_on(e,v,h.sheet_u);bare_look_(k,h,H_HEAD,red+(265-red)*on/1000,lip*(1000-on)/1000,dark*(1000-on*m_clamp((46*h.sheet_u-v.y)*1000/(6*h.sheet_u),0,1000)/1000)/1000,px,py,pz,foot,near);sheet_look(k,e,v,h.sheet_u);return;}}
+    bare_look_(k,h,bone,red,lip,dark,px,py,pz,foot,near);}
+void bare_look_(Look_ k,OwnSkin h,int bone,int red,int lip,int dark,int px,int py,int pz,int foot,bool near){
     // The palest: people from northern Europe measured L* 61 to 63 where the sun seldom reaches (Xiao and others 2017), which is the second row of the table and not the first, so the pale end is drawn together.
     int m=h.melanin+h.usual();if(m<200){m=200-(200-m)*55/100;}bool hand=bone==H_HAND||bone==H_HAND+1;int palm=0;if(hand){palm=m_max(lip,0);m-=m_max(m-150,0)*palm*62/100000;if(lip<0){m-=lip;}lip=0;}else if(lip<0||bone!=H_HEAD){m-=lip;lip=0;}
     int blush=red;int rough=0;
