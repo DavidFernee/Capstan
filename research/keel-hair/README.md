@@ -41,7 +41,7 @@ They are #1289's sculpture, not a new face: `face/` is a copy of its files as th
 
 ![Ponytails, pigtails, plaits and a crown plait](images/ties.jpg)
 
-Tied hair keeps to the side it came from, draws in over its last few centimetres, turns, and goes through a band that bites into it. Below, a tail springs open in locks with loose ends, by the ponytail equation; a plait is held at both ends. A tie at the height of an ear goes behind it, and hair that grows before the ear is tucked over it.
+Tied hair keeps to the side it came from, draws in over its last few centimetres, turns, and goes through a band that bites into it. Below, a tail springs open in locks with loose ends, by the ponytail equation; a plait is held at both ends. A tie at the height of an ear goes behind it, and hair that grows before the ear is tucked over it. A bun sits on the head by a narrow neck: hair lies close all the way to it and goes in underneath.
 
 Until now the weave of every plait and twist in the library was drawn sixteen times too long, so that plaits looked like straps. That was a mistake in units, and is mended.
 
@@ -165,6 +165,8 @@ That was still not enough with the arms straight up against the ears: what of an
 
 An arm held out under a bowed head, as in a kick at football, made one lock stand straight out like a wire (found by the Keel libraries thread). The arm was level with the lower part of the head and was in the table of its shape, so ends of hair were laid out along it. A lifted arm is now solid and no part of that table, and no hair is moved by the table from more than 20 mm inside it. The check has that pose too: 189 pieces of hair jumped before, by up to 186 mm, and none now.
 
+**A man bun that looked like a lump** (found by the eating thread, on the back of a man's head). Hair was led straight to the outside of the bun, so from the nape and sides it stood off the head like a tent and hid that there was a bun. It now follows the head and goes in at the bun's foot, in every style with a coiled bun. A new check in `programs/checks.cap` measures hair within 25 mm of four kinds of bun: 38,733 of 141,528 places were more than 10 mm off the head before, and 14 of 123,390 are now. The 10 mm is judged: hair drawn back by hand is given about 7 mm of body. After this: none of 254,391 hairs through anybody on the 28 people, 1,452 cut short, and number 7 at fault as before.
+
 **Loose curls, twists and fringes.** After the changes to these, against #1367 at `ecaad3cd`: none of 254,634 hairs through anybody on the same 28 people, and number 7 still at fault, with 181 of 204 long locks hanging. `checks` and `checks_light` pass 105 of 105 with the native compiler; `sweep 7 100` has no style at fault, and in `through 3 12` none of 515,285 hairs went through, both with the C back end.
 
 **Since the styles were sorted,** against #1367 at `10a47061`: none of 254,705 hairs through anybody on the same 28 people, and number 7 still at fault, with 181 of 204 long locks hanging. `checks` and `checks_light` pass 105 of 105, `sweep 7 100` has no style at fault, and in `through 3 12` none of 515,285 hairs went through and 457 were cut short. More are cut short than before (293), because of the next rule.
@@ -282,7 +284,7 @@ These were read as abstracts, single pages or extracts, not whole papers.
 
 ## Checked
 
-`programs/checks.cap` (72) and `programs/checks_light.cap` (33), 105 checks, all passing on this code with the native compiler. They are two programs because together they are more than the native compiler takes in one (250,000 nodes):
+`programs/checks.cap` (73) and `programs/checks_light.cap` (33), 106 checks, all passing on this code with the native compiler. They are two programs because together they are more than the native compiler takes in one (250,000 nodes):
 
 | What | Result |
 |---|---|

@@ -87,4 +87,13 @@ void ties(Tester t){
             if(i<2&&below>sum*13/10){opens+=1;}}}
     t.that(outside*200<=hairs&&hairs>8000,$"tied hair goes through its band: {outside} of {hairs} pass outside it");t.that(strays>50&&strays*25<=hairs&&astray==0,$"and the few that are too short for it or have worked loose lie within 20 mm of the head: {strays}, {astray} further off");t.that(on_ear==0&&tails_==6,$"and no tie is on an ear: {on_ear} of {tails_}");t.that(opens==3,$"a tail is held by its band and opens below it, by three tenths and more: {opens} of 3");
 }
-int main(){Tester t=new Tester{passed:0,failed:0};roots_(t);rods(t);curls(t);tails(t);water(t);catalogue(t);on_heads(t);beards(t);heads(t);ties(t);println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;}
+// Buns: up to the bun, hair lies close to the head all round it, and the bun stands clear. It once went straight to the outside of the bun, in a tent.
+void buns(Tester t){
+    List<string> cuts=new List<string>();cuts.push("Man bun");cuts.push("Low bun");cuts.push("Top knot");cuts.push("Side bun");int beside=0;int off_=0;int most=0;int coiled_=0;
+    for(int i=0;i<4;i+=1){Person p=person_from(31+i*22);p.hair.style=1;p.hair.beard=0;Outfit o=dress(p);o.stand(rest_joints());Skull k=skull_for(o);Hairdo d=do_hair(k,find_style(cuts[i]),dry_hair(hair_type(2)),18);Strands_ s=d.grown(300,900);
+        for(int j=0;j<d.ties().len();j+=1){Tie e=d.ties()[j];if(e.round_!=1){continue;}coiled_+=1;int ring=0;for(int q=0;q<e.line.len();q+=1){P3 v=p_sub(e.line[q],e.at_);int up=dot14(v,e.way);ring=m_max(ring,m_len(p3(v.x-e.way.x*up/16384,v.y-e.way.y*up/16384,v.z-e.way.z*up/16384)));}ring+=e.wide;
+            // Within 25 mm of the bun's side, as seen from straight above it.
+            for(int h=0;h<s.many();h+=1){if(s.kind[h]!=0){continue;}for(int q=s.from[h]+1;q<s.from[h+1];q+=1){P3 a=p3(s.p[q*3]/16,s.p[q*3+1]/16,s.p[q*3+2]/16);P3 v=p_sub(a,e.at_);int up=dot14(v,e.way);if(up< -480){continue;}int far_=m_len(p3(v.x-e.way.x*up/16384,v.y-e.way.y*up/16384,v.z-e.way.z*up/16384));if(far_<=ring+30||far_>ring+400){continue;}beside+=1;int high=height_over(k,a);most=m_max(most,high);if(high>160){off_+=1;}}}}}
+    t.that(coiled_==4&&beside>5000&&off_*200<=beside,$"beside a bun hair lies within 10 mm of the head: {off_} of {beside} places are further off, the furthest {most/16} mm");
+}
+int main(){Tester t=new Tester{passed:0,failed:0};roots_(t);rods(t);curls(t);tails(t);water(t);catalogue(t);on_heads(t);beards(t);heads(t);ties(t);buns(t);println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;}
