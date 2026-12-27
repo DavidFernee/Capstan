@@ -83,8 +83,12 @@ export KeelShade dr_thing_corners() {
     c.set(chance, at.x().by(370).plus(at.z().by(730)).fraction());
     c.otherwise();
     KeelTone way = c.finest(256);                                                  // 2^-24
-    c.set(p, c.input(5).times(v.x()).plus(c.input(6).times(v.y())).plus(c.input(7).times(v.z())).times(way).plus(at));
-    c.set(n, c.input(5).times(w.x()).plus(c.input(6).times(w.y())).plus(c.input(7).times(w.z())).times(way));
+    // Made small before anything is multiplied by them: the exact sums have no room for a far place 2^24 times over.
+    KeelTone right = c.input(5).times(way);
+    KeelTone above = c.input(6).times(way);
+    KeelTone ahead = c.input(7).times(way);
+    c.set(p, right.times(v.x()).plus(above.times(v.y())).plus(ahead.times(v.z())).plus(at));
+    c.set(n, right.times(w.x()).plus(above.times(w.y())).plus(ahead.times(w.z())));
     c.close();
     dr_hand_on(c, p, n, chance);
     c.place(dr_seen_from(c, p));
@@ -196,7 +200,7 @@ KeelTone dr_leaf_lit(KeelShade s, KeelTone p, KeelTone v, KeelTone w0, KeelTone 
     s.set(a, dry.mixed(dry.dot(s.three(350, 500, 150)).mixed(dry, s.number(740)).times(s.three(920, 860, 980)), grass));
     s.set(w, w.plus(s.three(0, 400, 0).times(grass)).unit());
     s.close();
-    s.drop(there.under(30));
+    s.drop(there.below(s.constant(DR_RANGE).w()));
     KeelTone albedo = a.times(chance.by(400).add(800));
     KeelTone facing = w.dot(sun).at_least(0);
     KeelTone back = v.turned().dot(sun).at_least(0).raised(3000);
