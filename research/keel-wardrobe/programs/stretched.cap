@@ -1,0 +1,17 @@
+// Stretch clothes on a plain form, to look at how they are made.     stretched WHO SET POSITION TURN NEAR WIDE
+// WHO: a number of `build_of`; SET: 0 long-sleeved leotard and tights, 1 camisole leotard and tights, 2 sports bra and leggings, 3 close tank and leggings, 4 close T-shirt and men's leggings, 5 crop top and close shorts, 6 unitard, 7 tank leotard alone, 8 cap-sleeved leotard in satin.
+// POSITION: as in research/keel-modern lib/positions; TURN: degrees; NEAR: 0 all of it, 1 a hip, 2 the neck, 3 a knee. The form is linen-coloured and shows only what the clothes leave bare. Writes stretched.png.
+int upto_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+List<Underwear> set_(int k){List<Underwear> l=new List<Underwear>();int ink=0x20232C;
+    if(k<2){l.push(tights().coloured(0xE3C3B4,0,0));if(k==0){l.push(leotard(LeotardKind.LongSleeved).coloured(ink,0,0));}else{l.push(leotard(LeotardKind.Camisole).coloured(0x5A2438,0,0));}}
+    if(k==2||k==3){l.push(leggings().coloured(0x2C4A52,0,0));if(k==2){l.push(exercise_bra().coloured(0x2C4A52,0,0));}else{l.push(close_tank().coloured(0xB8A79A,0,0));}}
+    if(k==4){l.push(mens_leggings().coloured(ink,0,0));l.push(close_tee().coloured(0xD9D8D4,0,0));}
+    if(k==5){l.push(cycling_shorts().coloured(0x3A3550,0,0));l.push(crop_top().coloured(0x8E8BA8,0,0));}
+    if(k==6){l.push(leotard(LeotardKind.Unitard).coloured(0x274A6A,0,0));}if(k==7){l.push(leotard(LeotardKind.Tank).coloured(0x6A7F72,0,0));}if(k==8){l.push(stretch_of(leotard(LeotardKind.CapSleeved),StretchCloth.Satin).coloured(0x5A3A8A,0,0));}return l;}
+int main(){List<Tainted> l=args(6,8,48);if(l.len()!=6){return 2;}int who=upto_(l[0],5000);int k=upto_(l[1],8);int way=upto_(l[2],POSITIONS-1);int turn=upto_(l[3],360);int near=upto_(l[4],3);int wide=upto_(l[5],1600);if(who<0||k<0||way<0||turn<0||near<0||wide<64){return 2;}
+    if(let here=host_start_directory("write,create")){Paints p=paints();Physique b=build_of(who);Stance to=nearest_doable(b,position(way,b));List<Underwear> set=set_(k);List<Sewn> worn=new List<Sewn>();for(int i=0;i<set.len();i+=1){worn.push(underwear_on(set[i],b));println($"{set[i].g.name}: {worn[i].points()} corners cut");}
+        dress_in(worn,b,to,p3(0,-9800,0),14);Rig r=rigged(b,to);Felt f=under_them(b,r);P3 o=r.waist.o;int per=PER_MM;Clay q=body_clay(b,r);Cast skin=q.mould(200,0,p3(o.x-30000,o.y-40000,o.z-30000),p3(o.x+30000,o.y+36000,o.z+30000));skin.f.parts[0]=stock_of(OF_PLAIN,0xBBA68E,0,800);
+        P3 mid=p3(o.x,o.y-60*per,o.z);int lens=88;if(near==1){mid=r.thigh[0].put(30*per,10*per,60*per);lens=420;}if(near==2){mid=r.chest.put(40*per,190*per,60*per);lens=420;}if(near==3){mid=r.shin[0].put(0,0,0);lens=420;}int t=turn*WHOLE_TURN/360;
+        Camera_ c=camera_at(p3(mid.x+((turn_sine_(t)*4200*per)>>20),mid.y+100*per,mid.z+((turn_cosine_(t)*4200*per)>>20)),mid,lens,0,p);c.field=ON_COURT;c.sun=one_long(p3(-60,48,40));
+        Glade? low=none;for(int i=0;i<set.len();i+=1){Carved m=sewn_stretch(set[i],worn[i],b,p.kit(new Strip_{style:0,a:set[i].g.ink[0],b:0,c:0,number:0,cloth:set[i].g.paint}),f,low,false);low=glade(m);println($"{set[i].g.name}: {m.pos.len()/3} corners, {m.tri.len()/3} triangles");c.stand(m);}c.stand(skin.f);
+        if(png_write(here,"stretched.png",c.take(wide,wide*3/2,6))){return 0;}}return 1;}
