@@ -43,10 +43,11 @@ def written(path):
             if s >= 0: w = l[s:].split(); seats[int(w[1])] = [int(x) for x in w[2:5]]; l = l[:s]
             P.append(([int(x) for x in all_[a:e].split()[1:]], numbers(l, 3)))
     return v, f, seats, P
+def unlike(P): return max(len(P) // 2 - 1, 0)                                              # the pose least like the first: the finish, which is the last of the half with the blade out of the water
 def beneath(v, f, P, low, high):                                                            # which of the corners `low` have `high` just outside them in both of two poses: what clothes hide is left out, so that it can never show through
     if not len(low) or not len(high): return low[:0]
     both = np.ones(len(low), bool)
-    for q in (P[0][1], P[len(P) // 2][1]):
+    for q in (P[0][1], P[unlike(P)][1]):
         q = q / 32.; g = f[np.isin(f[:, 0], low) | np.isin(f[:, 0], high)]; n = np.zeros_like(q); a = np.cross(q[g[:, 1]] - q[g[:, 0]], q[g[:, 2]] - q[g[:, 0]])
         for k in range(3): np.add.at(n, g[:, k], a)
         n = n[low]; n /= np.maximum(np.linalg.norm(n, axis=1), 1e-9)[:, None]; t = cKDTree(q[high]); hit = np.zeros(len(low), bool)
@@ -131,14 +132,14 @@ def person(path):
         a = cKDTree(p0[locks]).query(p0[dyed], 6)[0].max(1); mix = np.clip((9. - a) / 5., 0, 1)[:, None] * np.where(p0[dyed, 1] < mid[1] - 28, .8, 1.)[:, None]; v[dyed, 6:9] = np.round(v[dyed, 6:9] * (1 - mix) + tone * mix)
         w, F, moved = shell(v, f, P, p0, mid, locks[~beard] if (~beard).sum() > 1000 else locks, skin_); f = f[~((mat == 3) & ~brow)[f[:, 0]]]; F = F + len(v); v = np.concatenate([v, w]); f = np.concatenate([f, F]); P = [(k, np.concatenate([o, m])) for (k, o), m in zip(P, moved)]; mat = v[:, 9]; p0 = v[:, :3] / 32.; n0 = v[:, 3:6] / 16384.; brow = np.concatenate([brow, np.zeros(len(w), bool)])
     for loose, those in ((1., (mat != 3) & (mat != 4)), (5., mat == 4), (.3, (mat == 3) & ~brow), (1.5, brow)):
-        key = np.round(np.column_stack([p0 / loose, P[len(P) // 2][1] / 32. / loose, mat * 100.])).astype(np.int64); key[~those] = -1; _, first, back = np.unique(key, axis=0, return_index=True, return_inverse=True); to = np.where(those, first[back.ravel()], np.arange(len(v))); f = to[f]
+        key = np.round(np.column_stack([p0 / loose, P[unlike(P)][1] / 32. / loose, mat * 100.])).astype(np.int64); key[~those] = -1; _, first, back = np.unique(key, axis=0, return_index=True, return_inverse=True); to = np.where(those, first[back.ravel()], np.arange(len(v))); f = to[f]
     f = f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])]; f = np.unique(f, axis=0); used = np.unique(f); cloth = used[(mat[used] == 4) | (mat[used] == 11)]; skin = used[mat[used] == 1]
     ours = mat[f[:, 0]] == 1; sewn, seam = met(f[ours], p0); f = np.concatenate([f[~ours], sewn]); wear = f[(mat[f[:, 0]] == 4) | (mat[f[:, 0]] == 11)]; whole = evened(wear, eased(sewn, seam, [o for _, o in P])); used = np.unique(f); whole = evened(wear, over(used[mat[used] == 1], np.unique(wear), f, whole), 10)
     # only below the ribs: a reaching arm really does stretch the cloth of the armpit, which must not be evened away
     worn = np.unique(wear); low, high = np.percentile(p0[worn[mat[worn] == 4], 1], [1, 99]) if (mat[worn] == 4).any() else (0., 1.); up = np.where(mat[worn] == 4, np.clip((.62 - (p0[worn, 1] - low) / (high - low)) / .12, 0, 1), 1.)[:, None]
     for (_, o), q in zip(P, whole): q[worn] = np.round(o[worn] + (q[worn] - o[worn]) * up)
     P = [(k, o) for (k, _), o in zip(P, whole)]; v = v.copy(); v[:, :3] = whole[0]; p0 = v[:, :3] / 32.
-    gone = np.zeros(len(v), bool); gone[beneath(v, f, P, skin, cloth)] = True; print('  hidden', gone.sum(), 'of', len(used)); f = f[~gone[f].all(1)]; places = np.column_stack([p0, P[len(P) // 2][1] / 32., v[:, 6] / 40.]); near = np.linalg.norm(p0[f].mean(1) - mid, axis=1); care = v[:, 6] / 4096.
+    gone = np.zeros(len(v), bool); gone[beneath(v, f, P, skin, cloth)] = True; print('  hidden', gone.sum(), 'of', len(used)); f = f[~gone[f].all(1)]; places = np.column_stack([p0, P[unlike(P)][1] / 32., v[:, 6] / 40.]); near = np.linalg.norm(p0[f].mean(1) - mid, axis=1); care = v[:, 6] / 4096.
     for m in np.unique(mat[f[:, 0]]):
         here = mat[f[:, 0]] == m; want = WANT.get(int(m), 500)
         of = brow[f[:, 0]]; still = np.zeros(len(v), np.uint8)
