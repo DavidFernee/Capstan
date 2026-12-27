@@ -30,8 +30,12 @@ deadline. The library is in two layers:
   dropped and counted as a security event; what authenticates but is refused by the declared
   grammar ends the association.
 
-Out of scope for v0.1, and listed in §10: DNS, TLS, listening sockets of any kind, and multi-handle
-readiness waits.
+Out of scope for v0.1, and listed in §10: listening sockets of any kind, and multi-handle readiness waits.
+
+**Since 27 December 2026** `lib/net/` also has TLS 1.3, certificates, web requests and DNS answers of its
+own, and `lib/net/https.cap` asks a site for a page over the transport above.
+[docs/net/SECURITY-PROOF.md](../net/SECURITY-PROOF.md) says what is proved of them and what is not. On
+Linux a program cannot yet connect to an address that it looked up: an address comes from the operator.
 
 ## 2. Schooner's network decisions in a host library
 
@@ -284,12 +288,11 @@ proves NS1–NS2: the parsers are written to be provable, and the proofs are a n
 
 1. **HOL4 proofs** of the address parsers and the frame parser (NS2): total, accepting exactly the
    canonical forms and the grammar.
-2. **DNS.** A resolver capability bound to named hosts, returning addresses checked against the same
-   class table, so rebinding to a private address is refused at connect time; the resolver itself
-   over this transport, with a total parser for its responses.
-3. **TLS 1.3 client** in Capstan over Seachest, with the hybrid P-384 + ML-KEM-1024 key exchange
-   Aldis P12 needs, certificate verification that ordinary code cannot switch off, and the authority
-   carrying the expected server name or pinned key; then the sealed layer's key from its exporter.
+2. **DNS.** The question and its answer are read and proved (`lib/net/names.cap`). Left: a resolver
+   capability bound to named hosts, returning addresses checked against the same class table, so
+   rebinding to a private address is refused at connect time.
+3. **TLS.** Done for web requests (`lib/net/tls.cap`). Left: the expected server name carried by the authority,
+   and the sealed layer's key from TLS's exporter.
 4. **Server sockets** only through a declared entry point with a policy (R1/R2 of
    PROTECTED-BY-DEFAULT), with `tests/unit/no_listener_api.py` changed with them.
 5. Pinning `lib/net/` like Seachest, attenuation of authorities,

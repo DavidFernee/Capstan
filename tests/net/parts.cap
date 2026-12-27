@@ -1,52 +1,5 @@
 // Lets tests/net/parts.py call the network library: it reads calls from standard input and prints
-// what they gave. A call is a letter, the number of its arguments, and each argument as four bytes of
-// length and its bytes. Everything printed is numbers. For tests only.
-Bytes? part_read(int most) {
-    ByteInt long = 0;
-    for (int i = 0; i < 4; i += 1) {
-        if (let b = read_bytes(1)) { long = (long << 8) | bytes_of_text(b).at(0); } else { return none; }
-    }
-    if (long > most) { return none; }
-    ByteBuffer out = byte_buffer(0);
-    while (out.len() < long) {
-        if (let b = read_bytes(1)) { out.append(bytes_of_text(b)); } else { return none; }
-    }
-    return out.freeze();
-}
-
-void show(Bytes b) {
-    print(" x");
-    for (ByteInt i = 0; i < b.len(); i += 1) {
-        print(".");
-        print(int_to_str(b.at(i)));
-    }
-}
-
-void number(ByteInt n) {
-    print(" ");
-    print(int_to_str(n));
-}
-
-void truth(Tainted bool b) {
-    if (b) { print(" 1"); } else { print(" 0"); }
-}
-
-void maybe(Bytes? b) {
-    if (let it = b) { show(it); } else { print(" none"); }
-}
-
-Bytes arg(List<Bytes> a, int i) {
-    if (i < a.len()) { return a[i]; }
-    return bytes("");
-}
-
-ByteInt eight(List<Bytes> a, int i) {
-    ByteInt n = 0;
-    Bytes b = arg(a, i);
-    for (ByteInt k = 0; k < b.len() && k < 8; k += 1) { n = (n << 8) | b.at(k); }
-    return n;
-}
-
+// what they gave (tests/net/calls.cap). For tests only.
 void segment(NetSegmentResult r) {
     if (let s = r.segment) {
         number(s.from_port); number(s.to_port); number(s.seq); number(s.ack); number(s.flags);
@@ -81,6 +34,18 @@ void name_calls(Bytes call, List<Bytes> a) {
     }
 }
 
+void http_calls(Bytes call, List<Bytes> a, NetHttp h) {
+    if (call == bytes("b")) { net_http_arrived(h, arg(a, 0)); }
+    if (call == bytes("c")) { net_http_line_closed(h, arg(a, 0).len() > 0); }
+    if (call == bytes("t")) { show(net_http_take(h)); }
+    if (call == bytes("g")) {
+        NetHeaderFound f = net_http_header(h, arg(a, 0));
+        truth(f.found);
+        show(f.value);
+    }
+    if (call == bytes("w")) { truth(net_http_is_whole(h)); truth(net_http_is_wrong(h)); number(net_http_status(h)); print(" " + escape_log(net_http_why(h))); }
+}
+
 void tcp_calls(Bytes call, List<Bytes> a, NetTcp t) {
     if (call == bytes("A")) {
         NetPacketResult r = net_packet_open(arg(a, 0), arg(a, 1), arg(a, 2), arg(a, 3));
@@ -101,19 +66,12 @@ void tcp_calls(Bytes call, List<Bytes> a, NetTcp t) {
 
 int main() {
     NetTcp? tcp = none;
+    NetHttp? http = none;
     while (true) {
-        List<Bytes> a = new List<Bytes>();
-        Bytes call = bytes("");
-        if (let head = read_bytes(2)) {
-            Bytes h = bytes_of_text(head);
-            if (h.len() < 2) { return 0; }
-            call = h.slice(0, 1);
-            for (ByteInt i = 0; i < h.at(1); i += 1) {
-                if (let one = part_read(1048576)) { a.push(one); } else { return 1; }
-            }
-        } else {
-            return 0;
-        }
+        Call c = next_call();
+        if (c.what.len() == 0) { return 0; }
+        Bytes call = c.what;
+        List<Bytes> a = c.args;
         if (call == bytes("O")) {
             tcp = net_tcp_open(eight(a, 0), eight(a, 1), eight(a, 2)).tcp;
             Tainted bool made = false;
@@ -131,6 +89,13 @@ int main() {
         }
         if (call == bytes("P") || call == bytes("N") || call == bytes("S") || call == bytes("U")) { packet_calls(call, a); }
         name_calls(call, a);
+        if (call == bytes("h")) { http = net_http_open(eight(a, 0), arg(a, 1).len() > 0).http; }
+        if (let h = http) { http_calls(call, a, h); }
+        if (call == bytes("q")) {
+            List<NetHeader> more = new List<NetHeader>();
+            for (int i = 4; i + 1 < a.len(); i += 2) { more.push(new NetHeader{name: a[i], value: a[i + 1]}); }
+            maybe(net_http_request(arg(a, 0), arg(a, 1), arg(a, 2), more, arg(a, 3)));
+        }
         println("");
         flush();
     }

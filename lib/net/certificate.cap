@@ -37,7 +37,7 @@ DerPart der_none(ByteInt end) { return new DerPart{kind: -1, from: end, to: end}
 
 // The value at `at` in the first `end` bytes of b. A length must be written in as few bytes as it can be.
 //! needs 0 <= at, at <= end, end <= b.len()
-//! gives at <= result.from, result.from <= result.to, result.to <= end, 0 - 1 <= result.kind, result.kind <= 255
+//! gives 0 <= result.from, at <= result.from, result.from <= result.to, result.to <= end, 0 - 1 <= result.kind, result.kind <= 255
 DerPart der_part(Bytes b, ByteInt at, ByteInt end) {
     if (end - at < 2) { return der_none(end); }
     ByteInt kind = b.at(at);
@@ -62,7 +62,7 @@ DerPart der_part(Bytes b, ByteInt at, ByteInt end) {
 
 // The value at `at` if it is of this kind.
 //! needs 0 <= at, at <= end, end <= b.len()
-//! gives at <= result.from, result.from <= result.to, result.to <= end, 0 - 1 <= result.kind, result.kind <= 255
+//! gives 0 <= result.from, at <= result.from, result.from <= result.to, result.to <= end, 0 - 1 <= result.kind, result.kind <= 255
 DerPart der_want(Bytes b, ByteInt at, ByteInt end, int kind) {
     DerPart p = der_part(b, at, end);
     if (p.kind != kind) { return der_none(end); }
@@ -101,7 +101,7 @@ Cert cert_blank(string why) {
 // The two numbers of a signature, side by side, each in 32 or 48 bytes; empty if this is not one.
 //! needs 0 <= from, from <= to, to <= b.len()
 //! gives result.len() <= 96
-Bytes net_signature_numbers(Bytes b, ByteInt from, ByteInt to, ByteInt curve) {
+export Bytes net_signature_numbers(Bytes b, ByteInt from, ByteInt to, ByteInt curve) {
     ByteInt size = 48;
     if (curve == 256) { size = 32; }
     DerPart row = der_want(b, from, to, DER_ROW);
@@ -174,23 +174,35 @@ export ByteInt net_date(ByteInt seconds) {
     if (seconds < 0 || seconds > 253402300799) { return -1; }
     ByteInt days = seconds / 86400;
     ByteInt rest = seconds % 86400;
-    // Count from 1 March of the year 0, so that a leap day is the last of its year.
-    ByteInt z = days + 719468;
-    ByteInt era = z / 146097;
-    ByteInt doe = z % 146097;
-    ByteInt yoe = net_least((doe - doe / 1460 + doe / 36524 - doe / 146096) / 365, 399);
-    ByteInt doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    if (doy < 0 || doy > 366) { return -1; }
-    ByteInt mp = (5 * doy + 2) / 153;
-    ByteInt day = doy - (153 * mp + 2) / 5 + 1;
-    ByteInt month = mp + 3;
-    ByteInt year = era * 400 + yoe;
-    if (month > 12) {
-        month = month - 12;
-        year += 1;
+    ByteInt year = 1970;
+    Tainted bool leap = false;
+    //! keeps 0 <= days, 1970 <= year, year <= 1970 + i
+    for (int i = 0; i < 8029; i += 1) {
+        leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+        ByteInt long = 365;
+        if (leap) { long = 366; }
+        if (days >= long) {
+            days -= long;
+            year += 1;
+        }
     }
-    if (year > 9999 || day < 1 || day > 31) { return -1; }
-    return ((((year * 100 + month) * 100 + day) * 100 + rest / 3600) * 100 + rest % 3600 / 60) * 100 + rest % 60;
+    leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    ByteInt month = 1;
+    //! keeps 0 <= days, 1 <= month, month <= i
+    for (int i = 1; i < 12; i += 1) {
+        ByteInt long = 31;
+        if (month == 4 || month == 6 || month == 9 || month == 11) { long = 30; }
+        if (month == 2) {
+            long = 28;
+            if (leap) { long = 29; }
+        }
+        if (days >= long && month == i) {
+            days -= long;
+            month += 1;
+        }
+    }
+    if (days > 30) { return -1; }
+    return ((((year * 100 + month) * 100 + days + 1) * 100 + rest / 3600) * 100 + rest % 3600 / 60) * 100 + rest % 60;
 }
 
 // Are the n letters of b from `at` those of host from `from`, small or large?
@@ -337,7 +349,7 @@ Cert cert_open(Bytes b, Bytes host) {
     DerPart body = der_want(b, whole.from, whole.to, DER_ROW);
     DerPart way = der_want(b, body.to, whole.to, DER_ROW);
     DerPart sign = der_want(b, way.to, whole.to, DER_BITS);
-    if (whole.kind < 0 || body.kind < 0 || way.kind < 0 || sign.kind < 0 || whole.to != b.len() || sign.to != whole.to || sign.from == sign.to) { return cert_blank("not a certificate"); }
+    if (whole.kind < 0 || body.kind < 0 || way.kind < 0 || sign.kind < 0 || whole.to != b.len() || sign.to != whole.to || sign.from >= sign.to) { return cert_blank("not a certificate"); }
     if (b.at(sign.from) != 0) { return cert_blank("not a certificate"); }
     Bytes how = b.slice(way.from, way.to);
     ByteInt by = 0;

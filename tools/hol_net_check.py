@@ -17,12 +17,76 @@ _spec = importlib.util.spec_from_file_location("halyard_reader", os.path.join(RO
 reader = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(reader)
 
+# Seachest's side of a connection is not read: what the notes there say of each function is taken as
+# given, and its opaque struct is a thing with no parts to look at.
+OUTSIDE = {"lib/net/tls_keys.cap"}
+
+
+class Program(reader.Program):
+    def __init__(self):
+        super().__init__()
+        self.structs["SeachestModule"], self.always["SeachestModule"], self.items["SeachestModule"] = {}, [], {}
+        self.closed.add("SeachestModule")
+
+    def read(self, path, text):
+        if path not in OUTSIDE:
+            return super().read(path, text)
+        p = reader.Parser(reader.tokens(text, path), path)
+        while p.kind() != "end":
+            notes, line = p.only(p.notes(), "needs", "gives"), p.line()
+            if p.peek() == "export":
+                p.next()
+            if p.peek() == "opaque":
+                p.next()
+                p.eat("struct")
+                n = p.name()
+                p.skip_block()
+                self.once(self.structs, n, {}, line)
+                self.closed.add(n)
+                self.always[n], self.items[n] = [], {}
+            elif p.peek() == "struct":
+                p.next()
+                n, fields = p.name(), {}
+                p.eat("{")
+                while p.peek() != "}":
+                    t = p.type()
+                    fields[p.name()] = t
+                    p.eat(";")
+                p.eat("}")
+                self.once(self.structs, n, fields, line)
+                self.always[n], self.items[n] = [], {}
+            else:
+                t, n = p.type(), p.name()
+                p.eat("(")
+                params = []
+                while p.peek() != ")":
+                    pt = p.type()
+                    params.append((p.name(), pt))
+                    if p.peek() != ")":
+                        p.eat(",")
+                p.eat(")")
+                p.skip_block()
+                self.once(self.functions, n, dict(name=n, type=t, params=params, body=[], notes=notes, line=line, outside=True), line)
+
+
+class Follower(reader.Follower):
+    def function(self, name):
+        if not self.p.functions[name].get("outside"):
+            super().function(name)
+
+
+reader.Program, reader.Follower = Program, Follower
 reader.Solver.hops = 16      # a header is written a number at a time
-reader.FILES = ["lib/net/wire.cap", "lib/net/packet.cap", "lib/net/tcp.cap", "lib/net/names.cap"]
+reader.FILES = ["lib/net/wire.cap", "lib/net/packet.cap", "lib/net/tcp.cap", "lib/net/names.cap", "lib/net/tls_keys.cap", "lib/net/certificate.cap",
+                "lib/net/tls.cap", "lib/net/http.cap"]
 reader.ENTRIES = ["net_packet_open", "net_neighbour_answer", "net_datagram_open", "net_datagram_frame", "net_segment_open", "net_segment_frame",
                   "net_tcp_open", "net_tcp_is_open", "net_tcp_is_over", "net_tcp_why", "net_tcp_say", "net_tcp_end", "net_tcp_drop", "net_tcp_take",
                   "net_tcp_heard_all", "net_tcp_arrived", "net_tcp_next",
-                  "net_name_ok", "net_address_public", "net_dns_question", "net_dns_open"]
+                  "net_name_ok", "net_address_public", "net_dns_question", "net_dns_open", "net_hex", "net_date", "net_chain_open",
+                  "net_tls_open", "net_tls_is_open", "net_tls_is_over", "net_tls_why", "net_tls_heard_all", "net_tls_next", "net_tls_say", "net_tls_end",
+                  "net_tls_line_closed", "net_tls_take", "net_tls_arrived",
+                  "net_http_request", "net_http_open", "net_http_is_whole", "net_http_is_wrong", "net_http_why", "net_http_status", "net_http_take",
+                  "net_http_header", "net_http_arrived", "net_http_line_closed"]
 reader.OUT = "lib/hol/net_checks.cap"
 reader.HEADER = """// Every statement that must be true for the network library never to fail, on anything it is sent.
 //

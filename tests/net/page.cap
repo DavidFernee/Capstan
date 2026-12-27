@@ -1,0 +1,38 @@
+// Asks a server on this machine for one page through lib/net/https.cap. For tests/net/page.py only.
+//
+//     page ADDRESS SECONDS HOST PATH CURVE POINT UNTIL MOST BODY
+//
+// The one root is given as its curve, its point in hexadecimal and its last day; its name is "Root".
+
+ByteInt whole(Tainted s) {
+    if (let n = validate_int(s)) { return n; }
+    return 0;
+}
+
+int main() {
+    List<Tainted> a = args(9, 65536, 131072);
+    if (a.len() != 9) { return 2; }
+    // The name as a certificate has it: one part, a common name, in UTF-8.
+    List<NetRoot> roots = new List<NetRoot>();
+    roots.push(new NetRoot{name: net_hex(bytes("300f310d300b06035504030c04526f6f74")), curve: whole(a[4]), point: net_hex(bytes_of_text(a[5])), until: whole(a[6])});
+    List<NetHeader> more = new List<NetHeader>();
+    more.push(new NetHeader{name: bytes("x-from"), value: bytes("capstan")});
+    Bytes way = bytes("GET");
+    if (a[8].len() > 0) { way = bytes("POST"); }
+    if (let site = host_arg_address(0)) {
+        if (let clock = host_clock()) {
+            if (let may = host_tcp4(site, 16777216, 1, "loopback")) {
+                NetDeadline d = net_deadline_after(clock, 10000);
+                TcpStream line = tcp_connect(may, d);
+                NetHttpsAnswer r = net_https_ask(seachest_open(), line, roots, whole(a[1]), way, bytes_of_text(a[2]), bytes_of_text(a[3]),
+                    more, bytes_of_text(a[8]), whole(a[7]), d);
+                if (r.refused != "") { println("refused: " + r.refused); return 0; }
+                println(int_to_str(r.status));
+                for (ByteInt i = 0; i < r.body.len(); i += 1) { print(int_to_str(r.body.at(i)) + " "); }
+                println("");
+                return 0;
+            }
+        }
+    }
+    return 1;
+}

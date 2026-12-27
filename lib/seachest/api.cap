@@ -1682,7 +1682,8 @@ const int SEACHEST_TLS_HYBRID = 4589;           // SecP384r1MLKEM1024
 // Records sealed or opened under one key: below AES-GCM's 2^24.5 (RFC 9846, 5.5).
 const int SEACHEST_TLS_MAX_RECORDS = 16777216;
 const int SEACHEST_TLS_UPDATE_AT = 8388608;
-const int SEACHEST_TLS_MAX_INNER = 16640;       // 2^14 + 256
+// The most in one record, 2^14 + 256 (RFC 9846, 5.2), and in the messages of a handshake.
+const int SEACHEST_TLS_MAX_INNER = 16640;
 const int SEACHEST_TLS_MAX_TRANSCRIPT = 1048576;
 
 private const int SEACHEST_TLS_STARTED = 1;
@@ -1861,7 +1862,7 @@ SeachestBytes seachest_tls_seal(SeachestTls t, List<Tainted int> inner) {
             List<Tainted int> head = seachest_tls_head(inner.len() + 16);
             match (sc_gcm_seal(seachest_slice(way.key.cell.bytes, 0, 32), iv, head, inner)) {
                 case Ok(sealed) { return SeachestBytes.Ok(seachest_concat(head, sealed), false); }
-                case Fail(_why) { }
+                case Fail(_why) {}
             }
         }
     }
@@ -1879,7 +1880,7 @@ SeachestBytes seachest_tls_open(SeachestTls t, List<Tainted int> sealed) {
             way.records += 1;
             match (sc_gcm_open(seachest_slice(way.key.cell.bytes, 0, 32), iv, seachest_tls_head(sealed.len()), sealed)) {
                 case Ok(inner) { return SeachestBytes.Ok(inner, false); }
-                case Fail(_why) { }
+                case Fail(_why) {}
             }
         }
     }
@@ -1900,11 +1901,12 @@ void seachest_tls_close(SeachestTls t) {
 // May the connection take this step? stage 0: any at which there are traffic keys. If not, it is over.
 private bool seachest_tls_may(SeachestTls t, int stage, List<Tainted int> input) {
     SeachestModule m = t.session.module;
-    bool right = t.stage == stage || (stage == 0 && t.stage >= SEACHEST_TLS_AGREED && t.stage <= SEACHEST_TLS_OPEN);
-    if (right && t.session.open && input.len() <= SEACHEST_TLS_MAX_TRANSCRIPT && seachest_bytes_valid(input)
-        && seachest_ready(m, SEACHEST_CAST_HKDF | SEACHEST_CAST_HMAC | SEACHEST_CAST_SHA512 | SEACHEST_CAST_GCM)
-        && seachest_secret_room(t.session, 8) == "") { return true; }
-    return seachest_tls_refuse(t);
+    bool any = stage == 0;
+    if (t.stage != stage && (!any || t.stage == SEACHEST_TLS_STARTED || t.stage == SEACHEST_TLS_CLOSED)) { return seachest_tls_refuse(t); }
+    if (!t.session.open || input.len() > SEACHEST_TLS_MAX_TRANSCRIPT || !seachest_bytes_valid(input)) { return seachest_tls_refuse(t); }
+    if (!seachest_ready(m, SEACHEST_CAST_HKDF | SEACHEST_CAST_HMAC | SEACHEST_CAST_SHA512 | SEACHEST_CAST_GCM)) { return seachest_tls_refuse(t); }
+    if (seachest_secret_room(t.session, 8) != "") { return seachest_tls_refuse(t); }
+    return true;
 }
 
 private bool seachest_tls_refuse(SeachestTls t) {
