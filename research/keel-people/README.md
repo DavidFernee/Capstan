@@ -1,6 +1,6 @@
 # Keel people
 
-One of Keel's shared people, with what they wear, made into a file that a page or a crowd can draw by the hundred: a few thousand triangles, in four sizes, and two pictures that carry what so few triangles can't (colour, folds, pores, seams, stubble).
+One of Keel's shared people, with what they wear, made into a file that a page or a crowd can draw by the hundred: four sizes, from about 23,000 triangles for somebody near to 640 for somebody far off, and two pictures that carry what so few triangles can't (colour, folds, pores, seams, stubble).
 
 Nothing of anybody is made here. Bodies, faces, skin, hair and shoes come from `keel-athletes` and what it stands on, clothes from `keel-modern` and `keel-wardrobe`. When those get better, run this again: no program that uses the files has to change.
 

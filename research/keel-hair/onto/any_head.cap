@@ -1,7 +1,7 @@
 // Keel hair: any head. Hair for a head and body from anywhere, given as triangles. It takes the place of lib/scalp, which is for #1219's people.
 //
 //   Mould m=mould_of(chin,mouth,nose,crown,ear);      heights above the eyes, tenths of a millimetre
-//   m.skin(ax,ay,az,bx,by,bz,cx,cy,cz,ON_SKIN);       one triangle of the head or body after another; ON_EAR for an ear; ON_BODY for what is below the head; ON_CLOTH for what is worn; ON_LIMB for an arm held up beside the head, all facing out; ON_SLEEVE for what is worn on it
+//   m.skin(ax,ay,az,bx,by,bz,cx,cy,cz,ON_SKIN);       one triangle of the head or body after another; ON_EAR for an ear; ON_BODY for what is below the head; ON_CLOTH for what is worn; ON_LIMB for an arm held up beside the head, all facing out; ON_SLEEVE for what is worn on it; ON_HELD for an arm lifted under the chin
 //   m.hairline(i,y);                                  where hair begins, i 0 (ahead) to 64 (behind), tenths of a millimetre above the eyes
 //   m.leans(x,y,z);                                   which way is down, 16384ths, for a head that is not held level
 //   Skull k=m.done();                                 and then do_hair(k,style,hair,gap) as for anybody
@@ -9,7 +9,7 @@
 // Places are 1/16 mm from between the ear holes at the height of the eyes: -x ahead, y up, z to the head's own left. Hairdo's places are too, but
 // lifted by EYES_AT, for the library counts heights from the ground. Heights in a style are those of #1219's heads, and are matched to this one's
 // chin, mouth, nose, eyes and crown.
-export const int ON_SKIN=0;export const int ON_EAR=1;export const int ON_BODY=2;export const int ON_CLOTH=3;export const int ON_LIMB=4;export const int ON_SLEEVE=5;
+export const int ON_SKIN=0;export const int ON_EAR=1;export const int ON_BODY=2;export const int ON_CLOTH=3;export const int ON_LIMB=4;export const int ON_SLEEVE=5;export const int ON_HELD=6;
 export const int EYES_AT=26515;                   // 1657.2 mm, 1/16 mm
 const int ROUND_ABOUT=256;const int UP_ROWS=64;const int LOW_ROWS=112;const int LOW_STEP=20;       // the fine map: 1.4 degrees round and up, and 1.25 mm down
 export struct Person { List<int> edge; }          // where hair begins, in a style's heights, by 64ths of half a turn
@@ -22,7 +22,7 @@ export struct Owner { Sculpt_ made;Person who;List<int> brows;List<int> fine_;Li
 export struct Mould { bool limbs;List<int> t;List<int> fat;List<bool> arm;List<int> sum;List<int> count;Skull k;Owner o;
     void skin(int ax,int ay,int az,int bx,int by,int bz,int cx,int cy,int cz,int what){
         int e=EYES_AT;List<int> l=self.t;l.push(ax);l.push(ay+e);l.push(az);l.push(bx);l.push(by+e);l.push(bz);l.push(cx);l.push(cy+e);l.push(cz);int thin=0;if(what==ON_EAR){thin=300;}if(what==ON_CLOTH&&m_max(ay,m_max(by,cy))> -3000){thin=520;}          // ears, and the rim of a collar, are thinner than the grid can tell
-        if(what==ON_LIMB){thin=ARM_;}bool low=what>=ON_BODY;self.fat.push(thin);self.arm.push(what>=ON_LIMB);
+        if(what==ON_LIMB){thin=ARM_;}bool low=what>=ON_BODY;self.fat.push(thin);self.arm.push(what==ON_LIMB||what==ON_SLEEVE);if(what==ON_HELD){return;}
         if(what>=ON_LIMB){self.limbs=true;return;}                  // hair goes round it, but it is no part of the shape of the head, that hair is laid along
         int wide=m_max(m_abs(ax-bx)+m_abs(ay-by)+m_abs(az-bz),m_abs(ax-cx)+m_abs(ay-cy)+m_abs(az-cz));if(ay< -4200&&low){return;}int m=m_clamp(wide/18+1,1,40);if(low){m=m_clamp(wide/40+1,1,24);}
         for(int i=0;i<=m;i+=1){for(int j=0;j<=m-i;j+=1){int h=m-i-j;int x=(ax*i+bx*j+cx*h)/m;int y=(ay*i+by*j+cy*h)/m+e;int z=(az*i+bz*j+cz*h)/m;touched(self.k,self.k.eared,x,y,z);if(what==ON_EAR){continue;}touched(self.k,self.k.bare,x,y,z);if(what==ON_SKIN){self.near_by(x,y,z);}}}}
