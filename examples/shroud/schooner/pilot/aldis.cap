@@ -226,7 +226,7 @@ int one_said(Screen s, Said q, int x, int y, int w, bool ink) {
         Tainted int bw = clamp_in(wide / pts(1) + 34, 110, most);
         Tainted int bx = x; if (q.mine) { bx = x + w - bw; }
         p.rounded(bx, top, bw, bh, 11, c);
-        for (int i = 0; i < rows; i += 1) { draw_glyphs(p.cv, s.fonts[SANS], tenths(150), cps, lines[i * 2], lines[i * 2 + 1], (bx + 16) * pts(1), pts(top + 24 + i * 21), A_INK); }
+        for (int i = 0; i < rows; i += 1) { quick_glyphs(p.cv, s.fonts[SANS], tenths(150), cps, lines[i * 2], lines[i * 2 + 1], (bx + 16) * pts(1), pts(top + 24 + i * 21), A_INK); }
         p.saying(said_at(s.d, q), bx + bw - 14, top + bh - 9, SANS, 116, A_FAINT, AT_RIGHT);
         top += bh + 8;
     }
@@ -292,8 +292,8 @@ void conversation(Screen s, int x, int y, int w, int h) {
     p.cv.push_clip(rect(pts(tx + 8), pts(foot + 14), pts(tw - 16), pts(36)));
     Tainted int before = text_width(s.fonts[SANS], tenths(150), cps, 0, clamp_in(t.caret, 0, cps.len()));
     Tainted int slide = max_in(0, before - pts(tw - 30));
-    draw_glyphs(p.cv, s.fonts[SANS], tenths(150), cps, 0, cps.len(), pts(tx + 12) - slide, pts(foot + 37), A_INK);
-    if (t.caret >= 0) { p.cv.fill_rect(rect(pts(tx + 12) - slide + before, pts(foot + 22), 3 * FX, pts(20)), solid(0xFFC2541E)); }
+    quick_glyphs(p.cv, s.fonts[SANS], tenths(150), cps, 0, cps.len(), pts(tx + 12) - slide, pts(foot + 37), A_INK);
+    if (t.caret >= 0) { quick_rect(p.cv, rect(pts(tx + 12) - slide + before, pts(foot + 22), 3 * FX, pts(20)), 0xFFC2541E); }
     else if (cps.len() == 0) { p.saying(s.one("Message {0}", taint(first_name(t.who))), tx + 12, foot + 37, SANS, 146, A_FAINT, AT_LEFT); }
     p.cv.pop_clip();
     s.spotting(tx, foot + 12, tw, 40, ACT_FOUND, 3, s.one("Message {0}", taint(contact_name(t.who))), false);

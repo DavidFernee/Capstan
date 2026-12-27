@@ -7,7 +7,6 @@
 
 export const int LAYER_CLOCK = 10;         // 0 to 5 are the programs' windows
 export const int LAYER_CARRY = 11;
-export const int LAYER_DRESS = 12;
 export const int LAYER_SHELF = 13;
 export const int LAYER_RAIL = 14;
 export const int LAYER_SHEET = 15;
@@ -19,6 +18,7 @@ export struct Layer {
     int w;
     int h;
     bool changed;
+    bool band;          // of a window: nothing has changed but its band, the top BAND points
 }
 
 export const int THUMB_W = 400 * DOTS;
@@ -66,36 +66,47 @@ export Tainted display_says(Screen s, int k) {
     return s.d.words.of("That file could not be read as a picture or an animation");
 }
 
+// What each layer other than a window shows, and so which of them a change means. It stands until the layer is drawn.
+void note_due(Desk d) {
+    if (d.home_dirty) { d.due[0] = true; d.due[1] = true; }
+    if (d.time_dirty) { d.due[0] = true; d.due[4] = true; }
+    if (d.cards_dirty) { d.due[1] = true; }
+    if (d.shelf_dirty) { d.due[3] = true; }
+    if (d.rail_dirty) { d.due[4] = true; }
+    if (d.sheet_dirty) { d.due[5] = true; }
+    d.home_dirty = false; d.time_dirty = false; d.cards_dirty = false; d.shelf_dirty = false; d.rail_dirty = false; d.sheet_dirty = false;
+}
+
 export List<Layer> layers(Screen s) {
-    Desk d = s.d;
+    Desk d = s.d; note_due(d);
     List<Layer> l = new List<Layer>();
     int foot = d.h - SHELF_H - 6;
     if (d.narrow()) { foot = d.h - SHELF_H + 2; }
-    l.push(new Layer{id: LAYER_CLOCK, x: 0, y: RAIL_H, w: clock_w(d), h: clock_h(d), changed: d.home_dirty || d.time_dirty});
+    l.push(new Layer{id: LAYER_CLOCK, x: 0, y: RAIL_H, w: clock_w(d), h: clock_h(d), changed: d.due[0], band: false});
     int cx = 40; if (d.narrow()) { cx = 12; }
-    if (d.cards() > 0) { l.push(new Layer{id: LAYER_CARRY, x: cx - card_margin(d), y: foot - carry_h(d) - 14, w: carry_w(d), h: carry_h(d), changed: d.home_dirty || d.cards_dirty}); }
-    int dx = d.w - dress_w() - 40; if (d.narrow()) { dx = d.w - dress_w() - 12; }
-    int dy = foot - 50; if (d.w < 1100) { dy = RAIL_H + 14; }
-    l.push(new Layer{id: LAYER_DRESS, x: dx, y: dy, w: dress_w(), h: 36, changed: d.home_dirty});
+    if (d.cards() > 0) { l.push(new Layer{id: LAYER_CARRY, x: cx - card_margin(d), y: foot - carry_h(d) - 14, w: carry_w(d), h: carry_h(d), changed: d.due[1], band: false}); }
     for (int i = 0; i < d.order.len(); i += 1) {
         Win v = d.wins[d.order[i]];
-        if (v.up && !v.hidden) { l.push(new Layer{id: d.order[i], x: v.x, y: v.y, w: v.w, h: v.h, changed: v.dirty}); }
+        bool band = v.band_front != (d.front() == d.order[i]);
+        if (v.up && !v.hidden) { l.push(new Layer{id: d.order[i], x: v.x, y: v.y, w: v.w, h: v.h, changed: v.dirty || band, band: band && !v.dirty}); }
     }
-    l.push(new Layer{id: LAYER_SHELF, x: (d.w - shelf_w(d)) / 2, y: d.h - SHELF_H, w: shelf_w(d), h: SHELF_H, changed: d.rail_dirty});
+    l.push(new Layer{id: LAYER_SHELF, x: (d.w - shelf_w(d)) / 2, y: d.h - SHELF_H, w: shelf_w(d), h: SHELF_H, changed: d.due[3], band: false});
     // The menu hangs under its own button; the other sheets, in the middle.
     int sx = (d.w - sheet_w(d)) / 2; if (d.sheet == SHEET_MENU) { sx = int_min(12, sx); }
-    if (d.sheet != SHEET_NONE) { l.push(new Layer{id: LAYER_SHEET, x: sx, y: RAIL_H - 2, w: sheet_w(d), h: sheet_h(d), changed: d.sheet_dirty}); }
-    l.push(new Layer{id: LAYER_RAIL, x: 0, y: 0, w: d.w, h: RAIL_H, changed: d.rail_dirty || d.time_dirty});
+    if (d.sheet != SHEET_NONE) { l.push(new Layer{id: LAYER_SHEET, x: sx, y: RAIL_H - 2, w: sheet_w(d), h: sheet_h(d), changed: d.due[5], band: false}); }
+    l.push(new Layer{id: LAYER_RAIL, x: 0, y: 0, w: d.w, h: RAIL_H, changed: d.due[4], band: false});
     return l;
 }
 
-// Draws one layer. Its picture is s.p.cv.pm and what can be pressed on it is s.spots,
+// The layers, back to front. One that isn't marked as changed looks as it did when it was last drawn, also a window
+// that has been closed since: keep what was drawn, and show it again. fresh_test.sh checks that.
+//
+// Draws one layer, which then no longer counts as changed. Its picture is s.p.cv.pm and what can be pressed on it is s.spots,
 // until the next is drawn.
-export void draw(Screen s, int id) {
-    Desk d = s.d;
+export void draw(Screen s, int id) { draw_only(s, id); drawn(s, id); }
+void draw_only(Screen s, int id) {
     if (id == LAYER_CLOCK) { draw_clock(s); }
     if (id == LAYER_CARRY) { draw_carry(s); }
-    if (id == LAYER_DRESS) { draw_dress(s); }
     if (id == LAYER_SHELF) { draw_shelf(s); }
     if (id == LAYER_RAIL) { draw_rail(s); }
     if (id == LAYER_SHEET) { draw_sheet(s); }
@@ -105,19 +116,33 @@ export void draw(Screen s, int id) {
     if (id == AT_DRAFTING) { draw_drafting(s); }
     if (id == AT_PHOTOS) { draw_photos(s); }
     if (id == AT_ANCHOR) { draw_anchor(s); }
-    if (id >= 0 && id < PROGRAMS) { d.wins[id].dirty = false; }
+}
+// Says that a layer no longer counts as changed. draw() does by itself. Whoever draws one in parts, with draw_part(), can
+// say it as soon as the first is drawn: if anything changes before the last one is, the layer counts as changed again.
+export void drawn(Screen s, int id) {
+    if (id >= 0 && id < PROGRAMS) { s.d.wins[id].dirty = false; s.d.wins[id].band_front = s.d.front() == id; }
+    if (id >= LAYER_CLOCK) { s.d.due[id - LAYER_CLOCK] = false; }
+}
+// A window or a sheet before there is anything in it, to show at once while the rest is drawn. It still counts as changed.
+export void draw_frame(Screen s, int id) {
+    if (id >= 0 && id < PROGRAMS) { Win v = s.d.wins[id]; s.start(v.w, v.h); s.band(id, ""); }
+    if (id == LAYER_SHEET) { white_base(s, sheet_w(s.d), sheet_h(s.d)); }
 }
 // Draws only what lies in one box of a layer, in points from its corner, which is much quicker. The rest of s.p.cv.pm is
-// then no picture of anything. The layer still counts as changed, so that all of it is drawn later.
+// then no picture of anything. The layer still counts as changed until drawn() is called. Drawn in parts, it comes out as drawn at once.
 export void draw_part(Screen s, int id, int x, int y, int w, int h) {
-    s.part = rect(x * DOTS, y * DOTS, w * DOTS, h * DOTS);
-    draw(s, id);
+    s.part = rect(pts(x), pts(y), pts(w), pts(h));
+    draw_only(s, id);
     s.part = none;
-    if (id >= 0 && id < PROGRAMS) { s.d.wins[id].dirty = true; }
 }
-// Once every changed layer has been drawn.
-export void settled(Screen s) {
-    s.d.home_dirty = false; s.d.cards_dirty = false; s.d.time_dirty = false; s.d.rail_dirty = false; s.d.sheet_dirty = false;
+
+// Draws lines y to y + h of the menu, or another sheet, while it isn't up, for no reason but that the fonts keep each letter
+// they have drawn: the first time it is asked for, it comes as quickly as the second. Nothing on any layer changes.
+export void draw_ahead(Screen s, int sheet, int y, int h) {
+    if (sheet != SHEET_MENU && sheet != SHEET_PICTURE) { return; }
+    int was = s.d.sheet; s.d.sheet = sheet;
+    draw_part(s, LAYER_SHEET, 0, y, 4000, h);
+    s.d.sheet = was;
 }
 
 export void press(Screen s, int act, int n) { s.d.act(act, n); }
@@ -170,7 +195,7 @@ export void own_picture(Screen s, Pixmap small) {
     if (small.w != THUMB_W || small.h != THUMB_H) { return; }
     int sum = 0; Tainted int all = 0;
     for (int y = 30; y < 170; y += 3) { for (int x = 16; x < 330; x += 3) {
-        Tainted int c = small.px[y * THUMB_W + x];
+        Tainted int c = small.px[y * DOTS / 2 * THUMB_W + x * DOTS / 2];
         all += (ch_r(c) * 54 + ch_g(c) * 183 + ch_b(c) * 19) >> 8; sum += 1;
     } }
     s.d.own_light = false;

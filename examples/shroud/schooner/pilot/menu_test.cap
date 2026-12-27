@@ -61,6 +61,11 @@ int main() {
     d.act(ACT_MENU, 0); bad += wrong(reply_state(d.work.end) != REPLY_WAITING && sends_left(d.helpers) == left, "opening the menu sends nothing");
     d.act(ACT_SHEET_YES, 0); d.lower_sheet(); bad += wrong(reply_state(d.work.end) != REPLY_WAITING && sends_left(d.helpers) == left, "nor does a yes meant for something else");
     d.act(ACT_ASKING, 0); d.act(ACT_SHEET_YES, 0); bad += wrong(reply_state(d.work.end) == REPLY_WAITING && sends_left(d.helpers) == left - 1, "Send sends it, once");
+    // The whole row, off and on. What is opened meanwhile doesn't bring it back; turning it on brings back every card.
+    d.act(ACT_PUT_BY, 1); d.lower_sheet(); menu_act(d, ACT_MENU, 0); menu_act(d, ACT_VERB, DO_CARDS); bad += wrong(d.cards() == 0 && !d.cards_on && d.sheet == SHEET_NONE, "the row off");
+    d.open(AT_LETTERS); bad += wrong(d.cards() == 0, "and it stays off"); bad += wrong(d.items.len() == things && d.grants.len() == held_now, "with nothing else touched");
+    menu_act(d, ACT_MENU, 0); menu_act(d, ACT_VERB, DO_CARDS); bad += wrong(d.cards() == CARDS && d.cards_on, "and on again");
+    d.act(ACT_CARDS, 0); bad += wrong(d.cards() == 0, "by its own x"); d.act(ACT_CARDS, 1);
     if (bad == 0) { println("menu: every check passed"); return 0; }
     println($"menu: {bad} wrong"); return 1;
 }
