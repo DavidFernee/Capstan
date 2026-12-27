@@ -1,0 +1,94 @@
+// Up again, whichever way somebody has come to lie or sit on the ground: what any athlete does after a fall, a dive or a tackle when nobody has said otherwise.
+//
+//   if(is_down(body,pose)){Movement m=up_again(body,pose,where,LEFT_SIDE,HURRY_UP);}      where: their hips, 1/32 mm; the hand they push with when it could be either; as long as it would take from the back
+//   Movement all=and_up_again(body,fell,LEFT_SIDE,HURRY_UP);                              a whole movement and then that, or the movement as it was if it ends on their feet
+//
+// Off the back and off either side they go as lib/off_the_back and lib/off_the_side have it, and from sitting they join the first of these where it has them sitting. Off the front they go
+// by hands and knees, as lib/off_the_front has it. How they gather themselves to begin is by eye.
+// Needs lib/off_the_front before it.
+export enum Lying { OffTheGround, OnTheBack, OnTheLeft, OnTheRight, OnTheFront }
+const int RESTS_=45;                                                       // mm they may be higher than they would rest and they are still down
+const int SITS_=-58;                                                       // degrees the hips lean back, and somebody is sitting and not lying
+const int DRAWN_IN_=1500;                                                  // mm/s, about as fast as a hand or a foot is drawn in
+export P3 round_by_(P3 a,int yaw){int c=tenths_cosine_(yaw)>>10;int s=tenths_sine_(yaw)>>10;return p3((a.x*c+a.z*s)>>10,a.y,(a.z*c-a.x*s)>>10);}
+// A copy of a pose turned to the left by tenths of a degree, over the spot.
+export Stance faces_round_(Stance a,int yaw){Stance p=stance_between(a,a,0,1);p.n[0]=0;p.n[2]=0;for(int k=0;k<3;k+=1){p.finely(k,p.fine(k*3)+yaw*64/10,p.fine(k*3+1),p.fine(k*3+2));}for(int s=0;s<2;s+=1){for(int k=0;k<9;k+=1){if(k!=7){P3 v=round_by_(p.w(s,k),yaw);p.n[12+s*27+k*3]=v.x;p.n[14+s*27+k*3]=v.z;}}}return p;}
+Stance put_at_(Physique b,Stance a,int y){Stance p=stance_between(a,a,0,1);p.n[0]=0;p.n[2]=0;hips_to_(b,p,y);return p;}
+// Which way up they are, where their hips are so high.
+export Lying lies_how(Physique b,Stance a,int y){if(y>rests_at_(b,a)+RESTS_*PER_MM){return Lying.OffTheGround;}At_ c=a.frame_(1);At_ h=a.frame_(0);int front=(c.z.y+h.z.y)/2;int upright=(c.y.y+h.y.y)/2;
+    if(front<-WHOLE*6/10){return Lying.OnTheFront;}if(front>WHOLE*6/10||upright>WHOLE*6/10){return Lying.OnTheBack;}if(c.x.y+h.x.y<0){return Lying.OnTheLeft;}return Lying.OnTheRight;}
+export bool is_down(Physique b,Stance a,int y){match(lies_how(b,a,y)){case OffTheGround{return false;}case OnTheBack{}case OnTheLeft{}case OnTheRight{}case OnTheFront{}}return true;}
+// The turns of one part named the way that is nearest to how they are now: over the top or round the other way comes to the same.
+P3 near_turns_(P3 now,P3 to){P3 a=nearest_round_(now,to);P3 b=nearest_round_(now,p3(to.x+180*64,180*64-to.y,to.z+180*64));if(turns_apart_(now,b)<turns_apart_(now,a)){return b;}return a;}
+int turns_apart_(P3 a,P3 b){return m_abs(a.x-b.x)+m_abs(a.y-b.y)+m_abs(a.z-b.z);}
+int near_turn_(int now,int to){int d=one_turn((to-now)*10/64);return now+d*64/10;}
+P3 nearest_round_(P3 now,P3 to){return p3(near_turn_(now.x,to.x),near_turn_(now.y,to.y),near_turn_(now.z,to.z));}
+// `e` of the way, of 1024, from how they lie to how the getting up begins, both over the spot and at their own height.
+Stance gathers_(Physique b,Stance from_,Stance to,int e){Rig ra=boned(b,from_);Rig rb=boned(b,to);Stance p=stance_between(from_,to,e,1024);p.on=-1;p.n[0]=0;p.n[2]=0;
+    for(int k=0;k<3;k+=1){P3 a=p3(from_.fine(k*3),from_.fine(k*3+1),from_.fine(k*3+2));P3 z=near_turns_(a,p3(to.fine(k*3),to.fine(k*3+1),to.fine(k*3+2)));p.finely(k,a.x+(z.x-a.x)*e/1024,a.y+(z.y-a.y)*e/1024,a.z+(z.z-a.z)*e/1024);}
+    // The limbs go with the trunk, each about its own joint; and then whatever would be in the ground is lifted out of it.
+    List<int> ta=joint_angles_of(ra);List<int> tb=joint_angles_of(rb);At_ pa=from_.frame_(0);At_ pb=to.frame_(0);At_ pn=p.frame_(0);At_ ca=from_.frame_(1);At_ cb=to.frame_(1);At_ cn=p.frame_(1);
+    for(int s=0;s<2;s+=1){for(int k=0;k<9;k+=1){if(k==7||k==2||k==3){continue;}if(k<2){P3 goes=carried_between_(ca,from_.w(s,k),cb,to.w(s,k),cn,e);P3 fa=told_in_(ca,one_long(from_.w(s,k)));P3 fz=told_in_(cb,one_long(to.w(s,k)));if(k==1&&dot_(fa,fz)<0){goes=out_of_(cn,round_outside_(fa,fz,1-2*s,e));}set_way_(p,s,k,goes);}else{set_way_(p,s,k,carried_between_(pa,from_.w(s,k),pb,to.w(s,k),pn,e));}}}
+    hips_to_(b,p,0);int over=(ra.pelvis.o.y-rests_at_(b,from_))*(1024-m_min(e*3,1024))/1024+(rb.pelvis.o.y-rests_at_(b,to))*e/1024;int y=m_min(rests_at_(b,p)+over,trunk_down_(b,p,0,0).y+m_max(GIVES_UNDER_*PER_MM,over));hips_to_(b,p,y);int round=turn_sine_(e*32)>>10;
+    for(int s=0;s<2;s+=1){Rig r=boned(b,p);int tall=b.tall*PER_MM;P3 ankle=r.foot[s].o;int off=m_min(far_apart(ra.foot[s].o,rb.foot[s].o)/2,tall*70/1000)*round/1024;int floor_=(sole_low_(b,ra,s)*(1024-e)+sole_low_(b,rb,s)*e)/1024+off;floor_=m_max(floor_,0);P3 knee=carried_between_(pa,out_of_line_(ra.thigh[s].o,ra.shin[s].o,ra.foot[s].o,from_.w(s,8)),pb,out_of_line_(rb.thigh[s].o,rb.shin[s].o,rb.foot[s].o,to.w(s,8)),pn,e);leg_to_(b,p,s,ankle,knee);
+        for(int k=0;k<40;k+=1){Rig n=boned(b,p);int low=tall*32/1000-n.shin[s].o.y;int under=floor_-sole_low_(b,n,s);if(low<=0&&under<=PER_MM){break;}if(low>0){knee=one_long(p3(knee.x,knee.y+WHOLE/20,knee.z));}if(under>0){ankle=p3(ankle.x,ankle.y+under,ankle.z);}leg_to_(b,p,s,ankle,knee);}
+        // An arm that would be in the ground comes up about the shoulder, and then about the elbow. It turns about itself evenly, from what it was to what it will be, and takes what hangs on it round.
+        swings_with_(p,s,0,no_lower_(p.w(s,0),tall*20/1000-r.upper[s].o.y,r.arm));if(dot_(told_in_(ca,one_long(from_.w(s,1))),told_in_(cb,one_long(to.w(s,1))))>=0){evenly_round_(b,p,s,0,11,ta,tb,e);}
+        // A hand goes with its forearm, as the wrist has it, and the arm lifts it as far as it takes for fingers and wrist to clear the ground.
+        At_ hold_=seen_in_(ra.fore[s],hand_frame_(from_,s));At_ takes=seen_in_(rb.fore[s],hand_frame_(to,s));At_ hand=turned_between_(hold_,takes,e);int wrists=m_min(hand_low_(b,ra,s),hand_low_(b,rb,s));wrists=wrists+(tall*8/1000-wrists)*m_min(m_min(e,1024-e)*4,1024)/1024;int lift=0;
+        for(int go=0;go<12;go+=1){Rig n=boned(b,p);set_way_(p,s,2,out_of_(n.fore[s],hand.z));set_way_(p,s,3,out_of_(n.fore[s],hand.x));n=boned(b,p);int short=m_min(wrists,tall*8/1000)-hand_low_(b,n,s);if(short<=PER_MM){break;}
+            // A forearm that stands straight up and down can't lift it: then the elbow comes up.
+            if(go>=5){lift=n.fore[s].o.y+short-n.upper[s].o.y;swings_with_(p,s,0,no_lower_(p.w(s,0),lift,n.arm));continue;}lift=n.hand[s].o.y+short-n.fore[s].o.y;swings_with_(p,s,1,no_lower_(p.w(s,1),lift,n.forearm));}}
+    hips_to_(b,p,y);return p;}
+// A forearm that turns right about, from pointing at their feet to pointing at their head, goes round by the outside and not down through the ground: `a` and `z` as they are seen from the chest, `out` which side is the outside.
+P3 round_outside_(P3 a,P3 z,int out,int e){int i=1024-e;int f=i*i/1024;int l=e*e/1024;int by=i*e/1024;return one_long(p3((a.x*f+z.x*l)/1024+out*by*OUTSIDE_,(a.y*f+z.y*l)/1024,(a.z*f+z.z*l)/1024));}
+const int OUTSIDE_=3072;                                                   // how wide it goes, in 1024ths of twice an arm's length to a side
+// Which way an elbow or a knee points; for a straight limb, `else_`.
+export P3 out_of_line_(P3 a,P3 mid_,P3 c,P3 else_){P3 v=less(mid_,partly_to(a,c,512));if(far_apart(v,p3(0,0,0))<PER_MM*8){return one_long(else_);}return one_long(v);}
+// How high the hips are, resting: on the trunk, or a little higher if a shoulder or the top of a thigh is under it. Flesh gives the rest.
+const int GIVES_UNDER_=18;                                                       // mm
+int rests_at_(Physique b,Stance p){int y=trunk_down_(b,p,0,0).y;Rig r=boned(b,p);List<BodyRod> l=body_rods_of(b,r);int low=1<<40;for(int s=0;s<2;s+=1){low=m_min(low,m_min(r.upper[s].o.y-l[5+s*6].rad,r.thigh[s].o.y-l[8+s*6].rad));}return m_clamp(r.pelvis.o.y-low,y,y+GIVES_UNDER_*PER_MM);}
+// An upper arm, or a forearm, turned about its own length as far as is even between what joint `j` was and what it will be.
+void evenly_round_(Physique b,Stance p,int s,int part,int j,List<int> was,List<int> will,int e){int k=j+s*10;int wants=was[k]+(will[k]-was[k])*e/1024;P3 about=one_long(p.w(s,part));int far=1<<20;int sign=1-2*s;
+    for(int go=0;go<6;go+=1){int now=joint_angles_of(boned(b,p))[k];int past=one_turn((now-wants)*10)/10;if(now==0||m_abs(past)<3){break;}if(m_abs(past)>far){sign=-sign;}far=m_abs(past);int by=past*WHOLE_TURN/360*sign;for(int i=part+1;i<4;i+=1){set_way_(p,s,i,about_line_(one_long(p.w(s,i)),about,by));}}}
+// Points an upper arm, a forearm or a hand another way, and what hangs on it goes round by as much.
+void swings_with_(Stance p,int s,int k,P3 to){P3 was=one_long(p.w(s,k));P3 c=across_both(was,to);int sin_=far_apart(c,p3(0,0,0));if(sin_>WHOLE/1000){P3 about=one_long(c);int turn=angle_of_(sin_,dot_(was,to));for(int j=k+1;j<4;j+=1){set_way_(p,s,j,about_line_(one_long(p.w(s,j)),about,turn));}}set_way_(p,s,k,to);}
+// A way something points, no further down than so much over its length.
+P3 no_lower_(P3 v,int down,int long_){P3 u=one_long(v);int y=m_clamp(down*1024/long_*1024,-WHOLE,WHOLE*9/10);if(u.y>=y){return u;}P3 flat_=p3(u.x,0,u.z);if(far_apart(flat_,p3(0,0,0))<WHOLE/50){return u;}flat_=one_long(flat_);int on=whole_root_(m_max((1<<40)-y*y,0))>>10;return one_long(p3((flat_.x*on)>>10,y,(flat_.z*on)>>10));}
+// The lower of a wrist, with the flesh under it, and the ends of the fingers.
+int hand_low_(Physique b,Rig r,int s){int h=b.tall*PER_MM;return m_min(r.hand[s].o.y-h*12/1000,r.hand[s].put(0,-h*80/1000,0).y-h*4/1000);}
+// Frames, and ways, as they are seen in another frame; and out of it again.
+P3 told_in_(At_ a,P3 v){return p3(dot_(v,a.x),dot_(v,a.y),dot_(v,a.z));}
+P3 out_of_(At_ a,P3 v){return one_long(p3((a.x.x*v.x+a.y.x*v.y+a.z.x*v.z)>>20,(a.x.y*v.x+a.y.y*v.y+a.z.y*v.z)>>20,(a.x.z*v.x+a.y.z*v.y+a.z.z*v.z)>>20));}
+At_ seen_in_(At_ a,At_ f){return new At_{o:f.o,x:told_in_(a,f.x),y:told_in_(a,f.y),z:told_in_(a,f.z)};}
+// Fingers along z, palm along x.
+At_ hand_frame_(Stance p,int s){P3 z=one_long(p.w(s,2));P3 q=one_long(p.w(s,3));int on=dot_(q,z);P3 x=one_long(p3(q.x-((z.x*on)>>20),q.y-((z.y*on)>>20),q.z-((z.z*on)>>20)));return new At_{o:p3(0,0,0),x:x,y:across_both(z,x),z:z};}
+// Turned about one line, evenly, from one frame to another.
+At_ turned_between_(At_ a,At_ z,int e){P3 c=p3(0,0,0);P3 c1=across_both(a.x,z.x);P3 c2=across_both(a.y,z.y);P3 c3=across_both(a.z,z.z);c=p3((c1.x+c2.x+c3.x)/2,(c1.y+c2.y+c3.y)/2,(c1.z+c2.z+c3.z)/2);int cos_=(dot_(a.x,z.x)+dot_(a.y,z.y)+dot_(a.z,z.z)-WHOLE)/2;int sin_=far_apart(c,p3(0,0,0));
+    if(sin_<WHOLE/500){if(cos_>0){return a;}c=and_to_(a.x,z.x);if(far_apart(c,p3(0,0,0))<WHOLE/10){c=and_to_(a.y,z.y);}}P3 about=one_long(c);int turn=angle_of_(sin_,cos_)*e/1024;return new At_{o:a.o,x:about_line_(a.x,about,turn),y:about_line_(a.y,about,turn),z:about_line_(a.z,about,turn)};}
+P3 about_line_(P3 v,P3 about,int turn){int c=turn_cosine_(turn&65535);int s=turn_sine_(turn&65535);P3 w=across_both(about,v);int on=(dot_(about,v)*((WHOLE-c)>>4))>>16;return one_long(p3(((v.x*c)>>20)+((w.x*s)>>20)+((about.x*on)>>20),((v.y*c)>>20)+((w.y*s)>>20)+((about.y*on)>>20),((v.z*c)>>20)+((w.z*s)>>20)+((about.z*on)>>20)));}
+// A way something points in one frame, part of the way to how it points in another, seen in a third.
+P3 carried_between_(At_ a,P3 va,At_ z,P3 vz,At_ now,int e){P3 u=told_in_(a,one_long(va));P3 w=told_in_(z,one_long(vz));P3 c=across_both(u,w);int sin_=far_apart(c,p3(0,0,0));if(sin_<WHOLE/500){return out_of_(now,w);}return out_of_(now,about_line_(u,one_long(c),angle_of_(sin_,dot_(u,w))*e/1024));}
+// From how they lie to standing, their hips where they are now to begin with.
+export Movement up_again(Physique b,Stance lies,P3 where,int push,int lasts){Movement m=movement("getting up again",BY_FOOT,push,0);m.maker=b.tall*b.legs;Stance now=put_at_(b,lies,where.y);At_ c=now.frame_(1);At_ h=now.frame_(0);P3 head=p3(c.y.x+h.y.x,0,c.y.z+h.y.z);P3 front=p3(c.z.x+h.z.x,0,c.z.z+h.z.z);
+    Movement up=up_off_the_back(b,push,lasts);int from_=0;P3 faces=less(front,head);
+    match(lies_how(b,now,where.y)){case OffTheGround{m.beat(0,now,BOTH_FEET);m.beat(GT,now,BOTH_FEET);m.way.push(where);m.way.push(where);return m;}
+        case OnTheBack{if(leaning_back_(h)>SITS_){from_=lasts*FAR_TO_/1000/GT*GT+GT;}}
+        case OnTheLeft{up=up_off_the_side(b,LEFT_SIDE,lasts);faces=less_(head);}
+        case OnTheRight{up=up_off_the_side(b,RIGHT_SIDE,lasts);faces=less_(head);}
+        case OnTheFront{up=up_off_the_front(b,push,lasts);faces=head;}}
+    int yaw=way_to(faces.x,faces.z);P3 at_=way_at_(up,from_);Stance begins=put_at_(b,faces_round_(up.posed(from_),yaw),at_.y);
+    Rig ra=boned(b,now);Rig rb=boned(b,begins);int far=far_apart(ra.head.o,rb.head.o);for(int s=0;s<2;s+=1){far=m_max(far,far_apart(ra.hand[s].o,rb.hand[s].o));far=m_max(far,far_apart(ra.foot[s].o,rb.foot[s].o));}
+    int first=m_clamp(far/PER_MM*1500/DRAWN_IN_*lasts/HURRY_UP,160,1800)/GT*GT;P3 o=round_by_(at_,yaw);
+    for(int t=0;t<first;t+=GT){Stance p=now;if(t>0){p=gathers_(b,now,begins,soft_step_(t,0,first));}m.beat(t,p,IN_AIR);m.way.push(p3(where.x,boned(b,p).pelvis.o.y,where.z));}
+    // It sets out from rest: a fifth of a second to get going.
+    int into_=0;int ease=240;if(from_==0){ease=0;}int t=first;int on=0;
+    while(from_+into_<=up.lasts()){int k=from_+into_;Stance p=faces_round_(up.posed(k),yaw);P3 q=way_at_(up,k);P3 w=round_by_(q,yaw);while(on<up.l.len()-1&&up.l[on+1].at<=k){on+=1;}m.beat(t,p,up.l[on].on);m.way.push(p3(where.x+w.x-o.x,q.y,where.z+w.z-o.z));int since=t-first;if(since<ease){into_=since*since/(2*ease)+since/20;}else{into_+=GT;}t+=GT;}
+    return m;}
+// Degrees the hips lean, under nothing for back: -90 flat on the back.
+int leaning_back_(At_ h){return 0-angle_of_(h.z.y,whole_root_(h.z.x*h.z.x+h.z.z*h.z.z))*360/WHOLE_TURN;}
+P3 way_at_(Movement m,int ms){return m.way[m_clamp(ms/GT,0,m.way.len()-1)];}
+// A whole movement, and up again if it ends on the ground.
+export Movement and_up_again(Physique b,Movement m,int push,int lasts){Played g=played(b,m);int end=m.lasts();Stance last=g.at(b,end);P3 where=g.hip_at(end);if(!is_down(b,last,where.y)){return m;}
+    Movement all_=movement(m.name,m.with_,m.limb,m.strikes);all_.maker=b.tall*b.legs;for(int t=0;t<end;t+=GT){Stance p=g.at(b,t);p.n[0]=0;p.n[2]=0;all_.beat(t,p,m.on_at(t));all_.way.push(g.hip_at(t));}
+    Movement up=up_again(b,last,where,push,lasts);for(int i=0;i<up.l.len();i+=1){all_.beat(end+up.l[i].at,up.l[i].s,up.l[i].on);all_.way.push(up.way[i]);}return all_;}

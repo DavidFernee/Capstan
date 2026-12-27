@@ -17,8 +17,8 @@ const int NEAR_FOOT_=200;const int FAR_FOOT_=285;                             //
 const int SQUATS_TO_=42;                                                    // degrees an ankle bends before the heel lifts
 // When each foot is drawn in, and when the hand is put down and by when it has left.
 const int NEAR_FROM_=20;const int NEAR_TO_=290;const int FAR_FROM_=110;export const int FAR_TO_=380;const int HAND_FROM_=40;export const int HAND_TO_=230;const int HAND_LAST_=560;
-struct UpBack_ { Physique b;int push;int off; }                             // off: when the pushing hand leaves, of 1000
-P3 back_hip_(Physique b,int u){return p3(0,0,b.tall*PER_MM*keyed_(BACK_AT_,BACK_ON_,u)/1000);}
+export struct UpBack_ { Physique b;int push;int off; }                             // off: when the pushing hand leaves, of 1000
+export P3 back_hip_(Physique b,int u){return p3(0,0,b.tall*PER_MM*keyed_(BACK_AT_,BACK_ON_,u)/1000);}
 Stance back_trunk_(UpBack_ w,int u){Stance p=standing_pose();int o=1-2*w.push;int turn=o*keyed_(BACK_AT_,BACK_TURN_,u)*64;int lean=o*keyed_(BACK_AT_,BACK_LEAN_,u)*64;int part=soft_step_(u,60,260);
     p.finely(0,turn*part/4096,keyed_(BACK_AT_,BACK_TIP_,u)*64,lean/4);p.finely(1,turn,keyed_(BACK_AT_,BACK_CHEST_,u)*64,lean);p.finely(2,turn/3,keyed_(BACK_AT_,BACK_HEAD_,u)*64,0);return p;}
 export int stood_high_(Physique b){return leg_mm_(b)*PER_MM+b.tall*PER_MM*46/1000;}
@@ -32,7 +32,7 @@ Lifted_ back_foot_(UpBack_ w,int s,int u,int heel){Physique b=w.b;int o=1-2*s;in
 // Where the pushing hand is put down, and where both lie to begin with: the wrist.
 P3 back_palm_(UpBack_ w,int s,int e){Physique b=w.b;int h=b.tall*PER_MM;int o=1-2*s;P3 lies=p3(o*h*175/1000,h*30/1000,h*30/1000);return partly_to(lies,p3(o*h*175/1000,h*34/1000,-h*10/1000),e);}
 P3 back_elbow_(int s){int o=1-2*s;return one_long(p3(o*WHOLE*6/10,WHOLE/5,-WHOLE));}
-Stance off_back_at_(UpBack_ w,int u){Physique b=w.b;int h=b.tall*PER_MM;Stance p=back_trunk_(w,u);int y=back_high_(b,p,u);P3 hip=back_hip_(b,u);hips_to_(b,p,y);
+export Stance off_back_at_(UpBack_ w,int u){Physique b=w.b;int h=b.tall*PER_MM;Stance p=back_trunk_(w,u);int y=back_high_(b,p,u);P3 hip=back_hip_(b,u);hips_to_(b,p,y);
     int ahead=soft_step_(u,430,640);for(int s=0;s<2;s+=1){int o=1-2*s;int heel=0;P3 pole=one_long(p3(o*WHOLE/5,WHOLE-WHOLE*ahead/1024*8/10,WHOLE/4+WHOLE*ahead/1024*3/4));
         // Nobody squats this low with both heels down: a heel comes up as far as the ankle needs it to.
         for(int k=0;k<5;k+=1){hips_to_(b,p,y);Lifted_ f=back_foot_(w,s,u,heel);leg_to_(b,p,s,less(f.at_,hip),pole);int d=f.down_by;P3 way_=flat_way_(f.yaw*64/10);int c=whole_cosine(d)>>10;p.foot(s,((way_.x>>10)*c)>>10,0-(whole_sine(d)>>10),((way_.z>>10)*c)>>10);p.n[76+s]=f.toes;int over=joint_angles_of(boned(b,p))[9+s*10]-SQUATS_TO_;if(over<=0||!f.down){break;}heel+=over+2;}}
@@ -46,6 +46,7 @@ Stance off_back_at_(UpBack_ w,int u){Physique b=w.b;int h=b.tall*PER_MM;Stance p
     hips_to_(b,p,y);return p;}
 // Whether the pushing arm still reaches the ground where its hand is.
 bool still_pushes_(UpBack_ w,int u){Physique b=w.b;Stance p=back_trunk_(w,u);hips_to_(b,p,back_high_(b,p,u));Rig r=boned(b,p);return far_apart(r.upper[w.push].o,less(back_palm_(w,w.push,1024),back_hip_(b,u)))<=(r.arm+r.forearm)*985/1000;}
-export Movement up_off_the_back(Physique b,int push,int lasts){int ms=m_clamp(lasts,1500,8000)/GT*GT;UpBack_ w=new UpBack_{b:b,push:push,off:HAND_LAST_};int u=HAND_TO_+60;while(u<HAND_LAST_&&still_pushes_(w,u)){u+=5;}w.off=u-5;
+export UpBack_ up_by_(Physique b,int push){UpBack_ w=new UpBack_{b:b,push:push,off:HAND_LAST_};int u=HAND_TO_+60;while(u<HAND_LAST_&&still_pushes_(w,u)){u+=5;}w.off=u-5;return w;}
+export Movement up_off_the_back(Physique b,int push,int lasts){int ms=m_clamp(lasts,1500,8000)/GT*GT;UpBack_ w=up_by_(b,push);
     Movement m=movement("getting up off the back",BY_FOOT,push,0);m.maker=b.tall*b.legs;for(int t=0;t<=ms;t+=GT){int v=t*1000/ms;Stance p=off_back_at_(w,v);int on=BOTH_FEET;if(v<NEAR_TO_){on=IN_AIR;}else if(v<FAR_TO_){on=1-push;}P3 hip=back_hip_(b,v);m.beat(t,p,on);m.way.push(p3(hip.x,boned(b,p).pelvis.o.y,hip.z));}return m;}
-export int back_hand_leaves(Physique b,int push){UpBack_ w=new UpBack_{b:b,push:push,off:HAND_LAST_};int u=HAND_TO_+60;while(u<HAND_LAST_&&still_pushes_(w,u)){u+=5;}return u-5;}
+export int back_hand_leaves(Physique b,int push){return up_by_(b,push).off;}

@@ -1,0 +1,16 @@
+// For checks on the front door for athletes: somebody's movement as anybody watching would see it.
+export P3 hips_(KeelMotion m, int ms) { return p3(m.across(ms) * PER_MM, m.height(ms) * PER_MM, m.ahead(ms) * PER_MM); }
+// Every pose of it as somebody watching would see it, and how many things no body can do.
+export int wrong_with_(string who, KeelAthlete a, KeelMotion m) {
+    Watch w = watching();
+    int k = w.player(who, a.body(), 9500);
+    for (int ms = 0; ms < m.lasts(); ms += 10) {
+        Rig r = boned(a.body(), m.pose(ms));
+        P3 h = hips_(m, ms);
+        r.shift(h.x - r.pelvis.o.x, h.y - r.pelvis.o.y, h.z - r.pelvis.o.z);
+        w.sees(k, ms, r);
+        w.together(ms);
+    }
+    if (w.faults.len() > 0) { println(w.says(6)); }
+    return w.faults.len();
+}
