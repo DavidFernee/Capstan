@@ -292,8 +292,7 @@ if [[ "$GENERATED" == defer ]]; then
 elif out="$($PY "$ROOT/tests/spec_coverage.py" --check 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "spec coverage" "$out"; fi
 # SPEC.md's built-in signatures take as many arguments as the compiler accepts (they drifted once).
 if out="$($PY "$ROOT/tests/spec_signatures.py" "$C" 2>&1)"; then ok "$out"; else bad "spec signatures" "$out"; fi
-# Audited decoders (decision 10 of 13 December 2026): every pin matches its file, and the number of
-# unmark() sites equals the reviewed ceiling (tests/unmark_ceiling.txt), so it cannot rise unseen.
+# Audited decoders (IMPLICIT-FLOW-V0.1 R7): every pin matches its file.
 if out="$($PY "$ROOT/scripts/decoder-pins.py" 2>&1)"; then ok "$out"; else bad "decoder pins" "$out"; fi
 # No file is exempt from the labelled-values rules by its name or path, Seachest included.
 if out="$($PY "$ROOT/tests/implicit_flow/exemptions.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "implicit-flow exemptions" "$out"; fi
@@ -307,9 +306,9 @@ if out="$($PY "$ROOT/tests/implicit_flow/letters.py" "$C" "$CC" $WFLAGS 2>&1)"; 
 if out="$($PY "$ROOT/tests/implicit_flow/library.py" "$C" "$ROOT" 2>&1)"; then ok "$out"; else bad "the choice rule and the libraries" "$out"; fi
 # An audited decoder gives what it reads with its label (I6).
 if out="$($PY "$ROOT/tests/implicit_flow/decoders.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "decoders keep labels" "$out"; fi
-# Whole-program pins (decisions 10 and 16): the compiler carries the pins of its own sources and
-# allows unmark(), and the decoder exemption, only in exactly that program. Programs that contain
-# some or all of its files verbatim, plus anything else, get nothing.
+# Whole-program pins (decision 16): the compiler carries the pins of its own sources, and only in
+# exactly that program may a label be dropped by assignment. Programs that contain some or all of
+# its files verbatim, plus anything else, get nothing. The probe drops a label that way.
 wp="$tmp/wholepin"; mkdir -p "$wp/full" "$wp/part" "$wp/edit"
 pins="$($PY -c 'import hashlib,sys;print(",".join(sorted(hashlib.sha256(open(f,"rb").read()).hexdigest() for f in sys.argv[1:])))' $SRC)"
 if grep -qF "$pins" "$ROOT/build/stage3.c"; then ok "whole-program pins: the compiler carries the pins of exactly its own sources"
@@ -319,20 +318,20 @@ else bad "whole-program pins" "build/stage3.c does not carry the pins of the com
 if "$C" native -o "$wp/n1" --rt "$ROOT/lib/native/rt.cap" $SRC >/dev/null 2>&1 && grep -qaF "$pins" "$wp/n1"; then ok "whole-program pins: a native compiler carries the pins of its sources, without the runtime"
 else bad "whole-program pins (native)" "the native compiler does not carry the pins of the compiler's sources"; fi
 cat > "$wp/attack.cap" <<'CAP'
-export int strip(Tainted int x) { return unmark(x); }
+export int strip(Tainted int x) { return x; }
 CAP
 for f in $SRC; do cp "$f" "$wp/full/"; done; cp "$wp/attack.cap" "$wp/full/"
-wpmsg="allowed only in the compiler's own whole pinned program"
-if out="$(cd "$wp/full" && "$C" check $(for f in $SRC; do basename "$f"; done) attack.cap 2>&1)"; then bad "whole-program pins: compiler sources plus one file" "accepted unmark()"
-elif grep -qF "$wpmsg" <<<"$out"; then ok "whole-program pins: the compiler's sources verbatim plus one more file get no unmark()"
+wpmsg="type mismatch in return: expected int, found Tainted int"; wpat="attack.cap:"
+if out="$(cd "$wp/full" && "$C" check $(for f in $SRC; do basename "$f"; done) attack.cap 2>&1)"; then bad "whole-program pins: compiler sources plus one file" "accepted a dropped label"
+elif grep -qF "$wpmsg" <<<"$(grep -F "$wpat" <<<"$out")"; then ok "whole-program pins: the compiler's sources verbatim plus one more file may not drop a label"
 else bad "whole-program pins: compiler sources plus one file" "$(grep -m1 error <<<"$out")"; fi
 cp "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$wp/attack.cap" "$wp/part/"
-if out="$(cd "$wp/part" && "$C" check ast.cap lexer.cap attack.cap 2>&1)"; then bad "whole-program pins: verbatim lexer in another program" "accepted unmark()"
-elif grep -qF "$wpmsg" <<<"$out"; then ok "whole-program pins: a program that includes the genuine lexer verbatim gets no unmark()"
+if out="$(cd "$wp/part" && "$C" check ast.cap lexer.cap attack.cap 2>&1)"; then bad "whole-program pins: verbatim lexer in another program" "accepted a dropped label"
+elif grep -qF "$wpmsg" <<<"$(grep -F "$wpat" <<<"$out")"; then ok "whole-program pins: a program that includes the genuine lexer verbatim may not drop a label"
 else bad "whole-program pins: verbatim lexer in another program" "$(grep -m1 error <<<"$out")"; fi
-for f in $SRC; do cp "$f" "$wp/edit/"; done; cat "$wp/attack.cap" >> "$wp/edit/main.cap"
-if out="$(cd "$wp/edit" && "$C" check $(for f in $SRC; do basename "$f"; done) 2>&1)"; then bad "whole-program pins: an edited compiler" "accepted unmark()"
-elif grep -qF "$wpmsg" <<<"$out"; then ok "whole-program pins: the compiler's own files with one of them edited get no unmark()"
+wpat="main.cap:"; for f in $SRC; do cp "$f" "$wp/edit/"; done; cat "$wp/attack.cap" >> "$wp/edit/main.cap"
+if out="$(cd "$wp/edit" && "$C" check $(for f in $SRC; do basename "$f"; done) 2>&1)"; then bad "whole-program pins: an edited compiler" "accepted a dropped label"
+elif grep -qF "$wpmsg" <<<"$(grep -F "$wpat" <<<"$out")"; then ok "whole-program pins: the compiler's own files with one of them edited may not drop a label"
 else bad "whole-program pins: an edited compiler" "$(grep -m1 error <<<"$out")"; fi
 
 # The stable-core specification (spec/): its grammar agrees with the lexer and recognises the test corpus.

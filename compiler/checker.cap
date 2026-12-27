@@ -256,7 +256,7 @@ void csource_privilege(Checker c, Node at, Type t) {
 bool compiler_module(Checker c, int file) { return file_privileged(c, file, PRIV_CSOURCE); }
 
 // True when file is an audited decoder (compiler/seachest_pin.cap, decoder_pinned: its text
-// is pinned), the only place unmark() is allowed. A checker no loader told has none.
+// is pinned), which may read untrusted text byte by byte. A checker no loader told has none.
 export bool file_is_decoder(Checker c, int file) {
     return file >= 0 && file < c.decoder_files.len() && c.decoder_files[file];
 }
@@ -6305,25 +6305,10 @@ Type check_call(Checker c, Node e) {
         return mk_type(TY_STR);
     }
     if (f == "unmark") {
-        // Decision 10 of 13 December 2026: an audited decoder may unmark a number it decoded.
-        // Numbers only (a Tainted int or Tainted bool), never text, bytes, a list or an optional;
-        // only in a file whose text is pinned as an audited decoder; every site is reported in the
-        // audit. The value stays input for the laundering analysis (char_str() of it, or trusted
-        // text selected by it, is refused) and for the region rules.
-        want_args(c, e, 0, 1, f);
-        if (n != 1) { return mk_type(TY_ERR); }
-        Type ut = ty_of(e.kids[0]);
-        if (ut.k == TY_ERR) { return ut; }
-        if (!is_labelled(ut)) {
-            error_at(c.ctx, e, "CWE-20", "unmark() takes a Tainted int or Tainted bool; text, bytes and every other value are never unmarked (decision 10), found " + type_str(ut));
-            return mk_type(TY_ERR);
-        }
-        if (!c.whole_pinned) {
-            error_at(c.ctx, e, "CWE-20", "unmark() is reserved for the audited decoder modules (decision 10) and is allowed only in the compiler's own whole pinned program: this program's files are not exactly the files this compiler was built from, so nothing in it can remove a label");
-            return mk_type(TY_ERR);
-        }
-        report_at(c.ctx, e.file, e.line, e.col, false, "AUDIT", "a decoded number unmarked: unmark() in an audited decoder");
-        return mk_type(ut.k);
+        // G1-C14, 27 December 2026 (it withdraws decision 10 of 13 December 2026): the name stays
+        // reserved, so that the refusal says why.
+        error_at(c.ctx, e, "CWE-20", "unmark() was removed: no call takes the label off a number or a Boolean that came from input without checking it. Keep the value Tainted, or, for a plain int, write the number out and check it: validate_range(int_to_str(n), low, high)");
+        return mk_type(TY_ERR);
     }
     if (f == "taint") {
         want_args(c, e, 0, 1, f);
@@ -12912,8 +12897,6 @@ Type? mono_expr(Mono m, MonoEnv env, Node e, Type? expected, int depth) {
         }
         // The digits of a labelled number are Tainted (decision 11).
         if ((e.s == "int_to_str" || e.s == "to_text") && ats.len() == 1 && aknown[0] && is_labelled(ats[0])) { return mk_type(TY_TAINT); }
-        // unmark(Tainted int) is int, unmark(Tainted bool) is bool (decision 10).
-        if (e.s == "unmark" && ats.len() == 1 && aknown[0] && is_labelled(ats[0])) { return mk_type(ats[0].k); }
         return builtin_result(e.s);
     }
     if (k == N_NEW) {
@@ -17167,7 +17150,7 @@ bool rt_overlap(string a, string b) {
 // denial). Locals may be assigned. An allow-list, so a builtin added later is refused until it
 // is classified. Returns "" when the builtin is allowed, or its name.
 string rt_effect_builtin(string f) {
-    if (f == "int_to_str" || f == "char_str" || f == "join" || f == "to_text" || f == "taint" || f == "taint_char" || f == "unmark") { return ""; }
+    if (f == "int_to_str" || f == "char_str" || f == "join" || f == "to_text" || f == "taint" || f == "taint_char") { return ""; }
     if (f == "validate_ident" || f == "validate_int" || f == "validate_path" || f == "validate_name" || f == "validate_range" || f == "url") { return ""; }
     if (f == "path_join" || f == "path_text" || f == "path_name" || f == "path_parent") { return ""; }
     if (f == "escape_c" || f == "escape_html" || f == "escape_log" || f == "escape_csv" || f == "escape_json") { return ""; }
@@ -18805,7 +18788,7 @@ const int CH_MAX_ROUNDS = 1000;
 // The builtins ch_own_answer() names one by one.
 // (CH_HOST: the answer also depends on which of the host's handles are open.)
 const string CH_HOST = " host_close host_display host_shm host_clock host_boot_clock host_wall_clock host_stdout clock_now_ms boot_clock_now_ms wall_clock_read net_deadline_after net_deadline_left_ms stdout_write flush ";
-const string CH_OWN_ANSWER = " int_to_str char_str join exit url unmark build_source_pins taint secret_eq hash hash_verify hash_password verify_password needs_rehash os_random_bytes c_ident c_digits c_string bytes bytes_of_text bytes_of_list byte_buffer Bytes ByteBuffer ByteInt text_of_bytes path_join path_text path_name path_parent to_text flush print println stdout_write taint_char destroy host_close host_display host_shm host_clock host_boot_clock host_wall_clock host_stdout net_address dir_error json_text file_bytes sql_query assert ";
+const string CH_OWN_ANSWER = " int_to_str char_str join exit url build_source_pins taint secret_eq hash hash_verify hash_password verify_password needs_rehash os_random_bytes c_ident c_digits c_string bytes bytes_of_text bytes_of_list byte_buffer Bytes ByteBuffer ByteInt text_of_bytes path_join path_text path_name path_parent to_text flush print println stdout_write taint_char destroy host_close host_display host_shm host_clock host_boot_clock host_wall_clock host_stdout net_address dir_error json_text file_bytes sql_query assert ";
 
 struct ChVal {
     int bits;
