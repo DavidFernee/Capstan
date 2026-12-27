@@ -203,6 +203,15 @@ keel-physics turns that into sound. `piano_rows` does the same for a pianist's h
 - **Assumed:** where nearly all other keys lie, how far they go and what they take to press; the necks of the three larger strings; the trombone's weight and places; everything about breath and lips; the arms' paths.
 - **Not here yet:** the bow hand on a viola, cello and double bass is the violin's, and how much heavier and slower those bows go is a guess; the horn player's right hand in the bell and the trombonist's left; percussion with sticks other than kettledrums; harp and celesta. Whether the pinch on the trombone's slide would hold is not worked out. The bassoon's half hole is late on two quavers in the third phrase, which the check does not reach.
 
+## From sheet music
+
+- **A sheet is a MusicXML file** (`lib/score`), as nearly every music program writes. Nothing is set by hand for a piece. Read: notes, ties, slurs, dots and lines over notes, loudness and hairpins, tempo, pedal, plucking, trills, turns, grace notes, repeats and first and second endings. Not read: da capo and dal segno.
+- **A piano, or a clarinet with a piano** (`lib/sight`, `sight.sh`).
+- **A string quartet** (`lib/strung`, `lib/adorned`, `strung.sh`). Each player works out fingers and bows, then practises each note until the finger lands on time and in place; one who has met the same three notes before starts from what was learnt there. Bows change where the sheet has no slur. Whoever has the tune is a little louder.
+- **The bigger the string, the more the bow's weight flattens it**, by about 10 to 30 hundredths of a semitone on a viola and a cello in keel-physics. Their players put the finger that much nearer the bridge.
+- **Tried on** two of Haydn's quartets, the theme of Op. 76 no. 3 and the opening of Op. 76 no. 1, from [OpenScore String Quartets](https://github.com/OpenScore/StringQuartets) (CC0), typed from Wilhelm Altmann's edition for Eulenburg, out of copyright.
+- **Not here yet:** two strings under one bow (chords are shared among the players, or their top note is played), and a finger that plucks by its own muscles: when and how hard is planned.
+
 ## The concertina
 
 ![The concertina](images/concertina.jpg)
