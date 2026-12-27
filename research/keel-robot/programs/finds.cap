@@ -1,0 +1,21 @@
+// finds PART        what the robot leaves for the accredited team: for each thing it finds on a practice field, a picture from above and a note, in build/finds.
+// PART is 1 to 4, one find each. The picture is 24 cm wide, on is up and right is right; paler is higher, what is not sand is red-brown, and the bar is 5 cm long.
+const int BIG=8;const int SIDE_OF=648;
+int shade_(Described d,int i,int k){return d.pixel(f_least(f_most(i,0),80),f_least(f_most(k,0),80))%1000;}
+int solid_(int r,int g,int b){return 255*16777216+r*65536+g*256+b;}
+// Lit from the upper left, so that an edge shows.
+Pixmap picture_of(Described d){Pixmap p=new_pixmap(SIDE_OF,SIDE_OF);
+    for(int y=0;y<SIDE_OF;y+=1){for(int x=0;x<SIDE_OF;x+=1){int i=x/BIG;int k=y/BIG;int v=f_least(f_most(shade_(d,i,k)+(shade_(d,i+1,k)-shade_(d,i-1,k)+shade_(d,i,k+1)-shade_(d,i,k-1))*-2,15),245);int c=solid_(v,v*88/100,v*66/100);if(d.pixel(i,k)>=1000){c=solid_(v*92/100,v*45/100,v*36/100);}
+        if(y>=SIDE_OF-26&&y<SIDE_OF-18&&x>=20&&x<20+50*BIG/3){c=solid_(255,255,255);}p.px[y*SIDE_OF+x]=c;}}return p;}
+int main(){List<Tainted> a=args(1,1,2);int part=0;if(let v=validate_int(a[0])){part=v;}if(part<1||part>4){return 2;}
+    World w=world(480);Limits l=limits_on_arms(1);int up=mm(FIELD_FLOOR);Guard g=guard_with_tool(w,l,0,up+si(4,10),0,up);Site s=site_(w,g,150,0,5,part);
+    if(part==1){hide_shape(s,STAND_IN,FORM_DRUM,-150,80,60,50,25,50,180,900,200,0);}
+    else if(part==2){hide_shape(s,STAND_IN,FORM_BOX,120,90,40,68,26,26,0,600,200,0);}
+    else if(part==3){hide_shape(s,STAND_IN,FORM_BALL,0,80,70,34,34,34,0,0,200,0);}
+    else{hide_shape(s,STAND_IN,FORM_BOX,200,90,30,45,30,45,0,300,200,14);}
+    if(let here=host_start_directory("read,write,create")){match(sweeper(g,l,s,150)){case Unfit(why){println(why);return 3;}case Works(r){match(r.go_on()){case Clear(_c){println("nothing found");return 3;}case Stuck(why){println(why);return 3;}
+        case Waits(found){Described d=found.about();println(d.told());
+            if(let name=validate_name($"find_{part}.png")){if(!png_write(here,path_join("research","keel-robot","build","finds",name),picture_of(d))){return 4;}}
+            if(let name=validate_name($"find_{part}.txt")){if(dir_write_log(here,path_join("research","keel-robot","build","finds",name),escape_log(d.told()))!=0){return 4;}}}}}}}
+    else{return 5;}
+    return 0;}

@@ -1,0 +1,36 @@
+// Keel movement: haul_asked. A light line that comes down from a block overhead, such as a flag's halyard, hauled down hand under hand and let back up,
+// between the thumb and three fingers, said once for whoever does it: an animated hand or a robot.
+//
+//   match(haul_asked(halyard(100,150),4500,500,3,866,500)){case Fine(m){...}case Wrong(why){...}}
+//          a line 10 mm thick with 150 g to lift, 50 cm ahead of the shoulders, first taken hold of 45 cm up; hauled down by 3 holds, the right hand first,
+//          and let back up the same way, so that what it lifts comes down as gently as it went and nothing is let fall
+//
+// Frame 1 is the line: its nought is what of it is at HAUL_TOP when the hauling begins, and up is up along it. One hand always holds: the other
+// takes hold, a moment is left in which both do, and only then does the first let go, open, draw back and reach up for more.
+export struct Halyard { int thick;int grams; }          // tenths of a millimetre; and what hangs from the other end
+export Halyard halyard(int thick,int grams){return new Halyard{thick:thick,grams:grams};}
+export const int HAUL_AT=2700;                         // ms: when the first hand takes hold
+export const int HAUL_HOLDS=7000;const int HAUL_BOTH=500;          // ms: how long each hand holds; and both together
+const int MID_SIN=174;const int MID_COS=985;const int SIDE_SIN=574;const int SIDE_COS=819;          // 10 degrees and 35: how far from straight against the thumb the middle finger stands, and its neighbours the other way, thousandths
+const int HAUL_EASE=500;const int HAUL_BY=22;          // ms from taking hold until it moves; mm/s
+export int haul_begins(int i){return HAUL_AT+i*(HAUL_HOLDS-HAUL_BOTH);}
+// The middle of it all: the last hand to haul waits a second there, and lets it back up. From here on everything is as it was, backwards.
+export int haul_turns(int holds){return haul_begins(holds-1)+HAUL_HOLDS;}
+// How far the line has come, tenths of a millimetre.
+export int hauled_by(int at,int holds){int m=haul_turns(holds);if(at>m){at=2*m-at;}int t=at-HAUL_AT-HAUL_EASE;int all=m-HAUL_AT-2*HAUL_EASE;if(t<0){t=0;}if(t>all){t=all;}return t*HAUL_BY/100;}
+// What each side of a hold must push with, mN: enough to bear it all by rubbing at 0.4 on two sides, with six tenths over.
+export int haul_push(int grams){return grams*98/10*2;}
+// top: how high a hand takes hold; ahead: how far on the line hangs, tenths of a millimetre; round: how far to its own side of straight on each hand comes from, thousandths
+// of a radian's sine and cosine being given, so that nothing here needs to know about angles.
+export Checked haul_asked(Halyard b,int top,int ahead,int holds,int sine,int cosine){List<Contact> l=new List<Contact>();List<Track> tracks=new List<Track>();List<Keep> r=new List<Keep>();int push=haul_push(b.grams);
+    int turns=haul_turns(holds);for(int i=0;i<2*holds-1;i+=1){int hand=HAND_RIGHT;int side=1;if(i%2==1){hand=HAND_LEFT;side=-1;}
+        // The last to haul holds on and is the first to let up; the others come again in the opposite order, each taking hold where it let go.
+        int at=haul_begins(i);int long=HAUL_HOLDS;int y=hauled_by(at,holds);if(i==holds-1){long=2*HAUL_HOLDS;}if(i>=holds){int j=2*holds-2-i;at=2*turns-haul_begins(j)-HAUL_HOLDS;y=hauled_by(haul_begins(j),holds);}
+        // Its thumb pushes one way, square to the way that it comes, and three fingers the other way: the middle one level with the thumb, and one above it and one below.
+        // The middle one leans a little one way and its neighbours more the other way, so that they make a groove, and the thumb holds the line in it. The neighbours' side is
+        // steeper than fingertips can hold by rubbing, so the line slides back down it; the middle one's slope is slight, and only keeps the line against that side.
+        for(int k=1;k<=4;k+=1){int way=side;int press=push;int up=0;int lean=0;int straight=1000;if(k>1){way=-side;straight=MID_COS;press=push;lean=-MID_SIN;if(k!=3){straight=SIDE_COS;press=push/2;lean=SIDE_SIN;up=235*(3-k);}}
+            int nx=(way*cosine*straight-side*sine*lean)/1000;int nz=(way*side*sine*straight+cosine*lean)/1000;
+            l.push(new Contact{at:at,hold:long,kind:HOLD,hand:hand,part:k,frame:1,x:-nx*b.thick/2000,y:y+up,z:-nz*b.thick/2000,nx:nx,ny:0,nz:nz,deep:0,speed:10,press:press});}}
+    int end=2*turns-HAUL_AT;for(int t=0;t<=end+3000;t+=250){r.push(new Keep{at:t,x:0,y:top-hauled_by(t,holds),z:ahead,rx:0,ry:0,rz:0,fx:0,fy:0,fz:0});}
+    tracks.push(new Track{frame:1,rows:r});return checked(l,tracks);}

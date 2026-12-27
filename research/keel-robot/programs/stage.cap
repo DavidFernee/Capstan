@@ -1,0 +1,23 @@
+// The robot at its keys, shared by the checks and the film.
+export struct Stage { World w;Limits lim;Keyboard kb;Guard g;int hardest;int slowed;
+    // The fastest any joint is going, in hundredths of its limit.
+    int moving(){int m=0;for(int j=0;j<self.g.joints();j+=1){m=f_most(m,f_abs(self.g.speed_of(j))*100/self.lim.fast(j));}return m;}
+}
+export Stage stage(int hz){World w=world(hz);Limits l=limits_(1200);Keyboard kb=keyboard(w);return new Stage{w:w,lim:l,kb:kb,g:guard_of(w,l,si(1,10)),hardest:0,slowed:0};}
+export Stage stage_for_two(int hz){World w=world(hz);Limits l=limits_(1200);Keyboard kb=keyboard(w);return new Stage{w:w,lim:l,kb:kb,g:guard_of_two(w,l,si(5,100),si(30,100)),hardest:0,slowed:0};}
+// So many steps of the player and of the world, with what was heard and felt kept; fewer if it finishes or the guard stops it.
+export void play(Stage s,Player r,int steps){for(int i=0;i<steps&&!r.done()&&s.g.why()==RUNNING;i+=1){r.tick();s.kb.listen(r.ms());for(int f=0;f<s.g.fingers();f+=1){s.hardest=f_most(s.hardest,s.g.felt(f));}}}
+// A plan for a list of contacts, or why not.
+export Rehearsed planned(List<Contact> l,Limits lim,int hz){return planned_for(l,lim,hz,1);}
+export Rehearsed planned_for(List<Contact> l,Limits lim,int hz,int hands){match(checked(l,new List<Track>())){case Fine(m){return rehearsed(m,lim,hz,hands);}case Wrong(why){return Rehearsed.Refused(why);}}}
+// A post that nothing can move, standing where the hand will pass.
+export Rigid post_(){Rigid b=solid_block(si(1,1),mm(100),mm(300),mm(100));b.put(mm(white_at(84)+100),mm(350),mm(200));b.held=true;return b;}
+// Told only through the guard, to go gently to where q says.
+export void go_to(Guard g,List<int> q,int steps){List<int> from=g.at_all();for(int i=0;i<steps;i+=1){for(int j=0;j<JOINTS;j+=1){int a=from[j]+f_mul(q[j]-from[j],gently(i,steps));int b=from[j]+f_mul(q[j]-from[j],gently(i+1,steps));g.order(j,b,(b-a)*480,-1);}g.tick();}}
+export List<int> copied(List<int> a){List<int> b=new List<int>();for(int i=0;i<a.len();i+=1){b.push(a[i]);}return b;}
+// A way for the thumb's tip to meet finger f's, all but touching, found by trying places in front of the palm. How much room is left between them, or -1.
+export int meeting(List<int> q,Limits l,int f,HandShape s,Nearness n){int apart=mm(2*THICK+10);for(int turn=16;turn>=0;turn-=2){for(int up=-2;up>=-9;up-=1){for(int on=16;on<=28;on+=1){for(int right=-10;right<=12;right+=1){
+        for(int j=0;j<JOINTS;j+=1){if(j>0){q[j]=0;}}q[THUMB_TURN]=si(turn,10);for(int k=1;k<FINGERS;k+=1){if(k!=f){q[knuckle_of(k)]=-si(3,10);}}s.hold(q,0);int x=s.x(0)+mm(right*50);int y=s.y(0)+mm(up*100);int z=s.z(0)+mm(on*50);
+        if(!bends(q,0,s,0,x,y,z)||!bends(q,0,s,f,x+apart,y,z)){continue;}bool ok=true;for(int j=1;j<JOINTS;j+=1){if(q[j]<l.lo(j)||q[j]>l.hi(j)){ok=false;}}if(!ok){continue;}s.hold(q,0);if(room_in(s,n)>=mm(5)){return turn;}}}}}return -1;}
+// Open, with the thumb round and the other fingers out of the way, ready to meet one.
+export List<int> opened(List<int> q){List<int> o=copied(q);for(int j=1;j<JOINTS;j+=1){o[j]=0;}o[THUMB_TURN]=q[THUMB_TURN];o[knuckle_of(0)]=-si(5,10);for(int k=1;k<FINGERS;k+=1){o[knuckle_of(k)]=-si(3,10);}return o;}

@@ -1,0 +1,39 @@
+// Keel robot: squeezebox. An Anglo concertina in the world: two ends, twenty sprung buttons and one to let air by, and the air between.
+//
+//   if(let o=squeezebox_in(world,guard,plan)){...}   o.breathe();   guard.tick();         breathe before every step
+//   o.lifted(n)     how far button n has its pad off the hole, thousandths        o.push      how hard the air inside is pressed, thousands of pascals
+//
+// Each end is held by the hand in its strap and by nothing else, so the two arms bear it all, its weight too. Nobody tells it what sounds: air is a
+// spring, it leaves through the reeds under whichever pads are off their holes, and as it leaves the ends move.
+//
+// The air, its area, the reeds' holes and the buttons are those of keel-hands' lib/bellows (#1312). Assumed besides: what an end weighs, that
+// the folds neither sag nor push sideways, and that the rail under the palm is tall enough for a hand of this robot's size.
+const int END_G=450;const int END_HALF=800;const int END_THIN=125;const int END_ON=950;          // an end: grams; half as wide, and half as thick; and how far on from the frame's nought its middle is, tenths of a millimetre
+const int PEG_STANDS=60;const int PEG_R_=28;const int PEG_G=4;          // how far a button stands up from the end, and half as thick, tenths of a millimetre; grams
+const int PEG_STARTS=450;const int PEG_STIFF=90;const int PEG_DAMP_MILLI=600;const int AIR_STARTS=700;const int AIR_STIFF=120;          // mN to start it; N/m; thousandths of a newton for each metre a second
+const int SHUT_THICK=200;const int WIDEST_=2500;const int CLOSED_=120;const int STOP_STIFF=4000;const int STOP_DAMP=60;          // how thick the folds are when shut, beyond which `out` is counted, and how far they go, tenths of a millimetre; and what stops them there, N/m and N s/m
+export const int OUT_FIRST=700;          // how far out it is to begin with, tenths of a millimetre, as the animated hands have it
+const int AIR_STEPS=8;
+// How far one wrist is from the other when the bellows are out by that much, all in tenths of a millimetre; back: how far the frame's nought is from each wrist, towards the other.
+export int wrists_apart(int back,int out){return 2*(back+BUTTON_TOP+PEG_STANDS+2*END_THIN)+SHUT_THICK+out;}
+export struct HeldSqueezebox { World w;List<int> ends;List<Joint> pegs;List<int> lets;int from;int out;int going;int push;
+    int lifted(int n){return f_least(f_most((-f_to(self.pegs[n-1].travel(),10000000)-3000)*10/210,0),1000);}          // the first tenth of its three millimetres is slack
+    // Litres a second that go out: Bernoulli's rule, through what a sounding reed lets by.
+    int leaks(int push){int a=0;for(int n=1;n<=AIR_BUTTON;n+=1){int o=self.lifted(n);if(o>0){int i=n-1;if(push<0){i+=AIR_BUTTON;}a+=self.lets[i]*o/1000;}}if(a==0){return 0;}
+        int v=f_root(f_abs(push)*5/3*F_ONE)*31623/1000;int u=v*a/1000000;if(push<0){return -u;}return u;}
+    // How far out the bellows are, m, as the two ends stand.
+    int stands_out(){return self.w.bodies[self.ends[1]].x()-self.w.bodies[self.ends[0]].x()-self.from;}
+    void breathe(){Rigid a=self.w.bodies[self.ends[0]];Rigid b=self.w.bodies[self.ends[1]];self.out=self.stands_out();self.going=b.vx-a.vx;
+        for(int i=0;i<AIR_STEPS;i+=1){int room=14*(self.out+si(30,1000));self.push-=f_div(141*(14*self.going+self.leaks(self.push)),room)/(self.w.hz*AIR_STEPS);self.push=f_least(f_most(self.push,-4*F_ONE),4*F_ONE);}
+        int f=f_to_q(self.push*14)-q_mul(q_int(BELLOWS_DRAG),f_to_q(self.going));int past=f_least(self.out-mm(CLOSED_),0)+f_most(self.out-mm(WIDEST_),0);if(past!=0){f-=q_mul(q_int(STOP_STIFF),f_to_q(past))+q_mul(q_int(STOP_DAMP),f_to_q(self.going));}
+        int newtons=q_to_f(f);b.push(newtons,0,0);a.push(-newtons,0,0);}
+}
+const int BELLOWS_DRAG=30;
+// Puts it between the two hands as they now stand, each palm on its rail, and straps them in; none if they are moving, or have something already.
+export HeldSqueezebox? squeezebox_in(World w,Guard g,SqueezePlan p){HeldSqueezebox o=new HeldSqueezebox{w:w,ends:new List<int>(),pegs:new List<Joint>(),lets:new List<int>(),from:0,out:mm(OUT_FIRST),going:0,push:0};List<int> xs=new List<int>();List<int> ys=new List<int>();List<int> zs=new List<int>();
+    for(int h=0;h<2;h+=1){HandShape s=g.stands(h);int in_=1-2*h;xs.push(s.x(0)+mm(p.back(h))*in_);ys.push(s.y(0)-mm(p.up(h)));zs.push(s.z(0)-mm(p.on_(h)));
+        Rigid e=solid_block(si(END_G,1000),mm(END_THIN),mm(END_HALF),mm(END_HALF));e.put(xs[h]+mm(BUTTON_TOP+PEG_STANDS+END_THIN)*in_,ys[h]+mm(button_y(3)),zs[h]+mm(END_ON));o.ends.push(w.add(e));}
+    o.from=w.bodies[o.ends[1]].x()-w.bodies[o.ends[0]].x()-mm(OUT_FIRST);if(!strap_in(g,o.ends)){return none;}
+    for(int n=1;n<=AIR_BUTTON;n+=1){int h=hand_on_button(n);int starts=PEG_STARTS;int stiff=PEG_STIFF;if(n==AIR_BUTTON){starts=AIR_STARTS;stiff=AIR_STIFF;}int in_=1-2*h;int end=o.ends[h];int half=PEG_STANDS/2+20;Rigid b=solid_pill(si(PEG_G,1000),mm(PEG_R_),mm(half-PEG_R_));b.along_z(F_ONE,0,0);int x=xs[h]+mm(BUTTON_TOP+half)*in_;int y=ys[h]+mm(button_y(n));int z=zs[h]+mm(button_z(n));b.put(x,y,z);b.grip=si(6,10);b.crew=w.bodies[end].crew;
+        int k=w.add(b);Joint j=w.slider(end,k,x,y,z,-in_*F_ONE,0,0);j.limits(-mm(BUTTON_DEEP),0);j.spring(q_int(stiff),qn(PEG_DAMP_MILLI,1000),si(starts,stiff*1000));o.pegs.push(j);}
+    for(int way=0;way<2;way+=1){for(int n=1;n<=AIR_BUTTON;n+=1){o.lets.push(button_lets_by(n,way==1));}}return o;}

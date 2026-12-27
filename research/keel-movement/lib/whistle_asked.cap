@@ -1,0 +1,40 @@
+// Keel movement: whistle_asked. A tune on a tin whistle in D, said once for whoever plays it: an animated pair of hands or a robot's.
+//
+//   match(whistle_asked(new_britain(84))){case Fine(m){...}case Wrong(why){...}}
+//
+// Each contact is a fingertip put down on a hole and kept there for as long as the hole is to be shut. The thumbs are beneath the tube all through.
+// It is the movement that keel-hands' `pipe_asked` measures from the animated hands as they play: the same touches, at the same times and
+// places. How fast and how hard they were for "New Britain" is in `as_played`; for any other tune one speed and one push are asked of every finger.
+//
+// FRAMES. 1 is the whistle, which is kept still. Its nought is the middle of the tube at the middle of the window. y runs up towards the mouth, so
+// the holes are below nought; z towards the side the holes are on; x to the right of somebody who looks at the holes with the mouthpiece up.
+export const int WHISTLE_HOLES=6;export const int WHISTLE_R=64;          // tenths of a millimetre, half as thick as the tube
+// The Clare whistle of "Proceedings of the Institute of Acoustics" 28 (2006): each hole from the window, tenths of a millimetre, the one nearest the open
+// end first; and across, hundredths. WHISTLE_END is the open end, and WHISTLE_MOUTH how far the mouthpiece goes the other way, assumed.
+export int hole_along(int i){if(i==0){return 2296;}if(i==1){return 2046;}if(i==2){return 1861;}if(i==3){return 1631;}if(i==4){return 1400;}return 1203;}
+export int hole_across(int i){if(i==0){return 661;}if(i==1){return 660;}if(i==2){return 497;}if(i==3){return 545;}if(i==4){return 603;}return 494;}
+export const int WHISTLE_END=2673;export const int WHISTLE_MOUTH=450;
+export struct Note { int at;int long;int midi; }          // ms
+export struct Whistled { List<Note> l;int ends;int speed;int press; }
+// Which fingers are up for a note, bit 0 being the hole nearest the open end; or -1 if the whistle has no such note. The second octave is fingered like the first, but its
+// D has the top hole open. C sharp, which has every finger up, is there; C and the other notes between are not.
+export int fingers_up(int midi){int s=midi-74;if(s==12){return 32;}if(s<0||s>21){return -1;}s=s%12;if(s==0){return 0;}if(s==2){return 1;}if(s==4){return 3;}if(s==5){return 7;}if(s==7){return 15;}if(s==9){return 31;}if(s==11){return 63;}return -1;}
+export int hand_on_hole(int hole){if(hole<3){return HAND_RIGHT;}return HAND_LEFT;} export int part_on_hole(int hole){return 4-hole%3;}
+// Notes and how long each is, in halves of a beat, so many beats a minute. It begins after STARTS.
+export Whistled whistled(List<int> midi,List<int> halves,int tempo,int speed,int press){List<Note> l=new List<Note>();int t=STARTS;int beat=tempo;if(beat<1){beat=1;}int half=30000/beat;for(int i=0;i<midi.len()&&i<halves.len();i+=1){l.push(new Note{at:t,long:halves[i]*half,midi:midi[i]});t+=halves[i]*half;}return new Whistled{l:l,ends:t,speed:speed,press:press};}
+const int STARTS=600;const int LEAVES_SOONER=20;const int THUMB_UP_BY=90;          // ms; ms a finger leaves before the next note; and how far up from the middle hole a thumb is, tenths of a millimetre
+export Checked whistle_asked(Whistled w){List<Contact> l=new List<Contact>();List<string> why=new List<string>();List<int> which=new List<int>(WHISTLE_HOLES,-1);
+    for(int i=0;i<w.l.len();i+=1){Note n=w.l[i];int up=fingers_up(n.midi);if(up<0){why.push($"note {i+1}: a whistle in D has no {n.midi}");return Checked.Wrong(why);}
+        if(i==0){for(int h=0;h<2;h+=1){l.push(on_tube(n.at,w.ends-n.at,h,1,-(hole_along(4-3*h)-THUMB_UP_BY),-1,1,THUMBS_PRESS));}}
+        for(int o=0;o<WHISTLE_HOLES;o+=1){bool open=((up>>o)&1)==1;int c=which[o];if(open&&c>=0){l[c].hold=n.at-l[c].at-LEAVES_SOONER;which[o]=-1;}
+            if(!open&&c<0){which[o]=l.len();int by=w.speed;if(i==0){by=1;}l.push(on_tube(n.at,w.ends-n.at,hand_on_hole(o),part_on_hole(o),-hole_along(o),1,by,w.press));}}}
+    List<Keep> still=new List<Keep>();still.push(new Keep{at:0,x:0,y:0,z:0,rx:0,ry:0,rz:0,fx:0,fy:0,fz:0});List<Track> tracks=new List<Track>();tracks.push(new Track{frame:1,rows:still});return checked(l,tracks);}
+const int THUMBS_PRESS=350;
+Contact on_tube(int at,int hold,int hand,int part,int y,int side,int speed,int press){return new Contact{at:at,hold:hold,kind:HOLD,hand:hand,part:part,frame:1,x:0,y:y,z:side*WHISTLE_R,nx:0,ny:0,nz:-1000*side,deep:0,speed:speed,press:press};}
+// "New Britain", printed in 1829 and since sung as Amazing Grace, in G.
+export Whistled new_britain(int tempo){return whistled(counted("74 79 83 79 83 81 79 76 74 74 79 83 79 83 81 86 83 86 83 86 83 79 74 76 79 79 76 74 74 79 83 79 83 81 79"),counted("2 4 1 1 4 2 4 2 4 2 4 1 1 4 2 10 2 3 1 1 1 4 2 3 1 1 1 4 2 4 1 1 4 2 9"),tempo,500,800);}
+// The same at 84, with how fast and how hard each touch was as the animated hands of #1312 (e7d382d79) played it.
+export Checked as_played(){match(whistle_asked(new_britain(84))){case Wrong(why){return Checked.Wrong(why);}case Fine(m){List<int> fast=counted("1 1 1 1 1 1 1 1 480 627 567 453 567 329 438 480 627 567 429 566 307 445 380 429 568 308 452 571 370 464 571 329 467 549 354 449 552 429 566 307 582 320 438 480 627 567 453");List<int> hard=counted("350 350 792 711 793 776 739 828 1505 797 753 831 754 813 976 1505 797 755 921 753 814 860 736 1154 756 796 1035 757 606 1572 787 727 1491 760 827 818 752 1338 755 809 755 812 976 1505 797 760 874");
+    List<Contact> l=new List<Contact>();for(int i=0;i<m.count()&&i<fast.len();i+=1){Contact c=m.get(i);c.speed=fast[i];c.press=hard[i];l.push(c);}List<Track> tracks=new List<Track>();tracks.push(m.track(0));return checked(l,tracks);}}}
+// Whole numbers with a space between.
+export List<int> counted(string s){List<int> l=new List<int>();int n=0;for(int i=0;i<s.len();i+=1){int c=s.at(i);if(c==32){l.push(n);n=0;}else{n=n*10+c-48;}}l.push(n);return l;}

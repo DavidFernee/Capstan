@@ -1,0 +1,101 @@
+// Keel robot: squeezing. A checked movement for a concertina, turned into how two hands on arms press its buttons and work its bellows.
+//
+//   match(squeezing(movement,limits,480,guard.arms(),place)){case CanSqueeze(p){...}case CannotSqueeze(why){...}}
+//
+// Each hand is strapped to one end of the instrument and goes where that goes, so its fingers play as if on something that stood still. The left arm keeps
+// its end where it is. The right arm moves the other by how hard it is to pull and not by where it is to be: the player feels its strap and goes faster or
+// slower until that is what was asked, because how far the bellows go is up to the air (lib/player, Squeezer).
+//
+// A finger is on its button when the pad begins to lift, at the moment that was asked for. When the same finger is soon wanted again it lets go a little sooner,
+// as any player must, and how much is in most_early(). How each palm stands to its end is found here, by trying places until every button can be pressed
+// and let go within the fingers' ranges.
+//
+// The right thumb lets air by when the movement says so, and otherwise stays out of the way. A tune that only ever draws, or only ever presses, and does not
+// say so in time, runs out of bellows and is refused.
+//
+// NOT YET: two buttons with one finger.
+const int HOVERS=50;const int LOW_HOVER=22;          // tenths of a millimetre: how far a finger stands off its button; and when it has little time
+const int PRESSES_TO=27;const int LIFTS_AT=8;          // how far down it goes, of the button's three; and where the pad has begun to lift, which is to be on time
+const int QUICKENS=13;          // m/s2: how sharply a fingertip changes speed, at most
+const int EARLIEST=90;const int GOES_OVER_MS=120;          // ms: the most that a note is cut short for the next; and the least it takes to go across to another button
+const int PALM_STEP=50;const int SPAN_ROOM=250;          // tenths of a millimetre: between the places tried for a palm; and how much further than the movement says the right hand must be able to go, either way
+const int WITHIN_BY=6710886;const int FINGERS_CLEAR=135;          // rad: 0.1 from the end of any joint's range; tenths of a millimetre between the middles of two fingers
+const int LEAST_OUT=250;const int MOST_OUT=2400;          // tenths of a millimetre, the bellows
+// Where the middle of the instrument is before it is first drawn, tenths of a millimetre: across, up, and out from the edge of the table. It lies straight across.
+export struct SqueezePlace { int x;int y;int z; }
+struct Pressing { int at;int until;int y;int z;int down_from;int down_ms;int up_ms;int over; }          // when the pad lifts and shuts; which button; when the finger sets out for it, how long down and up take; and how high it stands off afterwards
+export opaque struct SqueezePlan { List<HandShape> arms;List<HandShape> stills;List<List<Pressing>> on;List<int> backs;List<int> ups;List<int> ons;List<int> xs;List<int> pulls;SqueezePlace place;int hz;int ticks;int used;int early;int cut_;int wide;int narrow;List<int> gives;
+    int length(){return self.ticks;} int rate(){return self.hz;} int most_used(){return self.used;}
+    int most_early(){return self.early;} int cut(){return self.cut_;}          // ms, and how many
+    // Where the wrist of hand h is from its frame's nought, tenths of a millimetre: back from the end, up, and on.
+    int back(int h){return self.backs[h];} int up(int h){return self.ups[h];} int on_(int h){return self.ons[h];}
+    // How hard the right end is to be pulled at a moment, thousandths of a newton, and where the movement has it by then, m. ms x 1024.
+    int pull(int t){return self.row_(self.pulls,t);}
+    int track(int t){return self.row_(self.xs,t)*F_ONE/10000/1024;}
+    int row_(List<int> l,int t){int n=l.len();int i=f_least(f_most(t,0)/20480,n-1);int k=f_least(i+1,n-1);int u=f_least(f_most(t,0)-i*20480,20480);int v=l[i]*1024+(l[k]-l[i])*u/20;return v;}
+    // A pull stretches the straps, which takes the end that far from its palm, m: its fingers go after the buttons.
+    void stretched(int h,int far){self.gives[h]=far;}
+    // Everything at a moment, the right end being so far from where it began.
+    bool goal(int t,int far,Goal g){for(int j=0;j<g.q.len();j+=1){g.force[j]=-1;g.push[j]=0;}bool ok=self.arm_goal(0,0,g.q)&&self.arm_goal(1,far,g.q);
+        for(int h=0;h<2;h+=1){if(!self.fingers_goal(h,t,g.q)){ok=false;}g.shapes[h].hold(g.q,h*JOINTS);}return ok;}
+    bool arm_goal(int h,int far,List<int> q){SqueezePlace p=self.place;int half=(wrists_apart(self.backs[0],OUT_FIRST)+wrists_apart(self.backs[1],OUT_FIRST))/4;HandShape s=self.arms[h];return arm_reaches(q,h*JOINTS,s,mm(p.x+half*(2*h-1))+far*h,mm(p.y+self.ups[h]),mm(p.z+self.ons[h]),facing_in());}
+    int first_(int h){if(self.on[h*FINGERS].len()>0){return 0;}return 1;}          // the thumb only if it has something to do
+    bool fingers_goal(int h,int t,List<int> q){int o=h*JOINTS;thumb_away(q,o);for(int f=self.first_(h);f<FINGERS;f+=1){List<Pressing> l=self.on[h*FINGERS+f];int lo=0;int hi=l.len();while(lo<hi){int m=(lo+hi)/2;if(l[m].down_from*1024<=t){lo=m+1;}else{hi=m;}}int k=lo-1;
+            int off=HOVERS;int y=l[0].y;int z=l[0].z;int away=mm(off);
+            if(k>=0){Pressing p=l[k];y=p.y;z=p.z;int from=HOVERS;if(k>0){from=l[k-1].over;}int going=(p.until-shuts_after(p.over,p.up_ms))*1024;
+                if(t<going){away=mm(from)-f_mul(mm(from+PRESSES_TO),eased_f(t-p.down_from*1024,p.down_ms*1024));}
+                else{away=-mm(PRESSES_TO)+f_mul(mm(p.over+PRESSES_TO),eased_f(t-going,p.up_ms*1024));
+                    if(k+1<l.len()&&(l[k+1].y!=y||l[k+1].z!=z)){int start=going/1024+p.up_ms;int u=eased_f(t-start*1024,(l[k+1].down_from-start)*1024);if(!self.reach(h,f,mm(y)+f_mul(mm(l[k+1].y-y),u),mm(z)+f_mul(mm(l[k+1].z-z),u),away,q)){return false;}continue;}}}
+            if(!self.reach(h,f,mm(y),mm(z),away,q)){return false;}}return true;}
+    bool reach(int h,int f,int y,int z,int off,List<int> q){return on_a_button(q,h*JOINTS,self.stills[h],self.arms[h].side,f,mm(self.backs[h]),y-mm(self.ups[h]),z-mm(self.ons[h]),off-self.gives[h]);}
+    // Every step, as it will be asked of the motors if the bellows go as the movement says; and the right arm as far again either side of that.
+    void goes_all(Limits lim,List<string> why){Goal g=goal_on(self.arms);int n=g.q.len();Nearness near=nearness();List<int> was=new List<int>(n,0);List<int> speed=new List<int>(n,0);
+        for(int i=0;i<2;i+=1){int far=mm(self.narrow-SPAN_ROOM);if(i==1){far=mm(self.wide+SPAN_ROOM);}if(!self.goal(0,far,g)){why.push($"the right hand cannot go as far as {f_to(far,1000)} mm from where it begins");return;}
+            for(int j=0;j<n;j+=1){if(g.q[j]<lim.lo(j)||g.q[j]>lim.hi(j)){why.push($"with the bellows {f_to(far,1000)} mm from where they begin {arm_name(j,2)} would leave its range");return;}}
+            if(arms_room(g.shapes[0],g.shapes[1],near)<mm(200)){why.push("the two hands would be too near each other");}if(over_table(g.shapes[0])<mm(400)||over_table(g.shapes[1])<mm(400)){why.push("the hands would be too near the table");}}
+        for(int k=0;k<self.ticks&&why.len()==0;k+=1){int t=k*1024000/self.hz;int ms=t/1024;if(!self.goal(t,self.track(t),g)){why.push($"at {ms} ms something would be out of reach");return;}
+            for(int j=0;j<n;j+=1){int q=g.q[j];if(q<lim.lo(j)||q>lim.hi(j)){why.push($"at {ms} ms {arm_name(j,2)} would leave its range");}
+                if(k>0){int v=(q-was[j])*self.hz;int used=f_abs(v)*100/lim.fast(j);self.used=f_most(self.used,used);if(used>90){why.push($"at {ms} ms {arm_name(j,2)} would have to go at {used} percent of its greatest speed");}
+                    if(k>1&&j%JOINTS>=5&&j%JOINTS<SLIDE_IN){int sharp=f_abs(v-speed[j])*self.hz/(lim.sharp(j)/100);if(sharp>90){why.push($"at {ms} ms {arm_name(j,2)} would have to change speed at {sharp} percent of its limit");}}speed[j]=v;}was[j]=q;}
+            if(k%8==0){for(int h=0;h<2;h+=1){if(room_in(g.shapes[h],near)<mm(FINGERS_CLEAR-2*THICK)){why.push($"at {ms} ms two fingers of {whose_(h,2)} would touch");}}}}}
+}
+export enum Squeezed { CanSqueeze(SqueezePlan p), CannotSqueeze(List<string> why) }
+// Both palms face inwards with their fingers pointing away and the index uppermost: as a right hand's axes, a left one's being that in a mirror.
+Axes3 facing_in(){Axes3 p=axes3();p.a1=0;p.a2=-F_ONE;p.b1=F_ONE;p.b2=0;return p;}
+void thumb_away(List<int> q,int o){q[o+THUMB_TURN]=0;q[o+5]=-si(5,10);q[o+6]=-si(1,10);q[o+7]=si(2,10);}          // up and out of the way: it has nothing to do
+// Puts finger f so that its pad is so far off a button whose top is there from the wrist: up, and on; and back, how far the wrist is behind the frame's nought.
+bool on_a_button(List<int> q,int o,HandShape still,int side,int f,int back,int up,int on,int off){Axes3 p=facing_in();p.b1=p.b1*side;return tip_at(q,o,still,side,f,p,-(back+mm(BUTTON_TOP-THICK)-off)*side,up,on);}
+// How long it takes to go so far and stop, ms, tenths of a millimetre.
+int takes_ms(int far){return f_to(f_root(si(6*far,10000*QUICKENS)*F_ONE),1000)+1;}
+// How long before or after a given moment a finger is so far down, on its way from or to that height, ms.
+int when_down(int over,int ms,int down){int lo=0;int hi=ms;while(lo<hi){int m=(lo+hi)/2;if(f_mul(mm(over+PRESSES_TO),eased_f(m,ms))>=mm(over+down)){hi=m;}else{lo=m+1;}}return lo;}
+int shuts_after(int over,int ms){return ms-when_down(over,ms,3);}          // from setting out upwards until the pad is on its hole again
+// How badly a palm placed so suits the fingers of hand h, or -1 if it cannot be: the furthest any joint goes towards the end of its range, or how near its limit
+// for changing speed one would come between a button and above it, whichever is worse.
+int suits(SqueezePlan p,int h,Limits lim,List<int> q,HandShape s,Nearness near){int worst=0;int ms=takes_ms(HOVERS+PRESSES_TO);List<int> was=new List<int>(3,0);for(int way=0;way<2;way+=1){thumb_away(q,h*JOINTS);
+        for(int f=p.first_(h);f<FINGERS;f+=1){List<Pressing> l=p.on[h*FINGERS+f];for(int i=l.len()-1;i>=0;i-=1){if(i>0&&same_place(l,i)){continue;}if(!p.reach(h,f,mm(l[i].y),mm(l[i].z),mm(HOVERS*(1-way)-PRESSES_TO*way),q)){return -1;}int o=h*JOINTS+5+3*f;for(int k=0;k<3;k+=1){was[k]=q[o+k];}
+            if(!p.reach(h,f,mm(l[i].y),mm(l[i].z),mm(HOVERS*way-PRESSES_TO*(1-way)),q)){return -1;}for(int k=0;k<3;k+=1){worst=f_most(worst,f_div(f_abs(q[o+k]-was[k])*6000/ms*1000/ms,lim.sharp(o+k)));}
+            for(int j=h*JOINTS+5+3*f;j<h*JOINTS+8+3*f;j+=1){int half=(lim.hi(j)-lim.lo(j))/2;int off=f_abs(q[j]-(lim.hi(j)+lim.lo(j))/2);if(off>half-WITHIN_BY){return -1;}worst=f_most(worst,f_div(off,half));}
+            s.hold_palm(q,h*JOINTS);for(int e=0;e<FINGERS;e+=1){s.hold_finger(q,h*JOINTS,e);}if(f==FINGERS-1&&room_in(s,near)<mm(FINGERS_CLEAR-2*THICK)){return -1;}}}}return worst;}
+bool same_place(List<Pressing> l,int i){for(int k=0;k<i;k+=1){if(l[k].y==l[i].y&&l[k].z==l[i].z){return true;}}return false;}
+export Squeezed squeezing(Movement m,Limits lim,int hz,List<HandShape> arms,SqueezePlace place){List<string> why=new List<string>();if(!lim.on_arms()||arms.len()!=2){why.push("a concertina needs two hands on arms");return Squeezed.CannotSqueeze(why);}
+    SqueezePlan p=new SqueezePlan{arms:new List<HandShape>(),stills:new List<HandShape>(),on:new List<List<Pressing>>(),backs:new List<int>(2,0),ups:new List<int>(2,0),ons:new List<int>(2,0),xs:new List<int>(),pulls:new List<int>(),place:place,hz:hz,ticks:0,used:0,early:0,cut_:0,gives:new List<int>(2,0),wide:0,narrow:0};
+    for(int h=0;h<2;h+=1){p.arms.push(like(arms[h]));HandShape s=arm_shape(arms[h].side,JOINTS,0,0,0);s.hold(new List<int>(JOINTS+1,0),0);p.stills.push(s);for(int f=0;f<FINGERS;f+=1){p.on.push(new List<Pressing>());}}
+    if(m.frames()!=2){why.push($"a concertina has two ends, and this moves {m.frames()}");return Squeezed.CannotSqueeze(why);}
+    for(int i=0;i<2;i+=1){Track t=m.track(i);for(int k=0;k<t.rows.len();k+=1){Keep r=t.rows[k];if(r.y!=0||r.z!=0||r.rx!=0||r.ry!=0||r.rz!=0||r.fy!=0||r.fz!=0||(t.frame==1&&r.x!=0)||t.frame>2){why.push("its ends are to go some other way than straight apart and together");break;}if(r.at!=20*k){why.push("its ends are not given every fiftieth of a second");break;}
+        if(t.frame==2){p.xs.push(r.x);p.pulls.push(r.fx);p.wide=f_most(p.wide,r.x);p.narrow=f_least(p.narrow,r.x);if(f_abs(r.fx)>MOST_PULL){why.push($"at {r.at} ms it is to be pulled with {r.fx} mN, and {MOST_PULL} is the most a strap here should be asked for");break;}}}}
+    if(OUT_FIRST+p.narrow<LEAST_OUT||OUT_FIRST+p.wide>MOST_OUT){why.push($"the bellows would have to go from {(OUT_FIRST+p.narrow)/10} to {(OUT_FIRST+p.wide)/10} mm out, and nothing lets air by in time: {LEAST_OUT/10} to {MOST_OUT/10} is what they can do");}
+    for(int i=0;i<m.count();i+=1){Contact c=m.get(i);string who=$"contact {i+1}";int n=0;for(int b=1;b<=AIR_BUTTON;b+=1){if(hand_on_button(b)==c.hand&&button_y(b)==c.y&&button_z(b)==c.z&&c.frame==c.hand+1&&c.x==BUTTON_TOP*(1-2*c.hand)&&c.nx==1000*(1-2*c.hand)){n=b;}}
+        if(n==0||c.kind!=PRESS){why.push(who+" is not a press on one of its buttons");continue;}if(part_on_button(n)!=c.part){why.push($"{who}: button {n} is not that finger's");continue;}
+        List<Pressing> l=p.on[c.hand*FINGERS+c.part-1];int down=takes_ms(HOVERS+PRESSES_TO);Pressing now=new Pressing{at:c.at,until:c.at+c.hold,y:c.y,z:c.z,down_from:0,down_ms:down,up_ms:down,over:HOVERS};int from=HOVERS;
+        if(l.len()>0){Pressing o=l[l.len()-1];bool same=o.y==c.y&&o.z==c.z;int need=apart_ms(HOVERS);if(!same){need+=GOES_OVER_MS;}if(same&&c.at-o.until<need){o.over=LOW_HOVER;o.up_ms=takes_ms(LOW_HOVER+PRESSES_TO);now.down_ms=o.up_ms;from=LOW_HOVER;need=apart_ms(LOW_HOVER);}
+            int sooner=need-(c.at-o.until);if(sooner>0){p.early=f_most(p.early,sooner);p.cut_+=1;o.until-=sooner;}if(sooner>EARLIEST||(o.until-o.at)<LEAST_LONG){why.push($"{who}: that finger was last asked to let go {c.at-o.until-f_most(sooner,0)} ms before, and needs {need}");}}
+        now.down_from=c.at-when_down(from,now.down_ms,LIFTS_AT);if(now.down_from<0){why.push(who+" comes before a finger could be there");}l.push(now);}
+    for(int h=0;h<2;h+=1){for(int f=1;f<FINGERS;f+=1){if(p.on[h*FINGERS+f].len()==0){int n=6-f;if(h==1){n=5+f;}p.on[h*FINGERS+f].push(new Pressing{at:NEVER,until:NEVER+1000,y:button_y(n),z:button_z(n),down_from:NEVER-100,down_ms:50,up_ms:50,over:HOVERS});}}}          // one with nothing to do waits over a button of its own
+    if(why.len()>0){return Squeezed.CannotSqueeze(why);}List<int> q=new List<int>(2*JOINTS+2,0);Nearness near=nearness();
+    for(int h=0;h<2;h+=1){int best=-1;int b1=0;int b2=0;int b3=0;HandShape s=like(p.stills[h]);s.elbow=2*JOINTS+h;for(int back=0;back<=500;back+=PALM_STEP){for(int up=-150;up<=150;up+=PALM_STEP){for(int on=-400;on<=500;on+=PALM_STEP){p.backs[h]=back;p.ups[h]=up;p.ons[h]=on;int c=suits(p,h,lim,q,s,near);if(c>=0&&(best<0||c<best)){best=c;b1=back;b2=up;b3=on;}}}}
+        if(best<0){why.push(whose_(h,2)+": there is no way its palm can be on the end for all of its fingers to reach");}p.backs[h]=b1;p.ups[h]=b2;p.ons[h]=b3;}
+    if(why.len()>0){return Squeezed.CannotSqueeze(why);}p.ticks=(m.ends()+400)*hz/1000;p.goes_all(lim,why);if(why.len()>0){return Squeezed.CannotSqueeze(why);}return Squeezed.CanSqueeze(p);}
+const int LEAST_LONG=40;const int NEVER=100000000;const int MOST_PULL=16000;          // ms; ms; mN
+// From a pad on its hole again to the same finger's having lifted it once more, when it goes that high between, ms.
+int apart_ms(int over){int ms=takes_ms(over+PRESSES_TO);return when_down(over,ms,3)+when_down(over,ms,LIFTS_AT)+2;}

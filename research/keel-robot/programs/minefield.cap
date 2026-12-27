@@ -1,0 +1,50 @@
+// minefield PART        one part of the checks of clearance on a practice field. check.sh runs them all, at the same time.
+struct Field { World w;Limits l;Guard g;Site s; }
+Field field(int long,int keeps,int murmur,int seed){World w=world(480);Limits l=limits_on_arms(1);int up=mm(FIELD_FLOOR);Guard g=guard_with_tool(w,l,0,up+si(4,10),0,up);return new Field{w:w,l:l,g:g,s:site_(w,g,long,keeps,murmur,seed)};}
+string kind_of(int k){if(k==STAND_IN){return "stand-in";}if(k==SCRAP){return "scrap";}return "hot patch";}
+// Works a lane to its end, or until it has found so many things, with people coming to each; and then sees what was really there.
+void clears(Tester t,Field f,int long,int most,string what){match(sweeper(f.g,f.l,f.s,long)){case Unfit(why){t.that(false,why);}case Works(s){if(let p=s.people()){
+    bool clear=false;int visits=0;bool waits=!p.needed();string end="";int busy=0;
+    while(end==""){match(s.go_on()){case Clear(c){clear=c.length()==long;end="clear";}case Stuck(why){end=why;}
+        case Waits(w){visits+=1;busy=truth_of(f.s).steps();match(s.go_on()){case Waits(again){if(again.x()!=w.x()||truth_of(f.s).steps()!=busy){waits=false;}}case Clear(_c){waits=false;}case Stuck(_y){waits=false;}}
+            println($"  {busy/480} s: waits for people at {w.x()}, {w.z()} mm, felt firm: {w.felt()}");println("    "+w.about().told());if(visits>=most){end="stopped";}else{p.dealt_with();}}}}
+    Truth r=truth_of(f.s);int left=0;int worst=0;int things=0;for(int i=0;i<r.count();i+=1){string gone="seen to";if(r.kind(i)!=HOT_PATCH){things+=1;worst=f_most(worst,r.worst(i));}if(r.there(i)){gone="STILL THERE";if(r.kind(i)==STAND_IN||r.kind(i)==SCRAP){left+=1;}}println($"  a {kind_of(r.kind(i))} at {f_to(r.x(i),1000)}, {f_to(r.z(i),1000)} mm, pressed with at most {r.worst(i)} mN: {gone}");}
+    if(most>=99){t.that(clear&&left==0,$"{what}: {things} things, {left} missed; {s.strips()} strips searched, {s.holes()} holes, {visits} calls for people, {r.steps()/480} s; it ended: {end}");
+        println($"  {s.took(SEARCHING)/1000} s searching, {s.took(DIGGING)/1000} digging, {s.took(MARKING)/1000} marking and {s.took(LOOKING)/1000} laying bare and looking; the base moved {f.s.base_moves()} times, which is not counted in the time");}
+    else{t.that(visits==most&&f.g.why()==RUNNING,$"{what}: found after {r.steps()/480} s; it ended: {end}");}
+    t.that(worst<=SAFE_PRESS&&f.g.why()==RUNNING,$"nothing was pressed with more than {worst} mN, sand and all (allowed {SAFE_PRESS}), and the blade never felt more than {s.hardest()}");
+    t.that(waits&&(visits==0||f.g.why()==RUNNING),"while something lay there it did nothing, however often it was told to go on");}}}}
+// One thing, felt and laid bare by the arm itself: whether the note it leaves for the people says what is there.
+void tells(Tester t,Field f,int is_,int wide,int deep,int leans,int moves,string what){match(sweeper(f.g,f.l,f.s,150)){case Unfit(why){t.that(false,why);}case Works(s){match(s.go_on()){case Clear(_c){t.that(false,what+": it found nothing");}case Stuck(why){t.that(false,what+": "+why);}
+    case Waits(w){Described d=w.about();println("    "+d.told());Truth r=truth_of(f.s);t.that(d.shape()==is_&&f_abs(d.across()-wide)<=8&&f_abs(d.deep()-deep)<=8&&f_abs(d.leans()-leans)<=80&&f_abs(d.moved()-moves)<=3,$"{what}: named rightly, {d.across()} mm across ({wide}), {d.deep()} deep ({deep}), leaning {d.leans()} thousandths of a radian ({leans}), and it moved {d.moved()} mm while watched ({moves}); {r.steps()/480} s");
+        t.that(r.worst(0)<=SAFE_PRESS&&f.g.why()==RUNNING&&f.s.marks()>0,$"it was marked, and pressed with no more than {r.worst(0)} mN, sand and all (allowed {SAFE_PRESS})");}}}}}
+void unfit(Tester t,Field f,string what){string said="";match(sweeper(f.g,f.l,f.s,150)){case Works(s){said=$"accepted, {s.strips()}";}case Unfit(why){said=why;}}t.that(said.len()>40&&f.s.marks()==0,what+" is not searched at all: "+said);}
+int dice(List<int> seed,int lo,int hi){seed[0]=(seed[0]*1103515245+12345)%2147483648;return lo+(seed[0]/65536)%(hi-lo+1);}
+// A field that nobody picked: so many things of any kind, size, depth and place, as near each other as they fall.
+void unpicked(Tester t,int seed,int long,int many){Field f=field(long,seed%3*10,5,seed);List<int> d=new List<int>();d.push(seed);for(int i=0;i<many;i+=1){int k=dice(d,0,9);int x=dice(d,-480,480);int z=dice(d,10,long-10);bool round=dice(d,0,1)==1;Truth so_far=truth_of(f.s);bool taken=false;for(int o=0;o<so_far.count();o+=1){if(f_abs(so_far.x(o)-si(x,1000))<si(120,1000)&&f_abs(so_far.z(o)-si(z,1000))<si(120,1000)){taken=true;}}if(taken){continue;}          // two solid things cannot be in one place
+        
+        if(k<5){hide(f.s,STAND_IN,x,z,dice(d,0,DEPTH),dice(d,20,60),round,dice(d,150,400));}else if(k<9){hide(f.s,SCRAP,x,z,dice(d,0,DEPTH),dice(d,4,10),round,dice(d,150,300));}else{hide(f.s,HOT_PATCH,x,z,dice(d,20,100),0,false,150);}}
+    clears(t,f,long,99,$"a field from start {seed}, {long} mm long, whose ground takes {seed%3*10} percent of every signal");}
+// The camera and the sorting alone, on so many shapes that nobody picked, each laid bare by hand: how often it names them rightly, wrongly, or says it is not sure.
+int kind_for(Truth r,int i){int wide=r.across(i)*1000/F_ONE;int long=r.along(i)*1000/F_ONE;if(r.form(i)==FORM_BALL){return BALL_;}if(r.form(i)==FORM_DRUM){return PUCK;}if(long*10>wide*16){return BAR;}return BOX;}
+void sorts(Tester t,Field f,int seed,int many){List<int> d=new List<int>();d.push(seed);int right=0;int wrong=0;int unsure=0;int deep_off=0;int wide_off=0;int lean_off=0;int bits=0;string bad="";
+    for(int i=0;i<many;i+=1){int form=dice(d,0,2);int a=dice(d,20,60);int b=dice(d,20,50);int c=a;int way=dice(d,0,3141);if(form==FORM_BOX&&dice(d,0,1)==1){c=dice(d,22,34);a=c*dice(d,20,28)/10;if(a>75){a=75;}}int lean=dice(d,0,350);if(dice(d,0,2)>0){lean=0;}int top=dice(d,0,DEPTH);
+        hide_shape(f.s,STAND_IN,form,dice(d,-300,300),dice(d,100,900),top,a,b,c,lean,way,200,0);Truth r=truth_of(f.s);int n=r.count()-1;int x=f_to(r.x(n),1000)+dice(d,-15,15);int z=f_to(r.z(n),1000)+dice(d,-15,15);int down=30;View v=look_at(f.s,x,z);Described o=described(v,v,x,z,0);while(down<=60&&(down==30||o.part_covered())){f.s.lay_bare(si(x,1000),si(z,1000),si(f_least(top+down,160),1000));v=look_at(f.s,x,z);o=described(v,v,x,z,0);down+=10;}int is_=kind_for(r,n);int got=o.shape();if(got==is_){right+=1;}else if(got==UNSURE){unsure+=1;}else{wrong+=1;}
+        deep_off=f_most(deep_off,f_abs(o.deep()-top));int least=2*f_least(a,c);if(form!=FORM_BALL){wide_off=f_most(wide_off,f_abs(o.across()-least));}if(got!=UNSURE&&got!=BALL_){lean_off=f_most(lean_off,f_abs(o.leans()-lean));}
+        if(got!=is_){bad=bad+$"\n    form {form} {2*a} by {2*b} by {2*c}, {top} deep, leaning {lean}: "+o.told();}
+        int _n=f.s.people_came(r.x(n),r.z(n));f.s.fill_in();if(f.g.why()!=RUNNING){bits+=1;}}
+    t.that(wrong*50<=many&&unsure*5<=many&&bits==0,$"{many} shapes from start {seed}, laid bare: {right} named rightly, {unsure} not sure, {wrong} wrongly"+bad);
+    t.that(deep_off<=4&&wide_off<=8&&lean_off<=80,$"their tops were out by at most {deep_off} mm in depth (allowed 4), their widths by {wide_off} (allowed 8) and how far they lean by {lean_off} thousandths of a radian (allowed 80)");}
+int main(){List<Tainted> a=args(1,9,20);Tester t=new Tester{passed:0,failed:0};if(let v=validate_int(a[0])){
+        if(v==0){Field f=field(150,0,5,1);clears(t,f,150,99,"an empty lane");}
+        else if(v==1){Field f=field(150,0,5,v);hide(f.s,STAND_IN,-420,120,120,30,true,100);clears(t,f,150,1,"a ball 6 cm across near the lane's edge, 12 cm down");}
+        else if(v==2){Field f=field(150,0,5,v);hide(f.s,STAND_IN,250,60,5,60,false,300);clears(t,f,150,1,"a block 12 cm across, just under the surface");}
+        else if(v==3){Field f=field(150,0,5,v);hide(f.s,SCRAP,-150,30,40,5,true,100);clears(t,f,150,1,"a ball of scrap 1 cm across, 4 cm down");}
+        else if(v==4){unfit(t,field(150,60,5,v),"ground that takes 60 percent of every signal");}
+        else if(v==5){Field f=field(150,0,5,v);hide(f.s,HOT_PATCH,100,60,60,0,false,150);clears(t,f,150,99,"a patch that is heard and has nothing in it");}
+        else if(v==6){Field f=field(300,20,5,1007);hide(f.s,SCRAP,-261,204,22,7,false,257);hide(f.s,STAND_IN,-136,212,46,26,false,278);clears(t,f,300,99,"scrap and a stand-in 12 cm apart");}
+        else if(v==7){Field f=field(150,0,5,v);hide_shape(f.s,STAND_IN,FORM_BOX,-120,80,60,60,30,30,250,700,200,0);tells(t,f,BAR,60,60,250,0,"a bar 12 cm long that leans by 14 degrees, 6 cm down");}
+        else if(v==8){Field f=field(150,0,5,v);hide_shape(f.s,STAND_IN,FORM_DRUM,200,90,50,45,30,45,0,0,200,12);tells(t,f,PUCK,90,50,0,12,"a drum 9 cm across that slips 12 mm when the sand is off it");}
+        else if(v>=100&&v<1000){sorts(t,field(1000,0,5,v),v,60);}
+        else if(v>=1000){unpicked(t,v,150+v%2*150,2+v%3);}}
+    if(t.failed>0){return 1;}return 0;}

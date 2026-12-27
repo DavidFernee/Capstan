@@ -1,0 +1,33 @@
+// Keel movement: search_asked. How a lane is searched, dug and looked into, said once for whoever does it: a robot's arm with a tool, or an animated pair of hands with one.
+//
+//   sweep_rows()             the rows of one strip          cut_in(back,side,layer,slow)   one cut of the hole's first wall
+//   bite(at,side,layer,pace) one cut on towards the thing   air_rows()                     the way over it with a jet of air
+//
+// These are not a Movement (lib/movement), because nobody can say beforehand where the ground will be hard or where something lies: whoever does it asks for the
+// next few strokes, feels as it goes, and stops at a touch. What is here is only where the edge of the tool goes, and how fast. The way of working is that of
+// published humanitarian practice (keel-robot's README, "Mine clearance"): searched ground first, from the side, to full depth short of the thing, and never down on to it.
+//
+// Millimetres, and millimetres a second. back: how far short of the thing, along the way to it; side: to the right of that way; up: over the ground, or below nought in it.
+export const int LANE=1000;export const int OVERLAP=100;                                 // the lane's width, and how far past it on each side the search goes
+export const int DIG_TO=150;export const int LAYER=25;export const int LAYERS=6;export const int CUT_APART=50;export const int LEAN=6;export const int BITE=70;      // how deep it is dug; in layers; how far apart three cuts are; how much less far each layer goes than the one above, so that the face leans back; and how far each bite goes
+export const int FIRST_ROW=540;export const int ROW=50;export const int ROWS=5;export const int STRIP_LONG=150;export const int SWEEP_HALF=350;export const int STAND_ASIDE=250;       // the rows of a strip, from whoever sweeps; how far they go on for the next; how far to each side, from two places
+export const int DIGS_QUICK=100;export const int DIGS_SLOWLY=40;export const int DIGS_CREEPING=20;           // in quiet ground; everywhere else in the ground; and near the thing
+export struct Stroke { int back;int side;int up;int fast;bool feels;bool must; }          // feels: to stop at a touch; must: to give up if it cannot be reached
+export struct Row { int stand;int out;int from;int to_; }          // where to stand, to the right of the middle; how far out the row is; and where it goes from and to, from there
+export List<Row> sweep_rows(){List<Row> l=new List<Row>();for(int k=0;k<2;k+=1){for(int r=0;r<ROWS;r+=1){int way=1-2*(r%2);l.push(new Row{stand:(2*k-1)*STAND_ASIDE,out:FIRST_ROW+r*ROW,from:-way*SWEEP_HALF,to_:way*SWEEP_HALF});}}return l;}
+// How far back a layer must begin for a blade at 45 degrees to clear its lip when it is at the bottom.
+export int begins_(int layer){return DIG_TO-layer*LAYER+15+(LAYERS-1)*LEAN;}
+Stroke stroke_(int back,int side,int up,int fast,bool feels){return new Stroke{back:back,side:side,up:up,fast:fast,feels:feels,must:true};}
+// One layer of the first wall, which stands so far back: slanting in, level to it, and out over it. From `slow` on it goes slowly.
+export List<Stroke> cut_in(int wall,int side,int layer,int slow){List<Stroke> l=new List<Stroke>();int from=wall+begins_(layer);int to=wall+layer*LEAN;int y=-(layer+1)*LAYER;if(slow>from){slow=from;}
+    l.push(stroke_(from+LAYER+10,side,10-layer*LAYER,300,true));l.push(stroke_(from,side,y,DIGS_QUICK,true));l.push(stroke_(slow,side,y,DIGS_QUICK,true));l.push(stroke_(to,side,y,DIGS_SLOWLY,true));
+    Stroke out=stroke_(to+30,side,10-layer*LAYER,150,false);out.must=false;l.push(out);l.push(stroke_(to+30,side,20,150,false));return l;}
+// How far back the hole is open all the way down, behind a face that is so far back.
+export int hole_behind(int at){return at+(LAYERS-1)*LEAN+15;}
+// One layer of the next bite: down where it is open, on to the face and into it, level, and back.
+export List<Stroke> bite(int at,int side,int layer,int pace){List<Stroke> l=new List<Stroke>();int y=-(layer+1)*LAYER;l.push(stroke_(hole_behind(at),side,y,60,true));l.push(stroke_(at+layer*LEAN+8,side,y,DIGS_QUICK,true));l.push(stroke_(at-BITE+layer*LEAN,side,y,pace,true));l.push(stroke_(hole_behind(at),side,y,150,false));return l;}
+// The order of the three cuts side by side: the middle first.
+export int cut_aside(int n){return (n+1)%3*CUT_APART-CUT_APART;}
+// To and fro over the thing with a jet of air, well above the ground, touching nothing.
+export const int AIR_UP=60;const int AIR_HALF=105;const int AIR_ROW=35;const int AIR_FAST=120;
+export List<Stroke> air_rows(){List<Stroke> l=new List<Stroke>();int way=1;for(int b=AIR_HALF;b>=-AIR_HALF;b-=AIR_ROW){l.push(stroke_(b,-way*AIR_HALF,AIR_UP,AIR_FAST,false));l.push(stroke_(b,way*AIR_HALF,AIR_UP,AIR_FAST,false));way=-way;}return l;}
