@@ -76,23 +76,24 @@ How they move, beside what was measured of dancers (`steps`, 27 December 2026, a
 | Toes at the top of a rise | 62° | about 62 to 64° ([Aalborg](https://projekter.aau.dk/projekter/files/334639504/10203_Article.pdf)) |
 | Knees while the leg is out | straight, within 1° of how they stand | taught so |
 | The fastest a heel goes in a tendu, and toes | 0.5 and 0.65 m/s | not found |
-| A ballerina's hips, 1619 mm and 49 kg | 848 mm round | 839, SD 19, ten women of the Cuban National Ballet |
+| The first dancer's hips, 1665 mm and 52 kg, over tights and leotard | 861 mm round | 839, SD 19, ten women of the Cuban National Ballet |
 
-What was measured of the class before the feet were made again, all five dancers, 50 times a second (what has been measured since is above, or marked):
+What was measured of the class, 50 times a second. The rows about feet and arms are of all five dancers as they are now (27 December 2026); the shake and the sudden changes of speed are of the class before the feet were made again:
 
 | What | Found |
 |---|---|
 | Notes of the minuet struck by the simulated hands | all 101, with the opening chord; the right hand touches 2 keys it should not |
-| A foot on the floor, how far it is off it or in it | 0.2 mm (since, the first dancer) |
+| A foot on the floor, how far it is off it or in it | 0.2 mm |
 | Wrist, knee and ankle, shake faster than 5 a second | under 1 mm |
 | The most sudden change of speed of any joint | 23 m/s², an ankle as a leg unfolds |
-| The working arm, how near either leg, pliés and tendus | 155 mm clear (since, the first dancer) |
-| The working foot, how near the leg stood on, as it is drawn up it | touches, 1 mm in at most |
+| The working arm, how near either leg | 154 mm clear in pliés and tendus, 156 mm at the barre, 64 mm on the floor |
+| The working foot, how near the leg stood on, as it is drawn up it | 1 mm clear at the nearest |
 
 ## What is wrong
 
 Worst first, as we see it:
 
+- From behind the barre a man's buttock stands out as a round knob, with too sharp a step into the thigh.
 - Tights have no seams or hems. They and leotards fold where a joint closes (keel-athletes' `lib/creases.cap`).
 - Faces are still. Close to, the corners of the eyes are too pink and an iris is one flat colour; both are the shared face's.
 - Thighs are rounder on the outside than a dancer's, the men's most of all, and meet the knee too suddenly.
