@@ -1,0 +1,371 @@
+// Shaders, the small programs a graphics card runs, written in Capstan.
+//
+// Nobody handles a shader's text. A KeelShade is asked for steps, and each step gives back a KeelTone: four numbers that only this
+// file can make and only the shade that made them can use. So these cannot be written at all: shader text built from outside data
+// (CWE-94), a name for a result that does not exist (CWE-457), and a loop without an end (CWE-835): the only loop there is goes round
+// a number of times that is fixed when the shader is made.
+// What the types do not rule out is a fault that the shade remembers, and a shade with a fault is never told to a card: a tone from
+// another shade, one used after the block it was worked out in has closed, or more work than a shader may have. wrong() says what it was.
+//
+// The same steps go three ways: to a browser (web/screen.js), to Capstan's own exact drawing (lib/exact.cap), and, when it is merged,
+// to the Linux library of #1220, whose idea of a shader as steps this is.
+//
+// Every tone is four numbers, x y z w. Numbers in the text are thousandths unless a name says otherwise.
+
+export const int DR_STEP = 0;          // what kind of thing an operand names
+export const int DR_FIXED = 1;
+export const int DR_CONSTANT = 2;
+export const int DR_INPUT = 3;
+export const int DR_OWN = 4;           // 0: which pixel; 1: which corner and which copy
+
+export const int DR_COPY = 1;
+export const int DR_PLUS = 2;
+export const int DR_TIMES = 3;
+export const int DR_LEAST = 4;
+export const int DR_MOST = 5;
+export const int DR_DOT3 = 6;
+export const int DR_DOT4 = 7;
+export const int DR_FLOOR = 8;
+export const int DR_FRACT = 9;
+export const int DR_BELOW = 10;
+export const int DR_MIXED = 11;
+export const int DR_INVERSE = 12;
+export const int DR_ROOT = 13;
+export const int DR_EXP2 = 14;
+export const int DR_LOG2 = 15;
+export const int DR_SINE = 16;
+export const int DR_COSINE = 17;
+export const int DR_POWER = 18;
+export const int DR_ANGLE = 19;
+export const int DR_ARCSINE = 20;
+export const int DR_DICE = 21;
+export const int DR_ACROSS = 22;
+export const int DR_DOWN = 23;
+export const int DR_UNIT = 24;
+export const int DR_CROSS = 25;
+export const int DR_JOIN = 26;
+export const int DR_HELD = 27;
+export const int DR_SMOOTH = 28;
+export const int DR_SEE = 29;
+export const int DR_SEE_LEVEL = 30;
+export const int DR_SEE_SPREAD = 31;
+export const int DR_SEE_SHADE = 32;
+export const int DR_SEE_DOT = 33;
+export const int DR_CONSTANT_AT = 34;
+export const int DR_SET = 35;
+export const int DR_REPEAT = 36;
+export const int DR_WHEN = 37;
+export const int DR_OTHERWISE = 38;
+export const int DR_CLOSE = 39;
+export const int DR_DROP = 40;
+export const int DR_PLACE = 41;
+export const int DR_CARRY = 42;
+export const int DR_COLOUR = 43;
+export const int DR_LAST = 43;
+
+const int DR_MOST_STEPS = 6000;
+const int DR_MOST_WORK = 400000;       // steps, each counted as often as it can be done for one pixel
+const int DR_MOST_ROUNDS = 128;
+const int DR_MOST_CONSTANTS = 320;      // the first 64 are for the whole picture, the rest for one drawing
+const int DR_PLAIN = 228;              // x y z w in their own order, two bits each
+
+// What a picture is, to a shader that looks at it.
+export enum KeelSeen { Flat, Sheets, Solid, Shadow }
+
+export opaque struct KeelTone {
+    int code;                  // index, kind << 16, order of parts << 19, sign turned << 27, sign dropped << 28
+    KeelShade from;
+    int block;                 // the block it was made in, 0 for none
+
+    KeelTone plus(KeelTone b) { return dr_two(self, DR_PLUS, b); }
+    KeelTone minus(KeelTone b) { return dr_two(self, DR_PLUS, b.turned()); }
+    KeelTone times(KeelTone b) { return dr_two(self, DR_TIMES, b); }
+    KeelTone over(KeelTone b) { return dr_two(self, DR_TIMES, b.inverse()); }
+    KeelTone least(KeelTone b) { return dr_two(self, DR_LEAST, b); }
+    KeelTone most(KeelTone b) { return dr_two(self, DR_MOST, b); }
+    // 1 where this is less than b, 0 where it is not.
+    KeelTone below(KeelTone b) { return dr_two(self, DR_BELOW, b); }
+    // From this, where t is 0, to b, where t is 1.
+    KeelTone mixed(KeelTone b, KeelTone t) { return dr_step(self.from, DR_MIXED, self.said(), b.said(), t.said(), 0); }
+    KeelTone power(KeelTone b) { return dr_two(self, DR_POWER, b); }
+    KeelTone cross(KeelTone b) { return dr_two(self, DR_CROSS, b); }
+    // These give one number in all four parts.
+    KeelTone dot(KeelTone b) { return dr_two(self, DR_DOT3, b); }
+    KeelTone dot4(KeelTone b) { return dr_two(self, DR_DOT4, b); }
+    KeelTone length() { return self.dot(self).root(); }
+    // The same with a plain number, in thousandths.
+    KeelTone add(int k) { return self.plus(self.from.number(k)); }
+    KeelTone by(int k) { return self.times(self.from.number(k)); }
+    KeelTone at_least(int k) { return self.most(self.from.number(k)); }
+    KeelTone at_most(int k) { return self.least(self.from.number(k)); }
+    KeelTone under(int k) { return self.below(self.from.number(k)); }
+    KeelTone above(int k) { return self.from.number(k).below(self); }
+    KeelTone raised(int k) { return self.power(self.from.number(k)); }
+    // 0 at a, 1 at b and smooth between; a may be the greater.
+    KeelTone ramp(int a, int b) { return dr_step(self.from, DR_SMOOTH, self.from.number(a).said(), self.from.number(b).said(), self.said(), 0); }
+    KeelTone ramp_to(KeelTone a, KeelTone b) { return dr_step(self.from, DR_SMOOTH, a.said(), b.said(), self.said(), 0); }
+
+    KeelTone inverse() { return dr_one(self, DR_INVERSE); }
+    KeelTone root() { return dr_one(self, DR_ROOT); }
+    KeelTone exp2() { return dr_one(self, DR_EXP2); }
+    KeelTone log2() { return dr_one(self, DR_LOG2); }
+    // e to the power of this.
+    KeelTone exp() { return self.times(self.from.millionths(1442695)).exp2(); }
+    KeelTone floor() { return dr_one(self, DR_FLOOR); }
+    KeelTone fraction() { return dr_one(self, DR_FRACT); }
+    KeelTone sine() { return dr_one(self, DR_SINE); }
+    KeelTone cosine() { return dr_one(self, DR_COSINE); }
+    KeelTone arcsine() { return dr_one(self, DR_ARCSINE); }
+    // The angle of a place that is `self` up and `along` across.
+    KeelTone angle(KeelTone along) { return dr_two(self, DR_ANGLE, along); }
+    KeelTone held() { return dr_one(self, DR_HELD); }          // no less than 0 and no more than 1
+    KeelTone unit() { return dr_one(self, DR_UNIT); }          // x y z at a length of one
+    // Three numbers from 0 to 1 for the whole numbers nearest x, y and z: the same three for the same place, on every machine.
+    KeelTone dice() { return dr_one(self, DR_DICE); }
+    KeelTone across() { return dr_pixel(self, DR_ACROSS); }    // how it changes from one pixel to the next
+    KeelTone down() { return dr_pixel(self, DR_DOWN); }
+    KeelTone spread() { return self.across().bare().plus(self.down().bare()); }
+
+    // Parts, reordered: four letters of x y z w. These and the signs cost nothing.
+    KeelTone part(string order) { return dr_part(self, order); }
+    KeelTone x() { return dr_part(self, "xxxx"); }
+    KeelTone y() { return dr_part(self, "yyyy"); }
+    KeelTone z() { return dr_part(self, "zzzz"); }
+    KeelTone w() { return dr_part(self, "wwww"); }
+    KeelTone turned() { self.said(); return new KeelTone{code: self.code ^ 134217728, from: self.from, block: self.block}; }
+    KeelTone bare() { self.said(); return new KeelTone{code: (self.code & ~134217728) | 268435456, from: self.from, block: self.block}; }
+
+    // Its code, once it is sure that it has a value here.
+    int said() {
+        if (self.block != 0) {
+            bool open = false;
+            for (int i = 0; i < self.from.blocks.len(); i += 1) { if (self.from.blocks[i] == self.block) { open = true; } }
+            if (!open) { self.from.stop("a tone used after the block it was worked out in has closed"); }
+        }
+        return self.code;
+    }
+}
+
+export opaque struct KeelShade {
+    bool pixel;
+    int inputs;
+    int outputs;
+    int constants;
+    List<int> seen;            // pixel: what kind of picture each is
+    List<int> fixed;           // four numbers each, in 2^-32
+    List<int> steps;           // six numbers each: what, into, and up to four operands
+    int temps;
+    List<int> blocks;          // open now, outermost first
+    List<int> rounds;          // how often each of them is gone round
+    int blocks_made;
+    int work;
+    int carried;               // corners: one bit for each value handed on
+    int steady;                // pixels: one bit for each input taken from one corner, not blended
+    bool done;
+    string fault;
+
+    // Remembers what is wrong with it, the first time that something is.
+    void stop(string why) { if (self.fault == "") { self.fault = why; } }
+    string wrong() { return self.fault; }
+
+
+    // One number in all four parts: thousandths, or millionths.
+    KeelTone number(int thousandths) { return self.four(thousandths, thousandths, thousandths, thousandths); }
+    KeelTone millionths(int n) { return dr_fixed(self, n, n, n, n); }
+    KeelTone three(int x, int y, int z) { return self.four(x, y, z, 0); }
+    KeelTone four(int x, int y, int z, int w) { return dr_fixed(self, x * 1000, y * 1000, z * 1000, w * 1000); }
+    KeelTone three_millionths(int x, int y, int z) { return dr_fixed(self, x, y, z, 0); }
+
+    KeelTone input(int i) { return dr_named(self, DR_INPUT, i, self.inputs); }
+    // Pixels: an input as one corner gave it, for marks that mean nothing half-way.
+    KeelTone mark(int i) { KeelTone t = self.input(i); self.steady = self.steady | (1 << i); return t; }
+    KeelTone constant(int i) { return dr_named(self, DR_CONSTANT, i, self.constants); }
+    // Constant first + n.x (its whole part), held to the `count` that begin at `first`, so that no reading leaves them (CWE-125).
+    KeelTone constant_at(int first, int count, KeelTone n) {
+        if (first < 0 || count < 1 || first > self.constants - count || (first < 64 && first + count > 64)) { self.stop("constants outside those there are"); }
+        return dr_step(self, DR_CONSTANT_AT, n.said(), first, count, 0);
+    }
+    // Pixels: where it is, across and up from the bottom left, in pixels. Corners: x which corner, y which copy.
+    KeelTone where() { return new KeelTone{code: (DR_OWN << 16) | (DR_PLAIN << 19), from: self, block: 0}; }
+
+    KeelTone join(KeelTone a, KeelTone b, KeelTone c, KeelTone d) { return dr_step(self, DR_JOIN, a.x().said(), b.x().said(), c.x().said(), d.x().said()); }
+
+    // Picture i at a place from 0 to 1; the z of the place is which sheet, or how deep into a solid one.
+    KeelTone see(int i, KeelTone at) {
+        if (!self.pixel) { self.stop("only a pixel can choose how sharp a picture is; use see_level"); }
+        return dr_seen(self, DR_SEE, i, at, at, at);
+    }
+    KeelTone see_level(int i, KeelTone at, KeelTone level) { return dr_seen(self, DR_SEE_LEVEL, i, at, level, at); }
+    // The same, told how fast the place changes across and down.
+    KeelTone see_spread(int i, KeelTone at, KeelTone across, KeelTone down) { return dr_seen(self, DR_SEE_SPREAD, i, at, across, down); }
+    // A shadow picture: 1 where z is nearer the light than what the picture holds.
+    KeelTone see_shade(int i, KeelTone at) { return dr_seen(self, DR_SEE_SHADE, i, at, at, at); }
+    // One dot of a flat picture, by whole numbers from its bottom left; the nearest there is, if outside.
+    KeelTone see_dot(int i, KeelTone at) { return dr_seen(self, DR_SEE_DOT, i, at, at, at); }
+
+    // A tone that can be changed.
+    KeelTone hold(KeelTone a) { return dr_step(self, DR_COPY, a.said(), 0, 0, 0); }
+    void set(KeelTone to, KeelTone a) {
+        int code = to.said();
+        if (((code >> 16) & 7) != DR_STEP || ((code >> 19) & 255) != DR_PLAIN) { self.stop("only a tone made by hold() can be changed"); return; }
+        dr_do(self, DR_SET, code & 65535, a.said(), 0, 0, 0);
+    }
+    // What follows, up to close(), is done `count` times over. Gives which time it is, from 0.
+    KeelTone repeat(int count) {
+        if (count < 1 || count > DR_MOST_ROUNDS || self.blocks.len() > 6) { self.stop("a repeat goes round 1 to 128 times"); }
+        int t = self.temps;
+        self.temps += 1;
+        dr_do(self, DR_REPEAT, t, count, 0, 0, 0);
+        dr_open(self, count);
+        return new KeelTone{code: t | (DR_PLAIN << 19), from: self, block: self.blocks[self.blocks.len() - 1]};
+    }
+    // What follows, up to otherwise() or close(), is done only where x is more than nothing.
+    void when(KeelTone a) { dr_do(self, DR_WHEN, 0, a.x().said(), 0, 0, 0); dr_open(self, 1); }
+    void otherwise() {
+        int last = self.steps.len();
+        if (self.blocks.len() == 0 || self.rounds[self.rounds.len() - 1] != 1 || last == 0) { self.stop("otherwise() without when()"); return; }
+        dr_shut(self);
+        dr_do(self, DR_OTHERWISE, 0, 0, 0, 0, 0);
+        dr_open(self, 1);
+    }
+    void close() {
+        if (self.blocks.len() == 0) { self.stop("nothing is open"); return; }
+        dr_shut(self);
+        dr_do(self, DR_CLOSE, 0, 0, 0, 0, 0);
+    }
+    // Pixels: nothing is drawn where x is more than nothing.
+    void drop(KeelTone a) { if (!self.pixel) { self.stop("only a pixel can be dropped"); } dr_do(self, DR_DROP, 0, a.x().said(), 0, 0, 0); }
+
+    // Corners: where it is, as the card wants it, and what is handed on to the pixels between.
+    void place(KeelTone a) { if (self.pixel) { self.stop("a pixel has its place already"); } self.done = true; dr_do(self, DR_PLACE, 0, a.said(), 0, 0, 0); }
+    void carry(int i, KeelTone a) {
+        if (self.pixel || i < 0 || i >= self.outputs) { self.stop("nothing of that number is handed on"); return; }
+        self.carried = self.carried | (1 << i);
+        dr_do(self, DR_CARRY, i, a.said(), 0, 0, 0);
+    }
+    // Pixels: the colour, and in w how much of what is behind it hides.
+    void colour(KeelTone a) { if (!self.pixel) { self.stop("only a pixel has a colour"); } self.done = true; dr_do(self, DR_COLOUR, 0, a.said(), 0, 0, 0); }
+
+    // The whole of it as plain numbers, in the order that README.md gives.
+    // Nothing, where there is a fault.
+    List<int>? told() {
+        if (!self.done || self.blocks.len() != 0 || self.carried != (1 << self.outputs) - 1) { self.stop("it is not finished"); }
+        if (self.fault != "") { return none; }
+        List<int> l = new List<int>();
+        l.push(self.inputs); l.push(self.outputs); l.push(self.constants); l.push(self.steady);
+        l.push(self.seen.len());
+        for (int i = 0; i < self.seen.len(); i += 1) { l.push(self.seen[i]); }
+        l.push(self.fixed.len() / 4);
+        for (int i = 0; i < self.fixed.len(); i += 1) { dr_wide(l, self.fixed[i]); }
+        l.push(self.temps);
+        l.push(self.steps.len() / 6);
+        for (int i = 0; i < self.steps.len(); i += 1) { l.push(self.steps[i]); }
+        return l;
+    }
+    int cost() { return self.work; }
+    // Whether these corners hand on what those pixels take.
+    bool fits(KeelShade pixels) {
+        bool fit = !self.pixel && pixels.pixel && self.outputs == pixels.inputs;
+        if (!fit) { self.stop("corners and pixels that do not fit"); }
+        return fit;
+    }
+}
+
+// A shader for corners: how many constants it is given, and how many tones it hands on. Its inputs are a corner's own four
+// (place, way it faces with its stuff, colour, bones) and then the four of its copy.
+export KeelShade keel_corners(int constants, int hands_on) { return dr_shade(false, 8, hands_on, constants, new List<KeelSeen>()); }
+// The same, with pictures to look at.
+export KeelShade keel_corners_seeing(int constants, int hands_on, List<KeelSeen> seen) { return dr_shade(false, 8, hands_on, constants, seen); }
+// A shader for pixels: how many tones the corners hand on, how many constants, and what kinds of picture it looks at.
+export KeelShade keel_pixels(int inputs, int constants, List<KeelSeen> seen) { return dr_shade(true, inputs, 0, constants, seen); }
+
+KeelShade dr_shade(bool pixel, int inputs, int outputs, int constants, List<KeelSeen> seen) {
+    List<int> kinds = new List<int>();
+    for (int i = 0; i < seen.len(); i += 1) {
+        match (seen[i]) {
+            case Flat { kinds.push(0); }
+            case Sheets { kinds.push(1); }
+            case Solid { kinds.push(2); }
+            case Shadow { kinds.push(3); }
+        }
+    }
+    KeelShade s = new KeelShade{pixel: pixel, inputs: inputs, outputs: outputs, constants: constants, seen: kinds, fixed: new List<int>(),
+        steps: new List<int>(), temps: 0, blocks: new List<int>(), rounds: new List<int>(), blocks_made: 0, work: 0, carried: 0, steady: 0, done: false, fault: ""};
+    if (inputs < 0 || inputs > 12 || outputs < 0 || outputs > 12) { s.stop("no more than 12 tones are handed on"); }
+    if (constants < 0 || constants > DR_MOST_CONSTANTS) { s.stop("no more than 320 constants"); }
+    if (seen.len() > 12) { s.stop("no more than 12 pictures"); }
+    return s;
+}
+
+// A number as two of 32 bits: the whole part, and the rest in 2^-32.
+export void dr_wide(List<int> l, int v) { l.push(v >> 32); l.push(dr_signed(v & 4294967295)); }
+export int dr_signed(int v) { if (v >= 2147483648) { return v - 4294967296; } return v; }
+
+void dr_open(KeelShade s, int rounds) { s.blocks_made += 1; s.blocks.push(s.blocks_made); s.rounds.push(rounds); }
+void dr_shut(KeelShade s) { s.blocks.remove_at(s.blocks.len() - 1); s.rounds.remove_at(s.rounds.len() - 1); }
+
+void dr_do(KeelShade s, int what, int into, int a, int b, int c, int d) {
+    if (s.steps.len() >= DR_MOST_STEPS * 6) { s.stop("too many steps"); }
+    int often = 1;
+    for (int i = 0; i < s.rounds.len(); i += 1) { often = often * s.rounds[i]; }
+    s.work += often;
+    if (s.work > DR_MOST_WORK) { s.stop("more work for one pixel than a shader may have"); }
+    s.steps.push(what); s.steps.push(into); s.steps.push(a); s.steps.push(b); s.steps.push(c); s.steps.push(d);
+}
+KeelTone dr_step(KeelShade s, int what, int a, int b, int c, int d) {
+    int t = s.temps;
+    s.temps += 1;
+    dr_do(s, what, t, a, b, c, d);
+    int block = 0;
+    if (s.blocks.len() > 0) { block = s.blocks[s.blocks.len() - 1]; }
+    return new KeelTone{code: t | (DR_PLAIN << 19), from: s, block: block};
+}
+KeelTone dr_one(KeelTone a, int what) { return dr_step(a.from, what, a.said(), 0, 0, 0); }
+KeelTone dr_two(KeelTone a, int what, KeelTone b) { dr_same(a.from, b); return dr_step(a.from, what, a.said(), b.said(), 0, 0); }
+KeelTone dr_pixel(KeelTone a, int what) { if (!a.from.pixel) { a.from.stop("only a pixel has neighbours"); } return dr_one(a, what); }
+// Kinds are not compared by ==, so ask one of them something that only the other can hear.
+void dr_same(KeelShade s, KeelTone b) {
+    int was = s.blocks_made;
+    s.blocks_made = -1;
+    bool same = b.from.blocks_made == -1;
+    s.blocks_made = was;
+    if (!same) { s.stop("a tone from another shader"); }
+}
+KeelTone dr_named(KeelShade s, int kind, int i, int count) {
+    if (i < 0 || i >= count) { s.stop("there is no input or constant of that number"); }
+    return new KeelTone{code: i | (kind << 16) | (DR_PLAIN << 19), from: s, block: 0};
+}
+int dr_narrow(KeelShade s, int millionths) {
+    if (millionths > 2000000000000 || millionths < -2000000000000) { s.stop("a number too large for a shader"); return 0; }
+    int whole = millionths / 1000000;
+    return whole * 4294967296 + (millionths - whole * 1000000) * 4294967296 / 1000000;
+}
+KeelTone dr_fixed(KeelShade s, int a, int b, int c, int d) {
+    int w = dr_narrow(s, a);
+    int x = dr_narrow(s, b);
+    int y = dr_narrow(s, c);
+    int z = dr_narrow(s, d);
+    int n = s.fixed.len() / 4;
+    int at = n;
+    for (int i = 0; i < n; i += 1) { if (s.fixed[i * 4] == w && s.fixed[i * 4 + 1] == x && s.fixed[i * 4 + 2] == y && s.fixed[i * 4 + 3] == z) { at = i; } }
+    if (at == n) { s.fixed.push(w); s.fixed.push(x); s.fixed.push(y); s.fixed.push(z); }
+    return new KeelTone{code: at | (DR_FIXED << 16) | (DR_PLAIN << 19), from: s, block: 0};
+}
+KeelTone dr_part(KeelTone a, string order) {
+    if (order.len() != 4) { a.from.stop("parts are four letters of x, y, z and w"); return a; }
+    int was = (a.said() >> 19) & 255;
+    int now = 0;
+    for (int i = 0; i < 4; i += 1) {
+        int c = order.at(i) - 'x';
+        if (order.at(i) == 'w') { c = 3; }
+        if (c < 0 || c > 3) { a.from.stop("parts are four letters of x, y, z and w"); return a; }
+        now = now | (((was >> (2 * c)) & 3) << (2 * i));
+    }
+    return new KeelTone{code: (a.code & ~(255 << 19)) | (now << 19), from: a.from, block: a.block};
+}
+KeelTone dr_seen(KeelShade s, int what, int i, KeelTone a, KeelTone b, KeelTone c) {
+    if (i < 0 || i >= s.seen.len()) { s.stop("there is no picture of that number"); return a; }
+    if ((what == DR_SEE_SHADE) != (s.seen[i] == 3) || (what == DR_SEE_DOT && s.seen[i] != 0)) { s.stop("that kind of picture is not looked at in that way"); }
+    dr_same(s, a);
+    return dr_step(s, what, i, a.said(), b.said(), c.said());
+}
