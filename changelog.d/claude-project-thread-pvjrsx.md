@@ -32,3 +32,4 @@
 - Research prototype: Keel's grand piano is worked out about two and a half times as fast as it plays, on one core, and the sound programs take playing piped in as it happens.
 - Research prototype: soft notes on Keel's grand piano are as bright as a real one's, to about 3 dB.
 - Research prototype: in Keel's physics engine, things left inside each other when a joint gives way now work free and come to rest, where before they jammed for good, and pinned things no longer gather speed while they sleep.
+- Research prototype: Keel's violin loses a bright edge that real violins do not have, wind players no longer pop as they first take up the reed, and the last note of a piece rings out in the hall instead of being cut.
