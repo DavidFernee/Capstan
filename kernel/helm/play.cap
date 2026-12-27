@@ -1,0 +1,45 @@
+// Schooner: how a program plays sound (docs/schooner/RFC-schooner-sound.md).
+//
+// Sound is 48,000 moments a second, each with 16 bits for the left and 16 for the right. A word has two moments: the first one's left in
+// the lowest 16 bits, then its right, then the second one's. A program gives its sound ahead of time, and the sound program mixes it
+// with what others give. Nobody hears what another plays, or is told whether anybody does.
+import "ask.cap";
+import "plan.cap";
+
+export const int PLAY_GIVE = 1;             // then up to PLAY_MOST words of sound. Answer: PLAY_DONE, and how many were taken
+export const int PLAY_DONE = 0;
+export const int PLAY_REFUSED = 1;          // no such request
+export const int PLAY_MOST = 112;
+export const int PLAY_AHEAD = 2400;         // words that are kept for one program: 100 milliseconds
+
+// Two moments as one word. What does not fit in 16 bits is made as loud as can be.
+export int two_moments(int left, int right, int next_left, int next_right) {
+    return loud(left) | (loud(right) << 16) | (loud(next_left) << 32) | wrapping_shl(loud(next_right), 48);
+}
+
+int loud(int moment) {
+    if (moment > 32767) { return 32767; }
+    if (moment < -32768) { return 32768; }
+    return moment & 65535;
+}
+
+// One of the four numbers in a word, 0 to 3.
+export int moment_of(int word, int n) {
+    int v = (word >>> (16 * n)) & 65535;
+    if (v >= 32768) { return v - 65536; }
+    return v;
+}
+
+// Give words of sound from this one on. Returns how many were taken, which is none while enough is waiting: rest, and give the others
+// later. Returns -1 if the plan does not let this program play, or if the sound program has gone.
+export int play(List<int> words, int from) {
+    int count = words.len() - from;
+    if (count > PLAY_MOST) { count = PLAY_MOST; }
+    if (count < 1) { return 0; }
+    schooner_set_word(0, PLAY_GIVE);
+    for (int i = 0; i < count; i += 1) { schooner_set_word(1 + i, words[from + i]); }
+    if (call(door_number(Door.Play), 1 + count) != SAID_DONE || schooner_word(0) != PLAY_DONE) { return -1; }
+    int taken = schooner_word(1);
+    if (taken < 0 || taken > count) { return -1; }
+    return taken;
+}

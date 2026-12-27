@@ -1,0 +1,138 @@
+// Schooner: whose screen the person sees, and who hears what they press (docs/schooner/RFC-schooner-robot.md section 9.5).
+//
+// That is the desktop. But when something has to be approved, it is a small program of its own, the approver, for a minute at most: the
+// kernel shows its screen instead, and everything that is pressed goes to it alone. So a desktop that somebody has taken over can neither
+// show one thing and ask for another, nor press the answer, nor see it. These rules are the kernel's and no program can change them.
+//
+//   - The approver comes up at most once for each press that the desktop was given.
+//   - What is pressed counts only when its picture has been on the display for a second and every key and button has been up since.
+//   - A key that is down when the screen changes hands counts for neither side until it is up.
+//   - After a minute the desktop is back, whatever the approver does.
+
+export const int ATTENTION_QUIET = 1000000;         // microseconds
+export const int ATTENTION_LONGEST = 60000000;
+export const int ATTENTION_KEYS = 512;              // keys and buttons have numbers below this. Any other is dropped
+const int NEVER = -1;
+const int UP = 0;
+const int TOLD = 1;                                 // down, and whoever has the attention was told
+const int STALE = 2;                                // down, and counts for nobody until it is up
+
+export struct Attention {
+    int desktop;                // which program has the person's attention but for the approver, or -1
+    int approver;               // which one can ask for it, or -1
+    bool asks;                  // whether it has it now
+    int since;                  // when it was given to it
+    int seen;                   // when its picture was on the display, or NEVER
+    List<int> keys;             // each key and button: UP, TOLD or STALE
+    int stale;                  // how many are down and count for nobody
+    bool desktop_pressed;       // whether the desktop was given a press that it has not used
+    bool approver_pressed;      // ... or the approver, since it last came up
+}
+
+export Attention new_attention(int desktop, int approver) {
+    return new Attention{desktop: desktop, approver: approver, asks: false, since: 0, seen: NEVER, keys: new List<int>(ATTENTION_KEYS, UP), stale: 0, desktop_pressed: false, approver_pressed: false};
+}
+
+void changes_hands(Attention a) {
+    for (int key = 0; key < ATTENTION_KEYS; key += 1) {
+        if (a.keys[key] == TOLD) {
+            a.keys[key] = STALE;
+            a.stale += 1;
+        }
+    }
+    a.desktop_pressed = false;
+    a.approver_pressed = false;
+    a.seen = NEVER;
+}
+
+// The approver asks for the person's attention. The press that the desktop was given is used up.
+export bool attention_take(Attention a, int program, int now) {
+    if (program != a.approver || program < 0 || a.asks || !a.desktop_pressed) { return false; }
+    changes_hands(a);
+    a.asks = true;
+    a.since = now;
+    return true;
+}
+
+// The approver has finished.
+export bool attention_give_back(Attention a, int program) {
+    if (program != a.approver || !a.asks) { return false; }
+    changes_hands(a);
+    a.asks = false;
+    return true;
+}
+
+// Whatever the approver does, its time ends. The kernel calls this again and again.
+export void attention_pass(Attention a, int now) {
+    if (a.asks && now - a.since >= ATTENTION_LONGEST) {
+        changes_hands(a);
+        a.asks = false;
+    }
+}
+
+// Whose screen is to be on the display.
+export int attention_of(Attention a) {
+    if (a.asks) { return a.approver; }
+    return a.desktop;
+}
+
+// The display shows that program's screen, from now on.
+export void attention_seen(Attention a, int program, int now) {
+    if (a.asks && a.seen == NEVER && program == a.approver) { a.seen = now; }
+}
+
+// Whether what is pressed now counts for the approver.
+export bool attention_counts(Attention a, int now) {
+    return a.asks && a.seen != NEVER && now - a.seen >= ATTENTION_QUIET && now - a.since < ATTENTION_LONGEST && a.stale == 0;
+}
+
+// Whether a key or a button is up, as far as anyone knows.
+export bool attention_is_up(Attention a, int key) { return key >= 0 && key < ATTENTION_KEYS && a.keys[key] == UP; }
+
+// A key or a button went down or up. Returns who is told, or -1.
+export int attention_key(Attention a, int key, bool goes_down, int now) {
+    attention_pass(a, now);
+    if (key < 0 || key >= ATTENTION_KEYS) { return -1; }
+    int was = a.keys[key];
+    if (was == STALE) {
+        if (!goes_down) {
+            a.keys[key] = UP;
+            a.stale -= 1;
+        }
+        return -1;
+    }
+    if (!goes_down) {
+        if (was == UP) { return -1; }               // nobody was told that it went down
+        a.keys[key] = UP;
+        return attention_of(a);
+    }
+    if (a.asks && !attention_counts(a, now)) {
+        a.keys[key] = STALE;
+        a.stale += 1;
+        return -1;
+    }
+    if (was == UP) {
+        a.keys[key] = TOLD;
+        if (a.asks) { a.approver_pressed = true; } else { a.desktop_pressed = true; }
+    }
+    return attention_of(a);                         // a key that repeats is told again, and is no new press
+}
+
+// The pointer moved. Returns who is told, or -1.
+export int attention_move(Attention a, int now) {
+    attention_pass(a, now);
+    if (a.asks && !attention_counts(a, now)) { return -1; }
+    return attention_of(a);
+}
+
+// Whether the approver may do now what takes one press of the person's: that press is used up. While it asks, only a press that it was
+// given itself counts. Otherwise one that the desktop was given does: that is enough to take an approval away. No other program may.
+export bool attention_use(Attention a, int program, int now) {
+    attention_pass(a, now);
+    if (program < 0 || program != a.approver) { return false; }
+    bool may = a.desktop_pressed;
+    if (a.asks) { may = a.approver_pressed; }
+    a.desktop_pressed = false;
+    a.approver_pressed = false;
+    return may;
+}
