@@ -44,6 +44,9 @@ a maker's result followed by a `Self` method, then runs the parent's method on i
 
 - It is about the rules, not the compiler. That `check_parents`, `keeps_self`, `is_new` and `is_maker` in
   `compiler/checker.cap` follow them is not proved.
+- In the model whatever is called as `p.m()` is a method whose receiver is `self`, so the rule on keeping `self` always sees
+  it. The compiler must keep to that: a top-level function named `P__m` can be called as `p.m()` too, and since `1529b20d`
+  it must have `P` itself as its first parameter, called `self`.
 - The statement is about the parent object itself. An object that a field of the parent refers to may be shared, as the
   design says.
 - In the model any code may use a parent's fields, and may call any method that does not keep `self` whether offered or not.
