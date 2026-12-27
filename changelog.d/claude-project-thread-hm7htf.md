@@ -34,5 +34,6 @@
   and every woman wears a bra that holds her shape, which no program can leave out, with swimsuits that have their own.
   Noses have wings, lips meet in a crease, light passes through the lids, eyes are whiter with finer irises, hairlines turn a
   corner at the temple, brows sit lower towards the nose, no pinholes are left in the skin of a face, and brown skin no
-  longer gets fair or brightly dyed hair by chance.
+  longer gets fair or brightly dyed hair by chance. Hairlines are squarer and foreheads flatter, a broad smile shows
+  the teeth, and a singlet's hem is wide enough for a lifted hip.
   `research/keel-athletes/`, Capstan only. The language is unchanged.
