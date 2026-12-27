@@ -101,6 +101,15 @@ time it leaves over goes to nobody (`kernel/helm/sched.cap`). `tests/helm/front.
 on both processors: the one in front has its own time and the front part, the other has its own, neither can bring itself
 forward, and when the one in front ends nobody gets its place.
 
+**What this costs the desktop, and what comes before W-3.** The desktop answers in time today because it has nearly all of one core. On
+the slowed machine of the tests (robot RFC §9.2) its menu is whole after 279 ms, against an aim of 250. With the timetable above, on one core,
+it would have only its own part: with half of the time the same menu would take about twice as long. David asked on 27 December 2026 that it be
+responsive "on even the worst hardware", so W-3 must not take time from the desktop. The way that costs neither speed nor
+separation is to give the desktop a core of its own and to run the apps on another. A plan refuses that now ("an app with a window
+is not on the desktop's core"), because each core has a kernel and memory of its own. A window would have to be the one thing that two
+cores share, read by one and written by the other, with a proof of its own. A machine with one core would keep the desktop as one
+program, or be slower: that choice is David's, and is not needed before the first app is moved.
+
 **What can still leak.** The app in front can tell that it is, and for how long, so whoever chooses the window sends the
 apps something: with a sound desktop that is the person. A message from the app in front to a service reaches it sooner than
 one from the back.
