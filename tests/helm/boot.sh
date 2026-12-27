@@ -157,12 +157,16 @@ if out="$($PY "$ROOT/tests/helm/kernel_places.py" "$tmp/helm.elf" x86 "$QEMU" 2>
 # 11. The robot image starts from a checked plan and refuses an insecure one. Its eight programs run in
 #     memory of their own and reach each other only through the kernel's messages. A planner overruns, a
 #     network program tries every capability it has, and the controller crashes: the arm stays on time,
-#     is lowered and stops. At the same time (12), hostile programs try what they may not do.
+#     is lowered and stops. At the same time (12), hostile programs try what they may not do, and a simulated
+#     robot meets something in the ground and has to leave it to a person (Mine Clearance).
 $PY "$ROOT/tests/helm/robot.py" "$ROOT" "$C" x86 "$QEMU" >"$tmp/robot.out" 2>&1 &
 robot=$!
 $PY "$ROOT/tests/helm/isolation.py" "$ROOT" "$C" x86 "$QEMU" >"$tmp/isolation.out" 2>&1 &
 isolation=$!
+$PY "$ROOT/tests/helm/mine.py" "$ROOT" "$C" x86 "$QEMU" >"$tmp/mine.out" 2>&1 &
+mine=$!
 if wait "$robot"; then pass; else fail "the robot: $(tail -25 "$tmp/robot.out")"; fi
+if wait "$mine"; then pass; else fail "Mine Clearance: $(tail -25 "$tmp/mine.out")"; fi
 if wait "$isolation"; then pass; else fail "isolation: $(tail -25 "$tmp/isolation.out")"; fi
 
 # 13. The page tables themselves: a test program loads them and lets user-mode code try every page that is
@@ -181,7 +185,10 @@ if "$ROOT/bin/capstan" run "$ROOT/kernel/helm/space_trace.cap" >"$tmp/space.trac
     #     results there as here.
     status=0
     $PY "$ROOT/tests/helm/arm.py" "$ROOT" "$C" >"$tmp/arm.out" 2>&1 || status=$?
-    if (( status == 0 )); then pass; tail -1 "$tmp/arm.out"
+    if (( status == 0 )); then
+        pass
+        tail -1 "$tmp/arm.out"
+        if $PY "$ROOT/tests/helm/mine.py" "$ROOT" "$C" arm >"$tmp/mine.out" 2>&1; then pass; else fail "Mine Clearance on ARM: $(tail -25 "$tmp/mine.out")"; fi
     elif (( status == 3 )); then missing="$(cat "$tmp/arm.out")"
     else fail "Schooner on ARM: $(tail -25 "$tmp/arm.out")"; fi
 else
@@ -196,4 +203,4 @@ if [[ -n "$missing" ]]; then
     echo "Schooner on ARM was not tried ($missing); the other $passed checks pass"
     exit 3
 fi
-echo "Helm H0-C: image $digest... boots in QEMU, runs Capstan in kernel mode and halts; $passed checks pass (reproducible image, PVH layout, clean boot, CWE-190 and CWE-674 stops, no-NX, no-RDRAND and too-little-memory refusals, a heap sized from the memory map, exception handler, a kernel at random places with no writable executable page, a robot whose programs each run in memory of their own, hostile programs kept in, page tables that keep programs apart on x86-64 and on 64-bit ARM; the same kernel, robot and hostile programs on 64-bit ARM)"
+echo "Helm H0-C: image $digest... boots in QEMU, runs Capstan in kernel mode and halts; $passed checks pass (reproducible image, PVH layout, clean boot, CWE-190 and CWE-674 stops, no-NX, no-RDRAND and too-little-memory refusals, a heap sized from the memory map, exception handler, a kernel at random places with no writable executable page, a robot whose programs each run in memory of their own, Mine Clearance's rules kept through a find, hostile programs kept in, page tables that keep programs apart on x86-64 and on 64-bit ARM; the same kernel, robots and hostile programs on 64-bit ARM)"

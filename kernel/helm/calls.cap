@@ -12,10 +12,15 @@ import "start.cap";
 
 export enum After { GoesOn, Rests, Ended, Other }       // Other: a request that is not the kernel's
 
-// Two lists that every request uses again, so that asking makes no garbage.
-export struct Desk { List<int> words; List<int> no_caps; }
+// What every request uses again, so that asking takes no memory: a list for each number of words that a message can
+// have. One list that was emptied and filled again would grow anew each time.
+export struct Desk { List<List<int>> messages; List<int> no_caps; }
 
-export Desk new_desk() { return new Desk{words: new List<int>(), no_caps: new List<int>()}; }
+export Desk new_desk() {
+    Desk d = new Desk{messages: new List<List<int>>(), no_caps: new List<int>()};
+    for (int i = 0; i <= OBJ_WORDS; i += 1) { d.messages.push(new List<int>(i, 0)); }
+    return d;
+}
 
 export int said(KResult r) {
     match (r) {
@@ -38,9 +43,10 @@ export int said(KResult r) {
 }
 
 // The message a program sends. The count is checked before.
-void take_words(Desk d, Running r, int count) {
-    while (d.words.len() > 0) { d.words.pop(); }
-    for (int i = 0; i < count; i += 1) { d.words.push(message_word(r.loaded, i)); }
+List<int> take_words(Desk d, Running r, int count) {
+    List<int> words = d.messages[count];
+    for (int i = 0; i < count; i += 1) { words[i] = message_word(r.loaded, i); }
+    return words;
 }
 
 // Put what the thread received into its buffer.
@@ -91,14 +97,10 @@ export After answer_request(Kernel k, int me, Running r, Desk d, int now) {
     }
     int result = SAID_NO_SUCH_REQUEST;
     if (what == ASK_SEND) {
-        take_words(d, r, b);
-        result = said(k_send(k, me, a, d.words, d.no_caps, c, wait));
+        result = said(k_send(k, me, a, take_words(d, r, b), d.no_caps, c, wait));
     }
     if (what == ASK_RECEIVE) { result = said(k_receive(k, me, a, OBJ_NONE, b != 0)); }
-    if (what == ASK_REPLY) {
-        take_words(d, r, a);
-        result = said(k_reply(k, me, d.words));
-    }
+    if (what == ASK_REPLY) { result = said(k_reply(k, me, take_words(d, r, a))); }
     if (what == ASK_SIGNAL) { result = said(k_signal(k, me, a)); }
     if (what == ASK_WAIT) { result = said(k_wait(k, me, a, b != 0)); }
     return settle(k, me, r, result, what == ASK_RECEIVE || what == ASK_WAIT);

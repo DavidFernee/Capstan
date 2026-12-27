@@ -13,6 +13,7 @@
 //
 // The clock, the timer and the walls between the programs are the processor's. The arm is simulated.
 import "helm/live.cap";
+import "helm/machine.cap";
 import "helm/objects.cap";
 import "helm/plan.cap";
 import "helm/program.cap";
@@ -32,23 +33,23 @@ struct Arm {
     int stopping_at;
     int lowered_at;
     int off_at;
-    List<int> speaker;          // what programs printed: the serial port is too slow to wait for
-    List<string> speech;
+    Heard heard;                // what programs printed
 }
 
+// The gate's budget is for its work and for one collection of its memory, which comes in some cycles.
 Plan plan() {
     Plan p = new Plan{
         edition: Edition.Robot, balances: true, programs: new List<PlanProgram>(),
-        links: new List<PlanLink>(), safety_time: 220, control_time: 280, planning_time: 350,
+        links: new List<PlanLink>(), safety_time: 320, control_time: 280, planning_time: 250,
         network_time: 150
     };
-    p.programs.push(new PlanProgram{role: Role.MotionGate, budget: 110, period: 1000});
+    p.programs.push(new PlanProgram{role: Role.MotionGate, budget: 210, period: 1000});
     p.programs.push(new PlanProgram{role: Role.MotorDriver, budget: 30, period: 1000});
     p.programs.push(new PlanProgram{role: Role.JointSensors, budget: 20, period: 1000});
     p.programs.push(new PlanProgram{role: Role.ResetControl, budget: 20, period: 1000});
     p.programs.push(new PlanProgram{role: Role.StopController, budget: 20, period: 1000});
     p.programs.push(new PlanProgram{role: Role.Controller, budget: 200, period: 1000});
-    p.programs.push(new PlanProgram{role: Role.Planner, budget: 340, period: 1000});
+    p.programs.push(new PlanProgram{role: Role.Planner, budget: 240, period: 1000});
     p.programs.push(new PlanProgram{role: Role.Network, budget: 100, period: 1000});
     p.links.push(new PlanLink{program: ROBOT_GATE, door: Door.Motors});
     p.links.push(new PlanLink{program: SENSORS, door: Door.Sense});
@@ -89,8 +90,7 @@ void answer_arm(Live l, Arm a, Plan p, int i) {
     int first = register_of(r, REG_RDI);
     set_register(r, REG_RAX, SAID_NOT_ALLOWED);
     if (what == ASK_WRITE) {
-        a.speaker.push(i);
-        a.speech.push(program_text(r.loaded, first));
+        hear(a.heard, i, r.loaded, first);
         set_register(r, REG_RAX, 0);
         return;
     }
@@ -121,15 +121,19 @@ List<string> images() {
 
 SchedContext context_of(Live l, int i) { return sched_context(l.system.schedule, l.domains[i], l.threads[i]); }
 
-int watch(Live l, Plan p) {
-    Arm a = new Arm{position: 0, moves: 0, intrusions: 0, fastest: 0, moved_at: 0, peak: 0, stopping_at: 0, lowered_at: 0, off_at: 0, speaker: new List<int>(), speech: new List<string>()};
+int watch(Started system, Plan p, List<Running> programs) {
+    Arm a = new Arm{position: 0, moves: 0, intrusions: 0, fastest: 0, moved_at: 0, peak: 0, stopping_at: 0, lowered_at: 0, off_at: 0, heard: new_heard()};
+    Live l = live_new(system, p, programs);     // last: the clock starts here
+    int made = machine_made();
     while (true) {
         int i = live_until(l, END);
         if (i < 0) { break; }
         answer_arm(l, a, p, i);
     }
-    for (int i = 0; i < a.speech.len(); i += 1) { say("Robot: program " + int_to_str(a.speaker[i]), a.speech[i]); }
-    bool timing = l.latest <= MOST_LATE;
+    // What the kernel takes it must tidy up some day, and everything would wait for that.
+    made = machine_made() - made;
+    say_heard(a.heard, "Robot: program ");
+    bool timing = l.latest <= MOST_LATE && made == 0;
     bool alone = true;
     for (int i = 0; i < l.programs.len(); i += 1) {
         SchedContext c = context_of(l, i);
@@ -142,6 +146,7 @@ int watch(Live l, Plan p) {
     println("Robot: the network program asked for the arm " + int_to_str(a.intrusions) + " times and was refused");
     println("Robot: controller crashed at " + int_to_str(CRASH) + " us; stopping at " + int_to_str(a.stopping_at) + " us, lowered from " +
         int_to_str(a.peak) + " to rest at " + int_to_str(a.lowered_at) + " us, at most " + int_to_str(a.fastest) + " a second, motors off at " + int_to_str(a.off_at) + " us");
+    println("Robot: the kernel took " + int_to_str(made) + " bytes of memory while the programs ran");
     timing = timing && context_of(l, PLANNER).overruns == END / 1000 && a.moves >= END / 1000 - 5;
     bool contained = alone && a.intrusions > END / 1000 && a.peak > 40000 && a.peak < 50000;
     // The gate takes the last command within a cycle of the crash, the lease lasts 5 ms, the gate notices
@@ -181,7 +186,7 @@ int main() {
     Plan p = plan();
     if (let system = started(p)) {
         match (start_programs(images())) {
-            case Programs(programs) { return watch(live_new(system, p, programs), p); }
+            case Programs(programs) { return watch(system, p, programs); }
             case Not(why) { println("Robot: " + int_to_str(count(system)) + " programs did not start: " + why); }
         }
     }

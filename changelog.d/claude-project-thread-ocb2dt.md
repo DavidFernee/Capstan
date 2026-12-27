@@ -36,3 +36,8 @@
 - HOL: `lib/hol/home.cap` proves the same of the kernel's own memory map: nothing that the kernel can write can be
   run, no program can use its memory, and its tables are out of its own reach. The kernel now reads that map back
   before it starts a program (`kernel/helm/home.cap`) and starts none if an entry is wrong.
+- Schooner for Robots: Mine Clearance, a module for a simulated robot that finds things in the ground, touches them
+  with no more than 3.5 N, backs away and leaves them to people (`kernel/robot/mine_clearance.cap`,
+  `docs/schooner/RFC-mine-clearance.md`). Its rules have no settings. Simulation only.
+- Schooner: the kernel takes no memory of its own while programs run, so it never stops to tidy it. It used to stop for
+  28 ms after some seconds. A program for Schooner now tidies its memory often and briefly.
