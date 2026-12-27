@@ -15,7 +15,7 @@ const STATIC_VS = `in vec3 pos;in vec4 nor,col;uniform mat4 view,model;out vec3 
 const STATIC_FS = LIGHT + SOUTHBANK_FRONTS + `in vec3 P,N,L;in vec4 C;out vec4 o;
 void main(){if(clip>0.&&P.y<0.)discard;int k=int(C.a*255.+.5);vec3 v=normalize(eye-P),n=normalize(N);if(dot(n,v)<0.)n=-n;vec3 c=pow(C.rgb,vec3(2.2));float gloss=20.,spec=.12;float far=distance(eye,P),fine;
  vec3 t=abs(n.y)>.7?vec3(P.xz,0.):vec3(abs(n.x)>abs(n.z)?P.z:P.x,P.y,0.);vec2 q=t.xy;vec2 step_=fwidth(q);fine=1.-smoothstep(.018,.075,max(step_.x,step_.y));c*=.94+.12*fbm(q*1.7);
- if(k==1){float b=fract(q.y/.17);c*=1.-fine*(.42*smoothstep(.12,.0,b)-.05*b);}
+ if(k==1){float b=fract(q.y/.17),s=1.-smoothstep(.03,.1,step_.y),w=.14+step_.y*1.2;c*=1.-s*(.62*smoothstep(w,.0,b)*min(1.,.16/w)-.06*b);}
  else if(k==2){vec2 b=q/vec2(.24,.086);b.x+=.5*mod(floor(b.y),2.);vec2 f=fract(b);float m=max(smoothstep(.06,.02,f.x),smoothstep(.14,.06,f.y));c*=mix(1.,.82+.36*hash(floor(b)),fine);c=mix(c,vec3(.36,.31,.26),mix(.12,m*.6,fine));}
  else if(k==3||k==13){vec3 r=reflect(-v,n);r.y=abs(r.y);float f=.10+.9*pow(1.-max(dot(n,v),0.),4.);vec3 e=mix(sky(r),vec3(.10,.13,.08),smoothstep(.22,.05,r.y+.12*fbm(r.xz*14.)));if(k==13)e=mix(e*.22,vec3(.05,.055,.05),.5);o=vec4(seen(mix(c*.25,e,f+.12),P),1.);return;}
  else if(k==4){c*=.9+.2*fbm(q*.6);}
