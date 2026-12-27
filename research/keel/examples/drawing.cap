@@ -1,0 +1,45 @@
+// uses: drawing
+// A shader of one's own, drawn without a graphics card: a ball in the sun, printed in letters. In a game the same list goes to the card.
+KeelProgram? ball(KeelOrders orders) {
+    KeelShade corners = keel_corners(1, 1);
+    dr_corner_to_corner(corners);
+    KeelShade pixels = keel_pixels(1, 1, new List<KeelSeen>());
+    KeelTone at = pixels.input(0).by(2400).add(-1200);                        // -1.2 to 1.2, across and up
+    KeelTone flat = pixels.join(at.x(), at.y(), pixels.number(0), pixels.number(0));
+    KeelTone deep = pixels.number(1000).minus(flat.dot(flat));                // how far this dot is inside the ball
+    KeelTone way = pixels.join(at.x(), at.y(), deep.root(), pixels.number(0));
+    KeelTone lit = way.dot(pixels.three(577, 577, 577)).at_least(0).by(900).add(100);
+    pixels.colour(lit.times(deep.above(0)).part("xxxx"));
+    return orders.program(corners, pixels);
+}
+
+int main() {
+    int wide = 44;
+    int high = 22;
+    KeelOrders orders = keel_orders();
+    if (let shown = ball(orders)) {
+        orders.to_screen(0, 0, wide, high);
+        orders.fill_with(shown, KeelLay.Finish);
+    } else { return 1; }
+
+    KeelExact exact = keel_exact(wide, high);                                 // Capstan's own drawing: the same on every machine
+    exact.do_(orders.told());
+    if (exact.wrong() != "") {
+        println(exact.wrong());
+        return 1;
+    }
+    for (int y = 0; y < high; y += 1) {
+        string line = "";
+        for (int x = 0; x < wide; x += 1) {
+            int light = exact.dot(x, y) & 255;
+            string ink = " ";
+            if (light > 0) { ink = "."; }
+            if (light > 70) { ink = "+"; }
+            if (light > 140) { ink = "o"; }
+            if (light > 210) { ink = "@"; }
+            line = line + ink;
+        }
+        println(line);
+    }
+    return 0;
+}
