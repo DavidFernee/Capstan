@@ -1,0 +1,21 @@
+// Keel library: render/camera. A photograph, made as a camera and a printer make one.
+//
+//   Lens q=sharp_at(lens(...),12,p3(...));                      a lens open 12 mm wide, set to the distance of that place
+//   Pixmap p=photograph(eye,q,light,exposure,from,tall);        the light gathered, as a print
+//
+// render/path's own develop() is made for haze, sea and dust: it holds the brightest colours back and keeps shadow open. A clean, painted
+// machine in clear light wants the opposite. Here colours keep their strength up to the highlights, shadows go down to black, and what is
+// brighter than the paper can show spreads a little round itself, as it does in glass.
+export Lens sharp_at(Lens l,int iris,P3 at_){P3 d=p_sub(at_,l.eye);l.iris=iris;l.focus=m_max((d.x*(l.ahead.x/64)+d.y*(l.ahead.y/64)+d.z*(l.ahead.z/64))/16384,300);return l;}
+// How light becomes tone: contrast, thousandths, about middle grey, bending over towards white. By the square root of the light, as in render/path.
+List<int> print_curve_(int contrast){List<int> l=new List<int>();for(int i=0;i<4096;i+=1){int x=q_max(qn(i*i,524288),qn(1,1000000));int e=q_div(q_ln(q_div(x,qn(18,100))),qn(6931472,10000000));int k=qn(105,1000);if(e>0){k=qn(235,1000);}
+        int t=q_div(e,Q_ONE+q_pow(q_mul(q_abs(e),k)+1,qn(170,100)));int y=q_mul(qn(18,100),q_exp(q_mul(q_mul(t,qn(contrast,1000)),qn(6931472,10000000))));y=q_clamp(y,0,Q_ONE);if(y<qn(31308,10000000)){y=q_mul(y,qn(1292,100));}else{y=q_mul(qn(1055,1000),q_pow(y,qn(4167,10000)))-qn(55,1000);}l.push(q_to(y,4080));}return l;}
+export Pixmap photograph(Eye y,Lens q,List<int> light_,int exposure,int from){
+    List<int> curve=print_curve_(1330);List<int> light=halo(light_,q.w,1024*2600/exposure);int rows=light.len()/3/q.w;Pixmap p=new_pixmap(q.w,rows);
+    for(int j=0;j<rows;j+=1){for(int i=0;i<q.w;i+=1){int o=(j*q.w+i)*3;int u=(i*2-q.w)*1000/q.h;int v=((j+from)*2-q.h)*1000/q.h;int e=exposure*78/100*(1000-(u*u+v*v)/1000*30/1000)/1000;
+        int r=light[o]*e/1000*y.warm_r/1000;int g=light[o+1]*e/1000;int b=light[o+2]*e/1000*y.warm_b/1000;
+        // Only what is near white loses its colour, as a film's three layers fill up one after another.
+        int m=(r*213+g*715+b*72)/1000;int k=ramp_(1500,14000,m_max(r,m_max(g,b)))*45/100;r+=(m-r)*k/1000;g+=(m-g)*k/1000;b+=(m-b)*k/1000;
+        int s=((j+from)*q.w+i)*3;int grain=(dice(s,77)+dice(s,78)-1023)*y.grain/500;p.px[j*q.w+i]=(255<<24)|(printed_(curve,y,r,grain)<<16)|(printed_(curve,y,g,grain)<<8)|printed_(curve,y,b,grain);}}
+    return p;}
+int printed_(List<int> curve,Eye y,int v,int grain){return m_clamp((curve[m_clamp(y.root.of(m_max(v,0)*512),0,4095)]+grain+8)/16,0,255);}
