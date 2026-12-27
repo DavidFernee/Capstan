@@ -41,6 +41,14 @@ void water(Tally t){int free=0;int thin=0;int wide=0;for(int k=0;k<3;k+=1){Count
     t.that(wide<=400&&free>600,$"4 mm of water laid across a paddock holds the head at {wide} m; without it, {free} m");t.that(thin>400,$"0.2 mm does not: {thin} m");}
 void road(Tally t){int cut=0;int over=0;for(int k=0;k<2;k+=1){Country c=plain(4,50,0);c.sky=air(40,10,50,0,0);c.embers=k==1;for(int x=0;x<200;x+=1){for(int z=100;z<105;z+=1){c.cover[c.at(x,z)]=BARE;}}c.light(100,60);for(int m=0;m<40;m+=1){c.minute();}for(int z=105;z<200;z+=1){for(int x=0;x<200;x+=1){if(c.lit[c.at(x,z)]>=0){if(k==0){cut+=1;}else{over+=1;}}}}if(k==1){println($"  {c.spots} spot fires; thrown up to {q_to(throws(c.paces[3].kmh,c.kinds[3].load),1000)} m");}}
     t.that(cut==0&&over>0,$"a bare strip 100 m wide stops a forest fire without embers, and with them it does not ({over} cells burnt beyond it)");}
+// A road across a paddock, 20 fires from different seeds: how many get over within the hour, and how far behind they are.
+void lane(Tally t){int crossed_mild=0;int crossed_fierce=0;int late=0;
+    for(int k=0;k<2;k+=1){int wind=8+k*37;int kind=1+k;for(int seed=1;seed<=20;seed+=1){Country c=plain(kind,wind,0);if(k==0){c.sky=air(22,40,8,0,0);}c.seed=seed*7919;c.light(100,60);for(int x=0;x<200;x+=1){c.road[c.at(x,80)]=50+k*50;}
+            int over=0;int there=0;for(int m=0;m<100&&c.gone==0;m+=1){c.minute();if(there==0&&c.lit[c.at(100,79)]>=0){there=m;}for(int x=20;x<180&&over==0;x+=1){if(c.lit[c.at(x,82)]>=0){over=m;}}if(over>0){break;}}
+            if(over>0){if(k==0){crossed_mild+=1;}else{crossed_fierce+=1;late=q_max(late,over-there);}}
+            if(seed==1){println($"  {wind} km/h wind, {c.paces[kind-1].power} kW/m, road {5+k*5} m wide: chance along 100 m of front {q_to(breach(50+k*50,c.paces[kind-1].power,false),100)}%");}}}
+    t.that(crossed_fierce==20&&late<=3,$"a fast grass fire gets over a 10 m road every time, {late} minutes late at most (CSIRO saw no hold above 5 km/h)");
+    t.that(crossed_mild>0&&crossed_mild<20,$"a slow one in a grazed paddock gets over a 5 m road in {crossed_mild} of 20");}
 void same(Tally t){int a=0;int b=0;for(int k=0;k<2;k+=1){Country c=plain(4,40,20);c.embers=true;c.light(100,40);for(int m=0;m<30;m+=1){c.minute();}if(k==0){a=digest(c);}else{b=digest(c);}}t.that(a==b,"the same fire twice, to the last bit");}
 // The user's guide shows a wet forest's drought factor reaching about 7 late in a dry summer while a dry forest's is 10. It gives no drought index with it: 150 mm is ASSUMED.
 void gullies(Tally t){int moist=q_to(moist_drought(q_int(10),q_int(30),q_int(5)),10);int deep=q_to(moist_drought(q_int(10),q_int(150),q_int(5)),10);int open_=q_to(moist_drought(q_int(10),q_int(30),q_int(3)),10);
@@ -57,4 +65,4 @@ Cover cover_of_kilmore(){Cover c=dry_forest();c.load=qn(168,10);c.high=qn(11,10)
 int main(){Tally t=new Tally{bad:0};piles(t);
     beds(t,"red pine needles",nums("108 63 100 355 321 364 297 284 278 506 628 184 224 170 299 996 123 170 192 242 243"),nums("6 6 6 6 6 6 5 5 4 15 22 7 3 2 5 19 58 8 12 16 18"),55);
     beds(t,"black spruce slash",nums("228 136 209 326 427"),nums("13 8 8 8 14"),35);
-    rooms(t);vesta_table(t);shape(t);new_fire(t);slopes(t);change(t);rain(t);water(t);road(t);same(t);gullies(t);kilmore();if(t.bad>0){return 1;}return 0;}
+    rooms(t);vesta_table(t);shape(t);new_fire(t);slopes(t);change(t);rain(t);water(t);road(t);lane(t);same(t);gullies(t);kilmore();if(t.bad>0){return 1;}return 0;}

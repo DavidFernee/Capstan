@@ -19,7 +19,7 @@ export const int BARE=0;
 export struct Pace { List<int> share;int go;int power;int kmh; }           // for one cover in this minute: share of the head's speed, by how nearly downwind the edge faces
 export struct Country { int n;int cell;List<int> cover;List<int> ground;List<Cover> kinds;
     List<int> phi;List<int> next;List<int> first;List<int> alive;List<int> on;           // the edge: below nought is burnt; which cells are near it
-    List<int> lit;List<int> fierce;List<int> laid;                                       // second it caught, or -1; kW/m as it burnt; water, thousandths of a mm
+    List<int> lit;List<int> fierce;List<int> laid;List<int> road;List<int> opens;List<int> gates;                                       // second it caught, or -1; kW/m as it burnt; water, thousandths of a mm; a bare strip narrower than the cell, dm wide; the second the fire gets over it, or -1; those it is about to
     List<Pace> paces;List<int> hills;int steepest;
     Air sky;Damp damp;int clock;int hour0;                                               // seconds since the start; hour of the day at the start
     int burnt;int spots;int litres;int fastest;int hottest;int gone;bool embers;List<int> born;List<int> built;bool grows;int seed;int wx;int wz;                // cells; spot fires; poured; km/h and kW/m in the last minute; cells of the map's rim reached
@@ -61,16 +61,23 @@ export struct Country { int n;int cell;List<int> cover;List<int> ground;List<Cov
         if(self.grows){share=(share*self.built[q_clamp((self.clock-self.born[i])/60,0,90)])>>14;}
         int power=(a.power*share)>>14;
         if(self.laid[i]>0&&power>0){int need=(234+power*168/100);if(power>HOSE_LIMIT){need=need*power/HOSE_LIMIT;}if(self.laid[i]>=need){return 0;}share=share*(need-self.laid[i])/need;}
+        if(self.road[i]>0&&self.lit[i]<0){if(self.opens[i]<0&&q_min(q_min(e,w),q_min(s,o))<=0){self.opens[i]=self.over(self.road[i],power,(a.kmh>>20)*share/16384);if(self.opens[i]<(1<<40)){self.gates.push(i);}}return 0;}
         if(note){self.fierce[i]=power;}
         int far=((a.go*share)>>14)*dt/1000;int ux=(far*nx)>>14;int uz=(far*nz)>>14;int dx=0;int dz=0;
         if(ux>=0){dx=c+lean(c-w,e-c)-w-lean(w-p[i-2],c-w);}else{dx=e-lean(p[i+2]-e,e-c)-c+lean(e-c,c-w);}
         if(uz>=0){dz=c+lean(c-o,s-c)-o-lean(o-p[i-2*n],c-o);}else{dz=s-lean(p[i+2*n]-s,s-c)-c+lean(s-c,c-o);}
         return (ux*dx+uz*dz)>>20;}
+    // When a fire of `power` kW/m reaching a road or bare strip `dm` wide gets over it: at once, after a wait, or never here. A road, firebreak or creek of a few
+    // metres rarely stops a fierce grass fire, and may hold a milder one for up to ten minutes (Cruz and others 2024, 41 crossings); above 5 km/h it does nothing.
+    // The wait's spread between nought and ten minutes is ASSUMED.
+    int over(int dm,int power,int kmh){int hundred=breach(dm,power,false);int p=Q_ONE-q_exp(q_mul(q_ln(q_max(Q_ONE-hundred,Q_ONE/100000)),q_int(self.cell)/100));
+        if((self.dice()<<13)>=p){return 1<<40;}int slow=q_max((5<<8)-kmh,0);return self.clock+self.dice()*600/32768*slow/(5<<8);}
     void minute(){
         self.damp.pass(self.sky,self.hour(),1);self.judge();
         int most=0;for(int j=0;j<self.alive.len();j+=1){int k=self.cover[self.alive[j]];if(k!=BARE){most=q_max(most,self.paces[k-1].go);}}
         int stepped=q_mul(most*256,self.steepest)>>8;int steps=stepped*60/(CELL*4/10)+1;if(most==0){steps=0;}
-        for(int s=0;s<steps;s+=1){int dt=60000/steps;int m=self.alive.len();
+        for(int s=0;s<steps;s+=1){int dt=60000/steps;for(int g=self.gates.len()-1;g>=0;g-=1){int i=self.gates[g];if(self.opens[i]<=self.clock+s*60/steps){self.gates[g]=self.gates[self.gates.len()-1];self.gates.pop();self.light(i%self.n,i/self.n);}}
+            int m=self.alive.len();
             for(int j=0;j<m;j+=1){int i=self.alive[j];self.next[i]=self.phi[i]-self.pull(self.phi,i,dt,false);}
             for(int j=0;j<m;j+=1){int i=self.alive[j];self.first[i]=self.phi[i];self.phi[i]=self.next[i];}
             for(int j=0;j<m;j+=1){int i=self.alive[j];self.next[i]=(self.first[i]+self.phi[i]-self.pull(self.phi,i,dt,self.lit[i]<0))/2;}
@@ -102,8 +109,12 @@ export Country country(int n,int cell){int m=n*n;List<Pace> p=new List<Pace>();L
     for(int i=0;i<k.len();i+=1){p.push(new Pace{share:new List<int>(257,0),go:0,power:0,kmh:0});}
     List<int> h=new List<int>();for(int i=0;i<=256;i+=1){int t=i-128;int d=t*2238*Q_ONE/10000;if(q_abs(t)>40){d=q_mul(d,qn(97,100));}h.push(hill_16(d));}
     List<int> up=new List<int>();for(int i=0;i<=90;i+=1){up.push(built_up(i,1)>>14);}
-    return new Country{n:n,cell:cell,cover:new List<int>(m,1),ground:new List<int>(m,0),kinds:k,phi:new List<int>(m,CLEAR),next:new List<int>(m,CLEAR),first:new List<int>(m,CLEAR),alive:new List<int>(),on:new List<int>(m,0),lit:new List<int>(m,-1),fierce:new List<int>(m,0),laid:new List<int>(m,0),
+    return new Country{n:n,cell:cell,cover:new List<int>(m,1),ground:new List<int>(m,0),kinds:k,phi:new List<int>(m,CLEAR),next:new List<int>(m,CLEAR),first:new List<int>(m,CLEAR),alive:new List<int>(),on:new List<int>(m,0),lit:new List<int>(m,-1),fierce:new List<int>(m,0),laid:new List<int>(m,0),road:new List<int>(m,0),opens:new List<int>(m,-1),gates:new List<int>(),
         paces:p,hills:h,steepest:Q_ONE,sky:air(30,20,20,0,0),damp:damp(q_int(100)),clock:0,hour0:12,burnt:0,spots:0,litres:0,fastest:0,hottest:0,gone:0,embers:true,born:new List<int>(m,1000000000),built:up,grows:true,seed:1939,wx:0,wz:0};}
 // The share of its full speed a fire makes on average over `minutes` minutes, from `age` minutes after it was lit.
 export int built_up(int age,int minutes){int k=qn(768,10000);int a=q_exp(-q_min(k*age,q_int(20)));int b=q_exp(-q_min(k*(age+minutes),q_int(20)));return Q_ONE-q_div(a-b,k*minutes);}
+// The chance, 0 to 1, that a grass fire of `power` kW/m gets over a bare strip `dm` tenths of a metre wide somewhere along a front of about 100 m (Wilson 1988).
+// The slopes for power and width are from memory of the paper; the constant without trees is set by New Zealand's fire behaviour toolkit, which works
+// one case from it: 5,000 kW/m, no trees, 4.6 m, one in five. Trees within 20 m throw brands and make it far likelier; their constant is from memory too.
+export int breach(int dm,int power,bool trees){int x=q_mul(qn(36,100000),q_int(power))-qn(38*dm,1000);if(trees){x+=qn(136,100);}else{x-=qn(144,100);}int e=q_exp(q_clamp(x,-q_int(18),q_int(18)));return q_div(e,Q_ONE+e);}
 int hill_16(int degrees){int s=q_clamp(degrees,-q_int(20),q_int(20));int c=q_exp(q_mul(q_abs(s),qn(693147,10000000)));int r=c;if(s<0){r=q_div(c,2*c-Q_ONE);}return r>>14;}

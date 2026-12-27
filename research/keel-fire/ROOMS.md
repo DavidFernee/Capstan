@@ -51,6 +51,19 @@ Water that boils in the smoke cools it and thins its air. Water on what burns ta
 
 ASSUMED, before the first run and not changed: half the water boils in the smoke, and 0.3 of the rest reaches what burns. The real shares in a big building are not known, and matter more than anything else here.
 
+## Wind through a building
+
+NIST TN 1618 blew a large fan at a flat's bedroom window with a roof vent open at the far end. The push used is what built up in the flat with its way out shut. No number was set from this, and it was right on the first run or not at all.
+
+| | Fan at 1,500 rpm: real, ours | Fan at 2,500 rpm: real, ours |
+|---|---|---|
+| Bedroom | 42 Pa, 40 | 98 Pa, 106 |
+| Hall | 32, 30 | 71, 80 |
+| Living room | 29, 25 | 66, 66 |
+| Air out of the vent | 1.8 m/s, **3.5** | 3.7 m/s, **5.7** |
+
+The pressures are within 15%. The vent runs well over what was measured there. The report's own window readings are more than twice its vent readings for openings of nearly the same size, and ours falls between the two, so we cannot say which is right.
+
 ## The quick version
 
 `known` burns 16 steady fires in the detailed model of one building, which takes about 0.7 s. Each run then looks up the smoke instead of working it out. A run of 72 minutes takes about 2.4 ms, or about 400 a second on one processor core: a million runs in about 40 minutes.
@@ -70,7 +83,7 @@ The worst are small, shut up buildings after flashover. That is how far it is fr
 - The hottest gas right over a fire is used for roof steel and nowhere else. One temperature for a whole hall's smoke is a stretch above about 1,000 m2; no test here is that big.
 - Sheet roofs that burn through, plastic roof lights, walls falling, sprinklers, explosions, and fire spreading from one room's goods to the next room's but by its smoke.
 - Roof steel has not been compared with any test. `beam` heats bare steel by weight over heated face.
-- Wind on an opening is Bernoulli's law and published pressure shares; it has not been compared with the wind driven tests (NIST TN 1618) yet.
+- Wind has been compared with cold air only, below. The same flat's eight wind driven fires have not been run.
 - Smoke as poison.
 
 ## Sources
@@ -78,6 +91,7 @@ The worst are small, shut up buildings after flashover. That is how far it is fr
 - Steckler, Quintiere and Rinkinen 1982, NBSIR 82-2520. https://nvlpubs.nist.gov/nistpubs/Legacy/IR/nbsir82-2520.pdf
 - Peacock, Reneke and Forney, the CFAST validation guide, NIST TN 1889v3: the measured curves, read off its drawn lines by `tools/read_curves.py`, and CFAST's. https://nvlpubs.nist.gov/nistpubs/TechnicalNotes/NIST.TN.1889v3.pdf
 - The rooms and fires behind them: NIST SP 1013-1 (NIST/NRC), NBSIR 88-3752 (NBS), NCSTAR 1-5B (WTC), GRS-227 (VTT), J. Res. NIST 96, 411 (furniture).
+- Madrzykowski and Kerber, NIST TN 1618: wind. https://nvlpubs.nist.gov/nistpubs/Legacy/TN/nbstechnicalnote1618.pdf
 - Stroup and Evans, NISTIR 4625: the hose tests. https://nvlpubs.nist.gov/nistpubs/Legacy/IR/nistir4625.pdf
 - Ulster's three: https://orbi.uliege.be/bitstream/2268/294800/1/TRAFIR_FinalReport_revised.pdf and https://pure.ulster.ac.uk/ws/files/223294688/fire-08-00244.pdf . x-ONE: https://link.springer.com/article/10.1007/s10694-021-01162-6 . Both read through a web reader's extract. The sill and head of Ulster 2 and 3's openings are not given there and are ASSUMED.
 - Plumes, flame height, ceiling jets, openings, conduction, 13.1 MJ/kg of oxygen and the flashover rule: Heskestad, Alpert 1972, Emmons, Huggett 1980, and McCaffrey, Quintiere and Harkleroad 1981, used from memory of the published equations.

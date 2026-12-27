@@ -27,6 +27,15 @@ int hosed(int ml,int from,int until){
     for(int i=1;i<=until;i+=1){if(i==from-60){b.gaps[side].open=0;}if(i>=from){g.hose=qn(ml,2000);b.rooms[r].mist=qn(ml,2000);}c.step(Q_ONE/2);c.step(Q_ONE/2);if(i>from&&c.burning()==0){return i-from;}}
     return -1;}
 
+// NIST TN 1618: a fan blowing through a flat with no fire: bedroom window, hall, living room, corridor, roof vent. The push is what built up with the way out shut.
+int blown(int push,int bed,int hall_,int living,int through){
+    Inside b=inside(20);int one=b.room(cm(488),cm(366),cm(244),plasterboard(),plasterboard());int two=b.room(cm(383),cm(122),cm(244),plasterboard(),plasterboard());int three=b.room(cm(488),cm(366),cm(244),plasterboard(),plasterboard());int four=b.room(cm(1650),cm(122),cm(244),plasterboard(),plasterboard());
+    int in_=b.gap(one,OUTSIDE,cm(152),cm(60),cm(212));b.gaps[in_].wind=qn(push,10);b.gap(one,two,cm(92),0,cm(198));b.gap(two,three,cm(122),0,cm(198));b.gap(three,four,cm(92),0,cm(198));int up=b.hole(four,q_mul(cm(92),cm(203)));
+    for(int i=0;i<60;i+=1){b.step(Q_ONE);}
+    int speed=q_to(q_div(b.gaps[up].flow,q_mul(qn(12,10),q_mul(cm(92),cm(203)))),100);int sum=0;int p1=q_to(b.rooms[one].press,10);int p2=q_to(b.rooms[two].press,10);int p3=q_to(b.rooms[three].press,10);
+    sum=(q_abs(p1-bed)*100/bed+q_abs(p2-hall_)*100/hall_+q_abs(p3-living)*100/living+q_abs(speed-through)*100/through)/4;
+    println($"  push {push/10} Pa: bedroom {p1/10} Pa (real {bed/10}), hall {p2/10} ({hall_/10}), living room {p3/10} ({living/10}); out of the vent at {speed} cm/s ({through}); {sum}% out");return sum;}
+
 // An invented building, drawn from a seed: 100 to 1,500 m2, doors, goods, a hose that comes late, and a light steel roof that may open.
 struct Dice { int s;int roll(int a,int b){self.s=(self.s*1103515245+12345)%2147483648;return a+self.s/65536%(b-a+1);}}
 struct Off { int n;int sum;int most;void add(int a,int b,int floor_){int e=q_abs(a-b)*100/q_max(b,floor_);self.n+=1;self.sum+=e;self.most=q_max(self.most,e);}string say(){return $"{self.sum/q_max(self.n,1)}% on average, {self.most}% at worst";}}
@@ -59,5 +68,6 @@ int main(){Judge j=new Judge{bad:0};
     int one=hosed(608,561,670);int three=hosed(272,650,699);int four=hosed(1317,353,475);
     println($"  36.5 L/min: real, just controls it; ours, out after {one} s.  16.3 L/min: real, does not; ours, {three} (-1 is never).  79 L/min: real, puts it out; ours, after {four} s");
     j.want("the two bigger flows win and the smallest does not",one>0&&three<0&&four>0&&four<one);
+    println("NIST TN 1618, wind blown through a flat");int slow=blown(458,428,322,299,180);int fast=blown(1215,987,716,663,367);j.want("wind through four rooms, within 40% on average",slow+fast<80);
     beside(j,24,5);
     if(j.bad>0){return 1;}return 0;}
