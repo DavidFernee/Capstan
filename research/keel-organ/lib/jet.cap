@@ -1,0 +1,35 @@
+// Keel organ: jet. How the flat jet of wind from a flue pipe's mouth bends on its way to the lip.
+//
+//   Jet j=jet(cut,flue,speed);        metres from the flue to the lip; the flue's width; the wind's speed there, metres a second
+//
+// The jet leaves the flue as wide as the slit, keeps its speed for about five widths and then spreads and slows, as measured in jets of air (its push stays the same).
+// The air swinging in the mouth carries the whole jet to and fro. But the jet must start at the flue, so a bend starts there too, and rides along the jet, growing (Fletcher, 1976).
+// How fast a bend grows and travels is worked out from Rayleigh's equation for a jet of the form 1/cosh^2, for each quickness: `GROWS` and `RIDES`, solved apart from this program.
+// Real jets rub; measured ones grow at about 45 parts in 100 of Rayleigh's rate, and 50 is taken here, SUPPOSED, for notes then start as soon as real ones. A jet bends in answer to what went before, so the answer is a list
+// of how much each earlier moment of the air's swing still counts: `counts`, one for every `EACH` steps.
+export const int EACH=2;const int PLACES=40;
+const string BY="0 10 20 30 50 70 100 150 200 250 300 350 400 500 600 700 800 1000 1200 1400";
+const string GROWS="0 466 742 973 1360 1680 2065 2490 2700 2762 2732 2648 2531 2250 1945 1639 1341 800 350 0";
+const string RIDES="200 264 304 325 349 361 370 378 387 398 411 425 440 470 499 526 552 600 640 660";
+export List<int> o_numbers(string s){List<int> l=new List<int>();int n=0;bool some=false;for(int i=0;i<=s.len();i+=1){if(i<s.len()&&s.at(i)!=32){n=n*10+s.at(i)-48;some=true;}else if(some){l.push(n);n=0;some=false;}}return l;}
+int between(List<int> x,List<int> y,int at,int past){for(int i=1;i<x.len();i+=1){if(at<x[i]){return y[i-1]+q_mul(y[i]-y[i-1],q_div(at-x[i-1],x[i]-x[i-1]));}}return past;}
+export struct Jet { List<int> counts;int wide;int slows;int speed; }      // wide: half the jet's width at the lip, metres; slows: its speed there, parts of the flue's
+export Jet jet(int cut,int flue,int speed,int grows,int all){
+    List<int> bys=o_numbers(BY);List<int> gs=o_numbers(GROWS);List<int> rs=o_numbers(RIDES);for(int i=0;i<bys.len();i+=1){bys[i]=qn(bys[i],1000);gs[i]=q_mul(qn(gs[i],10000),grows);rs[i]=qn(rs[i],1000);}
+    // From 0 to 24,000 a second, `half` steps; the answer is gone before the time these can tell apart is over.
+    int rate=all/EACH;int n=512;if(cut>qn(13,1000)){n=1024;}if(cut>qn(30,1000)){n=2048;}int half=n/2;List<int> re=new List<int>();List<int> im=new List<int>();int step=cut/PLACES;
+    List<int> wides=new List<int>();List<int> slow=new List<int>();for(int k=0;k<PLACES;k+=1){int u=slowed(step*k+step/2,flue);slow.push(q_mul(u,speed));wides.push(q_div(q_mul(flue,qn(4,10)),q_mul(u,u)));}
+    for(int i=0;i<half;i+=1){int f=q_div(q_int(rate)*i,q_int(n));if(i==0){re.push(0);im.push(0);continue;}int w=q_mul(2*O_PI,f);int up=0;int late=0;
+        for(int k=0;k<PLACES;k+=1){int s=q_div(q_mul(w,wides[k]),slow[k]);up+=q_mul(q_div(between(bys,gs,s,-Q_ONE/10),wides[k]),step);late+=q_mul(q_div(w,q_mul(between(bys,rs,s,qn(660,1000)),slow[k])),step);}
+        // 1 - cosh: half of the bend grows on the way and half dies. Over j w, since a swing carries the jet by its speed for as long as it lasts.
+        int size=(q_exp(up)+q_exp(-up))/2;int c=Q_ONE-q_mul(size,q_cos(late));int d=q_mul(size,q_sin(late));int fade=q_clamp((qn(84,100)-qn(2*i,n))*5,0,Q_ONE);
+        re.push(q_mul(fade,q_div(d*256,w)));im.push(q_mul(fade,q_div(-c*256,w)));}                                    // 256 times as big, to keep more places
+    re[0]=re[1]+(re[1]-re[2])/3;
+    List<int> turn=new List<int>();for(int i=0;i<n;i+=1){turn.push(q_cos(2*O_PI/n*i));}
+    List<int> l=new List<int>();int rest=0;int left=n*7/10;for(int t=0;t<n*97/100;t+=1){int s=re[0]/2;for(int i=1;i<half;i+=1){int a=(i*t)%n;s+=q_mul(re[i],turn[a])-q_mul(im[i],turn[(a+n*3/4)%n]);}l.push(s*2/n);if(t>=left){rest+=s*2/n;}}
+    int seen=n*97/100-left;rest=rest/seen;int b=wides[PLACES-1];int u=slowed(cut,flue);b=q_div(q_mul(flue,qn(4,10)),q_mul(u,u));int whole=0;for(int t=0;t<l.len();t+=1){l[t]=l[t]-rest;whole+=q_abs(l[t]);}
+    // In halves of the jet's width at the lip, for each metre a second; what is left of the tail is cut off smoothly.
+    int most=0;int sum=0;for(int t=0;t<l.len();t+=1){sum+=q_abs(l[t]);if(sum<whole/1000*985){most=t;}}most=most+8;if(most>l.len()){most=l.len();}
+    List<int> out=new List<int>();for(int t=0;t<most;t+=1){int v=q_div(l[t],b)/256;if(t>=most-8){v=v*(most-t)/9;}out.push(v);}
+    return new Jet{counts:out,wide:b,slows:u,speed:speed};}
+int slowed(int x,int flue){int u=q_mul(qn(24,10),q_sqrt(q_div(flue,x)));if(u>Q_ONE){return Q_ONE;}return u;}

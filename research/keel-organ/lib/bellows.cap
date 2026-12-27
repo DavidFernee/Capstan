@@ -1,0 +1,18 @@
+// Keel organ: bellows. The wind on its way to the pipes: a weighted bellows, a trunk, and the chest the pipes stand on, which they all share.
+//
+//   Bellows b=bellows(kpa);  b.step(used)  b.chest        12,000 steps a second; used: litres a second the pipes take now; thousands of pascals in the chest
+//
+// THE TOP of the bellows is a weight, so the wind stays nearly even while it rises and falls; as it sinks it opens the valve that fills it. But the top is heavy and cannot answer at once.
+// THE TRUNK holds a slug of air that must be set moving before more can come. So a big chord makes the wind dip and swing for a moment, and pipes already sounding dip with it.
+// A small sprung bellows on the chest (a concussion bellows) takes some of the shake out.
+// SUPPOSED: every size here. None was found for St Paul's: 3 square metres of bellows, 60 cm open; 4 m of trunk, 0.06 square metres across; half a cubic metre of chest.
+export const int WINDS=12000;                             // steps a second
+export struct Bellows { int kept;int inside;int high;int rises;int moves;int chest;int small;               // kept: what the weight holds; high: 4096 times the metres it stands above its rest; rises: metres a second; moves: litres a second in the trunk
+    void step(int used){
+        int fills=q_clamp(-self.high/4096*6000,0,800*Q_ONE);                                                       // wide open when it has sunk 13 cm
+        self.inside+=q_mul(fills-self.moves-3000*self.rises,qn(65,10000000));                                      // 1.4 x the air's pressure over 1.8 cubic metres
+        self.rises+=(q_mul(q_div(self.inside-self.kept,self.kept),qn(981,100))-6*self.rises)/WINDS;self.high+=self.rises*4096/WINDS;
+        int speed=self.moves/60;int rubs=q_mul(speed,q_abs(speed))*18/10000;self.moves+=q_mul(self.inside-self.chest-rubs,qn(10417,10000));
+        int gives=(self.chest-self.small)*250;self.small+=q_mul(gives,qn(117,10000000));self.chest+=q_mul(self.moves-used-gives,qn(234,10000000));}
+}
+export Bellows bellows(int kpa){return new Bellows{kept:kpa,inside:kpa,high:0,rises:0,moves:0,chest:kpa,small:kpa};}
