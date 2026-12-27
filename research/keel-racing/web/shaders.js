@@ -91,8 +91,11 @@ void main(){
     o=vec4(seen(mix(vec3(.055,.060,.035),sky(r)*.85,f),P),1.);return;
   }
   else{                                         // gardens, drives and yards
-    vec2 g=floor(P.xz/vec2(9.,13.)+.6*noise(P.xz*.07));float k=hash(g);
-    c=k<.70?mix(vec3(.062,.090,.030),vec3(.125,.130,.062),hash(g+4.)):k<.88?vec3(.150,.146,.128):vec3(.110,.112,.098);c=mix(vec3(.105,.115,.070),c,.75);c*=.75+.5*fbm(P.xz*.3);
+    vec2 w=P.xz+3.*vec2(noise(P.xz*.09),noise(P.zx*.09+5.)),g=floor(w/vec2(9.,13.)),f=fract(w/vec2(9.,13.))*vec2(9.,13.);float k=hash(g),lawn=fbm(P.xz*.45),blade=noise(P.xz*7.)*.5+noise(P.xz*19.)*.5;
+    c=mix(vec3(.052,.094,.022),vec3(.112,.132,.042),clamp(hash(g+4.)*.6+lawn*.7-.1,0.,1.))*mix(1.,.70+.6*blade,near_);
+    if(k>.80)c=mix(vec3(.17,.165,.15),vec3(.135,.085,.062),step(.93,k))*(.85+.3*lawn)*(1.-.2*near_*step(fract(f.y/1.8),.02));      // a drive or a court, laid in bays
+    float bush_=smoothstep(.60,.68,fbm(P.xz*.55+11.));c=mix(c,vec3(.024,.048,.015)*(.6+.8*blade),bush_*step(k,.80)*.85);          // shrubs and beds along the fences
+    c*=1.-.35*step(min(f.x,f.y),.12)*near_;
   }
   float sh=shade(P,vec3(0,1,0));
   o=vec4(seen(lit(c,n,v,sh,gloss,spec),P),1.);
@@ -149,7 +152,15 @@ void main(){
   }
   else if(k==5){c*=1.02;spec=.10;gloss=30.;c*=1.-.10*fine*step(fract(U.x/2.4),.008);}
   else if(k==6||k==13){spec=.22;gloss=40.;}
-  else if(k==16){spec=.55;gloss=70.;}
+  else if(k==16||k==24){                         // car paint: colour under lacquer, which mirrors the sky more the flatter it is looked along
+    vec3 w=reflect(-v,n);float f=.045+.80*pow(1.-max(dot(n,v),0.),5.);vec3 m=w.y>0.?sky(w):mix(vec3(.10,.115,.075),vec3(.30,.33,.34),smoothstep(-.35,.0,w.y));
+    float s=pow(max(dot(n,normalize(sun+v)),0.),420.)*14.*sh;o=vec4(seen(lit(c,n,v,sh,26.,.05)*.94+m*f+vec3(1.,.95,.86)*s,P),1.);return;}
+  else if(k==25){                               // a car's window: dark inside, the sky across it
+    vec3 w=reflect(-v,n);float f=.06+.86*pow(1.-max(dot(n,v),0.),4.);vec3 m=w.y>0.?sky(w):vec3(.12,.13,.10);
+    float s=pow(max(dot(n,normalize(sun+v)),0.),600.)*18.*sh;o=vec4(seen(vec3(.016,.020,.021)+m*f*1.1+vec3(1.,.95,.86)*s,P),1.);return;}
+  else if(k==26){c=mix(c,vec3(.035,.033,.031),.7);spec=.03;gloss=9.;}
+  else if(k==27){spec=.5;gloss=90.;}
+  else if(k==28){spec=.05;gloss=12.;}
   else if(k==7){o=vec4(seen(c*(around(n)*.35+SUNLIGHT*max(dot(n,sun),0.)*sh*.45)+c*sky(reflect(-v,n))*1.1+c*pow(max(dot(n,normalize(sun+v)),0.),60.)*9.*sh,P),1.);return;}
   else if(k==8||k==15){
     vec2 q=abs(n.y)>.6?P.xz:vec2(P.x*.7+P.z*.7,P.y);float g=noise(P.xz*9.+P.y*11.)*noise(P.zx*17.-P.y*7.),l=noise(q*41.)*noise(q*23.+7.);
@@ -160,7 +171,7 @@ void main(){
     vec2 i=floor(q),e=fract(q)-.5-.25*(vec2(hash(i),hash(i+3.))-.5);float r=length(e),a=atan(e.y,e.x);
     float size_=.24+.22*hash(i+2.),bloom=step(hash(i+9.),.55)*smoothstep(size_,size_-.10,r*(1.+.10*sin(a*5.+hash(i)*6.)));
     vec3 leaf=mix(vec3(.030,.070,.016),vec3(.075,.125,.032),noise(q*3.));
-    vec3 petal=c*(1.25-.55*smoothstep(.1,.9,fract(r*7.+a*.16*2.)))*(.75+.6*hash(i+1.));
+    bloom*=.12;vec3 petal=c*(1.25-.55*smoothstep(.1,.9,fract(r*7.+a*.16*2.)))*(.75+.6*hash(i+1.));
     c=mix(mix(leaf,c,.30),mix(leaf,petal,bloom),mid);
     n=normalize(n+vec3(hash(i)-.5,.3,hash(i+5.)-.5)*.6*(1.-bloom)+vec3(e.x,.2,e.y)*bloom*1.2);
   }
@@ -196,12 +207,19 @@ void main(){
     c*=.80+.40*mix(.5,hash(vec2(floor(U.x/.30+.5*mod(i,2.)),i)),fine)*(.7+.6*fbm(P.xz*.6));
   }
   else if(k==22){                               // towers: curtain walls, bands, or rows of balconies
-    float s0=mod(Y,3.);vec2 b=vec2(s0<.5?1.5:s0<1.5?6.:4.2,3.5),i=floor(U/b),f=fract(U/b);
+    float s0=mod(Y,3.);c=mix(vec3(dot(c,vec3(.33))),c,.30);
+    vec2 b=vec2(s0<.5?1.5:s0<1.5?6.:4.2,3.5),i=floor(U/b),f=fract(U/b);
     float w=s0<.5?step(.05,f.x)*step(.22,f.y):s0<1.5?step(.34,f.y):step(.10,f.x)*step(f.x,.90)*step(.12,f.y)*step(f.y,.80);
     vec3 r=reflect(-v,n);r.y=abs(r.y);float h=hash(i+Y);
     vec3 in_=mix(vec3(.07,.075,.08),vec3(.17,.16,.14),step(.80,h))*(.8+.3*h);
     vec3 g=mix(in_,sky(r)*.8,.28+.6*pow(1.-max(dot(n,v),0.),4.));
-    if(s0>1.5)c*=1.-.45*mid*smoothstep(.80,.98,f.y);           // the shade under the balcony over it
+    // the glass stands back from the face, so the slab over it and the wall beside it throw their shade on it; each floor has its slab's edge, and each pane its frame
+    float high_=max(sun.y,0.)/max(dot(sun,n),.15),from_=dot(sun,T)/max(dot(sun,n),.15),set_=s0<.5?.12:s0<1.5?.45:1.5;
+    float under=smoothstep(0.,.08,(1.-f.y)*b.y-high_*set_-.1),beside=s0>1.5?smoothstep(0.,.1,from_>0.?(1.-f.x)*b.x-from_*set_-.4:f.x*b.x+from_*set_-.4):1.;
+    g*=mix(1.,.38+.62*under*beside,mid);
+    vec2 bar=abs(fract(U/vec2(s0<.5?1.5:1.4,3.5))-.5);g=mix(g,vec3(.16,.17,.18)*(around(n)+max(dot(n,sun),0.)*sh),fine*step(.47,bar.x)*.8);
+    if(s0>1.5&&f.y<.36)g=mix(g,g*.55+sky(r)*.22,mid*.8);        // a glass rail
+    c*=1.-.25*mid*step(f.y,.03);c*=.9+.2*fbm(U*vec2(.35,.06));
     o=vec4(seen(mix(lit(c,n,v,sh,gloss,spec),g,mix(s0<.5?.72:.55,w,mid)),P),1.);return;
   }
   else if(k==23){float row_=floor(U.y/.086);c*=mix(1.,.8+.4*hash(vec2(floor(U.x/.24+.5*mod(row_,2.)),row_)),fine);}
@@ -245,7 +263,7 @@ void main(){
 const HORSE_FS = LIGHT + `in vec3 P,N,L;in vec4 C;in vec2 U;flat in float K;out vec4 o;uniform vec3 body,under,points,cloth;uniform float number,sweat,dapple;uniform vec4 white,white_;uniform sampler2D digits;
 void main(){
   vec3 v=normalize(eye-P),n=normalize(N);if(dot(n,v)<0.)n=-n;
-  float sh=shade(P,n);vec3 c;float gloss=26.,spec=.20;
+  float sh=shade(P,n);vec3 c,sheen=vec3(0.);float gloss=26.,spec=.20;
   if(K<.5){                                     // tack
     int m=int(C.r*255.+.5);vec2 q=C.gb;
     if(m==1){c=vec3(.075,.040,.022);spec=.25;}
@@ -255,8 +273,8 @@ void main(){
     else if(m==6){c=vec3(.62,.60,.56);spec=.04;}
     else{                                       // the number cloth, read from either side
       c=cloth*(.94+.08*noise(L.xy*260.));spec=.03;
-      vec2 b=vec2((L.x+.205)/.205,(L.y-1.375)/.165);if(L.z>0.)b.x=b.x;else b.x=1.-b.x;
-      if(all(greaterThan(b,vec2(0.)))&&all(lessThan(b,vec2(1.)))){float i=number-1.;float t=texture(digits,(vec2(mod(i,6.),3.-floor(i/6.))+b)/vec2(6.,4.)).r;c=mix(c,vec3(.012),t);}
+      vec2 b=vec2((q.y-.60)/.41,(.505-abs(q.x-.5))/.31);if(q.x<.5)b.x=1.-b.x;       // behind the leg, where it can be read, and fixed to the cloth
+      if(all(greaterThan(b,vec2(0.)))&&all(lessThan(b,vec2(1.)))){float i=number-1.;float t=smoothstep(.25,.65,texture(digits,(vec2(mod(i,6.),3.-floor(i/6.))+b)/vec2(6.,4.),-.6).r);c=mix(c,vec3(.012),t);}
     }
   }
   else{
@@ -273,24 +291,37 @@ void main(){
       float a=fbm(L.xy*vec2(9.,13.)+L.z*7.),hair=noise(vec2(L.x*120.,L.y*900.+L.z*700.));
       c*=.84+.22*a+.16*(hair-.5);
       // veins and working muscle under a thin wet coat
+      float leg=smoothstep(1.02,.80,L.y),head=smoothstep(-.95,-1.15,L.x);
+      vec3 q0=vec3(L.xy*mix(vec2(6.5,9.),vec2(15.,6.),leg),L.z*5.);
+      float m0=fbm(q0.xy+q0.z),mx=fbm(q0.xy+q0.z+vec2(.35,0.))-m0,my=fbm(q0.xy+q0.z+vec2(0.,.35))-m0;
       float g=noise(L.xy*vec2(34.,30.)+L.z*21.)-noise(L.xy*vec2(34.,30.)+L.z*21.+.12);
-      n=normalize(n+vec3(g,g*.7,-g)*.30);
-      spec=.055+.075*sweat;gloss=11.+13.*sweat;
+      vec3 side=vec3(1.,0.,0.),up_=vec3(0.,1.,0.);side-=n*dot(side,n);up_-=n*dot(up_,n);
+      n=normalize(n-(side*mx+up_*my)*mix(1.15,.55,head)+vec3(g,g*.7,-g)*.14);
+      c*=.86+.30*smoothstep(.30,.62,m0);                     // the hollows between muscles are darker
+      c*=mix(1.,.66,smoothstep(.1,-.75,n.y)*(1.-leg*.6));    // and so is the belly, and the inside of the legs, that the sky does not reach
+      c=mix(c,c*vec3(.60,.56,.52),sweat*.6*smoothstep(.50,.66,fbm(L.xy*vec2(3.1,3.7)+9.))*smoothstep(1.0,1.25,L.y));      // wet hair is darker, in patches
+      // short hair lies along the body and down the legs, and shines in a band across itself
+      vec3 lay=normalize(mix(vec3(1.,-.25,0.),vec3(.12,-1.,0.),leg)),hv=normalize(sun+v);lay=normalize(lay-n*dot(lay,n)+(hair-.5)*.22*up_);
+      float th=dot(lay,hv),band=pow(max(1.-th*th,0.),36.)*max(dot(n,sun)+.15,0.)*sh;
+      sheen=(c*2.6+.035)*band*(.55+.7*sweat)*(.7+.6*hair);
+      spec=.03+.05*sweat;gloss=14.+16.*sweat;
       float lather=sweat*smoothstep(.62,.80,fbm(L.xy*vec2(21.,17.)+5.))*smoothstep(.25,.0,abs(L.x+.62))*smoothstep(1.55,1.1,L.y);
       c=mix(c,vec3(.6),lather*.35);
     }
     else if(K<46.5){c=mix(c,vec3(.11,.095,.08),.5);spec=.25;}
     else if(K<47.5){c=vec3(.012,.008,.006);spec=1.6;gloss=220.;}
     else{                                       // a ribbon of many hairs
-      float s=noise(vec2(U.x*13.+P.x*.0,U.y*1.3)),e=abs(U.x-.5)*2.;
-      if(s+.55*(1.-e)-.75*U.y*U.y<.22)discard;
-      c*=.55+.9*noise(vec2(U.x*40.,U.y*2.));spec=.20;gloss=18.;
+      float s=noise(vec2(U.x*9.+K,U.y*1.1)),e=abs(U.x-.5)*2.,hair=noise(vec2(U.x*23.,U.y*1.4));
+      if(s+.55*(1.-e)-.75*U.y*U.y<.26)discard;
+      c*=.50+.55*hair;spec=.05;gloss=22.;
+      vec3 lay=normalize(dFdx(P)*dFdy(U.y)-dFdy(P)*dFdx(U.y)+1e-6),hv=normalize(sun+v);lay=normalize(cross(n,lay));      // along the lock
+      float th=dot(lay,hv);sheen=(c*.45+.006)*pow(max(1.-th*th,0.),24.)*sh*hair*hair;
     }
   }
   float d=dot(n,sun);
   vec3 r=lit(c,n,v,sh,gloss,spec);
   if(K>44.5&&K<45.5)r+=c*SUNLIGHT*.10*max(d+.35,0.)*sh;
-  o=vec4(seen(r,P),0.);
+  o=vec4(seen(r+sheen,P),0.);
 }`;
 const HORSE_DARK = `in vec2 U;flat in float K;void main(){if(K==48.&&abs(U.x-.5)>.42-.3*U.y)discard;}`;
 
@@ -300,17 +331,18 @@ void main(){
   vec3 a=(pos*part.x+pos1*part.y+pos2*part.z+pos3*part.w)*.000125,n=normalize(open(nor)*part.x+open(nor1)*part.y+open(nor2)*part.z+open(nor3)*part.w);
   K=int(col.x*255.+.5);T=0.;
   if(K==4){                                     // silk fills with air over the back and shakes
-    float back=max(n.y,0.)*(col.y<.5/255.?1.:.45);
+    float back=max(n.y,0.)*mix(1.,.45,col.y);
     float f=sin(time*47.+a.x*38.+a.z*9.)*.5+sin(time*71.-a.x*61.+a.z*27.)*.3+sin(time*33.+a.z*44.)*.3;
     a+=n*wind*back*(.012+.008*f);T=f*wind;
   }
   vec4 p=model*vec4(a,1.);P=p.xyz;L=a;N=mat3(model)*n;C=vec4(col.yzw,1.);gl_Position=view*p;
 }`;
 const RIDER_FS = LIGHT + `in vec3 P,N,L;in vec4 C;flat in int K;in float T;out vec4 o;uniform vec3 silk,sleeve,cap,mark;uniform int pattern,capped;
+float pleat(vec2 p){float a=1.-abs(noise(p)*2.-1.),b=1.-abs(noise(p*vec2(1.7,2.3)+7.)*2.-1.);return a*a*.68+b*b*.32;}
 float star(vec2 p,float r){float a=atan(p.x,p.y),k=6.2832/5.;a=abs(mod(a+k*.5,k)-k*.5);p=length(p)*vec2(cos(a),sin(a));return step(p.x*.72+p.y*1.,r);}
 void main(){
   vec3 v=normalize(eye-P),n=normalize(N);if(dot(n,v)<0.)n=-n;
-  float sh=shade(P,n),gloss=14.,spec=.05;vec3 c=pow(C.rgb,vec3(2.)),r;
+  float sh=shade(P,n),gloss=14.,spec=.05;vec3 c=pow(C.rgb,vec3(2.)),r,extra=vec3(0.);
   if(K==1){
     float d=dot(n,sun);vec3 w=max((vec3(d)+vec3(.20,.10,.07))/(1.+vec3(.20,.10,.07)),0.);
     float s=pow(max(dot(n,normalize(sun+v)),0.),26.)*.16*sh;
@@ -319,10 +351,10 @@ void main(){
   if(K==2){gloss=200.;spec=.8;}
   else if(K==3){spec=.08;}
   else if(K==4){
-    vec2 q=C.gb;bool arm=C.r>.002;
+    vec2 q=C.gb;bool arm=C.r>.5;
     c=arm?sleeve:silk;
     if(!arm){
-      float x=L.z*2.43,y=q.y;                     // y: from the hips to the neck
+      float x=L.z*2.43,y=q.x;                     // y: from the hips to the neck
       if(pattern==1)c=mix(c,mark,step(.5,fract(y*3.6+.1)));
       else if(pattern==2)c=mix(c,mark,step(.5,fract(x*5.+.25)));
       else if(pattern==3)c=mix(c,mark,step(abs(y-.62+abs(x)*.9),.085));
@@ -334,12 +366,16 @@ void main(){
       else if(pattern==9)c=mix(c,mark,step(.66,y));
     }
     else if(pattern==1||pattern==10)c=mix(c,mark,step(.5,fract(q.y*5.2)));
-    // folds
-    float f=fbm(L.xz*vec2(17.,31.)+T*.25)+.5*fbm(L.xy*vec2(41.,29.)-T*.2);
-    vec3 g=vec3(fbm(L.xz*vec2(17.,31.)+.05+T*.25)-fbm(L.xz*vec2(17.,31.)-.05+T*.25),0.,fbm(L.zx*vec2(29.,19.)+.05-T*.2)-fbm(L.zx*vec2(29.,19.)-.05-T*.2));
-    n=normalize(n+g*1.5);c*=.86+.18*f;gloss=22.;spec=.16;
+    // thin satin, pulled tight over the shoulders and loose at the waist and the arms: long ridges that run with the pull, and small creases across them
+    vec3 along=arm?vec3(.35,-.94,0.):vec3(-.92,.38,0.);along=normalize(along-n*dot(along,n));vec3 over=cross(n,along);
+    float slack=arm?1.:mix(1.,.45,smoothstep(.45,.95,q.x));
+    vec2 w=vec2(dot(L,along)*4.,dot(L,over)*13.)+vec2(T*.5,0.);w.y+=1.1*fbm(w*vec2(.7,.3)+3.);
+    float f=pleat(w),fx=pleat(w+vec2(.12,0.))-f,fy=pleat(w+vec2(0.,.12))-f;
+    n=normalize(n-(over*fy*1.7+along*fx*.7)*slack);
+    float sv=dot(normalize(sun+v),along),satin=pow(max(1.-sv*sv,0.),26.)*pow(max(dot(n,normalize(sun+v)),0.),5.);
+    c*=mix(1.,.76+.36*f,slack);spec=.04;gloss=30.;extra=(c*1.1+.05)*satin*sh*.75;
   }
-  else if(K==5){c=vec3(.80,.80,.78)*(.93+.1*fbm(L.xy*40.));}
+  else if(K==5){float f=pleat(vec2(L.x*9.+L.y*5.,L.y*24.-L.x*9.)),fy=pleat(vec2(L.x*9.+L.y*5.,L.y*24.-L.x*9.+.12))-f;n=normalize(n-vec3(0.,1.,0.)*fy*1.3);c=vec3(.78,.78,.76)*(.80+.24*f);}
   else if(K==6){c=vec3(.014,.013,.014);spec=.55;gloss=46.;}
   else if(K==10){c=vec3(.16,.085,.040);spec=.3;}
   else if(K==11){c=vec3(.82,.82,.80);}
@@ -351,27 +387,20 @@ void main(){
   }
   else if(K==8){c=vec3(.03,.028,.026);gloss=160.;spec=.9;}
   else if(K==9){c=vec3(.02);}
-  o=vec4(seen(lit(c,n,v,sh,gloss,spec),P),0.);
+  o=vec4(seen(lit(c,n,v,sh,gloss,spec)+extra,P),0.);
 }`;
 
 // ---- the crowd: whole people close by, and pictures of them, taken as the page opens, further off ----
 const FAN_VS = LIGHT + `in vec3 pos;in vec2 nor;in vec4 col;uniform mat4 view,model;out vec3 P,N;out vec4 C;void main(){vec4 p=model*vec4(pos*.000125,1.);P=p.xyz;N=mat3(model)*open(nor);C=col;gl_Position=view*p;}`;
 const WORN = `
-vec3 dyed(float h){vec3 k=clamp(abs(fract(h+vec3(0.,.667,.333))*6.-3.)-1.,0.,1.);return k*k;}
-// What somebody wears to the races: dark suits, or a dress and hat of one bright colour, or their own clothes.
+// Sixteen people and what each wears came with them. On everybody else who has the same shape the coloured cloth is dyed another colour; white, black, grey, skin, hair and straw stay.
 vec3 worn(vec3 c,float kind,vec4 seed){
-  bool gown=seed.x>.5;float a=seed.y,b=seed.z;
-  vec3 suit=a<.35?vec3(.018,.026,.060):a<.6?vec3(.045,.046,.050):a<.78?vec3(.16,.15,.14):a<.9?vec3(.30,.25,.17):vec3(.012);
-  vec3 dress=b<.16?vec3(.75,.74,.70):b<.26?vec3(.02):mix(dyed(a),vec3(.62),.30+.35*b)*(.55+.45*seed.w);
-  vec3 own=gown?dress:suit;
-  float l=dot(c,vec3(.3,.5,.2));
-  if(kind>2.5&&kind<3.5)return gown?mix(dress,vec3(.8,.76,.68),step(.6,b)):vec3(.42,.36,.25)*(.5+b);
-  if(kind>.5&&kind<2.5)return own;
-  if(kind>4.5)return seed.w<.72?own*(.55+1.1*l):c*1.1;
-  return c;
+  if(kind<.5||kind>1.5)return c;
+  float a=seed.w<.3?0.:seed.y*6.2832,k=cos(a),s=sin(a);vec3 w=vec3(.57735);
+  return max(c*k+cross(w,c)*s+w*dot(w,c)*(1.-k),0.)*(.75+.45*seed.z);
 }`;
 const FAN_FS = LIGHT + WORN + `in vec3 P,N;in vec4 C;out vec4 o;uniform vec4 seed;
-void main(){vec3 v=normalize(eye-P),n=normalize(N);if(dot(n,v)<0.)n=-n;vec3 c=worn(pow(C.rgb,vec3(2.)),C.a*255.,seed);o=vec4(seen(lit(c,n,v,shade(P,n),14.,.05),P),1.);}`;
+void main(){vec3 v=normalize(eye-P),n=normalize(N);if(dot(n,v)<0.)n=-n;vec3 c=worn(pow(C.rgb,vec3(2.2)),C.a*255.,seed);o=vec4(seen(lit(c,n,v,shade(P,n),14.,.05),P),1.);}`;
 const BAKE_FS = `in vec3 P,N;in vec4 C;layout(location=0) out vec4 a;layout(location=1) out vec4 b;void main(){a=vec4(C.rgb,1.);b=vec4(normalize(N)*.5+.5,C.a*255./8.);}`;
 const CARD_VS = `in vec2 pos;in vec4 inst,inst1;uniform mat4 view;uniform vec3 eye;uniform float time;uniform vec4 cheer;uniform vec3 cells;out vec3 P;out vec2 U;out vec4 S;out mat2 turn;flat out float skip;
 float h1(float x){return fract(sin(x*127.1)*43758.5);}
@@ -385,6 +414,7 @@ void main(){
   if(joy>.5)pose=how>.5?1.+mod(beat+floor(r*7.),3.):(r<.45?6.:5.);
   float hop=how*joy*step(.55,r)*abs(sin(time*(6.+3.*r)+r*30.))*.13;
   vec2 f=vec2(cos(face),sin(face)),t=normalize(to);
+  f=normalize(mix(f,normalize(cheer.xy-inst.xz),how*.96*smoothstep(.05,.30,up)));face=atan(f.y,f.x);         // whoever stands turns to the race as it comes by
   float a=atan(f.x*t.y-f.y*t.x,dot(f,t));float dir=mod(floor(a/6.28318*8.+8.5),8.);
   float cell=who*56.+pose*8.+dir;vec2 at=vec2(mod(cell,cells.x),floor(cell/cells.x+.001));
   U=(at+vec2(pos.x+.5,pos.y))/cells.xy;
@@ -399,7 +429,7 @@ void main(){
   vec4 a=texture(look,U);if(a.a<.42)discard;vec4 b=texture(way,U);
   vec3 q=b.rgb/a.a*2.-1.;vec3 t=normalize(vec3(eye.x-P.x,0.,eye.z-P.z)),x=vec3(-t.z,0.,t.x);
   vec3 n=normalize(x*q.x+vec3(0,1,0)*q.y+t*q.z);
-  vec3 c=worn(pow(a.rgb/a.a,vec3(2.)),floor(b.a/a.a*8.+.5),S);
+  vec3 c=worn(pow(a.rgb/a.a,vec3(2.2)),floor(b.a/a.a*8.+.5),S);
   float sh=shade(P+t*.3,vec3(0,1,0));o=vec4(seen(lit(c,n,normalize(eye-P),sh,14.,.03),P),1.);
 }`;
 
@@ -407,17 +437,21 @@ void main(){
 const TREE_VS = `in vec3 pos;in vec4 nor;in vec4 inst;in vec2 uv;uniform mat4 view;uniform float time;out vec3 P,N;out vec2 U;out float leaf,tint;
 void main(){
   float a=fract(inst.x*.37+inst.z*.71)*6.283,s=inst.w/12.;mat2 r=mat2(cos(a),sin(a),-sin(a),cos(a));vec3 p=pos*s;p.xz=r*p.xz;
-  leaf=nor.w;p.x+=leaf*sin(time*1.1+inst.x+pos.y)*.03;P=p+vec3(inst.x,inst.y,inst.z);N=nor.xyz;N.xz=r*N.xz;U=uv;tint=fract(inst.x*3.1+inst.z*1.7);gl_Position=view*vec4(P,1.);
+  leaf=nor.w;p.x+=min(leaf,1.)*min(s,1.)*sin(time*1.1+inst.x+pos.y)*.03;P=p+vec3(inst.x,inst.y,inst.z);N=nor.xyz;N.xz=r*N.xz;U=uv;tint=fract(inst.x*3.1+inst.z*1.7);gl_Position=view*vec4(P,1.);
 }`;
-const TREE_CUT = `if(leaf>.2){vec2 q=U*2.-1.;float a=0.;for(int i=0;i<9;i++){float t=float(i)*2.4+tint*6.;vec2 c=vec2(cos(t),sin(t))*(.18+.065*float(i));vec2 d=q-c;float w=t*1.7;d=mat2(cos(w),sin(w),-sin(w),cos(w))*d;a=max(a,1.-length(d*vec2(4.2,7.4)*soft_));}if(a<.12)discard;}`;
-const TREE_FS = LIGHT + `in vec3 P,N;in vec2 U;in float leaf,tint;out vec4 o;uniform float soft_;uniform int kind;
+const TREE_CUT = `if(leaf>1.5){vec2 q=U*2.-1.;if(length(q)>.80+.16*sin(atan(q.y,q.x)*5.+tint*40.))discard;}else if(leaf>.2){vec2 q=U*2.-1.;float a=0.;for(int i=0;i<9;i++){float t=float(i)*2.4+tint*6.;vec2 c=vec2(cos(t),sin(t))*(.18+.065*float(i));vec2 d=q-c;float w=t*1.7;d=mat2(cos(w),sin(w),-sin(w),cos(w))*d;a=max(a,1.-length(d*vec2(4.2,7.4)*soft_));}if(a<.12)discard;}`;
+const TREE_FS = LIGHT + `in vec3 P,N;in vec2 U;in float leaf,tint;out vec4 o;uniform float soft_;uniform int kind;uniform vec3 dye;
 void main(){` + TREE_CUT + `
   vec3 v=normalize(eye-P),n=normalize(N);vec3 c;float sh=shade(P,vec3(0.));
-  if(leaf>.2){
+  if(leaf>1.5){                                 // a rose: petals wound round one another, deeper in the middle
+    vec2 q=U*2.-1.;float r=length(q),w=fract(r*2.6+atan(q.y,q.x)*.16*3.);c=dye*(.55+.5*smoothstep(0.,.55,w))*(.72+.38*r)*(.8+.4*tint);if(n.y<0.)n=-n;
+    o=vec4(seen(lit(c,normalize(n+vec3(0.,.4,0.)),v,sh,14.,.02)+c*SUNLIGHT*.10*sh,P),1.);
+  }else if(leaf>.2){
     // planes and elms; gums, greyer and thinner; cypresses; shrubs
     vec3 a=vec3(.036,.076,.016),b=vec3(.092,.140,.036);if(kind==1){a=vec3(.056,.076,.034);b=vec3(.120,.132,.064);}if(kind==2){a=vec3(.018,.042,.014);b=vec3(.036,.066,.022);}if(kind==3){a=vec3(.040,.066,.020);b=vec3(.110,.120,.044);}
-    c=mix(a,b,tint)*(.62+.76*hash(floor(P.xz*3.)+floor(P.y*3.)));
-    float t=max(dot(-n,sun),0.)*.5;vec3 r=lit(c,n,v,sh,12.,.03)+c*vec3(1.6,1.9,.6)*t*sh;r*=.42+.58*smoothstep(-.5,.7,n.y+.3);
+    if(kind==4){a=vec3(.022,.052,.014);b=vec3(.062,.108,.030);}
+    c=mix(a,b,tint)*(.62+.76*hash(floor(P.xz*(kind==4?14.:3.))+floor(P.y*(kind==4?14.:3.))));
+    float t=max(dot(-n,sun),0.)*.5;vec3 r=lit(c,n,v,sh,12.,.03)+c*vec3(1.6,1.9,.6)*t*sh;r*=.42+.58*smoothstep(-.5,.7,n.y+.3);if(kind==4)r*=.55+.45*smoothstep(.2,.6,U.y+n.y*.3);
     o=vec4(seen(r,P),1.);
   }else{c=kind==1?mix(vec3(.46,.41,.35),vec3(.24,.18,.13),smoothstep(.45,.6,fbm(P.xy*vec2(5.,1.7)+P.z))):vec3(.20,.17,.14)*(.6+.7*fbm(P.xy*vec2(7.,3.)));if(dot(n,v)<0.)n=-n;o=vec4(seen(lit(c,n,v,sh,8.,.02),P),1.);}
 }`;

@@ -1,0 +1,56 @@
+// What somebody wears to the Cup, made to their measure by keel-modern: a dress or a skirt and a hat, or trousers with a shirt or a jacket.
+//   racewear NUMBER WOMAN TALL KG AGE TRAINED SHOULDER HIP LEGS > file.kwn
+// The body is as keel-people's `whole ... body` gives it, and the file as keel-modern's lib/packed writes it. Every garment and hat is one of keel-wardrobe's: only which of them, how long and what colour is chosen here.
+int most_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+// Colours that go together: dress or shirt, what is printed on it, trousers or skirt, jacket.
+const int JACKET=95;             // mm it comes below the hip joints: keel-wardrobe has a coat but no suit jacket, so this is the coat cut short
+const List<int> SPRING=spring_();
+void four_(List<int> l,int a,int b,int c,int d){l.push(a);l.push(b);l.push(c);l.push(d);}
+List<int> spring_(){
+    List<int> l=new List<int>();
+    four_(l,0xB23A48,0xF0DCCB,0x2B2D38,0x1F2A44);four_(l,0xE9E3D3,0x23344F,0xB9A98C,0x59616B);four_(l,0x2F6F68,0xEAD9B0,0x30343C,0x283E5C);four_(l,0xD98BA0,0x7A2E46,0x4A4C55,0x3B3F46);
+    four_(l,0x24262C,0xE8DFD0,0x24262C,0x24262C);four_(l,0x5B7FB5,0xF1EBDD,0x35394A,0x8A7B62);four_(l,0xD9A03C,0x5A3420,0x3A332E,0x31435A);four_(l,0xE4E9EC,0x6C87A5,0x2A3145,0x6B4A3A);
+    four_(l,0x6F4A86,0xE9DCEB,0x2E2A36,0x4C5B45);four_(l,0x3C6A3E,0xF2E9C9,0x38352F,0xA99A7C);
+    return l;
+}
+int hue_(int n,int k){int at_=(n*7+n/10)%(SPRING.len()/4);return SPRING[at_*4+k];}
+PlainGarment dyed_(PlainGarment g,int paint,int pattern,int a,int b){g.paint=paint;g.pattern=pattern;return g.coloured(a,b,b);}
+PlainGarment dress_like_(int k){
+    if(k==1){return dress_plain();}
+    if(k==3){return long_dress();}
+    return sleeveless_dress();
+}
+Outfit hers_(int n){
+    List<PlainGarment> l=new List<PlainGarment>();int k=n%5;int paint=POPLIN;int pattern=0;if(n%3==0){paint=PRINTED;pattern=n/3%3;}
+    if(k==4){
+        PlainGarment g=plain_skirt();g.cut.falls(CutKind.Skirt,8,0,520+dice(n,4)*160/1024,70);l.push(dyed_(g,POPLIN,0,hue_(n,2),hue_(n,1)));
+        l.push(dyed_(shirt(),POPLIN,0,hue_(n,0),hue_(n,1)).undone(2));
+    }else{
+        PlainGarment g=dress_like_(k);int sleeve=0;int down=500+dice(n,5)*140/1024;if(k==1||k==3){sleeve=170;}if(k==3){down=760;}
+        g.cut.falls(CutKind.Dress,8,sleeve,down,64+dice(n,6)*60/1024);g.cut.neck=14;l.push(dyed_(g,paint,pattern,hue_(n,0),hue_(n,1)));
+    }
+    Outfit o=outfit_of(l);o.set=n;o.hat=SUN_HAT;if(n%3==1){o.hat=FELT_HAT;}if(n%7==3){o.hat=-1;}o.shaded=n%2==0;return o;
+}
+Outfit his_(int n){
+    List<PlainGarment> l=new List<PlainGarment>();
+    l.push(dyed_(plain_trousers(),DRILL,0,hue_(n,2),hue_(n,1)));
+    if(n%3==0){l.push(dyed_(shirt(),POPLIN,0,mixed_(hue_(n,1),0xF0EEE8),hue_(n,2)).undone(1));}
+    else{
+        PlainGarment t=long_sleeved_top();t.cut.cut_to(6,560,-40);l.push(dyed_(t,JERSEY_KNIT,0,0xE6E4DE,0xE6E4DE));
+        PlainGarment g=coat();if(let w=g.front){w.tail=JACKET;}l.push(dyed_(g,WOOLLEN,0,hue_(n,3),mixed_(hue_(n,3),0x202226)).undone(2));
+    }
+    Outfit o=outfit_of(l);o.set=n;if(n%4==1){o.hat=FELT_HAT;}o.shaded=n%3==1;return o;
+}
+Outfit for_the_cup(int n,bool woman){
+    if(woman){return hers_(n);}
+    return his_(n);
+}
+int main(){
+    List<Tainted> l=args(9,8,90);if(l.len()!=9){return 2;}List<int> v=new List<int>();
+    for(int i=0;i<9;i+=1){int most=2100;if(i==0){most=9999;}int x=most_(l[i],most);if(x<0){return 2;}v.push(x);}
+    if(v[2]<1450||v[3]<40||v[4]<18||v[6]<100||v[7]<50||v[8]<450){return 2;}
+    Grown kind=Grown.Man;if(v[1]==1){kind=Grown.Woman;}
+    Physique b=adult_of(kind,v[2],v[3],v[4]).trained(v[5]);b.shoulder=v[6];b.hip=v[7];b.legs=v[8];b.own=v[0]+1;Paints p=paints();Athlete a=athlete(b,v[0]*7+3);
+    if(let to=host_stdout()){if(!send_outfit(to,folded(a,for_the_cup(v[0],b.woman),p,1000000))){return 3;}return 0;}
+    return 5;
+}

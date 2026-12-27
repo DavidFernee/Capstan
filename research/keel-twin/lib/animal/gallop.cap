@@ -1,0 +1,84 @@
+// Keel library: animal/gallop. How a galloping horse is thrown about by its own feet, and somebody standing in the irons with it.
+//
+//   HorseHeave w=heaved(h.gaits(v),kilograms_,height_mm,jockey_of(55));     w.up_at(phase)  w.on_at(phase)  w.tip_at(phase)
+//   h.heaves(v,jockey_of(55));                                         from then on that horse gallops so, whoever poses it
+//
+// Two bodies. The horse is one stiff body that four feet push up, on and back, and tip. The rider is a weight on two bent legs over the irons, which push down as hard as they
+// hold the rider up; so the horse is moved by the rider and the rider by the horse, and they are worked out over and over until neither changes. Nothing here is drawn by eye.
+//
+// MEASURED, and taken from the papers:
+//   when each foot comes down and how long it stays: animal/gait (Witte, Hirst and Wilson, J. Exp. Biol. 209, 2006, nine Thoroughbreds)
+//   how much of the weight the front feet carry: 49 parts in 100 (Self Davies and others, J. Exp. Biol. 222, 2019, Thoroughbreds of 477 kg with a jockey up)
+//   how hard each foot pushes at its hardest (the same): so hard, and for so long, that the push has to be flatter on top than half a sine wave. Ours is as flat as a sine and a tenth of its third make it
+//   that a foot pushes back as it lands and on as it leaves, along the leg (the same)
+// OURS, set so that the answers agree with what was measured, which programs/gallop_checks looks at:
+//   TURNS_AS, how the horse's weight is spread along it; no measurement of that was found that we could read
+//   how stiff the rider's legs are and how much they give. They come out hardly springing at all and mostly soaking up, which is what Pfau and others (Science 325, 2009) say jockeys do
+//   LEG_LEAN, so that it speeds up and slows down no more than was measured
+//   MIDDLE_HIGH and FEET_APART, where its middle is and how far fore feet stand from hind, from our own drawn horse
+// LEFT OUT: the bending of the back, the neck as a weight of its own, rolling from side to side, and the little a rider pushes the horse forward and back.
+const int GALLOP_MOMENTS=1024;                      // in one stride
+const int FRONT_SHARE=490;                   // thousandths of the weight on the front feet
+const int TURNS_AS=650;                        // mm: the horse turns as if all its weight were this far from its middle
+const int FULL_PUSH=1368;                         // thousandths: how much harder than its average a foot pushes at its hardest
+const int LEG_LEAN=850;                         // thousandths: how nearly the push goes along the leg
+const int MIDDLE_HIGH=1150;                        // mm, for a horse of PATTERN height
+const int FEET_APART=1180;                       // the same
+const int PULL_OF_EARTH=9807;                        // mm a second a second
+export struct Aboard { int kilos;int springs;int slows; }          // springs: a second a second for each mm the legs are folded, by the mm; slows: a second (35 and 14 fit Walker best of those tried)
+export Aboard jockey_of(int kilos){return new Aboard{kilos:kilos,springs:35,slows:14};}
+export Aboard nobody_up(){return new Aboard{kilos:0,springs:0,slows:0};}
+// up, on: how high and how far forward the horse's middle is, thousandths of a mm; tip: forehand raised, millionths of a radian; hung: how high the rider is; push: on the irons, thousandths of a newton;
+// feet: the greatest push of each foot, thousandths of a newton; all but the last two from the middle of their swing.
+export struct HorseHeave { int ms;List<int> up;List<int> on;List<int> tip;List<int> hung;List<int> push;List<int> feet;
+    int up_at(int phase){return between_moments(self.up,phase);}
+    int on_at(int phase){return between_moments(self.on,phase);}
+    int tip_at(int phase){return between_moments(self.tip,phase);}
+}
+int between_moments(List<int> l,int phase){int p=phase&65535;int i=p*GALLOP_MOMENTS/65536;int part_=p-i*65536/GALLOP_MOMENTS;int a=l[i];return a+(l[(i+1)%GALLOP_MOMENTS]-a)*part_/(65536/GALLOP_MOMENTS);}
+void centred(List<int> l){int all_=0;for(int i=0;i<GALLOP_MOMENTS;i+=1){all_+=l[i];}all_=all_/GALLOP_MOMENTS;for(int i=0;i<GALLOP_MOMENTS;i+=1){l[i]=l[i]-all_;}}
+void heaped(List<int> l){int sum=0;for(int i=0;i<GALLOP_MOMENTS;i+=1){sum+=l[i];l[i]=sum;}}
+// From how fast something is being hurried, a second a second, to where it is, when it does the same every stride. What is left over from one stride to the next is what the ground's
+// steady push and the weight settle between them, so it is taken out.
+void ridden_out(List<int> l,int ms){centred(l);heaped(l);centred(l);heaped(l);centred(l);for(int i=0;i<GALLOP_MOMENTS;i+=1){l[i]=l[i]*ms/GALLOP_MOMENTS*ms/GALLOP_MOMENTS/1000000;}}
+const int STRIDES_FIRST=12;                        // ridden before any is written down
+// The rider on the horse's back as it rises and falls.
+void up_with_it(Aboard r,HorseHeave w){
+    int y=0;int v=0;
+    for(int t=0;t<(STRIDES_FIRST+1)*GALLOP_MOMENTS;t+=1){
+        int i=t%GALLOP_MOMENTS;int iron=w.up[i];int rising=(w.up[(i+1)%GALLOP_MOMENTS]-iron)*GALLOP_MOMENTS*1000/w.ms;
+        int hurry=(iron-y)*r.springs+(rising-v)*r.slows;if(hurry< -PULL_OF_EARTH*1000){hurry=-PULL_OF_EARTH*1000;}       // legs can push on the irons and never pull
+        if(t>=STRIDES_FIRST*GALLOP_MOMENTS){w.hung[i]=y;w.push[i]=r.kilos*(PULL_OF_EARTH*1000+hurry)/1000;}
+        v+=hurry*w.ms/1000/GALLOP_MOMENTS;y+=v*w.ms/1000/GALLOP_MOMENTS;
+    }
+    centred(w.hung);
+}
+export HorseHeave heaved(Gait g,int kilos,int height,Aboard r){
+    int ms=1000000/m_max(g.milli,1);int stride=g.stride().as_mm();int high=MIDDLE_HIGH*height/PATTERN;int apart=FEET_APART*height/PATTERN;int round_=TURNS_AS*height/PATTERN;
+    HorseHeave w=new HorseHeave{ms:ms,up:new List<int>(GALLOP_MOMENTS,0),on:new List<int>(GALLOP_MOMENTS,0),tip:new List<int>(GALLOP_MOMENTS,0),hung:new List<int>(GALLOP_MOMENTS,0),push:new List<int>(GALLOP_MOMENTS,r.kilos*PULL_OF_EARTH),feet:new List<int>(4,0)};
+    // Newtons in thousandths, and mm.
+    List<int> lift=new List<int>(GALLOP_MOMENTS,0);List<int> drive=new List<int>(GALLOP_MOMENTS,0);List<int> turn_=new List<int>(GALLOP_MOMENTS,0);
+    for(int f=0;f<4;f+=1){
+        int share=FRONT_SHARE;int stands=apart/2;if(f>=LH){share=1000-FRONT_SHARE;stands=-apart/2;}
+        int most=(kilos+r.kilos)*PULL_OF_EARTH*share/2000*FULL_PUSH/1000*1000/(g.duty(f)*1000/65536);w.feet[f]=most;int passes=stride*g.duty(f)/65536;
+        for(int i=0;i<GALLOP_MOMENTS;i+=1){
+            int p=g.part(f,i*65536/GALLOP_MOMENTS);if(p>=65536){continue;}
+            int push=most*(sin_fine(p/2)+sin_fine(p*3/2)/10)/14746;int ahead=passes/2-passes*p/65536;         // of where it stands when it is straight under its joint
+            lift[i]=lift[i]+push;drive[i]=drive[i]-push*ahead/high*LEG_LEAN/1000;turn_[i]=turn_[i]+push*(stands+ahead);
+        }
+    }
+    // Over a stride it neither gains speed nor goes round: the feet land a little further on or back until that is so.
+    int all_=0;int goes=0;int turns=0;for(int i=0;i<GALLOP_MOMENTS;i+=1){all_+=lift[i]/1000;goes+=drive[i];turns+=turn_[i]/1000;}
+    for(int i=0;i<GALLOP_MOMENTS;i+=1){
+        drive[i]=drive[i]-lift[i]/1000*goes/all_;
+        w.on[i]=drive[i]*1000/kilos;
+        w.tip[i]=(turn_[i]-lift[i]/1000*turns/all_*1000+drive[i]*high)/(kilos*round_/1000*round_/1000);
+    }
+    ridden_out(w.on,ms);ridden_out(w.tip,ms);
+    int rounds=1;if(r.kilos>0){rounds=8;}
+    for(int k=0;k<rounds;k+=1){
+        for(int i=0;i<GALLOP_MOMENTS;i+=1){w.up[i]=(lift[i]-w.push[i])*1000/kilos;}
+        ridden_out(w.up,ms);if(r.kilos>0){up_with_it(r,w);}
+    }
+    return w;
+}

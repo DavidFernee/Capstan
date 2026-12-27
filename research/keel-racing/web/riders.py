@@ -3,7 +3,7 @@
 Keel gives a whole person in light kit. Here that body is dressed to race: silks over the trunk and arms, breeches, boots, a skull cap with a coloured cover, and goggles.
 The silks and breeches are the body's own skin let out and smoothed, so they go where the body goes in every pose.
 OUT: a line of JSON, then what each corner is (a kind and three bytes), three lists of triangles, and the corners in every pose: places in 1/8 mm in the horse's axes (x behind, y up, z to its left), and a slope in two bytes.
-Kinds: 1 skin (its colour), 2 eye, 3 hair, 4 silks (part: 0 body 1 sleeve, across, along), 5 breeches, 6 boot, 7 cap (across, along, 0), 8 goggles, 9 strap, 10 boot top, 11 collar.
+Kinds: 1 skin (its colour), 2 eye, 3 hair, 4 silks (how much of it is sleeve, along the body, along the arm), 5 breeches, 6 boot, 7 cap (across, along, 0), 8 goggles, 9 strap, 10 boot top, 11 collar.
 Needs numpy, scipy and meshoptimizer."""
 import json
 import os
@@ -15,12 +15,13 @@ import numpy as np
 from scipy.sparse import coo_matrix, diags
 from scipy.spatial import cKDTree
 
+from hems import evened, ways
 from horses import fewer, folded
 
 SKIN_M, EYE_M, HAIR_M, CLOTH_M = 1, 2, 3, 4
 SKIN, EYE, HAIR, SILK, BREECH, BOOT, CAP, GOGGLE, STRAP, TOP, COLLAR = range(1, 12)
 HEAD, FIRST, EACH = 9, 10, 27
-WANT = {SKIN: 1900, EYE: 120, HAIR: 260, SILK: 1800, BREECH: 900, BOOT: 620, TOP: 80, COLLAR: 120}
+WANT = {EYE: 200, HAIR: 260, 'face': 3000, 'hands': 1700, 'dress': 7600}
 
 
 def read(path):
@@ -241,33 +242,31 @@ def dressed(path):
     extra = np.column_stack([slopes(places[0], t), lies / 255.])
     both = np.column_stack([places[0], places[11]])
     lists, whose = [[], [], []], [[], [], []]
-    for k in np.unique(of):
-        f = t[of == k]
-        if k == SKIN:                                                       # most of it for the face
-            face = in_head[f].mean(1)
-            face = (face[:, 2] > 10) & (np.linalg.norm(face, axis=1) < 260)
-            hand = arm[f].any(1) | (limb[f] > 11).any(1)
-            parts = [(f[face], 1250), (f[hand & ~face], 1000), (f[~hand & ~face], 160)]
-        elif k == HAIR:
-            brow = (in_head[f].mean(1)[:, 2] > 60)
-            parts = [(f[brow], 160), (f[~brow], 260)]
-        else:
-            parts = [(f, WANT.get(int(k), 200))]
+    # what he or she wears is thinned as one, so that no garment comes away from the next; the face, the hands and the brows each by themselves
+    face = in_head[t].mean(1)
+    face = (of == SKIN) & (face[:, 2] > 10) & (np.linalg.norm(face, axis=1) < 260)
+    hand = (of == SKIN) & ~face & (arm[t].any(1) | (limb[t] > 11).any(1))
+    brow = in_head[t].mean(1)[:, 2] > 60
+    dress = ~np.isin(of, (EYE, HAIR)) & ~face & ~hand
+    stuff = np.stack([(kind == k) * 1. for k in (SILK, BREECH, TOP, BOOT, COLLAR, SKIN)], 1)
+    for k, parts in ((SKIN, [(t[face], WANT['face']), (t[hand], WANT['hands'])]), (EYE, [(t[of == EYE], WANT[EYE])]), (HAIR, [(t[(of == HAIR) & brow], 160), (t[(of == HAIR) & ~brow], 260)]), (0, [(t[dress], WANT['dress'])])):
+        more = np.column_stack([extra, stuff]) if k == 0 else extra
+        heed = [.5] * 6 if k == 0 else []
         for g, want in parts:
             if not len(g):
                 continue
-            a = fewer(places[0], extra, [.4, .4, .4, .5, .5, .5], g, want)
+            a = fewer(places[0], more, [.4, .4, .4, .5, .5, .5] + heed, g, want)
             if len(a) > want * 1.5:
                 a = fewer(places[0], extra, [], g, want, True)
             lists[0].append(a)
-            b = fewer(places[0], extra, [.2, .2, .2, .2, .2, .2], a, want // 5)
+            b = fewer(places[0], more, [.2, .2, .2, .2, .2, .2] + heed, a, want // 5)
             if len(b) > want // 5 * 1.5 + 8:
                 b = fewer(places[0], extra, [], a, max(want // 5, 8), True)
             lists[1].append(b)
             c = fewer(places[0], extra, [], b, max(want // 20, 4), True)
             lists[2].append(c)
             for w, l in zip(whose, (a, b, c)):
-                w.append(np.full(len(l), k))
+                w.append(np.sort(kind[l], axis=1)[:, 1] if k == 0 else np.full(len(l), k))
     lists = [np.concatenate(l) for l in lists]
     # headgear goes with the head
     whole = (bone == HEAD) & skin
@@ -312,6 +311,7 @@ def dressed(path):
 
 if __name__ == '__main__':
     e, blob, had = dressed(sys.argv[2])
+    e, blob = ways(*evened(e, blob))
     top = json.dumps(e, separators=(',', ':')).encode()
     top += b' ' * (-(len(top) + 1) % 4) + b'\n'
     open(sys.argv[1], 'wb').write(top + blob)

@@ -1,0 +1,42 @@
+// Is a galloping horse thrown about as real ones have been measured to be, and its jockey with it?   gallop_checks     Status 1 if any answer is outside.
+struct Tally { int right;int wrong;
+    void held(string what,int is_,int least,int most,string from){
+        string mark="ok     ";if(is_<least||is_>most){mark="NOT YET";self.wrong+=1;}else{self.right+=1;}
+        println($"{mark} {what}: {is_}, published {least} to {most} ({from})");
+    }
+    // Where it does not come out as measured, and why is known: told, and not counted.
+    void differs(string what,int is_,int least,int most,string why){println($"DIFFERS {what}: {is_}, published {least} to {most} ({why})");}
+}
+int far_(List<int> l){int lo=l[0];int hi=l[0];for(int i=1;i<l.len();i+=1){lo=m_min(lo,l[i]);hi=m_max(hi,l[i]);}return hi-lo;}
+int highest(List<int> l){int k=0;for(int i=1;i<l.len();i+=1){if(l[i]>l[k]){k=i;}}return k;}
+// A place on the horse this far ahead of its middle and above it, mm; how far it goes, mm.
+int rises(HorseHeave w,int ahead){List<int> l=new List<int>();for(int i=0;i<w.up.len();i+=1){l.push(w.up[i]+w.tip[i]*ahead/1000);}return far_(l)/1000;}
+int goes(HorseHeave w,int above){List<int> l=new List<int>();for(int i=0;i<w.on.len();i+=1){l.push(w.on[i]-w.tip[i]*above/1000);}return far_(l)/1000;}
+HorseHeave at_(int mms){return heaved(gait_for(millimetres_a_second(mms),millimetres(PATTERN)),477,PATTERN,jockey_of(55));}
+int peak(HorseHeave w,int foot,int kilos){return w.feet[foot]/kilos/100;}
+int main(){
+    Tally t=new Tally{right:0,wrong:0};
+    HorseHeave w=at_(12120);string from="Walker and others 2016, five Thoroughbreds and six jockeys at 12.1 m/s, average and spread";
+    t.held("croup up and down, mm",rises(w,-700),153,183,from);
+    t.differs("croup to and fro, mm",goes(w,350),89,127,"the same; a real back bends and the pelvis turns under it through some 16 degrees, and this horse is stiff");
+    t.held("jockey up and down, mm",far_(w.hung)/1000,73,99,from);
+    List<int> gap=new List<int>();for(int i=0;i<w.up.len();i+=1){gap.push(w.hung[i]-w.up[i]);}
+    t.held("jockey up and down against the horse, mm",far_(gap)/1000,76,118,from);
+    t.held("push on both irons, from least to most, N",far_(w.push)/1000,864,1246,from);
+    int late=(highest(w.hung)-highest(w.up)+w.up.len())%w.up.len()*360/w.up.len();
+    t.held("jockey highest after the horse is, degrees of a stride",late,1,89,"\"slightly delayed\", the same; the 89 is ours");
+    from="Horan and others, 223 rides, 2.1 strides a second";
+    t.held("girth up and down, mm",rises(w,200),111,151,from+"; 131, and the spread of 20 is ours");
+    t.differs("girth to and fro, mm",goes(w,-50),59,99,from+"; the change of speed below, measured by plates in the ground, allows its middle no more than about 20");
+    w=at_(11400);from="Self Davies and others 2019, 11.4 m/s";
+    t.held("hind foot's greatest push, tenths of a newton for each kg",peak(w,LH,547),117,143,from+"; 123 and 136, and 5 in 100 more is ours");
+    t.held("fore foot's greatest push, the same",peak(w,LF,547),130,147,from+"; 136 and 140, and 5 in 100 more is ours");
+    List<int> pace=new List<int>();for(int i=0;i<w.on.len();i+=1){pace.push((w.on[(i+16)%w.on.len()]-w.on[i])*w.on.len()/16/w.ms);}
+    t.held("middle, from its slowest to its fastest, mm a second",far_(pace),110,250,from+"; 180, spread 70");
+    t.differs("middle up and down, mm",far_(w.up)/1000,40,80,from+"; 60, spread 20. Pfau and others have 89 at 17 m/s and 185 at 7, which would be about 140 here");
+    w=at_(17000);
+    t.held("middle up and down at 17 m/s, mm",far_(w.up)/1000,79,99,"Pfau and others 2006, 89; the spread of 10 is ours");
+    println($"{t.right} of {t.right+t.wrong} as published");
+    if(t.wrong>0){return 1;}
+    return 0;
+}

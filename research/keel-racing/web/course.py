@@ -335,10 +335,12 @@ for w in M['water']:                                           # river red gums 
             plant(p.x + rng.uniform(-4, 4), p.y + rng.uniform(-4, 4), rng.uniform(8, 17) if kind == GUM else rng.uniform(2, 4), kind)
 PAINTS = [(.80, .80, .79)] * 5 + [(.42, .43, .45)] * 3 + [(.035, .036, .04)] * 3 + [(.16, .17, .18)] * 3 + [(.30, .02, .02), (.03, .07, .22), (.05, .12, .20), (.45, .42, .34), (.02, .10, .06), (.50, .10, .02)]
 
+# which of cars.bin's vehicles, in its order: hatch, sedan, three sizes of SUV, wagon, dual-cab, van, tray ute, truck, two buses, ambulance, police van and police car
+PARKS, GOES = ([.18, .21, .15, .17, .05, .08, .12, .03, .01, 0, 0, 0, 0, 0, 0], [.15, .17, .12, .15, .05, .08, .12, .05, .02, .03, .025, .015, .005, .005, .01])
 parked = {}
 
 
-def park(p, way, chance):
+def park(p, way, chance, going=False):
     if rng.random() > chance or course.contains(Point(p)) or own.contains(Point(p)):
         return
     here = int(p[0] // 3), int(p[1] // 3)
@@ -347,7 +349,11 @@ def park(p, way, chance):
     parked.setdefault(here, []).append(p)
     if rng.random() < .5:
         way = way + np.pi
-    stood['car'].append((p[0], 0, -p[1], way, *PAINTS[rng.integers(len(PAINTS))], rng.random()))
+    which = int(rng.choice(15, p=GOES if going else PARKS))
+    paint = PAINTS[rng.integers(len(PAINTS))]
+    if which in (7, 9, 10, 11) and rng.random() < .8:
+        paint = PAINTS[0]
+    stood['car'].append((p[0], 0, -p[1], way, *paint, which))
 
 
 for kind, w, line in M['roads']:
@@ -368,7 +374,7 @@ for kind, w, line in M['roads']:
             elif kind in ('residential', 'living_street', 'unclassified', 'tertiary'):
                 park(a + n * q * (w / 2 - 1.1), way, .36)
             elif rng.random() < .12:                           # going along
-                park(a + n * q * w / 5, way, 1.)
+                park(a + n * q * w / 5, way, 1., True)
         if not aisle and int(d / 6.5) % 2 == 0:
             for q in (-1, 1):
                 if rng.random() < .62:

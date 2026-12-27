@@ -1,0 +1,22 @@
+// One of Keel's road vehicles written down for the page, shut and standing on its wheels.
+//   vehicle_down KIND                 KIND: its number in keel-twin's road/fleet
+//   m LENGTH COLOUR                   mm, and the colour it is painted, so that whoever draws it can paint it another
+//   v x y z nx ny nz COLOUR MATTER    mm, x towards its tail, y up; matter as lib/render/coats numbers it
+//   t a b c
+// Built against the branch that has the newest vehicles, not this one: see vehicles.sh.
+int numbered(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+int road_vehicle(int which){
+    Built b=vehicle_of(which,200);int half=b.z.length/2;Footing f=new Footing{half:half,mid:half,lift:0,nose:0,lean:0};
+    List<Soup> fair=new List<Soup>();List<Soup> plain=new List<Soup>();
+    plain.push(b.shod_with(0,0,0,f,true));fair.push(b.m.fair);plain.push(b.m.plain);plain.push(b.m.loose);
+    stood(b.m.fair,f);stood(b.m.plain,f);stood(b.m.loose,f);
+    for(int i=0;i<b.more.len();i+=1){Motor o=b.more[i];fair.push(o.fair);plain.push(o.plain);plain.push(o.loose);stood(o.fair,f);stood(o.plain,f);stood(o.loose,f);}
+    b.shut(fair,plain,true);
+    if(let s=fair_scene(fair,plain)){told_(s,b.z.length,b.m.rgb);return 0;}
+    return 1;
+}
+int main(){
+    List<Tainted> a=args(1,2,8);if(a.len()<1){return 2;}
+    int which=numbered(a[0],20);if(which<0){return 2;}
+    return road_vehicle(which);
+}

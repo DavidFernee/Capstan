@@ -5,7 +5,7 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), ease = (a, b, x) => { x 
 const SUN = V.one([-.465, .836, -.291]);
 const split = u => { let i = 0; while (u[i] !== 10) i++; return [JSON.parse(new TextDecoder().decode(u.subarray(0, i))), u.subarray(i + 1)]; };
 let got = 0;
-const SIZE = 26.7e6;
+const SIZE = 31.6e6;
 async function get(name) {
   const r = await fetch(name);
   if (!r.ok) throw Error(name + ' did not load');
@@ -19,14 +19,17 @@ async function get(name) {
   // Files are squeezed; the browser opens them out again. One that was not squeezed is taken as it is.
   let o = new Blob(all);
   if (all[0][0] === 0x1f && all[0][1] === 0x8b) o = await new Response(o.stream().pipeThrough(new DecompressionStream('gzip'))).blob();
-  return split(new Uint8Array(await o.arrayBuffer()));
+  const [h, b] = split(new Uint8Array(await o.arrayBuffer()));
+  if (!h.plait) return [h, b];
+  unplait(h.plait, b);
+  return [h.all, b];
 }
 
 async function begin() {
   const canvas = $('course'), gl = canvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: !!window.STILL });
   if (!gl) throw Error('This page needs WebGL 2, which this browser does not offer.');
   const small = Math.min(screen.width, screen.height) < 700;
-  const [[C, cb], [races, rb], [fans, fb], ...rest] = await Promise.all(['course.bin', 'races.bin', 'fans.bin', 'horse0.bin', 'horse1.bin', 'horse2.bin', ...FIELD.map((_, i) => 'rider_' + i + '.bin')].map(get));
+  const [[C, cb], [races, rb], [fans, fb], [cars, vb], ...rest] = await Promise.all(['course.bin', 'races.bin', 'fans.bin', 'cars.bin', 'horse0.bin', 'horse1.bin', 'horse2.bin', ...FIELD.map((_, i) => 'rider_' + i + '.bin')].map(get));
   $('wait').textContent = 'Last one going in';
   await new Promise(r => setTimeout(r, 30));
   const f32 = n => new Float32Array(cb.slice(C[n][0], C[n][0] + C[n][1]).buffer);
@@ -45,6 +48,18 @@ async function begin() {
   const ground = made(() => { const g = f32('ground'); buffer(gl, g); feed(gl, [['pos', 4, FL, false, 0], ['uv', 1, FL, false, 16]], 20); return { n: g.length / 5 }; });
   const solid = n => made(() => { buffer(gl, part(cb, n)); feed(gl, [['pos', 3, FL, false, 0], ['nor', 4, B, true, 12], ['col', 4, U8, true, 16], ['uv', 2, S, false, 20]], 24); buffer(gl, part(cb, n + '_i'), E); return { n: C[n + '_i'][1] / 4 }; });
   for (const n of ['inst', 'inst1']) gl.vertexAttrib4f(SLOT[n], 0, 0, 0, 0);          // what is stood in one place only is not moved from it
+  // Every bed of roses is planted with bushes, by its colour, and what the course has there is lowered to be the leaves underneath. (The course is wound so that its tops face down; the light turns them.)
+  const beds = new Map();
+  {
+    const b = part(cb, 'near'), v = new DataView(b.buffer, b.byteOffset, b.byteLength), n = b.byteLength / 24, e = new Uint32Array(part(cb, 'near_i').slice().buffer), tops = new Set();
+    const at = i => [0, 4, 8].map(k => v.getFloat32(i * 24 + k, true)), key = p => p.map(x => Math.round(x * 50)).join(); let seed = 11; const chance = () => (seed = seed * 48271 % 2147483647) / 2147483647;
+    for (let t = 0; t < e.length; t += 3) if (v.getInt8(e[t] * 24 + 15) === 9 && v.getInt8(e[t] * 24 + 13) < -90) {
+      const p = [0, 1, 2].map(k => at(e[t + k])), area = Math.hypot(...V.cross(V.less(p[1], p[0]), V.less(p[2], p[0]))) / 2, i = e[t] * 24, dye = [16, 17, 18].map(k => v.getUint8(i + k)).join(); p.forEach(q => tops.add(key(q)));
+      const l = beds.get(dye) || beds.set(dye, []).get(dye);
+      for (let m = area * 4.2 + chance(); m >= 1; m--) { let a = chance(), c = chance(); if (a + c > 1) { a = 1 - a; c = 1 - c; } const q = V.plus(V.plus(p[0], V.less(p[1], p[0]), a), V.less(p[2], p[0]), c); l.push(q[0], q[1] - .62, q[2], 12 * (.82 + .4 * chance())); }
+    }
+    for (let i = 0; i < n; i++) if (v.getInt8(i * 24 + 15) === 9 && tops.has(key(at(i)))) v.setFloat32(i * 24 + 4, at(i)[1] - (at(i)[1] > 2 ? .27 : .52), true);
+  }
   const near = solid('near'), far = solid('far'), stalls = solid('gates');
   const square = made(() => { buffer(gl, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1])); feed(gl, [['pos', 2, FL, false, 0]], 8); });
 
@@ -76,6 +91,15 @@ async function begin() {
     }
     return new Float32Array(o);
   };
+  // A rose bush a metre high: leaves on a round head, and blooms that face out and up from it.
+  const roseMesh = (leaves, blooms) => {
+    const o = []; let seed = 5; const r = () => (seed = seed * 48271 % 2147483647) / 2147483647;
+    const card = (c, m, s, l) => { const x = V.one(V.cross(m, [.2, .1, 1])), y = V.cross(x, m); for (const [u, v] of [[0, 0], [1, 0], [0, 1], [1, 0], [1, 1], [0, 1]]) o.push(...V.plus(V.plus(c, x, (u * 2 - 1) * s), y, (v * 2 - 1) * s), ...m, l, u, v); };
+    const out = low => { const a = r() * 6.2832, z = low + (1 - low) * r(), q = Math.sqrt(1 - z * z); return [q * Math.cos(a), z, q * Math.sin(a)]; };
+    for (let i = 0; i < leaves; i++) { const m = out(-.35), k = .22 + .13 * r(); card([m[0] * k, .56 + m[1] * k * .95, m[2] * k], V.one([m[0] + r() - .5, m[1] + r() - .3, m[2] + r() - .5]), leaves > 20 ? .15 : .26, 1); }
+    for (let i = 0; i < blooms; i++) { const m = out(.05), k = .37 + .06 * r(), s = blooms > 8 ? .036 + .018 * r() : .07; card([m[0] * k, .60 + m[1] * k, m[2] * k], V.one([m[0], m[1] + .5, m[2]]), s, 2); if (blooms > 12) for (const q of [[1, .4], [-1, .4]]) card([m[0] * k, .60 + m[1] * k + .008, m[2] * k], V.one([m[2] * q[0], q[1], -m[0] * q[0]]), s * .72, 2); }
+    return new Float32Array(o);
+  };
   const path = f32('path'), PATHS = path.length / 2;
   // Whatever stands in many places is kept in squares, so that those out of sight need not be drawn, and each square is drawn more simply the further off it is.
   const inSquares = (l, wide, side) => {
@@ -87,25 +111,40 @@ async function begin() {
   {
     const T = f32('trees'), by = KINDS.map(() => []);
     for (let i = 0; i < T.length; i += 4) by[T[i + 3]].push(T[i], 0, T[i + 1], T[i + 2]);
+    const grown = (l, kind, shapes, side, to, dye) => {
+      for (const g of inSquares(new Float32Array(l), 4, side)) {
+        const b = buffer(gl, g.l);
+        groves.push({ ...g, kind, to, dye, v: shapes.map(s => ({ n: s.n, ...made(() => { gl.bindBuffer(A, s.b); feed(gl, [['pos', 3, FL, false, 0], ['nor', 4, FL, false, 12], ['uv', 2, FL, false, 28]], 36); gl.bindBuffer(A, b); feed(gl, [['inst', 4, FL, false, 0]], 16, true); }) })) });
+      }
+    };
+    const roses = (small ? [[16, 9], [10, 7], [5, 5]] : [[34, 16], [14, 8], [6, 6]]).map(n => { const m = roseMesh(...n); return { b: buffer(gl, m), n: m.length / 9 }; });
+    for (const [dye, l] of beds) grown(l, 4, roses, 12, [16, 60, 420], dye.split(',').map(x => (x / 255) ** 2.2));
     by.forEach((l, kind) => {
       const shapes = (small ? [170, 34, 10] : [380, 70, 16]).map(n => { const m = treeMesh(n, kind); return { b: buffer(gl, m), n: m.length / 9 }; });
-      for (const g of inSquares(new Float32Array(l), 4, 160)) {
-        const b = buffer(gl, g.l);
-        groves.push({ ...g, kind, v: shapes.map(s => ({ n: s.n, ...made(() => { gl.bindBuffer(A, s.b); feed(gl, [['pos', 3, FL, false, 0], ['nor', 4, FL, false, 12], ['uv', 2, FL, false, 28]], 36); gl.bindBuffer(A, b); feed(gl, [['inst', 4, FL, false, 0]], 16, true); }) })) });
-      }
+      grown(l, kind, shapes, 160, [70, 330, 1e9], [0, 0, 0]);
     });
   }
   // Cars, umbrellas, lamps and the rest: how far off each is still drawn, and how far off it still has a shadow.
   const things = [], fitting = n => { const v = buffer(gl, part(cb, n)), e = (gl.bindVertexArray(null), buffer(gl, part(cb, n + '_i'), E)); return { v, e, n: C[n + '_i'][1] / 4 }; };
   const stood = (m, list, side, seen_, shade_) => { for (const g of inSquares(list, 8, side)) things.push({ ...g, n: m.n, seen: seen_, shade: shade_, ...made(() => { gl.bindBuffer(A, m.v); feed(gl, [['pos', 3, FL, false, 0], ['nor', 4, B, true, 12], ['col', 4, U8, true, 16], ['uv', 2, S, false, 20]], 24); gl.bindBuffer(E, m.e); const b = buffer(gl, g.l); feed(gl, [['inst', 4, FL, false, 0], ['inst1', 4, FL, false, 16]], 32, true); }) }); };
-  {
-    const l = f32('at_car'), kinds = [[], [], []];
-    for (let i = 0; i < l.length; i += 8) kinds[l[i + 7] < .42 ? 0 : l[i + 7] < .8 ? 1 : 2].push(...l.subarray(i, i + 8));
-    ['hatch', 'wagon', 'ute'].forEach((n, i) => stood(fitting(n), new Float32Array(kinds[i]), 100, small ? 380 : 800, 170));
-    for (const [n, seen_] of [['umbrella', 900], ['lamp', 500], ['kiosk', 900], ['carriage', 1500]]) stood(fitting(n), f32('at_' + n), 100, seen_, 250);
-  }
+  for (const [n, seen_] of [['umbrella', 900], ['lamp', 500], ['kiosk', 900], ['carriage', 1500]]) stood(fitting(n), f32('at_' + n), 100, seen_, 250);
+  // Road vehicles come in four sizes. Which of them each is drawn in, and whether it is drawn at all, is gone through for every picture.
+  const garage = (() => {
+    const v = buffer(gl, vb), e = (gl.bindVertexArray(null), buffer(gl, vb, E)), names = Object.keys(cars), l = f32('at_car'), many = l.length / 8;
+    const stalls_ = names.map(n => cars[n].f.map(([at, count]) => { const b = gl.createBuffer(); return { at, count, b, n: 0, l: [], ...made(() => { const c = cars[n].at; gl.bindBuffer(A, v); feed(gl, [['pos', 3, FL, false, c], ['nor', 4, B, true, c + 12], ['col', 4, U8, true, c + 16], ['uv', 2, S, false, c + 20]], 24); gl.bindBuffer(E, e); gl.bindBuffer(A, b); feed(gl, [['inst', 4, FL, false, 0], ['inst1', 4, FL, false, 16]], 32, true); }) }; }));
+    const seen_ = small ? 420 : 900; let own = [];
+    // Two sides of what the camera sees, from its view: whatever is wholly past either is left out.
+    const sort = m => {
+      const [x, , z] = cam.eye, k = Math.min(1, zoom * 2.5), side = [1, -1].map(q => { const a = m[3] + q * m[0], b = m[11] + q * m[8], c = m[15] + q * m[12] + 1.5 * (m[7] + q * m[4]), l = Math.hypot(a, b); return [a / l, b / l, c / l]; });
+      for (const s of stalls_) for (const g of s) g.l.length = 0;
+      for (let i = 0; i < many; i++) { const o = i * 8, d = Math.hypot(l[o] - x, l[o + 2] - z) * k; if (d < seen_ && (d < 40 || side.every(s => s[0] * l[o] + s[1] * l[o + 2] + s[2] > -7))) { const g = stalls_[l[o + 7]][d < (small ? 12 : 26) ? 0 : d < (small ? 40 : 80) ? 1 : d < (small ? 110 : 220) ? 2 : 3].l; for (let j = 0; j < 8; j++) g.push(l[o + j]); } }
+      for (const [n, p] of own) stalls_[names.indexOf(n)][Math.hypot(p[0] - x, p[2] - z) * k < 60 ? 0 : 1].l.push(...p);
+      for (const s of stalls_) for (const g of s) { g.n = g.l.length / 8; if (g.n) { gl.bindBuffer(A, g.b); gl.bufferData(A, new Float32Array(g.l), gl.DYNAMIC_DRAW); } }
+    };
+    return { sort, with: list => { own = list; }, draw: (u, dark) => { gl.uniformMatrix4fv(u.model, false, ONE); for (const s of stalls_) s.forEach((g, i) => { if (g.n && !(dark && i === 3)) { gl.bindVertexArray(g.a); gl.drawElementsInstanced(gl.TRIANGLES, g.count, gl.UNSIGNED_SHORT, g.at, g.n); } }); } };
+  })();
   // An ambulance and a car go round after the field, on the grass inside the rail.
-  const followers = [['ambulance', 26, 0xf4f3ee], ['wagon', 40, 0xf4f3ee]].map(([n, back, c]) => { const m = fitting(n), b = gl.createBuffer(); return { back, c: linear(c), b, n: m.n, ...made(() => { gl.bindBuffer(A, m.v); feed(gl, [['pos', 3, FL, false, 0], ['nor', 4, B, true, 12], ['col', 4, U8, true, 16], ['uv', 2, S, false, 20]], 24); gl.bindBuffer(E, m.e); gl.bindBuffer(A, b); gl.bufferData(A, 32, gl.DYNAMIC_DRAW); feed(gl, [['inst', 4, FL, false, 0], ['inst1', 4, FL, false, 16]], 32, true); }) }; });
+  const followers = [['rescue5', 26, 0xf4f3ee], ['road5', 40, 0xf4f3ee]].map(([n, back, c]) => ({ n, back, c: linear(c) }));
 
   // ---- horses and jockeys ----
   const both = b => [buffer(gl, b), (gl.bindVertexArray(null), buffer(gl, b, E))];
@@ -130,7 +169,7 @@ async function begin() {
   });
 
   // ---- the crowd ----
-  const fan = made(() => 0), [fv, fe] = both(fb), cells = [64, Math.ceil(fans.length * 56 / 64), fans.length], cw = small ? 32 : 48, ch = cw * 2;
+  const fan = made(() => 0), [fv, fe] = both(fb), cells = [64, Math.ceil(fans.length * 56 / 64), fans.length], cw = small ? 40 : gl.getParameter(gl.MAX_TEXTURE_SIZE) >= 8192 ? 80 : 60, ch = cw * 2;
   const fanAt = (i, pose) => { const f = fans[i]; gl.bindVertexArray(fan.a); gl.bindBuffer(A, fv); feed(gl, [['pos', 3, S, false, f.poses[pose]], ['nor', 2, B, true, f.poses[pose] + 6]], 8); feed(gl, [['col', 4, U8, true, f.c]], 4); gl.bindBuffer(E, fe); return f; };
   const look = [0, 1].map(() => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 4, gl.RGBA8, cw * cells[0], ch * cells[1]); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); return t; });
   {
@@ -233,21 +272,22 @@ async function begin() {
     },
     post(F) { const eye = spot(C.distance + 6.5, -7.5, 2.4), p = spot(clamp(F.s < C.before + 500 ? F.s : Math.max(F.s, C.distance - 260), F.s < C.before + 500 ? C.before - 260 : 0, F.s < C.before + 500 ? C.before - 2 : C.distance - 2), 3, 1.1); return { eye, to: p, high: clamp(lens(eye, p, 16) / cam.away ** -1, .1, .75) }; },
     stand(F) { const eye = back(48, 104, 21.5), to = spot(F.s - 6, F.d, 1); return { eye, to: turned(eye, to), high: clamp(lens(eye, to, 26) * cam.away, .03, .9) }; },
+    lawn(F) { const eye = back(56, 53, 3.35), to = spot(F.s - 4, F.d, 1.2); return { eye, to: turned(eye, to), high: clamp(lens(eye, to, 30) * cam.away, .12, .75) }; },
     gate(F) { const eye = spot(34, 9, 1.5), to = spot(Math.max(F.s - 2, 2), 13, 1.5); return { eye, to, high: clamp(lens(eye, to, 26), .3, .95) }; }
   };
   const turned = (eye, to) => { const d = V.less(to, eye), c = Math.cos(cam.turn), s = Math.sin(cam.turn); return [eye[0] + d[0] * c - d[2] * s, to[1] - cam.up * V.far(eye, to), eye[2] + d[2] * c + d[0] * s]; };
   // The coverage: what a director would cut to.
   const cover = F => {
     const g = C.distance - F.s;
-    if (time < 1.6) return 'gate'; if (g > 2900) return 'front'; if (g > 2560) return 'stand'; if (g > 2330) return 'beside'; if (g > 2100) return 'behind'; if (g > 1700) return 'above'; if (g > 1250) return 'beside'; if (g > 1000) return 'front'; if (g > 700) return 'above'; if (g > 470) return 'jockey'; if (g > 300) return 'front'; if (g > 60) return 'beside'; if (g > -110 && F.h.s < C.distance + 110) return 'post'; return 'front';
+    if (time < 1.6) return 'gate'; if (g > 2900) return 'front'; if (g > 2560) return 'stand'; if (g > 2330) return 'beside'; if (g > 2100) return 'behind'; if (g > 1700) return 'above'; if (g > 1250) return 'beside'; if (g > 1000) return 'front'; if (g > 700) return 'above'; if (g > 470) return 'jockey'; if (g > 300) return 'front'; if (g > 170) return 'lawn'; if (g > 60) return 'beside'; if (g > -110 && F.h.s < C.distance + 110) return 'post'; return 'front';
   };
   const wide = shadowMap(gl, small ? 1024 : 2048), close = shadowMap(gl, small ? 1024 : 2048); let wideAt = null, wideC = [1e9, 0, 0], wideR = 0;
   const sunView = (c, r, deep) => M.mul(M.flat(r, 0, deep * 2), M.look(V.plus(c, SUN, deep), c));
   const inSight = (g, m) => { const [x, z] = g.mid, w = m[3] * x + m[11] * z + m[15], r = g.r; for (const [i, k] of [[0, 1], [0, -1], [1, 1], [1, -1]]) { const a = m[3] + k * m[i], b = m[7] + k * m[4 + i], c = m[11] + k * m[8 + i], d = m[15] + k * m[12 + i]; if (a * x + b * 6 + c * z + d < -r * Math.hypot(a, b, c)) return false; } return w > -r; };
   const offBy = g => Math.max(0, Math.hypot(g.mid[0] - cam.eye[0], g.mid[1] - cam.eye[2]) - g.r);
-  const treeTime = (u, m, dark) => { gl.uniform1f(u.time, clock); gl.uniform1f(u.soft_, dark ? .8 : 1); for (const g of groves) if (inSight(g, m)) { const d = offBy(g) * Math.min(1, zoom * 2.5), v = g.v[Math.max(dark ? 1 : 0, d < 70 ? 0 : d < 330 ? 1 : 2)]; if (u.kind) gl.uniform1i(u.kind, g.kind); gl.bindVertexArray(v.a); gl.drawArraysInstanced(gl.TRIANGLES, 0, v.n, g.m); } };
+  const treeTime = (u, m, dark) => { gl.uniform1f(u.time, clock); gl.uniform1f(u.soft_, dark ? .8 : 1); for (const g of groves) if (inSight(g, m)) { const d = offBy(g) * Math.min(1, zoom * 2.5), v = g.v[Math.max(dark ? 1 : 0, d < g.to[0] ? 0 : d < g.to[1] ? 1 : 2)]; if (d > (dark ? Math.min(g.to[2], g.kind === 4 ? 60 : 1e9) : g.to[2])) continue; if (u.kind) { gl.uniform1i(u.kind, g.kind); gl.uniform3fv(u.dye, g.dye); } gl.bindVertexArray(v.a); gl.drawArraysInstanced(gl.TRIANGLES, 0, v.n, g.m); } };
   const setAbout = (u, m, dark) => { gl.uniformMatrix4fv(u.model, false, ONE); for (const g of things) if (offBy(g) * Math.min(1, zoom * 2.5) < (dark ? g.shade : g.seen) && inSight(g, m)) { gl.bindVertexArray(g.a); gl.drawElementsInstanced(gl.TRIANGLES, g.n, gl.UNSIGNED_INT, 0, g.m); } };
-  const follow = u => { gl.uniformMatrix4fv(u.model, false, ONE); for (const g of followers) { gl.bindVertexArray(g.a); gl.drawElementsInstanced(gl.TRIANGLES, g.n, gl.UNSIGNED_INT, 0, 1); } };
+  const follow = (u, dark) => garage.draw(u, dark);
   // What is drawn goes to a picture first, with how far off everything in it is, and from there to the screen.
   let zoom = 1, film = null, before = null, gap_ = 1 / 60, lastWhat = '';
   const filmed = (w, h) => {
@@ -286,7 +326,7 @@ async function begin() {
     else if (dt > 0) { before = [before[1], VP]; gap_ = dt; } else if (before[1].some((x, i) => x !== VP[i])) before = [VP, VP];
     lastWhat = what;
     if (playing) for (const h of horses) throwUp(h, dt);
-    for (const g of followers) { const s = Math.max(pack[23] - g.back, -40 - g.back), a = along(s), p = spot(s, -12.5); gl.bindBuffer(A, g.b); gl.bufferSubData(A, 0, new Float32Array([p[0], 0, p[2], Math.atan2(a.u[1], a.u[0]), ...g.c, 0])); }
+    garage.with(followers.map(g => { const s = Math.max(pack[23] - g.back, -40 - g.back), a = along(s), p = spot(s, -12.5); return [g.n, [p[0], 0, p[2], Math.atan2(a.u[1], a.u[0]), ...g.c, 0]]; })); garage.sort(VP);
 
     // shadows: of what stands still, drawn again only when the place has changed; and of the horses, every time
     const R = clamp(dist * zoom * 2.2, 120, 420), c = cam.to.map((x, i) => i === 1 ? 0 : Math.round(x / 30) * 30), g = [0, 0, 0];
@@ -294,13 +334,13 @@ async function begin() {
     if (V.far(c, wideC) > R * .3 || Math.abs(R - wideR) > .25 * wideR) {
       wideC = c; wideR = R; wideAt = sunView(c, R * 1.4, 600);
       gl.bindFramebuffer(gl.FRAMEBUFFER, wide.f); gl.viewport(0, 0, wide.size, wide.size); gl.clear(gl.DEPTH_BUFFER_BIT);
-      gl.useProgram(P.solidDark.p); gl.uniformMatrix4fv(P.solidDark.u.view, false, wideAt); mesh(near, P.solidDark.u); mesh(stalls, P.solidDark.u, STALLS); setAbout(P.solidDark.u, wideAt, true);
+      gl.useProgram(P.solidDark.p); gl.uniformMatrix4fv(P.solidDark.u.view, false, wideAt); mesh(near, P.solidDark.u); mesh(stalls, P.solidDark.u, STALLS); setAbout(P.solidDark.u, wideAt, true); follow(P.solidDark.u, true);
       gl.useProgram(P.treeDark.p); gl.uniformMatrix4fv(P.treeDark.u.view, false, wideAt); treeTime(P.treeDark.u, wideAt, true);
       gl.useProgram(P.cardDark.p); gl.uniformMatrix4fv(P.cardDark.u.view, false, wideAt); cards(P.cardDark, V.plus(c, SUN, 3000), [0, 0, 0, 0]);
     }
     const nr = clamp(dist * zoom * 1.7, 9, 55), nc = what === 'jockey' ? V.plus(cam.eye, F.h.u, 8) : cam.to, nearAt = sunView([nc[0], 1, nc[2]], nr, 60);
     gl.bindFramebuffer(gl.FRAMEBUFFER, close.f); gl.viewport(0, 0, close.size, close.size); gl.clear(gl.DEPTH_BUFFER_BIT);
-    gl.useProgram(P.solidDark.p); gl.uniformMatrix4fv(P.solidDark.u.view, false, nearAt); mesh(near, P.solidDark.u); if (time < 40) mesh(stalls, P.solidDark.u, STALLS); follow(P.solidDark.u);
+    gl.useProgram(P.solidDark.p); gl.uniformMatrix4fv(P.solidDark.u.view, false, nearAt); mesh(near, P.solidDark.u); if (time < 40) mesh(stalls, P.solidDark.u, STALLS); follow(P.solidDark.u, true);
     const by = horses.filter(h => V.far(h.at, nc) < nr * 1.6 + 4);
     gl.useProgram(P.horseDark.p); gl.uniformMatrix4fv(P.horseDark.u.view, false, nearAt); gl.uniform1f(P.horseDark.u.time, clock); for (const h of by) drawHorse(h, P.horseDark.u, 1);
     gl.useProgram(P.riderDark.p); gl.uniformMatrix4fv(P.riderDark.u.view, false, nearAt); gl.uniform1f(P.riderDark.u.time, clock); for (const h of by) drawRider(h, P.riderDark.u, 1);
@@ -324,15 +364,15 @@ async function begin() {
 
     // the crowd: how loud it is follows the leader up the straight
     const lp = spot(Math.min(lead.s, C.distance + 30), 40), left = C.distance - lead.s, noise = left < 520 ? .55 + .45 * ease(520, 150, left) - .55 * ease(-60, -420, left) : lead.s > 500 && lead.s < 1250 ? .5 : .12;
-    const found = []; let reach = small ? 9 : 16;
-    if (zoom > .06) { const q = Math.ceil(reach / 8); for (let i = -q; i <= q; i++) for (let j = -q; j <= q; j++) for (const n of squares.get((Math.floor(cam.eye[0] / 8) + i) + ',' + (Math.floor(cam.eye[2] / 8) + j)) || []) { const d = V.far(cam.eye, [W[n * 4], W[n * 4 + 1], W[n * 4 + 2]]); if (d < reach) found.push([d, n]); } }
-    found.sort((a, b) => a[0] - b[0]); const cap = small ? 24 : 70; if (found.length > cap) { reach = found[cap][0]; found.length = cap; }
+    const found = []; let reach = (small ? 9 : 16) / clamp(zoom, .3, 1); const framed = (x, y, z) => { const c = [0, 1, 3].map(i => VP[i] * x + VP[4 + i] * y + VP[8 + i] * z + VP[12 + i]), room = 1.1 * Math.max(VP[0] ** 2 + VP[8] ** 2, 1) ** .5; return c[2] > 0 && Math.abs(c[0]) < c[2] + room && Math.abs(c[1]) < c[2] + 1.2 / zoom; };
+    if (zoom > .06) { const q = Math.ceil(reach / 8); for (let i = -q; i <= q; i++) for (let j = -q; j <= q; j++) for (const n of squares.get((Math.floor(cam.eye[0] / 8) + i) + ',' + (Math.floor(cam.eye[2] / 8) + j)) || []) { const d = V.far(cam.eye, [W[n * 4], W[n * 4 + 1], W[n * 4 + 2]]); if (d < reach && framed(W[n * 4], W[n * 4 + 1] + 1, W[n * 4 + 2])) found.push([d, n]); } }
+    found.sort((a, b) => a[0] - b[0]); const cap = small ? 24 : 120; if (found.length > cap) { reach = found[cap][0]; found.length = cap; }
     const cheer = [lp[0], lp[2], noise, found.length ? reach : 0];
     u = use(P.fan);
     for (const [, n] of found) {
       const [x, y, z, a] = W.subarray(n * 4, n * 4 + 4), [r, who, tall, gown] = worn.subarray(n * 4, n * 4 + 4), i = Math.floor(who * fans.length), up = a >= 999.5, t = (a % 1000) * Math.PI / 180, s = .93 + .14 * tall;
       const loud = noise * Math.exp(-((Math.hypot(x - lp[0], z - lp[2]) / 95) ** 2)), joy = (r * 91.7 + Math.floor(clock * .45 + r * 9) * .618) % 1 < loud * .96, beat = Math.floor(clock * (2.2 + 1.6 * r) + r * 17), pose = !joy ? (up ? 0 : 4) : up ? 1 + (beat + Math.floor(r * 7)) % 3 : r < .45 ? 6 : 5;
-      const e = fanAt(i, pose), hop = up && joy && r > .55 ? Math.abs(Math.sin(clock * (6 + 3 * r) + r * 30)) * .13 : 0, f = [Math.cos(t), Math.sin(t)];
+      const e = fanAt(i, pose), hop = up && joy && r > .55 ? Math.abs(Math.sin(clock * (6 + 3 * r) + r * 30)) * .13 : 0, turned_ = up ? .96 * clamp((loud - .05) / .25, 0, 1) ** 2 * (3 - 2 * clamp((loud - .05) / .25, 0, 1)) : 0, lead_ = V.one([lp[0] - x, 0, lp[2] - z]), f = [0, 2].map((k, i) => (1 - turned_) * [Math.cos(t), Math.sin(t)][i] + turned_ * lead_[k]), long_ = Math.hypot(...f); f[0] /= long_; f[1] /= long_;
       gl.uniformMatrix4fv(u.model, false, M.axes([f[1] * s, 0, -f[0] * s], [0, s, 0], [f[0] * s, 0, f[1] * s], [x, y + hop, z])); gl.uniform4f(u.seed, gown, tall, r, (r * 7.13 + i * .37) % 1); gl.drawElements(gl.TRIANGLES, e.f, gl.UNSIGNED_SHORT, e.t);
     }
     use(P.card); cards(P.card, cam.eye, cheer);
@@ -381,7 +421,7 @@ async function begin() {
 
   // ---- hands on ----
   const dial = (id, list) => { for (const [v, n] of list) { const o = document.createElement('option'); o.value = v; o.textContent = n; $(id).append(o); } };
-  dial('view', [['cover', 'Race coverage'], ['stand', 'The grandstand'], ['beside', 'Beside them'], ['front', 'In front'], ['behind', 'Behind'], ['jockey', "The jockey's eyes"], ['post', 'The winning post'], ['above', 'Above']]);
+  dial('view', [['cover', 'Race coverage'], ['lawn', 'Among the crowd'], ['stand', 'The grandstand'], ['beside', 'Beside them'], ['front', 'In front'], ['behind', 'Behind'], ['jockey', "The jockey's eyes"], ['post', 'The winning post'], ['above', 'Above']]);
   dial('watch', [[-1, 'The leaders'], ...FIELD.map((f, i) => [i, f.number + ' ' + f.name])]);
   dial('race', races.map((_, i) => [i, 'Race day ' + (i + 1)]));
   const level = () => { cam.turn = cam.up = 0; cam.away = 1; };

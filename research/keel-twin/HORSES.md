@@ -29,6 +29,7 @@ These change the animal, not its scale: a foal is long in the leg and short in t
 | `animal/nature` | A horse's temper, and what that has its ears, eyes, neck, tail and legs doing |
 | `animal/troop` | Twelve Walers, each with its own build, coat, age, lead, stride and nature |
 | `animal/gait` | Walk, trot, canter and gallop: which foot is down, and when, at any speed |
+| `animal/gallop` | A gallop worked out from forces: the horse as a body that four feet push up, on and back, and tip, with somebody standing in the irons. `h.heaves(speed,jockey_of(55))` and the horse gallops so from then on; without it the gallop is drawn as before. `programs/gallop_checks.cap` holds it to published measurements, and `keel-racing/README.md` has them side by side |
 | `animal/flesh`, `animal/body` | Muscles as shapes that melt together, the skin over them, head, hooves, coat, mane and tail |
 | `animal/relief` | Veins, tendons, ribs, creases and the furrows between muscles |
 | `animal/soft` | The gut in its sling, the ribs, and the muscles as they pull |

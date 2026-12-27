@@ -10,6 +10,7 @@
 // SUPPOSED: the cut of the saddle and cloth, how short the irons hang, and where the hands rest on the neck. They were placed by eye.
 export const int STABLED=3;
 export const int RACE_PACE=16400;            // mm a second: about what a Melbourne Cup averages (3,200 m in 3 minutes 15 to 23)
+const int JOCKEY_KG=55;
 export const int OFF_THE_MARK=9000;          // the pace of the first strides
 // A coat of nothing but marks: red where the body colour goes, green where the paler under-colour goes, blue for legs, muzzle, mane and tail. White
 // markings come out white. Whoever draws the horse puts the colours in, so one horse can be any coat.
@@ -25,6 +26,7 @@ export Horse racehorse(int which){
             h.coat=marks_only(socks,blaze);
             h.nature=plain_nature(11+which*17);
             h.left=which==1;
+            h.heaves(millimetres_a_second(RACE_PACE),jockey_of(JOCKEY_KG));      // thrown about by its feet, and by the jockey's weight on the irons
             return h;
         }
         case Refused(why){
@@ -113,17 +115,23 @@ P3 hand_on(Flesh f,List<int> all,Bones b,int side){
     int c=cos_fine(5600);int s=sin_fine(5600)*side;
     return skin_from(f,all,m,p3(up.x*c/16384,up.y*c/16384,s),48);
 }
+// A rein lies along the neck where the straight way to the hand would go through it.
+P3 clear_of_neck(Flesh f,List<int> all,int side,P3 p){
+    P3 out_=skin_from(f,all,p3(p.x,p.y,0),p3(0,0,side*16384),13);
+    if(out_.z*side>p.z*side){return out_;}
+    return p;
+}
 export Tack tacked(Horse h,Bones b,Flesh f){
     Scene s=empty_scene();List<int> all=f.every_of(1);
     // The number cloth: over the back and down either side.
     List<P3> l=new List<P3>();
-    for(int r=0;r<=10;r+=1){for(int c=0;c<=20;c+=1){l.push(on_barrel(f,all,b,-390+r*52,(c-10)*1130,9+r%2));}}
+    for(int r=0;r<=10;r+=1){for(int c=0;c<=20;c+=1){l.push(on_barrel(f,all,b,-390+r*52,(c-10)*1130,21));}}
     sheet(s,l,21,NUMBER_,true);
     // The saddle: hardly more than a flap of leather with a low front and back.
     l=new List<P3>();
     for(int r=0;r<=10;r+=1){
         for(int c=0;c<=12;c+=1){
-            int out_=m_abs(c-6);int rise=20;
+            int out_=m_abs(c-6);int rise=32;
             if(r<3){rise+=(3-r)*11;}
             if(r>7){rise+=(r-7)*12;}
             int narrow=1000-m_abs(r-4)*70;
@@ -133,7 +141,7 @@ export Tack tacked(Horse h,Bones b,Flesh f){
     sheet(s,l,13,SADDLE_,true);
     // The girth and the surcingle, all the way round.
     l=new List<P3>();
-    for(int r=0;r<3;r+=1){for(int c=0;c<=32;c+=1){l.push(on_barrel(f,all,b,-262+r*42,(c-16)*2048,13));}}
+    for(int r=0;r<3;r+=1){for(int c=0;c<=32;c+=1){l.push(on_barrel(f,all,b,-262+r*42,(c-16)*2048,24));}}
     sheet(s,l,33,GIRTH_,true);
     // The irons, short.
     P3 bar_l=on_barrel(f,all,b,-225,5200,26);P3 bar_r=on_barrel(f,all,b,-225,-5200,26);
@@ -163,8 +171,8 @@ export Tack tacked(Horse h,Bones b,Flesh f){
     // The reins, from the bit to the hands and across between them.
     P3 hand_l=hand_on(f,all,b,1);P3 hand_r=hand_on(f,all,b,-1);
     l=new List<P3>();
-    for(int i=0;i<=8;i+=1){l.push(p3(blend(bit_l.x,hand_l.x,i*8192),blend(bit_l.y,hand_l.y,i*8192)-i*(8-i)*2,blend(bit_l.z,hand_l.z,i*8192)));}
-    for(int i=8;i>=0;i-=1){l.push(p3(blend(bit_r.x,hand_r.x,i*8192),blend(bit_r.y,hand_r.y,i*8192)-i*(8-i)*2,blend(bit_r.z,hand_r.z,i*8192)));}
+    for(int i=0;i<=8;i+=1){l.push(clear_of_neck(f,all,1,p3(blend(bit_l.x,hand_l.x,i*8192),blend(bit_l.y,hand_l.y,i*8192)-i*(8-i)*2,blend(bit_l.z,hand_l.z,i*8192))));}
+    for(int i=8;i>=0;i-=1){l.push(clear_of_neck(f,all,-1,p3(blend(bit_r.x,hand_r.x,i*8192),blend(bit_r.y,hand_r.y,i*8192)-i*(8-i)*2,blend(bit_r.z,hand_r.z,i*8192))));}
     cord(s,l,8,LEATHER);
     Seat q=new Seat{withers:on_barrel(f,all,b,-330,0,0),iron_l:iron_l,iron_r:iron_r,hand_l:hand_l,hand_r:hand_r,bit_l:bit_l,bit_r:bit_r,back:on_barrel(f,all,b,-60,0,30)};
     return new Tack{s:s,seat:q};

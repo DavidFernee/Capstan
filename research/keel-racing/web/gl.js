@@ -77,3 +77,19 @@ function shadowMap(gl, size) {
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   return { f, t, size };
 }
+// A file as web/plait.py laid it out, put back as it was: numbers one after another, each as how much more it is than the one before.
+function unplait(regions, b) {
+  for (const [from, rows, wide, widths, moments] of regions) {
+    const all = rows * moments, d = b.slice(from, from + all * wide), step = rows * wide; let q = 0, at = from;
+    for (const w of widths) {
+      const most = w === 4 ? 0xFFFFFFFF : w === 2 ? 0xFFFF : 0xFF; let last = 0;
+      for (let i = 0, o = at; i < all; i++, o += wide) {
+        let z = d[q + i]; if (w > 1) z |= d[q + all + i] << 8; if (w > 2) z |= d[q + 2 * all + i] << 16 | d[q + 3 * all + i] << 24;
+        last = last + ((z >>> 1) ^ -(z & 1)) & most;
+        let v = last; if (i >= rows) { const p = o - step; v += b[p] | (w > 1 ? b[p + 1] << 8 : 0) | (w > 2 ? b[p + 2] << 16 | b[p + 3] << 24 : 0); }
+        b[o] = v; if (w > 1) b[o + 1] = v >> 8; if (w > 2) { b[o + 2] = v >> 16; b[o + 3] = v >> 24; }
+      }
+      q += all * w; at += w;
+    }
+  }
+}
