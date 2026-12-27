@@ -5520,21 +5520,52 @@ bool rt_bytes_eq(string a, string b) {
 // than RT_BB_CHUNK bytes that have not been packed yet. So a buffer of n bytes holds n bytes
 // and at most one chunk's worth of words, whatever n is. The C runtime keeps one block and
 // hands it over in freeze(); here freeze() joins the chunks, one copy.
+//
+// A packed string never changes, so the first set() in a chunk opens it: from then on its bytes
+// are in open[chunk], eight to a word, the first lowest, and full[chunk] is "". Each further
+// set() there is one word written, not a chunk copied. open is as long as the last chunk that
+// was opened needs, and empty for the chunks that are still packed.
 const int RT_BB_CHUNK = 4096;
-struct RtByteBuf { List<string> full; List<int> tail; }
+struct RtByteBuf { List<string> full; List<int> tail; List<List<int>> open; }
 
 RtByteBuf rt_byte_buffer(int capacity, int loc) {
     if (capacity < 0 || capacity > RT_BYTES_MAX) { rt_panic("byte_buffer() capacity outside 0..2^30", "CWE-789", loc); }
-    return new RtByteBuf{full: new List<string>(), tail: new List<int>()};
+    return new RtByteBuf{full: new List<string>(), tail: new List<int>(), open: new List<List<int>>()};
 }
 
 int rt_bbuf_len(RtByteBuf b) {
     return b.full.len() * RT_BB_CHUNK + b.tail.len();
 }
 
+bool rt_bbuf_is_open(RtByteBuf b, int chunk) {
+    return chunk < b.open.len() && b.open[chunk].len() != 0;
+}
+
+void rt_bbuf_open(RtByteBuf b, int chunk) {
+    while (b.open.len() <= chunk) { b.open.push(new List<int>()); }
+    string old = b.full[chunk];
+    List<int> words = b.open[chunk];
+    for (int i = 0; i < RT_BB_CHUNK; i += 8) {
+        int w = 0;
+        for (int k = 7; k >= 0; k -= 1) { w = wrapping_shl(w, 8) | old.at(i + k); }
+        words.push(w);
+    }
+    b.full[chunk] = "";
+}
+
+// Chunk number `chunk` as a packed string, open or not.
+string rt_bbuf_chunk(RtByteBuf b, int chunk) {
+    if (!rt_bbuf_is_open(b, chunk)) { return b.full[chunk]; }
+    List<int> words = b.open[chunk];
+    List<int> l = new List<int>();
+    for (int i = 0; i < RT_BB_CHUNK; i += 1) { l.push((words[i / 8] >>> (8 * (i % 8))) & 255); }
+    return rt_bytes_pack(l, 0, RT_BB_CHUNK);
+}
+
 int rt_bbuf_at(RtByteBuf b, int i, int loc) {
     if (i < 0 || i >= rt_bbuf_len(b)) { rt_panic("ByteBuffer index out of bounds", "CWE-125", loc); }
     int chunk = i / RT_BB_CHUNK;
+    if (rt_bbuf_is_open(b, chunk)) { return (b.open[chunk][i % RT_BB_CHUNK / 8] >>> (8 * (i % 8))) & 255; }
     if (chunk < b.full.len()) { return b.full[chunk].at(i % RT_BB_CHUNK); }
     return b.tail[i - b.full.len() * RT_BB_CHUNK];
 }
@@ -5544,9 +5575,11 @@ void rt_bbuf_set(RtByteBuf b, int i, int v, int loc) {
     if (v < 0 || v > 255) { rt_panic("byte value outside 0..255", "CWE-704", loc); }
     int chunk = i / RT_BB_CHUNK;
     if (chunk < b.full.len()) {
-        string old = b.full[chunk];
-        int at = i % RT_BB_CHUNK;
-        b.full[chunk] = old.slice(0, at) + char_str(v) + old.slice(at + 1, RT_BB_CHUNK);
+        if (!rt_bbuf_is_open(b, chunk)) { rt_bbuf_open(b, chunk); }
+        List<int> words = b.open[chunk];
+        int at = i % RT_BB_CHUNK / 8;
+        int shift = 8 * (i % 8);
+        words[at] = (words[at] & ~wrapping_shl(255, shift)) | wrapping_shl(v, shift);
         return;
     }
     b.tail[i - b.full.len() * RT_BB_CHUNK] = v;
@@ -5588,11 +5621,12 @@ void rt_bbuf_append(RtByteBuf b, string bytes, int loc) {
 // cap_bbuf_freeze: the bytes as a Bytes; the buffer is left empty.
 string rt_bbuf_freeze(RtByteBuf b) {
     List<string> parts = new List<string>();
-    for (int i = 0; i < b.full.len(); i += 1) { parts.push(b.full[i]); }
+    for (int i = 0; i < b.full.len(); i += 1) { parts.push(rt_bbuf_chunk(b, i)); }
     parts.push(rt_bytes_pack(b.tail, 0, b.tail.len()));
     string out = join(parts, "");
     b.full.clear();
     b.tail.clear();
+    b.open.clear();
     return out;
 }
 
