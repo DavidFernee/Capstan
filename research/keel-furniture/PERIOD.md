@@ -69,6 +69,27 @@ A piece made to another size says `NOT AS RECORDED` first.
 | `canvas_bucket()` | Described: green canvas, a tarred rope through brass eyelets. Size supposed | Australian Light Horse, 1917: [AWM REL22201.009](https://www.awm.gov.au/collection/C268417) |
 | `dixie()` | Described: three gallons, a pan and a lid that serves as a dish; oval. It is drawn to hold three gallons, and a check measures it. Proportions supposed | [Australian Army Museum of WA](https://collectionswa.net.au/items/41558445-96f6-42aa-8f2d-4a23d2e03e80); the oval, [AWM C1221259](https://awm.gov.au/collection/C1221259) |
 
+### A horse at the table
+
+![A bay horse sitting on its haunches in dry country, its nose at a cloth-covered table with a bottle and a mug](images/horse-at-table.jpg)
+
+![Another, from the trooper's seat, in evening light](images/horse-at-table-dusk.jpg)
+
+```
+Mess m = horse_at_table(trooper(0, roots()), 10, 420, roots());   // m.s: horse and furniture, one mesh
+Bones b = sitting_down(horse, 565);                               // or only the horse, its lips 565 mm up
+```
+
+After [AWM P00812.015](https://www.awm.gov.au/collection/C50439), captioned as a light horseman and his horse sitting down to a meal.
+
+- **From the photograph, by eye:** the rump on the ground, the hind feet forward with their soles showing, the straight forelegs, the level neck and hanging head; the cloth, a bottle with a pale label, and the upended case. None of the angles was measured.
+- **Worked out:** every bone keeps its length. The trunk is tipped until the forelegs just reach the ground, and the neck until the lips reach the table.
+- **Left out:** the trooper, the man standing by with a cloth over his shoulder, and the rope round the horse's neck.
+- **Supposed:** the plate, the mug and the open country. The photograph was taken among tents.
+- **Not done:** the hide does not bulge where it bears, and the horse cannot sit down or get up: it is only ever sitting.
+
+`put_outdoors()` in `lib/outdoors.cap` sets any piece of furniture down in the horses' renderer, its grain worked into the mesh as colour.
+
 ### The horse lines and the signallers
 
 ![Horse lines](images/horse-lines.jpg)
@@ -197,9 +218,11 @@ The piano is 206 pieces, 224 kg, held by 343 pins. Keel's own physics engine, un
 | The house | Drawn from [AWM H00312](https://www.awm.gov.au/collection/C39226), taken in that street after the riot: three upper floors, iron balconies, louvred doors. Heights are judged by eye. The ground floor, neighbours, colours and road are **supposed**, and no source says which house it was |
 | The fall | Worked out. It lands after 1.54 s at 15.1 m/s, which is what gravity alone gives; air is left out |
 | The inside | The size of every part, and the frame's 75 kg, are **supposed**. A modern Steinway upright 111 cm high weighs 220 kg |
-| What breaks | The strength of each joint is **supposed**, and so is that a joint feels a blow spread over 8 ms. From 30 cm 141 pins part; from the third floor, 297 |
+| What breaks | The strength of each joint is **supposed**, and so is that a joint feels a blow spread over 8 ms. From 30 cm 178 pins part, which is too many (see below); from the third floor, 273 |
 
-**What it does not do.** Pieces do not bend, splinter or snap: a board parts only where it was glued. The iron frame does not crack, and strings do not whip. There is no dust and no sound. Keys and hammers count as 150 g each, because the engine cannot hold much lighter things under so heavy a frame. After five seconds some falls still creep by up to 44 mm a second. It has not been compared with a real fall.
+**What it does not do.** Pieces do not bend, splinter or snap: a board parts only where it was glued. The iron frame does not crack, and strings do not whip. There is no dust and no sound. Keys and hammers count as 150 g each, because the engine cannot hold much lighter things under so heavy a frame. It has not been compared with a real fall.
+
+**Not right at present.** Eight of the nine checks in `programs/drop_checks` pass. The ninth fails: from 30 cm 178 pins part, against 273 from the third floor, where the check asks for less than half. Followed step by step, about 88 part in the landing; over a second later the piano topples onto its back, and that breaks the rest. Either the joints are too weak, since their strength is supposed, or a piano that falls over does come apart like this; no source found says. **Some falls still creep.** The eight others that the check looks at now lie still to within 51 mm in the sixth second, but the mend was chosen by those same falls. Of six it was not chosen by, two crept further than the 60 mm allowed, by 96 and 159 mm. So expect about one new fall in three to do so: the heavy iron frame stands on single light keys.
 
 **Lane wrote some eighty years before the campaign.** He is used where nothing nearer was found.
 

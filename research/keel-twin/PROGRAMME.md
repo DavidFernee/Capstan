@@ -20,9 +20,21 @@ There is a long way to go. This says how far, in the order the work depends on. 
 
 The same libraries, begun with the F-35A at David's choice; all fifteen types in service are now drawn. In order: a published supersonic example, and a better girth for the F-35A; a propeller and turboprop model for the PC-21, C-130J and C-27J; the rise of drag near the speed of sound for the airliners. A runway and an undercarriage come before any picture on the ground.
 
+## The airlines
+
+Twenty-five airliners and eleven airports are drawn. In order: drag that rises near the speed of sound, and range with a given load, for every type; flaps, doors and flight decks; truer noses for the wide bodies; terminals from photographs that may be used; an aircraft that taxis from her stand to the runway by the way already worked out, and leaves.
+
 ## The Army
 
-Three helicopters are drawn with working rotors. In order: blade pitch that changes round the disc, and blades that bend; the tail rotor by the same physics; landing, dust and spray under the downwash. Then the vehicles: Bushmaster, Hawkei, Boxer, Abrams, with suspension and tracks that answer to the ground they stand on.
+Three helicopters are drawn with working rotors. In order: blade pitch that changes round the disc, and blades that bend; the tail rotor by the same physics; landing, dust and spray under the downwash. The Bushmaster, Hawkei, Boxer and Abrams stand on springs that answer to the ground. Next for them: bevelled edges, truer shapes, crew, dust behind the wheels, and driving, once the separate physics engine has wheels and tyres.
+
+## On the road
+
+Eighteen kinds of civil vehicle are drawn, with clear glass and cabins, and their fuel, turning and springs foretold from published figures. In order: tyres that bear weight; bonnets, boots, tailgates and bus doors that open; lamps that light; lighter copies for traffic; trailers that swing at their couplings, with the physics engine of #1241. A road car is also the easiest first subject for T5: somebody who owns one can agree to it.
+
+## Buildings
+
+Beersheba stands ready for the horses, riders and garrison. Ten Victorian buildings stand, and domes can be tried. Next, in order: vaults; mortar, bluestone and old brick as the materials library gets them; experiments that break something, with the physics engine; then the Victorian Heritage Register by kinds ([victoria/REGISTER.md](victoria/REGISTER.md)).
 
 ## Libraries first
 

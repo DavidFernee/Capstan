@@ -25,7 +25,7 @@ export void strakes(Soup s,Hull h,int side){
     // A painted hull shows hardly any difference from plank to plank; a varnished one shows a good deal.
     bool painted=h.id==2;int rows=24;int run=2600;int lay=165;int low=86;int vary=28;if(painted){rows=30;run=1750;lay=346;low=97;vary=4;}
     for(int j=0;j<rows;j+=1){
-        int l0=j*7168/rows;int l1=(j+1)*7168/rows;int e=(l1-l0)/11;int rgb=h.paint_top;if(l0>=2048+420&&!painted){rgb=0x96481A;}if(l0>=4*1024-300){rgb=h.paint_low;}
+        int l0=j*7168/rows;int l1=(j+1)*7168/rows;int e=(l1-l0)/11;int rgb=h.paint_top;if(l0>=4*1024-300){rgb=h.paint_low;}
         int at_=0;int n=0;
         while(at_<10240){
             int to=at_+run+dice(j*7+side*3+40,n)*900/1023;if(n==0){to=700+((j*3)%5)*560+dice(j,90)/6;}if(to>10240-900){to=10240;}
@@ -62,22 +62,26 @@ export void transom_planks(Soup s,Hull h,int low,int rgb){
         }
     }
 }
-// The deck: planks 130 mm wide laid straight fore and aft and nibbed into a covering board that follows the side.
+// The deck: planks 130 mm wide laid straight fore and aft and running out under a covering board that follows the side, whose inner edge is all that is seen of where they stop.
 P3 deck_at(Hull h,int x,int z,int up){int t=t_of_x(h,x);P3 p=hull_at(h,1024,t,1,0);int w=m_max(p.z,1);int f=m_clamp(m_abs(z)*1024/w,0,1024);return p3(x,p.y+60-60*f/1024*f/1024+up,z);}
 // How far the round of a counter runs aft at z, for half its breadth.
 int round_to(int half,int z){int k=m_clamp(z*1024/half,-1024,1024);return (ROUND_STERN-190)*m_isqrt(1048576-k*k)/1024;}
+// The well of Enterprize's forward companionway, where her planks stop short: see forward_house in fittings.
+const int WELL_FORE=-2640;const int WELL_AFT=-2040;const int WELL_OUT=780;
+void deck_plank(Soup s,Hull h,int g,int tint,int a,int b,int z0,int z1,int first){int e=9;int u0=first+a/10+900;int u1=first+b/10+900;
+    plank_piece(s,g,tint,deck_at(h,b,z0+1,-7),deck_at(h,a,z0+1,-7),deck_at(h,a,z1-1,-7),deck_at(h,b,z1-1,-7),deck_at(h,b,z0+e,0),deck_at(h,a,z0+e,0),deck_at(h,a,z1-e,0),deck_at(h,b,z1-e,0),u1,u0);}
+void under_planks(Soup s,Hull h,int a,int b,int z0,int z1){if(b<=a||z1<=z0){return;}quad(s,0,CLOTH,0x0E0B09,deck_at(h,a,z0,-9),deck_at(h,a,z1,-9),deck_at(h,b,z1,-9),deck_at(h,b,z0,-9),0,0,9,9);}
 export void deck_planks(Soup s,Hull h){
     int x0=-7900;int x1=8080;int wide=130;int board=230;int step=470;int half_=20;int pieces=40;if(h.id==2){x0=-18300;x1=15200;half_=31;board=280;pieces=80;}
     for(int k=-half_;k<half_;k+=1){
         int z0=k*wide;int z1=z0+wide;int outer=m_max(m_abs(z0),m_abs(z1));int at_=x0;int n=0;
         while(at_<x1){
             int to=at_+4300+dice(k+60,n)*1500/1023;if(n==0){to=at_+900+((k+half_)*3%5)*900;}if(to>x1-900){to=x1;}
-            int tint=shade_by(h.paint_deck,84+dice(k*19+900,n)*30/1023);int g=group(s);int steps=m_max((to-at_)/step,1);int first=dice(k+9,n)*8;
+            int tint=shade_by(h.paint_deck,84+dice(k*19+900,n)*30/1023);int g=group(s);int fine_=step;if(n==0||to>x1-1500){fine_=130;}int steps=m_max((to-at_)/fine_,1);int first=dice(k+9,n)*8;
             for(int i=0;i<steps;i+=1){
                 int a=at_+(to-at_)*i/steps;int b=at_+(to-at_)*(i+1)/steps;
-                if(hull_at(h,1024,t_of_x(h,a),1,0).z-board<outer||hull_at(h,1024,t_of_x(h,b),1,0).z-board<outer){continue;}
-                int e=9;int u0=first+a/10+900;int u1=first+b/10+900;if(i==0){a+=3;}
-                plank_piece(s,g,tint,deck_at(h,b,z0+1,-7),deck_at(h,a,z0+1,-7),deck_at(h,a,z1-1,-7),deck_at(h,b,z1-1,-7),deck_at(h,b,z0+e,0),deck_at(h,a,z0+e,0),deck_at(h,a,z1-e,0),deck_at(h,b,z1-e,0),u1,u0);
+                if(hull_at(h,1024,t_of_x(h,a),1,0).z-100<outer||hull_at(h,1024,t_of_x(h,b),1,0).z-100<outer){continue;}
+                if(i==0){a+=3;}int c=b;if(h.id==1&&z0>=0&&z1<=WELL_OUT&&a<WELL_AFT&&b>WELL_FORE){if(a<WELL_FORE){c=WELL_FORE;}else{a=m_min(WELL_AFT,b);}if(c<b&&b>WELL_AFT){deck_plank(s,h,g,tint,WELL_AFT,b,z0,z1,first);}}if(c>a){deck_plank(s,h,g,tint,a,c,z0,z1,first);}
             }
             at_=to;n+=1;
         }
@@ -91,7 +95,7 @@ export void deck_planks(Soup s,Hull h){
     }
     // Pitch showing in every seam, and the covering board outside all.
     for(int i=0;i<pieces;i+=1){int a=x0+(x1-x0)*i/pieces;int b=x0+(x1-x0)*(i+1)/pieces;int wa=hull_at(h,1024,t_of_x(h,a),1,0).z;int wb=hull_at(h,1024,t_of_x(h,b),1,0).z;
-        for(int f=0;f<6;f+=1){int p=-1000+f*2000/6;int q=p+2000/6;quad(s,0,CLOTH,0x0E0B09,deck_at(h,a,wa*p/1000,-9),deck_at(h,a,wa*q/1000,-9),deck_at(h,b,wb*q/1000,-9),deck_at(h,b,wb*p/1000,-9),0,0,9,9);}
+        if(h.id==1&&a<WELL_AFT&&b>WELL_FORE){int w=m_min(wa,wb);under_planks(s,h,a,b,-w,-w/2);under_planks(s,h,a,b,-w/2,0);under_planks(s,h,a,b,WELL_OUT,w);under_planks(s,h,a,WELL_FORE,0,WELL_OUT);under_planks(s,h,WELL_AFT,b,0,WELL_OUT);}else{for(int f=0;f<6;f+=1){int p=-1000+f*2000/6;int q=p+2000/6;quad(s,0,CLOTH,0x0E0B09,deck_at(h,a,wa*p/1000,-9),deck_at(h,a,wa*q/1000,-9),deck_at(h,b,wb*q/1000,-9),deck_at(h,b,wb*p/1000,-9),0,0,9,9);}}
         for(int side=-1;side<=1;side+=2){int g=group(s);int ia=m_max(wa-board-90,20);int ib=m_max(wb-board-90,20);P3 k0=deck_at(h,a,side*wa,14);P3 k1=deck_at(h,b,side*wb,14);P3 k2=deck_at(h,b,side*ib,14);P3 k3=deck_at(h,a,side*ia,14);int u0=a/10+900;int u1=b/10+900;int rgb=0x5A3A22;if(h.id==2){rgb=0xC9C8C0;}
             if(side>0){quad(s,g,PLANK,rgb,k0,k1,k2,k3,u0,7000,u1,58000);quad(s,g,PLANK,rgb,k3,k2,p_add(k2,0,-22,0),p_add(k3,0,-22,0),u0,58000,u1,65535);}else{quad(s,g,PLANK,rgb,k3,k2,k1,k0,u0,58000,u1,7000);quad(s,g,PLANK,rgb,p_add(k3,0,-22,0),p_add(k2,0,-22,0),k2,k3,u0,65535,u1,58000);}}
     }
@@ -159,7 +163,7 @@ export void hull_mesh(Soup s,Hull h){
         quad(s,gd,DECKING,h.paint_deck,q[0],q[3],q[2],q[1],(q[0].z+6000)/10,0,(q[3].z+6000)/10,0);
     }}}
     // Transom: varnished planks laid across, and a moulding round the edge where the side planking ends.
-    int low=4400;if(h.tuck>0){low=h.tuck;}int tmat=0;int trgb=h.paint_top;if(h.id==1){tmat=2;trgb=0x6A3018;}
+    int low=4400;if(h.tuck>0){low=h.tuck;}int tmat=0;int trgb=h.paint_top;if(h.id==1){tmat=2;trgb=0x56271A;}
     if(h.id==1||h.id==2){transom_planks(s,h,low,trgb);}
     else{for(int j=0;j<16;j+=1){int l0=j*low/16;int l1=(j+1)*low/16;P3 a=hull_at(h,l0,10240,-1,0);P3 b=hull_at(h,l0,10240,1,0);P3 c=hull_at(h,l1,10240,1,0);P3 d=hull_at(h,l1,10240,-1,0);
         quad(s,0,tmat,trgb,a,b,c,d,(a.z+9000)/10,l0*24*256/7168,(b.z+9000)/10,l1*24*256/7168);}}

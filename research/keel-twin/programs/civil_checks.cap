@@ -1,0 +1,38 @@
+// The airliners and the airports held to answers known beforehand. Status 1 if any fails.
+struct Judge { int good;int bad;
+    void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}} }
+bool out_by(int got,int want){return m_abs(got-want)<=m_max(want/100,12);}
+// Where a run of triangles is lowest, mm, among those whose first corner is within x0..x1; and which sides of her are on the ground.
+struct Feet { int low;int left;int right;int nose; }
+Feet feet_(Airframe a,int split){Feet f=new Feet{low:1000000,left:0,right:0,nose:0};for(int k=0;k<2;k+=1){List<int> t=a.fine.t;if(k==1){t=a.skin.t;}for(int q=0;q<t.len();q+=18){for(int c=0;c<3;c+=1){int o=q+3+c*5;int y=t[o+1];if(y<f.low){f.low=y;}if(y<15&&k==0){if(t[o]<split){f.nose+=1;}else if(t[o+2]>0){f.left+=1;}else{f.right+=1;}}}}}return f;}
+int main(){Judge t=new Judge{good:0,bad:0};int n=0;
+    for(int i=0;i<AIRLINERS;i+=1){Liner c=airliner(i);Airframe a=airliner_built(i,WHEELS_DOWN);n+=c.number;List<Soup> l=new List<Soup>();l.push(a.skin);l.push(a.fine);
+        if(let s=scene(l)){int x=(s.hi.x-s.lo.x)/10;int z=(s.hi.z-s.lo.z)/10;int y=s.hi.y/10;t.that(out_by(x,c.length)&&out_by(z,c.span)&&out_by(y,c.height),c.short_+$": drawn {x} cm long, {z} across, {y} high; published {c.length}, {c.span}, {c.height}; {s.tri.len()/3} triangles");
+            Feet f=feet_(a,c.length*10*30/100);t.that(m_abs(f.low)<=8&&f.nose>0&&f.left>0&&f.right>0&&m_abs(f.left-f.right)*20<=f.left+f.right,$"  stands on nose and both main wheels, nothing lower: lowest {f.low} mm");
+            // Six tenths of the way out, all that is drawn of her wing is about as deep, fore and aft, as her published area says a wing should be there.
+            int z6=c.span*3;int x0=1000000;int x1=0;for(int k=0;k<a.vanes.len();k+=1){Shell v=a.vanes[k];for(int r=0;r+1<v.rows;r+=1){for(int j=0;j<v.wide;j+=1){P3 e=v.of(r,j);P3 g=v.of(r+1,j);if((e.z<=z6)!=(g.z<=z6)&&e.x<c.length*8){int q=e.x+(g.x-e.x)*(z6-e.z)/(g.z-e.z);x0=m_min(x0,q);x1=m_max(x1,q);}}}}int deep=(x1-x0)*100/(c.area*10/c.span);t.that(deep>=60&&deep<=115,$"  her wing is {(x1-x0)/10} cm deep six tenths of the way out, {deep} hundredths of the mean");
+            // Wheels away, everything else keeps off the ground.
+            Airframe u=airliner_built(i,WHEELS_AWAY);Feet g=feet_(u,0);t.that(g.low>350,$"  with her wheels away the lowest part of her is {g.low} mm up");
+            }else{t.that(false,c.short_+" does not build");}}
+    // The table is by type and the airlines report by fleet: Qantas Group 372, Virgin's 737s 109 and her E190-E2s 4, Alliance 80 of which 30 are among the 372, Rex 57.
+    t.that(n==372+109+4+80-30+57,$"{AIRLINERS} types, {n} aircraft, which is what the carriers' own totals come to");
+    tips_(t);for(int i=0;i<AIRPORTS;i+=1){port_(t,i);}far_(t);
+    println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}
+// The span letters of ICAO Annex 14, at types whose letter is well known.
+void tips_(Judge t){t.that(span_letter(airliner(0).span)=="F"&&span_letter(airliner(1).span)=="E"&&span_letter(airliner(13).span)=="C"&&span_letter(airliner(24).span)=="B","span letters: A380 F, A350 E, A320 C, Saab B");}
+int apart_(int a,int b){int d=m_abs(a-b)%360;return m_min(d,360-d);}
+// East of north, degrees, by which a compass is out there; rounded, and only used to tell a runway's number from its true bearing.
+int compass_(int i){List<int> l=nums("13 12 11 -2 8 11 7 12 15 3 13");return l[i];}
+int figures_(string s){List<int> l=nums(s.slice(0,2));return l[0];}
+void port_(Judge t,int i){Port p=airport(i);Groundplan g=p.plan();bool long_=true;bool numbered=true;string odd="";string runs="";for(int k=0;k<p.runways.len();k+=1){Edge_ e=p.runways[k];int l=e.apart();if(m_abs(l-e.said*10)*100>e.said*10){long_=false;}if(apart_(e.bearing(),figures_(e.a)*10+compass_(i))>9||apart_(e.bearing()+180,figures_(e.b)*10+compass_(i))>9){if(i==3&&e.a=="03"&&e.bearing()==14){odd=" but Perth's 03/21, which lies at 14 degrees true in its published survey and keeps its number all the same";}else{numbered=false;}}runs=runs+$" {e.a}/{e.b} {l/10} m of {e.said};";}
+    t.that(long_,p.name+":"+runs+" ends as surveyed, length as published, within 1 in 100");t.that(numbered,"  each runway points the way its number says"+odd);
+    List<Stand> l=p.stands(g);bool clear=l.len()>=2;for(int a=0;a<l.len();a+=1){Liner c=airliner(l[a].type_);for(int b=a+1;b<l.len();b+=1){Liner d=airliner(l[b].type_);if(touch_(l[a],c,l[b],d)){clear=false;}}}t.that(clear,$"  {l.len()} aircraft stand nose in, and no two could touch");
+    // From every stand, over hard ground only, to both ends of every runway.
+    int stuck=0;int ends=0;if(l.len()>0){Edge_ e=p.runways[0];List<int> r=p.reach(g,(e.x0+e.x1)/20,(e.z0+e.z1)/20);for(int k=0;k<p.runways.len();k+=1){Edge_ q=p.runways[k];for(int u=1;u<100;u+=97){ends+=1;if(!got_(g,r,(q.x0+(q.x1-q.x0)*u/100)/10,(q.z0+(q.z1-q.z0)*u/100)/10)){stuck+=1;}}}for(int k=0;k<l.len();k+=1){Stand s=l[k];int back=airliner(s.type_).length/100;if(!got_(g,r,s.nose.x/1000-s.fx*back/16384,s.nose.z/1000-s.fz*back/16384)){stuck+=1;}}}t.that(stuck==0,$"  every stand has a way to all {ends} runway ends without leaving hard ground; {stuck} have not");
+    Tarmac m=p.tarmac(g,new List<Stand>(),0);t.that(m.lacking==0&&m.things.len()==1&&m.things[0].s.lo.y>-100,"  its buildings and lamps can be drawn, none below ground");
+}
+bool got_(Groundplan g,List<int> r,int x,int z){for(int j=-2;j<=2;j+=1){for(int i=-2;i<=2;i+=1){int c=(x-g.x0)/g.cell+i;int d=(z-g.z0)/g.cell+j;if(c>=0&&d>=0&&c<g.w&&d<g.h&&r[d*g.w+c]==1){return true;}}}return false;}
+// Do two aircraft, taken as the line of the body and the line of the wing, come within three metres?
+bool touch_(Stand a,Liner c,Stand b,Liner d){for(int i=0;i<2;i+=1){for(int j=0;j<2;j+=1){for(int u=0;u<=20;u+=1){P3 p=on_(a,c,i,u);for(int v=0;v<=20;v+=1){P3 q=on_(b,d,j,v);if(m_len(p_sub(p,q))<3000){return true;}}}}}return false;}
+P3 on_(Stand s,Liner c,int wing,int u){int back=c.length*10*u/20;int out_=0;if(wing==1){out_=c.span*10*(u-10)/20;back=c.length*10*(45+m_abs(u-10))/100;}return p3(s.nose.x-(back*s.fx+out_*s.fz)/16384,0,s.nose.z-(back*s.fz-out_*s.fx)/16384);}
+void far_(Judge t){for(int i=0;i<VOYAGES;i+=1){Voyage v=voyage(i);Foretold f=foretell(v);int off=(f.km-v.said)*100/v.said;t.that(m_abs(off)<=20,airliner(v.type_).short_+$": foretold {f.km} km on her fuel, published {v.said}, {off}% out; best lift over drag {f.glide/10}.{f.glide%10}, surface {f.wet_m2} m2");}}

@@ -1,0 +1,33 @@
+// Keel library: air/pose. Which way an aircraft points, turned about her own axes: loops, rolls and spins without a pole to get stuck at.
+//
+//   Attitude p=upright();   p.pull(q); p.roll(q); p.yaw(q)     thousandths of a degree: nose up, right wing down, nose right
+//   Display d=display(shot);   d.until(ms);              a manoeuvre flown from its script
+//
+// A display is CHOREOGRAPHED: how fast she pitches, rolls and moves is written down by eye, to look like the public routines anybody can watch. Nothing here
+// says what an F-35A can do; no turn, load or energy is worked out. See SCOPE.md.
+export struct Attitude { P3 back;P3 up;P3 left;                                       // 1/2^20; she flies towards -back
+    void tidy_(){self.back=eye_unit(self.back);self.left=eye_unit(eye_cross(self.back,self.up));self.up=eye_cross(self.left,self.back);}
+    P3 lean_(P3 a,P3 b,int mdeg){int k=mdeg*18301/1000;return p3(a.x+((b.x*k)>>20),a.y+((b.y*k)>>20),a.z+((b.z*k)>>20));}
+    void turn_(int mdeg,int which){int left=mdeg;while(left!=0){int s=m_clamp(left,-1000,1000);left-=s;P3 b=self.back;P3 u=self.up;P3 l=self.left;if(which==0){self.back=self.lean_(b,u,-s);self.up=self.lean_(u,b,s);}else if(which==1){self.up=self.lean_(u,l,-s);self.left=self.lean_(l,u,s);}else{self.back=self.lean_(b,l,s);self.left=self.lean_(l,b,-s);}self.tidy_();}}
+    void pull(int mdeg){self.turn_(mdeg,0);}void roll(int mdeg){self.turn_(mdeg,1);}void yaw(int mdeg){self.turn_(mdeg,2);}
+    // A place or direction in her own frame, in the world's.
+    P3 out_(P3 p){return p3((p.x*self.back.x+p.y*self.up.x+p.z*self.left.x)>>20,(p.x*self.back.y+p.y*self.up.y+p.z*self.left.y)>>20,(p.x*self.back.z+p.y*self.up.z+p.z*self.left.z)>>20);}
+}
+export Attitude upright(){return new Attitude{back:p3(EYE,0,0),up:p3(0,EYE,0),left:p3(0,0,EYE)};}
+export List<Soup> set_to(Airframe a,Attitude q){List<Soup> l=new List<Soup>();l.push(a.skin);l.push(a.fine);int half=a.length*54/100;for(int i=0;i<2;i+=1){List<int> t=l[i].t;for(int k=0;k<t.len();k+=18){for(int c=0;c<3;c+=1){int o=k+3+c*5;P3 p=q.out_(p3(t[o]-half,t[o+1],t[o+2]));t[o]=p.x;t[o+1]=p.y;t[o+2]=p.z;}}}return l;}
+export List<Flame> burning(Airframe a,Attitude q,int power,int now,Sea w){List<Flame> l=new List<Flame>();if(power<=0){return l;}for(int i=0;i<a.burners.len();i+=1){Burner u=a.burners[i];l.push(flame(q.out_(p_add(u.mouth,-a.length*54/100,0,0)),p3(q.back.x/64,q.back.y/64,q.back.z/64),u.bore,u.long_,power,now,w));}return l;}
+// A script is seven numbers a line: for how many ms; pull, roll and yaw, degrees a second; how far the nose stands above the way she goes, degrees; speed, m/s; burner, thousandths.
+export struct Display { List<int> script;Attitude p;P3 at_;int t;int q;int r;int y;int alpha;int speed;int power;P3 way;int fine_x;int fine_y;int fine_z;
+    int near_(int a,int want,int part){return a+(want-a)*part/1000;}
+    void step(){int i=0;int past=0;while(i+7<self.script.len()&&self.t>=past+self.script[i]){past+=self.script[i];i+=7;}List<int> s=self.script;
+        self.q=self.near_(self.q,s[i+1]*1000,70);self.r=self.near_(self.r,s[i+2]*1000,75);self.y=self.near_(self.y,s[i+3]*1000,45);self.alpha=self.near_(self.alpha,s[i+4]*1000,35);self.speed=self.near_(self.speed,s[i+5]*1000,20);self.power=self.near_(self.power,s[i+6],90);
+        self.p.pull(self.q/100);self.p.roll(self.r/100);self.p.yaw(self.y/100);Attitude w=new Attitude{back:self.p.back,up:self.p.up,left:self.p.left};w.pull(-self.alpha);self.way=p3(-w.back.x,-w.back.y,-w.back.z);
+        self.fine_x+=self.way.x*(self.speed/100);self.fine_y+=self.way.y*(self.speed/100);self.fine_z+=self.way.z*(self.speed/100);self.at_=p3(self.fine_x/EYE,self.fine_y/EYE,self.fine_z/EYE);self.t+=10;}
+    void until(int ms){while(self.t<ms){self.step();}}
+}
+export Display display(string script,P3 at_,int nose,int bank){List<int> s=nums(script);Attitude p=upright();p.pull(nose*1000);p.roll(bank*1000);return new Display{script:s,p:p,at_:at_,t:0,q:s[1]*1000,r:s[2]*1000,y:s[3]*1000,alpha:s[4]*1000,speed:s[5]*1000,power:s[6],way:p3(-EYE,0,0),fine_x:at_.x*EYE,fine_y:at_.y*EYE,fine_z:at_.z*EYE};}
+// Water wrung out of the air. over: along the tops of her wings when she pulls hard; cone: a collar round her when she is very fast; tips: threads from the wingtips. Thousandths, by eye.
+export void vapour(List<Puff> l,Attitude q,int over,int cone,int now){
+    if(over>40){for(int s=-1;s<=1;s+=2){for(int i=0;i<9;i+=1){int z=1050+i*400;int x=6100-8478+z*11/16+dice(i,now/3)*400/1023;int size=300+dice(i,s+4)*230/1023;for(int k=0;k<3;k+=1){l.push(new Puff{at_:q.out_(p3(x+650+k*(900-i*55),430+k*110-i*22,s*z)),size:size+k*140,deep:over*(300-k*80)/1000*(700+dice(i*3+k,now)*600/1023)/1000});}}
+            for(int i=0;i<72;i+=1){l.push(new Puff{at_:q.out_(p3(9750-8478+i*160,130+i*2,s*(5330+i))),size:80+i*2,deep:over*(230-i*3)/1000});}}}
+    if(cone>40){for(int k=0;k<4;k+=1){int r=1900+k*1050;for(int i=0;i<16;i+=1){int a=i*256+k*90;int deep=cone*(300-k*60)/1000*(650+dice(i+k*16,now/2)*700/1023)/1000;l.push(new Puff{at_:q.out_(p3(8400-8478+k*620,r*m_cos(a&4095)/16384,r*m_sin(a&4095)/16384)),size:560+k*90,deep:deep});}}}}

@@ -1,0 +1,26 @@
+// Somebody minding where they look: a film in plain clay of a head moved by nothing but the muscles of its neck, which redden as they work.
+//   minding WHO FRAME        0 a man, 1 a woman; FRAME 0 to 131, twenty-four to a second; writes minding.png: from the front, from three quarters and from behind
+const int WIDE_=300;const int HIGH_=350;const int DOT_=34;            // a dot, 1/32 mm
+int whole_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+// How far a place is from a stretch of muscle.
+int off_the_line_(P3 p,P3 a,P3 b){int dx=b.x-a.x;int dy=b.y-a.y;int dz=b.z-a.z;int t=m_clamp(((p.x-a.x)*dx+(p.y-a.y)*dy+(p.z-a.z)*dz)*1024/m_max(dx*dx+dy*dy+dz*dz,1),0,1024);return far_apart(p,partly_to(a,b,t));}
+void main_film_(Pixmap x,Physique b,Rig r,Minder k){
+    Countenance l=looks(5);l.look_x=degrees_of(k.eye[0]);l.look_y=-degrees_of(k.eye[1]);Clay q=body_clay_(b,r,false);Sculptor s=headed(q,b,r,l,plain_looks(27).mane);P3 n=r.level.o;P3 root=r.neck.o;P3 mid=p3(root.x,root.y+92*PER_MM,root.z+30*PER_MM);
+    Cast c=q.mould(68,0,p3(root.x-6200,root.y-4200,root.z-5000),p3(root.x+6200,n.y+5000,root.z+8200));int per=PER_MM*(b.tall*1000/1750)/1000;
+    // the muscles that lie near enough to the skin to be seen working
+    List<Thew> th=thews();List<At_> f=new List<At_>();f.push(new At_{o:root,x:r.chest.x,y:r.chest.y,z:r.chest.z});for(int i=0;i<r.nape.len();i+=1){f.push(r.nape[i]);}f.push(r.head);List<int> red=new List<int>();
+    for(int i=0;i<c.near.len();i+=1){P3 p=p3(c.f.pos[i*3],c.f.pos[i*3+1],c.f.pos[i*3+2]);int most=0;if(c.near[i]<200||p.y<r.head.o.y-10*per){for(int m=0;m<th.len();m+=1){int w=r.working[m];if(w<30){continue;}Thew t=th[m];P3 a=f[t.from_].put(t.a.x*per,t.a.y*per,t.a.z*per);P3 e=f[t.to_].put(t.b.x*per,t.b.y*per,t.b.z*per);int d=0;if(t.round_>=0){P3 h=f[t.round_].put(t.m.x*per,t.m.y*per,t.m.z*per);d=m_min(off_the_line_(p,a,h),off_the_line_(p,h,e));}else{d=off_the_line_(p,a,e);}
+            int near=m_clamp(1000-(d-8*per)*1000/(20*per),0,1000);most=m_max(most,near*m_min(w*11/10+60,820)/1000);}}red.push(most);}
+    Carved eyes=eyes_of(s,0x5B4630);
+    for(int v=0;v<3;v+=1){int turn=0;if(v==1){turn=-52;}if(v==2){turn=180;}Seen e=easel(x,v*WIDE_,0,WIDE_,HIGH_,DOT_,turn,0,mid);
+        e.skin(c.f,red);
+        int gy=l.look_x*WHOLE_TURN/360;int gp=l.look_y*WHOLE_TURN/360;P3 way=r.head.way((turn_sine_(gy)>>10)*60,(turn_sine_(gp)>>10)*60,(turn_cosine_(gy)>>10)*60);
+        e.eyes(eyes,way);}}
+int main(){List<Tainted> a=args(2,8,16);if(a.len()!=2){return 2;}int who=whole_(a[0],1);int frame=whole_(a[1],131);if(who<0||frame<0){return 2;}
+    Physique b=adult_of(Grown.Man,1860,87,25).trained(880);b.stout=1106;if(who==1){b=adult_of(Grown.Woman,1690,60,26).trained(800);b.stout=1100;}       // near what `weighed` would find, which takes longer than the picture
+    LivingNeck n=living_neck(b);Minder k=minder(n);k.look(n,0,0,0,1000);k.live(n,600);int start=n.age_ms();int end_=frame*1000/24;
+    // when, where to and how fast: over the left shoulder, back and up to the right, down at the ground, an ear to the shoulder, something sudden, and ahead again
+    for(int t=0;t<end_;t+=1){if(t==300){k.look(n,64,4,0,900);}if(t==1350){k.look(n,-48,-24,0,1200);}if(t==2300){k.look(n,0,46,0,1000);}if(t==3150){k.look(n,-8,0,-30,900);}if(t==4050){k.look(n,60,0,0,2600);}if(t==4750){k.look(n,0,0,0,900);}k.live(n,1);}
+    Pixmap x=new_pixmap(WIDE_*3,HIGH_);
+    main_film_(x,b,rigged_living(b,standing_pose(),n),k);println($"{end_} ms, age {n.age_ms()-start}: turned {degrees_of(n.bend(TURN))}, bowed {degrees_of(n.bend(BOW))}, leaned {degrees_of(n.bend(LEAN))}; {degrees_of(n.speed(TURN))} degrees a second");
+    if(let here=host_start_directory("write,create")){if(!png_write(here,"minding.png",x)){return 1;}}return 0;}

@@ -3,32 +3,23 @@
 // 7.3 m and Castlemaine 56.7 by 9.4 m, as published. Her upperworks, the clubhouse
 // and the shops are general shapes, not surveys, and carry no badges or signs.
 P3 off(P3 o,int x,int y,int z,int cs,int sn){return turn(o,x,y,z,cs,sn);}
-export void boat(Soup s,P3 o,int turn_,int len){
-    int cs=m_cos(turn_);int sn=m_sin(turn_);List<int> f=new List<int>();f.push(60);f.push(650);f.push(960);f.push(1000);f.push(860);f.push(560);
-    for(int side=-1;side<=1;side+=2){int g=group(s);for(int i=0;i<5;i+=1){int x0=-len/2+len*i/5;int x1=x0+len/5;int b=len*16/100;int u0=(i-2)*(i-2)*45;int u1=(i-1)*(i-1)*45;
-        quad(s,g,PAINT,0xD6D4CB,turn(o,x0,650+u0,side*b*f[i]/1000,cs,sn),turn(o,x1,650+u1,side*b*f[i+1]/1000,cs,sn),turn(o,x1,0,side*b*f[i+1]/3000,cs,sn),turn(o,x0,0,side*b*f[i]/3000,cs,sn),0,0,9,9);
-        quad(s,0,TIMBER,0x7A5E3E,turn(o,x0,480+u0,0,cs,sn),turn(o,x1,480+u1,0,cs,sn),turn(o,x1,480+u1,side*b*f[i+1]/1000,cs,sn),turn(o,x0,480+u0,side*b*f[i]/1000,cs,sn),0,0,300,300);}}
-}
 export Port williamstown(){
     Port p=port_new();
     // Along the pier: 329, 944 thousandths east and north, by Vicmap. Castlemaine lies on the west face.
     P3 a=spot(-1115,-7,2250);P3 b=spot(-1065,139,2250);timber_pier(p,a,b,3650,2250);
-    int out_=turn_of(-329,944);castlemaine(p,p3(-1087400,0,-101000),out_);
+    int out_=angle_of(-329,944);castlemaine(p,p3(-1087400,0,-101000),out_);
     block(p.deck,0x9A9C98,0x9A9C98,METAL,p3(-1089300,2600,-85700),600,60,2600,m_cos(1240),m_sin(1240));   // her gangway
     // Bollards for the lines, east face, and two of Castlemaine's to the west.
-    for(int i=0;i<12;i+=1){bollard(p.steel,gem_bollard(i));}
-    // The other wharves; Alma Doepel lies on the east face of the Workshops Wharf.
-    wharves(p);
-    // Royal Yacht Club of Victoria: brick clubhouse of 1972, lawn, travel hoist, four arms of berths.
-    int cs=m_cos(120);int sn=m_sin(120);P3 r=spot(-985,-72,2400);block(p.build,0x8A5A46,0x6F7271,MASONRY,r,21000,3600,9000,cs,sn);block(p.build,0x8A5A46,0x6F7271,MASONRY,p_add(r,0,3600,0),17000,3300,7600,cs,sn);block(p.glass,0x1B2830,0x1B2830,GLASS,p_add(r,0,4300,0),17060,2000,7660,cs,sn);
-    block(p.build,0xD9D5C8,0xB9B6AA,MASONRY,p_add(r,0,3450,0),22500,320,11500,cs,sn);block(p.build,0xD9D5C8,0x9FA2A0,MASONRY,p_add(r,0,6900,0),18200,380,8800,cs,sn);P3 f=turn(r,26000,0,-6000,cs,sn);tube(p.steel,PAINT,0xE6E6E0,f,p_add(f,0,14500,0),120,60,8,true);tube(p.steel,PAINT,0xE6E6E0,p_add(f,-2600,9800,0),p_add(f,2600,9800,0),50,50,6,true);
+    for(int i=0;i<12;i+=1){bollard(p.steel,gem_bollard(i));}for(int i=0;i<6;i+=1){bollard(p.steel,berth_bollard(2,i,2600));}
+    // The other wharves, and two launches on the east face of the Workshops Wharf.
+    wharves(p);for(int i=0;i<2;i+=1){boat(p.craft,spot(-871+i*7,39+i*17,0),1240,9800+i*2100);}
+    // Royal Yacht Club of Victoria: brick clubhouse of 1972, and four arms of berths; its house and yard are in waterside.cap.
     club_marina(p);
-    for(int i=0;i<9;i+=1){int k=dice(77,i);yacht(p.craft,spot(-960+i*9,-52-i,1300),2000+k/8,7600+k*2,0xD9D7CF);}      // on the hardstand
+    moorings(p.sh,p.fleet,-1330,340,-1130,1000,70,700);moorings(p.sh,p.fleet,4300,-1500,4560,-900,30,720);
     // Nelson Place: shops facing the reserve, and its trees.
     nelson_place(p);
-    Town t=new Town{edge:soup(),boats:soup(),tall:soup(),low:soup(),green:p.green,port:soup(),sh:p.sh};
-    for(int i=0;i<22;i+=1){int k=dice(41,i);gum_tree(t,-1275+i*15,-98-dice(42,i)*26/1000,k,2400,i>4&&i<16);}for(int i=0;i<9;i+=1){pine(t,-1262+i*17,-80,dice(43,i));}
-    P3 cu=spot(-1166,-62,2400);block(p.build,0xCFC4A6,0x6F7271,MASONRY,cu,11000,8600,8000,cs,sn);block(p.build,0xE2DAC4,0xE2DAC4,MASONRY,p_add(cu,0,8500,0),11500,700,8500,cs,sn);for(int i=-2;i<=2;i+=1){for(int k=0;k<2;k+=1){block(p.glass,0x1B2429,0x1B2429,GLASS,turn(cu,i*4100,1200+k*4000,0,cs,sn),650,2000,8060,cs,sn);}}
+    
+    foreshore(p);
     return p;
 }
 // Bollard i on Gem Pier: 0 to 5 at the ship's berth on the east face, 6 to 11 on the west.

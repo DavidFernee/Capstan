@@ -1,0 +1,20 @@
+// Keel library: ships/touch. Ropes that give where they are held or stood on.
+// A press is a load at one place on a rope: the rope is drawn out into a V there, straight to where it is made fast on either side, and
+// what is seized to it comes some of the way. The renderer bends the drawn ropes by the same rule (shaders/mesh.vert), so that hands and
+// feet moved by `gives` are where the rope is. Millimetres; directions in 16384ths.
+export struct Press { P3 at_;int back;P3 along;int fore;P3 give;int core;int reach;int arc; }   // back, fore: how far to the next fastening each way; core: all of it moves within this of the line, and nothing beyond reach. arc: how much of its own droop, at the middle, is pulled out straight
+export const int MOST_PRESSES=20;
+export Press press_on(P3 at_,P3 along,int back,int fore,P3 give,int core,int reach){return new Press{at_:at_,back:m_max(back,1),along:p_unit(along),fore:m_max(fore,1),give:give,core:core,reach:m_max(reach,core+1),arc:0};}
+export Press lighter(Press p,int k){return new Press{at_:p.at_,back:p.back,along:p.along,fore:p.fore,give:p3(p.give.x*k/1024,p.give.y*k/1024,p.give.z*k/1024),core:p.core,reach:p.reach,arc:p.arc*k/1024};}
+// How far a point of a rope is moved by all that presses on it.
+export P3 gives(List<Press> l,P3 p){
+    P3 o=p3(0,0,0);
+    for(int i=0;i<l.len();i+=1){Press q=l[i];P3 v=p_sub(p,q.at_);int s=(v.x*q.along.x+v.y*q.along.y+v.z*q.along.z)/16384;int w=0;if(s>0){w=1024-s*1024/q.fore;}else{w=1024+s*1024/q.back;}if(w<=0){continue;}
+        int r=m_len(p3(v.x-q.along.x*s/16384,v.y-q.along.y*s/16384,v.z-q.along.z*s/16384));if(r>=q.reach){continue;}if(r>q.core){w=w*(q.reach-r)/(q.reach-q.core);}
+        int t=(s+q.back)*1024/(q.back+q.fore);o=p_add(o,q.give.x*w/1024,q.give.y*w/1024+q.arc*4*(t*(1024-t)/1024)/1024,q.give.z*w/1024);}
+    return o;
+}
+// What is left of a load t hundredths of a second after it has gone: the rope springs back past where it hung, and shivers to rest.
+export int quiver(int t){if(t<0||t>=90){return 0;}int fall=(90-t)*1024/90;fall=fall*fall/1024;return m_cos(t*4096/17)*fall/16384;}
+// How far a wire sags aside under a load at one place, in millimetres: a, b the lengths either side, newtons of load, and of tension in it.
+export int aside(int a,int b,int load,int tight){return load*(a/8)/m_max(a+b,1)*b*8/m_max(tight,1);}

@@ -9,8 +9,10 @@ export struct Hand { List<Task> todo;int side;int look;bool ashore; }
 export struct Voyage {
     int time;int e;int n;int heading;int pe;int pn;int ph;int speed;int along;int rate;int tiller;int total;
     List<int> px;List<int> py;List<int> ps;                       // the track: mm, mm, distance along it
-    int set_at;int more_at;int hand_at;int rig_at;int berth_at;int open_at;int seg;
-    List<Hand> crew;List<int> deck;List<int> joint;List<int> rail;List<int> side;List<int> wide;List<Berthing> berth;Channel ch;Shore sh;Hull hull;Traffic traffic;Party party;
+    List<int> qx;List<int> qy;List<int> qs;int held_e;int held_n;   // and the second, from Gem Pier round to Workshops Pier; where she lay as she let go
+    int again_at;int shift_at;int last_at;int second;              // letting go at Gem Pier, under way again, fast at Workshops Pier; how long that track is
+    int set_at;int more_at;int hand_at;int rig_at;int berth_at;int open_at;int gate_at;int seg;
+    List<Hand> crew;List<int> deck;List<int> joint;List<int> rail;List<int> side;List<int> wide;List<int> shroud;List<Berthing> berth;Channel ch;Shore sh;Hull hull;Traffic traffic;Party party;Ladder ratlines;P3 step_up;List<Grasp> grasps;List<InHand> held;List<Press> presses;List<Hold> aloft_;int touched_at;List<int> stood;List<int> stood_near;List<int> crew_z;int stood_at;List<Cast> casts;
     // What the eye follows, eased, so that nothing starts or stops with a jerk: heading in ten-thousandths of a degree, now and a
     // tick ago, and one that comes round more slowly for cameras that stand off; and how far she heels, in 64ths.
     int steady;int steady_was;int calm;int calm_was;int calmer;int heel;int heel_was;
@@ -22,20 +24,31 @@ export int v_mix(int a,int b,int t,int t0,int t1){ // eased, and still outside t
 }
 void point(Voyage v,int e,int n){v.px.push(e*1000);v.py.push(n*1000);}
 void point_mm(Voyage v,int e,int n){v.px.push(e);v.py.push(n);}
+void q_point(Voyage v,int e,int n){v.qx.push(e);v.qy.push(n);}
+// The corners cut, four times over, and the distance along it all written down.
+int smooth_track(List<int> x,List<int> y,List<int> far){
+    for(int pass=0;pass<4;pass+=1){
+        List<int> a=new List<int>();List<int> b=new List<int>();int n=x.len();a.push(x[0]);b.push(y[0]);
+        for(int i=0;i<n-1;i+=1){a.push((x[i]*3+x[i+1])/4);b.push((y[i]*3+y[i+1])/4);a.push((x[i]+x[i+1]*3)/4);b.push((y[i]+y[i+1]*3)/4);}
+        a.push(x[n-1]);b.push(y[n-1]);for(int i=0;i<a.len();i+=1){if(i<n){x[i]=a[i];y[i]=b[i];}else{x.push(a[i]);y.push(b[i]);}}
+    }
+    int s=0;far.push(0);for(int i=1;i<x.len();i+=1){int dx=x[i]-x[i-1];int dy=y[i]-y[i-1];s+=m_isqrt(dx*dx+dy*dy);far.push(s);}return s;
+}
+// Out past the yacht club, round to starboard, down between Ann Street Pier and Workshops Pier, and the same U-turn again: David.
+void second_track(Voyage v){
+    q_point(v,-1065167,107013);q_point(v,-1055301,135345);q_point(v,-1042146,173120);q_point(v,-1027347,215617);q_point(v,-1012548,258114);q_point(v,-1003000,298000);q_point(v,-976000,336000);q_point(v,-935000,366000);q_point(v,-885000,384000);q_point(v,-835000,392000);q_point(v,-785000,392000);q_point(v,-742000,384000);q_point(v,-714000,366000);q_point(v,-701000,345000);
+    q_point(v,-702464,332961);q_point(v,-719763,291434);q_point(v,-738983,245293);q_point(v,-758203,199151);q_point(v,-777424,153010);q_point(v,-787418,129017);q_point(v,-792800,116097);q_point(v,-794339,113184);q_point(v,-796383,110601);q_point(v,-798863,108433);q_point(v,-801698,106754);q_point(v,-804789,105620);q_point(v,-808037,105067);q_point(v,-811331,105116);q_point(v,-814561,105764);q_point(v,-817618,106991);q_point(v,-820401,108753);q_point(v,-822815,110993);q_point(v,-824782,113636);q_point(v,-826234,116593);q_point(v,-827123,119765);q_point(v,-827418,123045);q_point(v,-827111,126325);q_point(v,-825694,133894);q_point(v,-824278,141462);q_point(v,-823064,147950);
+    v.second=smooth_track(v.qx,v.qy,v.qs);
+}
 void track(Voyage v){
-    point(v,2421,4957);point(v,2418,4986);point(v,2401,5008);point(v,2366,5020);point(v,2310,5017);point(v,2200,5000);point(v,1900,4938);point(v,1600,4862);point(v,1310,4802);point(v,1150,4768);point(v,900,4726);point(v,560,4712);point(v,180,4728);point(v,-150,4690);point(v,-420,4618);point(v,-850,4450);point(v,-1080,4325);
-    point(v,-1520,3925);point(v,-1702,3700);point(v,-1822,3498);point(v,-1874,3280);point(v,-1890,3040);point(v,-1872,2640);point(v,-1788,2300);point(v,-1700,2090);point(v,-1612,1800);point(v,-1532,1630);point(v,-1400,1425);point(v,-1180,1290);point(v,-1010,1185);point(v,-915,1080);point(v,-902,860);point(v,-880,560);point(v,-895,440);point(v,-920,365);
+    point(v,2377,4957);point(v,2373,4986);point(v,2357,5007);point(v,2322,5019);point(v,2266,5015);point(v,2200,5000);point(v,1900,4938);point(v,1600,4886);point(v,1400,4846);point(v,1270,4812);point(v,1150,4780);point(v,900,4734);point(v,560,4712);point(v,180,4728);point(v,-150,4690);point(v,-420,4618);point(v,-850,4450);point(v,-1080,4325);
+    point(v,-1520,3925);point(v,-1702,3700);point(v,-1822,3498);point(v,-1874,3280);point(v,-1890,3040);point(v,-1872,2640);point(v,-1788,2300);point(v,-1712,2110);point(v,-1572,1830);point(v,-1488,1660);point(v,-1330,1470);point(v,-1150,1330);point(v,-1010,1200);point(v,-915,1080);point(v,-902,860);point(v,-880,560);point(v,-895,440);point(v,-920,365);
     // In close by the yacht club's berths, then one U-turn to starboard, the tiller hard to port, which brings her up to the pier
     // port side to and bow out; as David, who has done it, describes.
     point_mm(v,-957055,299478);point_mm(v,-971860,256998);point_mm(v,-988310,209798);point_mm(v,-1004760,162598);point_mm(v,-1021210,115398);point_mm(v,-1029764,90854);point_mm(v,-1034370,77638);point_mm(v,-1035734,74639);point_mm(v,-1037621,71939);point_mm(v,-1039968,69628);point_mm(v,-1042698,67784);point_mm(v,-1045717,66468);point_mm(v,-1048926,65724);point_mm(v,-1052217,65577);point_mm(v,-1055480,66033);point_mm(v,-1058604,67076);point_mm(v,-1061487,68670);point_mm(v,-1064030,70763);point_mm(v,-1066150,73285);point_mm(v,-1067775,76150);point_mm(v,-1068850,79264);point_mm(v,-1069339,82521);point_mm(v,-1069227,85813);point_mm(v,-1068262,93453);point_mm(v,-1067297,101092);point_mm(v,-1066470,107640);
-    for(int pass=0;pass<4;pass+=1){
-        List<int> a=new List<int>();List<int> b=new List<int>();int n=v.px.len();a.push(v.px[0]);b.push(v.py[0]);
-        for(int i=0;i<n-1;i+=1){a.push((v.px[i]*3+v.px[i+1])/4);b.push((v.py[i]*3+v.py[i+1])/4);a.push((v.px[i]+v.px[i+1]*3)/4);b.push((v.py[i]+v.py[i+1]*3)/4);}
-        a.push(v.px[n-1]);b.push(v.py[n-1]);v.px=a;v.py=b;
-    }
-    int s=0;v.ps.push(0);for(int i=1;i<v.px.len();i+=1){int dx=v.px[i]-v.px[i-1];int dy=v.py[i]-v.py[i-1];s+=m_isqrt(dx*dx+dy*dy);v.ps.push(s);}v.total=s;
+    v.total=smooth_track(v.px,v.py,v.ps);
 }
-void task(Hand h,int t,int x,int z,int face,int kind,int arg){h.todo.push(new Task{t:t,x:x,z:z,face:face,kind:kind,arg:arg});}
+export void task(Hand h,int t,int x,int z,int face,int kind,int arg){h.todo.push(new Task{t:t,x:x,z:z,face:face,kind:kind,arg:arg});}
 // Kinds are those of people/motion.
 // Faces, in 1/10 degree: 0 forward, 900 to port, 1800 aft, 2700 to starboard.
 Hand hand(int look,int side,bool ashore){return new Hand{todo:new List<Task>(),side:side,look:look,ashore:ashore};}
@@ -44,35 +57,39 @@ void muster(Voyage v){
     int s=v.set_at;int m=v.more_at;int d=v.hand_at;int r=v.rig_at;int b=v.berth_at;int k=reef_at(v);
     Hand helm=hand(0,1,false);task(helm,0,5880,560,0,1,0);
     // The mate: gives the orders from the waist and aft.
-    Hand mate=hand(1,1,false);task(mate,0,4000,-1650,2700,8,0);task(mate,300,4000,-1650,2700,0,0);task(mate,860,4000,-1650,2700,8,0);task(mate,1050,3800,-1650,300,10,0);task(mate,GO+500,6300,1500,0,0,0);task(mate,s-60,2300,1650,200,8,0);task(mate,s+300,6300,1500,0,10,0);task(mate,m-60,2300,1650,200,8,0);task(mate,m+300,6300,1500,0,10,0);
-    task(mate,k-60,2300,1650,200,8,0);task(mate,k+250,2300,1650,1300,8,0);task(mate,k+1700,6300,1500,0,10,0);task(mate,k+8000,2300,1650,200,8,0);task(mate,k+9200,6300,1500,0,10,0);
-    task(mate,d-60,2300,1650,200,8,0);task(mate,d+300,6300,1500,0,10,0);task(mate,r,4000,-1650,2700,8,0);task(mate,b-300,4000,-1650,2700,0,0);task(mate,b+30,4000,-1650,2700,8,0);task(mate,b+800,4000,-1650,2700,0,0);
+    Hand mate=hand(1,1,false);task(mate,0,3450,0,2700,8,0);task(mate,300,3450,0,2700,0,0);task(mate,860,3450,0,2700,8,0);task(mate,1050,3450,0,300,10,0);task(mate,GO+500,6050,-1560,0,0,0);task(mate,s-60,3450,0,200,8,0);task(mate,s+300,6050,-1560,0,10,0);task(mate,m-60,3450,0,200,8,0);task(mate,m+300,6050,-1560,0,10,0);
+    task(mate,k-60,3450,0,200,8,0);task(mate,k+250,3450,0,1300,8,0);task(mate,k+1700,6050,-1560,0,10,0);task(mate,k+8000,3450,0,200,8,0);task(mate,k+9200,6050,-1560,0,10,0);
+    task(mate,d-60,3450,0,200,8,0);task(mate,d+300,6050,-1560,0,10,0);task(mate,r,3450,0,2700,8,0);
     // Foredeck: headline and forward spring; then the headsails and the topsail.
-    Hand f1=hand(2,-1,false);task(f1,0,-6100,-1500,2700,0,0);task(f1,230,-6100,-1500,2600,5,0);task(f1,300,-5700,-1450,2900,3,0);task(f1,420,-6100,-1500,2700,0,0);task(f1,GO+100,-4600,-1500,2700,7,0);task(f1,GO+420,-5200,-1200,0,10,0);
-    task(f1,s,-3300,-1650,300,2,0);task(f1,s+470,-5200,-1200,0,10,0);task(f1,m,-4650,-1350,300,2,0);task(f1,m+520,-5200,-1200,0,10,0);task(f1,d+1450,-4650,-1350,300,3,0);task(f1,d+2000,-3300,-1650,300,2,0);task(f1,d+2550,-5200,-1200,0,10,0);task(f1,r-20,-4600,-1500,2700,7,0);task(f1,b-420,-6100,-1500,2700,0,0);
-    task(f1,b-230,-6300,-1450,2700,4,0);task(f1,b-195,-6100,-1500,2700,5,0);task(f1,b+420,-6300,-1450,2700,4,0);task(f1,b+455,-6100,-1500,2700,3,0);task(f1,b+600,-6100,-1500,2700,5,0);task(f1,b+720,-5700,-1450,2700,0,0);
-    Hand f2=hand(3,-1,false);task(f2,0,-5000,-1550,2700,0,0);task(f2,350,-5200,-180,0,RING,0);task(f2,427,-5000,-1550,2700,0,0);task(f2,540,-5000,-1550,2700,5,0);task(f2,860,-5000,-1550,2700,5,0);task(f2,900,-4700,-1500,2500,3,0);task(f2,1010,-5000,-1550,2700,0,0);task(f2,GO+100,-1800,-1700,2700,7,0);task(f2,GO+420,-3600,-1700,0,0,0);
-    task(f2,s+30,-3300,1650,3300,2,0);task(f2,s+470,-3000,-1650,400,0,0);task(f2,m+30,-4650,1350,3300,2,0);task(f2,m+520,-3000,-1650,400,0,0);task(f2,d+1450,-4650,1350,3300,3,0);task(f2,d+2000,-3300,1650,3300,2,0);task(f2,d+2550,-3000,-1650,400,0,0);task(f2,r-20,-1800,-1700,2700,7,0);task(f2,b-300,-5000,-1550,2700,0,0);task(f2,b-190,-5000,-1550,2700,3,0);task(f2,b-60,-5000,-1550,2700,5,0);task(f2,b+400,-5000,-1550,2700,0,0);
-    // Waist: fenders and boards, then the halyards.
-    Hand w1=hand(4,-1,false);task(w1,0,-600,-1700,2700,7,0);task(w1,GO+100,1000,-1700,2700,7,0);task(w1,GO+420,1200,-1650,300,0,0);task(w1,m+500,4300,-1650,3300,2,0);task(w1,m+1400,-2600,-1650,3300,2,0);task(w1,m+2200,1200,-1650,300,0,0);
-    task(w1,k,4300,-1650,3300,2,0);task(w1,k+520,3700,-640,900,11,0);task(w1,k+1400,4300,-1650,3300,2,0);task(w1,k+1750,1200,-1650,300,0,0);task(w1,k+7950,3700,-640,900,11,0);task(w1,k+8650,4300,-1650,3300,2,0);task(w1,k+9100,1200,-1650,300,0,0);
-    task(w1,d,-2600,-1650,3300,2,0);task(w1,d+750,4300,-1650,3300,2,0);task(w1,d+1550,1200,-1650,300,0,0);task(w1,r-20,1000,-1700,2700,7,0);task(w1,b+850,1000,-1650,2700,0,0);
-    Hand w2=hand(5,1,false);task(w2,0,1800,-1700,2700,7,0);task(w2,GO+420,1500,1650,900,10,0);task(w2,m+500,4300,1650,300,2,0);task(w2,m+1400,-2600,1650,300,2,0);task(w2,m+2200,1500,1650,900,10,0);
-    task(w2,k,4300,1650,300,2,0);task(w2,k+520,6050,1080,2700,11,0);task(w2,k+980,6600,1160,2700,11,0);task(w2,k+1400,4300,1650,300,2,0);task(w2,k+1750,1500,1650,900,10,0);task(w2,k+7950,6600,1160,2700,11,0);task(w2,k+8350,6050,1080,2700,11,0);task(w2,k+8650,4300,1650,300,2,0);task(w2,k+9100,1500,1650,900,10,0);
-    task(w2,d,-2600,1650,300,2,0);task(w2,d+750,4300,1650,300,2,0);task(w2,d+1550,1500,1650,900,10,0);task(w2,r-20,3300,-1700,2700,7,0);task(w2,b+850,3100,-1650,2700,0,0);
-    Hand a1=hand(6,-1,false);task(a1,0,5400,-1700,2700,0,0);task(a1,90,5400,-1700,2700,5,0);task(a1,140,5200,-1650,2500,3,0);task(a1,260,5400,-1700,2700,0,0);task(a1,370,6700,-1500,2700,5,0);task(a1,430,6400,-1500,2900,3,0);task(a1,560,6400,-1500,2700,0,0);task(a1,GO+420,6900,-1100,0,0,0);
-    task(a1,m+500,5000,-1650,3300,3,0);task(a1,m+1400,6900,-1100,0,0,0);task(a1,k+470,7250,1190,2700,11,0);task(a1,k+1400,6900,-1100,0,0,0);task(a1,k+7950,7250,1190,2700,11,0);task(a1,k+8700,6900,-1100,0,0,0);task(a1,d+750,5000,-1650,3300,3,0);task(a1,d+1550,6900,-1100,0,0,0);task(a1,r-20,5000,-1700,2700,7,0);task(a1,b+120,6700,-1450,2700,0,0);task(a1,b+180,6700,-1450,2700,4,0);task(a1,b+215,6600,-1500,2700,3,0);task(a1,b+400,6700,-1500,2700,5,0);
-    task(a1,b+560,5400,-1650,2700,4,0);task(a1,b+595,5300,-1650,2700,3,0);task(a1,b+720,5400,-1700,2700,5,0);task(a1,b+840,5400,-1650,2700,0,0);
+    Hand f1=hand(2,-1,false);task(f1,0,-6100,-1500,2700,0,0);
+    // Up the fore ratlines, one each side, to cast the topsail loose; and again to stow it. See aloft.cap, and climbing.cap for their gear.
+    Hand f2=hand(3,-1,false);task(f2,0,-5000,-1550,2700,0,0);
+    Hand w1=hand(4,-1,false);task(w1,0,3000,-1700,2700,0,0);Hand w2=hand(5,1,false);task(w2,0,6100,-1400,2700,0,0);Hand a1=hand(6,-1,false);task(a1,0,7500,-1550,2700,0,0);
+    let_go(v,true,f1,f2,w1,w2,a1);task(f1,GO+318,-6470,-1040,2700,STAND,0);task(w1,GO+420,1200,-1650,300,0,0);task(w2,GO+420,1500,1650,900,10,0);
+    gear_and_loose(v,f1,f2);task(f1,s,-3300,1650,3300,2,0);task(f1,s+470,-5200,-1200,0,10,0);task(f1,m,-4650,-1350,300,2,0);task(f1,m+520,-5200,-1200,0,10,0);gear_away(v,f1,2);task(f1,d+1450,-4650,-1350,300,3,0);task(f1,d+2000,-3300,-1650,300,2,0);
+    task(f2,s-40,-3300,-1650,300,0,0);task(f2,s+30,-3300,-1650,300,2,0);task(f2,s+470,-3700,-1650,400,0,0);task(f2,m,-3300,1650,3300,0,0);task(f2,m+30,-4650,1350,3300,2,0);task(f2,m+520,-3700,-1650,400,0,0);gear_away(v,f2,3);task(f2,d+1418,-3300,1650,3300,0,0);task(f2,d+1450,-4650,1350,3300,3,0);task(f2,d+2000,-3300,1650,3300,2,0);gear_and_stow(v,f1,f2);
+    // Waist: the halyards, and later the fenders and boards: fenders.cap.
+    task(w1,m+500,2750,-1650,3300,2,0);task(w1,m+1400,-2600,-1650,3300,2,0);task(w1,m+2200,1200,-1650,300,0,0);
+    task(w1,k,2750,-1650,3300,2,0);task(w1,k+520,2050,-640,900,11,0);task(w1,k+1400,2750,-1650,3300,2,0);task(w1,k+1750,1200,-1650,300,0,0);task(w1,k+7950,2050,-640,900,11,0);task(w1,k+8650,2750,-1650,3300,2,0);task(w1,k+9100,1200,-1650,300,0,0);
+    task(w1,d,-2600,-1650,3300,2,0);task(w1,d+750,2750,-1650,3300,2,0);task(w1,d+1550,1200,-1650,300,0,0);
+    task(w2,m+500,2750,1650,300,2,0);task(w2,m+1400,-2600,1650,300,2,0);task(w2,m+2200,1500,1650,900,10,0);
+    task(w2,k,2750,1650,300,2,0);task(w2,k+520,6050,1080,2700,11,0);task(w2,k+980,6600,1160,2700,11,0);task(w2,k+1400,2750,1650,300,2,0);task(w2,k+1750,1500,1650,900,10,0);task(w2,k+8020,6600,1160,2700,11,0);task(w2,k+8350,6050,1080,2700,11,0);task(w2,k+8650,2750,1650,300,2,0);task(w2,k+9100,1500,1650,900,10,0);
+    task(w2,d,-2600,1650,300,2,0);task(w2,d+750,2750,1650,300,2,0);task(w2,d+1550,1500,1650,900,10,0);
+    task(a1,GO+150,7100,-1300,2700,7,0);task(a1,GO+420,6900,-1100,0,0,0);
+    task(a1,m+500,5000,-1650,3300,3,0);task(a1,m+1400,6900,-1100,0,0,0);task(a1,k+470,7250,1190,2700,11,0);task(a1,k+1400,6900,-1100,0,0,0);task(a1,k+7950,7250,1190,2700,11,0);task(a1,k+8700,6900,-1100,0,0,0);task(a1,d+750,5000,-1650,3300,3,0);task(a1,d+1550,6900,-1100,0,0,0);task(a1,r-20,5600,-1550,2700,0,0);
+    
+    fetch_and_rig(v,f1,f2,w1,w2);to_the_lines(v,b,mate,f1,f2,w1,w2,a1);
+    task(mate,v.again_at-60,3450,0,2700,8,0);let_go(v,false,f1,f2,w1,w2,a1);task(w2,v.again_at+900,4400,-1650,2700,0,0);task(mate,v.again_at+700,3450,0,0,0,0);to_the_lines(v,v.last_at,mate,f1,f2,w1,w2,a1);
     v.crew.push(helm);v.crew.push(mate);v.crew.push(f1);v.crew.push(f2);v.crew.push(w1);v.crew.push(w2);v.crew.push(a1);
-    // Two hands ashore at each berth. x: along the berth towards the bow; z: metres back from the edge.
-    for(int q=0;q<2;q+=1){
-        Hand l1=hand(6+q,1,true);Hand l2=hand(7-q,1,true);
+    // Two hands ashore at each of the three berths. x: along the berth towards the bow; z: metres back from the edge.
+    for(int q=0;q<3;q+=1){
+        Hand l1=hand(6+q%2,1,true);Hand l2=hand(7-q%2,1,true);if(q==2){b=v.last_at;}
         if(q==0){
-            task(l1,0,400,4750,900,0,0);task(l1,60,400,4700,900,9,0);task(l1,110,1600,5400,900,0,0);task(l1,190,16100,4700,900,9,0);task(l1,300,15000,5400,1100,0,0);task(l1,1100,9000,5600,900,8,0);
-            task(l2,0,-15000,5400,900,0,0);task(l2,330,-16900,4700,900,9,0);task(l2,440,-14000,5400,900,0,0);task(l2,700,-1400,4700,900,0,0);task(l2,850,-1400,4700,900,9,0);task(l2,930,-2400,5600,900,0,0);
+            task(l1,0,400,4750,900,0,0);casts_off(l1,30,let_go_at(v,2,true),2);casts_off(l1,106,let_go_at(v,0,true),0);task(l1,300,15000,5400,1100,0,0);task(l1,1100,9000,5600,900,8,0);
+            task(l2,0,-15000,5400,900,0,0);casts_off(l2,240,let_go_at(v,3,true),3);casts_off(l2,640,let_go_at(v,1,true),1);task(l2,930,-2400,5600,900,0,0);
         }else{
-            task(l1,0,1500,5200,900,0,0);task(l1,b-160,400,4700,900,3,0);task(l1,b-80,-1400,4700,900,9,0);task(l1,b-20,500,5400,900,0,0);task(l1,b+300,14500,5000,900,0,0);task(l1,b+460,15000,4900,900,3,0);task(l1,b+530,16100,4700,900,9,0);task(l1,b+590,13000,5200,900,0,0);
-            task(l2,0,-9000,5400,900,0,0);task(l2,b+225,-14500,4900,900,3,0);task(l2,b+310,-16900,4700,900,9,0);task(l2,b+370,-12000,5200,900,0,0);task(l2,b+605,-1200,4900,900,3,0);task(l2,b+670,400,4700,900,9,0);task(l2,b+730,-2000,5300,900,0,0);
+            task(l1,0,-13000,5200,900,0,0);catches(l1,b,1);catches(l1,b,0);task(l2,0,-9000,5400,900,0,0);catches(l2,b,3);catches(l2,b,2);
+            if(q==1){int o=v.again_at;casts_off(l2,o-70,let_go_at(v,2,false),2);casts_off(l2,o+56,let_go_at(v,3,false),3);casts_off(l1,o-60,let_go_at(v,0,false),0);casts_off(l1,o+146,let_go_at(v,1,false),1);task(l1,o+390,1500,5400,900,8,0);}
         }
         v.crew.push(l1);v.crew.push(l2);
     }
@@ -80,68 +97,88 @@ void muster(Voyage v){
     for(int w=1;w<v.crew.len();w+=1){Hand h=v.crew[w];if(h.ashore&&w<9){continue;}for(int i=0;i<h.todo.len();i+=1){Task q=h.todo[i];if(q.t<r-20&&!h.ashore){continue;}q.face=(3600-q.face)%3600;if(!h.ashore){q.z=-q.z;}}}
 }
 export Voyage voyage_new(){
-    Voyage v=new Voyage{time:0,e:0,n:0,heading:3400,pe:0,pn:0,ph:3400,speed:0,along:0,rate:0,tiller:0,total:0,px:new List<int>(),py:new List<int>(),ps:new List<int>(),
-        set_at:0,more_at:0,hand_at:0,rig_at:0,berth_at:0,open_at:0,seg:0,crew:new List<Hand>(),deck:new List<int>(),joint:new List<int>(16*54,0),rail:new List<int>(),side:new List<int>(),wide:new List<int>(),berth:new List<Berthing>(),ch:channel(),sh:shore(),hull:hull_enterprize(),traffic:traffic(14700,4100),party:party_new(),steady:3400000,steady_was:3400000,calm:3400000,calm_was:3400000,calmer:3400000,heel:0,heel_was:0,moods:new List<Feeling>(),about:ordinary(),doing:new List<int>()};
+    Voyage v=new Voyage{time:0,e:0,n:0,heading:3411,pe:0,pn:0,ph:3411,speed:0,along:0,rate:0,tiller:0,total:0,px:new List<int>(),py:new List<int>(),ps:new List<int>(),qx:new List<int>(),qy:new List<int>(),qs:new List<int>(),held_e:0,held_n:0,again_at:100000000,shift_at:100000000,last_at:100000000,second:0,
+        set_at:0,more_at:0,hand_at:0,rig_at:0,berth_at:0,open_at:0,gate_at:0,seg:0,crew:new List<Hand>(),deck:new List<int>(),joint:new List<int>(16*54,0),rail:new List<int>(),side:new List<int>(),wide:new List<int>(),shroud:new List<int>(),berth:new List<Berthing>(),ch:channel(),sh:shore(),hull:hull_enterprize(),traffic:traffic(14700,4100),party:party_new(),ratlines:ladder(hull_enterprize()),step_up:p3(0,0,0),grasps:new List<Grasp>(),held:new List<InHand>(),presses:new List<Press>(),aloft_:new List<Hold>(),touched_at:-1,stood:new List<int>(DECK_HANDS*3,0),crew_z:new List<int>(DECK_HANDS,0),stood_near:new List<int>(STOOD_KEPT*STOOD_EACH,0),stood_at:-1,casts:casts(),steady:3411000,steady_was:3411000,calm:3411000,calm_was:3411000,calmer:3411000,heel:0,heel_was:0,moods:new List<Feeling>(),about:ordinary(),doing:new List<int>()};
     Hull h=hull_enterprize();for(int x=-9000;x<=9000;x+=250){v.deck.push(deck_y(h,m_clamp(x,-8000,8000))+50);v.wide.push(m_max(m_abs(hull_at(h,1,t_of_x(h,m_clamp(x,-8000,8000)),1,0).z)-430,150));}
+    for(int i=0;i<24;i+=1){int side=1-i/12*2;Mast m=fore_mast();int spread=560;if(i%12>5){m=main_mast();spread=540;}P3 a=shroud_foot(h,m,i%6,spread,side);P3 b=p_add(mast_at(m,m.hounds-60),0,0,side*m.r*8/10);if(i%6>3){a=p_add(rail_at(h,m.x+150+i%6*spread,side,190),0,210,0);b=p_add(mast_at(m,m.top-700),-m.r*17/10,0,0);}v.shroud.push(a.x);v.shroud.push(a.y);v.shroud.push(a.z);v.shroud.push(b.x);v.shroud.push(b.y);v.shroud.push(b.z);}   // from deadeye to hounds, and two backstays abaft them
+    for(int i=0;i<10;i+=1){P3 a=halyard_foot(h,i/5,i%5);P3 b=p_add(p_mix(a,halyard_head(i/5,i%5,THIMBLE),1,8),0,-52,0);v.shroud.push(a.x);v.shroud.push(a.y);v.shroud.push(a.z);v.shroud.push(b.x);v.shroud.push(b.y);v.shroud.push(b.z);}   // and the lowest eighth of each loose halyard
+    for(int i=0;i<6;i+=1){int side=1-i/3*2;P3 a=pin_at(h,pin_x(0),PINS,5,side);P3 b=p_add(mast_at(fore_mast(),fore_mast().top-1650),-200,0,0);if(i%3==1){a=pin_at(h,pin_x(2),PINS,0,side);b=p_add(mast_at(main_mast(),main_mast().top-1050),-200,0,0);}if(i%3==2){a=p_add(pin_at(h,pin_x(2),PINS,4,side),50,0,0);b=p_add(mast_at(main_mast(),main_mast().hounds+500),620,0,side*330);}
+        b=p_add(p_mix(a,b,1,8),0,-40,0);v.shroud.push(a.x);v.shroud.push(a.y);v.shroud.push(a.z);v.shroud.push(b.x);v.shroud.push(b.y);v.shroud.push(b.z);}   // and of the flags', to whichever side
     for(int i=0;i<4;i+=1){P3 r=rail_at(h,line_x(i),-1,130);v.rail.push(line_x(i));v.rail.push(r.y+130);v.rail.push(r.z);}
-    for(int i=0;i<5;i+=1){v.side.push(rail_at(h,-4300+i*2150,-1,0).z);}for(int i=0;i<5;i+=1){v.side.push(rail_at(h,-4300+i*2150,-1,0).y);}
-    track(v);
+    for(int i=0;i<3;i+=1){int x=LOOSE_X;if(i<2){x=board_x(i);}P3 r=rail_at(h,x,-1,0);P3 a=rail_at(h,x-600,-1,0);P3 b=rail_at(h,x+600,-1,0);v.side.push(r.y);v.side.push(r.z);v.side.push((a.z-b.z)*57296/1200);}   // the rail there: its height, how far out, and how it is turned
+    for(int i=0;i<32;i+=1){v.grasps.push(free_(p3(0,0,0)));v.held.push(empty_handed());}v.step_up=aloft_from();{int i=(v.step_up.x+9000)/250;v.step_up.y=v.deck[i];v.step_up.z=-m_min(-v.step_up.z,v.wide[i]);}
+    track(v);second_track(v);
     // Sail the whole track once to learn when each evolution falls, then start again.
-    v.berth_at=100000000;v.set_at=100000000;v.more_at=100000000;v.hand_at=100000000;v.rig_at=100000000;v.open_at=100000000;
+    v.berth_at=100000000;v.set_at=100000000;v.more_at=100000000;v.hand_at=100000000;v.rig_at=100000000;v.open_at=100000000;v.gate_at=100000000;
     while(v.time<200000&&v.along<v.total){
         voyage_step(v);
-        if(v.open_at>v.time&&v.n<700000){v.open_at=v.time;}if(v.set_at>v.time&&v.along>330000){v.set_at=v.time;}if(v.more_at>v.time&&v.along>1420000){v.more_at=v.time;}if(v.hand_at>v.time&&v.total-v.along<1750000){v.hand_at=v.time;}if(v.rig_at>v.time&&v.total-v.along<430000){v.rig_at=v.time;}
+        if(v.open_at>v.time&&v.n<700000){v.open_at=v.time;}if(v.gate_at>v.time&&v.n<=3800000){v.gate_at=v.time;}if(v.set_at>v.time&&v.along>330000){v.set_at=v.time;}if(v.more_at>v.time&&v.along>1420000){v.more_at=v.time;}if(v.hand_at>v.time&&v.total-v.along<1750000){v.hand_at=v.time;}if(v.rig_at>v.time&&v.total-v.along<430000){v.rig_at=v.time;}
     }
-    v.berth_at=v.time;v.time=0;v.berth.push(berthing(7500*(1000-t_cos(120))/1000,-7500*t_sin(120)/1000,120));v.along=0;v.speed=0;v.seg=0;v.heading=3400;v.rate=0;v.tiller=0;muster(v);for(int i=0;i<v.crew.len();i+=1){v.moods.push(feeling(i));v.doing.push(0);}voyage_step(v);v.time=0;v.pe=v.e;v.pn=v.n;v.ph=v.heading;v.steady=3400000;v.steady_was=v.steady;v.calm=v.steady;v.calm_was=v.steady;v.calmer=v.steady;v.heel=0;v.heel_was=0;
+    // Fast at Gem Pier, a minute or so to look about, and then round to the other pier: sailed once too, to learn how long it takes.
+    v.berth_at=v.time;v.again_at=v.berth_at+STAY;v.shift_at=v.again_at+SINGLE_UP;v.time=v.shift_at;v.held_e=berth_read(1,0);v.held_n=berth_read(1,1);v.heading=berth_read(1,2);v.along=0;v.seg=0;v.speed=0;while(v.time<200000&&v.along<v.second){voyage_step(v);}v.last_at=v.time;
+    v.time=0;v.berth.push(berthing(7500*(1000-t_cos(120))/1000,-7500*t_sin(120)/1000,120));v.berth.push(once_more(v.berth[0]));v.along=0;v.speed=0;v.seg=0;v.heading=3411;v.rate=0;v.tiller=0;muster(v);for(int i=0;i<v.crew.len();i+=1){v.moods.push(feeling(i));v.doing.push(0);}voyage_step(v);v.time=0;v.pe=v.e;v.pn=v.n;v.ph=v.heading;v.steady=3411000;v.steady_was=v.steady;v.calm=v.steady;v.calm_was=v.steady;v.calmer=v.steady;v.heel=0;v.heel_was=0;
     return v;
 }
-export int voyage_end(Voyage v){return v.berth_at+1000;}
+export int voyage_end(Voyage v){return v.last_at+1000;}
+const int STAY=1300;const int SINGLE_UP=760;      // ticks alongside Gem Pier with everything fast; and from the first line let go to the engine ahead
+// Which berth she is at, or has the lines ready for: 0 Yanonung Quay, 1 Gem Pier, 2 Workshops Pier. And when the forward spring is fast there.
+export int berth_now(Voyage v){if(v.time<=GO){return 0;}if(v.time<=v.shift_at){return 1;}return 2;}
+export int alongside_at(Voyage v){if(v.time>v.shift_at){return v.last_at;}return v.berth_at;}
+// Along a track, within a speed, easing for the end of it. from: when she set off; first: the heading she set off on; to_: the berth she makes for.
+void sail_along(Voyage v,List<int> x,List<int> y,List<int> far_,int total,int from,int most,int first,int to_){
+    int t=v.time;int left=total-v.along;int want=m_min(most,260+m_isqrt(m_max(left,0)*28));if(left<165000){want=m_min(want,1250);}if(t<from+150){want=m_min(want,(t-from)*8);}
+    int by=5;if(want<v.speed){by=9;}if(t==from+1){v.speed=0;}v.speed+=m_clamp(want-v.speed,-by,by);if(v.speed<120){v.speed=m_max(v.speed,m_min(120,(t-from)*8));}
+    v.along=m_min(v.along+m_max(v.speed/10,1),total);
+    int n=far_.len();for(int i=0;i<40&&v.seg<n-2&&far_[v.seg+1]<v.along;i+=1){v.seg+=1;}
+    int k=v.seg;int len=m_max(far_[k+1]-far_[k],1);int f=v.along-far_[k];
+    v.e=x[k]+(x[k+1]-x[k])*f/len;v.n=y[k]+(y[k+1]-y[k])*f/len;
+    // Steer for a point a little ahead on the track.
+    int a=k;int far=v.along+9000;for(int i=0;i<60&&a<n-2&&far_[a+1]<far;i+=1){a+=1;}
+    int al=m_max(far_[a+1]-far_[a],1);int g=m_min(far-far_[a],al);int te=x[a]+(x[a+1]-x[a])*g/al;int tn=y[a]+(y[a+1]-y[a])*g/al;
+    int to=berth_read(to_,2)-120;if(far<total-800){to=g_bearing(te-v.e,tn-v.n);}
+    int turn_=m_clamp(g_signed(to-v.heading),-28,28);v.heading=g_norm(v.heading+m_clamp(turn_,-14,14));
+    // Off a berth the first metres are eased.
+    if(t<from+60){v.heading=g_norm(first+m_clamp(g_signed(v.heading-first),-3*(t-from),3*(t-from)));}
+}
+// Forward spring fast: from here the physics has her. Slow ahead against the spring brings the stern in,
+// the fenders take the weight, and the lines hold her: lib/physics/berthing.
+void lie_to(Voyage v,Berthing y,int since,int which){
+    int hd=berth_read(which,2);int k=m_clamp(since*1000/60,0,1000);y.tick(since);v.speed=0;v.heading=g_norm(hd-y.ship.turn_());
+    P3 at_=berth_point(which,y.ship.a/1000,y.ship.o/1000,0);v.e+=(at_.x-v.e)*k/1000;v.n+=(-at_.z-v.n)*k/1000;
+}
 void voyage_step(Voyage v){
     v.time+=1;int t=v.time;int was=v.heading;v.pe=v.e;v.pn=v.n;v.ph=was;
     if(t<=GO){
         // Alongside; ahead on the forward spring to swing the stern out; slip; astern and clear.
-        int swing=v_mix(3400,3550,t,560,850);v.heading=swing;
-        int e=berth_read(0,0)+7500*(t_sin(3400)-t_sin(swing))/1000;int n=berth_read(0,1)+7500*(t_cos(3400)-t_cos(swing))/1000;
+        int swing=v_mix(3411,3561,t,560,850);v.heading=swing;
+        int e=berth_read(0,0)+7500*(t_sin(3411)-t_sin(swing))/1000;int n=berth_read(0,1)+7500*(t_cos(3411)-t_cos(swing))/1000;
         int back=v_mix(0,42000,t,960,GO);v.e=e-back*t_sin(swing)/1000;v.n=n-back*t_cos(swing)/1000;v.speed=0;if(t>960&&t<GO-20){v.speed=-780;}
     }else if(t<=v.berth_at||v.berth_at==0){
         // Down the track, within the 6 and 8 knot limits, easing for the berth.
-        int left=v.total-v.along;int want=2050;if(v.along>1250000){want=2900;}if(v.along>6300000){want=3300;}
-        want=m_min(want,260+m_isqrt(m_max(left,0)*28));if(left<165000){want=m_min(want,1250);}if(t<GO+150){want=m_min(want,(t-GO)*8);}
-        int by=5;if(want<v.speed){by=9;}if(t==GO+1){v.speed=0;}v.speed+=m_clamp(want-v.speed,-by,by);if(v.speed<120){v.speed=m_max(v.speed,m_min(120,(t-GO)*8));}
-        v.along=m_min(v.along+m_max(v.speed/10,1),v.total);
-        int n=v.ps.len();for(int i=0;i<40&&v.seg<n-2&&v.ps[v.seg+1]<v.along;i+=1){v.seg+=1;}
-        int k=v.seg;int len=m_max(v.ps[k+1]-v.ps[k],1);int f=v.along-v.ps[k];
-        v.e=v.px[k]+(v.px[k+1]-v.px[k])*f/len;v.n=v.py[k]+(v.py[k+1]-v.py[k])*f/len;
-        // Steer for a point a little ahead on the track.
-        int a=k;int far=v.along+9000;for(int i=0;i<60&&a<n-2&&v.ps[a+1]<far;i+=1){a+=1;}
-        int al=m_max(v.ps[a+1]-v.ps[a],1);int g=m_min(far-v.ps[a],al);int te=v.px[a]+(v.px[a+1]-v.px[a])*g/al;int tn=v.py[a]+(v.py[a+1]-v.py[a])*g/al;
-        int to=berth_read(1,2)-120;if(far<v.total-800){to=g_bearing(te-v.e,tn-v.n);}
-        int turn_=m_clamp(g_signed(to-v.heading),-28,28);v.heading=g_norm(v.heading+m_clamp(turn_,-14,14));
-        // Off the quay and onto the pier the last metres are eased into place.
-        if(t<GO+60){v.heading=g_norm(3550+m_clamp(g_signed(v.heading-3550),-3*(t-GO),3*(t-GO)));}
-    }else{
-        // Forward spring fast: from here the physics has her. Slow ahead against the spring brings the stern in,
-        // the fenders take the weight, and the lines hold her: lib/physics/berthing.
-        int b=v.berth_at;int hd=berth_read(1,2);int k=m_clamp((t-b)*1000/60,0,1000);
-        Berthing y=v.berth[0];y.tick(t-b);v.speed=0;v.heading=g_norm(hd-y.ship.turn_());
-        P3 at_=berth_point(1,y.ship.a/1000,y.ship.o/1000,0);int e=at_.x;int n=-at_.z;
-        v.e+=(e-v.e)*k/1000;v.n+=(n-v.n)*k/1000;
-    }
+        int most=2050;if(v.along>1250000){most=2900;}if(v.along>6300000){most=3300;}sail_along(v,v.px,v.py,v.ps,v.total,GO,most,3550,1);
+    }else if(t<=v.again_at){
+        lie_to(v,v.berth[0],t-v.berth_at,1);v.held_e=v.e;v.held_n=v.n;
+    }else if(t<=v.shift_at){
+        // Everything let go, and the breeze over her port bow takes her off the pier: three metres before the engine goes ahead.
+        int off=v_mix(0,3000,t,v.again_at+470,v.shift_at);int hd=berth_read(1,2);v.speed=0;v.e=v.held_e+off*t_cos(hd)/1000;v.n=v.held_n-off*t_sin(hd)/1000;v.along=0;v.seg=0;
+    }else if(t<=v.last_at){
+        sail_along(v,v.qx,v.qy,v.qs,v.second,v.shift_at,1800,berth_read(1,2),2);int k=1000-m_clamp((t-v.shift_at)*1000/300,0,1000);v.e+=(v.held_e-berth_read(1,0))*k/1000;v.n+=(v.held_n-berth_read(1,1))*k/1000;
+    }else{lie_to(v,v.berth[1],t-v.last_at,2);}
     // The tiller goes the other way from the turn, and moves as fast as an arm can push it.
     v.rate+=(g_signed(v.heading-was)*1000-v.rate)/25;
-    int push=m_clamp(v.rate*5,-24000,24000);if(t>560&&t<850&&t<=GO){push=-20000;}if(t>v.berth_at+40&&t<v.berth_at+420){push=-20000;}
+    int push=m_clamp(v.rate*5,-24000,24000);if(t>560&&t<850&&t<=GO){push=-20000;}if(t>alongside_at(v)+40&&t<alongside_at(v)+420){push=-20000;}
     v.tiller+=m_clamp(push-v.tiller,-700,700);
     v.steady_was=v.steady;v.calm_was=v.calm;v.heel_was=v.heel;int now=v.heading*1000;
-    v.steady=round_(v.steady+turned_(now-v.steady)/6);v.calmer=round_(v.calmer+turned_(now-v.calmer)/25);v.calm=round_(v.calm+turned_(v.calmer-v.calm)/25);v.heel+=(heel_wanted(v)*64-v.heel)/22;
+    v.steady=within_a_turn(v.steady+short_way(now-v.steady)/6);v.calmer=within_a_turn(v.calmer+short_way(now-v.calmer)/25);v.calm=within_a_turn(v.calm+short_way(v.calmer-v.calm)/25);v.heel+=(heel_wanted(v)*64-v.heel)/22;
 }
 // Angles in ten-thousandths of a degree: within one turn, and the short way round.
-int round_(int a){int v=a%3600000;if(v<0){v+=3600000;}return v;}
-export int turned_(int a){int v=round_(a);if(v>1800000){v-=3600000;}return v;}
+export int within_a_turn(int a){int v=a%3600000;if(v<0){v+=3600000;}return v;}
+export int short_way(int a){int v=within_a_turn(a);if(v>1800000){v-=3600000;}return v;}
 int heel_wanted(Voyage v){int k=sail_stage(v);int r=g_signed(wind_from(v)-v.heading);return -r*k*2/10+m_clamp(v.rate/8,-900,900);}
-export void voyage_tick(Voyage v){if(v.time<voyage_end(v)){voyage_step(v);voyage_feel(v);}}
-// Dolphins come to a ship that has way on her in open water, and leave her when she shortens sail: a run that is begun is finished,
+export void voyage_tick(Voyage v){if(v.time<voyage_end(v)){voyage_step(v);voyage_feel(v);lines_move(v);}}
+// Dolphins go along with a ship that has way on her, up the river at times as well as in the bay, and leave her when she shortens sail: a visit that is begun is finished,
 // and none is begun after that. An albatross keeps to the open bay: it joins her there, and wheels off as the sails come in.
-export bool bout(Voyage v,int now){int began=now-(now+1500)%10000;return began/10<v.hand_at-250;}
+export bool bout(Voyage v,int now){int began=now-pod_ride(now);return began/10<v.hand_at-600&&began/10>GO+2000;}
 export const int OFFING=700;                     // ticks it takes to come up, or to go
 // How far off it is, 0 with her to 1024 gone.
 export int offing(Voyage v,int centi){int t=v.time*10+centi;int a=t-v.open_at*10;int b=t-v.hand_at*10;if(a<=0||b>=OFFING*10){return 1024;}if(b>0){return b*1024/(OFFING*10);}return m_max(1024-a*1024/(OFFING*10),0);}
@@ -150,10 +187,10 @@ export int offing(Voyage v,int centi){int t=v.time*10+centi;int a=t-v.open_at*10
 // voyage_new, and only numbers in them change.
 bool aboard_in(Voyage v,int i,int x0,int x1){Task q=v.crew[i].todo[v.doing[i]];return !v.crew[i].ashore&&q.x>=x0&&q.x<=x1;}
 void voyage_feel(Voyage v){
-    int t=v.time;int now=t*10;int b=v.berth_at;Surroundings s=v.about;int stage_=sail_stage(v);
+    int t=v.time;int now=t*10;int b=alongside_at(v);Surroundings s=v.about;int stage_=sail_stage(v);
     for(int i=0;i<v.crew.len();i+=1){Hand h=v.crew[i];while(v.doing[i]+1<h.todo.len()&&h.todo[v.doing[i]+1].t<=t){v.doing[i]=v.doing[i]+1;}}
     // The dolphins that stage.cap draws: whether they are at the bow, and whether the water is deep enough for them.
-    int ride=(now+1500)%10000;bool pod=v.n<900000&&ride<4500&&bout(v,now)&&inland(v.sh,v.e/1000,v.n/1000)<=-12;
+    int ride=pod_ride(now);bool pod=v.n<4000000&&ride<POD_STAYS&&bout(v,now);
     // How far off the container ship is, hull to hull, about, in metres. Beyond a cable and a half she is only something to look at.
     Traffic r=v.traffic;int d=gone(r,now);int far=100000;if(d>0&&d<r.total-200000){int m=d+131000;for(int k=-1;k<=1;k+=1){int dx=(track_at(r,m+k*90000,0)-v.e)/1000;int dy=(track_at(r,m+k*90000,1)-v.n)/1000;far=m_min(far,m_isqrt(dx*dx+dy*dy));}}
     int near=m_clamp((270-far)*1000/190,0,1000);int splash=plunge(v,0);int force=plunge_force(v);
@@ -163,11 +200,11 @@ void voyage_feel(Voyage v){
         Hand h=v.crew[i];Feeling f=v.moods[i];Task q=h.todo[v.doing[i]];bool fore=aboard_in(v,i,-9000,-3000);int kind=q.kind;
         int others=0;for(int j=0;j<v.crew.len();j+=1){if(j!=i&&v.crew[j].ashore==h.ashore&&m_abs(v.crew[j].todo[v.doing[j]].x-q.x)<3500){others+=1;}}
         s.sunshine=820;s.wind=m_clamp(340+(soft(t,700+i,700)-512)*300/1024+m_abs(v.speed)/12,0,1000);s.roll=0;s.spray=0;s.cold=60;s.company=m_min(330+others*200,1000);s.beauty=0;s.danger=0;s.well=well;
-        s.work=80;if(kind==HAUL||kind==HEAVE){s.work=900;}if(kind==REEF||kind==THROW){s.work=700;}if(kind==FAST||kind==TEND||kind==BOLLARD){s.work=450;}if(kind==HELM){s.work=240;}
+        s.work=80;if(kind==HAUL||kind==HEAVE||kind==LINE){s.work=900;}if(kind==REEF||kind==THROW){s.work=700;}if(kind==FAST||kind==TEND||kind==BOLLARD){s.work=450;}if(kind==HELM){s.work=240;}
         s.noise=engine(v)*70;if(h.ashore){s.wind=s.wind*7/10;s.noise=80;}
         else{
             s.roll=m_clamp(m_abs(voyage_read(v,19))/4,0,1000);s.danger=near*8/10;if(kind==HELM){s.danger=near;}
-            if(warm>0){s.beauty=warm*500/1024;}if(v.n<900000){s.beauty=170;}if(pod){s.beauty=760;if(fore){s.beauty=1000;}if(kind==HELM||kind==REEF){s.beauty=480;}}
+            if(warm>0){s.beauty=warm*500/1024;}if(v.n<900000){s.beauty=170;}if(pod){s.beauty=620;if(fore){s.beauty=700;}if(kind==HELM||kind==REEF){s.beauty=430;}}
             if(splash>=0&&fore){s.spray=force;}
         }
         f.does(kind);f.live(s,10);
@@ -191,72 +228,36 @@ export int sail_stage(Voyage v){
 }
 // Engine orders: 0 stopped, 1 dead slow ahead, 2 slow ahead, 3 half ahead, 4 slow astern.
 export int engine(Voyage v){
-    int t=v.time;int b=v.berth_at;if(t<540){return 0;}if(t<860){return 1;}if(t<950){return 0;}if(t<GO-60){return 4;}if(t<GO){return 0;}
-    if(t<v.more_at+2300){return 2;}if(t<v.hand_at-150){return 0;}if(t<b-900){return 2;}if(t<b-60){return 1;}if(t<b){return 4;}if(t<b+30){return 0;}if(t<b+430){return 1;}return 0;
+    int t=v.time;int b=alongside_at(v);if(t<540){return 0;}if(t<860){return 1;}if(t<950){return 0;}if(t<GO-60){return 4;}if(t<GO){return 0;}
+    if(t<v.more_at+2300){return 2;}if(t<v.hand_at-150){return 0;}if(t>v.berth_at+430&&t<v.shift_at-20){return 0;}if(t<b-900){return 2;}if(t<b-60){return 1;}if(t<b){return 4;}if(t<b+30){return 0;}if(t<b+430){return 1;}return 0;
 }
 export int wind_from(Voyage v){return 3330+(soft(v.time,900,900)-512)*90/1024;}
 // ---- the four lines ----
 export int line_x(int i){return mooring_x(i);}
-int line_bollard(int i){if(i==0){return 4;}if(i==1||i==2){return 2;}return 1;}
-// how far out a line is: 0 aboard, 1000 its eye on the bollard. Second berth: thrown, then hauled across.
-int line_out(Voyage v,int i,int t){
-    if(t<=GO){int off=100;if(i==0){off=240;}if(i==1){off=880;}if(i==3){off=380;}if(t<off){return 1000;}return 1000-v_mix(0,1000,t,off,off+130);}
-    int on=v.berth_at-205;if(i==3){on=v.berth_at+205;}if(i==0){on=v.berth_at+445;}if(i==2){on=v.berth_at+585;}
-    if(t<on){return 0;}return v_mix(0,1000,t,on,on+22);
-}
-// Which side of her the shore is on: 1 to starboard at Yanonung Quay, -1 to port at Gem Pier.
+// Which side of her the shore is on: 1 to starboard at Yanonung Quay, -1 to port at Gem Pier and at Workshops Pier.
 export int lies(int t){if(t<=GO+2000){return 1;}return -1;}
+// A line as the tests and the trace read it. what: 0 whether any of it is out, 1..3 its eye and 4..6 its chock, in the scene and in the ship's axes; 7 its sag; 8 whether it is on its bollard.
 export int voyage_line(Voyage v,int i,int what){
-    int t=v.time;int o=line_out(v,i,t);if(what==0){if(o<=20){return 0;}return 1;}
-    int which=0;if(t>GO){which=1;}
-    int hand=lies(t);if(what==6){return v.rail[i*3+2]*hand;}if(what>=4&&what<=5){return v.rail[i*3+what-4];}
-    // Slack until the slack is taken in; the forward spring bar tight while she works on it.
-    int sag=130;
-    if(which==0){if(i==1&&t>560&&t<850){sag=8;}int off=100;if(i==0){off=240;}if(i==1){off=880;}if(i==3){off=380;}if(t>off-60){sag=v_mix(130,900,t,off-60,off);}if(o<1000){sag=o*900/1000;}}
-    else{int tight=v.berth_at-40;if(i==3){tight=v.berth_at+400;}if(i==0){tight=v.berth_at+620;}if(i==2){tight=v.berth_at+740;}sag=v_mix(1100,110,t,tight-140,tight);if(i==1&&t>v.berth_at+30&&t<v.berth_at+430){sag=8;}if(o<1000){sag=300;}}
-    if(what==7&&o>=1000&&sag<900){ // hanging by its own weight under the pull that is on it
-        int span=m_isqrt((voyage_line(v,i,1)-v.e)/10*((voyage_line(v,i,1)-v.e)/10)+(voyage_line(v,i,3)+v.n)/10*((voyage_line(v,i,3)+v.n)/10))*10;span=m_max(span-m_abs(v.rail[i*3])*7/10,2500);
-        int pull=260;if(which==1&&t>v.berth_at&&i==1){pull=m_max(v.berth[0].load,120);}if(which==0&&i==1&&t>560&&t<850){pull=5200;}
-        Hawser h=new Hawser{length:span,give:60,grams:750};return m_max(sag/6,h.sag(span,pull));}
-    if(what==8){if(o>=1000){return 1;}return 0;}
-    if(what==7){return sag;}
-    P3 b=p_add(berth_bollard(which,line_bollard(i),berth_read(which,3)),0,330,0);
-    if(o>=1000){if(what==1){return b.x;}if(what==2){return b.y;}return b.z;}
-    // In flight or coming home: along the straight line, lifted by the throw or trailing low.
-    int yaw=v.heading;int s=t_sin(yaw);int c=t_cos(yaw);int lx=-v.rail[i*3];int lz=-v.rail[i*3+2]*hand;
-    int ax=v.e+(lx*s+lz*c)/1000;int az=-(v.n+(lx*c-lz*s)/1000);
-    if(what==1){return ax+(b.x-ax)*o/1000;}if(what==3){return az+(b.z-az)*o/1000;}
-    int lift=o*(1000-o)/1000*7;if(which==0){lift=-o*(1000-o)/1000*6;}return m_max(v.rail[i*3+1]+(b.y-v.rail[i*3+1])*o/1000+lift,60);
+    P3 r=rail_of(v,i);if(what==4){return r.x;}if(what==5){return r.y;}if(what==6){return r.z;}Warped w=warped(v,i,v.time*10);if(what==0){if(w.out_>150){return 1;}return 0;}
+    if(what==1){return w.eye.x;}if(what==2){return w.eye.y;}if(what==3){return w.eye.z;}if(what==7){return w.sag;}if(w.stage==5){return 1;}return 0;
 }
-// The part of a line from its chock down to the bitts. 1 to 3: the bitts, in the scene.
-export int voyage_bitts(Voyage v,int i,int what){
-    Hull h=v.hull;int k=post_of(i);int bx=post_x(k);int bz=-post_z(h,k)*lies(v.time);int by=v.deck[m_clamp((bx+9000)/250,0,v.deck.len()-1)]+350+i%2*30;if(what==2){return by;}
-    int s=t_sin(v.heading);int c=t_cos(v.heading);if(what==1){return v.e+(-bx*s-bz*c)/1000;}return -(v.n+(-bx*c+bz*s)/1000);
-}
-// A post in the ship's axes while a line is fast to it. what 0 whether, 1..3 the foot of the post.
-export int voyage_post(Voyage v,int k,int what){
-    if(what==0){if(voyage_line(v,k*2,8)==1&&voyage_line(v,k*2,0)==1){return 1;}if(voyage_line(v,k*2+1,8)==1&&voyage_line(v,k*2+1,0)==1){return 1;}return 0;}
-    if(what==1){return post_x(k);}if(what==2){return v.deck[m_clamp((post_x(k)+9000)/250,0,v.deck.len()-1)];}return -post_z(v.hull,k)*lies(v.time);
-}
-// Fenders and boards: 0 inboard, 1000 hung over the side between hull and quay.
-export int fender_out(Voyage v,int i){int t=v.time;if(t<GO+2000){return 1000-v_mix(0,1000,t,GO+160+i*25,GO+230+i*25);}return v_mix(0,1000,t,v.rig_at+60+i*30,v.rig_at+130+i*30);}
 // ---- people ----
 int lane(int z,int side){int s=side;if(z>400){s=1;}if(z< -400){s=-1;}return s*1650;}
 // Where a hand is and what they are at, at one moment. T is in hundredths of a second.
 // The gaps: before the foremast, behind it, between the forward house and the hatch, and between the hatch and the mainmast.
-export int gap_(int i){if(i==0){return -4750;}if(i==1){return -3330;}if(i==2){return -735;}return 2800;}
+export int gap_(int i){if(i==0){return -4750;}if(i==1){return -3120;}if(i==2){return -995;}return 3000;}
 int crossing(int a,int b){int best=gap_(0);for(int i=1;i<4;i+=1){if(m_abs(gap_(i)-a)+m_abs(gap_(i)-b)<m_abs(best-a)+m_abs(best-b)){best=gap_(i);}}return best;}
-struct Moment { int x;int z;int face;int kind;int since;int far; }
-Moment moment(Voyage v,Hand h,int T){
+export struct Moment { int x;int z;int face;int kind;int since;int far;Task task_; }
+export Moment moment(Voyage v,Hand h,int T){
     int t=T/10;int k=0;for(int i=1;i<h.todo.len();i+=1){if(h.todo[i].t<=t){k=i;}}
     Task q=h.todo[k];int x=q.x;int z=q.z;int face=q.face;int kind=q.kind;int since=T-q.t*10;int far=0;
     if(k>0){
         // Walk there first: out to the clear lane beside the bulwark, along it, and in again. Whoever has to change sides does it
         // at a gap where the deck is clear from rail to rail, and not through a hatch or a house.
-        Task p=h.todo[k-1];int l1=lane(p.z,h.side);int l2=lane(q.z,h.side);bool straight=h.ashore||m_abs(q.x-p.x)+m_abs(q.z-p.z)<250;int over=q.x;if(l1!=l2){over=crossing(p.x,q.x);}if(straight){over=p.x;l1=p.z;l2=p.z;}
+        Task p=h.todo[k-1];int l1=lane(p.z,h.side);int l2=lane(q.z,h.side);bool straight=h.ashore||m_abs(q.x-p.x)+m_abs(q.z-p.z)<250;int over=q.x;if(l1!=l2){over=crossing(p.x,q.x);}int slow=0;if(q.arg>0){straight=true;slow=q.arg;}if(straight){over=p.x;l1=p.z;l2=p.z;}   // arg: up or down the forecastle's steps, straight and at this pace
         // Six corners: here, the lane, the gap on one side and the other, the lane abreast of the task, and the task. Nothing is
         // allocated: this runs for every hand, nine times a frame.
-        int went=since*13;if(h.ashore){went=since*15;}int turn_x=q.x;if(straight){turn_x=p.x;}
+        int went=since*13;if(h.ashore){went=since*15;}if(slow>0){went=since*slow;}int turn_x=q.x;if(straight){turn_x=p.x;}
         int d1=m_abs(l1-p.z);int d2=m_abs(over-p.x);int d3=m_abs(l2-l1);int d4=m_abs(turn_x-over);int d5=m_abs(q.x-turn_x)+m_abs(q.z-l2);int all=d1+d2+d3+d4+d5;
         if(went<all&&all>200){
             kind=WALK;far=went;int g=went;int ax=p.x;int az=p.z;int bx=p.x;int bz=l1;int leg=d1;
@@ -265,17 +266,73 @@ Moment moment(Voyage v,Hand h,int T){
             if(m_abs(dx)>=m_abs(dz)){face=0;if((!h.ashore&&dx>0)||(h.ashore&&dx<0)){face=1800;}}else{face=900;if(dz<0){face=2700;}}
         }else{since=m_max(since-all/13,0);far=all;}
     }
-    if(h.ashore&&kind!=WALK){face-=1800;}return new Moment{x:x,z:z,face:face,kind:kind,since:since,far:far};
+    if(h.ashore&&kind!=WALK){face-=1800;}return new Moment{x:x,z:z,face:face,kind:kind,since:since,far:far,task_:q};
+}
+// Nobody walks through anybody, nor through what stands on the deck. Where each would be is worked out first; then whoever is on the way
+// somewhere goes round those who are not, on the side they are on already, and everybody goes round the posts and the windlass.
+export const int DECK_HANDS=7;const int ABREAST=640;             // how much room two people take side by side
+int gives_way(int kind){if(kind==WALK){return 12;}if(kind==STAND||kind==LOOKOUT||kind==SIGNAL){return 1;}return 0;}
+int sideways(int d,int most){d=m_abs(d);if(d>=most){return 0;}return ease(1024-d*1024/most);}
+void clear_of(List<int> at_,int i,int x,int z,int hx,int hz){
+    int dx=at_[i*3]-x;int dz=at_[i*3+1]-z;int ox=hx-m_abs(dx);int oz=hz-m_abs(dz);if(ox<=0||oz<=0||at_[i*3+2]<0){return;}
+    // Straight out from its middle, so that somebody who cuts a corner slides round it.
+    int in_=m_max(m_max(m_abs(dx)*4096/hx,m_abs(dz)*4096/hz),400);at_[i*3]=x+dx*4096/in_;at_[i*3+1]=z+dz*4096/in_;
+}
+// How far somebody is walking, 0 to 1024: they start and stop over a few tenths.
+int on_the_move(int w){return m_clamp((w-12)*1024/72,0,1024);}
+// A post by the bulwark is passed on its inboard side; whoever walks begins to go round it further off.
+void past_post(List<int> at_,int i,int x,int z){
+    int more=on_the_move(at_[i*3+2])*300/1024;int ox=760+more-m_abs(at_[i*3]-x);int in_=m_abs(z)-330;int own=at_[i*3+1];if(ox<=0||at_[i*3+2]<0||own*z<=0||m_abs(own)<=in_){return;}
+    int to=in_;if(z<0){to=-to;}at_[i*3+1]=own+(to-own)*ease(m_min(ox*1024/(256+more),1024))/1024;
+}
+// How far the first of two is to go one way, and the second the other: + is up the axis for the second. Each goes on the side they are on; but along
+// the deck, where neither is well to a side of the other, the one whose work is nearer the middle of her goes inboard. first: 1 the first, 0 the second, -1 neither.
+int apart_by(int a,int b,int near,int first){
+    int want=ABREAST*sideways(near,ABREAST*2)/1024;int d=b-a;int short_=want-m_abs(d);
+    int way=1;if(d<0){way=-1;}if(first>=0&&m_abs(d)<=250){way=1;if((a>0)!=(first==1)){way=-1;}if(d*way<0){short_=want+m_abs(d);}}
+    if(short_<=0||want==0){return 0;}return way*short_;
+}
+void off_things(Voyage v,List<int> a,int i){
+    for(int k=0;k<2;k+=1){for(int side=-1;side<=1;side+=2){past_post(a,i,post_x(k),post_z(v.hull,k)*side);}}clear_of(a,i,-6000,0,440,1090);clear_of(a,i,4750,0,820,1090);clear_of(a,i,-2050,0,880,1090);
+    if(a[i*3+2]<0){return;}int near=m_clamp((a[i*3]+9000)/250,0,v.wide.len()-2);int room=m_min(v.wide[near],v.wide[near+1]);room-=60*on_the_move(a[i*3+2])/1024;a[i*3+1]=m_clamp(a[i*3+1],-room,room);
+}
+// Where everybody would be at one tenth of a second, clear of one another. Kept for the tenths round about, for each is asked for many times.
+const int STOOD_KEPT=16;const int STOOD_EACH=1+DECK_HANDS*3;const int STOOD_OVER=3;
+void work_out_stood(Voyage v,int tick){
+    int at_=tick%STOOD_KEPT*STOOD_EACH;List<int> all=v.stood_near;if(all[at_]==tick+1){return;}int T=tick*10;List<int> a=v.stood;int athwart=0;
+    for(int i=0;i<DECK_HANDS;i+=1){int x=0;int z=0;int w=0;int x0=0;int z0=0;int dx=0;int dz=0;for(int k=0;k<9;k+=1){Moment m=moment(v,v.crew[i],m_max(T-80+k*10,0));x+=m.x;z+=m.z;w+=gives_way(m.kind);v.crew_z[i]=m_abs(m.task_.z);if(k>0){dx+=m_abs(m.x-x0);dz+=m_abs(m.z-z0);}x0=m.x;z0=m.z;}
+        a[i*3]=x/9;a[i*3+1]=z/9;a[i*3+2]=w;if(dz>dx){athwart+=1<<i;}if(i==0){a[1]=560;a[2]=0;}
+        if(up_there(v,i,T)||(m_abs(a[i*3]-DOOR_X)<300&&a[i*3+1]>0&&a[i*3+1]<1100)){a[i*3+2]=-1;}}
+    for(int pass=0;pass<3;pass+=1){
+        for(int i=0;i<DECK_HANDS;i+=1){for(int j=i+1;j<DECK_HANDS;j+=1){
+            int wi=a[i*3+2];int wj=a[j*3+2];if(up_there(v,i,T)||up_there(v,j,T)||m_max(wi,wj)<=0){continue;}wi=m_max(wi,0);wj=m_max(wj,0);
+            int c=1;if((((athwart>>i)&1)==1&&wi>=wj)||(((athwart>>j)&1)==1&&wj>=wi)){c=0;}   // whoever crosses the deck goes round fore and aft of the other
+            int first=-1;if(c==1){first=0;int zi=v.crew_z[i];int zj=v.crew_z[j];if(zi<=zj){first=1;}
+                if(wi<=9&&wj>wi){first=1;if(m_abs(a[i*3+1])>1300){first=0;}}else{if(wj<=9&&wi>wj){first=0;if(m_abs(a[j*3+1])>1300){first=1;}}}}   // round whoever stands by the bulwark, inside of them
+            int go_=apart_by(a[i*3+c],a[j*3+c],a[i*3+1-c]-a[j*3+1-c],first);a[i*3+c]=a[i*3+c]-go_*wi/(wi+wj);a[j*3+c]=a[j*3+c]+go_*wj/(wi+wj);}}
+        for(int i=1;i<DECK_HANDS;i+=1){if(a[i*3+2]>=0){off_things(v,a,i);}}
+    }
+    all[at_]=tick+1;for(int i=0;i<DECK_HANDS*3;i+=1){all[at_+1+i]=a[i];}
+}
+// Nobody hops: where they are is the middle of where they would be over a second and a bit, and then clear of what does not move.
+void stand_clear(Voyage v,int T){
+    if(v.stood_at==T){return;}int tick=T/10;int part=T-tick*10;for(int k=-STOOD_OVER;k<=STOOD_OVER+1;k+=1){work_out_stood(v,m_max(tick+k,0));}
+    v.stood_at=T;List<int> a=v.stood;List<int> all=v.stood_near;int n=STOOD_OVER*2+1;
+    for(int i=0;i<DECK_HANDS;i+=1){int now=m_max(tick,0)%STOOD_KEPT*STOOD_EACH+1+i*3;
+        for(int c=0;c<2;c+=1){int sum=0;for(int k=-STOOD_OVER;k<=STOOD_OVER+1;k+=1){int w=10;if(k==-STOOD_OVER){w=10-part;}if(k==STOOD_OVER+1){w=part;}sum+=w*all[m_max(tick+k,0)%STOOD_KEPT*STOOD_EACH+1+i*3+c];}a[i*3+c]=sum/(n*10);}
+        a[i*3+2]=all[now+2];if(i==0){a[1]=m_clamp(1970*m_sin(v.tiller*4096/360000)/16384+560,-300,1350);}else{off_things(v,a,i);}}
 }
 // What a hand is doing now. what: 0 shown, 1..3 place, 4 heading (millidegrees), 5 aboard, 6 look.
 // Aboard: place in the ship's axes. Ashore: in the scene's. centi: hundredths past the tick.
 export int voyage_hand(Voyage v,int who,int centi,int what){
-    Hand h=v.crew[who];int quay=0;if(who>8){quay=1;}
+    Hand h=v.crew[who];int quay=0;if(who>8){quay=1;}if(who>10){quay=2;}
     if(what==6){return h.look;}if(what==5){if(h.ashore){return 0;}return 1;}
-    if(what==0){if(!h.ashore){return 1;}if(quay==0&&v.time<GO+900){return 1;}if(quay==1&&v.time>v.rig_at-1500){return 1;}return 0;}
+    if(what==0){if(!h.ashore){return 1;}if(quay==0&&v.time<GO+900){return 1;}if(quay==1&&v.time>v.rig_at-1500&&v.time<v.shift_at+1100){return 1;}if(quay==2&&v.time>v.shift_at+1100){return 1;}return 0;}
     // Nine moments over eight tenths of a second: starts, stops and corners are rounded, turns take
     // time, and one task gives way to the next.
-    int T=v.time*10+centi;Moment now=moment(v,h,T);int x=0;int z=0;int fx=0;int fz=0;int same=0;int far=0;Moment was=now;
+    int T=v.time*10+centi;
+    if(up_there(v,who,T)){Perch up=perch(v,actor(who,crew_build(h.look)),who,T);if(what==1){return up.at.x;}if(what==2){return up.at.y;}if(what==3){return up.at.z;}if(what==4){return up.yaw;}up.p.bear(v.moods[who].in_spirits(),true).solve(v.joint,who*54,crew_build(h.look));v.grasps[who*2]=up.left.if_reached(up.p.left,joint_of(v.joint,who*54,5));v.grasps[who*2+1]=up.right.if_reached(up.p.right,joint_of(v.joint,who*54,8));return CLIMB;}
+    Moment now=moment(v,h,T);int x=0;int z=0;int fx=0;int fz=0;int same=0;int far=0;Moment was=now;
     for(int i=0;i<9;i+=1){Moment m=moment(v,h,m_max(T-80+i*10,0));x+=m.x;z+=m.z;far+=m.far;fx+=m_cos(m.face*4096/3600);fz+=m_sin(m.face*4096/3600);if(m.kind==now.kind){same+=1;}else{was=m;}}
     x=x/9;z=z/9;far=far/9;int kind=now.kind;
     if(kind==HELM){z=m_clamp(1970*m_sin(v.tiller*4096/360000)/16384+560,-300,1350);}
@@ -285,20 +342,44 @@ export int voyage_hand(Voyage v,int who,int centi,int what){
     if(h.ashore){P3 p=berth_point(quay,x,z,berth_read(quay,3)+20);if(what==1){return p.x;}if(what==2){return p.y;}if(what==3){return p.z;}}
     else{
         // Feet stay inside the bulwarks, which close in towards the bow.
-        int room=v.wide[m_clamp((x+9000)/250,0,v.wide.len()-1)];z=m_clamp(z,-room,room);
-        if(what==1){return x;}if(what==2){return v.deck[m_clamp((x+9000)/250,0,v.deck.len()-1)];}if(what==3){return z;}
+        stand_clear(v,T);x=v.stood[who*3];z=v.stood[who*3+1];
+        if(what==1){return x;}if(what==2){return v.deck[m_clamp((x+9000)/250,0,v.deck.len()-1)]-below_by(x,z);}if(what==3){return z;}
     }
     // what 7: compute the joints, so that they can be read.
     int gz=1970*m_sin(v.tiller*4096/360000)/16384;P3 grip=p3(0,0,0);
     if(kind==HELM){grip=p3(5760-x,v.deck[66]+830-v.deck[m_clamp((x+9000)/250,0,v.deck.len()-1)],gz-m_clamp(gz+560,-300,1350));}
+    if(now.kind==LINE||was.kind==LINE){grip=line_lean(v,who,T);}
     Build b=crew_build(h.look);Actor a=actor(who,b);Posture p=a.work(now.kind,now.since+who*37,grip);if(now.kind==THROW){p=a.work(THROW,now.since,grip);}if(now.kind==WALK){p=a.walk(far);}
-    if(now.kind==RING){grip=p3(-5560-x,880+v.deck[13]-v.deck[m_clamp((x+9000)/250,0,v.deck.len()-1)],-z);p=a.work(RING,T-BELL_AT*10,grip);}
+    if(now.kind==RING){grip=p3(-5560-x,780+v.deck[13]-v.deck[m_clamp((x+9000)/250,0,v.deck.len()-1)],-z);p=a.work(RING,T-BELL_AT*10,grip);}
     if(same<9){Posture q=a.work(was.kind,was.since+who*37,grip);if(was.kind==WALK){q=a.walk(far);}if(was.kind==RING){q=a.work(RING,T-BELL_AT*10,p3(-360,880,180));}p=q.blend(p,ease(same*1024/9));}
     // As Lady Cutler goes by, those with nothing in their hands turn to her, and some of them wave.
     if(!h.ashore&&(kind==STAND||kind==LOOKOUT)&&same==9){p=greeting(v,p,T,who,x,z,voyage_hand(v,who,centi,4));}
-    if(!h.ashore){int yaw=voyage_hand(v,who,centi,4)*4096/360000;int lean=-m_sin(voyage_read(v,19)*4096/360000);p=p.balance(lean*m_sin(yaw)/16384,lean*m_cos(yaw)/16384,holding(kind));}
-    p.bear(v.moods[who].in_spirits(),holding(kind)).solve(v.joint,who*54,b);return kind;
+    if(!h.ashore){int faced=voyage_hand(v,who,centi,4);int yaw=faced*4096/360000;int lean=-m_sin(voyage_read(v,19)*4096/360000);p=p.balance(lean*m_sin(yaw)/16384,lean*m_cos(yaw)/16384,holding(kind));p=reaching(v,p,who,T,x,voyage_hand(v,who,centi,2),z,faced,b);}
+    // On a ladder each foot is on its own rung.
+    if(!h.ashore&&below_by(x,z)>0){int yaw=voyage_hand(v,who,centi,4)*4096/360000;p.left.z=p.left.z*8/10;p.right.z=p.right.z*8/10;p.wide=-700;p.foot_l.x=p.foot_l.x*3/10;p.foot_r.x=p.foot_r.x*3/10;p.foot_l.y+=rung(x,z,p.foot_l,yaw);p.foot_r.y+=rung(x,z,p.foot_r,yaw);p.hip.x+=70;p.chest.x+=70;}
+    // Hands that have hold of something are where it is.
+    P3 here=p3(voyage_hand(v,who,centi,1),voyage_hand(v,who,centi,2),voyage_hand(v,who,centi,3));int faced=voyage_hand(v,who,centi,4);InHand n=in_hand_(v,h,now,who,here,faced,grip);if(same<9){n=handed_over(in_hand_(v,h,was,who,here,faced,grip),n,ease(same*1024/9));}
+    if(!h.ashore){InHand tied=on_lanyard(v,who,T,here,faced);if(tied.hold>0){n=tied;}}
+    InHand line=on_a_line(v,who,T,here,faced);bool lined=line.hold>0;if(lined){line=handed_over(n,new InHand{left:line.left,right:line.right,hold:1024,rope:line.rope},line.hold);n=line;}if(n.hold>0&&n.hold<1024){n.left=let_go_first(n.left,n.hold);n.right=let_go_first(n.right,n.hold);n.hold=still_at(n.hold);}v.held[who]=n;
+    if(n.hold>0){p.left=p_mix(p.left,wrist_of(n.left,1),n.hold,1024);p.right=p_mix(p.right,wrist_of(n.right,-1),n.hold,1024);int most=140;if(lined){most=420;}p=p.follow(b,most*n.hold/1024);}
+    if(!h.ashore&&kind==LINE){p.wide=1500;}if(!h.ashore&&kind!=CLIMB){p=between_shrouds(v,p,here,faced,b);}n.left.hold=n.hold;n.right.hold=n.hold;p.bear(v.moods[who].in_spirits(),holding(kind)).solve(v.joint,who*54,b);v.grasps[who*2]=n.left;v.grasps[who*2+1]=n.right;
+    if(n.hold>900){v.grasps[who*2]=n.left.if_reached(p.left,joint_of(v.joint,who*54,5));v.grasps[who*2+1]=n.right.if_reached(p.right,joint_of(v.joint,who*54,8));}return kind;
 }
+// Whoever leans out over the rail does it between two shrouds: head, neck and shoulders keep clear of them all, and take the trunk with them.
+Posture between_shrouds(Voyage v,Posture p,P3 here,int faced,Build b){
+    if(m_abs(here.z)<1300){return p;}int yaw=faced*4096/360000;int c=m_cos(yaw);int s=m_sin(yaw);int half=185*b.broad/100;
+    for(int n=0;n<6;n+=1){int gx=0;int gz=0;
+        for(int k=0;k<8;k+=1){P3 q=p_mix(p.chest,p.head_at(),2,5);int r=65;if(k==4){q=p_mix(p.chest,p.hip,1,2);r=120;}if(k==1){q=p.head_at();r=90;}if(k==7){q=p.chest;r=100;}else if(k>1&&k!=4){int side=1;if(k==3||k==6){side=-1;}q=p3(p.chest.x+half*side*m_sin(p.twist)/16384,p.chest.y+20-b.drop,p.chest.z+half*side*m_cos(p.twist)/16384);r=60;}
+            if(k==5||k==6){P3 to=p.left;if(k==6){to=p.right;}q=p_mix(q,to,1,3);r=45;}
+            int x=here.x+(q.x*c-q.z*s)/16384;int y=here.y+q.y;int z=here.z+(q.x*s+q.z*c)/16384;
+            for(int i=0;i<v.shroud.len();i+=6){if((v.shroud[i+2]>0)!=(z>0)||m_abs(v.shroud[i]-x)>900){continue;}
+                int up=m_clamp((y-v.shroud[i+1])*1024/m_max(v.shroud[i+4]-v.shroud[i+1],1),-300,2048);int dx=x-v.shroud[i]-(v.shroud[i+3]-v.shroud[i])*up/1024;int dz=z-v.shroud[i+2]-(v.shroud[i+5]-v.shroud[i+2])*up/1024;
+                int far=m_max(m_isqrt(dx*dx+dz*dz),1);int short_=r+25-far;if(short_>0){gx+=dx*short_/far;gz+=dz*short_/far;}}}
+        if(gx==0&&gz==0){break;}int px=(gx*c+gz*s)/16384;int pz=(gz*c-gx*s)/16384;p.chest=p_add(p.chest,px,0,pz);p.hip=p_add(p.hip,px/2,0,pz/2);}
+    return p;
+}
+int rung(int x,int z,P3 foot,int yaw){return below_by(x,z)-below_by(x+(foot.x*m_cos(yaw)-foot.z*m_sin(yaw))/16384,z+(foot.x*m_sin(yaw)+foot.z*m_cos(yaw))/16384);}
+InHand in_hand_(Voyage v,Hand h,Moment m,int who,P3 here,int faced,P3 grip){if(h.ashore||!on_a_rope(m.kind)){return empty_handed();}return rope_work(v,m.task_,m.since+who*37,here,faced,grip);}
 Posture greeting(Voyage v,Posture p,int T,int who,int x,int z,int face){
     int e=lady_at(v.party,T,0)-v.e;int n=lady_at(v.party,T,1)-v.n;int warm=hail(m_isqrt(e*e+n*n));if(warm<=0){return p;}
     // Where she is from here: ahead and to port in the ship's axes, then from the way this one faces.
@@ -315,7 +396,8 @@ export int voyage_read(Voyage v,int i){
     if(i==6){int r=m_abs(g_signed(wind_from(v)-v.heading));if(r>1400){return 2;}return 1;}
     if(i==7){return v.tiller;}if(i==8){return channel_at(v.ch,v.e/1000,v.n/1000,0);}if(i==9){return channel_at(v.ch,v.e/1000,v.n/1000,1);}
     if(i==10){return wind_from(v);}if(i==11){return v.set_at;}if(i==12){return v.hand_at;}if(i==13){return v.rig_at;}if(i==14){return v.berth_at;}if(i==15){return voyage_end(v);}
-    if(i==16){return (v.total-v.along)/1000;}if(i==17){return v.along/1000;}if(i==18){return v.total/1000;}
+    if(i==22){return v.again_at;}if(i==23){return v.shift_at;}if(i==24){return v.last_at;}if(i==25){return v.gate_at;}
+    if(i==16){if(v.time>v.berth_at){return (v.second-v.along)/1000;}return (v.total-v.along)/1000;}if(i==17){return v.along/1000;}if(i==18){return v.total/1000;}
     if(i==20){return engine(v);}if(i==21){return v.more_at;}
     if(i==19){return v.heel/64;}
     return 0;

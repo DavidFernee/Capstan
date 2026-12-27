@@ -1,49 +1,59 @@
 // Composes a frame of the voyage: camera, every object, every joint. The page and
 // the test tools only pass the numbers on, so they all draw the same scene.
 // Objects are named by their place in this list, which the pages load in order.
-export const int LADY=54;const int FIRST_GUEST=55;export const int MOST_POSES=32;
-export int stage_count(){return FIRST_GUEST+GUESTS*2;}
+export const int LADY=54;const int FIRST_GUEST=55;export const int MOST_POSES=32;export const int MOST_DRAWS=96;
+const int FLEET=74;const int CARGO=76;const int MINI=69;const int STREET=78;                              // hers and the next but two: guests who wear no skirt leave their places free
+export const int FIRST_PART=83;                 // FIRST_GUEST+GUESTS*2
+const int HARNESS=FIRST_PART+HOISTS*2+1;         // one cut for each of the two who go aloft
+export const int HEAVING=HARNESS+2;             // a heaving line; after it a coil by a post, and a monkey's fist
+export const int EYE_PACK=HEAVING+3;export const int RUN_PACK=HEAVING+4;   // slack rope: the eye of a mooring line, twelve lengths of one, and of a heaving line
+export int stage_count(){return HEAVING+6;}
 export string stage_name(int i){
     if(i==0){return "bay";}if(i==1){return "docks";}if(i==2){return "gem";}if(i==3){return "westgate";}if(i==4){return "almarest";}if(i==5){return "hullrig";}
-    if(i<13){return $"set{i-6}";}if(i==13){return "run6";}if(i==14){return "tiller";}if(i==15){return "fender";}if(i==16){return "board";}if(i==17){return "strand";}
+    if(i>6&&i<10){return $"part{LOOSED+i-7}";}if(i>9&&i<12){return $"cup{i-10}";}if(i==FLEET){return "fleet";}if(i==CARGO){return "cargo";}if(i==STREET){return "street";}if(i==MINI||i==MINI+3){return $"mini{(i-MINI)/3}";}if(i<13){return $"set{i-6}";}if(i==13){return "run6";}if(i==14){return "tiller";}if(i==15){return "fender";}if(i==16){return "board";}if(i==17){return "strand";}
     if(i<26){return $"crew{i-18}";}if(i==26){return "dolphin";}if(i==27){return "albatross";}if(i<31){return $"splash{i-28}";}if(i==31){return "port";}if(i==32){return "eye";}if(i<36){return $"set{i-26}";}if(i==36){return "fast";}if(i==37){return "boxship";}if(i==38){return "tug";}if(i<51){return $"spray{i-39}";}if(i<54){return $"stones{i-51}";}
-    if(i==LADY){return "ladycutler";}if(i<FIRST_GUEST+GUESTS){return $"guest{i-FIRST_GUEST}";}if(i<FIRST_GUEST+GUESTS*2&&guest_wears(i-FIRST_GUEST-GUESTS).style==DRESS){return $"skirt{i-FIRST_GUEST-GUESTS}";}return "";
+    if(i==HEAVING){return "heaving";}if(i==HEAVING+1){return "coil";}if(i==HEAVING+2){return "fist";}if(i==EYE_PACK){return "eyesplice";}if(i==RUN_PACK){return "slackline";}if(i==RUN_PACK+1){return "slackheaving";}
+    if(i>=HARNESS){return $"harness{i-HARNESS}";}
+    if(i>=FIRST_PART&&i<=FIRST_PART+HOISTS*2){return $"part{i-FIRST_PART}";}if(i==LADY){return "ladycutler";}if(i<FIRST_GUEST+GUESTS){return $"guest{i-FIRST_GUEST}";}if(i<FIRST_GUEST+GUESTS*2&&guest_wears(i-FIRST_GUEST-GUESTS).style==DRESS){return $"skirt{i-FIRST_GUEST-GUESTS}";}return "";
 }
-void carry(Stage s,List<int> m){if(s.poses>=MOST_POSES){return;}for(int i=0;i<POSE_SIZE;i+=1){s.f[602+s.poses*POSE_SIZE+i]=m[i];}s.poses+=1;}
+void put3(Stage s,int o,P3 p){s.f[o]=p.x;s.f[o+1]=p.y;s.f[o+2]=p.z;}
+export void carry(Stage s,List<int> m){if(s.poses>=MOST_POSES){return;}for(int i=0;i<POSE_SIZE;i+=1){s.f[794+s.poses*POSE_SIZE+i]=m[i];}s.poses+=1;}
 // How squarely somebody faces the sun: 1024 straight at it, nothing when it is behind them.
 int in_the_sun(Stage s,Voyage v,int who,int centi){
     int a=voyage_hand(v,who,centi,4);if(voyage_hand(v,who,centi,5)==1){a+=s.yaw;}int k=a*4096/360000;int fx=-m_cos(k);int fz=-m_sin(k);int b=s.f[7]*4096/360000;return m_clamp((fx*m_cos(b)+fz*m_sin(b))/262144,0,1024);
 }
 export struct Stage { List<int> f;int draws;int poses;int x;int z;int h;int yaw;int ahead_e;int ahead_n; }   // ahead: which way she points, east and north, 16384 to one
-// f: 24 view numbers, draw count, 72 draws of 8, pose count, 32 poses of 185 (motion/skeleton).
-export Stage stage_new(){return new Stage{f:new List<int>(24+1+72*8+1+MOST_POSES*POSE_SIZE,0),draws:0,poses:0,x:0,z:0,h:0,yaw:0,ahead_e:0,ahead_n:16384};}
-void draw_(Stage s,int pack,int x,int y,int z,int h,int sway,int p,int r){
-    if(s.draws>=72){return;}int o=25+s.draws*8;s.f[o]=pack;s.f[o+1]=x;s.f[o+2]=y;s.f[o+3]=z;s.f[o+4]=h;s.f[o+5]=sway;s.f[o+6]=p;s.f[o+7]=r;s.draws+=1;
+// f: 24 view numbers, draw count, 72 draws of 8, pose count, 32 poses of 211 (motion/skeleton), press count, 20 presses of 12 (ships/touch).
+export Stage stage_new(){return new Stage{f:new List<int>(24+1+MOST_DRAWS*8+1+MOST_POSES*POSE_SIZE+1+MOST_PRESSES*12,0),draws:0,poses:0,x:0,z:0,h:0,yaw:0,ahead_e:0,ahead_n:16384};}
+export void draw_(Stage s,int pack,int x,int y,int z,int h,int sway,int p,int r){
+    if(s.draws>=MOST_DRAWS){return;}int o=25+s.draws*8;s.f[o]=pack;s.f[o+1]=x;s.f[o+2]=y;s.f[o+3]=z;s.f[o+4]=h;s.f[o+5]=sway;s.f[o+6]=p;s.f[o+7]=r;s.draws+=1;
 }
 // Hundredths of a second since her bow last met a sea hard enough to throw water, or -1. Only when she has way on.
 export int plunge(Voyage v,int centi){if(v.speed<2300){return -1;}int k=v.time/38;int p=(v.time-k*38-dice(k,17)*18/1024)*10+centi;if(p<0||p>=90){return -1;}return p;}
 export int plunge_force(Voyage v){return 420+dice(v.time/38,18)*600/1023;}
 // Sines between the entries of the table, for a camera forty metres off shows a step of a tenth of a degree. Ten-thousandths of a degree.
-export int fine_sin(int a){int v=a%3600000;if(v<0){v+=3600000;}int q=v*128/1125;int k=q/100;int r=q-k*100;return (m_sin(k)*(100-r)+m_sin(k+1)*r)/100;}
-export int fine_cos(int a){return fine_sin(a+900000);}
-void pointed(Stage s,int a){s.ahead_e=fine_sin(a);s.ahead_n=fine_cos(a);}
+export int near_sin(int a){int v=a%3600000;if(v<0){v+=3600000;}int q=v*128/1125;int k=q/100;int r=q-k*100;return (m_sin(k)*(100-r)+m_sin(k+1)*r)/100;}
+export int near_cos(int a){return near_sin(a+900000);}
+export void pointed(Stage s,int a){s.ahead_e=near_sin(a);s.ahead_n=near_cos(a);}
 export void eye_(Stage s,int k,int f,int o,int u){ // f ahead, o to starboard, u up, in mm from the ship
     int c=s.ahead_n;int n=s.ahead_e;s.f[k]=s.x+(f*n+o*c)/16384;s.f[k+1]=u;s.f[k+2]=s.z+(-f*c+o*n)/16384;
 }
 export void shore_(Stage s,int k,int which,int along,int out_,int up){P3 p=berth_point(which,along,out_,up);s.f[k]=p.x;s.f[k+1]=p.y;s.f[k+2]=p.z;}
-// Cameras: 0 round the ship, 1 on the quay, 2 at the helm, 3 foredeck, 4 aloft, 5 a boat alongside, 6 along the fenders, 7 the waist, 8 high above, 9 across to Lady Cutler from the deck, 10 a boat beside her.
+// Cameras: 11 the fore shrouds, 12 the topsail yard, 0 round the ship, 1 on the quay, 2 at the helm, 3 foredeck, 4 aloft, 5 a boat alongside, 6 along the fenders, 7 the waist, 8 high above, 9 across to Lady Cutler from the deck, 10 a boat beside her, 13 over her port quarter at the ferry laid up at Nelson Pier, 14 the forecastle's door and the fenders, 15 a board going round the fore shrouds.
 export int director(Voyage v){
-    int t=v.time;int b=v.berth_at;
-    if(t<130){return 1;}if(t<330){return 6;}if(t<560){return 3;}if(t<960){return 1;}if(t<GO+300){return 5;}if(t<GO+700){return 2;}if(t<v.set_at){return 0;}if(t<v.set_at+550){return 3;}
+    int t=v.time;int b=v.berth_at;if(t>v.again_at-120){int o=v.again_at;if(t<o+40){return 1;}if(t<o+230){return 3;}if(t<o+470){return 6;}if(t<v.shift_at+60){return 1;}if(t<v.shift_at+700){return 5;}if(t<v.shift_at+1700){return 8;}if(t<v.shift_at+2900){return 13;}b=v.last_at;if(t<b-1500){return 0;}}
+    if(t<130){return 1;}if(t<330){return 6;}if(t<560){return 3;}if(t<960){return 1;}if(t<GO+300){return 5;}if(t<GO+700){return 2;}int up=aloft_clock(v,t*10);if(up>=0){if(up<1900||up>ALOFT_LONG-1700){return 11;}return 12;}if(t<v.set_at){return 0;}if(t<v.set_at+550){return 3;}
     if(t<ABEAM-330){return 5;}if(t<ABEAM+230){return 9;}if(t<ABEAM+520){return 10;}if(t<v.more_at-900){return 5;}if(t<v.more_at){return 2;}if(t<v.more_at+500){return 3;}if(t<v.more_at+1400){return 7;}if(t<v.more_at+2200){return 0;}
     if(t<v.hand_at){int k=((t-v.more_at)/1300)%5;if(k==0){return 0;}if(k==1){return 4;}if(k==2){return 5;}if(k==3){return 2;}return 8;}
-    if(t<v.hand_at+800){return 7;}if(t<v.hand_at+1500){return 0;}if(t<v.hand_at+2300){return 3;}if(t<v.rig_at){return 5;}if(t<v.rig_at+300){return 7;}if(t<b-1500){return 5;}if(t<b-860){return 2;}if(t<b-330){return 8;}if(t<b-60){return 1;}if(t<b+200){return 6;}if(t<b+400){return 1;}if(t<b+560){return 3;}if(t<b+760){return 6;}return 1;
+    if(t<v.hand_at+800){return 7;}if(t<v.hand_at+1500){return 0;}if(t<v.hand_at+2300){return 3;}if(t<v.rig_at-20){return 5;}if(t<v.rig_at+70){return 7;}if(t<v.rig_at+390){return 14;}if(t<all_rigged(v)+20){return 15;}if(t<b-1500){return 5;}if(t<b-860){return 2;}if(t<b-330){return 8;}if(t<b-60){return 1;}if(t<b+200){return 6;}if(t<b+400){return 1;}if(t<b+560){return 3;}if(t<b+760){return 6;}return 1;
 }
 // Lady Cutler, and when she is near enough to matter the people dancing on her. now: hundredths of a second.
 void the_party(Voyage v,Stage s,int now){
     Party p=v.party;P3 at_=p3(lady_at(p,now,0),lady_at(p,now,4),-lady_at(p,now,1));int yaw=lady_yaw(p,now);int ex=s.x-at_.x;int ez=s.z-at_.z;int gap=m_isqrt(ex*ex+ez*ez);if(gap>1900000){return;}
-    draw_(s,LADY,at_.x,at_.y,at_.z,yaw,4,m_clamp(lady_at(p,now,3),0,20000),0);if(gap>LADY_NEAR){return;}int warm=hail(gap);
-    for(int i=0;i<p.all.len();i+=1){Reveller r=p.all[i];Evening e=guest_wears(r.guest);int skirt=0;if(e.style==DRESS){skirt=1;}if(s.poses+1+skirt>MOST_POSES-voyage_crew(v)||s.draws+1+skirt>60){return;}
+    draw_(s,LADY,at_.x,at_.y,at_.z,yaw,4,m_clamp(lady_at(p,now,3),0,20000),0);if(gap>LADY_NEAR){return;}
+    // Nobody is drawn who is well behind whoever looks: how far she lies along the view, in metres.
+    int lx=(s.f[3]-s.f[0])/100;int lz=(s.f[5]-s.f[2])/100;int long_=m_max(m_isqrt(lx*lx+lz*lz),1);if((at_.x-s.f[0])/1000*lx/long_+(at_.z-s.f[2])/1000*lz/long_< -45){return;}int warm=hail(gap);
+    for(int i=0;i<p.all.len();i+=1){if(gap>LADY_NEAR-i*8000){continue;}Reveller r=p.all[i];Evening e=guest_wears(r.guest);int skirt=0;if(e.style==DRESS){skirt=1;}if(s.poses+1+skirt>MOST_POSES-voyage_crew(v)||s.draws+1+skirt>60){return;}
         P3 q=aboard_lady(at_,yaw,r.x,r.y,r.z);int turned=r.d.at(now).yaw;int face=yaw+(r.face+turned)*36000/4096*10;face-=360000*(face/360000);
         // One in three waves back, turned towards Enterprize as far as a neck goes.
         int greet=0;int toward=0;if(i%3==2||r.d.ways==AT_RAIL){greet=ease((warm-dice(i,317)/2)*1024/500);if(r.d.at(now).way==SPIN){greet=0;}int k=face*4096/360000;int dx=s.x-q.x;int dz=s.z-q.z;int fore=(-dx*m_cos(k)-dz*m_sin(k))/16384;int right=(dx*m_sin(k)-dz*m_cos(k))/16384;toward=turned_to(m_abs(right)/16,m_max(m_abs(fore)/16,1));if(fore<0){toward=2048-toward;}if(right<0){toward=-toward;}}
@@ -51,66 +61,79 @@ void the_party(Voyage v,Stage s,int now){
         carry(s,carried_by(p.joint,0,grip,wave(now,300+i*11,i*700)/16,party_face(p.moods[i],i,now,sun)));draw_(s,FIRST_GUEST+r.guest,q.x,q.y,q.z,face,s.poses<<16,0,0);
         if(skirt==1){carry(s,skirt_pose(r.d,now,p.joint,0,e.seam-e.hem,e.flare,e.seam));draw_(s,FIRST_GUEST+GUESTS+r.guest,q.x,q.y,q.z,face,s.poses<<16,0,0);}}
 }
+// While sails go up or come down each is drawn by itself, and the lines that hold them.
+export void line_aboard(Stage s,P3 a,P3 b){draw_(s,17,b.x,b.y,b.z,a.x,6,a.y,a.z);}
+bool under_way_(Voyage v,int c){if(cast_off(v,c)>0){return true;}int up=0;int down=0;for(int i=TOPSAIL;i<=FORESAIL;i+=1){int h=hoisted(v,i,c);if(h<1000){down+=1;}if(h>0){up+=1;}}return up>0&&down>0;}
+void canvas(Stage s,Voyage v,int c){
+    draw_(s,FIRST_PART+STILL,0,0,0,0,3,0,0);
+    for(int i=TOPSAIL;i<=FORESAIL;i+=1){int h=hoisted(v,i,c);if(h==0){int off=cast_off(v,c);int p=FIRST_PART+i;if(i==TOPSAIL&&off>0){p=6+off;}draw_(s,p,0,0,0,0,3,0,0);continue;}Rise r=rise(v,i,c);draw_(s,FIRST_PART+HOISTS+i,r.pivot,r.swing,r.steep*1024+r.droop,r.slope,5,r.down,r.foot*200+r.head);}
+    List<P3> l=new List<P3>();int n=lines_of(v,l,c);for(int i=0;i<n;i+=1){line_aboard(s,l[i*2],l[i*2+1]);}
+}
 // When she is abeam, in ticks, or nearly: the cameras go by it.
 export const int ABEAM=4760;
 // az, el: hundredths of a degree round her and up, for camera 0.
 export void compose(Voyage v,Stage s,int centi,int cam,int az,int el,int far,int fov){
     int c=m_clamp(centi,0,10);int turn_=g_signed(v.heading-v.ph);
-    int e=v.pe+(v.e-v.pe)*c/10;int n=v.pn+(v.n-v.pn)*c/10;int hd=g_norm(v.ph+turn_*c/10);int fine=(v.steady_was+turned_(v.steady-v.steady_was)*c/10+3600000)%3600000;int heel=(v.heel_was+(v.heel-v.heel_was)*c/10)/64;
-    s.x=e;s.z=-n;s.h=(fine/10)*4096/360000;s.yaw=(fine/10+90000)%360000;s.draws=0;s.poses=0;int t=v.time;int which=0;if(t>GO+600){which=1;}
+    int e=v.pe+(v.e-v.pe)*c/10;int n=v.pn+(v.n-v.pn)*c/10;int hd=g_norm(v.ph+turn_*c/10);int fine=(v.steady_was+short_way(v.steady-v.steady_was)*c/10+3600000)%3600000;int heel=(v.heel_was+(v.heel-v.heel_was)*c/10)/64;
+    s.x=e;s.z=-n;s.h=(fine/10)*4096/360000;s.yaw=(fine/10+90000)%360000;s.draws=0;s.poses=0;int t=v.time;int which=0;if(t>GO+600){which=1;}if(t>v.shift_at+600){which=2;}
     // ---- camera ----
     int k=cam;if(k<0){k=director(v);}
-    int wide=850;pointed(s,fine);if(k==0||k==5||k==8){pointed(s,(v.calm_was+turned_(v.calm-v.calm_was)*c/10+3600000)%3600000);}   // a camera that stands off comes round slowly
-    if(k==0){int g=far*fine_cos(el*100)/16384;eye_(s,0,g*fine_cos(az*100)/16384,g*fine_sin(az*100)/16384,m_max(1500,2600+far*fine_sin(el*100)/16384));s.f[3]=s.x;s.f[4]=5600;s.f[5]=s.z;wide=800;}
-    else if(k==1){shore_(s,0,which,21000,3150+4200,berth_read(which,3)+1750);eye_(s,3,-500,1500*lies(t),2900);if(which==1&&t>GO+600){shore_(s,0,1,-25000,3150+2600,berth_read(1,3)+1750);}wide=1000;}
+    int wide=850;pointed(s,fine);if(k==0||k==5||k==8||k==13){pointed(s,(v.calm_was+short_way(v.calm-v.calm_was)*c/10+3600000)%3600000);}   // a camera that stands off comes round slowly
+    if(k==0){int g=far*near_cos(el*100)/16384;eye_(s,0,g*near_cos(az*100)/16384,g*near_sin(az*100)/16384,m_max(1500,2600+far*near_sin(el*100)/16384));s.f[3]=s.x;s.f[4]=5600;s.f[5]=s.z;wide=800;}
+    else if(k==1){shore_(s,0,which,21000,3150+4200,berth_read(which,3)+1750);eye_(s,3,-500,1500*lies(t),2900);if(which>0){shore_(s,0,which,-25000,3150+2600,berth_read(which,3)+1750);}wide=1000;}
     else if(k==2){eye_(s,0,-7900,-1150,4350);eye_(s,3,9000,500,3500);wide=1080;}
     else if(k==3){eye_(s,0,1900,-1500,4450);eye_(s,3,6800,1300,2700);wide=1050;}
     else if(k==4){eye_(s,0,-5200,600,17800);eye_(s,3,9000,-900,3000);wide=1050;}
-    else if(k==5){int q=1;if(which==0){q=-1;}eye_(s,0,25000,q*17500,1900);eye_(s,3,-1500,0,5600);wide=820;if(which==1&&t>v.berth_at-600){eye_(s,0,-9000,21000,1900);eye_(s,3,500,0,4200);}}
-    else if(k==6){shore_(s,0,which,13500,3150+650,berth_read(which,3)+1250);eye_(s,3,-1500,2500*lies(t),1700);wide=950;if(which==1){shore_(s,0,1,-16500,3150+1500,berth_read(1,3)+1650);eye_(s,3,4500,-2700,1700);}}
+    else if(k==5){int q=1;if(which==0){q=-1;}eye_(s,0,25000,q*17500,1900);eye_(s,3,-1500,0,5600);wide=820;if(which>0&&t>alongside_at(v)-600){eye_(s,0,-9000,21000,1900);eye_(s,3,500,0,4200);}}
+    else if(k==6){shore_(s,0,which,13500,3150+650,berth_read(which,3)+1250);eye_(s,3,-1500,2500*lies(t),1700);wide=950;if(which>0){shore_(s,0,which,-16500,3150+1500,berth_read(which,3)+1650);eye_(s,3,4500,-2700,1700);}}
     else if(k==7){eye_(s,0,-4700,-1500,4500);eye_(s,3,3500,900,3300);wide=1100;}
     else if(k==9||k==10){Party q=v.party;int w=t*10+c;P3 l=p3(lady_at(q,w,0),0,-lady_at(q,w,1));int y=lady_yaw(q,w);
         if(k==9){eye_(s,0,-1200,1350,4250);P3 a=aboard_lady(l,y,-6000,4600,0);s.f[3]=a.x;s.f[4]=a.y;s.f[5]=a.z;wide=700;}
         else{P3 a=aboard_lady(l,y,27000,5700,9500);P3 b=aboard_lady(l,y,14500,4300,700);s.f[0]=a.x;s.f[1]=a.y;s.f[2]=a.z;s.f[3]=b.x;s.f[4]=b.y;s.f[5]=b.z;wide=760;}}
+    else if(k==11){eye_(s,0,-1800,9000,6900);eye_(s,3,3950,700,7300);wide=860;}   // the fore shrouds, and whoever is on them
+    else if(k==12){eye_(s,0,900,2100,14100);eye_(s,3,4200,-100,11450);wide=1060;}   // from the main topmast, down at the topsail yard
+    else if(k==13){eye_(s,0,-31000,-33000,6500);eye_(s,3,9000,12000,9500);wide=720;}
+    else if(k==14){eye_(s,0,1500,-5400,4600);eye_(s,3,2900,-1200,1700);wide=1000;}
+    else if(k==15){eye_(s,0,-400,-5600,4000);eye_(s,3,3300,-1200,1700);wide=1000;}
     else{eye_(s,0,-52000,26000,46000);eye_(s,3,26000,-3000,2000);wide=850;}
     if(fov>0){wide=fov;}s.f[6]=wide;pointed(s,fine);
     // Late afternoon in late December: sun due west and 38 degrees up. Light northerly.
-    s.f[7]=180000;s.f[8]=38000;s.f[9]=360;s.f[10]=230;s.f[11]=300;s.f[12]=62000;s.f[13]=1000;s.f[14]=30;s.f[15]=66;s.f[16]=52;s.f[17]=m_clamp(m_abs(v.speed)/10,0,1500);s.f[18]=heel;s.f[19]=15300;s.f[20]=5000;s.f[21]=17000;s.f[22]=0;s.f[23]=0;
+    s.f[7]=180000;s.f[8]=38000;s.f[9]=400;s.f[10]=285;s.f[11]=300;s.f[12]=62000;s.f[13]=1000;s.f[14]=30;s.f[15]=66;s.f[16]=52;{int k3=m_clamp((-s.z/1000-600)*1024/1800,0,1024);s.f[14]+=50*k3/1024;s.f[15]+=36*k3/1024;s.f[16]+=26*k3/1024;}   // the bay is green; the Yarra carries its silt
+    s.f[17]=m_clamp(m_abs(v.speed)/10,0,1500);s.f[18]=heel;s.f[19]=15300;s.f[20]=5000;s.f[21]=17000;s.f[22]=0;s.f[23]=0;
     // ---- the scene ----
     // Gem Pier and the ship lying there are left out until she is within a few kilometres of them, behind the bends of the river.
-    bool far_off=s.z< -2600000;draw_(s,0,0,0,0,0,0,0,0);draw_(s,1,0,0,0,0,0,0,0);if(!far_off){draw_(s,2,0,0,0,0,0,0,0);}draw_(s,31,0,0,0,0,0,0,0);// The armour stones of the reach she is in: Williamstown, the lower river, the upper.
+    bool far_off=s.z< -2600000;draw_(s,0,0,0,0,0,0,0,0);draw_(s,1,0,0,0,0,0,0,0);if(!far_off){draw_(s,2,0,0,0,0,0,0,0);draw_(s,FLEET,0,0,0,0,0,0,0);}draw_(s,31,0,0,0,0,0,0,0);draw_(s,CARGO,0,0,0,0,0,0,0);draw_(s,STREET,0,0,0,0,0,0,0);// The armour stones of the reach she is in: Williamstown, the lower river, the upper.
     if(s.z>-1400000){draw_(s,51,0,0,0,0,0,0,0);}if(s.z>-5200000&&s.z<1300000){draw_(s,52,0,0,0,0,0,0,0);}if(s.z<-2700000){draw_(s,53,0,0,0,0,0,0,0);}
-    draw_(s,3,-1770000,0,-3560000,-4000,0,0,0);if(!far_off){draw_(s,4,-838900,0,-111000,112600,1,0,0);}
+    draw_(s,3,-1770000,0,-3560000,-4000,0,0,0);if(s.z< -3000000){draw_(s,4,ALMA_E,0,-ALMA_N,ALMA_TURN,0,0,0);}   // Alma Doepel at South Wharf, until the bend by the West Gate hides her
     int now=t*10+c;
-    if(n<900000){for(int i=0;i<4;i+=1){
+    if(n<4000000){for(int i=0;i<4;i+=1){
         if(i<3&&!bout(v,now)){continue;}int up=wild_at(now,e,n,hd,1,wind_from(v),i,2);if(up< -1500){continue;}int p=26;int gone_e=0;int gone_n=0;if(i==3){p=27;int off=offing(v,c);if(off>=1024){continue;}off=off*off/1024;gone_e=off*-420;gone_n=off*-560;up+=off*95;}   // away to the south-west, climbing
-        int we=wild_at(now,e,n,hd,1,wind_from(v),i,0)+gone_e;int wn=wild_at(now,e,n,hd,1,wind_from(v),i,1)+gone_n;if(i<3&&inland(v.sh,we/1000,wn/1000)>-12){continue;}
+        int we=wild_at(now,e,n,hd,1,wind_from(v),i,0)+gone_e;int wn=wild_at(now,e,n,hd,1,wind_from(v),i,1)+gone_n;if(i<3&&inland(v.sh,we/1000,wn/1000)>-14){continue;}
         carry(s,wild_pose(now,e,n,hd,1,wind_from(v),i));draw_(s,p,we,up,-wn,(g_norm(wild_at(now,e,n,hd,1,wind_from(v),i,3)+900))*100,s.poses<<16,-wild_at(now,e,n,hd,1,wind_from(v),i,4),wild_at(now,e,n,hd,1,wind_from(v),i,5));
-        if(i<3){int q=wild_at(now,e,n,hd,1,wind_from(v),i,6);if(q>0){draw_(s,27+q,we,0,-wn,0,0,0,0);}}
     }}
-    // Fenders along the starboard side, boards outside them, swung in when not wanted.
-    for(int i=0;i<5;i+=1){int o=fender_out(v,i);if(o<=0){continue;}int x=-4300+i*2150;int z=v.side[i]-205;draw_(s,15,x,v.side[i+5]-60+(1000-o)*13/10,(z+(1000-o)*9/10)*lies(t),0,3,0,(1000-o)*-60*lies(t));}
-    for(int i=0;i<2;i+=1){int o=fender_out(v,i*2+1);if(o<=0){continue;}int x=-3200+i*4300;int z=v.side[i*2+1]-430;draw_(s,16,x,v.side[i*2+6]-40+(1000-o)*13/10,(z+(1000-o)*11/10)*lies(t),0,3,0,(1000-o)*-60*lies(t));}
-    for(int i=0;i<4;i+=1){if(voyage_line(v,i,0)==1){draw_(s,17,voyage_line(v,i,1),voyage_line(v,i,2),voyage_line(v,i,3),voyage_line(v,i,4),256+voyage_line(v,i,7),voyage_line(v,i,5),voyage_line(v,i,6));
-        draw_(s,17,voyage_bitts(v,i,1),voyage_bitts(v,i,2),voyage_bitts(v,i,3),voyage_line(v,i,4),256,voyage_line(v,i,5),voyage_line(v,i,6));
-        if(voyage_line(v,i,8)==1){draw_(s,32,voyage_line(v,i,1),voyage_line(v,i,2),voyage_line(v,i,3),i*77000,0,0,0);}}}
-    for(int post=0;post<2;post+=1){if(voyage_post(v,post,0)==1){draw_(s,36,voyage_post(v,post,1),voyage_post(v,post,2),voyage_post(v,post,3),90000-90000*lies(t),3,0,0);}}
+    alongside(s,v,c);climbing_lines(s,v,c);
+    mooring_lines(s,v,c);
     // The container ship, and the tug that sees her down the river.
     Traffic r=v.traffic;int d=gone(r,now);if(d<r.total-200000){int m=d+131000;int hx=course_at(r,m,95000);draw_(s,37,track_at(r,m,0),0,-track_at(r,m,1),hx*10+90000-360000*((hx*10+90000)/360000),4,pace(r,now),0);
         int q=m_clamp((d-5600000)/40,0,60000);int lead=d+232000-q*4;if(lead>0){int hy=course_at(r,m_max(lead,20000),14000);int sn=m_sin(hy*4096/36000);int cn=m_cos(hy*4096/36000);int side=22500+q;
             draw_(s,38,track_at(r,lead,0)-cn*side/16384,0,-(track_at(r,lead,1)+sn*side/16384),hy*10+90000-360000*((hy*10+90000)/360000),4,pace(r,now),0);}}
+    if(!far_off){Round u=cup_round();int turned=sailed(u,now,2);draw_(s,11-sailed(u,now,3),sailed(u,now,0),near_sin(now*900)*70/16384,-sailed(u,now,1),(turned/10+90000)%360000,0,0,0);
+        u=small_round();turned=sailed(u,now,2);if(s.z>-2300000){draw_(s,MINI+3-3*sailed(u,now,3),sailed(u,now,0),0,-sailed(u,now,1),(turned/10+90000)%360000,4,1800,0);}}
     the_party(v,s,now);
     for(int i=0;i<voyage_crew(v)&&s.poses<MOST_POSES;i+=1){
         if(voyage_hand(v,i,c,0)==0){continue;}if(k==2&&i==0){continue;}
-        int kind=voyage_hand(v,i,c,7);int grip=110;if(kind==HAUL||kind==HEAVE||kind==RING){grip=1000;}else if(kind==HELM||kind==REEF||kind==FAST){grip=560;}else if(kind==TEND){grip=360;}
-        carry(s,carried_by(v.joint,i*54,grip,wave(now,390+i*7,i*700)/16,v.moods[i].face(kind,now,in_the_sun(s,v,i,c))));int way=0;if(voyage_hand(v,i,c,5)==1){way=3;}
+        int kind=voyage_hand(v,i,c,7);int grip=110;if(kind==HAUL||kind==HEAVE||kind==RING||kind==LINE){grip=1000;}else if(kind==HELM||kind==REEF||kind==FAST){grip=560;}else if(kind==TEND){grip=360;}else if(kind==HUG){grip=300;}else if(kind==CLIMB){grip=820;}
+        if(s.draws<MOST_DRAWS-6&&kind!=CLIMB){rope_in_hand(s,v.held[i]);}
+        List<int> body=carried_by(v.joint,i*54,grip,wave(now,390+i*7,i*700)/16,v.moods[i].face(kind,now,in_the_sun(s,v,i,c)));if(kind==CLIMB||v.grasps[i*2].hold>0){take_hold(body,v.joint,i*54,v.grasps[i*2],v.grasps[i*2+1]);}carry(s,body);int way=0;if(voyage_hand(v,i,c,5)==1){way=3;}
         draw_(s,18+voyage_hand(v,i,c,6),voyage_hand(v,i,c,1),voyage_hand(v,i,c,2),voyage_hand(v,i,c,3),voyage_hand(v,i,c,4),way+(s.poses<<16),0,0);
+        if(geared(v,i,now)){draw_(s,HARNESS+i-2,voyage_hand(v,i,c,1),voyage_hand(v,i,c,2),voyage_hand(v,i,c,3),voyage_hand(v,i,c,4),way+(s.poses<<16),0,0);}
     }
+    touched(v,now);s.f[7546]=v.presses.len();for(int i=0;i<v.presses.len();i+=1){Press q=v.presses[i];int o=7547+i*12;put3(s,o,q.at_);s.f[o+3]=q.back;put3(s,o+4,q.along);s.f[o+7]=q.fore;put3(s,o+8,q.give);s.f[o+11]=q.arc*262144+q.core*4096+q.reach;}
     int thrown=plunge(v,c);if(thrown>=0){draw_(s,39+m_min(thrown*10/75,11),0,0,0,0,3,0,0);}
     draw_(s,14,7730,0,0,-v.tiller,3,0,0);
     int st=sail_stage(v);int p=6+st;if(st>=7){p=26+st;}if(st==6&&voyage_read(v,6)==2){p=13;}int yaw=(fine/10+90000)%360000;
-    draw_(s,p,s.x,0,s.z,yaw,1,0,0);draw_(s,5,s.x,0,s.z,yaw,1,0,0);
-    s.f[24]=s.draws;s.f[601]=s.poses;
+    if(!under_way_(v,c)){draw_(s,p,s.x,0,s.z,yaw,1,0,0);}else{canvas(s,v,c);}draw_(s,5,s.x,0,s.z,yaw,1,0,0);
+    s.f[24]=s.draws;s.f[793]=s.poses;
 }
 export int stage_read(Stage s,int i){return s.f[i];}
 export int voyage_beacon(Voyage v,int i,int what){if(i<0){return beacon_count(v.ch);}return beacon_read(v.ch,i,what);}

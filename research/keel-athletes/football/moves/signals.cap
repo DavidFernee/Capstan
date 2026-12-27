@@ -1,0 +1,40 @@
+// Keel Football: signals. What the umpires do with their arms: field, boundary and goal.
+//
+// The shapes are the ones the umpiring handbooks put in words; SOURCES.md says which came from where. Signals shown there only as pictures (a mark, play on, advantage) are not
+// built. The hand's four fingers curl together, so a pointed finger is an open hand here; flags are for whoever draws the match to put in them. How long each is held is by eye.
+Stance stands_up_(){Stance p=standing_pose();trunk(p,0,2,0,0,3,0,0,0);leg_(p,LEFT_SIDE,3,5,0,7);leg_(p,RIGHT_SIDE,3,5,0,7);return p;}
+// One arm in a line: across, up and forward, hundredths. palm: which way it faces.
+void arm_in_line_(Stance p,int s,int x,int y,int z,P3 palm){int a=1-2*s;p.upper_arm(s,a*x,y,z);p.forearm(s,a*x,y,z+3);p.hand(s,a*x,y,z+3);p.palm(s,palm.x*a,palm.y,palm.z);p.fingers(s,60,80,100);}
+P3 dir_(int x,int y,int z){return p3(x,y,z);}
+void both_up_(Stance p){for(int s=0;s<2;s+=1){arm_in_line_(p,s,12,98,2,dir_(-20,0,98));}}
+// Hands before her face, palms facing each other: two for a goal, one for a behind.
+Stance clear_(int hands){Stance p=stands_up_();for(int s=0;s<2;s+=1){if(s==RIGHT_SIDE||hands==2){int a=1-2*s;puts(p,s,a*110,150,330,way(-a*98,0,10),way(0,96,28),40);}}return p;}
+// Hands at a place level with her shin on a lifted leg.
+Stance tripped_(int down){Stance p=stands_up_();trunk(p,0,30,0,0,42,0,0,10);leg_(p,RIGHT_SIDE,82,92,0,6);leg_(p,LEFT_SIDE,6,14,0,4);Physique b=drawn_for();Rig r=boned(b,p);P3 knee=r.shin[1].o;P3 foot=r.foot[1].o;
+    for(int s=0;s<2;s+=1){int a=1-2*s;P3 at=p3(knee.x+(foot.x-knee.x)*down/100+a*62*PER_MM,knee.y+(foot.y-knee.y)*down/100,knee.z+(foot.z-knee.z)*down/100+50*PER_MM);palm_to(b,p,s,at,way(-a*80,0,-60),way(-a*10,-90,40));p.fingers(s,260,100,200);}return p;}
+// Forearms level before her and going round each other's place: k is how far round, quarters of a turn.
+Stance rolls_(int k){Stance p=stands_up_();for(int s=0;s<2;s+=1){int a=1-2*s;int q=(k+2*s)%4;int up=0;int on=0;if(q==0){up=90;}if(q==1){on=90;}if(q==2){up=-90;}if(q==3){on=-90;}puts(p,s,-a*20,-110+up,350+on,way(0,-20,-98),way(-a*98,10,0),700);}return p;}
+// Taps the back of a hand held above her head with the other one.
+Stance touched_(int gap){Stance p=stands_up_();arm_in_line_(p,LEFT_SIDE,-14,98,8,dir_(98,0,-14));Physique b=drawn_for();Rig r=boned(b,p);P3 o=r.hand[0].put(0,-70*PER_MM,0);palm_to(b,p,RIGHT_SIDE,p3(o.x-(34+gap)*PER_MM,o.y-20*PER_MM,o.z),way(98,0,0),way(10,96,20));p.fingers(RIGHT_SIDE,60,80,100);return p;}
+Stance held_(int k){Stance p=stands_up_();if(k==0){both_up_(p);}if(k==1){arm_in_line_(p,RIGHT_SIDE,6,100,2,dir_(-98,0,0));}
+    if(k==2){arm_in_line_(p,LEFT_SIDE,100,2,2,dir_(0,-98,0));arm_in_line_(p,RIGHT_SIDE,100,2,2,dir_(0,-98,0));}
+    if(k==3){for(int s=0;s<2;s+=1){arm_in_line_(p,s,2,-4,100,dir_(0,20,98));int a=1-2*s;p.hand(s,0,96,30);p.palm(s,a*4,-20,98);}}
+    if(k==4){puts(p,RIGHT_SIDE,150,30,120,way(10,-90,-30),way(80,-10,-50),120);}
+    if(k==5){for(int s=0;s<2;s+=1){int a=1-2*s;puts(p,s,a*110,-330,185,way(0,0,-98),way(-a*80,-50,0),820);}}
+    if(k==6){puts(p,LEFT_SIDE,-90,-80,240,way(0,0,-98),way(-80,56,0),80);puts(p,RIGHT_SIDE,90,-80,320,way(0,0,-98),way(80,56,0),80);}
+    return p;}
+// Up to a signal, hold it, and down. The path between beats is a smooth curve, which swings past a place held by two beats far apart; two close ones at each end keep it still.
+Footy holds_(string name,Stance s,int up,int hold){Movement m=movement(name,BY_HAND,RIGHT_SIDE,0);m.beat(0,stands_up_(),BOTH_FEET);m.beat(up,s,BOTH_FEET);m.beat(up+80,s,BOTH_FEET);m.beat(up+hold-80,s,BOTH_FEET);m.beat(up+hold,s,BOTH_FEET);m.beat(2*up+hold,stands_up_(),BOTH_FEET);Footy f=footy_(m,FROM_STANDING,FROM_STANDING);f.ball_(0,BALL_NONE);return f;}
+Footy goes_(Movement m){Footy f=footy_(m,FROM_STANDING,FROM_STANDING);f.ball_(0,BALL_NONE);return f;}
+// Both flags: straight up, across each other above her head, up again, and down by her sides, three times.
+Footy waves_(int flags){string name="a goal, two flags";if(flags==1){name="a behind, one flag";}Movement m=movement(name,BY_HAND,RIGHT_SIDE,0);m.beat(0,stands_up_(),BOTH_FEET);int first=0;if(flags==1){first=1;}
+    for(int k=0;k<3;k+=1){int t=k*1300;Stance u=stands_up_();Stance x=stands_up_();Stance v=stands_up_();for(int s=first;s<2;s+=1){arm_in_line_(u,s,16,98,6,dir_(-98,0,0));u.fingers(s,900,0,800);arm_in_line_(x,s,-30,94,14+s*16,dir_(-98,0,0));x.fingers(s,900,0,800);arm_in_line_(v,s,100,-10,8,dir_(0,-98,0));v.fingers(s,900,0,800);}
+        m.beat(t+300,v,BOTH_FEET);m.beat(t+520,u,BOTH_FEET);m.beat(t+700,x,BOTH_FEET);m.beat(t+880,u,BOTH_FEET);m.beat(t+1080,v,BOTH_FEET);m.beat(t+1300,stands_up_(),BOTH_FEET);}return goes_(m);}
+Footy taps_(){Movement m=movement("touched",BY_HAND,RIGHT_SIDE,0);m.beat(0,stands_up_(),BOTH_FEET);for(int k=0;k<3;k+=1){m.beat(450+k*360,touched_(120),BOTH_FEET);m.beat(610+k*360,touched_(0),BOTH_FEET);}m.beat(1530,touched_(120),BOTH_FEET);m.beat(2000,stands_up_(),BOTH_FEET);return goes_(m);}
+Footy circles_(){Movement m=movement("holding the ball",BY_HAND,RIGHT_SIDE,0);m.beat(0,stands_up_(),BOTH_FEET);for(int k=0;k<9;k+=1){m.beat(400+k*110,rolls_(k%4),BOTH_FEET);}m.beat(1750,stands_up_(),BOTH_FEET);return goes_(m);}
+Footy trip_(){Movement m=movement("a trip",BY_HAND,RIGHT_SIDE,0);m.beat(0,stands_up_(),BOTH_FEET);m.beat(450,tripped_(30),LEFT_SIDE);m.beat(750,tripped_(55),LEFT_SIDE);m.beat(1100,tripped_(30),LEFT_SIDE);m.beat(1600,stands_up_(),BOTH_FEET);return goes_(m);}
+// Last disposal: a rope swung above her head.
+Footy lasso_(){Movement m=movement("last disposal",BY_HAND,RIGHT_SIDE,0);m.beat(0,stands_up_(),BOTH_FEET);for(int k=0;k<9;k+=1){Stance p=stands_up_();arm_in_line_(p,RIGHT_SIDE,20,90,10,dir_(0,0,98));int q=k%4;int x=0;int z=0;if(q==0){z=50;}if(q==1){x=50;}if(q==2){z=-50;}if(q==3){x=-50;}p.forearm(RIGHT_SIDE,-x,84,z);p.hand(RIGHT_SIDE,-x,84,z);m.beat(450+k*130,p,BOTH_FEET);}m.beat(2000,stands_up_(),BOTH_FEET);return goes_(m);}
+export Footy signal(int which){if(which==1){return holds_("all clear, a behind",clear_(1),400,900);}if(which==2){return waves_(2);}if(which==3){return waves_(1);}if(which==4){return holds_("no score",held_(6),400,900);}if(which==5){return taps_();}
+    if(which==6){return holds_("out of bounds",held_(1),350,1200);}if(which==7){return holds_("out on the full",held_(2),400,1200);}if(which==8){return lasso_();}if(which==9){return holds_("high contact",held_(4),350,900);}if(which==10){return holds_("in the back",held_(3),350,900);}
+    if(which==11){return holds_("holding the player",held_(5),350,900);}if(which==12){return circles_();}if(which==13){return trip_();}if(which==14){return holds_("the end of a quarter",held_(0),450,1200);}return holds_("all clear, a goal",clear_(2),400,900);}

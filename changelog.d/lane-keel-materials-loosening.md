@@ -1,0 +1,1 @@
+- Research prototype: Keel's materials library lets a clenched bolt's friction take part of each wave, until the timber dries and the clamp is lost.

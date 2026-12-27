@@ -1,0 +1,45 @@
+// Keel library: render/decals. Markings and stencils: small sharp drawings laid on a painted skin.
+//
+//   Decal d=decal(FAIR_SIDE,PORT,5900,1930,640,640,4);  d.ring(0,0,320,270,520);  d.shape(points,520);  d.words("NO STEP",0,0,60,9,560);  coat.decals.push(d);
+//
+// A Livery's own drawings are 6 mm to the square and the same on both sides, which would turn half the writing back to front. A decal has
+// a finer square of its own and a side of its own: PORT, STARBOARD or BOTH. It reads rightly from wherever it is looked at; on BOTH, and on the two faces of a fin, too.
+// It is drawn from its middle, r to the right as one reads and u up, mm. With ahead set, r points to the nose instead, so that a beast in it always runs forward.
+// tone: thousandths of the paint's own lightness, as in render/coats: markings in one quiet grey, as they are worn now.
+export const int PORT=1;export const int STARBOARD=-1;export const int BOTH=0;
+export struct Decal { int which;int hand;int at_;int up;int half;int tall;int cell;int w;int h;bool ahead;List<int> ink;
+    void dab(int i,int j,int part,int tone){int o=j*self.w+i;self.ink[o]=self.ink[o]+(tone-self.ink[o])*part/1000;}
+    // hand: 1 where reading to the right runs aft, -1 where it runs forward.
+    int tone(int x,int v,int hand){int r=x-self.at_;if(self.ahead){r=-r;}else{r=r*hand;}int u=v-self.up;if(r<= -self.half||r>=self.half||u<= -self.tall||u>=self.tall){return 1000;}int i=(r+self.half)/self.cell;int j=(u+self.tall)/self.cell;if(i>=self.w||j>=self.h){return 1000;}return self.ink[j*self.w+i];}
+    void ring(int r,int u,int out_,int in_,int tone){for(int j=0;j<self.h;j+=1){for(int i=0;i<self.w;i+=1){int a=i*self.cell+self.cell/2-self.half-r;int b=j*self.cell+self.cell/2-self.tall-u;int d=m_isqrt(a*a+b*b);int k=m_min((out_-d)*1000/self.cell+500,(d-in_)*1000/self.cell+500);if(in_<=0){k=(out_-d)*1000/self.cell+500;}if(k>0){self.dab(i,j,m_min(k,1000),tone);}}}}
+    // Any closed outline, r and u in turn. Four by four looks to a square.
+    void shape(List<int> p,int tone){int n=p.len()/2;for(int j=0;j<self.h;j+=1){for(int i=0;i<self.w;i+=1){int hit=0;for(int s=0;s<16;s+=1){int a=(i*8+s%4*2+1)*self.cell/8-self.half;int b=(j*8+s/4*2+1)*self.cell/8-self.tall;bool in_=false;int k=n-1;for(int q=0;q<n;q+=1){int y0=p[q*2+1];int y1=p[k*2+1];if((y0>b)!=(y1>b)&&a<(p[k*2]-p[q*2])*(b-y0)/(y1-y0)+p[q*2]){in_=!in_;}k=q;}if(in_){hit+=1;}}if(hit>0){self.dab(i,j,hit*1000/16,tone);}}}}
+    void stroke(int r0,int u0,int r1,int u1,int wide,int tone){int dx=r1-r0;int dv=u1-u0;int l2=m_max(dx*dx+dv*dv,1);int e=wide/2+self.cell;int c=self.cell;
+        for(int j=m_max((m_min(u0,u1)-e+self.tall)/c,0);j<=m_min((m_max(u0,u1)+e+self.tall)/c,self.h-1);j+=1){for(int i=m_max((m_min(r0,r1)-e+self.half)/c,0);i<=m_min((m_max(r0,r1)+e+self.half)/c,self.w-1);i+=1){int a=i*c+c/2-self.half-r0;int b=j*c+c/2-self.tall-u0;int t=m_clamp((a*dx+b*dv)*1024/l2,0,1024);int x=a-dx*t/1024;int y=b-dv*t/1024;int k=(wide*1000/2-m_isqrt((x*x+y*y)*1000000))/c+500;if(k>0){self.dab(i,j,m_min(k,1000),tone);}}}}
+    // A line of capitals and figures, its middle at r, u; high from foot to head.
+    void words(string s,int r,int u,int high,int wide,int tone){int n=s.len();int step=high*83/100;int x=r-(n*step-high*22/100)/2;for(int i=0;i<n;i+=1){List<int> l=letter_(s.slice(i,i+1));for(int k=0;k+3<l.len();k+=4){self.stroke(x+l[k]*high/60,u+l[k+1]*high/60-high/2,x+l[k+2]*high/60,u+l[k+3]*high/60-high/2,wide,tone);}x+=step;}}
+}
+export Decal decal(int which,int hand,int at_,int up,int wide,int tall,int cell){int w=wide/cell+1;int h=tall/cell+1;return new Decal{which:which,hand:hand,at_:at_,up:up,half:wide/2,tall:tall/2,cell:cell,w:w,h:h,ahead:false,ink:new List<int>(w*h,1000)};}
+// A letter as straight strokes on a grid 36 wide and 60 high.
+List<int> letter_(string c){
+    if(c=="A"){return nums("0 0 18 60 18 60 36 0 6 20 30 20");}if(c=="B"){return nums("0 0 0 60 0 60 26 60 26 60 34 52 34 52 34 40 34 40 26 32 26 32 0 32 26 32 36 24 36 24 36 8 36 8 28 0 28 0 0 0");}
+    if(c=="C"){return nums("36 50 26 60 26 60 10 60 10 60 0 50 0 50 0 10 0 10 10 0 10 0 26 0 26 0 36 10");}if(c=="D"){return nums("0 0 0 60 0 60 24 60 24 60 36 48 36 48 36 12 36 12 24 0 24 0 0 0");}
+    if(c=="E"){return nums("36 60 0 60 0 60 0 0 0 0 36 0 0 31 28 31");}if(c=="F"){return nums("36 60 0 60 0 60 0 0 0 31 28 31");}
+    if(c=="G"){return nums("36 50 26 60 26 60 10 60 10 60 0 50 0 50 0 10 0 10 10 0 10 0 26 0 26 0 36 10 36 10 36 28 36 28 20 28");}if(c=="H"){return nums("0 0 0 60 36 0 36 60 0 31 36 31");}
+    if(c=="I"){return nums("18 0 18 60");}if(c=="J"){return nums("36 60 36 10 36 10 26 0 26 0 10 0 10 0 0 10");}if(c=="K"){return nums("0 0 0 60 36 60 0 24 12 34 36 0");}
+    if(c=="L"){return nums("0 60 0 0 0 0 36 0");}if(c=="M"){return nums("0 0 0 60 0 60 18 26 18 26 36 60 36 60 36 0");}if(c=="N"){return nums("0 0 0 60 0 60 36 0 36 0 36 60");}
+    if(c=="O"||c=="0"){return nums("10 60 26 60 26 60 36 50 36 50 36 10 36 10 26 0 26 0 10 0 10 0 0 10 0 10 0 50 0 50 10 60");}if(c=="P"){return nums("0 0 0 60 0 60 26 60 26 60 36 52 36 52 36 36 36 36 26 28 26 28 0 28");}
+    if(c=="Q"){return nums("10 60 26 60 26 60 36 50 36 50 36 10 36 10 26 0 26 0 10 0 10 0 0 10 0 10 0 50 0 50 10 60 22 14 38 -4");}if(c=="R"){return nums("0 0 0 60 0 60 26 60 26 60 36 52 36 52 36 38 36 38 26 30 26 30 0 30 20 30 36 0");}
+    if(c=="S"){return nums("36 52 27 60 27 60 9 60 9 60 0 52 0 52 0 40 0 40 9 32 9 32 27 30 27 30 36 22 36 22 36 8 36 8 27 0 27 0 9 0 9 0 0 8");}if(c=="T"){return nums("0 60 36 60 18 60 18 0");}
+    if(c=="U"){return nums("0 60 0 10 0 10 10 0 10 0 26 0 26 0 36 10 36 10 36 60");}if(c=="V"){return nums("0 60 18 0 18 0 36 60");}if(c=="W"){return nums("0 60 8 0 8 0 18 36 18 36 28 0 28 0 36 60");}
+    if(c=="X"){return nums("0 0 36 60 0 60 36 0");}if(c=="Y"){return nums("0 60 18 30 36 60 18 30 18 30 18 0");}if(c=="Z"){return nums("0 60 36 60 36 60 0 0 0 0 36 0");}
+    if(c=="1"){return nums("8 48 20 60 20 60 20 0");}if(c=="2"){return nums("0 50 10 60 10 60 26 60 26 60 36 50 36 50 36 38 36 38 0 0 0 0 36 0");}if(c=="3"){return nums("0 52 9 60 9 60 27 60 27 60 36 52 36 52 36 40 36 40 27 32 27 32 14 32 27 32 36 24 36 24 36 8 36 8 27 0 27 0 9 0 9 0 0 8");}
+    if(c=="4"){return nums("28 0 28 60 28 60 0 18 0 18 38 18");}if(c=="5"){return nums("34 60 4 60 4 60 1 34 1 34 26 36 26 36 36 26 36 26 36 10 36 10 26 0 26 0 9 0 9 0 0 8");}if(c=="6"){return nums("32 60 14 52 14 52 0 28 0 28 0 10 0 10 10 0 10 0 26 0 26 0 36 10 36 10 36 24 36 24 26 34 26 34 6 34");}
+    if(c=="7"){return nums("0 60 36 60 36 60 12 0");}if(c=="8"){return nums("9 60 27 60 27 60 35 52 35 52 35 40 35 40 27 32 27 32 9 32 9 32 1 40 1 40 1 52 1 52 9 60 27 32 36 23 36 23 36 8 36 8 27 0 27 0 9 0 9 0 0 8 0 8 0 23 0 23 9 32");}
+    if(c=="9"){return nums("4 0 22 8 22 8 36 32 36 32 36 50 36 50 26 60 26 60 10 60 10 60 0 50 0 50 0 36 0 36 10 26 10 26 30 26");}if(c=="-"){return nums("6 30 30 30");}if(c=="."){return nums("17 0 19 2");}return new List<int>();}
+// A smooth closed outline through points given in thousandths, scaled to size mm and set with its middle at nought.
+export List<int> outline(string s,int size){List<int> p=nums(s);int n=p.len()/2;int x0=1000000;int x1=-x0;int y0=x0;int y1=x1;for(int i=0;i<n;i+=1){x0=m_min(x0,p[i*2]);x1=m_max(x1,p[i*2]);y0=m_min(y0,p[i*2+1]);y1=m_max(y1,p[i*2+1]);}List<int> l=new List<int>();
+    for(int i=0;i<n;i+=1){int a=(i+n-1)%n*2;int b=i*2;int c=(i+1)%n*2;int d=(i+2)%n*2;for(int k=0;k<6;k+=1){l.push((bend_(p[a],p[b],p[c],p[d],k,6)-(x0+x1)/2)*size/1000);l.push((bend_(p[a+1],p[b+1],p[c+1],p[d+1],k,6)-(y0+y1)/2)*size/1000);}}return l;}
+// Australia's mark on her aircraft: a ring, and a red kangaroo going forward in it. The beast is drawn here freehand; it is not traced from the Air Force's.
+const string KANGAROO="985 640 1000 600 960 575 900 570 865 540 850 480 800 425 822 372 872 352 900 330 880 318 830 325 775 345 735 372 700 330 655 300 600 285 560 262 600 215 665 170 740 130 800 112 850 118 858 96 800 78 725 85 640 120 560 165 490 215 445 275 440 320 395 355 340 372 270 365 190 335 110 290 40 232 0 190 5 215 60 285 140 355 230 415 320 460 400 505 490 550 580 570 670 575 740 585 790 615 815 660 825 705 790 765 778 815 800 822 838 780 858 745 862 800 880 828 902 800 900 745 912 712 950 680";
+export Decal kangaroo_roundel(int which,int hand,int at_,int up,int across,int tone){Decal d=decal(which,hand,at_,up,across+16,across+16,4);d.ahead=true;d.ring(0,0,across/2,across*39/100,tone);d.shape(outline(KANGAROO,across*68/100),tone);return d;}

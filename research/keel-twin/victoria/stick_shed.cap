@@ -1,0 +1,30 @@
+// The Marmalake/Murtoa Grain Store No. 1, the Stick Shed, 1941-42. On the Victorian and the National Heritage Lists.
+//
+// Published: 265 m long (others say 270 and 280), 60.5 m wide, 19 to 20 m high at the ridge; 560 poles of mountain ash, 56 rows of 10, unmilled, set in the ground with a
+// concrete floor 100 mm thick cast round them; a light timber roof, hipped, of corrugated iron; braces of steel rod. Built in four months for wheat that war kept from sailing.
+// SUPPOSED: how thick the poles are, how they are spaced across, the height of the walls, every timber of the roof, where the rods run, the doors, the vent along the ridge.
+// No wheat is in it: it stands empty now. Axes: long way along x, y up from the floor.
+export const int SHED_LONG=265000;export const int SHED_WIDE=60500;export const int SHED_HIGH=19500;export const int POLES=560;const int SH_WALL=2600;const int SH_ROWS=56;const int SH_POLE=200;const int SH_HIP=20000;
+export Shape shed_pole(){return rod_shape(mm_(SH_POLE*2-60));}
+int shed_roof_(int z){return SHED_HIGH-(SHED_HIGH-SH_WALL)*m_abs(z)/(SHED_WIDE/2);}
+int shed_over_(int x,int z){int e=SHED_LONG/2-m_abs(x);int h=shed_roof_(z);return m_min(h,SH_WALL+(SHED_HIGH-SH_WALL)*e/SH_HIP);}
+export int pole_spacing(){return (SHED_LONG-5000)/(SH_ROWS-1);}
+export int pole_apart(){return 6050;}
+export Made stick_shed(){
+    Made m=new_made();Soup s=m.s;int h=SHED_LONG/2;int w=SHED_WIDE/2;int bark=0xB8A486;int tin=0xA6A29A;
+    block_of(s,CAST_CONCRETE,0x9A958A,-h+30,-100,-w+30,h-30,40,w-30);for(int e=-1;e<=1;e+=2){block_of(s,CAST_CONCRETE,0x9A958A,m_min(e*h,e*(h+3000)),-60,-2400,m_max(e*h,e*(h+3000)),-20,2400);}
+    // Walls of iron on a timber frame; a tall door in each end and three along each side.
+    for(int i=0;i<4;i+=1){Side f=of_box(i,-h,-w,h,w,0);List<Gap> g=no_gaps();if(i%2==1){g.push(gap(0,4200,0,SH_WALL-60,LINTEL,EMPTY));}else{for(int k=-1;k<=1;k+=1){g.push(gap(k*80000,1500,0,2200,LINTEL,EMPTY));}}f.lined(s,SHEET_IRON,tin,SH_WALL,g,60,SHEET_IRON,tin,60);for(int k=0;k<=f.long_/4700;k+=1){int x=-f.long_/2+k*4700;bool way=false;for(int j=0;j<g.len();j+=1){if(m_abs(x-g[j].mid)<g[j].wide/2+200){way=true;}}if(!way){f.slab(s,JOINERY,0x8A7458,x-60,x+60,0,SH_WALL,-180,-60);}}}
+    // The roof: four slopes of iron, open by a hand's breadth under a cap along the ridge, with sheets that let light through between the others: where they are, and how many, is supposed.
+    int r=h-SH_HIP;for(int e=-1;e<=1;e+=2){int zv=e*350;int hv=shed_roof_(350);int n=44;for(int i=0;i<n;i+=1){int a=-r+r*2*i/n;int b=-r+r*2*(i+1)/n;bool lit=i%2==1;int z1=e*w;int z2=e*18000;int z3=e*13500;if(!lit){quad(s,0,SHEET_IRON,tin,p3(a,SH_WALL,z1),p3(b,SH_WALL,z1),p3(b,hv,zv),p3(a,hv,zv),0,0,9,9);}else{quad(s,0,SHEET_IRON,tin,p3(a,SH_WALL,z1),p3(b,SH_WALL,z1),p3(b,shed_roof_(z2),z2),p3(a,shed_roof_(z2),z2),0,0,9,9);quad(s,0,CLEAR,0xFFFFFF,p3(a,shed_roof_(z2),z2),p3(b,shed_roof_(z2),z2),p3(b,shed_roof_(z3),z3),p3(a,shed_roof_(z3),z3),0,0,9,9);quad(s,0,SHEET_IRON,tin,p3(a,shed_roof_(z3),z3),p3(b,shed_roof_(z3),z3),p3(b,hv,zv),p3(a,hv,zv),0,0,9,9);}}
+        for(int q=-1;q<=1;q+=2){tri(s,0,SHEET_IRON,tin,p3(q*h,SH_WALL,e*w),0,0,p3(q*r,SH_WALL,e*w),0,0,p3(q*r,SHED_HIGH,0),0,0);tri(s,0,SHEET_IRON,tin,p3(q*h,SH_WALL,e*w),0,0,p3(q*h,SH_WALL,0),0,0,p3(q*r,SHED_HIGH,0),0,0);}
+        quad(s,0,SHEET_IRON,tin,p3(-r,hv+130,e*900),p3(r,hv+130,e*900),p3(r,SHED_HIGH+230,0),p3(-r,SHED_HIGH+230,0),0,0,9,9);}
+    // The poles: ten to a row, five each side of the way down the middle, each a little crooked, none quite like its neighbour. On each row a pair of rafters, and a tie.
+    int along=pole_spacing();for(int i=0;i<SH_ROWS;i+=1){int x=-(SH_ROWS-1)*along/2+i*along;for(int e=-1;e<=1;e+=2){for(int k=0;k<5;k+=1){int z=e*(pole_apart()/2+k*pole_apart());if(k==4){z=e*(pole_apart()/2+4*pole_apart()-300);}int no=i*20+k*2+(e+1)/2;int lean=dice(no,5)*160/1023-80;int side_=dice(no,6)*160/1023-80;int fat=SH_POLE-25+dice(no,7)*50/1023;int top=shed_over_(x,z)-330;List<P3> c=new List<P3>();for(int j=0;j<=3;j+=1){int bow=m_sin(j*2048/3)*(dice(no,8)*120/1023-60)/16384;c.push(p3(x+lean*j/3+bow,(top)*j/3-(3-j)/3*60,z+side_*j/3-bow));}for(int j=0;j<3;j+=1){tube(s,JOINERY,shade_by(bark,85+dice(no,9)*30/1023),c[j],c[j+1],fat-j*18,fat-(j+1)*18,12,true);}}
+            // Rafters, broken at the hips by the roof itself.
+            int e_=SHED_LONG/2-m_abs(x);if(e_>=SH_HIP){tube(s,JOINERY,0x9A8262,p3(x,SH_WALL-90,e*(w-100)),p3(x,SHED_HIGH-190,0),95,80,8,true);tube(s,METAL,0x5A4A40,p3(x,shed_roof_(9000)-300,e*9000),p3(x,shed_roof_(9000)-300,0),13,13,5,false);}else{int hh=shed_over_(x,0);int zz=w*(SHED_HIGH-hh)/(SHED_HIGH-SH_WALL);tube(s,JOINERY,0x9A8262,p3(x,SH_WALL-90,e*(w-100)),p3(x,hh-190,e*zz),95,80,8,true);tube(s,JOINERY,0x9A8262,p3(x,hh-190,e*zz),p3(x,hh-190,0),80,80,8,true);}}
+        // Rods crossed between every eighth pair of rows.
+        if(i%8==3){for(int e=-1;e<=1;e+=2){for(int k=0;k<4;k+=1){int z=e*(pole_apart()/2+k*pole_apart());int t=shed_over_(x+along,z)-500;tube(s,METAL,0x5A4A40,p3(x,2700,z),p3(x+along,t,z),12,12,5,false);tube(s,METAL,0x5A4A40,p3(x,t,z),p3(x+along,2700,z),12,12,5,false);}}}}
+    // Purlins along the slopes.
+    for(int e=-1;e<=1;e+=2){for(int k=1;k<20;k+=1){int z=e*w*k/20;int y=shed_roof_(z);int x=SHED_LONG/2-(y-SH_WALL)*SH_HIP/(SHED_HIGH-SH_WALL);block_of(s,JOINERY,0x9A8262,-x+100,y-110,z-40,x-100,y-20,z+40);}for(int k=1;k<8;k+=1){int x=e*(h-SH_HIP*k/8);int y=SH_WALL+(SHED_HIGH-SH_WALL)*k/8;int z=w*(8-k)/8;block_of(s,JOINERY,0x9A8262,x-40,y-110,-z+100,x+40,y-20,z-100);}}
+    m.rooms.push(p3(0,40,0));m.rooms.push(p3(-120000,40,20000));m.rooms.push(p3(120000,40,-20000));m.rooms.push(p3(60000,40,29000));return m;}

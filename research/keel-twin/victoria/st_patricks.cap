@@ -1,0 +1,28 @@
+// St Patrick's Cathedral, East Melbourne, 1858 to 1897, by W. W. Wardell; the spires 1936 to 1940. Victorian Heritage Register H0008, places/355.
+//
+// Published (Wikipedia, from the cathedral): 103.6 m long, 56.4 m across the transepts, 25.3 m across the nave; nave and transepts 28.9 m high; the middle spire 105 m, the two at
+// the front 61.9 m. Register and its impact statement of 2026: bluestone with sandstone dressings and spires, slate; a cross with aisles to nave and transepts, a passage round the sanctuary and seven chapels.
+// SUPPOSED: that 28.9 m is to the ridge and that the spires' heights take in their crosses; the bays; how the 25.3 m divide; every other height; windows, doors, tracery, timbers.
+// MISSING: carving, stained glass, pinnacled parapets, the sacristies, the organ, the choir stalls, statues, the painted sanctuary.
+// Axes: the front looks to -z, which there is west, and as one faces it +x is on the left (north). mm.
+export const int PATRICK_LONG=103600;export const int PATRICK_ACROSS=56400;export const int PATRICK_NAVE=25300;export const int PATRICK_HIGH=28900;export const int PATRICK_SPIRE=105000;export const int PATRICK_FRONT=61900;
+const int P_MID=61000;const int P_APSE=84000;const int P_TOWER=7500;const int P_LEVEL=300;const int P_RISE=600;
+export Aisled patrick_figures(){return aisled(6050,PATRICK_NAVE/2,900,19500,PATRICK_HIGH);}
+export Made st_patricks(){
+    Made m=new_made();Soup s=m.s;Aisled a=patrick_figures();int w=a.wide;int h=a.half;int t=a.thick;
+    Soup nave=soup();int long_=P_MID-h;a.arm(nave,long_,P_TOWER,P_MID-w,7,6,2);a.front(nave,h-t,1,7,P_LEVEL);set_down_(s,nave,0,0,P_MID,long_,h);
+    int side_=PATRICK_ACROSS/2-h;for(int k=1;k<=3;k+=2){Soup q=soup();a.arm(q,side_,t,PATRICK_ACROSS/2-w,3,2,1);a.front(q,h,1,6,P_LEVEL);block_of(q,ASHLAR,0x6A6C6A,-2600,-50,-900,2600,150,40);set_down_(s,q,k,0,P_MID,side_,h);}
+    Soup choir=soup();int back=P_APSE-P_MID-h;a.arm(choir,back,0,P_APSE-P_MID-w,3,2,0);set_down_(s,choir,2,0,P_MID,back,h);a.corners(s,0,P_MID);a.chevet(s,0,P_APSE,7,PATRICK_LONG-P_APSE,m.rooms,P_LEVEL);
+    // The crossing: four arches, the tower on them, a boarded ceiling under its floor.
+    a.crossing(s,P_MID,24500);
+    belfry(s,a,-h,P_MID-h,h,P_MID+h,a.eave+11500,46500,1100,true);spire(s,a.pale,p3(0,0,P_MID),h,46500,PATRICK_SPIRE);
+    a.pair(s,m.rooms,P_TOWER,P_LEVEL,24500,37000,PATRICK_FRONT,a.pale);
+    block_of(s,ASHLAR,0x6A6C6A,-3000,-50,-900,3000,150,40);
+    // Floors, seats, the altar on its steps under the tower, the high altar.
+    int floor=0xB4A48C;tiles_(s,-w+300,200,w-300,P_MID,P_LEVEL,floor);tiles_(s,-PATRICK_ACROSS/2+200,P_MID-w+300,PATRICK_ACROSS/2-200,P_MID+w-300,P_LEVEL,floor);tiles_(s,-w+300,P_MID+w-400,w-300,P_APSE+10,P_LEVEL,floor);
+    cathedral_pews_(s,-4300,-900,11500,53000,P_LEVEL);cathedral_pews_(s,900,4300,11500,53000,P_LEVEL);
+    for(int k=0;k<4;k+=1){int r=5000-k*400;block_of(s,MASONRY,0xD8CFBC,-r+600,P_LEVEL-10,P_MID-r+1200,r-600,P_LEVEL+(k+1)*150,P_MID+r);}int alt=P_LEVEL+600;block_of(s,MASONRY,0xE8E2D6,-1300,alt,P_MID-300,1300,alt+930,P_MID+700);block_of(s,MASONRY,0xF0EBE0,-1450,alt+930,P_MID-400,1450,alt+1030,P_MID+800);
+    for(int k=0;k<4;k+=1){block_of(s,MASONRY,0xCFC4AE,-4300,P_LEVEL-10,75000+k*400,4300,P_LEVEL+(k+1)*150,P_APSE+1500);}block_of(s,MASONRY,0xE8E2D6,-1700,alt,82500,1700,alt+1000,83700);block_of(s,MASONRY,0xDDD2BC,-1900,alt+1000,83300,1900,alt+3000,83700);turned(s,MASONRY,0xDDD2BC,p3(0,alt+3000,83500),nums("420 0 420 1800 520 1820 520 2000 0 4200"),8,false);for(int k=-3;k<=3;k+=1){if(k!=0){tube(s,BRASS,0xB08A3A,p3(k*450,alt+1000,83000),p3(k*450,alt+1500,83000),35,20,8,false);tube(s,PLASTER,0xF2EAD8,p3(k*450,alt+1500,83000),p3(k*450,alt+1900,83000),18,18,6,true);}}
+    for(int k=0;k<7;k+=1){for(int e=-1;e<=1;e+=2){P3 o=p3(e*3500,9000,11000+k*6778);tube(s,METAL,0x3A3630,p3(o.x,19000,o.z),p_add(o,0,500,0),14,14,5,false);turned(s,BRASS,0x8A6A34,p3(o.x,0,o.z),nums("0 8500 240 8650 260 8700 260 9250 120 9500 0 9520"),8,false);}}
+    m.rooms.push(p3(0,P_LEVEL,10000));for(int e=-1;e<=1;e+=2){m.rooms.push(p3(e*8800,P_LEVEL,30000));m.rooms.push(p3(e*22000,P_LEVEL,P_MID));m.rooms.push(p3(e*20000,P_LEVEL,P_MID-9000));m.rooms.push(p3(e*8800,P_LEVEL,78000));}m.rooms.push(p3(0,P_LEVEL+600,79000));m.rooms.push(p3(0,P_LEVEL,P_APSE+8800));
+    return m;}

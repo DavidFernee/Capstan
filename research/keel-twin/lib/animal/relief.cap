@@ -1,0 +1,118 @@
+// Keel library: animal/relief. What shows through a horse's skin: veins, tendons, the furrows between muscles, ribs, creases.
+//
+//   Relief r=relief();     Dent d=r.at_(region,x,y);      d.dx,d.dy: slope, 1/16384;   d.high: sixteenths of a mm
+//
+// Drawn once, as lines on flat maps of the pattern horse seen from its side: trunk, head, neck, forearm and gaskin, cannons. The renderer looks
+// each pixel's place up and tips the surface by it, so a vein three millimetres high costs no triangles. The lines are laid from general
+// knowledge of a horse's anatomy, by eye; nothing measured them.
+export const int R_TRUNK=0;export const int R_HEAD=1;export const int R_NECK=2;export const int R_CANNON=3;export const int R_SHANK=4;export const int R_FOREARM=5;export const int R_GASKIN=6;
+export struct Dent { int dx;int dy;int high; }
+export struct Chart { int x0;int y0;int w;int h;int step;List<int> v;           // step: sixteenths of a mm
+    int look(int i,int j){if(i<0||j<0||i>=self.w||j>=self.h){return 0;}return self.v[j*self.w+i];}
+    // A muscle under the skin: a rounded body along a line, wide mm to each side at its fullest and high mm proud, narrowing to both its ends. Where two lie
+    // together the higher shows, so that they meet in a fold as muscles do. first, last: how full it is at each end, thousandths.
+    void muscle(string s,int wide,int high,int first,int last){List<int> p=nums(s);int n=p.len()/2;int lx=99999;int ly=99999;int hx=-99999;int hy=-99999;for(int i=0;i<n;i+=1){lx=m_min(lx,p[i*2]);hx=m_max(hx,p[i*2]);ly=m_min(ly,p[i*2+1]);hy=m_max(hy,p[i*2+1]);}
+        int st=self.step;int i0=m_max((lx-wide-self.x0)*16/st,0);int i1=m_min((hx+wide-self.x0)*16/st,self.w-1);int j0=m_max((ly-wide-self.y0)*16/st,0);int j1=m_min((hy+wide-self.y0)*16/st,self.h-1);
+        for(int j=j0;j<=j1;j+=1){for(int i=i0;i<=i1;i+=1){int x=self.x0*16+i*st;int y=self.y0*16+j*st;x+=(drift(x/16,y/16,120)-500)*16*9/500;y+=(drift(y/16+900,x/16,120)-500)*16*7/500;int best=1<<40;int where_=0;
+            for(int k=0;k+1<n;k+=1){int ax=p[k*2]*16;int ay=p[k*2+1]*16;int ex=p[k*2+2]*16-ax;int ey=p[k*2+3]*16-ay;int t=m_clamp(((x-ax)*ex+(y-ay)*ey)*1024/m_max(ex*ex+ey*ey,1),0,1024);int dx=x-ax-ex*t/1024;int dy=y-ay-ey*t/1024;int d=dx*dx+dy*dy;if(d<best){best=d;where_=(k*1024+t)*1000/((n-1)*1024);}}
+            int full=0;if(where_<450){int u=where_*1000/450;full=first+(1000-first)*u/1000*(2000-u)/1000;}else{int u=(1000-where_)*1000/550;full=last+(1000-last)*u/1000*(2000-u)/1000;}
+            int r=m_max(wide*16*full/1000,16);int q=best*1024/(r*r);if(q>=1024){continue;}int f=1024-q;f=f*f/1024*(3072-2*f)/1024;int o=j*self.w+i;int a=self.v[o];int b=high*256*(full+1000)/2000*f/1024;int near_=m_max(420-m_abs(a-b),0);if(a==0||b==0){near_=0;}self.v[o]=m_max(a*1,b)+near_*near_/1680;}}}
+    // The skin over it all: it does not follow a fold to the bottom.
+    void skinned(int times){for(int k=0;k<times;k+=1){List<int> o=new List<int>(self.v.len(),0);for(int j=1;j+1<self.h;j+=1){for(int i=1;i+1<self.w;i+=1){int a=j*self.w+i;o[a]=o[a]*0+(self.v[a]*4+(self.v[a-1]+self.v[a+1]+self.v[a-self.w]+self.v[a+self.w])*2+self.v[a-self.w-1]+self.v[a-self.w+1]+self.v[a+self.w-1]+self.v[a+self.w+1])/16;}}for(int i=0;i<o.len();i+=1){self.v[i]=self.v[i]*0+o[i];}}}
+    // A line of ridge (high>0) or furrow (high<0), 1/256 of a mm high, wide mm to each side, thinning to both its ends.
+    void line(string s,int wide,int high){List<int> p=nums(s);int n=p.len()/2;int lx=99999;int ly=99999;int hx=-99999;int hy=-99999;for(int i=0;i<n;i+=1){lx=m_min(lx,p[i*2]);hx=m_max(hx,p[i*2]);ly=m_min(ly,p[i*2+1]);hy=m_max(hy,p[i*2+1]);}
+        int st=self.step;int i0=m_max((lx-wide-6-self.x0)*16/st,0);int i1=m_min((hx+wide+6-self.x0)*16/st,self.w-1);int j0=m_max((ly-wide-6-self.y0)*16/st,0);int j1=m_min((hy+wide+6-self.y0)*16/st,self.h-1);
+        for(int j=j0;j<=j1;j+=1){for(int i=i0;i<=i1;i+=1){int x=self.x0*16+i*st;int y=self.y0*16+j*st;x+=(drift(x/16,y/16,46)-500)*16*3/500;y+=(drift(y/16+900,x/16,46)-500)*16*3/500;int best=1<<30;int where_=0;
+            for(int k=0;k+1<n;k+=1){int ax=p[k*2]*16;int ay=p[k*2+1]*16;int ex=p[k*2+2]*16-ax;int ey=p[k*2+3]*16-ay;int t=m_clamp(((x-ax)*ex+(y-ay)*ey)*1024/m_max(ex*ex+ey*ey,1),0,1024);int dx=x-ax-ex*t/1024;int dy=y-ay-ey*t/1024;int d=dx*dx+dy*dy;if(d<best){best=d;where_=(k*1024+t)*1000/((n-1)*1024);}}
+            int r=wide*16*(550+m_min(m_min(where_,1000-where_)*3,450))/1000;int q=best*1024/m_max(r*r,1);if(q>=1024){continue;}int f=(1024-q)*(1024-q)/1024;int o=j*self.w+i;self.v[o]=self.v[o]+high*f/1024*(400+m_min(m_min(where_,1000-where_)*5,600))/1000;}}}
+}
+Chart chart_(int x0,int y0,int x1,int y1,int step){int w=(x1-x0)*16/step+1;int h=(y1-y0)*16/step+1;return new Chart{x0:x0,y0:y0,w:w,h:h,step:step,v:new List<int>(w*h,0)};}
+export struct Relief { List<Chart> maps;
+    Dent at_(int region,int x,int y){Chart c=self.maps[0];if(region>0&&region<9){c=self.maps[region];}int u=(x-c.x0*16)*256/c.step;int v=(y-c.y0*16)*256/c.step;int i=u>>8;int j=v>>8;if(i<1||j<1||i+3>c.w||j+3>c.h){return new Dent{dx:0,dy:0,high:0};}int f=u&255;int g=v&255;
+        int a=c.look(i,j);int b=c.look(i+1,j);int d=c.look(i,j+1);int e=c.look(i+1,j+1);
+        // Slopes at the four corners, carried smoothly between them.
+        int xa=b-c.look(i-1,j);int xb=c.look(i+2,j)-a;int xd=e-c.look(i-1,j+1);int xe=c.look(i+2,j+1)-d;int ya=d-c.look(i,j-1);int yb=e-c.look(i+1,j-1);int yd=c.look(i,j+2)-a;int ye=c.look(i+1,j+2)-b;
+        int dx=((xa*(256-f)+xb*f)*(256-g)+(xd*(256-f)+xe*f)*g)/65536;int dy=((ya*(256-f)+yb*f)*(256-g)+(yd*(256-f)+ye*f)*g)/65536;
+        return new Dent{dx:dx*512/c.step,dy:dy*512/c.step,high:((a*(256-f)+b*f)*(256-g)+(d*(256-f)+e*f)*g)/65536/16};}
+    // The same with the horse at work. Each muscle has its own place, and pulls in its own time (f from o: animal/soft, W_). One that pulls draws in along
+    // its length, so that its flesh bunches towards its middle, stands out, and shows its strands; one that does not lies slack and shows less than at rest.
+    Dent worked(int region,int x,int y,bool off_,List<int> f,int o){int k=0;if(off_){k=1;}
+        if(region==0){Work w=new Work{x:x/16,y:y/16,all:0,pull:0,dx:0,dy:0};
+            w.of(-330,1400,-450,1060,130,f[o+W_TRICEPS+k]);w.of(-403,1488,-570,1180,110,f[o+W_SHOULDER+k]);w.of(-660,1196,-540,990,90,f[o+W_THROAT+k]);w.of(-500,1500,-250,1452,60,f[o+W_CREST+k]);
+            w.of(250,1490,570,1384,120,f[o+W_GLUTE+k]);w.of(310,1420,430,1060,100,f[o+W_QUAD+k]);w.of(574,1450,450,1040,110,f[o+W_BICEPS+k]);w.of(710,1400,540,940,90,f[o+W_HAM+k]);
+            int all=m_max(w.all,1000);int pull=w.pull/all;int g=1000+(pull*85/100-90)*m_min(w.all,1000)/1000;int px=x/16;if(px>-330&&px<270){g+=f[o+W_RIBS]*40/100;}if(px>90&&px<330){g+=f[o+W_FLANK]*35/100;}
+            return self.both_(0,7,x+w.dx*16/all,y+w.dy*16/all,g,pull*15/10);}
+        if(region==R_NECK){int px=x/16;int py=y/16;int top=m_clamp((py+25)*20,0,1000);int pull=(f[o+W_CREST+k]*top+f[o+W_THROAT+k]*(1000-top))/1000;int in_=m_clamp((px-20)*4,0,1000);return self.both_(2,8,x+(px-330)*pull/1000*16*9/100,y,(930+pull*80/100)*in_/1000,pull*13/10*in_/1000);}      // it fades where the neck runs into the shoulder
+        if(region>=5&&region<7){int pull=f[o+W_ARM+k];if(region==6){pull=f[o+W_GASKIN+k];}Dent d=self.at_(region,x,y);int g=930+pull*5/10;return new Dent{dx:d.dx*g/1000,dy:d.dy*g/1000,high:d.high};}
+        return self.at_(region,x,y);}
+    // One chart, and another over it that shows only as far as the muscle pulls.
+    Dent both_(int under,int over,int x,int y,int g,int w){Dent d=self.at_(under,x,y);if(w<=0){return new Dent{dx:d.dx*g/1000,dy:d.dy*g/1000,high:d.high*g/1000};}Dent e=self.at_(over,x,y);return new Dent{dx:(d.dx*g+e.dx*w)/1000,dy:(d.dy*g+e.dy*w)/1000,high:(d.high*g+e.high*w)/1000};}
+}
+// Gathers, for one place on the trunk, what every muscle near it is doing: each lies along a line, and reaches so far to either side.
+struct Work { int x;int y;int all;int pull;int dx;int dy;
+    void of(int ax,int ay,int bx,int by,int wide,int p){int ex=bx-ax;int ey=by-ay;int t=m_clamp(((self.x-ax)*ex+(self.y-ay)*ey)*1000/(ex*ex+ey*ey),0,1000);int gx=self.x-ax-ex*t/1000;int gy=self.y-ay-ey*t/1000;int q=(gx*gx+gy*gy)*1000/(wide*wide*3);if(q>=1000){return;}
+        int w=(1000-q)*(1000-q)/1000;self.all+=w;self.pull+=w*p;int s=w*p/1000*(t-500)/1000*13/100;self.dx+=s*ex;self.dy+=s*ey;}
+}
+export Relief relief(){List<Chart> l=new List<Chart>();
+    // ---- the trunk, shoulder and thigh: along the horse from its middle, and up from the ground ----
+    Chart t=chart_(-820,780,900,1640,48);
+    // shoulder
+    t.muscle("-430 1500 -490 1392 -566 1262 -612 1186 ",58,8,500,600);                 // in front of the blade's spine
+    t.muscle("-376 1476 -424 1384 -490 1262 -548 1172 ",70,11,500,500);                // behind it
+    t.muscle("-424 1360 -478 1256 -536 1150 -540 1110 ",44,11,300,400);                 // from the spine to the arm
+    t.muscle("-318 1410 -336 1290 -386 1160 -446 1056 ",112,15,450,350);t.muscle("-400 1290 -424 1200 -444 1120 -454 1050 ",66,16,300,450);t.muscle("-530 1196 -478 1126 -444 1056 ",66,14,400,500);     // the three parts of the triceps
+    t.muscle("-660 1196 -610 1130 -556 1078 -510 1040 ",66,12,600,400);t.muscle("-672 1130 -632 1056 -580 1000 -530 975 ",60,11,600,500);                                                         // the front of the arm; the breast
+    // trunk
+    t.muscle("-340 1440 -180 1430 0 1434 160 1450 290 1468 ",70,8,500,700);t.muscle("-330 1320 -230 1366 -100 1392 60 1412 ",120,5,700,200);                                                      // along the back; the broad sheet behind the shoulder
+    t.muscle("-440 1000 -300 980 -120 980 60 996 210 1040 ",60,7,600,200);                                                                                                                         // under the breastbone
+    for(int i=0;i<4;i+=1){int x=-300+i*56;t.muscle($"{x} {1066+i*8} {x+22} {1108+i*8} {x+30} {1164+i*8} ",30,4,600,200);}                                                                            // the saw's teeth
+    t.muscle("-200 1100 -60 1130 80 1170 190 1228 270 1310 ",110,5,300,400);
+    for(int i=4;i<11;i+=1){int x=-292+i*45;t.muscle($"{x} {1386-i*2} {x+24} {1300} {x+38} {1210+i*5} {x+30} {1130+i*9} ",20,1+i/4,200,200);}                                                          // the last ribs, just to be made out
+    // rump and thigh
+    t.muscle("300 1512 268 1466 262 1416 280 1350 ",74,8,500,300);                                                                                                                                         // the point of the hip
+    t.muscle("250 1490 360 1478 470 1436 570 1350 ",150,9,700,600);t.muscle("290 1410 350 1310 410 1200 440 1090 ",110,9,600,400);                                                                 // over the hip; from the point of the hip to the knee
+    t.muscle("300 1452 372 1390 440 1300 480 1200 ",160,9,700,500);t.muscle("440 1290 452 1220 440 1140 414 1060 ",120,9,700,500);
+    t.muscle("574 1480 584 1360 556 1240 506 1130 440 1036 ",104,9,700,700);t.muscle("660 1450 660 1320 626 1200 574 1090 516 970 ",104,9,700,700);t.muscle("730 1410 730 1280 694 1160 634 1050 566 930 ",78,8,650,600);       // the thigh's biceps, in two parts, and the hamstring behind
+    t.muscle("404 1076 398 1044 402 1010 ",34,8,700,600);                                                                                                                                          // the kneecap
+    t.skinned(16);
+    t.line("236 1410 244 1350 238 1290 222 1200 ",92,-1900);                                                                                                                                       // the hollow of the flank
+    t.line("-560 1010 -500 1000 -430 1016 ",9,-240);t.line("-556 990 -500 978 -440 990 ",7,-200);                                                                                                  // creases behind the elbow
+    t.line("-452 1010 -380 1034 -300 1036 -210 1048 -110 1060 -10 1086 80 1128 150 1180 ",8,210);t.line("-300 1036 -230 1010 -140 1006 -40 1018 60 1050 ",5,120);t.line("-210 1048 -160 1080 -80 1112 0 1150 ",5,110);t.line("-10 1086 40 1086 110 1104 ",4,150);t.line("-420 1022 -400 1070 -410 1120 ",4,140);   // the spur vein and its branches
+    t.line("440 1000 450 1080 470 1170 ",4,210);t.line("520 1010 500 1090 490 1160 ",4,210);t.line("-600 1070 -560 1050 -520 1010 -500 960 ",4,190);l.push(t);
+    // ---- the head: along from the poll, and down from the forehead towards the jaw ----
+    Chart h=chart_(-60,-50,650,240,24);
+    h.line("232 104 290 102 350 104 412 110 ",8,525);h.line("240 116 300 116 370 120 420 128 ",9,-260);                                                                             // the crest of the cheekbone
+    h.line("330 176 336 150 330 128 318 110 300 96 270 88 238 92 ",5,320);h.line("318 110 350 88 400 74 450 70 ",4,260);h.line("300 96 320 70 360 52 420 44 ",4,215);h.line("400 74 440 88 490 92 ",4,170);h.line("336 150 370 144 420 140 470 132 ",4,180);h.line("450 70 490 60 516 64 ",3,150);   // the vein of the face, and its branches
+    h.line("120 96 128 140 150 186 190 214 240 222 ",9,-260);h.line("170 130 210 150 260 156 300 150 ",12,-130);h.line("190 190 230 180 270 172 310 170 ",8,-100);h.line("150 110 190 112 226 118 ",8,-130);         // the round of the jaw, and the grain of the cheek muscle
+    h.line("150 60 164 46 186 38 208 40 226 50 ",5,-210);h.line("146 50 162 34 186 26 212 30 ",4,-150);h.line("164 98 184 106 206 104 226 92 ",4,-210);h.line("160 106 184 116 212 112 234 98 ",4,-150);h.line("226 70 246 76 262 88 ",4,-180);   // lids and the creases round them
+    h.line("120 30 134 44 130 64 114 70 ",16,-280);h.line("60 60 100 56 150 60 ",8,150);h.line("90 92 130 90 170 92 214 98 ",8,260);
+    h.line("300 38 380 48 460 58 520 60 ",8,150);h.line("300 58 380 62 460 70 512 72 ",8,-140);h.line("420 100 470 100 516 96 ",12,-150);h.line("440 118 480 112 520 108 556 108 ",6,-140);
+    h.line("508 48 514 66 512 84 502 98 ",4,-210);h.line("518 92 540 100 566 100 588 94 ",4,-190);h.line("500 104 506 118 502 132 ",4,-230);h.line("492 108 496 122 490 136 ",4,-160);h.line("528 136 520 146 526 158 ",4,-210);h.line("540 160 556 166 574 164 ",4,-180);l.push(h);   // creases at nostril, mouth and chin
+    // ---- the neck: along from the chest, and up from its middle line ----
+    Chart n=chart_(-160,-330,860,330,48);
+    n.muscle("-120 -30 100 -50 320 -52 520 -46 700 -36 ",62,9,700,400);n.muscle("-110 -128 160 -132 380 -120 560 -106 690 -92 ",40,8,600,500);        // the long muscle to the arm, and the one to the jaw; the vein lies between
+    n.muscle("-60 76 180 62 420 46 640 36 740 34 ",78,8,500,500);n.muscle("-60 26 180 10 320 6 460 6 ",56,7,500,200);n.muscle("-40 150 240 124 440 100 640 88 ",50,6,500,400);n.skinned(12);
+    n.line("120 -94 220 -98 340 -92 470 -80 600 -74 ",8,150);n.line("620 -110 660 -70 676 -20 660 40 ",9,-260);n.line("676 -96 706 -58 716 -10 700 50 ",8,-200);
+    l.push(n);
+    // ---- the legs: down from the joint above, and back (+) and forward (-) of the bone ----
+    for(int k=0;k<4;k+=1){Chart c=chart_(-90,-100,560,110,24);
+        if(k<2){ // cannon: the bone, the ligament, the tendons, the cords beside them
+            c.line("30 10 120 11 210 12 290 15 ",4,-648);c.line("50 21 140 22 230 22 290 25 ",2,-238);c.line("20 -24 100 -20 200 -19 300 -24 ",6,216);c.line("40 15 130 16 220 17 270 24 300 14 ",2,259);
+            c.line("-34 -34 -16 -40 0 -36 ",10,-245);c.line("-22 -10 -6 -22 14 -16 30 -20 ",9,-302);c.line("-30 24 -6 30 20 26 ",9,302);c.line("-6 -40 -4 -10 -6 16 ",6,-331);c.line("14 -40 16 -8 14 14 ",4,-245);     // the rows of small bones in the knee or hock
+            c.line("290 30 310 36 330 30 ",6,-302);c.line("300 -30 316 -10 330 10 ",8,-187);
+        }else{ // forearm and gaskin: one long muscle beside another
+            c.muscle("-20 -34 70 -38 180 -28 300 -16 ",30,5,500,200);c.muscle("-20 4 80 6 200 8 330 8 ",28,5,500,200);c.muscle("0 40 90 36 200 28 320 20 ",26,5,500,200);c.skinned(5);
+            c.line("30 -44 130 -34 230 -26 330 -20 400 -16 ",7,-160);c.line("240 0 340 4 410 8 ",6,-200);c.line("-10 20 60 8 140 -14 220 -30 300 -34 ",3,374);c.line("140 -14 210 8 300 14 390 20 ",2,274);c.line("300 -12 360 -8 420 -8 ",6,259);
+            if(k==3){c.line("150 40 250 44 350 50 430 58 ",9,-648);}}
+        l.push(c);}
+    // ---- what shows only while the muscles pull: their strands and the edges between them, on the same map as the trunk ----
+    Chart w=chart_(-820,780,900,1640,48);
+    for(int i=0;i<7;i+=1){w.line($"-446 {1060+i*4} {-424+i*14} {1130+i*8} {-404+i*17} {1230+i*16} {-396+i*12} {1320+i*20} ",7,-85);}
+    for(int i=0;i<7;i+=1){w.line($"{290+i*30} {1474-i*3} {350+i*34} {1424-i*8} {430+i*34} {1360-i*18} ",8,-70);}
+    for(int i=0;i<5;i+=1){w.line($"{390+i*22} {1300-i*4} {404+i*20} {1200} {392+i*16} {1100+i*4} ",7,-75);}
+    w.muscle("-318 1410 -336 1290 -386 1160 -446 1056 ",112,3,450,350);w.muscle("574 1480 584 1360 556 1240 506 1130 440 1036 ",104,3,700,700);w.muscle("660 1450 660 1320 626 1200 574 1090 516 970 ",104,2,700,700);w.muscle("730 1410 730 1280 694 1160 634 1050 566 930 ",66,3,600,450);w.muscle("440 1300 452 1230 440 1140 414 1060 ",110,3,700,500);w.skinned(6);
+    l.push(w);                       // the front of the thigh
+    // and the same for the neck: the strands of the great muscles over it, fanning from the withers to the poll, and of the one beneath, to the arm
+    Chart u=chart_(-160,-330,860,330,48);for(int i=0;i<6;i+=1){u.line($"-60 {30+i*24} 160 {34+i*18} 420 {30+i*14} 700 {16+i*11} ",9,-55);}for(int i=0;i<4;i+=1){u.line($"-110 {-62+i*17} 120 {-78+i*15} 380 {-78+i*14} 660 {-64+i*11} ",9,-34);}
+    u.muscle("-60 80 180 66 420 50 640 40 740 36 ",74,4,500,400);u.muscle("-120 -30 100 -50 320 -52 520 -46 700 -36 ",58,4,700,400);u.skinned(6);l.push(u);
+    return new Relief{maps:l};}

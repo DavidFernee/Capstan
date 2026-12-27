@@ -1,0 +1,149 @@
+// HMS Victory from Victoria Harbour to Williamstown, along the track Enterprize takes in capstan/voyage.cap, which is read and not
+// changed. She has no engine: what moves her is the wind on the canvas she has set, less the drag of the water, and she turns no
+// faster than a ship of her length can. Four things about her do not fit the river as it is, and each is dealt with as a ship would
+// or said plainly:
+//   Yanonung Quay    she cannot turn in the berth's own length, so she starts from a mooring off it, and casts;
+//   Bolte Bridge     25 m clear, and her lower masts alone stand 30 m: nothing would let her through. The bridge is left out;
+//   West Gate Bridge 50 m clear at high water: she sends down her topgallant masts, passes under at 46.6 m, and sends them up again;
+//   Gem Pier         the U-turn there is 34 m across, half her length. She anchors in the Williamstown Channel, off the pier.
+// A demonstration of Capstan, not a pilot and not for navigation. The plan of the canvas is plausible and the coefficients are assumed.
+export struct Passage {
+    Voyage guide;Traffic way;                   // Enterprize's voyage, for her track; and Victory's own, which is hers as far as the mouth of the river
+    int time;int e;int n;int heading;int rate;int speed;int along;   // millimetres and, for angles, ten-thousandths of a degree; rate: per tick; speed: mm/s; along: mm of the track
+    int pe;int pn;int ph;int heel;int heel_was;int off;int helm;        // a tick ago; heel, thousandths of a degree; how far she is off the track, mm
+    int bridge;int let_go;int under;bool done;                       // where the West Gate Bridge crosses the track; the tick her anchor goes, or 0; the tick she is under the bridge
+    int fine;                                                        // speed again, in millionths of a metre a second, for she gathers way slowly
+    int brace;int brace_was;                                         // how her yards are trimmed, ten-thousandths of a degree
+    int lead;                                                        // how far along her own track Enterprize is, keeping company ahead
+    int start;                                                       // where on it Victory begins
+    List<int> joint;List<Feeling> moods;
+}
+export const int LET_FALL=300;export const int CAST=700;export const int CAST_LONG=1500;   // ticks: topsails loosed; she begins to fall off; how long that takes
+export const int VIC_WIND=600;                  // hundredths of a metre a second: twelve knots
+export const int VIC_MASS=3556;                 // tonnes
+export const int TURNING=175000;                // the radius of the tightest turn she makes under sail, mm: three ship's lengths, assumed
+export const int HEAD_TO_WIND=3330000;          // where she lies before she is cast, ten-thousandths of a degree
+export int wind_now(Passage p){return 3330000+(soft(p.time,900,900)-512)*4500*2/1024;}      // the light northerly of Enterprize's voyage, freshened
+void lay_track(Passage p){
+    Voyage v=p.guide;int n=v.px.len();bool on=false;bool mid=false;int last=0;
+    for(int i=0;i<n;i+=1){if(!on){if(v.px[i]<2205000&&v.py[i]>4900000){on=true;last=v.ps[i]-40000;}else{continue;}}
+        if(v.px[i]< -1130000&&v.py[i]<1330000){break;}if(v.ps[i]-last<38000){continue;}last=v.ps[i];
+        // Between beacons 32 and 25 she keeps the middle of the marked channel, which Enterprize, drawing a third as much, does not trouble to.
+        if(v.px[i]> -1790000&&v.py[i]<2200000){if(!mid){mid=true;via(p.way,-1690,2150);via(p.way,-1590,1970);via(p.way,-1511,1822);via(p.way,-1410,1640);via(p.way,-1270,1460);via(p.way,-1130,1335);}continue;}
+        via_mm(p.way,v.px[i],v.py[i]);}
+    // From the mouth of the river she keeps to the Williamstown Channel, where Enterprize turns in for the pier.
+    via(p.way,-1010,1212);via(p.way,-880,1146);via(p.way,-740,1052);via(p.way,-610,910);via(p.way,-450,688);via(p.way,-300,476);via(p.way,-150,266);rounded(p.way);
+}
+export Passage passage_new(){
+    Passage p=new Passage{guide:voyage_new(),way:track_new(0,0),time:0,e:0,n:0,heading:HEAD_TO_WIND,rate:0,speed:0,fine:0,along:0,pe:0,pn:0,ph:HEAD_TO_WIND,heel:0,heel_was:0,off:0,helm:0,bridge:0,let_go:0,under:0,done:false,brace:0,brace_was:0,lead:0,start:0,joint:new List<int>(MUSTERED*54,0),moods:new List<Feeling>()};
+    lay_track(p);p.e=track_at(p.way,0,0);p.n=track_at(p.way,0,1);p.pe=p.e;p.pn=p.n;
+    int best=1<<50;for(int d=0;d<p.way.total;d+=5000){int x=(track_at(p.way,d,0)+1770000)/1000;int y=(track_at(p.way,d,1)-3560000)/1000;int q=x*x+y*y;if(q<best){best=q;p.bridge=d;}}
+    // Enterprize starts a little ahead of where Victory lies.
+    Voyage v=p.guide;best=1<<50;for(int i=0;i<v.px.len();i+=1){int x=(v.px[i]-p.e)/1000;int y=(v.py[i]-p.n)/1000;int q=x*x+y*y;if(q<best){best=q;p.lead=v.ps[i];}}p.start=p.lead;p.lead+=150000;
+    for(int i=0;i<MUSTERED;i+=1){p.moods.push(feeling(i+20));}return p;
+}
+// ---- the plan of sail, by where she is along the track ----
+const int ROYALS_IN=1500000;const int DOWN_BY=1150000;const int UP_AFTER=260000;const int SPREAD_AGAIN=520000;    // before the bridge, and after it
+export const int ANCHOR_AT=430000;               // how far short of the end of the track the anchor is let go
+int to_go(Passage p){return p.way.total-ANCHOR_AT-p.along;}
+export bool struck(Passage p){int d=p.along-p.bridge;return d> -DOWN_BY&&d<UP_AFTER;}         // the topgallant masts are down
+// Whether a sail is set: 0 course, 1 topsail, 2 topgallant, 3 royal; 4 the staysail and jib; 5 the driver.
+export bool sail_is_set(Passage p,int mast,int k){
+    int t=p.time;int left=to_go(p);if(p.let_go>0){return false;}
+    if(k==1){return t>LET_FALL+mast*60&&left>150000;}
+    if(k==4){return t>LET_FALL+150&&left>230000;}
+    int a=p.along;int d=a-p.bridge;
+    if(k==0){return mast!=MIZZEN&&a>170000+mast*50000&&left>900000;}
+    int in_=ROYALS_IN;if(k==2){in_=DOWN_BY+170000;}bool aloft=d< -in_||d>SPREAD_AGAIN+(k-2)*180000;
+    if(k==2){return a>420000+mast*40000&&aloft&&left>1300000;}
+    if(k==3){return a>760000+mast*40000&&aloft&&left>1700000;}
+    // The driver helps her round and spoils the mizzen topsail before the wind, so it is brailed up when she runs.
+    return a>250000&&left>1100000&&m_abs(sailing(p))<1350000;
+}
+// How much canvas that is, square metres, by the size of each sail.
+export int canvas_area(int mast,int k){Spread q=vic_yard(mast,k);if(k==0&&mast==MIZZEN){return 0;}return (q.half*94/100+q.foot_half*90/100)*((q.y-q.foot_y)*94/100)/1000000;}
+export int spread_now(Passage p){int a=0;for(int m=0;m<3;m+=1){for(int k=0;k<4;k+=1){if(sail_is_set(p,m,k)){a+=canvas_area(m,k);}}}if(sail_is_set(p,0,4)){a+=330;}if(sail_is_set(p,0,5)){a+=190;}return a;}
+// The wind's bearing from her head, ten-thousandths of a degree, to starboard positive: true, then as it is felt with her way on.
+export int sailing(Passage p){return short_way(wind_now(p)-p.heading);}
+export int felt(Passage p,int what){ // 0: from where, 1: how hard, mm/s
+    int a=sailing(p);int ahead=VIC_WIND*10*near_cos(a)/16384+p.speed;int side=VIC_WIND*10*near_sin(a)/16384;int w=m_isqrt(ahead*ahead+side*side);if(what==1){return w;}
+    int q=turned_to(m_abs(side),m_max(m_abs(ahead),1))*3600000/4096;if(ahead<0){q=1800000-q;}if(side<0){q=-q;}return q;}
+// Force along and across her for each square metre, thousandths of the wind's pressure, by the angle of the wind that is felt. A square
+// rigger draws nothing much closer than six points, best with the wind on her quarter, and less dead before it, when the after sails take
+// the wind from those ahead of them. Shaped like published curves for square rig; the numbers are assumed.
+int drive(int a0){int a=m_abs(a0)/10000;if(a<45){return -120;}if(a<60){return -120+(a-45)*22;}if(a<90){return 210+(a-60)*21;}if(a<135){return 840+(a-90)*7;}return 1155-(a-135)*8;}
+int thrust_across(int a0){int a=m_abs(a0)/10000;if(a<45){return 500;}if(a<90){return 1050-(a-45)*4;}return m_max(870-(a-90)*10,0);}
+export int limit_here(Passage p){int d=p.along;if(d<900000){return 2100;}return 3000;}                                 // four knots in the harbour, six in the river
+export void passage_tick(Passage p){
+    if(p.done){return;}p.time+=1;int t=p.time;p.pe=p.e;p.pn=p.n;p.ph=p.heading;p.heel_was=p.heel;p.brace_was=p.brace;
+    int area=spread_now(p);int a=felt(p,0);int w=felt(p,1);int press=w*w/1000*1225/2000;                            // milli-pascals
+    int push=press/10*area/100*drive(a)/1000;                                                                       // newtons
+    // Drag: friction on 1,250 m2 of coppered bottom with an allowance for the waves she makes.
+    int v=p.speed;int drag=v*m_abs(v)/1000*1250/1000*2350/1000;if(v>2500){drag+=(v-2500)*(v-2500)/1000*60;}
+    if(t<LET_FALL+CAST){ // on her mooring: the hands are loosing sail
+        p.speed=0;push=0;p.rate=0;
+    }else if(t<LET_FALL+CAST+CAST_LONG){ // cast: her head yards aback, she gathers a little sternway and falls off to port until the after sails draw
+        int u=t-LET_FALL-CAST;int want=course_at(p.way,30000,20000)*100;int turn_=short_way(want-HEAD_TO_WIND);int f=u*1000/CAST_LONG;f=f*f/1000*(3000-2*f)/1000;
+        p.heading=within_a_turn(HEAD_TO_WIND+turn_*f/1000);p.speed=-260*m_sin(m_min(u*2048/(CAST_LONG*8/10),2048))/16384;p.fine=p.speed*1000;
+    }else if(p.let_go==0){
+        p.fine+=(push-drag)*100000/(VIC_MASS*1080);int over=p.speed-limit_here(p);if(over>0){p.fine-=over*25;}p.speed=p.fine/1000;          // sheets eased, to keep to the limit
+        // Steer for a point two ship's lengths ahead on the track. She answers slowly, and the slower she goes the slower.
+        int aim=m_min(p.along+115000,p.way.total-1);int de=(track_at(p.way,aim,0)-p.e)/100;int dn=(track_at(p.way,aim,1)-p.n)/100;int want=pointing(de,dn);
+        int off_=short_way(want-p.heading);int most=p.speed*573/m_max(TURNING/1000,1)/10;int rate=m_clamp(off_/140,-most,most);p.rate+=(rate-p.rate)/8+sign_of(rate-p.rate);
+        p.heading=within_a_turn(p.heading+p.rate);
+        if(to_go(p)<=0){p.let_go=t;}
+    }else{passage_anchor(p);}
+    if(p.let_go==0||p.let_go==t){
+        // She makes a little leeway when the wind is before her beam.
+        int slip=0;if(p.speed>300&&m_abs(a)<1000000){slip=(1000000-m_abs(a))/22;if(a>0){slip=-slip;}}int go_=within_a_turn(p.heading+slip);
+        p.e+=p.speed*near_sin(go_)/163840;p.n+=p.speed*near_cos(go_)/163840;
+        follow(p);
+    }
+    if(p.under==0&&p.along>=p.bridge){p.under=t;}
+    int lean=press/10*area/100*thrust_across(a)/1000;int heel=lean*29/1000;if(a<0){heel=-heel;}p.heel+=(heel-p.heel)/60;                  // the moment over displacement times metacentric height, 1.6 m assumed
+    int trim=0;if(m_abs(sailing(p))<1800000){trim=m_min((1800000-m_abs(sailing(p)))/2,SHARP);if(sailing(p)>0){trim=-trim;}}if(t<LET_FALL+CAST+400){trim=0;}if(p.let_go>0){trim=0;}p.brace+=m_clamp(trim-p.brace,-700,700);
+    p.helm=m_clamp(p.rate*4,-1000,1000);
+    int gap=230000;Voyage g=p.guide;if(t>LET_FALL+CAST+CAST_LONG){int far=p.along+gap+p.start;if(far>p.lead){p.lead+=m_min((far-p.lead)/40,320);}}p.lead=m_min(p.lead,g.total-60000);
+}
+int sign_of(int a){if(a>0){return 1;}if(a<0){return -1;}return 0;}
+// The bearing of a point so far east and north, ten-thousandths of a degree.
+export int pointing(int e,int n){int q=turned_to(m_abs(e),m_max(m_abs(n),1));int best=q;int most=-(1<<50);for(int k=(q-24)*8;k<=(q+24)*8;k+=1){int b=k*3600000/32768;int d=m_abs(e)*near_sin(b)+m_abs(n)*near_cos(b);if(d>most){most=d;best=b;}}
+    if(n<0){best=1800000-best;}if(e<0){best=-best;}return within_a_turn(best);}
+// Where on the track she is abreast of, found from where she was a tick ago; and how far to one side.
+void follow(Passage p){
+    int best=1<<60;int at_=p.along;for(int d=-600;d<=1200;d+=100){int s=m_clamp(p.along+d,0,p.way.total-1);int x=track_at(p.way,s,0)-p.e;int y=track_at(p.way,s,1)-p.n;int q=x/10*(x/10)+y/10*(y/10);if(q<best){best=q;at_=s;}}
+    p.along=at_;p.off=m_isqrt(best)*10;
+}
+// Let go: the cable runs out as she carries her way, then snubs her, and she swings about it until she lies head to wind.
+export const int CABLE=70000;                    // how far the hawse lies from the anchor when she has brought up, mm
+export const int SWING=3600;                    // ticks to swing
+export P3 anchor_place(Passage p){return p3(track_at(p.way,p.way.total-ANCHOR_AT,0),0,-track_at(p.way,p.way.total-ANCHOR_AT,1));}
+void passage_anchor(Passage p){
+    int u=p.time-p.let_go;int b=wind_now(p);int start=course_at(p.way,p.way.total-ANCHOR_AT,30000)*100;int f=m_clamp(u*1000/SWING,0,1000);f=f*f/1000*(3000-2*f)/1000;
+    int turn_=short_way(within_a_turn(b)-start);if(turn_<0){turn_+=3600000;}                                       // by way of the west, towards the pier
+    int hd=within_a_turn(start+turn_*f/1000);p.rate=short_way(hd-p.heading);p.heading=hd;p.speed=p.speed*996/1000;
+    // Her middle: it runs on down the channel, and ends a cable's length and half a ship to leeward of the anchor.
+    P3 o=anchor_place(p);int far=(CABLE+30000)*f/1000;int run=p.way.total-ANCHOR_AT;int on=m_min(u*9,33000)*(1000-f)/1000;
+    int lee=within_a_turn(b+1800000);int te=o.x+far*near_sin(lee)/16384;int tn=-o.z+far*near_cos(lee)/16384;int ce=track_at(p.way,run+on,0)-o.x;int cn=track_at(p.way,run+on,1)+o.z;
+    int e=te+ce;int n=tn+cn;p.e+=m_clamp(e-p.e,-260,260);p.n+=m_clamp(n-p.n,-260,260);
+    if(u>SWING+900){p.done=true;}
+}
+// ---- a few of her people ----
+// 850 lived in her. Sixteen are shown: at the wheel, on the poop, along the gangways and on the forecastle.
+export const int MUSTERED=16;
+export Task posted(Passage p,int i){
+    int x=0;int z=0;int face=0;int kind=STAND;int side=1-2*(i%2);
+    if(i<2){x=15700;z=side*620;kind=LOOKOUT;}else if(i<5){x=19800+(i-2)*1900;z=side*(1100+i*260);face=(i-2)*500;if(i==2){kind=SIGNAL;}if(i==4){kind=LOOKOUT;}}
+    else if(i<8){x=8300+(i-5)*2300;z=side*3900;face=900*side+1800;if(i==6){kind=SIGNAL;}}
+    else if(i<11){x=-1800-(i-8)*2700;z=side*5350;kind=HAUL;face=1800;if(m_abs(p.rate)<60&&p.let_go==0&&p.time>LET_FALL+900){kind=STAND;face=900*side;}}
+    else{x=-13400-(i-11)*2100;z=side*(2100+(i*7)%5*300);kind=LOOKOUT;face=(i-13)*300;if(i==12||i==14){kind=TEND;}}
+    return new Task{t:0,x:x,z:z,face:(face+3600)%3600,kind:kind,arg:0};
+}
+export int deck_under(int x){if(x>16500){return 9850;}if(x> -11600&&x< -300){return 7760;}return 7750;}
+export int passage_read(Passage p,int i){
+    if(i==0){return p.e;}if(i==1){return p.n;}if(i==2){return p.heading;}if(i==3){return p.speed;}if(i==4){return p.time;}if(i==5){return p.along;}if(i==6){return p.off;}if(i==7){return p.heel;}if(i==8){return p.brace;}if(i==9){return p.let_go;}if(i==10){return p.under;}
+    if(i==11){if(struck(p)){return VIC_HOUSED;}return VIC_TRUCK;}if(i==12){return spread_now(p);}if(i==13){return sailing(p);}if(i==14){return p.bridge;}if(i==15){return p.way.total;}if(i==16){if(p.done){return 1;}return 0;}if(i==17){return p.rate;}if(i==18){return p.lead;}
+    if(i==19){return channel_at(p.guide.ch,p.e/1000,p.n/1000,0);}if(i==20){return channel_at(p.guide.ch,p.e/1000,p.n/1000,1);}return 0;
+}
+export int passage_inland(Passage p,int e,int n){return inland(p.guide.sh,e,n);}
+export int passage_beacon(Passage p,int i,int what){if(i<0){return beacon_count(p.guide.ch);}return beacon_read(p.guide.ch,i,what);}

@@ -7,7 +7,7 @@ run = lambda *c: subprocess.run(c, cwd=ROOT, check=True, capture_output=True, te
 def native(name, src):
     run("build/capstanc-native", "native", "--strict", "--release", "--root", ".", "--rt", "lib/native/rt.cap", "-o", K + f"build/{name}-native", *src); (ROOT / K / f"build/{name}-native").chmod(0o700); return K + f"build/{name}-native"
 SRC = [K + n for n in PEOPLE]; T = SRC + [K + "capstan/people_test.cap"]
-run("build/capstanc", "build", "--strict", "--release", "--root", ".", "-o", K + "build/people.c", *T); run("cc", "-O2", "-std=gnu11", "-w", "-Iruntime", K + "build/people.c", "-o", K + "build/people-c")
+run("build/capstanc", "build", "--strict", "--release", "--root", ".", "-o", K + "build/people.c", *T); run("tools/capstan-cc", "-O2", "-std=gnu11", "-w", "-Iruntime", K + "build/people.c", "-o", K + "build/people-c")
 a = run(native("people", T)); assert a == run(K + "build/people-c"), "native and C builds differ"; print("PASS: people identical in the native and C builds")
 rows = [[l.split()[0]] + [int(x) for x in l.split()[1:]] for l in a.splitlines()]; who = [r[1:] for r in rows if r[0] == "who"]
 assert all(w[1] == w[14] and w[13] == w[15] and w[12] == w[16] and w[17] == 0 for w in who); print("PASS: the same number always makes the same person")
@@ -28,7 +28,8 @@ assert worst <= 6, worst; print(f"PASS: in twelve tasks nobody's arm bones chang
 slip = max(r[2] for r in rows if r[0] == "plant"); assert slip <= 6, slip; print(f"PASS: a planted foot slips {slip} mm at most, whatever the length of leg")
 sea = sorted(str(p.relative_to(ROOT)) for p in (ROOT / "lib/seachest").glob("*.cap"))
 pack = native("pack", [K + f for f in __import__("sources").PACK])
-for i in range(64): assert subprocess.run([str(ROOT / pack), f"person{i}"], stdout=subprocess.DEVNULL).returncode == 0, f"person{i} cannot be drawn"
+from concurrent.futures import ThreadPoolExecutor
+drawn = list(ThreadPoolExecutor(4).map(lambda i: subprocess.run([str(ROOT / pack), f"person{i}"], stdout=subprocess.DEVNULL).returncode, range(64))); assert drawn == [0]*64, drawn
 print("PASS: all sixty-four can be drawn")
 some = native("someone", sea + SRC + [K + "lib/people/random_person.cap", K + "capstan/someone.cap"]); met = run(some).splitlines() + run(some).splitlines()
 assert len(met) == 4 and len(set(met)) == 4; print("PASS: random_person() takes nothing and gives somebody new each time")

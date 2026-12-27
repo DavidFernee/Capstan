@@ -1,0 +1,38 @@
+// Rot in timber: how deep it goes in so many years, in the ground and in the open air; what a wet warm day adds to it; and what wood going soft still bears.
+// Metres, years, degrees Celsius, moisture in per cent of the dry wood. Any argument from 0 to 1,000,000 is safe; nothing here allocates or stops the program. Needs real.cap and load.cap.
+//
+// BY THE YEAR. CSIRO's rules for Australia, from stakes of heartwood left in the ground at five places for 35 years, and from joints, fences and decks in the open: Wang, Leicester and Nguyen, Manual 3, https://fwpa.com.au/wp-content/uploads/2013/04/ManualNo3-IG-Decay.pdf ,
+// Manual 4, https://fwpa.com.au/wp-content/uploads/2013/04/ManualNo4-AG-decay.pdf , and Manual 12, https://fwpa.com.au/wp-content/uploads/2013/04/ManualNo12-EqsTimberLife.pdf . Nothing shows for some years, and then it goes in at a steady rate; the first 5 mm come by the
+// square of the time. The printed equations came through garbled; read so, they give back the manuals' own worked figures (programs/rot_checks.cap).
+//   class_   how well the heartwood lasts, 1 the best to 4 the worst, from rot_class; 5 for sapwood of a hardwood, 6 of a softwood. It is not the same in the ground and out of it
+//   climate  the place: one of these
+export const int GROUND_MULGRAVE=445602857;                                     // 1.66, Melbourne; each worked back from Manual 3's table 7.3
+export const int GROUND_SYDNEY=531502203;export const int GROUND_BRISBANE=574451876;export const int GROUND_INNISFAIL=805306368;export const int GROUND_WALPEUP=285615325;      // 1.98; 2.14; 3.0; 1.064
+export const int AIR_COOLEST=107374182;export const int AIR_DRY=134217728;export const int AIR_MELBOURNE=174483046;export const int AIR_WET_TROPICS=201326592;                  // zones A to D: 0.40, 0.50, 0.65, 0.75
+int of_class(int c,int a,int b,int d,int e,int f,int g){if(c<=1){return a;}if(c==2){return b;}if(c==3){return d;}if(c==4){return e;}if(c==5){return f;}return g;}
+// How fast it goes in once it has started, mm a year.
+export int rot_in_ground(int class_,int climate){return q_mul(qn(of_class(class_,23,48,76,136,272,544),100),q_clamp(climate,0,q_int(10)));}
+// In the open. place gathers how it sits, by Manual 12, multiplied together: painted 2, for paint holds water in; a nail or bolt through it 2; a face touching nothing 0.3, laid against another 0.6, let into one 1; that face on top of a level piece 3, and on the flat top of a post 6.
+export int rot_in_air(int class_,int climate,int place){return q_mul(q_mul(qn(of_class(class_,50,62,114,220,652,652),100),q_clamp(climate,0,q_int(10))),q_clamp(place,0,q_int(100)));}
+// The years before any shows, and how deep it is after so many, m, from each face that it can reach. ground says which rule.
+export int rot_waits(int rate,bool ground){if(ground){return up(457614832-lg(rate)/100*95);}return up(574469636-lg(rate)/100*85);}
+export int rot_deep(int years,int rate,bool ground){if(years<=0||rate<=0){return 0;}int first=q_int(5);int lag=q_min(rot_waits(rate,ground),q_int(1000000));int knee=q_min(lag+up(lg(first)-lg(rate)),q_int(2000000));
+    if(years<knee){return up(lg(first)+2*(lg(years)-lg(knee))-1854286438);}return up(lg(years-lag)+lg(rate)-1854286438);}
+// The years it takes to go so deep. FULL if it never does.
+export int rot_reaches(int deep,int rate,bool ground){if(deep<=0){return 0;}if(rate<=0){return FULL;}int first=qn(5,1000);int lag=rot_waits(rate,ground);if(lag>=FULL/4){return FULL;}int knee=lag+q_min(up(lg(first)+1854286438-lg(rate)),FULL/4);
+    if(deep<first){return up(lg(knee)+(lg(deep)-lg(first))/2);}return lag+q_min(up(lg(deep)+1854286438-lg(rate)),FULL/4);}
+// The class of a timber in this library by its name: Australian Standard 5604, as WoodSolutions guide 5 gives it (https://www.woodsolutions.com.au/system/files/2025-07/WS%20TDG%2005%20Timber%20Service%20Life%20Design%2002-21.pdf). 0 for one it does not list: Baltic pine, and regrowth timbers. Heartwood only.
+export int rot_class(string name,bool ground){int g=0;int a=0;if(name=="grey ironbark"){g=1;a=1;}if(name=="jarrah"){g=2;a=2;}if(name=="river red gum"||name=="spotted gum"||name=="Californian redwood"){g=2;a=1;}if(name=="Huon pine"){g=3;a=3;}if(name=="white oak"){g=4;a=3;}if(name=="Oregon"||name=="hoop pine"){g=4;a=4;}
+    if(ground){return g;}return a;}
+
+// BY THE DAY, for a world with weather. What one day adds, as a share of a day as good for rot as there can be, by the wood's own moisture and warmth: Brischke, Isaksson and Thelandersson's rule, as https://pdfs.semanticscholar.org/178b/c1a3184331010160930309ddb2af37ebfb0d.pdf
+// prints it. None below 25% moisture, below freezing or over 40 degrees. Add up the days: spruce shows its first rot at about 325 of them.
+export int rot_day(int moisture,int celsius){if(moisture<q_int(25)||celsius<=0||celsius>q_int(40)){return 0;}int x=q_min(moisture,q_int(130))/100;int m=q_mul(x,qn(34,1)-q_mul(x,qn(722,10)-q_mul(x,qn(718,10)-q_mul(x,q_int(35)-q_mul(x,qn(675,100))))))-qn(498,100);
+    int y=celsius/10;int t=q_mul(y,qn(417,1000)-q_mul(y,qn(155,1000)-q_mul(y,qn(957,10000)-q_mul(y,qn(18,1000)))));return q_clamp(q_div(q_mul(qn(32,10),q_clamp(t,0,Q_ONE))+q_clamp(m,0,Q_ONE),qn(42,10)),0,Q_ONE);}
+export const int FIRST_ROT=87241523200;                                         // 325
+// How many times longer than spruce heartwood holds out, from the same paper's table 3: Scots pine 1.32, larch 3.08, oak 5.92, beech 0.88.
+export const int PINE_LASTS=354334802;export const int LARCH_LASTS=826781204;export const int OAK_LASTS=1589137900;export const int BEECH_LASTS=236223201;
+
+// GONE SOFT. What wood bears bent, of its strength sound, when rot has taken so many per cent of its weight. It fails long before it looks bad: half is gone at 7% with brown rot, which is the common one in softwoods, and at 20% with white, as Scots pine did
+// (https://iforest.sisef.org/contents/?id=ifor2922-012, seen in a search extract). By equal ratios. Others found 60 to 70% gone at 5 to 10%.
+export int rot_softens(int lost,bool brown){int x=q_clamp(lost,0,q_int(100));if(brown){return up(-q_mul(x,26580754));}return up(-q_mul(x,9303264));}

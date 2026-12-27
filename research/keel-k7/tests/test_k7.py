@@ -51,8 +51,8 @@ ok("unsealed, partly sealed, truncated, padded and empty uploads refused before 
 eq(d.target(2048, 2048)[0], BUDGET); eq(d.target(5000, 16)[0], ARG); eq(d.target(W, H, 3)[0], ARG)
 n = 0
 while (r := d.pack(data))[0] == OK: n += 1
-eq(r[0], BUDGET); assert 5 < n < 40; before = a.stats()["bytes"]; ok(f"per-channel byte budget holds ({n} packs in 40 MiB, then refused)")
-d.s.close(); time.sleep(.3); after = a.stats(); assert before - after["bytes"] == n * (len(data) - 64 - 192 - 48 * struct.unpack_from('<I', data, 12)[0])
+held = len(data) - 64 - 192 - 48 * struct.unpack_from('<I', data, 12)[0]; eq(r[0], BUDGET); eq(n, (40 << 20) // held, "packs in the budget"); before = a.stats()["bytes"]; ok(f"per-channel byte budget holds ({n} packs in 40 MiB, then refused)")
+d.s.close(); time.sleep(.3); after = a.stats(); assert before - after["bytes"] == n * held
 ok("closing a channel returns every byte it held")
 
 # --- malformed traffic ends only the offending channel
@@ -66,6 +66,7 @@ ok("bad magic, unknown op, short, oversized and extra-descriptor messages close 
 bad = list(views[0]); bad[6] = 99999; eq(a.submit(ta, 0, bad, [])[0], ARG); bad = list(views[0]); bad[3:6] = bad[0:3]; eq(a.submit(ta, 0, bad, [])[0], ARG)
 eq(a.submit(ta, 0, views[0], [(pa, 80000001, 0, 0, 0, 0)])[0], ARG); eq(a.submit(ta, 0, views[0], [(pa, 0, 0, 0, 0, 3)])[0], ARG)
 eq(a.submit(ta, 0, views[0], [(12345, 0, 0, 0, 0, 0)])[0], HANDLE)
+for d in ((pa, 0, 0, 0, 0, 7, 10, 0),), ((pa, 0, 0, 0, 0, 7, -1, 0), (pa, 0, 0, 0, 0, 1)), ((pa, 0, 0, 0, 0, 7, 10, 5), (pa, 0, 0, 0, 0, 1)), ((pa, 0, 0, 0, 0, 8), (pa, 0, 0, 0, 0, 1)): eq(a.submit(ta, 0, views[0], list(d))[0], ARG)   # smoke is never the ship, never younger than nothing, and never leans
 ok("camera, transform and handle values are checked before the first draw")
 
 # --- persistence, determinism, fences

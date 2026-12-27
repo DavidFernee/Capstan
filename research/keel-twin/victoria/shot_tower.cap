@@ -1,0 +1,28 @@
+// The shot tower at Clifton Hill, about 1882. Victorian Heritage Register H0709.
+//
+// From the Register: brick, round, like a tall chimney, 68.97 m high; round-headed windows at regular intervals, bands of coloured brick. From elsewhere: a chimney of
+// 2.5 m on top, included in that height; 7 m across at the foot and 4 m at the top. Other published heights are 76.5 + 3.6 m and 78 m: see REGISTER.md.
+// SUPPOSED: how thick the walls are (Coop's tower in the city is given as 3 ft, taken here at the foot), the stair, the top room, the number of stages and windows, the colours.
+export const int SHOT_HIGH=68970;const int SHOT_CHIMNEY=2500;const int SHOT_FOOT=3500;const int SHOT_HEAD=2000;const int WALL_FOOT=900;const int WALL_HEAD=350;const int TOP_FLOOR=63300;const int SHOT_BASE=4500;
+int shot_top_(){return SHOT_HIGH-SHOT_CHIMNEY;}
+int shot_out_(int y){return SHOT_FOOT-(SHOT_FOOT-SHOT_HEAD)*y/shot_top_();}
+int shot_wall_(int y){return WALL_FOOT-(WALL_FOOT-WALL_HEAD)*y/shot_top_();}
+export Shaft shot_shaft(){Shaft t=shaft();t.stage(0,shot_top_(),SHOT_FOOT,SHOT_HEAD,WALL_FOOT,WALL_HEAD);return t;}
+export Made shot_tower(){
+    Made m=new_made();Soup s=m.s;P3 c=p3(0,0,0);int red=0xA05A3E;int cream=0xD8BE8C;int dark=0x5E4A44;int in_=0x9A6A50;
+    // The foot, with a door towards +x; then eight stages; then the top room.
+    List<List<Gap>> g=new List<List<Gap>>();for(int i=0;i<16;i+=1){List<Gap> l=no_gaps();if(i==0){Gap d=gap(0,1000,150,2300,ROUND,DOOR);d.paint=0x4E5A50;d.deep=300;l.push(d);}g.push(l);}shell(s,BRICK,red,c,SHOT_FOOT,shot_out_(SHOT_BASE),SHOT_BASE,WALL_FOOT,shot_wall_(SHOT_BASE),BRICK,in_,16,g);
+    footing(s,BRICK,dark,c,SHOT_FOOT-10,700,120,16,0);int stages=8;int each=(TOP_FLOOR-SHOT_BASE)/stages;
+    for(int k=0;k<=stages;k+=1){int y=SHOT_BASE+k*each;int top=m_min(y+each,shot_top_());List<List<Gap>> f=new List<List<Gap>>();for(int i=0;i<24;i+=1){List<Gap> l=no_gaps();if((i+k*3)%6==0){int foot=2600;int tall=1500;if(k==stages){foot=900;tall=1100;}Gap w=gap(0,360,foot,foot+tall,ROUND,SASH);w.trim=50;w.deep=200;w.paint=0xE4DAC4;l.push(w);}f.push(l);}
+        shell(s,BRICK,red,p_add(c,0,y,0),shot_out_(y),shot_out_(top),top-y,shot_wall_(y),shot_wall_(top),BRICK,in_,24,f);
+        int proud=45;if(k==0){proud=130;}band(s,BRICK,cream,c,shot_out_(y),y-150,305,proud,24);band(s,BRICK,dark,c,shot_out_(y),y+230,76,25,24);band(s,BRICK,cream,c,shot_out_(y),y+380,76,25,24);if(k<stages){band(s,BRICK,cream,c,shot_out_(y+4900),y+4900,152,25,24);}}
+    // Cornice of brick stepping out, roof and chimney.
+    int t=shot_top_();for(int k=0;k<4;k+=1){band(s,BRICK,cream-k*0x040404,c,SHOT_HEAD,t-900+k*230,232,70+k*70,24);}List<int> l=new List<int>();l.push(SHOT_HEAD+290);l.push(t-2);l.push(520);l.push(t+330);turned(s,SLATE,0x5A6068,c,l,24,false);List<int> h=new List<int>();h.push(520);h.push(t+300);h.push(440);h.push(SHOT_HIGH-300);h.push(530);h.push(SHOT_HIGH-290);h.push(530);h.push(SHOT_HIGH);h.push(0);h.push(SHOT_HIGH);turned(s,BRICK,red,c,h,12,false);
+    List<int> lid=new List<int>();lid.push(SHOT_HEAD-200);lid.push(t-250);lid.push(0);lid.push(t-249);turned(s,JOINERY,0xA98B62,c,lid,24,false);
+    // Within: a floor, the tub the shot fell into, the stair round the wall with the shaft left open, and the room where the lead was melted.
+    List<int> pad=new List<int>();pad.push(SHOT_FOOT-WALL_FOOT+100);pad.push(150);pad.push(0);pad.push(151);turned(s,CAST_CONCRETE,0xA8A294,c,pad,16,false);
+    List<int> tub=new List<int>();tub.push(760);tub.push(150);tub.push(820);tub.push(950);tub.push(740);tub.push(950);tub.push(700);tub.push(820);tub.push(0);tub.push(821);turned(s,JOINERY,0x7A5836,c,tub,20,false);
+    int n=340;Winds w=winds(s,JOINERY,0xA07C52,c,150,TOP_FLOOR,shot_out_(150)-shot_wall_(150),shot_out_(TOP_FLOOR)-shot_wall_(TOP_FLOOR),860,0,n,245,500,45,true);int r=shot_out_(TOP_FLOOR)-shot_wall_(TOP_FLOOR)+80;wedge(s,JOINERY,0x9A7A54,c,300,r,w.top-6,w.hole+4096,TOP_FLOOR-90,TOP_FLOOR);
+    m.rooms.push(p3(1700,150,0));int a=w.top+800;m.rooms.push(p3(1050*m_cos(a)/16384,TOP_FLOOR,1050*m_sin(a)/16384));
+    P3 pot=polar(c,1150,w.hole-700,TOP_FLOOR);block_of(s,BRICK,0x8A5640,pot.x-260,TOP_FLOOR,pot.z-260,pot.x+260,TOP_FLOOR+620,pot.z+260);List<int> k_=new List<int>();k_.push(200);k_.push(620);k_.push(270);k_.push(860);k_.push(240);k_.push(860);k_.push(0);k_.push(720);turned(s,METAL,0x2E2C2A,pot,k_,16,true);
+    return m;}

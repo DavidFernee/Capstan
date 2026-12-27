@@ -4,7 +4,6 @@
 // what is glossy is followed to whatever it mirrors. The first surface's own colour is kept apart from the light that falls on it, so
 // that lib/polish can take the grain of chance out of the light without touching the grain of the wood.
 // Light: 1024 is a white sheet of brightness one. Colours 1/4096. Directions 1/2^20 for tracing, 1/2^14 for shading.
-export const int ASIDE=14;                        // numbers a pixel: colour 3, normal 3, distance, gloss, grain of each, spare
 export struct Darkroom { Room room;Grain grain;List<int> bell;List<int> flip_;List<int> sobol;List<int> ringx;int seed;int turn;int dim;
     int hit;int at_;int lot;int wb;int wc;int nx;int ny;int nz;int gx;int gy;int gz;
     int dr;int dg;int db;int sr;int sg;int sb;int a0;int a1;int a2;int m0;int m1;int m2;int far0;int gloss0;List<int> aside;List<int> diffuse;List<int> mirrored;int two;int cut_;
@@ -68,8 +67,8 @@ export struct Darkroom { Room room;Grain grain;List<int> bell;List<int> flip_;Li
                 Sunbeam u=r.sun;int a=self.chance();int w=whole_root_(self.two*4)*24;int lx=u.to.x+((self.ringx[a>>6]*w)>>10);int ly=u.to.y+((self.ringx[((a>>6)+256)&1023]*w)>>10);int lz=u.to.z;int nl=(nx*lx+ny*ly+nz*lz)>>20;int gl=self.gx*lx+self.gy*ly+self.gz*lz;
                 if(nl>0&&gl>0&&!self.shaded(ox,oy,oz,lx,ly,lz,1<<28)){int into=first;if(depth==0){into=1;}
                     if(!metal){int k=(16384-fr)*nl/16384;self.pour(into,((u.r*k)>>14)*ar/4096*1304/4096,((u.g*k)>>14)*ag/4096*1304/4096,((u.b*k)>>14)*ab/4096*1304/4096,tr,tg,tb,depth);}
-                    // Its gleam: too small a thing to be met by chance.
-                    int hx=(lx>>6)-vx;int hy=(ly>>6)-vy;int hz=(lz>>6)-vz;int l=m_max(whole_root_(hx*hx+hy*hy+hz*hz),1);int nh=(nx*hx+ny*hy+nz*hz)/l;if(nh>0){int al=m_max(rough*rough/1000,30);int a2=m_max(al*al*16384/1000000,14);int q=(nh*nh)>>14;int den=16384-((q*(16384-a2))>>14);int dd=a2*5215/m_max((den*den)>>14,1);int cap=60000;if(depth>0){cap=900;}int k=m_min(((dd*fr)>>14)*4096/m_max(4*nv,2400),cap)*nl/16384;if(depth==0){into=2;}int cr=4096;int cg=4096;int cb=4096;if(metal){cr=ar;cg=ag;cb=ab;}self.pour(into,(((u.r*k)>>12)*cr)>>12,(((u.g*k)>>12)*cg)>>12,(((u.b*k)>>12)*cb)>>12,tr,tg,tb,depth);}}}
+                    // Its gleam: too small a thing to be met by chance. A rough surface seen at a slant hides part of itself (Smith's masking, in Schlick's form), or it would shine white.
+                    int hx=(lx>>6)-vx;int hy=(ly>>6)-vy;int hz=(lz>>6)-vz;int l=m_max(whole_root_(hx*hx+hy*hy+hz*hz),1);int nh=(nx*hx+ny*hy+nz*hz)/l;if(nh>0){int al=m_max(rough*rough/1000,30);int a2=m_max(al*al*16384/1000000,14);int q=(nh*nh)>>14;int den=16384-((q*(16384-a2))>>14);int dd=a2*5215/m_max((den*den)>>14,1);int cap=60000;if(depth>0){cap=900;}int k=m_min(((dd*fr)>>14)*4096/m_max(4*(nv+(16384-nv)*al/2000),2400),cap)*nl/16384;if(depth==0){into=2;}int cr=4096;int cg=4096;int cb=4096;if(metal){cr=ar;cg=ag;cb=ab;}self.pour(into,(((u.r*k)>>12)*cr)>>12,(((u.g*k)>>12)*cg)>>12,(((u.b*k)>>12)*cb)>>12,tr,tg,tb,depth);}}}
             // On from here: off the face of the finish, or in among the fibres and out again anywhere.
             int keep=m_clamp(fr,900,15000);if(depth==0){keep=m_clamp(fr,3600,13000);}if(metal){keep=16384;}int pick=self.chance()>>2;
             if(pick<keep){if(depth==0){first=2;}

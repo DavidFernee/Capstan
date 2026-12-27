@@ -1,0 +1,1 @@
+- Research prototype: Keel's materials library takes timber's stiffness across the grain from measurements, falling as it wets, and its fastening tables are redone.

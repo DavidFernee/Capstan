@@ -1,0 +1,120 @@
+// HMS Victory drawn: her hull, decks, guns, rig and sails, in the pieces that capstan/victory_stage.cap puts together. Her numbers are in
+// capstan/victory_form.cap.
+export Stern stern_victory(){return new Stern{f:first_rate_victory(),low:2700,brow:11300,crown:12500,bulge:1150,rows:3,name:"VICTORY"};}
+export void vic_bowsprit(Soup s,Soup lines,FirstRate f){
+    P3 a=vic_sprit(0,0);P3 b=vic_sprit(0,1000);tube(s,PAINT,MAST_OCHRE,a,p_mix(a,b,72,100),470,400,22,true);tube(s,PAINT,SPAR_BLACK,p_mix(a,b,72,100),b,400,290,20,true);
+    for(int i=0;i<3;i+=1){P3 q=p_mix(a,b,20+i*6,100);tube(s,LAID,0x2A1E14,q,p_mix(a,b,22+i*6,100),470,465,20,false);}
+    P3 c=vic_sprit(1,0);P3 d=vic_sprit(1,1000);tube(s,TIMBER,SPAR_PALE,c,p_mix(c,d,62,100),205,170,16,true);tube(s,TIMBER,SPAR_PALE,p_mix(c,d,50,100),d,135,75,12,true);box(s,PAINT,SPAR_BLACK,p_add(b,-60,140,0),190,420,330);
+    // Dolphin striker, bobstays and shrouds, and the spritsail yard with nothing set on it.
+    P3 e=p_add(b,-250,-4300,0);tube(s,TIMBER,SPAR_BLACK,b,e,120,70,10,true);int tar=0x15110E;rope(lines,d,e,22,0,tar);rope(lines,p_mix(c,d,60,100),e,22,0,tar);rope(lines,e,p3(-32300,5400,0),24,0,tar);
+    for(int i=0;i<3;i+=1){rope(lines,p_mix(a,b,58+i*17,100),p3(-29900-i*700,2300+i*1100,0),36,0,tar);}
+    for(int side=-1;side<=1;side+=2){rope(lines,p_mix(a,b,85,100),fr_side(f,-26000,5600,side,60),30,0,tar);P3 y=vic_sprit(0,800);P3 k=p3(y.x-250,y.y-620,side*9200);tube(s,TIMBER,SPAR_BLACK,p_add(y,-250,-620,0),k,190,95,12,true);rope(lines,k,vic_sprit(0,990),15,0,tar);rope(lines,k,d,15,0,tar);rope(lines,k,p_add(fr_side(f,-25300,9000,side,0),0,0,0),15,0,tar);}
+    // Man ropes and netting, for those who go out on it.
+    for(int side=-1;side<=1;side+=2){rope(lines,p_add(p_mix(a,b,25,100),0,1000,side*420),p_add(b,0,950,side*330),13,60,0x3A2C1C);for(int i=0;i<7;i+=1){rope(lines,p_mix(c,d,20+i*11,100),p_add(p_mix(c,d,26+i*11,100),0,-900,side*120),11,0,0x2A1E14);}}
+}
+export void vic_stays(Soup s){
+    int tar=0x15110E;Tall f=vic_mast(FORE);Tall m=vic_mast(MAIN);Tall z=vic_mast(MIZZEN);
+    for(int i=-1;i<=1;i+=2){int o=i*170;rope(s,p_add(tall_at(f,f.top+500),0,0,o),p_add(vic_sprit(0,560),0,350,o*2),46,250,tar);rope(s,p_add(tall_at(m,m.top+500),0,0,o),p3(-22300,9200,o*3),48,300,tar);rope(s,p_add(tall_at(z,z.top+400),0,0,o),p3(tall_at(m,9800).x+700,9800,o),34,200,tar);}
+    rope(s,tall_axis(f,f.trees+80),vic_sprit(0,960),30,200,tar);rope(s,tall_axis(f,f.trees+300),vic_sprit(1,560),26,200,tar);rope(s,tall_axis(m,m.trees+80),p_add(tall_at(f,f.top+1500),500,0,0),30,260,tar);rope(s,tall_axis(z,z.trees+80),p_add(tall_at(m,m.top+1300),500,0,0),24,200,tar);
+}
+// Where the rigging of a topgallant mast is made fast to it: just above its yard, so that its stay passes under the foot of the royal.
+P3 hounds(Tall m){return tall_axis(m,m.trees+(m.truck-m.trees)*52/100);}
+// What goes up and comes down with the topgallant masts: their stays and long backstays.
+export void vic_upper_stays(Soup s,FirstRate h){
+    int tar=0x15110E;Tall f=vic_mast(FORE);Tall m=vic_mast(MAIN);Tall z=vic_mast(MIZZEN);P3 a=hounds(f);P3 b=hounds(m);P3 c=hounds(z);
+    rope(s,a,vic_sprit(1,960),17,250,tar);rope(s,tall_axis(f,f.truck-1900),vic_sprit(1,1000),13,250,tar);rope(s,b,tall_axis(f,f.trees+200),17,300,tar);rope(s,tall_axis(m,m.truck-2000),tall_axis(f,f.truck-7200),13,300,tar);rope(s,c,p_add(tall_at(m,m.cap),600,0,0),15,250,tar);
+    for(int i=0;i<3;i+=1){Tall q=vic_mast(i);P3 t=a;if(i==1){t=b;}if(i==2){t=c;}for(int side=-1;side<=1;side+=2){rope(s,t,p_add(fr_side(h,q.x+q.span+2500,VIC_CHANNEL,side,720),0,220,0),16,0,tar);}}
+}
+// Everything that stands on her decks.
+export void vic_deck_gear(Soup s,Soup lines,FirstRate f,bool her_own){
+    int fc=7750;int qd=7750;int pd=9850;int waist=5450;
+    fr_deck(s,f,-25100,-11600,fc,700);fr_deck(s,f,-300,32100,qd,700);fr_deck(s,f,16500,32300,pd,700);fr_deck(s,f,-11700,-200,waist,700);
+    fr_break(s,f,-11600,fc,2150,-1,false);fr_break(s,f,-300,qd,2150,1,false);fr_break(s,f,16500,pd,1950,1,true);
+    // Gangways along the waist, and beams across it that carry the boats.
+    for(int side=-1;side<=1;side+=2){for(int i=0;i<16;i+=1){int a=-11600+i*706;P3 p=fr_side(f,a,7700,side,-200);P3 q=fr_side(f,a+706,7700,side,-200);quad(s,0,PLANKED,f.deck,p,q,p_add(q,0,60,-side*1500),p_add(p,0,60,-side*1500),i*70,0,i*70+70,1500);quad(s,0,TIMBER,0x6B4A2C,p_add(p,0,60,-side*1500),p_add(q,0,60,-side*1500),p_add(q,0,-190,-side*1500),p_add(p,0,-190,-side*1500),0,0,60,30);if(i%3==0){P3 u=p_add(p,0,60,-side*1450);tube(s,TIMBER,f.inner,u,p_add(u,0,1000,0),38,34,6,true);}}
+        rope(lines,p_add(fr_side(f,-11600,7700,side,-1650),0,1040,0),p_add(fr_side(f,-300,7700,side,-1650),0,1040,0),20,60,0x3A2C1C);}
+    for(int i=0;i<4;i+=1){int x=-9900+i*2600;box(s,TIMBER,0x6B4A2C,p3(x,fr_y(x,7600),0),150,140,fr_room(f,x,7600)-1400);}
+    for(int i=-1;i<=1;i+=1){P3 p=p3(-6100+m_abs(i)*250,fr_y(-6000,7850),i*2300);boat(s,p,0,9600-m_abs(i)*1100);}
+    for(int i=0;i<4;i+=1){box(s,TIMBER,SPAR_PALE,p3(-6100,fr_y(-6000,8000),i*2300-3450),5600,95,95);}
+    // Belfry at the break of the forecastle, the galley funnel, gratings down the middle.
+    P3 b=p3(-12000,fr_y(-12000,fc)+120,0);for(int i=-1;i<=1;i+=2){box(s,PAINT,f.inner,p_add(b,0,950,i*520),90,950,90);}ball(s,PAINT,f.black,p_add(b,0,1960,0),520,330,820);ball(s,BRASS,0xB08A3A,p_add(b,0,1330,0),250,270,250);tube(s,BRASS,0xB08A3A,p_add(b,0,1240,0),p_add(b,0,1020,0),230,330,16,true);
+    P3 g=p3(-14600,fr_y(-14600,fc)+120,0);tube(s,METAL,0x1C1E20,g,p_add(g,0,1700,0),330,300,14,true);box(s,METAL,0x1C1E20,p_add(g,-250,1800,0),620,230,340);
+    for(int i=0;i<3;i+=1){hatch(s,-17600-i*2300,fr_y(-18000,fc)+130,700,1000);}for(int i=0;i<3;i+=1){hatch(s,6900+i*2700,fr_y(7000+i*2700,qd)+140,900,1150);}hatch(s,21500,fr_y(21500,pd)+130,1000,1500);
+    // The double wheel, under the break of the poop, and the binnacle before it.
+    int wx=14900;int wy=fr_y(wx,qd)+1330;for(int i=0;i<2;i+=1){wheel(s,wx+i*620,wy,760);}box(s,TIMBER,0x6B4326,p3(wx-1700,fr_y(wx,qd)+720,0),330,590,820);for(int i=-1;i<=1;i+=1){box(s,GLASS,0x2A3034,p3(wx-1360,fr_y(wx,qd)+920,i*480),14,190,170);}
+    // Guns of the quarterdeck and forecastle on their carriages, and shot in the garlands.
+    for(int side=-1;side<=1;side+=2){for(int i=0;i<8;i+=1){int x=3500+i*2550;int h=qd;if(i>5){x=-22800+(i-6)*3100;}P3 o=fr_side(f,x,QUARTER_PORT,side,-1500);int y=fr_y(x,h)+130;box(s,TIMBER,f.inner,p3(o.x,y+330,o.z),330,150,850);for(int k=0;k<4;k+=1){tube(s,TIMBER,0x2A1C12,p3(o.x-420+k%2*760,y+170,o.z-560+k/2*1120),p3(o.x-340+k%2*760,y+170,o.z-560+k/2*1120),170,170,12,true);}
+        tube(s,METAL,0x16181A,p3(o.x,y+650,o.z-side*900),p3(o.x,y+680,o.z+side*1500),215,150,14,true);ball(s,METAL,0x16181A,p3(o.x,y+650,o.z-side*1010),95,95,120);}}
+    fr_hammocks(s,f,-24300,-11900);fr_hammocks(s,f,-11300,-600);fr_hammocks(s,f,0,16200);fr_hammocks(s,f,17000,30600);
+    // Catheads, and an anchor hanging at each; a second lashed abaft it.
+    for(int side=-1;side<=1;side+=2){P3 c=p_add(fr_side(f,-24300,8000,side,0),0,150,0);P3 d=p_add(c,-900,650,side*2500);sweep(s,TIMBER,f.black,smooth_path(both_ends(c,d),1),210,210);P3 e=p_add(d,60,-1150,side*60);rope(lines,p_add(d,0,-150,0),e,26,0,0x2A1E14);rope(lines,p_add(d,80,-150,0),p_add(e,80,0,0),26,0,0x2A1E14);vic_anchor(s,e,side);P3 k=fr_side(f,-20600,6900,side,420);vic_anchor(s,k,side);}
+    // The ensign staff, and the jack staff on the bowsprit cap.
+    if(her_own){Stern q=stern_victory();P3 t=stern_at(q,12500,0,-500);tube(s,TIMBER,SPAR_PALE,p_add(t,-300,-700,0),p_add(t,3300,10800,0),110,55,10,true);ball(s,PAINT,MAST_OCHRE,p_add(t,3300,10850,0),130,90,130);}P3 j=vic_sprit(0,985);tube(s,TIMBER,SPAR_PALE,p_add(j,0,300,0),p_add(j,-300,5200,0),60,35,8,true);
+}
+export List<P3> both_ends(P3 a,P3 b){List<P3> l=new List<P3>();l.push(a);l.push(b);return l;}
+// An Admiralty anchor hung by its ring: iron shank and arms, a great wooden stock across it.
+void vic_anchor(Soup s,P3 p,int side){
+    int iron=0x141517;for(int i=0;i<14;i+=1){int a=i*4096/14;int b=(i+1)*4096/14;tube(s,LAID,0x2A1E14,p_add(p,330*m_sin(a)/16384,330*m_cos(a)/16384-330,0),p_add(p,330*m_sin(b)/16384,330*m_cos(b)/16384-330,0),58,58,6,false);}
+    P3 h=p_add(p,0,-600,0);P3 c=p_add(p,350,-5600,-side*250);tube(s,METAL,iron,h,c,125,190,12,true);box(s,TIMBER,0x3A2A1C,p_add(h,30,-420,0),2300,210,190);for(int k=-1;k<=1;k+=1){box(s,METAL,iron,p_add(h,30+k*1300,-420,0),50,225,205);}
+    for(int k=-1;k<=1;k+=2){P3 l=c;for(int i=1;i<=5;i+=1){P3 q=p_add(c,k*i*400,i*i*62,0);tube(s,METAL,iron,l,q,190-i*18,172-i*18,10,i==5);l=q;}box(s,METAL,iron,p_add(l,-k*230,-20,0),90,330,360);}
+}
+export struct Victory { Soup hull;Soup guns;Soup gear;Soup lines;Soup canvas;Soup flags; }
+export Victory victory_empty(){return new Victory{hull:soup(),guns:soup(),gear:soup(),lines:soup(),canvas:soup(),flags:soup()};}
+// The ship herself: all that neither turns, nor goes up and down.
+export Victory victory_ship(){
+    FirstRate f=first_rate_victory();Victory v=victory_empty();Soup s=v.hull;fr_shell(s,f);
+    // Keel, false keel, sternpost and rudder.
+    box(s,METAL,f.copper,p3(3100,fr_y(3100,-8500)-130,0),23800,130,240);P3 a=p3(28900,3300,0);P3 b=p3(27150,-8650,0);tube(s,PLANKED,f.black,a,b,300,300,8,true);for(int i=0;i<12;i+=1){int y=-8600+i*1000;int x=27550+(y+8600)*1750/11950;int deep=1700-i*85;int rgb=f.copper;if(y>-600){rgb=f.black;}box(s,PLANKED,rgb,p3(x+deep/2,y+500,0),deep/2,505,190);}
+    fr_stern(v.gear,stern_victory());fr_head(v.gear,f,VIC_FIGURE+650,true);
+    // Every port, without its lid or its gun: those are drawn apart, because they are opened and shut, and run in and out, and fired.
+    for(int i=0;i<TIERS;i+=1){Tier q=vic_tier(i);for(int k=0;k<q.count;k+=1){for(int side=-1;side<=1;side+=2){fr_port(v.guns,f,q,q.from+k*q.gap,side,false);}}}
+    vic_deck_gear(v.gear,v.lines,f,true);
+    for(int i=0;i<3;i+=1){Tall m=vic_mast(i);tall_mast(v.gear,m);tall_rigging(v.lines,v.gear,f,m,VIC_CHANNEL);}
+    vic_bowsprit(v.gear,v.lines,f);vic_stays(v.lines);
+    P3 t=stern_at(stern_victory(),12500,0,-500);flag(v.flags,p_add(t,3250,10600,0),7300,3650,11600,11600,7);
+    return v;
+}
+// The lids of a battery (lib/physics/portlid.cap) at one frame of going up, or of coming down; and its guns, run out.
+export Soup battery_lids(int b,bool up,int frame){Soup s=soup();FirstRate f=first_rate_victory();Tier q=vic_tier(b%GUN_DECKS);int side=-1;if(b>=GUN_DECKS){side=1;}Swung g=lid_goes(vic_lid(q),up);for(int k=0;k<q.count;k+=1){fr_lid(s,f,q,q.from+k*q.gap,side,lid_at(g,frame*1000/24-lid_waits(k,b)));}return s;}
+export Soup battery_guns(int b){Soup s=soup();FirstRate f=first_rate_victory();int side=-1;if(b>=GUN_DECKS){side=1;}Tier q=vic_tier(b%GUN_DECKS);for(int k=0;k<q.count;k+=1){fr_barrel(s,f,q,q.from+k*q.gap,side);}return s;}
+void upper_guns(Soup s,int side){FirstRate f=first_rate_victory();for(int i=GUN_DECKS;i<TIERS;i+=1){Tier q=vic_tier(i);for(int k=0;k<q.count;k+=1){fr_barrel(s,f,q,q.from+k*q.gap,side);}}}
+export Victory victory_upper(bool housed){Victory v=victory_empty();for(int i=0;i<3;i+=1){tall_upper(v.gear,v.lines,vic_mast(i),housed);}if(!housed){vic_upper_stays(v.lines,first_rate_victory());}return v;}
+// One yard, square across its mast, whose axis is at x nought: 0 to 3 the fore, 4 to 7 the main, 8 to 11 the mizzen.
+export Victory victory_yard(int which,bool set){Victory v=victory_empty();int mast=which/4;int k=which%4;fr_yard(v.lines,v.canvas,vic_yard(mast,k),set,mast==MIZZEN&&k==0);return v;}
+// Sails set on stays, forward of the foremast; and the driver on its gaff and boom.
+export Victory victory_jibs(int lee){
+    Victory v=victory_empty();Tall f=vic_mast(FORE);FirstRate h=first_rate_victory();
+    P3 a=vic_sprit(0,960);P3 b=tall_axis(f,f.trees+80);P3 t0=p_mix(a,b,6,100);P3 t1=p_mix(a,b,82,100);SailCut _a=head_sail(v.canvas,p_add(t1,190,0,0),t1,p_add(t0,330,60,0),p3(-24600,14200,lee*2700),p_add(fr_side(h,-22600,9000,lee,-300),0,300,0),lee,90);
+    P3 c=vic_sprit(1,560);P3 d=tall_axis(f,f.trees+300);P3 u0=p_mix(c,d,5,100);P3 u1=p_mix(c,d,90,100);SailCut _b=head_sail(v.canvas,p_add(u1,300,0,0),u1,p_add(u0,440,60,0),p3(-29200,17200,lee*3400),p_add(fr_side(h,-24000,9000,lee,-300),0,300,0),lee,100);
+    return v;
+}
+export Victory victory_driver(int lee,bool set){
+    Victory v=victory_empty();Tall m=vic_mast(MIZZEN);P3 jaw=p_add(tall_at(m,19300),m.r+200,0,0);int sw=330;if(!set){sw=0;}P3 peak=p_add(jaw,9300*m_cos(sw)/16384,6100,lee*9300*m_sin(sw)/16384);P3 heel=p_add(tall_at(m,12500),m.r+240,0,0);P3 end_=p_add(heel,16800*m_cos(sw)/16384,900,lee*16800*m_sin(sw)/16384);
+    tube(v.gear,TIMBER,SPAR_BLACK,p_mix(jaw,peak,0,100),p_mix(jaw,peak,107,100),170,100,14,true);tube(v.gear,TIMBER,SPAR_BLACK,heel,end_,200,130,14,true);P3 cap=tall_at(m,m.cap-200);for(int i=0;i<3;i+=1){rope(v.lines,p_mix(jaw,peak,38+i*30,100),cap,15,0,0x2A1E14);}rope(v.lines,p_mix(heel,end_,92,100),cap,15,120,0x2A1E14);
+    P3 q=p_mix(heel,end_,74,100);for(int i=-1;i<=1;i+=1){rope(v.lines,p_add(q,i*110,-150,0),p3(q.x+i*150,fr_y(q.x,11300),lee*500+i*160),15,0,0x6B604E);}
+    if(set){P3 n=p_unit(p3(-(end_.z-heel.z),0,end_.x-heel.x));if(n.z*lee<0){n=p3(-n.x,0,-n.z);}sail(v.canvas,new SailCut{a:p_add(jaw,120,-250,0),b:p_add(peak,0,-230,0),c:p_add(p_mix(heel,end_,93,100),0,650,0),d:p_add(heel,120,900,0),cx:n.x,cy:0,cz:n.z,depth:100,leech:420,foot:500,square:false,gathered:false});}
+    else{stowed(v.canvas,p_add(p_mix(jaw,peak,5,100),60,-330,0),p_add(p_mix(jaw,peak,60,100),0,-300,0),250,6,new Under{drop:0,r:0});}
+    return v;
+}
+export void victory_parts(List<Soup> p,Victory v){List<Soup> all=new List<Soup>();all.push(v.hull);all.push(v.guns);all.push(v.gear);all.push(v.lines);all.push(v.canvas);all.push(v.flags);for(int i=0;i<all.len();i+=1){if(all[i].t.len()>0){p.push(all[i]);}}}
+// Her parts by name, as capstan/victory_stage.cap asks for them; and "victory", all of her with every sail set, for looking at.
+export bool victory_model(List<Soup> p,Tainted n){
+    if(n=="vicship"){victory_parts(p,victory_ship());return true;}if(n=="vicupper"){victory_parts(p,victory_upper(false));return true;}if(n=="vichoused"){victory_parts(p,victory_upper(true));return true;}
+    // All her ports open, and the starboard guns run out: how she mostly is.
+    if(n=="vicopen"||n=="victory"){for(int b=0;b<BATTERIES;b+=1){p.push(battery_lids(b,true,LID_FRAMES-1));if(b<GUN_DECKS){p.push(battery_guns(b));}}Soup s=soup();upper_guns(s,-1);p.push(s);if(n=="vicopen"){return true;}}
+    if(n=="vicquarter"){Soup s=soup();upper_guns(s,-1);upper_guns(s,1);p.push(s);return true;}
+    for(int b=0;b<BATTERIES;b+=1){if(n==$"vicrun{b}"){p.push(battery_guns(b));return true;}for(int i=0;i<LID_FRAMES;i+=1){if(n==$"viclid{b}up{i}"){p.push(battery_lids(b,true,i));return true;}if(n==$"viclid{b}down{i}"){p.push(battery_lids(b,false,i));return true;}}}
+    if(n=="vicguns"){for(int i=0;i<DIVISIONS;i+=1){p.push(division_guns(i));}return true;}if(n=="vicsmoke"){p.push(broadside_smoke());return true;}if(n=="vicspouts"){p.push(broadside_spouts());return true;}
+    for(int i=0;i<DIVISIONS;i+=1){if(n==$"vicbat{i}"){p.push(division_guns(i));return true;}}
+    for(int i=0;i<STATES;i+=1){if(n==$"redhull{i}"){torn_side(p,i);return true;}}for(int r=0;r<FILMED;r+=1){if(n==$"redspray{r}"){p.push(shot_spray(r));return true;}}for(int i=0;i<STICK_MODELS;i+=1){if(n==$"sticks{i}"){p.push(sticks(i));return true;}}for(int i=0;i<SLOWED;i+=1){if(n==$"redslow{i}"){slow_side(p,slow_ms(i));return true;}}if(n=="redfore"){half_ship(p,true);return true;}if(n=="redaft"){half_ship(p,false);return true;}for(int i=0;i<2;i+=1){if(n==$"redmast{i}"){lost_mast(p,i);return true;}}for(int i=0;i<STICK_MODELS;i+=1){if(n==$"beams{i}"){p.push(beams(i));return true;}}if(n=="redblast"){p.push(blast_puffs());return true;}if(n=="redfire"){p.push(fire_puffs());return true;}if(n=="flotsam"){p.push(flotsam());return true;}
+    for(int i=0;i<6;i+=1){if(n==$"loose{i}"){p.push(loose_model(i));return true;}}if(n=="redlow"){ship_to_caps(p);return true;}for(int i=0;i<3;i+=1){if(n==$"mastup{i}"){mast_whole(p,i);return true;}if(n==$"stump{i}"){mast_broken(p,i,true);return true;}if(n==$"mastoff{i}"){mast_broken(p,i,false);return true;}}for(int i=0;i<5;i+=1){if(n==$"surge{i}"){p.push(surge(i));return true;}}for(int i=0;i<CLOTHED;i+=1){if(n==$"redcloth{i}"){topsails(p,sails_hung(founder(ROUNDS,12)),i);return true;}}
+    if(n=="slaps0"){p.push(slaps(mast_meets(her_rig(her_moves(founder(ROUNDS,12)))),SLAPS_FROM));return true;}if(n=="slaps1"){p.push(slaps(masts_land(),LANDS_FROM));return true;}
+    if(n=="redflag"){redoutable_colours(p);return true;}if(n=="longboat"){p.push(boatload());return true;}if(n=="oarwash"){p.push(oar_wash());return true;}for(int i=0;i<STROKE_FRAMES;i+=1){if(n==$"rowers{i}"){p.push(rowers(i));return true;}}for(int i=0;i<SWIM_PHASES;i+=1){if(n==$"swim{i}"){p.push(swimmers(i));return true;}}
+    if(n=="redship"){redoutable_ship(p);return true;}if(n=="redsails"){redoutable_sails(p);return true;}
+    if(n=="vicjibs"){victory_parts(p,victory_jibs(1));return true;}if(n=="vicdriver"){victory_parts(p,victory_driver(1,true));return true;}if(n=="vicbrailed"){victory_parts(p,victory_driver(1,false));return true;}
+    for(int i=0;i<YARDS;i+=1){if(n==$"vicyard{i}"){victory_parts(p,victory_yard(i,false));return true;}if(n==$"vicsail{i}"){victory_parts(p,victory_yard(i,true));return true;}}
+    if(n=="victory"){victory_parts(p,victory_ship());victory_parts(p,victory_upper(false));victory_parts(p,victory_jibs(1));victory_parts(p,victory_driver(1,true));for(int i=0;i<DIVISIONS;i+=1){p.push(division_guns(i));}
+        for(int i=0;i<YARDS;i+=1){Victory v=victory_yard(i,true);int x=vic_axis(i/4,i%4);moved_along(v.lines,x);moved_along(v.canvas,x);victory_parts(p,v);}return true;}
+    return false;
+}
+void moved_along(Soup s,int x){for(int i=0;i<s.t.len()/18;i+=1){for(int k=0;k<3;k+=1){s.t[i*18+3+k*5]=s.t[i*18+3+k*5]+x;}}}

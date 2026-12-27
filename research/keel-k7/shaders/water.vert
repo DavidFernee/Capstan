@@ -1,5 +1,5 @@
 layout(location=0) in vec2 aGrid;
-uniform sampler2DArray uD;uniform vec4 uGridBox; // ndc x half width, bottom, horizon
+uniform sampler2DArray uD;uniform sampler2D uSwellMap;uniform vec4 uGridBox; // ndc x half width, bottom, horizon
 out vec3 vP;out vec2 vQ;
 float hullW(float s){return uHull.y*clamp(1.-pow(abs(s*1.03-.02),3.4),0.,1.);}
 void main(){
@@ -18,5 +18,6 @@ void main(){
     float behind=smoothstep(-1.,-.8,a)*exp(-(a+1.)*.5);
     P.y+=v*(.34*bow+.13*exp(-arm*arm*1.1)*behind-.08*exp(-max(out_,0.)*.8)*smoothstep(1.,.2,abs(a)));
   }
+  if(uSwell.z>0.){vec2 m=(P.xz-uSwell.xy)/uSwell.z*.5+.5;float e=min(min(m.x,m.y),1.-max(m.x,m.y));if(e>0.)P.y+=textureLod(uSwellMap,m,0.).r*smoothstep(0.,.08,e);}
   vP=P;gl_Position=uVP*vec4(P,1.);
 }

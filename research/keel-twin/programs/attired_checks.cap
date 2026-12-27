@@ -1,0 +1,18 @@
+// Checks of the table a dressed person is read from: a good one stands where it is put and faces the way a boarding turns people, and a bad one is nobody.
+//   attired_checks        run in an empty folder: it writes and reads trial.csv there
+int told_(string what,bool ok){if(ok){println("PASS: "+what);return 0;}println("FAIL: "+what);return 1;}
+Attired? through_(Directory dir,CsvText l){if(dir_write_csv(dir,"trial.csv",l)!=0){return none;}if(let t=dir_read(dir,"trial.csv",SOMEBODY_MOST)){return attired(t);}return none;}
+bool nobody_(Directory dir,CsvText l){if(let _p=through_(dir,l)){return false;}return true;}
+int main(){int bad=0;int n=0;
+    if(let dir=host_start_directory("read,write,create")){
+        // One triangle: 320 mm to their left, 640 mm ahead, 960 mm up; its normal straight ahead.
+        CsvText good="3,1,0\n10240,0,0,0,0,16384,255,4,0\n0,0,20480,0,0,16384,255,4,0\n0,30720,0,0,0,16384,255,1,0\n0,1,2\n";
+        bool stood=false;bool round_=false;bool kinds=false;if(let p=through_(dir,good)){Scene s=p.placed(p3(1000,50,2000),0);stood=s.tri.len()==3&&s.pos[0]==1000&&s.pos[1]==50&&s.pos[2]==2320&&s.pos[3]==360&&s.pos[5]==2000&&s.pos[7]==1010&&s.nor[0]==-16384;
+            kinds=(s.col[0]>>24)==CLOTH&&(s.col[2]>>24)==SKIN&&(s.col[0]&0xFFFFFF)==0xFF0000;Scene b=p.placed(p3(0,0,0),2048);round_=b.pos[2]==-320&&b.pos[3]==640&&b.nor[0]==16384;}
+        bad+=told_("somebody stands where they are put, their left and their front the right way",stood);n+=1;bad+=told_("turned half round, they face the other way",round_);n+=1;bad+=told_("cloth is cloth and skin is skin, in its own colour",kinds);n+=1;
+        bad+=told_("a table that stops short is nobody",nobody_(dir,"3,1,0\n0,0,0,0,0,0,0,4,0\n0,0,0,0\n"));n+=1;
+        bad+=told_("a triangle with a corner that is not there is nobody",nobody_(dir,"3,1,0\n0,0,0,0,0,0,0,4,0\n9,9,9,0,0,0,0,4,0\n9,0,9,0,0,0,0,4,0\n0,1,3\n"));n+=1;
+        bad+=told_("a table with nobody in it is nobody",nobody_(dir,"0,0,0\n"));n+=1;
+        bool held=false;if(let p=through_(dir,"3,1,0\n2000000000,0,0,0,0,0,0,4,0\n9,9,9,0,0,0,0,4,0\n9,0,9,0,0,0,0,4,0\n0,1,2\n")){held=p.at_[0]==262144;}bad+=told_("a corner said to be miles off is held within 8 m",held);n+=1;
+    }else{println("FAIL: no folder to write in");return 1;}
+    println($"{n-bad} passed, {bad} failed");if(bad>0){return 1;}return 0;}

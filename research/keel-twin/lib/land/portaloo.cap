@@ -1,0 +1,32 @@
+// Keel library: land/portaloo. A portable toilet of the kind that goes to shows and building sites, with a door that opens and what is within.
+//
+//   Portaloo p=portaloo(0x2F6FA8);   p.set_in(soup,place,facing,open)         drawn fixed, its door so far open: 0 shut to 1000 wide
+//   eye.spins.push(p.door.hung(scene(p.door.own()),footing,by));               or with a door that moves, like any other flap; p.body is the rest of it
+//
+// Millimetres. Its own middle on the ground is nought, the door is in the side towards +z and hinged on the left as one faces it. facing: 4096ths of a turn, nought looking along +z.
+// About 1.1 m wide, 1.2 deep and 2.3 high, as they are; nobody's make in particular.
+export const int LOO_WIDE=550;export const int LOO_DEEP=600;export const int LOO_HIGH=2300;
+export struct Portaloo { Soup body;Flap door;
+    void set_in(Soup to,P3 at_,int facing,int open){turned_in_(self.body,to,at_,facing);Soup d=soup();List<int> t=self.door.s.t;d.next=self.door.s.next;int by=self.door.most*m_clamp(open,0,1000)/1000;for(int k=0;k<t.len();k+=18){for(int c=0;c<3;c+=1){d.t.push(t[k+c]);}for(int c=0;c<3;c+=1){int o=k+3+c*5;P3 p=self.door.swung(p3(t[o],t[o+1],t[o+2]),by);d.t.push(p.x);d.t.push(p.y);d.t.push(p.z);d.t.push(t[o+3]);d.t.push(t[o+4]);}}turned_in_(d,to,at_,facing);}
+}
+// Another drawing set into this one, turned about its upright and moved.
+export void turned_in_(Soup from,Soup to,P3 at_,int facing){int c=m_cos(facing&4095);int s=m_sin(facing&4095);int base=to.next+1;to.next+=from.next+2;List<int> t=from.t;for(int k=0;k<t.len();k+=18){int g=t[k];if(g!=0){g+=base;}to.t.push(g);to.t.push(t[k+1]);to.t.push(t[k+2]);for(int q=0;q<3;q+=1){int o=k+3+q*5;to.t.push(at_.x+(t[o]*c+t[o+2]*s)/16384);to.t.push(at_.y+t[o+1]);to.t.push(at_.z+(t[o+2]*c-t[o]*s)/16384);to.t.push(t[o+3]);to.t.push(t[o+4]);}}}
+export Portaloo portaloo(int rgb){Soup s=soup();int dark=shade_by(rgb,82);int grey=0xB9BDBC;int w=LOO_WIDE;int d=LOO_DEEP;int top=2060;
+    // skids, floor, three walls pressed into ribs, and the frame the door hangs in
+    for(int k=-1;k<=1;k+=2){box(s,PAINT,0x2B2D2F,p3(k*(w-90),45,0),60,45,d+40);}box(s,PAINT,0x55595B,p3(0,115,0),w,28,d);box(s,CLOTH,0x1D1F20,p3(0,146,60),w-60,4,d-160);
+    for(int k=-1;k<=1;k+=2){box(s,PAINT,rgb,p3(k*(w-12),1100,0),12,960,d);for(int i=0;i<6;i+=1){box(s,PAINT,dark,p3(k*(w+4),1060,-d+110+i*196),12,820,44);}for(int i=0;i<7;i+=1){box(s,PAINT,0x25282A,p3(k*(w+3),1960,-d+160+i*146),14,34,46);}}
+    box(s,PAINT,rgb,p3(0,1100,-d+12),w,960,12);for(int i=0;i<5;i+=1){box(s,PAINT,dark,p3(-w+118+i*216,1060,-d-4),50,820,12);}
+    for(int k=-1;k<=1;k+=2){box(s,PAINT,dark,p3(k*(w-48),1100,d-14),48,960,20);}box(s,PAINT,dark,p3(0,2010,d-14),w,50,20);box(s,PAINT,0x3A3E40,p3(0,150,d-14),w-90,14,22);
+    // a pale roof that lets the day in, and the pipe that lets the rest out
+    int pale=0xE4E8E6;for(int i=0;i<8;i+=1){int a0=i*2048/8;int a1=(i+1)*2048/8;P3 p=p3(0,top+150*m_sin(a0)/16384,-(d+30)*m_cos(a0)/16384);P3 q=p3(0,top+150*m_sin(a1)/16384,-(d+30)*m_cos(a1)/16384);quad(s,40,PAINT,pale,p3(-w-30,p.y,p.z),p3(w+30,p.y,p.z),p3(w+30,q.y,q.z),p3(-w-30,q.y,q.z),0,0,9,9);for(int k=-1;k<=1;k+=2){tri(s,0,PAINT,pale,p3(k*(w+30),top,0),0,0,p3(k*(w+30),p.y,p.z),0,0,p3(k*(w+30),q.y,q.z),0,0);}}
+    tube(s,PAINT,0x3C4042,p3(w-130,120,-d+110),p3(w-130,2330,-d+110),42,42,10,true);tube(s,PAINT,0x3C4042,p3(w-130,2325,-d+110),p3(w-130,2350,-d+110),66,50,10,true);
+    // within: tank with its seat and lid, a small urinal, paper, a gel bottle, a hook, a mirror
+    box(s,PAINT,grey,p3(0,350,-d+250),w-26,215,225);box(s,PAINT,shade_by(grey,90),p3(0,575,-d+250),w-26,12,232);tube(s,CLOTH,0x0A0B0C,p3(0,588,-d+262),p3(0,592,-d+262),150,150,20,true);
+    for(int i=0;i<20;i+=1){int a=i*4096/20;int b=(i+1)*4096/20;P3 p=p3(178*m_cos(a)/16384,606,-d+262+200*m_sin(a)/16384);P3 q=p3(178*m_cos(b&4095)/16384,606,-d+262+200*m_sin(b&4095)/16384);tube(s,PAINT,0x1C1E20,p,q,30,30,6,false);}box(s,PAINT,0x1C1E20,p3(0,800,-d+58),182,205,12);
+    box(s,PAINT,grey,p3(-w+80,820,40),52,190,130);box(s,CLOTH,0x101112,p3(-w+80,1012,40),34,3,104);tube(s,PAINT,0x55595B,p3(-w+80,640,40),p3(-w+80,560,-120),22,22,8,false);
+    for(int i=0;i<2;i+=1){tube(s,CLOTH,0xF1F0EA,p3(w-82,860+i*140,-90),p3(w-82,860+i*140,20),56,56,16,true);}box(s,PAINT,0x6B7072,p3(w-40,930,-35),14,170,90);box(s,PAINT,0xE9ECEB,p3(w-52,1240,180),30,95,48);box(s,PAINT,0x2C6FB0,p3(w-84,1160,180),4,20,30);box(s,METAL,0xC3C8CA,p3(w-30,1520,60),4,150,100);tube(s,METAL,0x8D9294,p3(-w+30,1600,250),p3(-w+90,1590,250),9,9,6,true);
+    // the door: ribs, vents, a sign of two figures, a pull, and a dial that says whether anybody is in
+    Soup o=soup();int f=d+2;int half=w-100;box(o,PAINT,rgb,p3(0,1080,f),half,900,14);for(int i=0;i<3;i+=1){box(o,PAINT,dark,p3(0,420+i*300,f+16),half-70,95,8);}for(int i=0;i<6;i+=1){box(o,PAINT,0x25282A,p3(0,1760+i*30,f+14),half-120,7,8);}box(o,PAINT,0xF3F4F2,p3(0,1500,f+17),150,120,4);
+    for(int k=-1;k<=1;k+=2){int x=k*66;tube(o,PAINT,0x24303C,p3(x,1572,f+20),p3(x,1572,f+24),20,20,12,true);if(k<0){box(o,PAINT,0x24303C,p3(x,1512,f+22),20,36,2);}else{tri(o,0,PAINT,0x24303C,p3(x,1550,f+24),0,0,p3(x-40,1476,f+24),0,0,p3(x+40,1476,f+24),0,0);}box(o,PAINT,0x24303C,p3(x-9,1446,f+22),6,34,2);box(o,PAINT,0x24303C,p3(x+9,1446,f+22),6,34,2);}
+    box(o,PAINT,0x2C3032,p3(half-70,1080,f+30),34,80,18);tube(o,PAINT,0x3FA34D,p3(half-70,1220,f+14),p3(half-70,1220,f+22),40,40,14,true);box(o,PAINT,0x2C3032,p3(half-70,1120,f-24),50,18,12);tube(o,METAL,0x9A9FA2,p3(-half+10,240,f),p3(-half+10,1920,f),13,13,8,true);
+    return new Portaloo{body:s,door:swings(o,p3(-half,0,f),1,-1160)};}

@@ -1,16 +1,22 @@
-// Keel library: yard/crew. #1219's people, standing and working about a ship. Invented figures, grown and clothed, as Keel requires.
-//   hand(soup,3,p3(x,deck,z),turned,LOOKOUT,22);        who, where their feet are, which way they face (1/4096 turns), what they are doing
+// Keel library: yard/crew. #1219's people, standing and working about a ship. Invented figures, grown and clothed, as Keel requires. Nobody on it is real.
+//   posed(soup,body_of(k),joints,p3(x,deck,z),turned,22);      somebody of the ship's, bent by their joints and set down facing turned (1/4096 turns). Crews are in yard/aboard
 // grain: detail finer than this many mm is welded together, for people seen from a distance; 1 keeps all of it.
 // The engine of #1219 bends a body on the graphics card; here the same bones bend it once, for a still picture.
-export void hand(Soup out_,int who,P3 at_,int turned,int kind,int grain){Map<int> seen=new Map<int>();
-    Person k=crew_member(who%crew_size());k.wears.shirt=0x4E5B66;k.wears.trousers=0x3A4550;k.wears.boots=0x15171A;k.wears.hat=1;k.wears.hat_rgb=0x26303A;k.wears.vest=0;
-    Soup b=body_of(k);List<int> j=new List<int>(54,0);Actor a=actor(who,k.build);Posture p=a.work(kind,who*317+90,p3(-420,1010,-60));if(kind==WALK){p=a.walk(who*431);}p.solve(j,0,k.build);List<int> m=bone_matrices(j,0);int cs=m_cos(turned);int sn=m_sin(turned);
-    for(int i=0;i<b.t.len();i+=18){int g=0;if(b.t[i]!=0){g=out_.next+b.t[i];}List<P3> q=new List<P3>();for(int c=0;c<3;c+=1){int o=i+3+c*5;int u=b.t[o+3];int w=b.t[o+4];int one=u%256;int two=u/256;if(b.t[i+1]==HAIR||one>=BONES||two>=BONES){one=2;two=2;w=0;}w=m_clamp(w,0,1000);int k4=1;if(b.t[o+1]>90000){k4=4;}           // the front of the neck is laid four times finer than the rest
-            P3 r=bent(m,one,b.t[o]/k4,b.t[o+1]/k4,b.t[o+2]/k4);if(w>0){r=p_mix(r,bent(m,two,b.t[o]/k4,b.t[o+1]/k4,b.t[o+2]/k4),w,1000);}q.push(p_add(at_,(r.x*cs-r.z*sn)/16384,r.y,(r.x*sn+r.z*cs)/16384));}
+// Enterprize's own shirt has her name on its back and gold at its edges; nobody dressed here keeps either.
+export void outfit_(Person k,int shirt,int trousers,int boots,int hat,int hat_rgb){k.wears.shirt=shirt;k.wears.trousers=trousers;k.wears.boots=boots;k.wears.hat=hat;k.wears.hat_rgb=hat_rgb;k.wears.vest=0;k.wears.back=new List<string>();if(k.wears.top==4){k.wears.top=3;}}
+// A body from people/figure, bent by its joints and set down: at_ is where its own nought goes. A corner's first number names two bones in
+// its low four bits and the next byte's; what lies between is muscle. Its second is the share of the second bone, of 65535.
+export void posed(Soup out_,Soup b,List<int> j,P3 at_,int turned,int grain){Map<int> seen=new Map<int>();List<int> m=bone_matrices(j,0);int cs=m_cos(turned&4095);int sn=m_sin(turned&4095);
+    for(int i=0;i<b.t.len();i+=18){int g=0;if(b.t[i]!=0){g=out_.next+b.t[i];}List<P3> q=new List<P3>();for(int c=0;c<3;c+=1){int o=i+3+c*5;int u=b.t[o+3];int w=b.t[o+4];int one=u&15;int two=(u>>8)&15;if(b.t[i+1]==HAIR||one>=BONES||two>=BONES){one=2;two=2;w=0;}w=m_clamp(w,0,65535);int k4=1;if(b.t[o+1]>90000){k4=4;}           // the front of the neck is laid four times finer than the rest
+            P3 r=bent(m,one,b.t[o]/k4,b.t[o+1]/k4,b.t[o+2]/k4);if(w>0&&two!=one){r=p_mix(r,bent(m,two,b.t[o]/k4,b.t[o+1]/k4,b.t[o+2]/k4),w,65535);}q.push(p_add(at_,(r.x*cs-r.z*sn)/16384,r.y,(r.x*sn+r.z*cs)/16384));}
         if(grain>1){for(int c=0;c<3;c+=1){q[c]=p3(near_(q[c].x,grain),near_(q[c].y,grain),near_(q[c].z,grain));}P3 n=p_cross(p_sub(q[1],q[0]),p_sub(q[2],q[0]));if(n.x==0&&n.y==0&&n.z==0){continue;}string key=$"{q[0].x+q[1].x+q[2].x},{q[0].y+q[1].y+q[2].y},{q[0].z+q[1].z+q[2].z}";if(seen.has(key)){continue;}seen.set(key,1);}
         tri(out_,g,b.t[i+1],b.t[i+2],q[0],0,0,q[1],0,0,q[2],0,0);}
     out_.next+=b.next+1;
 }
+// Hair is thousands of strands finer than a picture can hold, and bare scalp shows between them as pale lines. A real scalp is dark there, for it
+// is full of roots and in their shade. So skin above the hairline takes the colour of the hair; ears, which stand off the skull, do not.
+export Soup scalped(Soup b,Person k){int c=k.hair.rgb;int dark=shade_by(c,60);for(int i=0;i<b.t.len();i+=18){if(b.t[i+1]!=SKIN){continue;}int x=(b.t[i+3]+b.t[i+8]+b.t[i+13])/12;int y=(b.t[i+4]+b.t[i+9]+b.t[i+14])/12;int z=(b.t[i+5]+b.t[i+10]+b.t[i+15])/12;if(y<16100||y>18200||(b.t[i+6]&15)!=2){continue;}
+        int r=m_max(m_isqrt(x*x+z*z),1);int f=0;while(f<2048&&m_cos(f)>-x*16384/r){f+=16;}int sw=1;if(z<0){sw=-1;}P3 h=head_at(k,m_min(y,17700),f*sw);if(y<17500&&r>m_isqrt(h.x*h.x+h.z*h.z)+45){continue;}if(y>hairline(k.hair,f)+70){b.t[i+2]=dark;}}return b;}
 int near_(int a,int g){int h=g/2;if(a<0){return -((-a+h)/g*g);}return (a+h)/g*g;}
 P3 bent(List<int> m,int b,int x,int y,int z){int o=b*12;return p3((m[o]*x+m[o+1]*y+m[o+2]*z)/655360+m[o+3],(m[o+4]*x+m[o+5]*y+m[o+6]*z)/655360+m[o+7],(m[o+8]*x+m[o+9]*y+m[o+10]*z)/655360+m[o+11]);}
 // Water thrown up at the stem: drops that leave the plating at the waterline and fall under their own weight, in sheets where the

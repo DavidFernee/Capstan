@@ -7,13 +7,13 @@ export Shot film_shot(int i){
     if(i==1){return new Shot{tick:560,frames:110,near:60,water:85,wind:40,hum:60};}      // Yanonung Quay, letting go
     if(i==2){return new Shot{tick:4685,frames:165,near:45,water:80,wind:35,hum:0};}      // dancing on Lady Cutler's foredeck, Enterprize coming down
     if(i==3){return new Shot{tick:4800,frames:165,near:70,water:85,wind:45,hum:0};}      // Lady Cutler goes by, from Enterprize's deck
-    if(i==4){return new Shot{tick:12600,frames:165,near:55,water:100,wind:80,hum:0};}    // under all sail
-    if(i==5){return new Shot{tick:12828,frames:165,near:80,water:140,wind:70,hum:0};}    // the bow
-    if(i==6){return new Shot{tick:14330,frames:120,near:110,water:60,wind:95,hum:0};}    // tying in a reef
-    if(i==7){return new Shot{tick:15300,frames:105,near:110,water:75,wind:80,hum:0};}    // the helm
-    if(i==8){return new Shot{tick:22880,frames:165,near:45,water:95,wind:75,hum:120};}   // the container ship goes by
-    if(i==9){return new Shot{tick:24600,frames:120,near:65,water:120,wind:80,hum:20};}   // her stern
-    if(i==10){return new Shot{tick:31500,frames:120,near:45,water:85,wind:55,hum:0};}     // Alma Doepel at her berth
+    if(i==4){return new Shot{tick:8330,frames:120,near:45,water:85,wind:55,hum:0};}     // Alma Doepel at South Wharf, by Bolte Bridge
+    if(i==5){return new Shot{tick:12600,frames:165,near:55,water:100,wind:80,hum:0};}    // under all sail
+    if(i==6){return new Shot{tick:12828,frames:165,near:80,water:140,wind:70,hum:0};}    // the bow
+    if(i==7){return new Shot{tick:14330,frames:120,near:110,water:60,wind:95,hum:0};}    // tying in a reef
+    if(i==8){return new Shot{tick:15300,frames:105,near:110,water:75,wind:80,hum:0};}    // the helm
+    if(i==9){return new Shot{tick:22880,frames:165,near:45,water:95,wind:75,hum:120};}   // the container ship goes by
+    if(i==10){return new Shot{tick:24600,frames:120,near:65,water:120,wind:80,hum:20};}   // her stern
     if(i==11){return new Shot{tick:33960,frames:105,near:95,water:90,wind:40,hum:0};}     // making fast
     return new Shot{tick:34350,frames:165,near:50,water:85,wind:45,hum:0};               // alongside at Gem Pier
 }
@@ -21,7 +21,7 @@ int drift(int a,int b,int u){int w=u*u/1024*(3072-2*u)/1024;return a+(b-a)*w/102
 // The frame at a moment of a shot: Keel composes the scene, then the film places its own camera.
 export void film_compose(Voyage v,Stage s,int centi,int i,int frame){
     Shot h=film_shot(i);int u=frame*1024/h.frames;int t=(v.time*10+centi)*41/10;
-    int cam=0;if(i==1){cam=1;}if(i==6){cam=7;}if(i==7){cam=2;}if(i==11){cam=6;}
+    int cam=0;if(i==1){cam=1;}if(i==7){cam=7;}if(i==8){cam=2;}if(i==11){cam=6;}
     compose(v,s,centi,cam,0,600,40000,0);
     // A camera in another boat, or in a hand, is never quite still.
     int a=m_sin(t*3)*45/16384+m_sin(t*7)*18/16384;int b=m_cos(t*4)*50/16384+m_sin(t*9)*14/16384;
@@ -29,13 +29,13 @@ export void film_compose(Voyage v,Stage s,int centi,int i,int frame){
     if(i==2||i==3){Party p=v.party;int w=v.time*10+centi;P3 l=p3(lady_at(p,w,0),lady_at(p,w,4),-lady_at(p,w,1));int y=lady_yaw(p,w);
         if(i==2){P3 e=aboard_lady(l,y,-13560,4830+b/3,drift(-1500,-1150,u)+a/3);P3 q=aboard_lady(l,y,drift(-17460,-15760,u),4600,drift(1100,2550,u));s.f[0]=e.x;s.f[1]=e.y;s.f[2]=e.z;s.f[3]=q.x;s.f[4]=q.y;s.f[5]=q.z;s.f[6]=drift(960,900,u);}
         else{eye_(s,0,3050+a/3,-350,3950+b/3);eye_(s,3,drift(1500,300,u),-6000,3500);s.f[6]=940;}}
-    if(i==4){eye_(s,0,drift(30000,24000,u),drift(-23000,-25000,u)+a,1900+b);eye_(s,3,-500,0,drift(7000,7400,u));s.f[6]=drift(700,660,u);}
-    if(i==5){eye_(s,0,drift(12800,11800,u),-5200+a,1250+b);eye_(s,3,5600,-300,1500);s.f[6]=820;}
-    if(i==6){eye_(s,0,drift(1500,1000,u)+a,-2050,3500+b/2);eye_(s,3,-5200,300,3300);s.f[6]=880;}
-    if(i==7){eye_(s,0,drift(-9000,-8700,u),drift(-1500,-1250,u)+a/2,4050+b/2);eye_(s,3,2500,350,3000);s.f[6]=drift(960,900,u);}
-    if(i==8){eye_(s,0,drift(-24000,-14000,u),drift(27000,31000,u)+a,3600+b);eye_(s,3,drift(6000,14000,u),-14000,9500);s.f[6]=drift(900,960,u);}
-    if(i==9){eye_(s,0,drift(-24000,-20500,u),drift(12500,14500,u)+a,2500+b);eye_(s,3,-1500,0,drift(5200,6000,u));s.f[6]=740;}
-    if(i==10){s.f[0]=drift(-717000,-709000,u);s.f[1]=drift(2400,2900,u)+b;s.f[2]=drift(-126000,-136000,u);s.f[3]=-686000;s.f[4]=drift(8200,8800,u);s.f[5]=-94500;s.f[6]=drift(860,900,u);}
+    if(i==5){eye_(s,0,drift(30000,24000,u),drift(-23000,-25000,u)+a,1900+b);eye_(s,3,-500,0,drift(7000,7400,u));s.f[6]=drift(700,660,u);}
+    if(i==6){eye_(s,0,drift(12800,11800,u),-5200+a,1250+b);eye_(s,3,5600,-300,1500);s.f[6]=820;}
+    if(i==7){eye_(s,0,drift(1500,1000,u)+a,-2050,3500+b/2);eye_(s,3,-5200,300,3300);s.f[6]=880;}
+    if(i==8){eye_(s,0,drift(-9000,-8700,u),drift(-1500,-1250,u)+a/2,4050+b/2);eye_(s,3,2500,350,3000);s.f[6]=drift(960,900,u);}
+    if(i==9){eye_(s,0,drift(-24000,-14000,u),drift(27000,31000,u)+a,3600+b);eye_(s,3,drift(6000,14000,u),-14000,9500);s.f[6]=drift(900,960,u);}
+    if(i==10){eye_(s,0,drift(-24000,-20500,u),drift(12500,14500,u)+a,2500+b);eye_(s,3,-1500,0,drift(5200,6000,u));s.f[6]=740;}
+    if(i==4){s.f[0]=drift(1046000,1055000,u);s.f[1]=drift(2400,2900,u)+b;s.f[2]=drift(-4646000,-4638000,u);s.f[3]=1108000;s.f[4]=drift(9200,9800,u);s.f[5]=-4588000;s.f[6]=drift(860,900,u);}
     if(i==11){shore_(s,0,1,drift(-15800,-14600,u),6900+b,berth_read(1,3)+1500);eye_(s,3,2500,-2300,2200);s.f[6]=drift(900,860,u);}
     if(i==12){eye_(s,0,drift(-27000,-31000,u),drift(27000,34000,u),drift(5200,8200,u));eye_(s,3,0,0,drift(6400,8600,u));s.f[6]=drift(700,800,u);}
 }

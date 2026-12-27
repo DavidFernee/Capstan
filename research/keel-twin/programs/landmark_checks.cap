@@ -1,0 +1,32 @@
+// The third set of great places held to their published sizes, walked through, and rained on. Status 1 if any fails.
+struct Marks { int bad;int good; void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}} }
+// Every room reached on foot from a place outside, by somebody 400 mm wide and 1.75 m tall.
+void walked(Marks t,string name,Tree q,Scene s,Made m,P3 from){Walker f=walker(q,s.lo,s.hi);f.go_from(from);int found=0;string missed="";for(int i=0;i<m.rooms.len();i+=1){P3 p=m.rooms[i];if(f.been(p)){found+=1;}else{missed=missed+$" ({p.x} {p.y} {p.z})";}}t.that(found==m.rooms.len(),name+$": walked to {found} of {m.rooms.len()} places, {f.cells()} stood on"+missed);}
+int leaks_(Tree q,int x0,int z0,int x1,int z1,int y){int out_=0;for(int i=0;i<30000;i+=1){int x=x0+(x1-x0)*dice(i,1)/1024+dice(i,3)%37;int z=z0+(z1-z0)*dice(i,2)/1024+dice(i,4)%37;q.nearest(x,y,z,0,1048576,0,900000);if(q.hit<0){out_+=1;if(out_<4){println($"  rain at {x} {z}");}}}return out_;}
+int top_at_(Tree q,int x,int z){q.nearest(x,90000,z,0,-1048576,0,200000);if(q.hit<0){return -1;}return 90000-q.at_;}
+// How many things stand in a row along x: a ray, stepping past each by skip.
+int in_a_row(Tree q,int x,int y,int z,int far,int skip){int n=0;int gone=0;for(int i=0;i<60&&gone<far;i+=1){q.nearest(x+gone,y,z,1048576,0,0,far-gone);if(q.hit<0){break;}n+=1;gone+=q.at_+skip;}return n;}
+// How many rows of windows stand over one another beside the middle of a bay: how often the wall gives way going up, seen from in front. A bar across a window is no wall.
+int rows_(Tree q,int x,int face,int from,int to){int n=0;int last=-9999;for(int y=from;y<to;y+=20){q.nearest(x,y,-60000,0,0,1048576,90000);bool in_=q.hit>=0&&q.at_>60000+face+200;if(in_){if(y-last>500){n+=1;}last=y;}}return n;}
+// Luna Park: its railway by length and height, and by letting a train go at the top.
+void park(Marks t){
+    Scenic r=luna_railway();int l=r.long_();t.that(m_abs(l-LUNA_LONG)<=2000,$"Scenic Railway: {l} mm along the rails; 967 m, {LUNA_LONG}");int h=r.highest();t.that(m_abs(h-LUNA_HIGH)<=20,$"Scenic Railway: {h} mm at its highest; 16 m, {LUNA_HIGH}");
+    // Two tonnes of train and twenty riders. The drag of its wheels, 12 thousandths of its weight, is supposed; so is the air's.
+    Running q=r.run(3500,12,1320);t.that(q.home,$"Scenic Railway: from the top it runs both laps on its weight alone, slowest {q.least} mm/s, {q.seconds} s round");t.that(m_abs(q.top-LUNA_FAST)<=LUNA_FAST*5/100,$"Scenic Railway: {q.top*36/1000} tenths of a km/h at the foot of the first drop, {q.top_at/4} m along; 60 km/h published");
+    t.that(q.light>0&&q.heavy<3000,$"Scenic Railway: riders press on their seats with {q.light} to {q.heavy} thousandths of their weight");
+    Made m=luna_park(880,0);List<Soup> l2=new List<Soup>();l2.push(m.s);if(let s=scene(l2)){Tree q2=tree(s);t.that(!m.s.bad,$"Luna Park: {m.s.t.len()/18} triangles, none left out");walked(t,"Luna Park, in by the mouth and under the railway",q2,s,m,p3(0,60,-6000));}else{t.that(false,"Luna Park");}
+}
+// Coop's tower: height, storeys, thickness of wall, and its steps counted as a foot finds them, going up from the floor by the walls.
+void shot(Marks t){Made m=coops_tower();List<Soup> l=new List<Soup>();l.push(m.s);if(let s=scene(l)){Tree q=tree(s);t.that(s.hi.y==COOP_HIGH,$"Coop's Shot Tower: {s.hi.y} mm high; 50 m, {COOP_HIGH}");
+    int up=1+rows_(q,220,-3250,5000,44000);t.that(up==COOP_STOREYS,$"Coop's Shot Tower: {up} storeys by its windows and its door; {COOP_STOREYS}");
+    q.nearest(-1900,20000,-60000,0,0,1048576,900000);int a=q.at_-60000;q.nearest(-1900,20000,0,0,0,-1048576,900000);int b=-q.at_;t.that(m_abs(b-a-COOP_WALL)<=20,$"Coop's Shot Tower: its wall {b-a} mm thick between the piers; 3 ft, {COOP_WALL}");
+    // Round and round, 420 mm in from the walls, a finger's breadth at a time, setting the foot on whatever is within a step.
+    int r=1900;int y=150;int steps=0;int x=r;int z=r;int way=0;for(int i=0;i<30000&&y<COOP_TOP;i+=1){if(way==0){z-=10;if(z<=-r){way=1;}}else if(way==1){x-=10;if(x<=-r){way=2;}}else if(way==2){z+=10;if(z>=r){way=3;}}else{x+=10;if(x>=r){way=0;}}q.nearest(x,y+230,z,0,-1048576,0,900);if(q.hit>=0){int f=y+230-q.at_;if(f>y+60){steps+=1;}y=f;}}
+    t.that(steps==COOP_STEPS&&y==COOP_TOP,$"Coop's Shot Tower: {steps} steps climbed to a floor {y} mm up; {COOP_STEPS}");
+    // The shot falls clear from the sieve to the water.
+    q.nearest(60,COOP_TOP-200,60,0,-1048576,0,900000);int fall=COOP_TOP+420-(COOP_TOP-200-q.at_);t.that(fall>40000,$"Coop's Shot Tower: a clear fall of {fall} mm from sieve to water, {m_isqrt(fall*2000/9810*1000)} thousandths of a second");
+    t.that(leaks_(q,-3000,-3000,3000,3000,COOP_TOP+2600)+leaks_(q,-8700,1000,-3400,16500,8600)+leaks_(q,3400,1000,8700,16500,8600)==0,"Coop's Shot Tower: no rain through its roofs");walked(t,"Coop's Shot Tower",q,s,m,p3(0,60,-6000));}else{t.that(false,"Coop's Shot Tower");}}
+// An outline: columns, storeys, and that it is sound.
+void customs(Marks t){Made m=customs_house();List<Soup> l=new List<Soup>();l.push(m.s);if(let s=scene(l)){Tree q=tree(s);int n=in_a_row(q,-9000,11000,-1140,18000,1500);t.that(n==CUSTOMS_COLUMNS,$"Customs House: {n} columns across its front; {CUSTOMS_COLUMNS}");int up=rows_(q,-9500,0,1300,16000);t.that(up==3,$"Customs House: {up} rows of windows; three storeys");
+    t.that(leaks_(q,-22000,500,22000,24000,16500)+leaks_(q,-22000,24400,22000,40500,15200)==0,"Customs House: no rain through its roofs");walked(t,"Customs House",q,s,m,p3(0,70,-7000));}else{t.that(false,"Customs House");}}
+int main(){Marks t=new Marks{bad:0,good:0};park(t);shot(t);customs(t);println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}

@@ -1,0 +1,41 @@
+// The Manchester Unity Building, Collins and Swanston Streets, Melbourne, 1932, by Marcus Barlow. Victorian Heritage Register, places/728; the National Trust's record, places/64670.
+//
+// Published: twelve storeys, a frame of steel in concrete; its roof at the city's limit of 132 ft; a tower of 78 ft over that on the corner of the two streets. Biscuit coloured terracotta. Columns
+// and mullions between narrow windows run up the whole front; the four columns under the tower go on past the parapet as the buttresses of its crown, which steps in storey by storey with flying buttresses and pinnacles.
+// SUPPOSED: how long each front is and how it divides into bays, the storeys' heights but not their sum, the depth of every rib, the awning, how the tower's 78 ft divide. The two party walls are plain.
+// MISSING: the ornament in the terracotta, the arcade inside with its ceiling of moulded plaster, the names over the shops. A spire that some books add to the tower's height is counted within it.
+// Axes: the front on Collins Street looks to -z, which is south; Swanston Street is on -x, which is east. y up from the pavement, mm.
+export const int UNITY_ROOF=40234;export const int UNITY_TOP=64008;export const int UNITY_STOREYS=12;
+const int MU_X=21000;const int MU_Z=37800;const int MU_BAY=4200;const int MU_G=5530;const int MU_UP=3100;const int MU_BUFF=0xC9AE84;const int MU_DARK=0x2A2F30;const int MU_LIGHT=0xD6BE96;
+// One of the ribs that run up the front, narrower and shallower towards its top, with a point on it.
+void mu_rib_(Soup s,Side f,int m,int half,int proud,int y0,int y1,int tip){f.slab(s,ENAMEL,MU_BUFF,m-half,m+half,y0,y1,-60,proud);f.slab(s,ENAMEL,MU_LIGHT,m-half/2,m+half/2,y0,y1-half,proud-1,proud+half*2/5);if(tip>0){P3 a=f.at_(m-half,y1,-60);P3 b=f.at_(m+half,y1,-60);P3 c=f.at_(m+half,y1,proud);P3 d=f.at_(m-half,y1,proud);P3 t=f.at_(m,y1+tip,proud/2-30);tri(s,0,ENAMEL,MU_LIGHT,a,0,0,b,0,0,t,0,0);tri(s,0,ENAMEL,MU_LIGHT,b,0,0,c,0,0,t,0,0);tri(s,0,ENAMEL,MU_LIGHT,c,0,0,d,0,0,t,0,0);tri(s,0,ENAMEL,MU_LIGHT,d,0,0,a,0,0,t,0,0);}}
+// A front: glass behind, a band of terracotta at every floor, three narrow windows to a bay between ribs.
+void mu_front_(Soup s,Side f,int n){int h=f.long_/2;f.sheet(s,PANE,0x202428,-h,h,0,UNITY_ROOF-300,-200);
+    for(int k=1;k<=UNITY_STOREYS;k+=1){int y=MU_G+(k-1)*MU_UP;int up=y+760;if(k==UNITY_STOREYS){y=UNITY_ROOF-900;up=UNITY_ROOF;}f.slab(s,ENAMEL,MU_BUFF,-h,h,y-330,up,-200,60);f.slab(s,ENAMEL,MU_LIGHT,-h,h,up-90,up,-200,130);
+        if(k<UNITY_STOREYS){for(int i=0;i<n*3;i+=1){int m=-h+(i*2+1)*MU_BAY/6;f.slab(s,ENAMEL,MU_LIGHT,m-300,m+300,y-120,up-260,50,95);f.slab(s,PAINT,MU_DARK,m-22,m+22,up,y+MU_UP-330,-205,-165);f.slab(s,PAINT,MU_DARK,m-560,m+560,up+1180,up+1225,-205,-165);}}}
+    for(int i=0;i<=n;i+=1){int m=m_clamp(-h+i*MU_BAY,-h+430,h-430);mu_rib_(s,f,m,430,420,0,UNITY_ROOF+1300,1500);if(i<n){for(int j=1;j<3;j+=1){mu_rib_(s,f,-h+i*MU_BAY+j*MU_BAY/3,150,240,MU_G-330,UNITY_ROOF+350,600);}}}
+    // Shops on the street: black stone under the glass, bronze frames, an awning held up from the wall and lit beneath.
+    for(int i=0;i<n;i+=1){int a=-h+i*MU_BAY+430;int b=a+MU_BAY-860;f.slab(s,ENAMEL,0x1E1F22,a,b,0,520,-200,60);f.slab(s,BRASS,0x8A6A38,a,b,520,590,-200,80);f.slab(s,BRASS,0x8A6A38,a,b,3050,3300,-200,80);for(int j=0;j<=2;j+=1){int m=a+(b-a)*j/2;f.slab(s,BRASS,0x8A6A38,m-35,m+35,520,MU_G-330,-200,40);}}
+    f.slab(s,METAL,0x4A4640,-h,h+0,3400,3560,60,3000);f.slab(s,BRASS,0x8A6A38,-h,h,3330,3760,2960,3040);for(int i=0;i<=n;i+=1){int m=m_clamp(-h+i*MU_BAY,-h+430,h-430);tube(s,METAL,0x3A3630,f.at_(m,5000,420),f.at_(m,3560,2700),20,20,6,false);}}
+// A square stage of the tower: glass on four sides, ribs at its corners and between, a band under and over.
+void mu_stage_(Soup s,int cx,int cz,int half,int y0,int y1,int n,int rib,int tip){for(int i=0;i<4;i+=1){Side f=of_box(i,cx-half,cz-half,cx+half,cz+half,y0);int high=y1-y0;f.sheet(s,PANE,0x202428,-half,half,0,high,-120);f.slab(s,ENAMEL,MU_BUFF,-half,half,0,700,-120,90);f.slab(s,ENAMEL,MU_BUFF,-half,half,high-900,high,-120,90);f.slab(s,ENAMEL,MU_LIGHT,-half-60,half+60,high-140,high+60,-120,170);int k=m_max(high/3200,1);for(int j=1;j<k;j+=1){f.slab(s,ENAMEL,MU_BUFF,-half,half,high*j/k-300,high*j/k+400,-120,60);}
+        for(int j=0;j<=n;j+=1){int m=m_clamp(-half+j*half*2/n,-half+rib,half-rib);int r=rib;int up=tip;if(j>0&&j<n){r=rib*45/100;up=tip/2;}mu_rib_(s,f,m,r,r+90,0,high+up/2,up);}}
+    block_of(s,FLOATED,0x7A7468,cx-half+130,y1-200,cz-half+130,cx+half-130,y1,cz+half-130);}
+// A flying buttress: from a pinnacle outside, up and over to the next stage.
+void mu_flyer_(Soup s,P3 a,P3 b,int wide){P3 was=a;for(int k=1;k<=6;k+=1){int u=k*1024/6;P3 p=p3(a.x+(b.x-a.x)*u/1024,a.y+(b.y-a.y)*m_sin(u)/16384,a.z+(b.z-a.z)*u/1024);tube(s,ENAMEL,MU_BUFF,was,p,wide,wide,4,true);was=p;}}
+export Made manchester_unity(){Made m=new_made();Soup s=m.s;int x0=-MU_X/2;int x1=MU_X/2;
+    mu_front_(s,of_box(0,x0,0,x1,MU_Z,0),MU_X/MU_BAY);mu_front_(s,of_box(1,x0,0,x1,MU_Z,0),MU_Z/MU_BAY);
+    // The party walls, a storey of render at their foot, and the roof with its lift house.
+    for(int i=2;i<4;i+=1){Side f=of_box(i,x0,0,x1,MU_Z,0);int h=f.long_/2;f.sheet(s,BRICK,0xA08468,-h,h,0,UNITY_ROOF,0);f.slab(s,PLASTER,0xB8AC94,-h,h,UNITY_ROOF-500,UNITY_ROOF,0,90);}
+    block_of(s,FLOATED,0x8A8578,x0+210,UNITY_ROOF-1000,210,x1,UNITY_ROOF-900,MU_Z);for(int i=0;i<4;i+=1){Side f=of_box(i,x0,0,x1,MU_Z,UNITY_ROOF-900);f.slab(s,PLASTER,0xB8AC94,-f.long_/2,f.long_/2,0,900,-260,-190);f.slab(s,ENAMEL,MU_LIGHT,-f.long_/2,f.long_/2,860,900,-260,60);}
+    block_of(s,PLASTER,0xB8AC94,x1-8200,UNITY_ROOF-900,22000,x1-900,UNITY_ROOF+3100,33000);block_of(s,PLASTER,0xB8AC94,x1-7000,UNITY_ROOF-900,14500,x1-3000,UNITY_ROOF+1900,19000);
+    // The tower on the corner: two bays square, then in, and in again, and a spire.
+    int r=MU_BAY;int cx=x0+r;int cz=r;int a=UNITY_ROOF;mu_stage_(s,cx,cz,r,a-300,a+8700,4,560,1700);mu_stage_(s,cx,cz,r*66/100,a+8700,a+14600,3,400,1300);mu_stage_(s,cx,cz,r*40/100,a+14600,a+19000,2,300,1000);
+    turned(s,ENAMEL,MU_LIGHT,p3(cx,a+19000,cz),nums("1150 0 1150 500 800 700 720 2000 420 2300 340 3300 90 4000 45 4774 0 4774"),8,false);
+    for(int i=-1;i<=1;i+=2){for(int j=-1;j<=1;j+=2){
+        // The corner columns go on up as piers, each with a pinnacle, and throw a flyer over to the stage inside.
+        int px=cx+i*(r-300);int pz=cz+j*(r-300);block_of(s,ENAMEL,MU_BUFF,px-480,a-300,pz-480,px+480,a+10900,pz+480);turned(s,ENAMEL,MU_LIGHT,p3(px,a+10900,pz),nums("620 0 620 260 400 420 330 1300 60 2700 0 2750"),8,false);mu_flyer_(s,p3(px-i*200,a+9900,pz-j*200),p3(cx+i*r*62/100,a+13400,cz+j*r*62/100),170);
+        int qx=cx+i*r*60/100;int qz=cz+j*r*60/100;block_of(s,ENAMEL,MU_BUFF,qx-300,a+8700,qz-300,qx+300,a+16000,qz+300);turned(s,ENAMEL,MU_LIGHT,p3(qx,a+16000,qz),nums("400 0 400 200 250 320 200 900 40 1900 0 1950"),8,false);mu_flyer_(s,p3(qx-i*130,a+15300,qz-j*130),p3(cx+i*r*36/100,a+18000,cz+j*r*36/100),120);}}
+    // Pavements round the corner and both streets.
+    block_of(s,SAWN_GRANITE,0x74767A,x0-4600,-300,-4600,x1+30000,0,0);block_of(s,SAWN_GRANITE,0x74767A,x0-4600,-300,0,x0,0,MU_Z+25000);block_of(s,FLOATED,0x55555A,x0-26000,-330,-26000,x1+30000,-150,-4600);block_of(s,FLOATED,0x55555A,x0-26000,-330,-4600,x0-4600,-150,MU_Z+25000);
+    for(int i=0;i<3;i+=1){lamp_post(s,p3(x0+3000+i*15000,0,-4000));lamp_post(s,p3(x0-4000,0,9000+i*15000));}return m;}

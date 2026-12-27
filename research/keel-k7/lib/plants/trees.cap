@@ -8,7 +8,7 @@ export void spray(Soup s,int g,int rgb,P3 at_,int size,int a,int tip,int kind){
     quad(s,g,LEAVES,rgb,p,q,p_add(q,u.x*5/4,u.y*5/4,u.z*5/4),p_add(p,u.x*5/4,u.y*5/4,u.z*5/4),k,0,k+16000,65535);
 }
 // A gum: leaning trunk, forking limbs, and sprays of hanging leaves at the ends of them.
-// fine: about 1,500 triangles for trees that are met close to; otherwise about 250.
+// fine: about 1,500 triangles for trees that are met close to; otherwise about 550.
 export void gum_tree(Town t,int e,int n,int k,int base,bool fine){
     P3 c=at(e,n,0);c.y=base;int h=7500+k*9;int lean=(k%200)*6-600;Soup s=t.green;int m=5;int sides=5;if(fine){m=8;sides=9;}
     P3 fork=p_add(c,lean/2,h*36/100,lean/3);tube(s,TIMBER,0x9A8B76,p_add(c,0,-300,0),fork,190+k/9,135+k/14,sides,false);
@@ -17,7 +17,7 @@ export void gum_tree(Town t,int e,int n,int k,int base,bool fine){
         int a=b*4096/m+k*5+dice(k,b+40)/4;int r=h*(12+dice(k,b)/64)/100;int up=h*(20+dice(k+1,b)/26)/100;if(b==m-1){r=r/4;up=h*56/100;}
         P3 mid=p_add(fork,r*45/100*m_cos(a)/16384,up*62/100,r*45/100*m_sin(a)/16384);P3 q=p_add(fork,r*m_cos(a)/16384,up,r*m_sin(a)/16384);
         tube(s,TIMBER,0x94846E,fork,mid,100,70,sides,false);tube(s,TIMBER,0x94846E,mid,q,70,32,sides,false);
-        int twigs=2;int cards=6;if(fine){twigs=4;cards=17;}int size=h*(13+dice(k+2,b)/200)/100;if(!fine){size=size*17/10;}int g=group(s);
+        int twigs=3;int cards=11;if(fine){twigs=4;cards=17;}int size=h*(13+dice(k+2,b)/200)/100;if(!fine){size=size*13/10;}int g=group(s);
         for(int w=0;w<twigs;w+=1){
             int f=a+w*4096/twigs+dice(k+b,w)/2;int o=size*(70+dice(k+b,w+9)/16)/100;P3 z=p_add(q,o*m_cos(f)/16384,size*(dice(k+b,w+20)-300)/1300,o*m_sin(f)/16384);
             if(fine){tube(s,TIMBER,0x8A7B66,p_mix(mid,q,60+w*10,100),z,34,14,5,false);}
@@ -27,6 +27,25 @@ export void gum_tree(Town t,int e,int n,int k,int base,bool fine){
     }
 }
 export void gum(Town t,int e,int n,int k,int base){gum_tree(t,e,n,k,base,false);}
+// The same gum as it looks from across a river, for a tenth of the work: a fuller crown made of fewer and larger sprays.
+export void gum_far(Town t,int e,int n,int k,int base){
+    P3 c=at(e,n,0);c.y=base;int h=7000+k*8;Soup s=t.green;P3 fork=p_add(c,(k%200)*5-500,h*30/100,(k%130)*6-390);tube(s,TIMBER,0x9A8B76,p_add(c,0,-300,0),fork,190+k/9,130+k/14,5,false);
+    int rgb=0x46532F;if(k%4==1){rgb=0x525B36;}if(k%4==2){rgb=0x3B472B;}if(k%4==3){rgb=0x5A6038;}int g=group(s);
+    for(int b=0;b<4;b+=1){int a=b*1024+k*5+dice(k,b)/3;int r=h*(13+dice(k,b+4)/90)/100;P3 q=p_add(fork,r*m_cos(a)/16384,h*(18+dice(k,b+9)/40)/100,r*m_sin(a)/16384);tube(s,TIMBER,0x94846E,fork,q,85,30,4,false);
+        for(int i=0;i<11;i+=1){int l=dice(k*3+b*11,i)*4;int y=dice(k*3+b*11+500,i);int o=h*(3+dice(k+b,i+30)/80)/100;spray(s,g,rgb,p_add(q,o*m_cos(l)/16384,h*(y-430)/3400,o*m_sin(l)/16384),h*(15+y/200)/100,l+y,-(130+y/3),k%2);}}
+}
+// A bush of the shore, saltbush or tea-tree, by k: a low mound of leaves that comes down to the ground.
+export void bush(Town t,int e,int n,int k,int base){
+    P3 c=p3(e*1000+dice(k,1)-512,base,-n*1000+dice(k,2)-512);Soup s=t.green;int w=900+k*17/10;int h=700+k*13/10;if(k%5==0){h=h*17/10;}int rgb=0x5B6552;if(k%4==1){rgb=0x47522F;}if(k%4==2){rgb=0x6A6F58;}if(k%4==3){rgb=0x3C4A2C;}int g=group(s);
+    for(int i=0;i<12;i+=1){int a=i*1564+k*7;int up=(i*83+dice(k,i+5)/9)%1000;int r=w*(1100-up)/1100*(40+dice(k,i+20)/22)/100;spray(s,g,rgb,p_add(c,r*m_cos(a)/16384,h*up*55/100000,r*m_sin(a)/16384),m_max(h*92/100,600),a+dice(k,i)/2,430+up/3+dice(k,i+40)/5,0);}
+}
+// An elm in full leaf: a short trunk, limbs going up and out, and a high round crown.
+export void elm(Town t,int e,int n,int k,int base){
+    P3 c=at(e,n,0);c.y=base;Soup s=t.green;int h=10500+k*4;int r=h*42/100;P3 fork=p_add(c,(k%90)*4-180,h*24/100,(k%70)*4-140);tube(s,TIMBER,0x5E5346,p_add(c,0,-300,0),fork,330+k/8,230+k/10,8,false);int rgb=0x3D5226;if(k%3==1){rgb=0x46592B;}if(k%3==2){rgb=0x354A24;}
+    P3 mid=p_add(c,0,h*62/100,0);for(int b=0;b<6;b+=1){int a=b*4096/6+k;P3 q=p_add(mid,r*60/100*m_cos(a)/16384,h*(b%2)*10/100,r*60/100*m_sin(a)/16384);tube(s,TIMBER,0x5A5044,fork,q,170+k/12,45,5,false);}ball(s,TIMBER,0x5E5346,fork,235+k/10,200+k/12,235+k/10);
+    int g=group(s);int m=300;for(int i=0;i<m;i+=1){ // spread evenly over the crown, by the golden angle
+        int y=16384-(2*i+1)*16384/m;int w=m_isqrt(m_max(268435456-y*y,0));int a=i*1564+k;int f=72+dice(k,i)*30/1024;int down=y;if(y<0){down=y*62/100;}P3 q=p_add(mid,r*w/16384*m_cos(a)/16384*f/100,h*37/100*down/16384*f/100,r*w/16384*m_sin(a)/16384*f/100);spray(s,g,rgb,q,h*(9+dice(k+3,i)/250)/100,a+dice(k+1,i)/3,-(60+dice(k+2,i)/4)+y/40,0);}
+}
 // Norfolk Island pine: a straight stem and level tiers, shorter to the top.
 export void pine(Town t,int e,int n,int k){
     P3 c=at(e,n,0);c.y=2400;int h=17000+k*8;Soup s=t.green;tube(s,TIMBER,0x4E4234,p_add(c,0,-300,0),p_add(c,0,h,0),330,40,8,false);

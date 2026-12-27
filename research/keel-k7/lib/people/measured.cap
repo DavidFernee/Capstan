@@ -20,8 +20,8 @@ int tape_length(List<P3> p){
 int area_of(List<P3> p){int s=0;int n=p.len();for(int i=0;i<n;i+=1){P3 a=p[i];P3 b=p[(i+1)%n];s+=a.x*b.z-b.x*a.z;}return m_abs(s)/2;}
 int ring_area(List<P3> p){P3 o=p3(0,0,0);int n=p.len();for(int i=0;i<n;i+=1){o=p_add(o,p[i].x,p[i].y,p[i].z);}o=p3(o.x/n,o.y/n,o.z/n);int s=0;for(int i=0;i<n;i+=1){s+=m_len(p_scaled(p_sub(p[i],o),p_sub(p[(i+1)%n],o)));}return s/2;}
 P3 p_scaled(P3 a,P3 b){return p3(a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x);}
-const int ROUND=40;
-List<P3> slice(Coat c,int y){List<P3> p=new List<P3>();for(int i=0;i<ROUND;i+=1){p.push(coat_at(c,y,i*4096/ROUND,0).p);}return p;}
+const int TO_THE_MM=40;
+List<P3> slice(Coat c,int y){List<P3> p=new List<P3>();for(int i=0;i<TO_THE_MM;i+=1){p.push(coat_at(c,y,i*4096/TO_THE_MM,0).p);}return p;}
 // What a tape and a scale say of a body: tenths of a centimetre, tenths of a kilogram.
 export Measures measured_of(Build b){
     Skin k=skin_of(b);Coat c=new Coat{b:k,trunk:flesh(b,TRUNK),limbs:flesh(b,LIMBS),thick:0,fold:0,seed:0};int bust=0;int under=0;int waist=1000000;int hips=0;int litres=0;   // cubic centimetres
@@ -34,7 +34,7 @@ export Measures measured_of(Build b){
     int head=4600+(b.frame-100)*30;int ends=(b.hand_long()*2+b.boot_long()*3)*24/10*b.frame/100/10;                       // the head; hands and feet
     return new Measures{height:b.tall-48,weight:(litres*101/100+head+ends)/100,bust:bust/10,under:under/10,waist:waist/10,hips:hips/10};
 }
-List<P3> snug_round(Skin k,int y){List<P3> p=new List<P3>();for(int i=0;i<ROUND;i+=1){p.push(k.at(ON_TRUNK,y,i*4096/ROUND,0).p);}return p;}
+List<P3> snug_round(Skin k,int y){List<P3> p=new List<P3>();for(int i=0;i<TO_THE_MM;i+=1){p.push(k.at(ON_TRUNK,y,i*4096/TO_THE_MM,0).p);}return p;}
 // Body mass index, times ten.
 int index_of(Measures m){return m.weight*1000/m.height*1000/m.height;}
 // What no grown person is.
@@ -48,7 +48,7 @@ string rare(bool woman,Measures m){
     int low=1520;int high=1960;if(woman){low=1430;high=1810;}if(m.height<low){return "shorter than nearly everybody";}if(m.height>high){return "taller than nearly everybody";}
     int i=index_of(m);if(i<165){return "underweight for that height";}if(i>450){return "heavier for that height than nearly everybody";}if(woman&&m.bust-m.under>FULLEST){return "a bust much fuller than usual for that frame";}return "";
 }
-int off_by(Measures m,Measures want){return m_abs(want.weight-m.weight)*2+m_abs(want.hips-m.hips)+m_abs(want.bust-m.bust);}
+int misses_by(Measures m,Measures want){return m_abs(want.weight-m.weight)*2+m_abs(want.hips-m.hips)+m_abs(want.bust-m.bust);}
 export Sized sized(Sex sex,Measures want,int who){
     bool woman=false;match(sex){case Female {woman=true;}case Male {}}string no=beyond_us(want);if(no!=""){return Sized.Impossible(no);}
     Luck l=luck(who*101+7);Build b=any_build(l,woman,30);b.tall=want.height+48;b.fat=100;b.muscle=100;b.hips=100;b.belly=0;b.thigh=100;b.frame=m_clamp(100+(want.height-1755)/60,86,112);if(woman){b.bust=200;b.frame=m_clamp(90+(want.height-1628)/60,78,100);b.muscle=92;}
@@ -60,7 +60,7 @@ export Sized sized(Sex sex,Measures want,int who){
         // Too much flesh and not enough muscle, or the other way about: what cannot be had of one is made up with the other.
         bool spent=b.bust<5||b.bust>1290;if(!woman||spent){b.broad=m_clamp(b.broad+part_of(full,step_*2),78,136);if(b.broad==78||b.broad==136){b.muscle=m_clamp(b.muscle+part_of(full,step_*2),70,160);}}
         if(b.fat==62&&heavy<0){b.muscle=m_clamp(b.muscle-2,70,160);build=m_max(build-3,60);}
-        m=measured_of(b);if(off_by(m,want)<off_by(of_best,want)){best=same_build(b);of_best=m;}if(off_by(m,want)<=16){break;}}
+        m=measured_of(b);if(misses_by(m,want)<misses_by(of_best,want)){best=same_build(b);of_best=m;}if(misses_by(m,want)<=16){break;}}
     if(m_abs(want.weight-of_best.weight)>15||m_abs(want.hips-of_best.hips)>20||m_abs(want.bust-of_best.bust)>20){return Sized.Impossible($"those measurements do not go together in one body: the nearest is {of_best.weight/10} kg, hips {of_best.hips/10} cm, bust or chest {of_best.bust/10} cm");}
     string few=rare(woman,of_best);if(few!=""){return Sized.Unusual(best,few);}return Sized.Fits(best);
 }

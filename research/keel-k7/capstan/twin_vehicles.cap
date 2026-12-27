@@ -1,0 +1,26 @@
+// What land/vehicles sets down when research/keel-twin's road vehicles (#1344) are at hand: tools/driven.sh puts this in the place of
+// land/plain_vehicles. Theirs are made to be looked at from a few steps away, doors, seats and all; here the doors are shut, what nobody outside can
+// see is left out, and their materials are this folder's.
+int mat_here(int mat){if(mat==ENAMEL||mat==FLAKE||mat==PIANO||mat==LAMP_PLASTIC||mat==PAINT){return PAINT;}if(mat==WINDOW_GLASS||mat==GLASS){return GLASS;}if(mat==TRIM||mat==ROAD_TYRE||mat==CLOTH||mat==TYRE||mat==UPHOLSTERY){return CLOTH;}return METAL;}
+// Linings, seats and dash, behind glass that is dark from outside.
+bool within(Motor m,int x,int y,int z){int a=m_clamp(x,m.c.x0+20,m.c.x0+m.c.length-20);if(x<m.c.x0+240||x>m.c.x0+m.c.length-200){return false;}if(y<m.c.sill_at(a)+60||y>m.c.high_at(a)-32){return false;}return m_abs(z)<m.c.out_at(a,y)-32;}
+bool unseen(int mat,int rgb){return mat==UPHOLSTERY||mat==LENS||(mat==TRIM&&(rgb==0x0A0A0B||rgb==0x202124))||(mat==METAL&&rgb==0x2C2E30);}
+void over(Soup o,Soup s,Motor m,bool fair,bool hidden,int upto){
+    int g=group(o);int most=g;List<int> t=s.t;
+    for(int k=0;k<t.len();k+=18){int mat=t[k+1];int rgb=t[k+2];if(unseen(mat,rgb)||(t[k+3]>upto&&t[k+4]>1250)){continue;}
+        if(hidden&&within(m,t[k+3],t[k+4],t[k+5])&&within(m,t[k+8],t[k+9],t[k+10])&&within(m,t[k+13],t[k+14],t[k+15])){continue;}
+        int q=t[k];if(fair){q=g+mat%7;most=m_max(most,q);}else if(q!=0){q+=g;most=m_max(most,q);}if((mat==ENAMEL||mat==FLAKE)&&rgb==m.rgb){rgb=BODY;}if(mat==WINDOW_GLASS){rgb=0x14181A;}
+        o.t.push(q);o.t.push(mat_here(mat));o.t.push(rgb);for(int j=0;j<3;j+=1){for(int c=0;c<3;c+=1){o.t.push(t[k+3+j*5+c]);}o.t.push(0);o.t.push(0);}}
+    o.next=most+1;}
+// A wheel for further off: a tyre and a dished disc.
+void far_wheel(Soup o,P3 hub,int r,int half){int k=1;if(hub.z<0){k=-1;}P3 a=p_add(hub,0,0,k*half);P3 b=p_add(hub,0,0,-k*half);tube(o,CLOTH,0x2A2A2C,b,a,r,r,14,true);tube(o,METAL,0xB4B7B8,p_add(a,0,0,-k*30),p_add(a,0,0,k*6),r*68/100,r*60/100,10,true);}
+export Soup vehicle_shape(int kind,int near){
+    if(kind==ITS_BOX){Soup c=soup();container(c,p3(2300,1430,0),16384,0,6058,BODY,false);return c;}
+    int i=kind;int upto=1000000;if(kind==BOX_LORRY){i=SEMI;upto=4900;}
+    Built b=vehicle_of(i,900);Soup o=soup();List<Soup> f=new List<Soup>();List<Soup> p=new List<Soup>();b.shut(f,p,near==IN_VIEW||near==CLOSE);
+    for(int j=0;j<f.len();j+=1){over(o,f[j],b.m,true,true,upto);}for(int j=0;j<p.len();j+=1){over(o,p[j],b.m,false,true,upto);}
+    int cell=28;if(near==IN_VIEW){cell=125;}if(near==AFAR){cell=300;}if(near==DISTANT){cell=480;if(i>=TIPPER){cell=640;}}
+    if(near==CLOSE){Soup w=soup();for(int j=0;j<b.wheels.len();j+=1){set_wheel(w,b.wheels[j],b.hubs[j],0);}over(o,w,b.m,false,false,1000000);}
+    o=lighten(o,new Coarse{cell:cell,slender:cell,hair:1,leaves:1}).soup;
+    if(near!=CLOSE){Tyre t=tyre(b.z.tyre);for(int j=0;j<b.hubs.len();j+=1){far_wheel(o,b.hubs[j],t.radius(),t.wide/2);}}
+    for(int k=0;k<o.t.len();k+=18){for(int j=0;j<3;j+=1){o.t[k+3+j*5]=o.t[k+3+j*5]-b.z.length/2;}}return o;}

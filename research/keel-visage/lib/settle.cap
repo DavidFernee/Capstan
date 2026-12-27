@@ -1,0 +1,16 @@
+// Keel visage: settle. A finished head moved to where measured faces say it should be.
+//
+//   s.set=setting;  settled(carved,sculptor,true);      after moulding, for everything on the head: skin, eyes, lashes, hair
+//
+// The head is made of parts, and each part of it can be right while the whole is not. A setting is a smooth field over the head, given at places
+// spread across the face: how far the head has to move there to agree with faces that were measured. Between them it runs smoothly, and
+// it dies away before the back of the head and the neck. Everything on a head goes through the same one, so that lids stay on eyes and hair on skin.
+// Places are in tenths of a millimetre from between the pupils: to the left, up, and to the front. The weights are in thousandths of a millimetre.
+export struct Setting { int reach;List<int> at;List<int> by;
+    void on(int x,int y,int z,int dx,int dy,int dz){self.at.push(x);self.at.push(y);self.at.push(z);self.by.push(dx);self.by.push(dy);self.by.push(dz);}
+    // How far a place moves. Both it and the answer in thousandths of a millimetre: fine enough that no skin is left rough by it.
+    P3 off(int x,int y,int z){int a=0;int b=0;int c=0;int far=self.reach*100;
+        for(int i=0;i<self.at.len();i+=3){int dx=m_abs(x-self.at[i]*100);if(dx>=far){continue;}int dy=m_abs(y-self.at[i+1]*100);if(dy>=far){continue;}int dz=m_abs(z-self.at[i+2]*100);if(dz>=far){continue;}
+            int d=dx*dx+dy*dy+dz*dz;if(d>=far*far){continue;}int r=whole_root_(d*100)*10000/far;int u=100000-r;int q=u*u/100000;q=q*q/100000*(4*r+100000)/100000;a+=self.by[i]*q;b+=self.by[i+1]*q;c+=self.by[i+2]*q;}
+        return p3(a/100000,b/100000,c/100000);}
+}

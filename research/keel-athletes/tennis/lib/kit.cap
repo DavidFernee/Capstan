@@ -1,0 +1,14 @@
+// Keel tennis: kit. What the players wear when their clothes are to hang and swing as cloth does: cut, dressed and moved by research/keel-cloth. Our own designs; no maker or club is meant.
+//   Swung w=swung(b,look);            a dress with close shorts beneath for a woman, a loose shirt and shorts for a man
+//   w.runs_into(b,u,ms);              as it hangs at a moment of a run, having come to it from half a second before
+//   enter_in(a,camera,w.l,sock);      drawn on somebody who stands at the origin in the pose of that moment
+export struct Swung { List<Garb> l;
+    // Everything is worked out where the player will stand to be drawn: with the hips of that last moment over the origin.
+    void runs_into(Physique b,Run u,int ms){int from=m_max(ms-500,0);P3 h=u.at(ms).hip;P3 end=rigged(b,stood_(u.at(ms).p)).pelvis.o;P3 h0=u.at(from).hip;Stance p=stood_(u.at(from).p);p.n[0]=(h0.x-h.x)/PER_MM;p.n[2]=(h0.z-h.z)/PER_MM;dressed_in(self.l,b,p,30);Rig was=rigged(b,p);int n=(ms-from)*60/1000;
+        for(int i=1;i<=n;i+=1){Moment m=u.at(from+(ms-from)*i/n);Rig r=rigged(b,stood_(m.p));put_hips_(r,p3(end.x+m.hip.x-h.x,end.y+m.hip.y-h.y,end.z+m.hip.z-h.z));if(i==1){going_with(self.l,was,r,PARTS_);}swung_on(self.l,b,was,r);was=r;}}
+}
+// The same pose over the origin.
+Stance stood_(Stance a){Stance p=stance_between(a,a,0,1024);p.n[0]=0;p.n[2]=0;return p;}
+export Swung swung(Physique b,Design_ look){List<Garb> l=new List<Garb>();Design_ under=new Design_{design:0,weave:2,a:look.b,b:look.b,c:look.c,number:0,wet:0};
+    if(b.woman){l.push(garb(cut_shorts(b,4,150,0),b,SHORTS,under));l.push(garb(cut_vest(b,7,150,84,80,110),b,DRESS,look));}else{l.push(garb(cut_shorts(b,8,235,22),b,SHORTS,under));l.push(garb(cut_top(b,12,225,-55,70),b,JERSEY,look));}
+    l[0].coarse.off=64;l[0].fine.off=64;l[1].coarse.off=130;l[1].fine.off=110;l[0].fine.stiff=90;l[1].fine.stiff=90;return new Swung{l:l};}

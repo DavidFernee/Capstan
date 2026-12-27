@@ -1,0 +1,34 @@
+// Keel library: land/cabin. What is seen through the glass: seats, dash, wheel, pedals, belts. Generic: the right kind of thing in the right place.
+//
+//   cushion(soup,mat,rgb,middle,half sizes,tilt)              a soft-cornered block, tilted about the line across her
+//   seat(soup,x,y,z,wide,rgb,rake)                            x, y: where a hip would be
+//   cockpit(soup,Seating{...})                                everything ahead of the driver, who sits at the right
+// A soft block: a ball blown out towards its box. tilt in 1/4096 of a turn, leaning aft at the top.
+export void cushion(Soup s,int mat,int rgb,P3 c,int hx,int hy,int hz,int tilt,int fine){int g=group(s);int rows=fine/2;int co=m_cos(tilt);int si=m_sin(tilt);List<P3> p=new List<P3>();
+    for(int j=0;j<=rows;j+=1){int b=j*2048/rows-1024;for(int i=0;i<=fine;i+=1){int a=(i%fine)*4096/fine;int dx=m_cos(b)*m_cos(a)/16384/16;int dy=m_sin(b)/16;int dz=m_cos(b)*m_sin(a)/16384/16;int k=m_max(m_isqrt(m_isqrt(dx*dx*dx*dx+dy*dy*dy*dy+dz*dz*dz*dz)),1);int x=hx*dx/k;int y=hy*dy/k;int z=hz*dz/k;p.push(p_add(c,(x*co+y*si)/16384,(y*co-x*si)/16384,z));}}
+    int w=fine+1;for(int j=0;j<rows;j+=1){for(int i=0;i<fine;i+=1){quad(s,g,mat,rgb,p[j*w+i],p[(j+1)*w+i],p[(j+1)*w+i+1],p[j*w+i+1],0,0,9,9);}}}
+export void hoop(Soup s,int mat,int rgb,P3 c,int r,int thick,int tilt,int n){List<P3> l=new List<P3>();int co=m_cos(tilt);int si=m_sin(tilt);for(int i=0;i<n;i+=1){int a=i*4096/n;int u=r*m_sin(a)/16384;l.push(p_add(c,u*si/16384,u*co/16384,r*m_cos(a)/16384));}for(int i=0;i<n;i+=1){P3 a=l[i];P3 b=l[(i+1)%n];tube(s,mat,rgb,p_mix(a,b,-6,100),p_mix(a,b,106,100),thick,thick,10,false);}}
+// A cushion's top lies SUNK under the joint of whoever sits on it: the flesh between, and what the foam gives.
+export const int SUNK=84;
+// It stands on two rails, with room beneath for the feet of whoever sits behind.
+export void seat(Soup s,int x,int hip,int z,int wide,int rgb,int rake){int y=hip-SUNK;int h=wide/2;int side=shade_by(rgb,78);cushion(s,UPHOLSTERY,rgb,p3(x-190,y-58,z),265,60,h*78/100,-40,18);for(int k=-1;k<=1;k+=2){cushion(s,UPHOLSTERY,side,p3(x-180,y-36,z+k*h*80/100),250,62,h*22/100,-40,14);}
+    int c=m_cos(rake);int d=m_sin(rake);cushion(s,UPHOLSTERY,rgb,p3(x+70+290*d/16384,y+290*c/16384-20,z),62,315,h*76/100,rake,18);for(int k=-1;k<=1;k+=2){cushion(s,UPHOLSTERY,side,p3(x+50+260*d/16384,y+260*c/16384-20,z+k*h*80/100),74,270,h*21/100,rake,14);tube(s,METAL,0x9A9DA0,p3(x+70+590*d/16384,y+590*c/16384-20,z+k*55),p3(x+70+680*d/16384,y+680*c/16384-20,z+k*55),6,6,8,false);}
+    cushion(s,UPHOLSTERY,rgb,p3(x+62+720*d/16384,y+720*c/16384-20,z),48,85,h*46/100,rake,16);box(s,TRIM,0x17181A,p3(x-150,y-112,z),215,16,h*70/100);for(int k=-1;k<=1;k+=2){box(s,TRIM,0x17181A,p3(x-130,y-180,z+k*h/2),190,62,13);}}
+// Two or three places side by side.
+export void bench(Soup s,int x,int hip,int wide,int places,int rgb,int rake){int y=hip-SUNK;int h=wide/2;int c=m_cos(rake);int d=m_sin(rake);int side=shade_by(rgb,80);cushion(s,UPHOLSTERY,rgb,p3(x-200,y-60,0),275,70,h,-50,20);for(int i=0;i<places;i+=1){int z=-h+wide*(i*2+1)/(places*2);int w=wide/places/2-8;cushion(s,UPHOLSTERY,rgb,p3(x+75+290*d/16384,y+290*c/16384-30,z),70,310,w,rake,16);cushion(s,UPHOLSTERY,side,p3(x+66+680*d/16384,y+680*c/16384-30,z),44,72,w*62/100,rake,14);}}
+export struct Seating { int foot;int dash;int high;int driver;int hip;int across;int half;int floor;int cloth;bool upright; }       // foot: x of the foot of the screen; dash: x of its aft face; high: its top; driver: x of the hip, y of the hip; across: z of the driver's middle (below nought); half: of the cabin
+// The middle of the steering wheel. Its top leans away from the driver, and thighs go under it.
+export const int WHEEL_LEANS=290;
+export P3 wheel_at(Seating c){if(c.upright){return p3(c.driver-430,c.hip+270,c.across);}return p3(c.driver-440,c.hip+372,c.across);}
+export void cockpit(Soup s,Seating c){int dark=0x1D1E20;int mid=0x2B2D30;int deep=(c.dash-c.foot)/2;
+    cushion(s,TRIM,dark,p3(c.foot+deep,c.high-70,0),deep+30,85,c.half-25,0,28);cushion(s,TRIM,mid,p3(c.dash-60,c.high-190,0),95,130,c.half-35,0,24);quad(s,0,TRIM,dark,p3(c.foot-60,c.high-20,-c.half+20),p3(c.foot-60,c.high-20,c.half-20),p3(c.foot+deep,c.high-20,c.half-20),p3(c.foot+deep,c.high-20,-c.half+20),0,0,9,9);
+    // a hood over the dials, the screen in the middle, vents, console
+    int z=c.across;cushion(s,TRIM,dark,p3(c.dash-60,c.high+30,z),90,45,190,60,18);box(s,PIANO,0x0B0D10,p3(c.dash+4,c.high-12,z),6,42,150);box(s,PIANO,0x0C0E12,p3(c.dash+18,c.high-40,0),9,85,150);quad(s,0,LAMP_PLASTIC,0x24465C,p3(c.dash+28,c.high-110,-132),p3(c.dash+28,c.high-110,132),p3(c.dash+28,c.high+28,132),p3(c.dash+28,c.high+28,-132),0,0,9,9);for(int k=-1;k<=1;k+=2){box(s,PIANO,0x101113,p3(c.dash+34,c.high-160,k*(c.half-170)),8,30,75);for(int q=0;q<4;q+=1){box(s,ALLOY,0x8D9195,p3(c.dash+42,c.high-180+q*13,k*(c.half-170)),3,2,68);}}
+    if(!c.upright){cushion(s,TRIM,mid,p3((c.dash+c.driver)/2+130,c.hip-60,0),m_max((c.driver-c.dash)/2+170,200),100,95,0,18);cushion(s,UPHOLSTERY,0x232427,p3(c.driver+90,c.hip+70,0),150,45,85,0,14);tube(s,PIANO,0x0D0E10,p3(c.dash+210,c.hip+20,0),p3(c.dash+225,c.hip+130,0),16,24,12,true);}
+    // the wheel on its column
+    int tilt=-WHEEL_LEANS;int r=182;if(c.upright){tilt=-720;r=225;}P3 w=wheel_at(c);int cs=m_cos(tilt);int sn=m_sin(tilt);hoop(s,TRIM,0x141517,w,r,15,tilt,30);cushion(s,TRIM,0x1B1C1F,w,38,62,82,tilt,14);for(int k=0;k<3;k+=1){int a=k*1024;if(k==1){a=3072;}if(k==2){a=2048;}int u=r*m_sin(a)/16384;tube(s,ALLOY,0x5B5E62,w,p_add(w,u*sn/16384,u*cs/16384,r*m_cos(a)/16384),17,11,8,false);}
+    tube(s,TRIM,0x151618,w,p3(c.dash-60,c.high-150,z),34,44,14,true);for(int k=-1;k<=1;k+=2){tube(s,TRIM,0x101113,p_add(w,-70,20,k*40),p_add(w,-55,60,k*190),8,7,8,true);}
+    for(int k=0;k<2;k+=1){box(s,METAL,0x303234,p3(c.foot+230,c.floor+150,z+60-k*130),9,55,32);tube(s,METAL,0x26282A,p3(c.foot+222,c.floor+170,z+60-k*130),p3(c.foot+130,c.floor+380,z+60-k*130),7,7,6,false);}
+}
+// A belt when nobody wears it: drawn back into its reel, it hangs down the pillar from the upper ring, with the tongue on it; the buckle stands by the seat.
+export void belt_of(Soup s,int x,int y,int z,int pillar,int high,int wall){int out_=1;if(z<0){out_=-1;}P3 a=p3(pillar,high,out_*(wall-60));P3 e=p3(pillar+30,y-150,out_*wall);quad(s,0,UPHOLSTERY,0x15161A,p_add(a,-24,0,0),p_add(a,24,0,0),p_add(e,24,0,0),p_add(e,-24,0,0),0,0,9,9);box(s,TRIM,0x17181A,a,26,40,10);P3 t=p_mix(a,e,55,100);box(s,METAL,0xA6AAAD,p_add(t,0,0,-out_*6),22,26,3);box(s,TRIM,0x17181A,p_add(t,0,34,-out_*7),26,16,6);box(s,LAMP_PLASTIC,0x8E1518,p3(x-20,y-60,z-out_*235),12,26,9);}

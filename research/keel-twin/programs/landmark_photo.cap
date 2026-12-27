@@ -1,0 +1,23 @@
+// A reference picture of one of the places in the third set.   landmark_photo VIEW SAMPLES STRIP STRIPS ACROSS
+int count_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+struct View { int place;P3 eye;P3 to;int fov;bool indoors;int minute; }       // minute: from noon, Universal Time, 24 December 2026
+View view_(int place,P3 eye,P3 to,int fov,bool indoors,int minute){return new View{place:place,eye:eye,to:to,fov:fov,indoors:indoors,minute:minute};}
+int main(){
+    List<View> v=new List<View>();
+    // Luna Park: from the lawn across the road, the face, a train at the foot of the first drop, the whole from the air.
+    v.push(view_(0,p3(9000,1700,-37000),p3(0,9500,0),800,false,-290));v.push(view_(0,p3(-3500,1700,-17500),p3(300,6200,0),800,false,-290));v.push(view_(0,p3(-69000,4200,70500),p3(-56800,4300,49500),850,false,-290));v.push(view_(0,p3(95000,62000,-85000),p3(0,0,62000),800,false,-290));
+    // Coop's Shot Tower: from the lane, its crown, down the shaft from the top, the melting room.
+    v.push(view_(1,p3(21000,1700,-44000),p3(0,23500,0),1000,false,-300));v.push(view_(1,p3(12000,47500,-15000),p3(0,46800,0),800,false,-300));v.push(view_(1,p3(-500,20000,-500),p3(300,0,300),1500,true,-540));v.push(view_(1,p3(-2400,COOP_TOP+1650,-2500),p3(1500,COOP_TOP+600,2200),1300,true,-540));
+    // The Customs House: from across Flinders Street, along its front, the Long Room, the stairs.
+    v.push(view_(2,p3(23000,1700,-41000),p3(1500,8000,0),850,false,-300));v.push(view_(2,p3(11500,1700,-15500),p3(-3500,9300,0),1100,false,-300));v.push(view_(2,p3(15500,CUSTOMS_FLOOR+1650,29000),p3(-9000,CUSTOMS_FLOOR+4600,35000),1250,true,-840));v.push(view_(2,p3(0,CUSTOMS_LOW+1650,2000),p3(0,CUSTOMS_LOW+5000,20000),1100,true,-840));
+    List<Tainted> a=args(6,8,40);if(a.len()<5){return 2;}int which=count_(a[0],v.len()-1);int n=count_(a[1],1024);int strip=count_(a[2],7);int of_=count_(a[3],8);int wide=count_(a[4],1360);if(which<0||n<1||strip<0||of_<1||wide<340){return 2;}View w=v[which];
+    if(let c=host_clock()){if(let dir=host_start_directory("write,create")){
+        int t0=clock_now_ms(c);Country g=loess(sea(300,300),0,160000,160000,75000);g.lawn=true;g.apron=1;Made m=new_made();if(w.place==0){m=luna_park(880,0);}else if(w.place==1){m=coops_tower();}else{m=customs_house();}
+        // Each model has its own axes: Luna Park looks west-south-west over the bay, the shot tower and the Customs House look south.
+        Sunlight u=sun_over(-37814,144972,days_to(2026,12,24)*1440+w.minute);P3 sun=p3(-u.east/64,u.up/64,u.north/64);if(w.place==0){sun=p3(u.north/64,u.up/64,u.east/64);}sun=p_unit(sun);
+        List<Soup> l=new List<Soup>();l.push(m.s);if(let s=scene(l)){Eye y=ashore(s,heaven(sun,330,330),g);y.indoors=w.indoors;int t1=clock_now_ms(c);int tall=wide*768/1360/8*8;Lens q=lens(w.eye,w.to,w.fov,wide,tall);int from=tall*strip/of_;int until=tall*(strip+1)/of_;int ex=y.meter(q);
+            int a0=m_max(from-REACH,0);int a1=m_min(until+REACH,tall);List<int> light=y.gather(q,n,a0,a1);if(y.indoors){light=clean_indoors(light,y.guide,wide);}else{light=clean(light,y.guide,wide);}List<int> kept=new List<int>();for(int i=(from-a0)*wide*3;i<(until-a0)*wide*3;i+=1){kept.push(light[i]);}Pixmap p=y.develop(q,kept,ex,from);
+            println($"{s.tri.len()/3} triangles, {(s.hi.x-s.lo.x)/100} x {(s.hi.z-s.lo.z)/100} x {s.hi.y/100} dm, ready in {t1-t0} ms, exposure {ex}, rows {from} to {until} at {n} samples in {clock_now_ms(c)-t1} ms");
+            bool ok=false;if(strip==0){ok=png_write(dir,"air0.png",p);}if(strip==1){ok=png_write(dir,"air1.png",p);}if(strip==2){ok=png_write(dir,"air2.png",p);}if(strip==3){ok=png_write(dir,"air3.png",p);}if(!ok){return 4;}}else{println("no scene");return 3;}}}
+    return 0;
+}

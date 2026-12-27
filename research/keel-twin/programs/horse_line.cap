@@ -1,0 +1,14 @@
+// Eight Walers of the troop in line at the gallop, five yards from horse to horse, in the light of half past four on 31 October 1917.
+//   horse_line FRAME WIDE HORSES FINE       writes line.png; at 25 frames a second it runs at half speed
+int number_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+const int YARDS_5=4572;
+int main(){
+    List<Tainted> a=args(4,8,40);if(a.len()!=4){return 2;}int frame=number_(a[0],2000);int wide=number_(a[1],1920);int n=number_(a[2],TROOP);int fine=number_(a[3],40);if(frame<0||wide<64||n<1||fine<5){return 2;}
+    if(let dir=host_start_directory("write,create")){Roots root=roots();List<int> order=nums("3 5 0 7 1 6 4 9 2 10 8 11 ");
+        // Its nature says where in the line it goes: a bold hot horse in front of it, an easy one behind; and how it wanders.
+        Mob m=mob();for(int i=0;i<n;i+=1){Horse h=trooper(order[i],root);Nature q=h.nature;int on=(500-q.fire)*2+(q.ease-400)*13/10;m.add(h,on+(120+q.fire/3)*m_sin(frame*(7+q.nerve/140)+i*700)/16384,i*YARDS_5+some(i,7,260)+(60+q.nerve/3)*m_sin(frame*(5+q.nerve/200)+i*1900)/16384,dice(i,9));m.facing(i,(60+q.nerve/3)*(5+q.nerve/200)*m_cos(frame*(5+q.nerve/200)+i*1900)/16384*8/10);}
+        // The Light Horse charged at the gallop; how fast is not recorded. 11 m/s, 40 km/h, is supposed.
+        Speed v=millimetres_a_second(11000);int ms=1000+frame*20;P3 eye=p3(-5600+frame*6,1500,-3700+frame*2);int gone=v.as_mms()*ms/1000;m.shutter=9000;Scene s=m.at_(v,ms,eye,root,fine);sown(s,eye.x+3500,eye.z+6500,9500,gone,3);bound(s);Field f=field(s,dusk());f.gone=gone;f.frames=m.frames;f.flow=m.flow;f.passing=v.as_mms()*9/1000;f.shot=new Shot{focus:5600,open:16,grain:4};m.raise(f.dust,v,ms);
+        Pixmap pm=f.take(lens(eye,p3(300,1130,3300),590,wide,wide*9/16));println($"{s.tri.len()/3} triangles");if(!png_write(dir,"line.png",pm)){return 4;}}
+    return 0;
+}

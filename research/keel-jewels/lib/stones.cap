@@ -1,0 +1,46 @@
+// Keel jewels: stones. Cut stones as a cutter thinks of them: a set of flat faces, each at an angle, about an axis.
+//
+//   Cut c=brilliant();      Stone s=diamond_stone();
+//
+// A cut is the space inside all its faces, so light can be followed through it exactly: bent on the way in, turned back wherever it meets a face too
+// flat to leave by, and split into colours because blue is bent a little more than red. Nothing about how a stone sparkles is painted on.
+//
+// Lengths are in units of the stone's own radius at its girdle, 65536 to one; directions are 65536 long.
+export const int ONE_=65536;
+export struct Cut { List<int> nx;List<int> ny;List<int> nz;List<int> d;int high;int deep; }   // faces: which way each looks, and how far out it is; high and deep: above and below the girdle
+export struct Stone { string name;int red;int green;int blue;int dim_red;int dim_green;int dim_blue; }        // how much each colour is bent, thousandths; and how much is lost on the way across a radius, thousandths
+int s16(int turn){return m_sin(turn)*4;}
+int c16(int turn){return m_cos(turn)*4;}
+// A face at a bearing, tilted so far from the axis, through a place so far out at a height. All 4096ths of a turn and 65536ths.
+void add_face(Cut c,int bearing,int tilt,int out_,int height){int s=s16(tilt);int k=c16(tilt);c.nx.push(s*(c16(bearing)/16)/4096);c.ny.push(s*(s16(bearing)/16)/4096);c.nz.push(k);c.d.push((s*(out_/16)+k*(height/16))/4096);}
+// Hundredths of a degree to 4096ths of a turn.
+int deg(int hundredths){return hundredths*4096/36000;}
+int tan16(int turn){return s16(turn)*4096/m_max(c16(turn)/16,1);}
+// A round stone of eight mains: table is its width in hundredths of the girdle's, the angles are of crown and pavilion in hundredths of a degree, and culet is the width of the
+// small flat at its point. The other faces follow from those: stars beside the table, and pairs of halves above and below the girdle.
+export Cut round_cut(int table,int crown,int pavilion,int culet,int girdle){
+    Cut c=new Cut{nx:new List<int>(),ny:new List<int>(),nz:new List<int>(),d:new List<int>(),high:0,deep:0};int g=girdle*ONE_/2000;int a=deg(crown);int p=deg(pavilion);int rt=table*ONE_/100;int top=g+(ONE_-rt)/16*(tan16(a)/16)/256;int rc=m_max(culet,1)*ONE_/100;int low=g+(ONE_-rc)/16*(tan16(p)/16)/256;c.high=top;c.deep=low;
+    add_face(c,0,0,0,top);add_face(c,0,2048,0,-low);
+    for(int i=0;i<8;i+=1){int b=i*512;add_face(c,b,a,ONE_,g);add_face(c,b+256,a*62/100,rt*924/1000,top);add_face(c,b+128,a+deg(560),ONE_*994/1000,g);add_face(c,b-128,a+deg(560),ONE_*994/1000,g);
+        add_face(c,b,2048-p,ONE_,-g);add_face(c,b+128,2048-p-deg(110),ONE_*997/1000,-g);add_face(c,b-128,2048-p-deg(110),ONE_*997/1000,-g);}
+    for(int i=0;i<24;i+=1){add_face(c,i*4096/24,1024,ONE_,0);}return c;
+}
+// The proportions most often given for a modern brilliant (table 57, crown 34.5 degrees, pavilion 40.75), and for the squarer, deeper stones cut by hand before about 1900.
+export Cut brilliant(){return round_cut(57,3450,4075,2,40);}
+export Cut old_cut(){return round_cut(44,3900,4180,9,50);}
+// A rose cut: flat beneath, and two rings of faces rising to a point.
+export Cut rose_cut(){Cut c=new Cut{nx:new List<int>(),ny:new List<int>(),nz:new List<int>(),d:new List<int>(),high:ONE_*62/100,deep:0};add_face(c,0,2048,0,0);for(int i=0;i<6;i+=1){add_face(c,i*4096/6,deg(2200),0,c.high);}for(int i=0;i<12;i+=1){add_face(c,i*4096/12+170,deg(4700),ONE_,ONE_*8/100);}for(int i=0;i<18;i+=1){add_face(c,i*4096/18,1024,ONE_,0);}return c;}
+// A step cut, longer than it is wide by so many hundredths, with its corners off.
+export Cut step_cut(int longer){
+    Cut c=new Cut{nx:new List<int>(),ny:new List<int>(),nz:new List<int>(),d:new List<int>(),high:ONE_*30/100,deep:ONE_*86/100};int g=ONE_*3/100;add_face(c,0,0,0,c.high);
+    for(int i=0;i<8;i+=1){int b=i*512;int r=ONE_;if(i%4==0){r=ONE_*longer/100;}if(i%2==1){r=(ONE_*longer/100+ONE_)*600/1000;}add_face(c,b,1024,r,0);add_face(c,b,deg(4600),r,g);add_face(c,b,deg(3300),r*90/100,g+ONE_*10/100);add_face(c,b,2048-deg(5200),r,-g);add_face(c,b,2048-deg(4300),r*78/100,-ONE_*31/100);add_face(c,b,2048-deg(3300),r*48/100,-ONE_*60/100);}return c;
+}
+// Bending and spreading: Museum of Fine Arts, Boston, table of gemstones, by way of research/keel-materials (PR 1358). The spread there is from the red B line to the blue G line and
+// is shared out here evenly about green. Colours from inside a stone were not found measured: those are estimates, made by eye.
+Stone stone_of(string name,int bend,int spread,int r,int g,int b){return new Stone{name:name,red:bend-spread/2,green:bend,blue:bend+spread/2,dim_red:r,dim_green:g,dim_blue:b};}
+export Stone diamond_stone(){return stone_of("diamond",2417,44,3,4,9);}
+export Stone sapphire_stone(){return stone_of("sapphire",1766,18,1500,900,130);}
+export Stone ruby_stone(){return stone_of("ruby",1766,18,90,1700,1100);}
+export Stone emerald_stone(){return stone_of("emerald",1580,14,1100,150,620);}
+export Stone amethyst_stone(){return stone_of("amethyst",1548,13,330,900,200);}
+export Stone crystal_stone(){return stone_of("rock crystal",1548,13,1,1,1);}

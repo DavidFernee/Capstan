@@ -1,0 +1,21 @@
+// How somebody gets into a vehicle, as numbers, for whoever cuts their clothes: where every joint is, frame by frame.
+//   boarding_poses WHAT WHO STEP        writes poses.csv.   WHAT 0 Hawkei, 1 Black Hawk stepping up, 2 PC-21, 3 Chinook, 4 Black Hawk sitting on the edge first
+//   WHO 0 to 7 at the sizes the present uniforms are cut on, 8 to 15 the same people as keel-k7's crew_build has them now.   STEP between frames, in hundredths of a second
+//
+// Whole numbers only. One line first: how many frames, STEP, how many joints (18), WHO, and the person's height in mm.
+// Then one line a frame: the time in hundredths of a second; where the person's own origin is in the world, x y z in mm; how far they are turned about it, in 1/4096 of a turn; then x y z of each joint, in mm.
+// The joints are in the person's own frame, before it is turned: they face towards minus x, y is up, and their left is towards plus z. In this order:
+//   0 hips, 1 chest, between the shoulders, 2 head; 3 4 5 left shoulder, elbow, wrist; 6 7 8 the same on the right; 9 10 11 12 left hip, knee, ankle, toe; 13 14 15 16 the same on the right; 17 what the eyes are on, 150 mm in front of them
+int number_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+int about_level(Country g,int half){int h=0;for(int i=-2;i<=2;i+=1){h+=g.height(i*half/4,0);}return h/5;}
+int main(){
+    List<Tainted> a=args(3,2,6);if(a.len()!=3){return 2;}int what=number_(a[0],4);int who=number_(a[1],2*crew_size()-1);int by=number_(a[2],50);if(what<0||who<0||by<1){return 2;}
+    Carrier v=carrier(1);Country g=land(sea(700,900),v.half_track,330);Boarding b=hawkei_driver(set_down(1,g,0),g,who);
+    if(what==1||what==4){Grounded h=standing_hawk();b=hawk_passenger(h,h.footing(about_level(g,h.a.length/2)),g,who,what==4);}
+    if(what==2){Grounded h=standing_trainer();Footing f=h.footing(about_level(g,h.a.length/2));int _set=h.still(f).len();b=trainer_pilot(h,f,g,who);}
+    if(what==3){Grounded h=standing_chinook();b=chinook_passenger(h,h.footing(about_level(g,h.a.length/2)),g,who);}
+    int frames=b.long_/by+1;CsvText l=$"{frames},{by},18,{who},{b.who.build.tall}\n";
+    for(int k=0;k<frames;k+=1){Posed q=b.at_time(k*by);CsvText r=$"{k*by},{q.at_.x},{q.at_.y},{q.at_.z},{q.turned}";for(int i=0;i<54;i+=1){r+=$",{q.j[i]}";}l+=r;l+="\n";}
+    if(let here=host_start_directory("write,create")){if(dir_write_csv(here,"poses.csv",l)!=0){return 4;}println($"{b.into}: {frames} frames of a person {b.who.build.tall} mm tall");return 0;}
+    return 4;
+}

@@ -5,7 +5,7 @@
 //   Pose p=pose_of(s);p.turn(neck,0,900,0);p.pull(1,512);List<int> out=p.matrices();
 // A bone can only hang from one made before it, so no skeleton can go round in a ring or hang from nothing.
 export const int MOST_BONES=13;export const int MOST_MUSCLES=16;
-export const int POSE_SIZE=185;                  // 13 bones of twelve numbers, sixteen muscles, then thirteen of the face
+export const int POSE_SIZE=211;                  // 13 bones of twelve numbers, sixteen muscles, thirteen of the face, then two hands of twelve and how far each has closed
 export opaque struct Skeleton {
     List<P3> pivot;List<int> parent;
     int bone(int from,int x,int y,int z){if(self.pivot.len()>=MOST_BONES){return MOST_BONES-1;}self.pivot.push(p3(x,y,z));self.parent.push(m_clamp(from,-1,self.pivot.len()-2));return self.pivot.len()-1;}
@@ -25,7 +25,7 @@ export opaque struct Pose {
         for(int i=0;i<MOST_BONES;i+=1){Turned r=turned_by(0,0,0);P3 v=p3(0,0,0);if(i<at_.len()){r=at_[i];v=self.of.pivot[i];}
             m.push(r.x.x);m.push(r.y.x);m.push(r.z.x);m.push(r.o.x-(r.x.x*v.x+r.y.x*v.y+r.z.x*v.z)/16384);m.push(r.x.y);m.push(r.y.y);m.push(r.z.y);m.push(r.o.y-(r.x.y*v.x+r.y.y*v.y+r.z.y*v.z)/16384);
             m.push(r.x.z);m.push(r.y.z);m.push(r.z.z);m.push(r.o.z-(r.x.z*v.x+r.y.z*v.y+r.z.z*v.z)/16384);}
-        for(int i=0;i<MOST_MUSCLES;i+=1){m.push(self.flex[i]);}for(int i=0;i<13;i+=1){m.push(0);}return m;
+        for(int i=0;i<MOST_MUSCLES;i+=1){m.push(self.flex[i]);}for(int i=0;i<13+26;i+=1){m.push(0);}return m;
     }
 }
 export Pose pose_of(Skeleton s){return new Pose{of:s,angle:new List<int>(MOST_BONES*3,0),flex:new List<int>(MOST_MUSCLES,0),rise:0};}

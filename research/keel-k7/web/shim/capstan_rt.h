@@ -54,6 +54,8 @@ static char cap_text[65536];static size_t cap_text_at;
 static CapStr cap_keep(const char*a,const char*b){size_t n=strlen(a)+strlen(b)+1;if(n>4096)cap_stop("text",0);if(cap_text_at+n>sizeof cap_text)cap_text_at=0;char*p=cap_text+cap_text_at;cap_text_at+=n;strcpy(p,a);strcat(p,b);return p;}
 static CapStr cap_int_to_str(int64_t v){char t[32];snprintf(t,sizeof t,"%lld",(long long)v);return cap_keep(t,"");}
 static CapStr cap_str_concat(CapStr a,CapStr b,int l){(void)l;return cap_keep(a,b);}
+static int64_t cap_str_at(CapStr s,int64_t i,int l){if(i<0||(uint64_t)i>=strlen(s))cap_stop("text index",l);return (unsigned char)s[i];}
+#define cap_str_at_proved cap_str_at
 static void cap_println(CapStr s){puts(s);}
 static CapStr cap_escape_log(CapStr s){return s;} /* the traces print only digits and names from this source */
 static void cap_gc_init_barriered(void){} static void cap_preopens_init(void){}
