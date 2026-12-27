@@ -222,6 +222,11 @@ BREAKS = [
     ("a bridge with a list too short for its moments", XO, "bridge: opus_zeros(480)", "bridge: opus_zeros(240)"),
     ("a frame longer than there is room for", XO, "return 960 * pieces;", "return 1920 * pieces;"),
     ("a frame shortened to end before the data", BO, "b.end = opus_between(0, 1073741824, b.end - n);", "b.end = b.end - n;"),
+    ("three samples at once with a sum too large for a number", G9, "const int THREE_HALVES = 288301019841167424;", "const int THREE_HALVES = 9223372036854775807;"),
+    ("a row of threes past the end of their list", G9, "int row = i * 22;", "int row = i * 23;"),
+    ("a list too short for the threes", G9, "threes: three_room(1584)", "threes: three_room(1500)"),
+    ("three samples of which one is more than a byte", G9, "return (low | (over * 255)) & (((v >>> 19) & THREE_ONES) * 255);", "return low | (over * 255);"),
+    ("a row of colours further than a number goes", R9, "0 <= line, line <= 1099511627776, 0 <= colour", "0 <= colour"),
 ]
 
 

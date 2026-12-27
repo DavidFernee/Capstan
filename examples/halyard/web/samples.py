@@ -75,9 +75,9 @@ x=np.stack([L,Q],1);x=x/abs(x).max()*.8
 sf.write(o+'s.flac',(x*32767).astype('int16'),R,subtype='PCM_16',format='FLAC',compression_level=.8)
 # The film: the schooner sails across, in 9 seconds, with the tune. ffmpeg only makes the sample.
 import subprocess
-FW,FH,FPS=640,360,24
+FW,FH,FPS=1280,720,24
 sf.write(o+'s.wav',(x*32767).astype('int16'),R,subtype='PCM_16')
-p=subprocess.Popen(['ffmpeg','-v','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s',f'{FW}x{FH}','-r',str(FPS),'-i','-','-i',o+'s.wav','-pix_fmt','yuv420p','-c:v','libvpx-vp9','-b:v','500k','-g','48','-c:a','libopus','-b:a','64k','-cues_to_front','1','-fflags','+bitexact','-map_metadata','-1',o+'s.webm'],stdin=subprocess.PIPE)
+p=subprocess.Popen(['ffmpeg','-v','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s',f'{FW}x{FH}','-r',str(FPS),'-i','-','-i',o+'s.wav','-pix_fmt','yuv420p','-c:v','libvpx-vp9','-b:v','1200k','-g','48','-c:a','libopus','-b:a','64k','-cues_to_front','1','-fflags','+bitexact','-map_metadata','-1',o+'s.webm'],stdin=subprocess.PIPE)
 for k in range(int(T*FPS)):
     u=k/FPS;p.stdin.write(harbour(FW,FH,True,u,-.62+u*.105,.006*np.sin(u*2.1)).tobytes())
 p.stdin.close();assert p.wait()==0;os.remove(o+'s.wav')

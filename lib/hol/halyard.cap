@@ -142,11 +142,60 @@ Thm? halyard_sorted(HalyardProver p, HolTerm t) {
     return hol_refl(t);
 }
 
+// How often each fact is to be used so that they add up to something that cannot be, or []. The last one is where it
+// begins; then whatever is still above 0 is taken away with a fact that bounds it. This is quick, however
+// long the sums are. It does not find every way, and fm_search looks for the others.
+List<int> halyard_search(List<Lin> base) {
+    List<int> times = new List<int>(base.len(), 0);
+    if (base.len() == 0) { return times; }
+    times[base.len() - 1] = 1;
+    for (int round = 0; round < 200; round += 1) {
+        Map<int> all = new Map<int>();
+        int c = 0;
+        for (int i = 0; i < base.len(); i += 1) {
+            if (times[i] == 0) { continue; }
+            c += times[i] * base[i].c;
+            List<string> ks = base[i].co.keys();
+            for (int k = 0; k < ks.len(); k += 1) {
+                int was = 0;
+                if (let v = all.get(ks[k])) { was = v; }
+                all.set(ks[k], was + times[i] * coef(base[i], ks[k]));
+            }
+        }
+        // The numbers' own names come last.
+        string next = "";
+        int much = 0;
+        List<string> names = all.keys();
+        for (int k = 0; k < names.len(); k += 1) {
+            if (let v = all.get(names[k])) {
+                if (v > 0 && (next == "" || next.slice(0, 1) == "K")) {
+                    next = names[k];
+                    much = v;
+                }
+            }
+        }
+        if (next == "") {
+            if (c < 0) { return times; }
+            return new List<int>();
+        }
+        int by = -1;
+        for (int i = 0; i < base.len() - 1; i += 1) {
+            int v = coef(base[i], next);
+            if (by < 0 && v < 0) { if (much % (0 - v) == 0) { by = i; } }
+        }
+        if (by < 0) { return new List<int>(); }
+        times[by] = times[by] + much / (0 - coef(base[by], next));
+        if (times[by] > 4096) { return new List<int>(); }
+    }
+    return new List<int>();
+}
+
 // |- F from |- L <= R for several L and R, by adding them up.
 Thm? halyard_refute(HalyardProver p, List<Thm> facts) {
     List<Lin> base = new List<Lin>();
     for (int i = 0; i < facts.len(); i += 1) { base.push(slack(arg1(hol_concl(facts[i])), arg2(hol_concl(facts[i])))); }
-    List<int> times = fm_search(base);
+    List<int> times = halyard_search(base);
+    if (times.len() == 0) { times = fm_search(base); }
     Thm? all = none;
     for (int i = 0; i < times.len(); i += 1) {
         for (int k = 0; k < times[i]; k += 1) {

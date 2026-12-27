@@ -339,17 +339,33 @@ export void vp9_film_rgba(Vp9Film film, ByteBuffer out) {
     int least = 16;
     if (full) { times = 256; least = 0; }
     for (ByteInt y = 0; y < height; y += 1) {
-        ByteInt line = base + y * wide;
-        ByteInt colour = base + all + (y >>> 1) * (wide >>> 1);
-        ByteInt to = y * width * 4;
-        for (ByteInt x = 0; x < width; x += 1) {
-            ByteInt v = (video_at(d.frames, line + x) - least) * times + 128;
-            ByteInt b = video_at(d.frames, colour + (x >>> 1)) - 128;
-            ByteInt r = video_at(d.frames, colour + (all >>> 2) + (x >>> 1)) - 128;
-            video_dot(out, to + x * 4, (v + red * r) >> 8);
-            video_dot(out, to + x * 4 + 1, (v - green * b - green_more * r) >> 8);
-            video_dot(out, to + x * 4 + 2, (v + blue * b) >> 8);
-            video_set(out, to + x * 4 + 3, 255);
+        vp9_colour_row(d.frames, out, base + y * wide, base + all + (y >>> 1) * (wide >>> 1), all >>> 2, y * width * 4, width, times, 128 - least * times, red, green, green_more, blue);
+    }
+}
+
+// Writes one row. Two samples that follow each other share the same two colour differences.
+//! needs 0 <= line, line <= 1099511627776, 0 <= colour, colour <= 1099511627776, 0 <= apart, apart <= 1073741824, 0 <= to, to <= 1099511627776, 0 <= width, width <= 16384
+//! needs 256 <= times, times <= 298, -4640 <= more, more <= 128, 0 <= red, red <= 1023, 0 <= green, green <= 1023, 0 <= green_more, green_more <= 1023, 0 <= blue, blue <= 1023
+void vp9_colour_row(ByteBuffer frames, ByteBuffer out, ByteInt line, ByteInt colour, ByteInt apart, ByteInt to, ByteInt width, int times, int more, ByteInt red, ByteInt green, ByteInt green_more, ByteInt blue) {
+    ByteInt cr = red & 1023;
+    ByteInt cg = green & 1023;
+    ByteInt cm = green_more & 1023;
+    ByteInt cb = blue & 1023;
+    for (int i = 0; i < 8192 && i * 2 < width; i += 1) {
+        ByteInt b = (video_at(frames, colour + i) & 255) - 128;
+        ByteInt r = (video_at(frames, colour + apart + i) & 255) - 128;
+        ByteInt in_red = cr * r + more;
+        ByteInt in_green = more - cg * b - cm * r;
+        ByteInt in_blue = cb * b + more;
+        for (int k = 0; k < 2; k += 1) {
+            ByteInt v = (video_at(frames, line + i * 2 + k) & 255) * times;
+            ByteInt at = to + i * 8 + k * 4;
+            if (i * 2 + k < width) {
+                video_dot(out, at, (v + in_red) >> 8);
+                video_dot(out, at + 1, (v + in_green) >> 8);
+                video_dot(out, at + 2, (v + in_blue) >> 8);
+                video_set(out, at + 3, 255);
+            }
         }
     }
 }
