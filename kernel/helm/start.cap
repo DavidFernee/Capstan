@@ -14,7 +14,10 @@ export struct Running {
     int registers;              // the page that keeps its registers while it does not run
     List<int> told;             // what it may ask for once: see ASK_STORAGE. Empty for all but the storage program
     List<List<int>> sites;      // see ASK_SITE. Empty for all but the network program
+    List<int> place;            // see ASK_PLACE. Empty for all but the network program
     int ran;                    // how long it has run, on the processor's clock
+    Spaces maps;                // of all that were started together, and its number among them
+    int number;
 }
 
 export enum Begun { Programs(List<Running> programs), Not(string reason) }
@@ -33,6 +36,17 @@ int after_kernel() { return first_frame() + REGISTER_PAGES + HOME_TABLES; }
 // How many tables programs with so many pages can need: one that each starts from, and for each of five parts two, one
 // more to begin in the middle of, and one for every 512 pages.
 int tables_for(int programs, int pages) { return 32 * programs + pages / SPACE_ENTRIES; }
+
+// ... and room to make the largest one's map again.
+int tables_again(List<Room> rooms, List<Loaded> programs) {
+    int most = 0;
+    for (int i = 0; i < programs.len(); i += 1) {
+        int tables = 0;
+        if (rooms[i].again) { tables = tables_for(1, program_end(programs[i]) - programs[i].code_first); }
+        if (tables > most) { most = tables; }
+    }
+    return most;
+}
 
 Machine this_machine(int tables) {
     Processor processor = Processor.X86;
@@ -64,17 +78,17 @@ List<Loaded>? pages_of(List<string> images, List<Room> rooms, int from) {
     return all;
 }
 
-// Write the tables where the processor will read them.
-void write_tables(Tables t) {
-    for (int i = 0; i < t.taken * SPACE_ENTRIES; i += 1) { machine_write(t.first + i / SPACE_ENTRIES, i % SPACE_ENTRIES, t.words[i]); }
+// Write the tables where the processor will read them, from this one on.
+void write_tables(Tables t, int from) {
+    for (int i = from * SPACE_ENTRIES; i < t.taken * SPACE_ENTRIES; i += 1) { machine_write(t.first + i / SPACE_ENTRIES, i % SPACE_ENTRIES, t.words[i]); }
 }
 
 Begun put_in_place(Spaces s, List<Loaded> loaded) {
-    write_tables(s.tables);
+    write_tables(s.tables, 0);
     List<Running> programs = new List<Running>();
     for (int i = 0; i < loaded.len(); i += 1) {
         if (let registers = program_load(loaded[i], s.places[i])) {
-            Running r = new Running{loaded: loaded[i], root: s.roots[i], registers: first_frame() + i, told: new List<int>(), sites: new List<List<int>>(), ran: 0};
+            Running r = new Running{loaded: loaded[i], root: s.roots[i], registers: first_frame() + i, told: new List<int>(), sites: new List<List<int>>(), place: new List<int>(), ran: 0, maps: s, number: i};
             for (int k = 0; k < REG_COUNT; k += 1) { set_register(r, k, registers[k]); }
             programs.push(r);
         } else {
@@ -99,10 +113,14 @@ export Begun start_in_rooms(List<string> images, List<Room> rooms) {
     }
     if (cards > 1) { return Begun.Not("two programs have the network card"); }
     int pages = 0;                          // of all programs together
-    if (let counted = pages_of(images, rooms, 0)) { if (counted.len() > 0) { pages = program_end(counted[counted.len() - 1]); } }
+    int again = 0;                          // tables for one that can be started afresh
+    if (let counted = pages_of(images, rooms, 0)) {
+        if (counted.len() > 0) { pages = program_end(counted[counted.len() - 1]); }
+        again = tables_again(rooms, counted);
+    }
     int shown = pages;                      // and with the flash chip's, which are not memory but need tables too
     for (int i = 0; i < rooms.len(); i += 1) { shown += rooms[i].chip; }
-    int tables = tables_for(images.len(), shown);
+    int tables = tables_for(images.len(), shown) + again;
     int first = after_kernel() + tables;
     if (first + pages > first_frame() + machine_frames()) { return Begun.Not("the programs would need more memory than this machine has"); }
     if (let loaded = pages_of(images, rooms, first)) {
@@ -118,6 +136,34 @@ export Begun start_in_rooms(List<string> images, List<Room> rooms) {
         }
     }
     return Begun.Not("an image cannot be read");
+}
+
+// Start one of these programs afresh, that is not running and will not until this is done: its memory is wiped, and it gets other places,
+// which are looked at together with all the others', as at the start. They must be all that were started together, in that order.
+// Returns "", or why it cannot run again. This takes memory of the kernel's own and some milliseconds, so no robot does it.
+export string start_over(List<Running> all, int again) {
+    if (again < 0 || again >= all.len() || !all[again].loaded.room.again) { return "this program cannot be started afresh"; }
+    Running r = all[again];
+    if (all.len() != r.maps.roots.len()) { return "these are not all the programs"; }
+    for (int i = 0; i < all.len(); i += 1) {
+        if (all[i].number != i) { return "these are not all the programs"; }
+    }
+    List<Image> parts = new List<Image>();
+    for (int i = 0; i < all.len(); i += 1) { parts.push(program_parts(all[i].loaded)); }
+    List<int> chance = new List<int>();
+    for (int k = 0; k < parts[again].parts.len() * SPACE_CHANCE; k += 1) { chance.push(machine_random()); }
+    match (spaces_again(r.maps, parts, this_machine(r.maps.tables.pages), again, chance)) {
+        case Refused(why) { return why; }
+        case Safe(s) {
+            write_tables(s.tables, s.settled);
+            if (let registers = program_load(r.loaded, s.places[again])) {
+                r.root = s.roots[again];
+                for (int k = 0; k < REG_COUNT; k += 1) { set_register(r, k, registers[k]); }
+                return "";
+            }
+            return "an image names a place that it does not have";
+        }
+    }
 }
 
 export int register_of(Running r, int i) { return machine_read(r.registers, i); }

@@ -78,16 +78,43 @@ export int wire_next(List<Tainted int> into) {
 
 // ---- The sites of the plan ----
 
-// A site that a program may reach: `badge` is what comes with that program's requests.
-export struct Site { int badge; string name; }
+// A site that a program may reach: `badge` is what comes with that program's requests. With `below` it may also
+// reach every name that ends in a dot and this one.
+export struct Site { int badge; string name; bool below; }
 
 // Site n of the plan, for the network program alone; none after the last.
 export Site? site_of_plan(int n) {
     if (schooner_ask(ASK_SITE, n, 0, 0, 0) != SAID_DONE) { return none; }
     int badge = schooner_word(0);
-    int length = schooner_word(1);
+    bool below = schooner_word(1) == 1;
+    if (let name = name_at(2)) { return new Site{badge: badge, name: name, below: below}; }
+    return none;
+}
+
+// The name that begins at this word, with its length.
+string? name_at(int word) {
+    int length = schooner_word(word);
     if (length < 1 || length > PLAN_LONGEST_SITE) { return none; }
     string name = "";
-    for (int i = 0; i < length; i += 1) { name = name + char_str((schooner_word(2 + i / 8) >>> (8 * (i % 8))) & 127); }
-    return new Site{badge: badge, name: name};
+    for (int i = 0; i < length; i += 1) { name = name + char_str((schooner_word(word + 1 + i / 8) >>> (8 * (i % 8))) & 127); }
+    return name;
+}
+
+// Where the machine is, and the badges of the browser and of the visitor, or 0 if the plan has none.
+export struct Place { PlanNetwork at; int browser; int visitor; }
+
+// Where the plan says that the machine is on its network, for the network program alone.
+export Place? place_of_plan() {
+    if (schooner_ask(ASK_PLACE, 0, 0, 0, 0) != SAID_DONE) { return none; }
+    int own_high = schooner_word(0);
+    int own_low = schooner_word(1);
+    int router = schooner_word(2);
+    int directory_high = schooner_word(3);
+    int directory_low = schooner_word(4);
+    int browser = schooner_word(5);
+    int visitor = schooner_word(6);
+    if (let name = name_at(7)) {
+        return new Place{at: new PlanNetwork{own_high: own_high, own_low: own_low, router: router, directory: name, directory_high: directory_high, directory_low: directory_low}, browser: browser, visitor: visitor};
+    }
+    return none;
 }

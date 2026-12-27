@@ -198,7 +198,7 @@ ST-B comes before any device, because the rule of this project is that nothing i
 | An owner is known by the name that the plan gives it, not by its code. A plan that gives an old name to another program gives it the data | signed images, with the signer as the owner |
 | The storage service has a fine clock, so a fault in it could time other programs | it runs only this one source; the clock could be given only until it is ready |
 | The sizes of saves, and when they were made, can be seen on the device | nothing planned |
-| If the storage program stops, a program that waits for its answer waits for ever | time limits on calls, which the kernel does not have yet |
+| If the storage program stops, whoever waits for it is told so, but not whether the last thing it was asked was saved, and nothing can be saved until the machine starts again | a safe restart of one program |
 | What lies in a program's message buffer from before is not wiped by the kernel. A service that answers with too many words would tell one program what another one said | the storage program wipes it itself, and a hostile program looks for it in the test; a limit in the kernel would be better |
 | A program reads the words of a message as plain numbers, though another program wrote them | their type should say that they are input |
 | A program can wear out a flash chip by saving without end | a budget for writing, with the memory budgets |

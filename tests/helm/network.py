@@ -101,12 +101,15 @@ def ask_monitor(path, line):
         return answer()
 
 
-def turn_on(path, place):
-    """Let the device at this place of the bus do everything, before the kernel starts, and then let the machine run."""
+def turn_on(path, place, monitor):
+    """Let the device at this place of the bus do everything, before the kernel starts, and then let the machine run. Returns what
+    `commands_of` says between the two."""
     with socket.socket(socket.AF_UNIX) as s:
         s.settimeout(10)
         s.connect(path)
         for packet in (b"Qqemu.PhyMemMode:1", b"M%x,2:0700" % (CONFIG + (place << 15) + 4), b"D"):
+            if packet == b"D":
+                before = commands_of(monitor)
             s.sendall(b"$%s#%02x" % (packet, sum(packet) & 255))
             answer = b""
             while not answer.endswith(b"$OK#9a"):
@@ -115,6 +118,7 @@ def turn_on(path, place):
                     sys.exit("QEMU did not turn the device on: %r" % answer)
                 answer += more
             s.sendall(b"+")
+    return before
 
 
 def commands_of(monitor):
@@ -151,8 +155,7 @@ def start(board, kernel, tmp):
         end = time.time() + LONGEST
         while not os.path.exists(debugger) and time.time() < end:
             time.sleep(0.05)
-        turn_on(debugger, 3)
-        before = commands_of(monitor)
+        before = turn_on(debugger, 3, monitor)
         while machine.poll() is None and time.time() < end:
             if bus is None and "stack says address" in said():
                 bus = commands_of(monitor)
@@ -174,7 +177,7 @@ def main():
         with ThreadPoolExecutor(2) as pool:
             kernel, pc_kernel = pool.map(lambda b: build(root, capstanc, b, tmp), (arm, pc))
         said, far, before, bus = start(arm, kernel, tmp)
-        for line in ("stack says sites: 5", "stack says address: %d" % int.from_bytes(CARD, "little"), "stack says refused: 16",
+        for line in ("stack says sites: 5, and 1 with the names below it, for the browser", "stack says place: as the plan says", "stack says address: %d" % int.from_bytes(CARD, "little"), "stack says refused: 16",
                      "stack says frames: %d right, 0 wrong, 0 of another kind, 0 not sent" % (ROUNDS * len(SIZES)),
                      "user says may reach: 11100", "reader says may reach: 10010", "stranger says reached: 0", "network image: done"):
             if line not in said.split("\n"):

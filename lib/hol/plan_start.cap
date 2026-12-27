@@ -25,10 +25,12 @@
 //     |- and so only the motion gate can send to the motor driver, only the reset control can reach
 //        the gate's reset, only the controller can command a movement, only the stop controller can
 //        lower, and only the motor driver holds the registers           (motors, reset, command, lower, registers)
-//     |- whoever can send on the door that windows come by is an app, and the badge says which (window)
+//     |- whoever can send on the door that windows come by is an app, the browser or the visitor,
+//        and the badge says which                                                          (window)
 //     |- and only the screen program can receive there                                      (desktop)
 //     |- only the network program can send to the program with the network card               (wire)
-//     |- and that one holds nothing but the receiving end of its door: it can only answer    (card)
+//     |- only the desktop can tell the network program that a site is approved                (approve)
+//     |- and the one with the card holds nothing but the receiving end of its door: it can only answer    (card)
 //     |- and if it is a robot, its safety parts are there and connected, and it has no apps (robot)
 //
 // This is about the source, like authority_kernel.cap: it relies on the two tools' reading of it and on
@@ -62,6 +64,7 @@ export struct PlanStart {
     Thm? window;
     Thm? desktop;
     Thm? wire;
+    Thm? approve;
     Thm? card;
     Thm? robot;
 }
@@ -88,7 +91,7 @@ export PlanStart plan_start_theory() { return plan_start_network(plan_start_wind
 export PlanStart plan_start_from(AuthorityKernel a) {
     PlanStart p = new PlanStart{
         a: a, numbers: new List<Thm>(), doors: new List<Thm>(), books: new List<Thm>(), passed: new List<Thm>(), same_slot: none, inside: none, sound: none, allowed: none, within: none, fit: none, stays: none, each: none,
-        motors: none, reset: none, command: none, lower: none, registers: none, window: none, desktop: none, wire: none, card: none, robot: none
+        motors: none, reset: none, command: none, lower: none, registers: none, window: none, desktop: none, wire: none, approve: none, card: none, robot: none
     };
     ps_words(p);
     ps_slots(p);
@@ -121,6 +124,7 @@ export PlanStart plan_start_windows(PlanStart p) {
 // The theorems about the network card.
 export PlanStart plan_start_network(PlanStart p) {
     p.wire = only_role(p, "DOOR_Wire", "ROLE_Network");
+    p.approve = only_role(p, "DOOR_Approve", "ROLE_Screen");
     ps_card(p);
     return p;
 }
@@ -534,11 +538,11 @@ Thm? only_server(PlanStart p, string door, string role) {
     return rule(a, "j u p b", from, is_j);
 }
 
-// After any run, whoever can send on the door that windows come by is an app, and its badge is its own.
+// After any run, whoever can send on the door that windows come by is an app or one of the browser's windows, and its badge is its own.
 void ps_window(PlanStart p) {
     AuthorityKernel a = p.a;
     AtDoor d = at_door(p, "DOOR_Window", "MAY_SEND");
-    string goal = "ro i = ROLE_App /\\ b = SUC i";
+    string goal = "(((ro i = ROLE_App) \\/ (ro i = ROLE_Browser)) \\/ (ro i = ROLE_Visitor)) /\\ b = SUC i";
     Thm? is_app = each_way(p, d.i[2], contr(ak(a, goal), d.never), conj(d.says, d.badge));
     Thm? some = shown(p, "?i. PLACE ing i /\\ th i = p /\\ " + goal, "i", conj(d.i[0], conj(d.i[1], is_app)));
     List<string> from = begun();

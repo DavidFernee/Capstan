@@ -43,7 +43,7 @@ export int said(KResult r) {
 }
 
 // The message a program sends. The count is checked before.
-List<int> take_words(Desk d, Running r, int count) {
+export List<int> take_words(Desk d, Running r, int count) {
     List<int> words = d.messages[count];
     for (int i = 0; i < count; i += 1) { words[i] = message_word(r.loaded, i); }
     return words;
@@ -55,6 +55,7 @@ export void give_message(Kernel k, int me, Running r) {
     for (int i = 0; i < t.count; i += 1) { set_message_word(r.loaded, i, t.words[i]); }
     set_message_word(r.loaded, MESSAGE_COUNT, t.count);
     set_message_word(r.loaded, MESSAGE_BADGE, t.badge);
+    set_message_word(r.loaded, MESSAGE_START, t.from_start);
 }
 
 // After a wait: the program learns how it ended, and has its message.
@@ -105,6 +106,10 @@ export After answer_request(Kernel k, int me, Running r, Desk d, int now) {
             r.told[i] = 0;                      // the key: from here on only the storage program has it
         }
         r.told = new List<int>();
+        return After.GoesOn;
+    }
+    if (what == ASK_PLACE && r.place.len() > 0) {
+        for (int i = 0; i < r.place.len(); i += 1) { set_message_word(r.loaded, i, r.place[i]); }
         return After.GoesOn;
     }
     if (what == ASK_SITE && r.sites.len() > 0) {

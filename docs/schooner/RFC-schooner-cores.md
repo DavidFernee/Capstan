@@ -1,8 +1,8 @@
 # RFC: more than one processor core
 
 **Status:** 27 December 2026. David chose a kernel on each core (CR-D1) on 27 December 2026. Built: two cores on QEMU's ARM
-board, each with a kernel and memory of its own (MC-1), and CR-1 for the kernels' own maps (§7.1). Programs on different cores cannot
-reach each other yet, and the start plan does not know of cores.
+board, each with a kernel and memory of its own (MC-1); a program's core in the start plan, and services that programs on another
+core can ask (MC-3, §4.1); and CR-1 for the kernels' own maps (§7.1).
 **Builds on:** the [kernel core RFC](RFC-schooner-kernel-core.md), the [robot RFC](RFC-schooner-robot.md) §6 (what is proved),
 the [windows RFC](RFC-schooner-windows.md) §5 (time) and D3 of the [security theorem](S0-SECURITY-THEOREM.md), uniprocessor first.
 
@@ -32,12 +32,13 @@ It is also the choice that leaves the least to go wrong: there is no lock to for
 
 One number more for each program: its core. The start plan is still one plan, and is checked as a whole before anything starts, so
 what may reach what does not depend on the cores. A program never moves. A plan says how many cores it needs, and does not start on
-a machine with fewer.
+a machine with another number of them. `cores_fault` in `kernel/helm/plan.cap` holds the rules below.
 
 - **A robot:** the gate, the motors, the sensors, the stop and the controller on one core; planning, AI and the network on others. The plan
   is refused if it is otherwise. Then an AI program that uses all of its core takes nothing from the motors' core but
   what §6 names.
-- **A desktop:** the desktop and storage on one core, apps on the others. Front time (windows RFC §5) works on each core by itself.
+- **Devices:** the screen, the storage and the network card are on the first core, whose kernel sets their devices up.
+- **A desktop:** the desktop and storage on one core, other programs on the others. An app with a window is on the desktop's core until MC-5.
 - **Training an AI:** a core of its own, or several (§5).
 
 Not offered: programs that move to whichever core is idle. How busy one program is would show in the time another gets.
@@ -59,12 +60,40 @@ So no core interrupts another, and a program cannot slow a kernel down by sendin
 sender waits for the answer, or is told that it cannot send yet. The price is delay: up to a round there and a round back, 20 ms with a
 desktop's rounds of 10 ms. That is why programs that talk much belong on one core, and why a robot's motor programs all do.
 
+### 4.1 As built
+
+`kernel/helm/boxes.cap` has the exchange, and `kernel/helm/live.cap` calls it.
+
+- **Every kernel starts the whole plan, and runs its own core's programs.** So all have the same records of who may do what. The
+  service's kernel does what is asked in its own records, in the name of the thread that the asking program has there. The right to ask and the badge come from
+  those records; the box says neither.
+- **A box is per program, not per pair.** A program waits for its answer before it asks again, so one page for its question is enough, and one
+  on the service's core for the answer. The box has no room for permissions: none can be passed on across cores.
+- **The numbers in a box are looked at as if a stranger had written them**, though only a kernel can write there: the door, the length and each
+  number are held against their bounds before use, and each is read once.
+- **A kernel looks once in each round, at the start of the network programs' time**, so what this takes is never a robot's. A call takes up to three
+  rounds: one until the question is seen, one until the service has run and its answer is written, one until that is seen.
+- **Asking without waiting** ("only if the service is ready") is answered the same way, so a program rests for a round or two even then.
+- **A mixed machine does not start.** Before any program starts, each kernel writes the whole plan into its boxes, with a number worked out from
+  each program, and compares what the others wrote. Two kernels made from different plans start nothing. That matters because a kernel takes
+  the role of a program on another core from its own plan. It then waits until all others have their programs in place, for five
+  seconds at most.
+
+`tests/helm/across.py` runs it on QEMU's ARM board: a service, an honest program and a hostile one on each of two cores. Every answer came
+back right and under the name of who asked; the hostile ones reached one service, which their plan names, or none.
+
+What is still open: if the kernel of one core stops, whoever waits for a service there waits for ever. A service that stops by itself is
+another matter: its kernel closes its doors, and whoever waits for it, on any core, learns that it has gone (`tests/helm/gone.py`). And the processor work for a message takes a few microseconds from the network programs of the core that
+handles it, so those can tell that somebody asked.
+
+### 4.2 Windows
+
 Windows need more than a message: an app's picture is read by a desktop on another core. That is one page in two maps, with
 one writer, as now. The desktop copies what it is told has changed, and may see a picture that is half drawn, as it may
 on one core.
 
 Withdrawing a permission across cores is not needed at first: nothing is withdrawn after the start (RB-D8 is about one
-kernel's records). A supervisor that restarts programs would need it.
+kernel's records). A program that is started again keeps its permissions (robot RFC §9.3).
 
 ## 5. One program on several cores
 
@@ -102,8 +131,9 @@ puts the kernels into one file, and refuses it if one of them lies outside its p
 and none starts if the machine has too little memory for all.
 
 Before any program starts, each kernel reads its own map back and holds it against its part (`kernel/helm/home.cap`). `within` in
-`lib/hol/home.cap` says of every map that passes: each page that it gives is a device's or lies in the kernel's part. One part ends
-where the next begins, so **no page of memory is in the maps of two kernels**. `tools/hol_home_check.py` checks that the source of the
+`lib/hol/home.cap` says of every map that passes: each page that it gives is a device's, lies in the kernel's part, or is one of the
+cores' boxes. One part ends where the next one's boxes begin, so **no page of memory is in the maps of two kernels but the boxes**. `alone` says that no
+page that a kernel can write is one of another core's boxes, so **each box has one core that writes it**. No kernel can run any of them (`dep`). `tools/hol_home_check.py` checks that the source of the
 check, and the places in the compiler that work out a part, are the ones that this is about.
 
 What it does not say:
@@ -111,10 +141,18 @@ What it does not say:
 - **Programs' maps.** The pages that a program gets come from its kernel's list of free pages, whose length the compiled start of the kernel
   works out. `lib/hol/space.cap` proves that programs of one kernel share nothing, not that the list ends with the part.
 - **Devices.** The serial line is in every kernel's map, and nothing stops two kernels from writing at once. Only messages for people go
-  there. A device that a program uses must be given to one core, which the plan has to say (MC-3).
+  there. A device that a program uses must be given to one core, which the plan sees to: the first.
 - **The start.** Before it has a map, each kernel reads the board's description, which lies in front of the first kernel's code.
   Nobody writes it afterwards.
 - The proof is about the source, not the compiled code, as for the rest of Schooner.
+
+### 7.2 CR-3 and CR-4
+
+**CR-4** needs little more than what is proved: `lib/hol/plan_start.cap` is about every system that a plan starts and all that any of its threads
+ask for, in whatever order. The service's kernel is such a system, in which programs of other cores ask when their questions arrive. What
+is not proved is that each question it takes from a box is one that the program there asked: that is CR-3.
+
+**CR-3 is not proved.** It rests on the test, on the rule that a question's number is written last and read first (`stlr` and `ldar`), and on `alone`.
 
 A fault in one kernel copy is a fault in all, since they are the same program. C does not protect the cores from the kernel itself.
 
@@ -124,8 +162,8 @@ A fault in one kernel copy is a fault in all, since they are the same program. C
 |---|---|
 | MC-1 | Start a second core on both of QEMU's boards, with a kernel of its own in its own part of the memory, and one program on each. Done on ARM (`tests/helm/cores.py`); the PC board is next, and then the hostile programs on one core with honest ones on the other |
 | MC-2 | CR-1, and the second part of the check of the kernel's map. Done for the kernels' own maps (§7.1); programs' maps are left |
-| MC-3 | A program's core in the plan, and boxes, with CR-3 and CR-4 |
-| MC-4 | The robot with its motor programs on a core of their own, and its times with the others busy |
+| MC-3 | A program's core in the plan, and boxes, with CR-3 and CR-4. Done but for CR-3 (§4.1, §7.2) |
+| MC-4 | The robot with its motor programs on a core of their own, and its times with the others busy. The plan refuses any other arrangement (`cores_fault`). It cannot be timed in QEMU, which runs two cores in turns of milliseconds when it counts time by instructions, and at the mercy of the host when it does not: tried on 28 December 2026, a robot misses its cycles there and stays without power. It needs a real processor, or a virtual machine with real cores |
 | MC-5 | Windows between cores |
 | MC-6 | Pages with one writer between programs, for training |
 
@@ -138,5 +176,5 @@ On x86-64 a second core starts in the processor's oldest mode and has to be brou
 |---|---|---|
 | CR-D1 | A whole kernel on each core, nothing shared but boxes and windows (C). | decided by David, 27 December 2026: "A kernel on each core" |
 | CR-D2 | A program states its core and never moves. | follows from CR-D1 |
-| CR-D3 | A robot's motor programs are on a core that no AI or network program is on. | proposed |
+| CR-D3 | A robot with several cores has its motor programs on one that no other program is on. | built; proposed by us |
 | CR-D4 | Never two threads of one core; no setting. | proposed; the driver RFC §6.2 already asks for it |

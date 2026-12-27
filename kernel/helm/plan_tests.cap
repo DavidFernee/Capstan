@@ -3,6 +3,7 @@
 // what the proofs in lib/hol/authority.cap and plan_start.cap say of the kernel.
 import "objects.cap";
 import "plan.cap";
+import "sched.cap";
 
 Role role_at(int n) {
     if (n == 0) { return Role.MotionGate; }
@@ -17,15 +18,17 @@ Role role_at(int n) {
     if (n == 9) { return Role.StopController; }
     if (n == 10) { return Role.Storage; }
     if (n == 11) { return Role.NetworkCard; }
-    return Role.App;
+    if (n == 12) { return Role.App; }
+    if (n == 13) { return Role.Browser; }
+    return Role.Visitor;
 }
 
-const int ROLES = 13;
-const int ROBOT_ROLES = 12;        // all but the app
+const int ROLES = 15;
+const int ROBOT_ROLES = 12;        // all but those with a window
 
 Plan empty_plan(Edition e) {
     return new Plan{
-        edition: e, balances: false, programs: new List<PlanProgram>(), links: new List<PlanLink>(), areas: new List<PlanArea>(), sites: new List<PlanSite>(), chip: 0,
+        edition: e, balances: false, programs: new List<PlanProgram>(), links: new List<PlanLink>(), areas: new List<PlanArea>(), sites: new List<PlanSite>(), network: none, chip: 0,
         safety_time: 200, control_time: 300, planning_time: 350, network_time: 150, front_time: 0
     };
 }
@@ -37,7 +40,7 @@ Plan robot() { return robot_in(Edition.Robot); }
 
 Plan robot_in(Edition e) {
     Plan p = empty_plan(e);
-    for (int i = 0; i < ROBOT_ROLES; i += 1) { p.programs.push(new PlanProgram{role: role_at(i), budget: 40, period: 2000, memory: 256, screen: 0, window: 0}); }
+    for (int i = 0; i < ROBOT_ROLES; i += 1) { p.programs.push(new PlanProgram{role: role_at(i), budget: 40, period: 2000, memory: 256, screen: 0, window: 0, core: 0, spares: 0}); }
     link(p, 0, Door.Motors);
     link(p, 2, Door.Sense);
     link(p, 3, Door.Reset);
@@ -59,7 +62,7 @@ Plan robot_in(Edition e) {
 }
 
 string started(Plan p) {
-    match (plan_start(p)) {
+    match (plan_start(p, 0)) {
         case Running(s) {
             if (can_run(s.kernel, 2)) { return "the root still runs"; }
             if (!sound(s.kernel)) { return "not a state the proofs are about"; }
@@ -74,10 +77,11 @@ string started(Plan p) {
 test "a sound robot starts, and so do a television and a device" {
     assert(started(robot()) == "");
     Plan tv = empty_plan(Edition.Television);
-    tv.programs.push(new PlanProgram{role: Role.Screen, budget: 40, period: 2000, memory: 256, screen: 0, window: 0});
-    tv.programs.push(new PlanProgram{role: Role.Network, budget: 40, period: 2000, memory: 256, screen: 0, window: 0});
+    tv.programs.push(new PlanProgram{role: Role.Screen, budget: 40, period: 2000, memory: 256, screen: 0, window: 0, core: 0, spares: 0});
+    tv.programs.push(new PlanProgram{role: Role.Network, budget: 40, period: 2000, memory: 256, screen: 0, window: 0, core: 0, spares: 0});
     link(tv, 0, Door.Internet);
-    tv.sites.push(new PlanSite{program: 0, name: "weather.example"});
+    tv.sites.push(new PlanSite{program: 0, name: "weather.example", below: false});
+    tv.network = a_place();
     assert(started(tv) == "");
     tv.edition = Edition.Devices;
     assert(started(tv) == "");
@@ -86,9 +90,9 @@ test "a sound robot starts, and so do a television and a device" {
 test "only the listed programs may use each door" {
     // Written out here on its own, so that a change to the rule has to be made twice. Rows are
     // doors in the order of `door_at`; columns are roles in the order of `role_at`.
-    string table = "1000000000000" + "0000100000000" + "0010000000000" + "0111111111100" + "0001000000000" +
-        "0000010000000" + "0000001110000" + "0000011010000" + "0000011000000" + "0000000001000" + "0000011010000" +
-        "0000000000001" + "0000000100000";
+    string table = "100000000000000" + "000010000000000" + "001000000000000" + "011111111110000" + "000100000000000" +
+        "000001000000000" + "000000111000000" + "000001101000011" + "000001100000000" + "000000000100000" + "000001101000000" +
+        "000000000000111" + "000000010000000" + "000000001000000";
     for (int d = 0; d < PLAN_DOORS; d += 1) {
         assert(door_number(door_at(d)) == d);
         for (int r = 0; r < ROLES; r += 1) {
@@ -107,7 +111,7 @@ test "a plan that joins what must be kept apart is refused, for every role and d
             if (!may_use(role_at(r), door_at(d))) {
                 assert(why == "a program is linked to a door its role may not use");
                 refused += 1;
-            } else { assert(why == "" || why == "a link is given twice" || why == "a program that saves has no area" || why == "a program that uses the network has no site"); }
+            } else { assert(why == "" || why == "a link is given twice" || why == "a program that saves has no area" || why == "a program that uses the network has no site" || why == "there is nobody to approve a site for"); }
         }
     }
     for (int d = 0; d < PLAN_DOORS; d += 1) {
@@ -120,7 +124,7 @@ test "a plan that joins what must be kept apart is refused, for every role and d
         }
         assert(started(p) == why);
     }
-    assert(refused == 128 + PLAN_DOORS - 1);
+    assert(refused == 139 + PLAN_DOORS - 1);
 }
 
 // A desktop with two apps.
@@ -128,9 +132,9 @@ Plan desktop() { return desktop_in(Edition.Devices); }
 
 Plan desktop_in(Edition e) {
     Plan p = empty_plan(e);
-    p.programs.push(new PlanProgram{role: Role.Screen, budget: 40, period: 2000, memory: 256, screen: 64, window: 0});
+    p.programs.push(new PlanProgram{role: Role.Screen, budget: 40, period: 2000, memory: 256, screen: 64, window: 0, core: 0, spares: 0});
     for (int i = 0; i < 2; i += 1) {
-        p.programs.push(new PlanProgram{role: Role.App, budget: 40, period: 2000, memory: 256, screen: 0, window: 3325});
+        p.programs.push(new PlanProgram{role: Role.App, budget: 40, period: 2000, memory: 256, screen: 0, window: 3325, core: 0, spares: 0});
         link(p, 1 + i, Door.Window);
     }
     return p;
@@ -181,8 +185,8 @@ test "only an app has a window, it says how large, and it has a desktop to show 
 
 test "a system that came up with an app on a robot does not pass" {
     Plan p = robot();
-    p.programs.push(new PlanProgram{role: Role.Agent, budget: 1, period: 2000, memory: 256, screen: 0, window: 0});
-    match (plan_start(p)) {
+    p.programs.push(new PlanProgram{role: Role.Agent, budget: 1, period: 2000, memory: 256, screen: 0, window: 0, core: 0, spares: 0});
+    match (plan_start(p, 0)) {
         case Refused(_reason) { assert(false); }
         case Running(s) {
             assert(starts_safely(s, p));
@@ -288,13 +292,83 @@ Plan online() {
     roles.push(Role.Planner);
     roles.push(Role.Network);
     roles.push(Role.NetworkCard);
-    for (int i = 0; i < roles.len(); i += 1) { p.programs.push(new PlanProgram{role: roles[i], budget: 40, period: 2000, memory: 256, screen: 0, window: 0}); }
+    for (int i = 0; i < roles.len(); i += 1) { p.programs.push(new PlanProgram{role: roles[i], budget: 40, period: 2000, memory: 256, screen: 0, window: 0, core: 0, spares: 0}); }
     for (int i = 0; i < 2; i += 1) {
         link(p, i, Door.Internet);
-        p.sites.push(new PlanSite{program: i, name: "weather.example"});
+        p.sites.push(new PlanSite{program: i, name: "weather.example", below: false});
     }
     link(p, 2, Door.Wire);
+    p.network = a_place();
     return p;
+}
+
+PlanNetwork a_place() { return new PlanNetwork{own_high: 0x2a00100000000000, own_low: 16, router: 0xfeffffffffff, directory: "directory.example", directory_high: 0x2a00200000000000, directory_low: 83}; }
+
+// The reason why a machine at this place is refused, or "".
+string placed(PlanNetwork n) {
+    Plan p = online();
+    p.network = n;
+    return started(p);
+}
+
+test "a plan with sites says where the machine is on its network, by the addresses of single machines" {
+    Plan p = online();
+    p.network = none;
+    assert(started(p) == "sites are given without the machine's place on the network");
+    p = robot();
+    p.network = a_place();
+    assert(started(p) == "a place on the network is given to a plan that reaches no site");
+    // Both ends of 2000::/3, where the directory is too, and of fd00::/8, where only the machine may be
+    List<int> good = new List<int>();
+    good.push(0x2000000000000000);
+    good.push(0x3fffffffffffffff);
+    good.push(-0x300000000000000);
+    good.push(-0x200000000000001);
+    // ::, just outside the good ones, fe80::, ff02::
+    List<int> bad = new List<int>();
+    bad.push(0);
+    bad.push(0x1fffffffffffffff);
+    bad.push(0x4000000000000000);
+    bad.push(-0x300000000000001);
+    bad.push(-0x200000000000000);
+    bad.push(-0x180000000000000);
+    bad.push(-0xfe000000000000);
+    for (int i = 0; i < good.len(); i += 1) {
+        PlanNetwork n = a_place();
+        n.own_high = good[i];
+        assert(placed(n) == "");
+        n = a_place();
+        n.directory_high = good[i];
+        if (i < 2) { assert(placed(n) == ""); } else { assert(placed(n) == "the directory has no such address"); }
+    }
+    for (int i = 0; i < bad.len(); i += 1) {
+        PlanNetwork n = a_place();
+        n.own_high = bad[i];
+        assert(placed(n) == "the machine has no such address");
+        n = a_place();
+        n.directory_high = bad[i];
+        assert(placed(n) == "the directory has no such address");
+    }
+    PlanNetwork n = a_place();
+    n.directory_high = n.own_high;
+    assert(placed(n) == "");
+    n.directory_low = n.own_low;
+    assert(placed(n) == "the machine is given as its own directory");
+    // No card, one bit too many, less than nothing, and every card at once
+    List<int> cards = new List<int>();
+    cards.push(0);
+    cards.push(0x1000000000000);
+    cards.push(-1);
+    cards.push(0xffffffffffff);
+    cards.push(0x010000000000);
+    for (int i = 0; i < cards.len(); i += 1) {
+        n = a_place();
+        n.router = cards[i];
+        assert(placed(n) == "the router's card has no such address");
+    }
+    n = a_place();
+    n.directory = "9.9.9.9";
+    assert(placed(n) == "the directory has no such name");
 }
 
 test "a program reaches the network only for sites that the plan names, and only the network program has the card" {
@@ -303,7 +377,7 @@ test "a program reaches the network only for sites that the plan names, and only
     PlanSite _gone = p.sites.remove_at(1);
     assert(started(p) == "a program that uses the network has no site");
     p = online();
-    p.sites.push(new PlanSite{program: 1, name: "weather.example"});
+    p.sites.push(new PlanSite{program: 1, name: "weather.example", below: false});
     assert(started(p) == "a site is given twice");
     p.sites[2].name = "news.example";
     assert(started(p) == "");
@@ -317,9 +391,9 @@ test "a program reaches the network only for sites that the plan names, and only
     p.sites[2].name = "*.example";
     assert(started(p) == "a site has no such name");
     p = online();
-    for (int i = 0; i < PLAN_MOST_SITES - 2; i += 1) { p.sites.push(new PlanSite{program: 0, name: "n" + int_to_str(i) + ".example"}); }
+    for (int i = 0; i < PLAN_MOST_SITES - 2; i += 1) { p.sites.push(new PlanSite{program: 0, name: "n" + int_to_str(i) + ".example", below: false}); }
     assert(started(p) == "");
-    p.sites.push(new PlanSite{program: 1, name: "one.more.example"});
+    p.sites.push(new PlanSite{program: 1, name: "one.more.example", below: false});
     assert(started(p) == "too many sites");
     p = online();
     PlanLink _wire = p.links.remove_at(2);
@@ -331,6 +405,69 @@ test "a program reaches the network only for sites that the plan names, and only
     p.programs[3].role = Role.NetworkCard;
     p.programs[1].role = Role.NetworkCard;
     assert(started(p) == "a role is filled twice");
+}
+
+// A desktop, the network program with its card, a browser and a visitor.
+Plan browsing() {
+    Plan p = empty_plan(Edition.Devices);
+    List<Role> roles = new List<Role>();
+    roles.push(Role.Screen);
+    roles.push(Role.Network);
+    roles.push(Role.NetworkCard);
+    roles.push(Role.Browser);
+    roles.push(Role.Visitor);
+    for (int i = 0; i < roles.len(); i += 1) { p.programs.push(new PlanProgram{role: roles[i], budget: 20, period: 2000, memory: 256, screen: 0, window: 0, core: 0, spares: 0}); }
+    link(p, 0, Door.Approve);
+    link(p, 1, Door.Wire);
+    link(p, 3, Door.Internet);
+    link(p, 4, Door.Internet);
+    p.sites.push(new PlanSite{program: 3, name: "gov.example", below: true});
+    p.sites.push(new PlanSite{program: 3, name: "news.example", below: false});
+    p.network = a_place();
+    return p;
+}
+
+test "only a browser reaches the names below a site, and a visitor has no site but what is approved" {
+    assert(started(browsing()) == "");
+    Plan p = online();
+    int agent = p.sites[0].program;
+    p.sites[0].below = true;
+    assert(p.programs[agent].role != Role.Browser && started(p) == "only a browser reaches the names below a site");
+    Plan own = browsing();
+    own.sites.push(new PlanSite{program: 4, name: "other.example", below: false});
+    assert(started(own) == "a visitor has no sites of its own");
+    Plan wide = browsing();
+    wide.sites.push(new PlanSite{program: 4, name: "other.example", below: true});
+    assert(started(wide) == "only a browser reaches the names below a site");
+    Plan two = browsing();
+    two.programs.push(new PlanProgram{role: Role.Visitor, budget: 20, period: 2000, memory: 256, screen: 0, window: 0, core: 0, spares: 0});
+    assert(started(two) == "a role is filled twice");
+    Plan spare = browsing();
+    spare.programs[4].spares = 1;
+    assert(started(spare) == "a visitor is started again when a person says so, and has no spare");
+    Plan alone = browsing();
+    PlanLink _approve = alone.links.remove_at(0);
+    assert(started(alone) == "a visitor needs the network, and the desktop to approve its sites");
+    Plan away = browsing();
+    away.programs[4].core = 1;
+    assert(started(away) == "a visitor is not on the core of the desktop and the network program");
+    Plan nobody = browsing();
+    nobody.programs[4].role = Role.Browser;
+    nobody.programs[3].role = Role.App;
+    nobody.programs[3].window = 8;
+    assert(started(nobody) != "");
+    // The visitor alone is reason enough for a place on the network, and needs one.
+    Plan only = browsing();
+    PlanProgram _visitor = only.programs.remove_at(4);
+    PlanLink _internet = only.links.remove_at(3);
+    PlanLink _approves = only.links.remove_at(0);
+    assert(started(only) == "");
+    Plan placeless = browsing();
+    placeless.network = none;
+    assert(started(placeless) == "sites are given without the machine's place on the network");
+    Plan moving = robot();
+    moving.programs.push(new PlanProgram{role: Role.Browser, budget: 20, period: 2000, memory: 256, screen: 0, window: 0, core: 0, spares: 0});
+    assert(started(moving) == "a robot has no apps");
 }
 
 test "a site is a whole name, and never an address" {
@@ -361,6 +498,122 @@ test "a site is a whole name, and never an address" {
     }
 }
 
+// Whether a program in this role is one that moves a robot.
+bool moves(int n) {
+    Role role = role_at(n);
+    return role == Role.MotionGate || role == Role.MotorDriver || role == Role.JointSensors || role == Role.ResetControl || role == Role.Controller || role == Role.StopController;
+}
+
+bool has_device(int n) { return role_at(n) == Role.Screen || role_at(n) == Role.Storage || role_at(n) == Role.NetworkCard; }
+
+// The robot with its moving programs on the second core.
+Plan robot_on_two() {
+    Plan p = robot();
+    for (int i = 0; i < ROBOT_ROLES; i += 1) { if (moves(i)) { p.programs[i].core = 1; } }
+    return p;
+}
+
+string started_on(Plan p, int core) {
+    match (plan_start(p, core)) {
+        case Running(s) {
+            bool all = is_whole(s.schedule);
+            for (int i = 0; i < p.programs.len(); i += 1) { all = all && within_role(s, p, i); }
+            if (!all) { return "more than its role, or a time that is not its own"; }
+            return "";
+        }
+        case Refused(reason) { return reason; }
+    }
+}
+
+bool is_whole(Scheduler s) { return s.now == 0 && s.frame > 0; }
+
+test "a program with a device, a window or a part in moving a robot has no spare, and there are only so many" {
+    for (int i = 0; i < ROBOT_ROLES; i += 1) {
+        Plan p = robot();
+        p.programs[i].spares = 1;
+        string said = started(p);
+        int d = domain_of(role_at(i));
+        if (role_at(i) == Role.Screen || role_at(i) == Role.Storage || role_at(i) == Role.NetworkCard) { assert(said == "a program with a device or a window has no spare"); }
+        else if (d < 2) { assert(said == "only a person starts what moves a robot again"); }
+        else { assert(said == ""); }
+    }
+    Plan p = online();
+    for (int i = 0; i < p.programs.len(); i += 1) {
+        Role role = p.programs[i].role;
+        p.programs[i].spares = 7;
+        string said = started(p);
+        if (role == Role.Screen || role == Role.NetworkCard) { assert(said == "a program with a device or a window has no spare"); } else { assert(said == ""); }
+        p.programs[i].spares = 8;
+        assert(started(p) == "a program has no such number of spares");
+        p.programs[i].spares = -1;
+        assert(started(p) == "a program has no such number of spares");
+        p.programs[i].spares = 0;
+    }
+    assert(started(p) == "");
+    // Thirty programs and spares on a core, and no more
+    Plan few = empty_plan(Edition.Devices);
+    for (int i = 0; i < 4; i += 1) { few.programs.push(new PlanProgram{role: Role.Agent, budget: 40, period: 2000, memory: 1, screen: 0, window: 0, core: 0, spares: 6}); }
+    few.programs[0].spares = 7;
+    few.programs[1].spares = 7;
+    assert(started(few) == "");
+    few.programs[2].spares = 7;
+    assert(started(few) == "too many spares");
+    few.programs[3].core = 1;
+    assert(started(few) == "");
+}
+
+test "on several cores nothing shares a robot's moving programs' core, and devices are on the first" {
+    for (int core = 0; core < PLAN_MOST_CORES; core += 1) { assert(started_on(robot_on_two(), core) == ""); }
+    assert(cores_of(robot()) == 1);
+    assert(cores_of(robot_on_two()) == 2);
+    assert(started_on(robot(), -1) == "there is no such core");
+    assert(started_on(robot(), PLAN_MOST_CORES) == "there is no such core");
+    // Any one program moved to the other core
+    for (int i = 0; i < ROBOT_ROLES; i += 1) {
+        Plan p = robot_on_two();
+        p.programs[i].core = 1 - p.programs[i].core;
+        if (moves(i)) { assert(plan_fault(p) == "a robot's programs that move it are on different cores"); }
+        else if (has_device(i)) { assert(plan_fault(p) == "a program with a device is not on the first core"); }
+        else { assert(plan_fault(p) == "a robot's core for moving has another program"); }
+        p.programs[i].core = 2;
+        assert(plan_fault(p) != "" || (!moves(i) && !has_device(i)));
+        p.programs[i].core = -1;
+        assert(plan_fault(p) == "there is no such core");
+        p.programs[i].core = PLAN_MOST_CORES;
+        assert(plan_fault(p) == "there is no such core");
+    }
+    Plan p = robot_on_two();
+    for (int i = 0; i < ROBOT_ROLES; i += 1) { if (moves(i)) { p.programs[i].core = 2; } }
+    assert(plan_fault(p) == "a core has no program");
+}
+
+test "an app with a window is on the desktop's core" {
+    Plan p = desktop();
+    assert(started_on(p, 0) == "");
+    for (int i = 0; i < p.programs.len(); i += 1) {
+        if (p.programs[i].role != Role.App) { continue; }
+        p.programs[i].core = 1;
+        assert(plan_fault(p) == "an app with a window is not on the desktop's core");
+        p.programs[i].core = 0;
+    }
+}
+
+test "each core has the time of a whole one, and one that is late stops all" {
+    Plan p = empty_plan(Edition.Devices);
+    p.planning_time = 850;
+    p.network_time = 100;
+    p.safety_time = 25;
+    p.control_time = 25;
+    for (int i = 0; i < 2; i += 1) { p.programs.push(new PlanProgram{role: Role.Agent, budget: 800, period: 2000, memory: 256, screen: 0, window: 0, core: 0, spares: 0}); }
+    assert(started_on(p, 0) == "");
+    p.programs.push(new PlanProgram{role: Role.Agent, budget: 800, period: 2000, memory: 256, screen: 0, window: 0, core: 0, spares: 0});
+    assert(started_on(p, 0) == "a program could miss its deadline");
+    p.programs[2].core = 1;
+    assert(started_on(p, 0) == "" && started_on(p, 1) == "");
+    p.programs[2].budget = 1900;
+    assert(started_on(p, 0) == "a program could miss its deadline" && started_on(p, 1) == "a program could miss its deadline");
+}
+
 string repeat(string s, int n) {
     string out = "";
     for (int i = 0; i < n; i += 1) { out = out + s; }
@@ -370,7 +623,7 @@ string repeat(string s, int n) {
 test "a plan that is malformed or cannot keep time is refused" {
     assert(started(empty_plan(Edition.Devices)) == "wrong number of programs");
     Plan p = robot();
-    while (p.programs.len() <= PLAN_MAX_PROGRAMS) { p.programs.push(new PlanProgram{role: Role.Agent, budget: 1, period: 2000, memory: 256, screen: 0, window: 0}); }
+    while (p.programs.len() <= PLAN_MAX_PROGRAMS) { p.programs.push(new PlanProgram{role: Role.Agent, budget: 1, period: 2000, memory: 256, screen: 0, window: 0, core: 0, spares: 0}); }
     assert(started(p) == "wrong number of programs");
     PlanProgram _extra = p.programs.remove_at(PLAN_MAX_PROGRAMS);
     assert(started(p) == "");
@@ -492,7 +745,7 @@ bool someone_has_power(Kernel k) {
 }
 
 test "the check of a state sees a count from the future, and a power left behind" {
-    match (plan_start(robot())) {
+    match (plan_start(robot(), 0)) {
         case Refused(_reason) { assert(false); }
         case Running(s) {
             Kernel k = s.kernel;
@@ -536,7 +789,7 @@ test "whatever the programs of a running system ask for, none reaches beyond its
     int minted = 0;
     for (int run = 0; run < 40; run += 1) {
         Plan p = plan_for(run);
-        match (plan_start(p)) {
+        match (plan_start(p, 0)) {
             case Refused(_reason) { assert(false); }
             case Running(s) {
                 Kernel k = s.kernel;
