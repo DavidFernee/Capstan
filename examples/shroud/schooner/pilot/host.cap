@@ -97,18 +97,26 @@ export void put_time(Screen s, int minutes, int weekday, int date, int month) {
     s.d.home_dirty = true; s.d.rail_dirty = true;
     if (s.d.talk.call >= 0) { s.d.wins[AT_ALDIS].dirty = true; }
 }
-// What was typed into the box to find something (1) the letter (2) or a message (3).
+// What was typed into the box to find something (1) the letter (2) a message (3) or a picture (5).
 export void type(Screen s, int where, Tainted words, int caret) {
     if (words.len() > 4000) { return; }
     if (where == 1) { s.d.find = words; s.d.find_caret = caret; s.d.scroll = 0; s.d.wins[AT_FILES].dirty = true; }
     if (where == 2) { s.d.letter = words; s.d.letter_caret = caret; s.d.wins[AT_LETTERS].dirty = true; }
+    if (where == 5) { s.d.asked = words; s.d.asked_caret = caret; s.d.sheet_dirty = true; }
     if (where == 3) { s.d.talk.words = words; s.d.talk.caret = caret; s.d.wins[AT_ALDIS].dirty = true; }
 }
 // What each holds now, for a screen that keeps its own copy while someone types.
 export Tainted words_in(Screen s, int where) {
     if (where == 1) { return s.d.find; }
     if (where == 2) { return s.d.letter; }
+    if (where == 5) { return s.d.asked; }
     return s.d.talk.words;
+}
+// What stands for harbour k in the sheet and among the photographs, once whoever shows the
+// screens has the picture itself.
+export void harbour_print(Screen s, int k, Pixmap small) {
+    if (small.w != THUMB_W || small.h != THUMB_H || k < 0 || k >= HARBOURS) { return; }
+    s.prints[k] = small; s.d.sheet_dirty = true; s.d.home_dirty = true; s.d.wins[AT_PHOTOS].dirty = true; s.d.wins[AT_FILES].dirty = true;
 }
 // The person's own picture, made small: it stands for itself in the sheet, and says whether
 // the clock needs dark figures. The full one goes straight to the screen.

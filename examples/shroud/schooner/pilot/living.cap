@@ -1,0 +1,436 @@
+// A picture that moves, behind the home screen.
+//
+// A background is data and never a program: pictures, and a short list saying how each may
+// move, from the words below and no others. background_from() refuses a list that says
+// anything else. So whoever made it, a person, a stranger or an AI, it can draw and do
+// nothing more: there is no word for reading, listening, connecting or being pressed.
+//
+//   background 1                      always the first line
+//   sea R G B CALM                    the water's own colour, and how much it is ruffled, 0 to 200; without it, no water
+//   picture W H DOTS                  a picture that comes with it, DOTS halves of a dot to a point
+//   sky P REACH SECONDS               picture P fills the sky and its clouds drift
+//   shore P                           picture P stands on the horizon
+//   afloat P WIDE TALL LINE SIZE ROLL BOB SECONDS SHEER   something lying to an anchor
+//   light X Y R RED GREEN BLUE BRIGHT CORE BEAT ON        a sun, moon or lamp; ON is -1, or which line, from
+//                                     0 and leaving out the pictures, is what it is carried by
+//   stars N
+//   frames P N TENTHS                 pictures drawn ahead, N of them in one, each for TENTHS of a second
+//
+// Places are in points of a view 1440 across, from its middle and up from the horizon.
+// Nothing here waits, keeps time or remembers: every part is worked out from the time given.
+
+export const int MOVE_SKY = 0; export const int MOVE_SHORE = 1; export const int MOVE_AFLOAT = 2; export const int MOVE_LIGHT = 3; export const int MOVE_STARS = 4; export const int MOVE_FRAMES = 5;
+const int MOVE_SEA = 6; const int MOVE_PICTURE = 7;
+const int MOST_PICTURES = 8; const int MOST_MOVES = 40; const int MOST_DOTS = 12000000;
+const int FAR = 1760;                       // points: how far off the view is focused; the eye is 3.6 m above the water
+const int PLATE_SKY = 600; const int PLATE_HALF = 1080;       // how far the sky's picture reaches, points
+
+export struct Move { int kind; List<int> v; }
+export struct Print { int w; int h; int dots; List<Tainted int> px; List<int> from; List<int> to; }
+export struct Background { List<Move> moves; List<Print> prints; }
+
+// ---- reading one -----------------------------------------------------------------------
+
+string word_of(int kind) {
+    if (kind == MOVE_SKY) { return "sky"; } if (kind == MOVE_SHORE) { return "shore"; } if (kind == MOVE_AFLOAT) { return "afloat"; } if (kind == MOVE_LIGHT) { return "light"; }
+    if (kind == MOVE_STARS) { return "stars"; } if (kind == MOVE_FRAMES) { return "frames"; } if (kind == MOVE_SEA) { return "sea"; } return "picture";
+}
+// The least and the most each number after a word may be, in pairs.
+string limits_of(int kind) {
+    if (kind == MOVE_SKY) { return "0 7 0 200 10 900"; } if (kind == MOVE_SHORE) { return "0 7"; }
+    if (kind == MOVE_AFLOAT) { return "0 7 -720 720 -720 720 1 300 10 200 0 60 0 60 2 60 0 40"; }
+    if (kind == MOVE_LIGHT) { return "-1080 1080 -200 600 1 400 0 255 0 255 0 255 0 1000 0 60 0 60 -1 39"; }
+    if (kind == MOVE_STARS) { return "0 400"; } if (kind == MOVE_FRAMES) { return "0 7 1 72 1 50"; }
+    if (kind == MOVE_SEA) { return "0 255 0 255 0 255 0 200"; }
+    return "8 4400 8 4400 1 8";
+}
+List<int> numbers_in(string s) {
+    List<int> l = new List<int>(); int n = 0; int sign = 1;
+    for (int i = 0; i <= s.len(); i += 1) {
+        if (i == s.len() || s.at(i) == 32) { l.push(n * sign); n = 0; sign = 1; }
+        else if (s.at(i) == 45) { sign = -1; } else { n = n * 10 + s.at(i) - 48; }
+    }
+    return l;
+}
+bool cut_out(int kind) { return kind == MOVE_SHORE || kind == MOVE_AFLOAT; }
+bool shows_print(int kind) { return cut_out(kind) || kind == MOVE_SKY || kind == MOVE_FRAMES; }
+// The list, or none if any of it is not as written above.
+export Background? background_from(Tainted t) {
+    if (t.len() > 4000) { return none; }
+    Background b = new Background{moves: new List<Move>(), prints: new List<Print>()}; int dots = 0;
+    if (let rows = text_split(t, 10, 80)) {
+        if (rows.len() < 2) { return none; }
+        // Every line ends with a line end, so after the last there is nothing.
+        if (rows[0] != "background 1" || rows[rows.len() - 1] != "") { return none; }
+        for (int i = 1; i < rows.len() - 1; i += 1) {
+            if (let words = text_split(rows[i], 32, 16)) {
+                int kind = -1;
+                for (int k = 0; k <= MOVE_PICTURE; k += 1) { if (words[0] == word_of(k)) { kind = k; } }
+                if (kind < 0) { return none; }
+                List<int> lim = numbers_in(limits_of(kind)); List<int> v = new List<int>();
+                if (words.len() != lim.len() / 2 + 1) { return none; }
+                for (int k = 0; k < lim.len() / 2; k += 1) {
+                    if (let n = validate_range(words[k + 1], lim[k * 2], lim[k * 2 + 1])) { v.push(n); } else { return none; }
+                }
+                if (kind == MOVE_PICTURE) {
+                    dots += v[0] * v[1];
+                    if (b.prints.len() >= MOST_PICTURES || dots > MOST_DOTS) { return none; }
+                    b.prints.push(new Print{w: v[0], h: v[1], dots: v[2], px: new List<Tainted int>(), from: new List<int>(), to: new List<int>()});
+                } else {
+                    // A picture is named only after it has been said how big it is.
+                    bool shows = shows_print(kind);
+                    if (b.moves.len() >= MOST_MOVES || (shows && v[0] >= b.prints.len())) { return none; }
+                    if (kind == MOVE_FRAMES) { if (b.prints[v[0]].h % v[1] != 0 || b.prints[v[0]].h / v[1] < 8) { return none; } }
+                    // A picture that is clear in places is kept differently from one that isn't, so it is one or the other.
+                    if (shows) { for (int k = 0; k < b.moves.len(); k += 1) { Move m = b.moves[k]; if (shows_print(m.kind) && m.v[0] == v[0] && cut_out(m.kind) != cut_out(kind)) { return none; } } }
+                    // A light is carried by something afloat that the list has already named, or by nothing.
+                    if (kind == MOVE_LIGHT && v[9] >= 0) { if (v[9] >= b.moves.len()) { return none; } if (b.moves[v[9]].kind != MOVE_AFLOAT) { return none; } }
+                    b.moves.push(new Move{kind: kind, v: v});
+                }
+            } else { return none; }
+        }
+        return b;
+    }
+    return none;
+}
+
+// ---- putting it on a screen -------------------------------------------------------------
+//
+// Colours are kept three to a number, twenty bits apart, so that one multiplication mixes
+// all three. Pictures that are clear in places keep four, fifteen bits apart, already
+// multiplied by how solid they are.
+
+const int ONES = 1099512676353;             // 1 in each of the three
+const int SIZES = 6;                       // how many sizes of wave table, each half the last
+const int FINE = 561850977616383;               // and the nine left by a finer one
+const int LANE = 4502504409665535;             // the twelve bits of each that a mixture leaves
+
+export struct Living {
+    Background b;
+    int w; int h; int hz;                   // points, and dots of the water and sky
+    int k;                                  // size against the view, of 1024
+    int cx; bool tall;
+    int calm;                               // of 100: more than that is a windier day than it was made for
+    List<Tainted int> back;                 // sky and shore, as they are mirrored
+    List<List<int>> lean;                   // how the water tilts towards and away, at six sizes
+    List<List<int>> cant;                   // and across
+    List<int> bright;                       // how much water mirrors, of 256, by how steeply it is looked at
+    List<int> grain;
+}
+
+int lanes(int r, int g, int b) { return (r << 40) | (g << 20) | b; }
+
+// Wave tables: the slopes of two dozen waves added up, over a square that repeats.
+void ruffle(List<List<int>> lean, List<List<int>> cant) {
+    int side = 256; List<int> a = new List<int>(side * side, 0); List<int> c = new List<int>(side * side, 0);
+    List<int> sine = new List<int>(); for (int i = 0; i < 1024; i += 1) { sine.push(sin_of(i)); }
+    for (int q = 0; q < 26; q += 1) {
+        int m = 1 + q * 5 / 9 + speckle(q, 1, 9) % 3; int n = speckle(q, 2, 9) % (m + 3) - (m + 2) / 2; int from = speckle(q, 3, 9);
+        int amp = 2600 / (q + 7);
+        for (int y = 0; y < side; y += 1) { for (int x = 0; x < side; x += 1) {
+            int s = sine[(m * y * 4 + n * x * 4 + from) & 1023] * amp / 256;
+            a[y * side + x] = a[y * side + x] + s; c[y * side + x] = c[y * side + x] + s * n / m;
+        } }
+    }
+    lean.push(a); cant.push(c);
+    for (int l = 1; l < SIZES; l += 1) {
+        int half = side / 2; List<int> a2 = new List<int>(half * half, 0); List<int> c2 = new List<int>(half * half, 0); List<int> a1 = lean[l - 1]; List<int> c1 = cant[l - 1];
+        for (int y = 0; y < half; y += 1) { for (int x = 0; x < half; x += 1) {
+            int o = y * 2 * side + x * 2;
+            a2[y * half + x] = (a1[o] + a1[o + 1] + a1[o + side] + a1[o + side + 1]) / 4; c2[y * half + x] = (c1[o] + c1[o + 1] + c1[o + side] + c1[o + side + 1]) / 4;
+        } }
+        lean.push(a2); cant.push(c2); side = half;
+    }
+}
+// A sine, 1024 to the turn, of 256.
+int sin_of(int t) {
+    int a = t & 1023; int s = 1; if (a >= 512) { a -= 512; s = -1; }
+    int x = a * (512 - a);
+    return s * (x * 16 * 256 / (1310720 - x * 4 + 0));
+}
+
+// The background, fitted to a screen of w by h points. The pictures' dots are put in after.
+export Living living(Background b, int w, int h) {
+    bool tall = w < h; int hz = h * 62 / 100; int cx = w / 2;
+    if (tall) { hz = h * 47 / 100; cx = w * 80 / 100; }
+    // Without a line for the sea there is no water, and the rest fills the screen.
+    bool sea = false; for (int i = 0; i < b.moves.len(); i += 1) { if (b.moves[i].kind == MOVE_SEA) { sea = true; } } if (!sea) { hz = h; }
+    int k = int_max(int_max(h * 1024 / 860, hz * 1024 / PLATE_SKY + 1), int_max(cx, w - cx) * 1024 / (PLATE_HALF - 8) + 1);
+    if (tall) { k = int_max(hz * 1024 / PLATE_SKY + 1, w * 1024 / 560); }
+    Living l = new Living{b: b, w: w, h: h, hz: hz, k: k, cx: cx, tall: tall, calm: 100, back: new List<Tainted int>(w * (hz + 1), 0), lean: new List<List<int>>(), cant: new List<List<int>>(), bright: new List<int>(), grain: new List<int>()};
+    ruffle(l.lean, l.cant);
+    for (int i = 0; i < 1024; i += 1) {
+        int c = 1024 - int_min(1024, i * 1024 / FAR); int f = c * c / 1024 * c / 1024 * c / 1024 * c / 1024;
+        l.bright.push(int_min(250, 6 + 248 * f / 1024));
+    }
+    for (int i = 0; i < 1024; i += 1) { l.grain.push(speckle(i % 32, i / 32, 44) / 4 * ONES); }
+    return l;
+}
+
+// Room for a picture's dots, each 0xAARRGGBB and already multiplied, then settled() once they are in.
+export List<Tainted int> print_room(Living l, int p) { Print q = l.b.prints[p]; q.px = new List<Tainted int>(q.w * q.h, 0); return q.px; }
+export void print_settled(Living l, int p) {
+    Print q = l.b.prints[p]; bool clear = false;
+    for (int i = 0; i < l.b.moves.len(); i += 1) { Move m = l.b.moves[i]; if (cut_out(m.kind) && m.v[0] == p) { clear = true; } }
+    q.from = new List<int>(); q.to = new List<int>();
+    for (int y = 0; y < q.h; y += 1) {
+        int from = q.w; int to = 0;
+        for (int x = 0; x < q.w; x += 1) {
+            Tainted int c = q.px[y * q.w + x];
+            if (clear) {
+                q.px[y * q.w + x] = (ch_a(c) << 45) | (ch_r(c) << 30) | (ch_g(c) << 15) | ch_b(c);
+                if (ch_a(c) > 0) { from = int_min(from, x); to = x + 1; }
+            } else { q.px[y * q.w + x] = (ch_r(c) << 40) | (ch_g(c) << 20) | ch_b(c); }
+        }
+        q.from.push(from); q.to.push(to);
+    }
+}
+
+Tainted int shown(Tainted int p) {
+    Tainted int r = p >> 48; Tainted int g = (p >> 28) & 4095; Tainted int b = (p >> 8) & 4095;
+    if (r > 255) { r = 255; } if (g > 255) { g = 255; } if (b > 255) { b = 255; }
+    return 0xFF000000 | (r << 16) | (g << 8) | b;
+}
+
+// How bright a light is at time t, of 1000. BEAT is the seconds it takes to come round; 0 is steady.
+int beat_of(Move m, int t) {
+    if (m.v[8] == 0) { return 1000; }
+    int a = t % (m.v[8] * 1000) * 1024 / (m.v[8] * 1000);
+    int near = int_min(int_abs(a - 300), int_abs(a - 420));
+    if (near > 40) { return 240; }
+    return 240 + 760 * (40 - near) / 40;
+}
+
+// The box a changing light reaches, so that only that much need be drawn again.
+export Box beat_box(Living l, Move m) {
+    int x = l.cx + m.v[0] * l.k / 1024; int y = l.hz - m.v[1] * l.k / 1024; int r = int_max(2, m.v[2] * l.k / 1024);
+    int x0 = clamp(x - r, 0, l.w - 1); int y0 = clamp(y - r, 0, l.hz - 1);
+    return new Box{x: x0, y: y0, w: clamp(x + r, x0 + 1, l.w) - x0, h: clamp(y + r, y0 + 1, l.hz) - y0};
+}
+export bool beats(Move m) { return m.kind == MOVE_LIGHT && m.v[8] > 0 && m.v[9] < 0; }
+
+// ---- the sky and the shore
+
+// Works out part of the sky and shore, columns x0 to x1 and rows y0 to y1, both into what the
+// water mirrors and into `out` at one dot to a point.
+export void back_at(Living l, Pixmap out, int t, int x0, int y0, int x1, int y1) {
+    int w = l.w; int hz = l.hz;
+    for (int i = 0; i < l.b.moves.len(); i += 1) {
+        Move m = l.b.moves[i];
+        if (m.kind == MOVE_SKY) { sky_at(l, m, t, x0, y0, x1, y1); }
+        if (m.kind == MOVE_FRAMES) { frames_at(l, m, t, x0, y0, x1, y1); }
+        if (m.kind == MOVE_STARS) {
+            for (int q = 0; q < m.v[0]; q += 1) {
+                int x = speckle(q, 1, 77) * w / 1024; int y = speckle(q, 2, 77) * hz * 80 / 102400;
+                if (x < x0 || x >= x1 || y < y0 || y >= y1) { continue; }
+                Tainted int c = l.back[y * w + x]; int far = (hz * 80 / 100 - y) * 256 / hz;
+                Tainted int dark = 118 - ((c >> 20) & 1023);
+                if (dark > 0) { l.back[y * w + x] = c + (dark * (speckle(q, 3, 77) / 6 + 40) * far / 9000) * ONES; }
+            }
+        }
+        if (m.kind == MOVE_LIGHT && m.v[9] < 0) { shed(l, m, t, x0, y0, x1, y1); }
+        if (m.kind == MOVE_SHORE) { shore_at(l, m, x0, y0, x1, y1); }
+    }
+    for (int y = y0; y < y1; y += 1) { for (int x = x0; x < x1; x += 1) {
+        Tainted int p = l.back[y * w + x];
+        out.px[y * w + x] = shown(p * 256 + l.grain[(y & 31) * 32 + (x & 31)]);
+    } }
+}
+
+// Clouds drift by two pictures of the same sky, each carried along and fading as the other
+// takes over, so they never come to an end. Those overhead go by faster than those far off.
+void sky_at(Living l, Move m, int t, int x0, int y0, int x1, int y1) {
+    Print q = l.b.prints[m.v[0]]; int all = m.v[2] * 1000; int a = t % all * 1024 / all; int b = (a + 512) % 1024;
+    int ka = 1024 - int_abs(2 * a - 1024); ka = ka * ka / 1024 * (3072 - 2 * ka) / 1024; ka = ka / 16;
+    int step = q.dots * 32768 * 1024 / l.k;               // the picture's dots to one of ours, 1/65536
+    for (int y = y0; y < y1; y += 1) {
+        int up = (l.hz - y) * 1024 / l.k; int row = clamp(q.h - up * q.dots / 2, 0, q.h - 1) * q.w;
+        int go = m.v[1] * q.dots * up / PLATE_SKY * 32;                // half the reach, in 1/65536 of a dot, over 1024
+        int start = q.w * 32768 + (x0 - l.cx) * step; int sa = start - go * (a - 512) * 2; int sb = start - go * (b - 512) * 2; int most = (q.w - 2) * 65536;
+        for (int x = x0; x < x1; x += 1) {
+            int pa = clamp(sa, 0, most); int pb = clamp(sb, 0, most); int fa = (pa >> 11) & 31; int fb = (pb >> 11) & 31; int ia = row + (pa >> 16); int ib = row + (pb >> 16);
+            l.back[y * l.w + x] = (((q.px[ia] * (32 - fa) + q.px[ia + 1] * fa) * ka + (q.px[ib] * (32 - fb) + q.px[ib + 1] * fb) * (64 - ka)) >> 11) & FINE;
+            sa += step; sb += step;
+        }
+    }
+}
+// Pictures drawn ahead, one under another, shown in turn over the whole sky.
+void frames_at(Living l, Move m, int t, int x0, int y0, int x1, int y1) {
+    Print q = l.b.prints[m.v[0]]; int each = q.h / m.v[1]; int now = t / (m.v[2] * 100) % m.v[1];
+    for (int y = y0; y < y1; y += 1) { for (int x = x0; x < x1; x += 1) { l.back[y * l.w + x] = q.px[(now * each + y * each / l.hz) * q.w + x * q.w / l.w]; } }
+}
+void shore_at(Living l, Move m, int x0, int y0, int x1, int y1) {
+    Print q = l.b.prints[m.v[0]]; int step = q.dots * 32768 * 1024 / l.k;
+    for (int y = y0; y < y1; y += 1) {
+        int ty = (l.hz - y) * step; int py = q.h * 65536 - 6 * q.dots * 32768 - ty; if (py < 0) { continue; }
+        int row = (py >> 16) * q.w; if ((py >> 16) >= q.h) { continue; }
+        for (int x = x0; x < x1; x += 1) {
+            int px = (q.w * 32768 + (x - l.cx) * step) >> 16; if (px < 0 || px >= q.w) { continue; }
+            Tainted int s = q.px[row + px]; Tainted int solid = s >> 45;
+            if (solid > 0) { l.back[y * l.w + x] = (((l.back[y * l.w + x] * (256 - solid)) >> 8) & LANE) + ((((s >> 30) & 255) << 40) | (((s >> 15) & 255) << 20) | (s & 255)); }
+        }
+    }
+}
+// A light and the glow round it. The middle of it is far brighter than a screen can show, which
+// is what makes a path of glitter on the water.
+void shed(Living l, Move m, int t, int x0, int y0, int x1, int y1) {
+    int x = l.cx + m.v[0] * l.k / 1024; int y = l.hz - m.v[1] * l.k / 1024; int r = int_max(2, m.v[2] * l.k / 1024); int core = m.v[7] * l.k / 1024;
+    int tone = lanes(m.v[3], m.v[4], m.v[5]); int much = m.v[6] * beat_of(m, t) / 1000;
+    for (int yy = int_max(y0, y - r); yy < int_min(y1, y + r); yy += 1) { for (int xx = int_max(x0, x - r); xx < int_min(x1, x + r); xx += 1) {
+        int d = root(((xx - x) * (xx - x) + (yy - y) * (yy - y)) * 256); int g = 256 - d * 16 / r; if (g <= 0) { continue; }
+        int f = g * g / 256 * g / 256 * much / 1000;
+        if (core > 0) { f += clamp((core * 16 + 12 - d) * 40, 0, 900) * much / 1000; }
+        l.back[yy * l.w + xx] = l.back[yy * l.w + xx] + (((tone * f) >> 8) & LANE);
+    } }
+}
+
+// ---- the water
+
+// How something afloat lies at time t: across and up in 1/256 of a point, and how far she leans, 1/65536.
+export struct Lie { int x; int y; int lean; }
+export Lie lie_of(Living l, Move m, int t) {
+    int s = m.v[7] * 1000; int x = m.v[1]; if (l.tall) { x = m.v[2] + (l.w * 52 / 100 - l.cx) * 1024 / l.k - m.v[2]; if (m.v[4] < 100) { x = m.v[2]; } }
+    int a = sin_of(t * 1024 / s) * 5 + sin_of(t * 1024 / (s * 17 / 10) + 200) * 3; int b = sin_of(t * 1024 / (s * 6 / 10) + 90) * 5 + sin_of(t * 1024 / (s * 13 / 10)) * 3;
+    return new Lie{x: (l.cx * 256) + x * l.k / 4 + sin_of(t / 60) * m.v[8] * l.k / 1024, y: l.hz * 256 + m.v[3] * l.k / 4 + b * m.v[6] * l.k / 81920, lean: a * m.v[5] * 1144 / 20480};
+}
+
+int mod_(int a, int n) { int r = a % n; if (r < 0) { r += n; } return r; }
+
+// Every row of the water is a distance; every dot of it is a small mirror, tilted.
+export void water_at(Living l, Pixmap out, int t) {
+    int w = l.w; int deep = 0; int calm = 60; int hz = l.hz;
+    List<Move> afloat = new List<Move>(); List<Lie> lies = new List<Lie>();
+    for (int i = 0; i < l.b.moves.len(); i += 1) { Move m = l.b.moves[i]; if (m.kind == MOVE_SEA) { deep = lanes(m.v[0], m.v[1], m.v[2]); calm = m.v[3] * l.calm / 100; } if (m.kind == MOVE_AFLOAT) { afloat.push(m); lies.push(lie_of(l, m, t)); } }
+    List<int> tilt = new List<int>(w + 8, 0); List<int> skew = new List<int>(w + 8, 0);
+    for (int y = hz; y < l.h; y += 1) {
+        int p = ((y - hz) * 2 + 1) * 8192 / l.k;                       // sixteenths of a point below the horizon
+        int off = 6336 * 16 * 1000 / p;                                // mm of water away
+        int each = 3600 * 16 * 1024 / l.k * 64 / p;                    // mm to a dot across, 1/64
+        int deepness = off / (p / 16 + 1);                             // mm to a row
+        for (int q = 0; q < 3; q += 1) {
+            int size = 31000; int blow = 900; int side = 260; int amp = 26; if (q == 1) { size = 7900; blow = 620; side = -330; amp = 38; } if (q == 2) { size = 2100; blow = 300; side = 170; amp = 36; }
+            int level = 0; int cell = size / 256; while (level < SIZES - 1 && cell * 5 / 2 < deepness) { level += 1; cell = cell * 2; }
+            int fade = 256; if (level == SIZES - 1 && cell < deepness) { fade = 256 * cell / deepness; }
+            int n = 256 >> level; List<int> a = l.lean[level]; List<int> c = l.cant[level];
+            int v = mod_(off + t * blow / 1000, size) * n * 256 / size; int v0 = (v >> 8) % n * n; int v1 = ((v >> 8) + 1) % n * n; int fv = v & 255;
+            int u = mod_(((0 - l.cx) * each / 64) + t * side / 1000 + 4000000, size) * n * 4096 / size; int du = each * n * 64 / size; int most = n * 4096;
+            int gap = 4; if (q == 2) { gap = 2; }
+            int k = amp * calm * fade / 60; int last = 0; int last2 = 0;
+            for (int x = 0; x <= w + gap - 1; x += gap) {
+                int u0 = (u >> 12) % n; int u1 = (u0 + 1) % n; int fu = (u >> 4) & 255;
+                int s = ((a[v0 + u0] * (256 - fu) + a[v0 + u1] * fu) * (256 - fv) + (a[v1 + u0] * (256 - fu) + a[v1 + u1] * fu) * fv) >> 16;
+                int s2 = (c[v0 + u0] * (256 - fu) + c[v0 + u1] * fu) >> 8;
+                s = s * k; s2 = s2 * k;
+                if (x > 0) {
+                    int go = (s - last) / gap; int now = last; int end = x;
+                    if (q == 0) { for (int o = x - gap; o < end; o += 1) { tilt[o] = now; skew[o] = last2; now += go; } }
+                    else { for (int o = x - gap; o < end; o += 1) { tilt[o] = tilt[o] + now; skew[o] = skew[o] + last2; now += go; } }
+                }
+                last = s; last2 = s2; u += du * gap; while (u >= most) { u -= most; }
+            }
+        }
+        // Which of those afloat this row can mirror, and between which columns.
+        List<int> near = new List<int>(); List<int> below = new List<int>(); List<int> share = new List<int>(); List<int> grow = new List<int>(); List<int> left = new List<int>(); List<int> right = new List<int>();
+        for (int i = 0; i < afloat.len(); i += 1) {
+            int down = y * 256 - lies[i].y; Print q = l.b.prints[afloat[i].v[0]]; int scale = int_max(8, l.k * afloat[i].v[4] / 100); if (down < 0) { continue; }
+            int half = q.w * scale / q.dots / 1024 + 12;
+            near.push(i); below.push(down); share.push(down * 256 / ((y - hz) * 256 + 1)); grow.push(q.dots * 131072 / scale); left.push(lies[i].x / 256 - half); right.push(lies[i].x / 256 + half);
+        }
+        int soft = (2 + p / 160) * w;
+        // tilt is now a slope, of 1/2^28; in points of the view it is FAR times that.
+        int row = (y - hz) * w; int rough = calm * 5 * int_max(0, 160 - p / 8) / 160;
+        for (int x = 0; x < w; x += 1) {
+            int s = (tilt[x] * FAR) >> 24;                               // sixteenths of a point
+            int n = p + s + rough; int least = p * 9 / 16 + 8; if (n < least) { n = least + (least - n) / 8; }
+            int m = 2 * n - p; int up = (m * l.k) >> 14; if (up >= hz) { up = hz - 1; }
+            int aside = (skew[x] * p) >> 30; int mx = x + aside; if (mx < 0) { mx = -mx; } if (mx >= w) { mx = 2 * w - 2 - mx; }
+            int at = (hz - 1 - up) * w + clamp(mx, 0, w - 1);
+            // Half from a little higher: no patch of water is quite flat, and edges are softer for it.
+            Tainted int seen = ((l.back[at] + l.back[int_max(0, at - soft)]) >> 1) & LANE;
+            for (int i = 0; i < near.len(); i += 1) {
+                if (x < left[i] || x >= right[i]) { continue; }
+                int by = near[i]; Lie her = lies[by]; Print q = l.b.prints[afloat[by].v[0]];
+                int high = below[i] + ((((s * share[i]) >> 8) * l.k) >> 6);
+                int sx = (((x + ((aside * share[i]) >> 8)) * 256 - her.x) * grow[i]) / 65536 + q.w / 2; if (sx < 0 || sx >= q.w) { continue; }
+                int sy = q.h - 1 - high * grow[i] / 65536; if (sy < 0 || sy >= q.h) { continue; }
+                Tainted int c = q.px[sy * q.w + sx]; Tainted int solid = c >> 45;
+                if (solid > 0) { seen = (((seen * (256 - solid)) >> 8) & LANE) + ((((c >> 30) & 255) << 40) | (((c >> 15) & 255) << 20) | (c & 255)); }
+            }
+            int f = l.bright[int_min(1023, n >> 4)];
+            out.px[row + x] = shown(seen * f + deep * (256 - f) + l.grain[(y & 31) * 32 + (x & 31)]);
+        }
+    }
+}
+
+// ---- what is afloat
+
+export struct Box { int x; int y; int w; int h; }
+// Where it can be, whatever the time, in points.
+export Box afloat_box(Living l, Move m) {
+    Print q = l.b.prints[m.v[0]]; Lie at = lie_of(l, m, 0); int s = int_max(8, l.k * m.v[4] / 100); int half = q.w * s / q.dots / 1024 + 14 + m.v[8] * l.k / 512; int high = q.h * 2 * s / q.dots / 1024;
+    int x = at.x / 256 - half; int y = at.y / 256 - high - 10; int x0 = clamp(x, 0, l.w - 1); int x1 = clamp(x + 2 * half, x0 + 1, l.w); int y0 = clamp(y, 0, l.h - 1);
+    return new Box{x: x0, y: y0, w: x1 - x0, h: int_min(l.h, at.y / 256 + 12) - y0};
+}
+// Draws the background's move `which` into `out`, which is its box at d dots to a point; whatever was there goes.
+export void afloat_at(Living l, int which, Pixmap out, int d, int t) {
+    Move m = l.b.moves[which];
+    Print q = l.b.prints[m.v[0]]; Lie at = lie_of(l, m, t); Box b = afloat_box(l, m); int s = int_max(8, l.k * m.v[4] / 100);
+    int step = q.dots * 32768 * 1024 / s / d; int lean = at.lean * step / 65536; int line = (q.h - 1) * 65536;
+    int ox = q.w * 32768 + ((b.x * 256 - at.x) * step / 256) * d; int oy = line + ((b.y * 256 - at.y) * step / 256) * d;
+    for (int i = 0; i < out.px.len(); i += 1) { out.px[i] = 0; }
+    for (int j = 0; j < b.h * d; j += 1) {
+        int yy = oy + j * step; int mid = yy >> 16; if (mid < -20 || mid > q.h + 20) { continue; }
+        int from = q.w; int to = 0; for (int e = -14; e <= 14; e += 1) { int r = mid + e; if (r >= 0 && r < q.h) { from = int_min(from, q.from[r]); to = int_max(to, q.to[r]); } }
+        if (from >= to) { continue; }
+        int slide = (line - yy) / 256 * lean / (step / 256);
+        int i0 = clamp(((from - 3) * 65536 - ox + slide) / step, 0, b.w * d); int i1 = clamp(((to + 3) * 65536 - ox + slide) / step, 0, b.w * d);
+        int sx = ox + i0 * step - slide; int sy = yy + ((i0 * step + ox - q.w * 32768) / 256) * lean / (step / 256);
+        for (int i = i0; i < i1; i += 1) {
+            int ix = sx >> 16; int iy = sy >> 16;
+            if (ix >= 0 && iy >= 0 && ix < q.w - 1 && iy < q.h - 1) {
+                int fx_ = (sx >> 12) & 15; int fy = (sy >> 13) & 7; int o = iy * q.w + ix;
+                Tainted int c = (q.px[o] * (16 - fx_) + q.px[o + 1] * fx_) * (8 - fy) + (q.px[o + q.w] * (16 - fx_) + q.px[o + q.w + 1] * fx_) * fy;
+                if (c > 0) { out.px[j * b.w * d + i] = ((c >> 52) << 24) | (((c >> 37) & 255) << 16) | (((c >> 22) & 255) << 8) | ((c >> 7) & 255); }
+            }
+            sx += step; sy += lean;
+        }
+    }
+    // Lamps she carries: where they are is said from her middle at the water.
+    for (int i = 0; i < l.b.moves.len(); i += 1) { Move g = l.b.moves[i];
+        if (g.kind != MOVE_LIGHT) { continue; }
+        if (g.v[9] < 0) { continue; }
+        if (g.v[9] != which) { continue; }
+        int up = g.v[1] * l.k * m.v[4] / 102400; int gx = (at.x / 16 + g.v[0] * l.k * m.v[4] / 6400 + up * at.lean / 4096 - b.x * 16) * d; int gy = (at.y / 16 - g.v[1] * l.k * m.v[4] / 6400 - b.y * 16) * d; int r = int_max(3, g.v[2] * l.k * m.v[4] / 102400 * d); int core = g.v[7] * d; int much = g.v[6] * beat_of(g, t) / 1000;
+        for (int yy = int_max(0, gy / 16 - r); yy < int_min(b.h * d, gy / 16 + r); yy += 1) { for (int xx = int_max(0, gx / 16 - r); xx < int_min(b.w * d, gx / 16 + r); xx += 1) {
+            int e = root((xx * 16 - gx) * (xx * 16 - gx) + (yy * 16 - gy) * (yy * 16 - gy)); int near = 256 - e * 16 / r; if (near <= 0) { continue; }
+            int f = near * near / 256 * near / 256; if (core > 0) { f += clamp((core * 8 + 8 - e) * 24, 0, 256); } f = int_min(255, f * much / 1000);
+            Tainted int was = out.px[yy * b.w * d + xx];
+            out.px[yy * b.w * d + xx] = over(argb(f, g.v[3] * f / 255, g.v[4] * f / 255, g.v[5] * f / 255), was);
+        } }
+    }
+}
+// The shore again, sharper than the water needs it, for a screen with more dots than points.
+export void shore_fine(Living l, Pixmap out, int d) {
+    for (int i = 0; i < l.b.moves.len(); i += 1) {
+        Move m = l.b.moves[i]; if (m.kind != MOVE_SHORE) { continue; }
+        Print q = l.b.prints[m.v[0]]; int step = q.dots * 32768 * 1024 / l.k / d; Tainted int rows = out.h;
+        for (int y = 0; y < rows; y += 1) {
+            int py = (q.h - 3 * q.dots) * 65536 - (l.hz * d - y) * step; int iy = py >> 16; if (iy < 0 || iy >= q.h - 1) { continue; } int fy = (py >> 13) & 7;
+            for (int x = 0; x < l.w * d; x += 1) {
+                int px = q.w * 32768 + (x - l.cx * d) * step; int ix = px >> 16; if (ix < 0 || ix >= q.w - 1) { continue; } int fx_ = (px >> 12) & 15; int o = iy * q.w + ix;
+                Tainted int c = (q.px[o] * (16 - fx_) + q.px[o + 1] * fx_) * (8 - fy) + (q.px[o + q.w] * (16 - fx_) + q.px[o + q.w + 1] * fx_) * fy;
+                if (c > 0) { out.px[y * l.w * d + x] = ((c >> 52) << 24) | (((c >> 37) & 255) << 16) | (((c >> 22) & 255) << 8) | ((c >> 7) & 255); }
+            }
+        }
+    }
+}
+// Everything at once, for a display that has one place to draw. `out` is w by h points at one dot to each.
+export void living_all(Living l, Pixmap out, int t) {
+    back_at(l, out, t, 0, 0, l.w, l.hz);
+    Pixmap sea = blank(l.w, l.h - l.hz); water_at(l, sea, t);
+    for (int i = 0; i < l.w * (l.h - l.hz); i += 1) { out.px[l.w * l.hz + i] = sea.px[i]; }
+    for (int i = 0; i < l.b.moves.len(); i += 1) { Move m = l.b.moves[i]; if (m.kind != MOVE_AFLOAT) { continue; }
+        Box b = afloat_box(l, m); Pixmap p = blank(b.w, b.h); afloat_at(l, i, p, 1, t);
+        for (int y = 0; y < b.h; y += 1) { for (int x = 0; x < b.w; x += 1) { Tainted int c = p.px[y * b.w + x]; if (c != 0) { int o = (y + b.y) * l.w + x + b.x; out.px[o] = over(c, out.px[o]); } } }
+    }
+}

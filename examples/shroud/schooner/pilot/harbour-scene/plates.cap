@@ -1,0 +1,100 @@
+// The harbour behind Schooner's home screen, followed light by light in Keel's reference renderer (research/keel-twin/lib/render/path).
+//
+//   plates WHAT LIGHT SCALE SAMPLES STRIP STRIPS        writes plateN.png, rows of one plate, N being the strip
+//
+// WHAT: 0 the sky alone; 1 the shore alone, clear where there is none; 2 the schooner at anchor, clear round her; 3 the ketch further off.
+// LIGHT: 0 dusk, 1 first light, 2 midday, 3 night, by the moon. SCALE: dots to a point of a screen 1440 points wide, in halves.
+//
+// Every plate is seen from the same place, 3.6 m above the water, looking level. A picture made of them can then move: pilot/living.cap.
+// She is Derwent Hunter, 1946, and the ketch is Rhona H, 1942, both from the tall ship replicas (#1377). The harbour itself is nobody's.
+const int FOCAL=1760;                             // points: the schooner is 95 m off and 500 points long
+const int EYE_UP=3600;const int OFF=95000;const int KETCH_OFF=230000;
+struct Hour { P3 way;int turn;int haze;int cloud;int dim;int r;int g;int b; }   // way: where the sun or moon is, right, up and ahead; turn: which part of the sky of clouds we face; dim: thousandths of a middling exposure; r g b: what the picture is seen through
+Hour hour(int k){
+    if(k==1){return new Hour{way:p3(1500,1250,16200),turn:1300,haze:560,cloud:260,dim:440,r:1010,g:1000,b:1060};}
+    if(k==2){return new Hour{way:p3(-9000,11500,-7000),turn:2700,haze:150,cloud:380,dim:330,r:960,g:1000,b:1040};}
+    if(k==3){return new Hour{way:p3(-2300,3500,15800),turn:0,haze:200,cloud:300,dim:300,r:95,g:150,b:235};}
+    return new Hour{way:p3(-1060,400,16300),turn:0,haze:380,cloud:440,dim:455,r:900,g:985,b:1100};
+}
+// ---- the land
+int tree_top(int x,int z,int size,int tall){int best=0;int i=x/size;int j=z/size;for(int a=-1;a<=1;a+=1){for(int b=-1;b<=1;b+=1){int cx=(i+a)*size+dice(i+a+500,j+b+900)*size/1023;int cz=(j+b)*size+dice(i+a+77,j+b+41)*size/1023;int r=size*(70+dice(i+a,j+b+7)*40/1023)/100;int d=m_len(p3(x-cx,0,z-cz));if(d<r){int h=tall*(60+dice(i+a+9,j+b)*40/1023)/100*m_isqrt((r-d)*(r+d)*64/r/64*r)/r;best=m_max(best,h);}}}return best;}
+int slow(int x,int z,int size,int seed){return drift(x+seed*70001+90000000,z+seed*30011+90000000,size);}
+// How high the land stands at x across and z ahead, mm, before anything grows on it. which: 0 far range, 1 nearer range, 2 the headland, 3 the near point on the right.
+int lie(int which,int x,int z){
+    if(which==0){int n=slow(x,0,2600000,1)*6/10+slow(x,0,900000,2)*3/10+slow(x,z,300000,3)/10;int gap=m_clamp(m_abs(x+500000)/4000,150,1000);return n*560*gap/1000-60000;}
+    if(which==1){int n=slow(x,0,1100000,4)*6/10+slow(x,z,420000,5)*3/10+slow(x,z,120000,6)/10;int gap=m_clamp((m_abs(x+230000)-60000)/700,0,1000);return n*270*gap/1000-22000;}
+    if(which==2){int run=m_clamp((-126000-x)/170,0,1000);int up=run*run/1000*(3000-2*run)/1000;int n=600+slow(x,z,90000,7)*5/10;return 5500*m_clamp((-112000-x)/20,0,1000)/1000+46000*up/1000*n/1000;}
+    int run=m_clamp((x-262000)/110,0,1000);int up=run*run/1000*(3000-2*run)/1000;return 38000*up/1000*(600+slow(x,z,80000,8)/2)/1000;
+}
+int leafy(int which,int x,int z){int g=dice(x/7000,z/7000+which*50);int h=slow(x,z,60000,20+which);if(which==0){return mixed(0x3E5548,0x536650,h);}if(which==1){return mixed(0x35503E,0x4C6244,h);}int c=mixed(0x2C4430,0x55653C,g);return mixed(c,0x6A6A40,h/3);}
+int mixed(int a,int b,int t){int k=m_clamp(t,0,1000);int r=((a>>16)&255)+(((b>>16)&255)-((a>>16)&255))*k/1000;int g=((a>>8)&255)+(((b>>8)&255)-((a>>8)&255))*k/1000;int u=(a&255)+((b&255)-(a&255))*k/1000;return (r<<16)|(g<<8)|u;}
+// A strip of land: x from..to and z ahead near..far, in steps of `cell`. World x runs the other way from the picture's right.
+void land_strip(Soup s,int which,int from,int to,int near,int far,int cell,int trees,int tall){
+    int g=group(s);int n=(to-from)/cell;int m=(far-near)/cell;List<P3> last=new List<P3>();
+    for(int j=0;j<=m;j+=1){List<P3> now=new List<P3>();for(int i=0;i<=n;i+=1){int x=from+i*cell;int z=near+j*cell;int deep=m_max((far-near)/3,1);if(which>=2){deep=34000;}int shore=m_clamp((z-near-slow(x,z,16000,30+which)*14)*1000/deep,0,1000);if(which>=2){shore=m_min(shore*7/10+dice(x/2600,z/2600)*m_min(shore,250)/1300,1000)+shore*3/10*shore/1000;shore=m_min(shore,1000);}else{shore=m_isqrt(shore*1000);}int y=lie(which,x,z)*shore/1000;if(y>1500&&tall>0){int bare=0;if(which==2){bare=m_clamp((x+172000)/30,0,1000);}y+=tree_top(x,z,trees,tall)*(1000-bare)/1000;}if(j==0){y=m_min(y,-300);}now.push(p3(-x,y,z));}
+        if(j>0){for(int i=0;i<n;i+=1){P3 a=last[i];P3 b=last[i+1];P3 c=now[i+1];P3 d=now[i];if(a.y<0&&b.y<0&&c.y<0&&d.y<0){continue;}int col=leafy(which,-a.x+1000000000/500,a.z);if(which>=2&&a.y<1900){col=mixed(0x6F6455,0x8E8068,dice(i,j));}else if(which==2&&-a.x>-172000){col=mixed(0x5C6B3A,0x7A7A48,dice(i,j));}
+            tri(s,g,ROAD,col,a,0,0,b,0,0,c,0,0);tri(s,g,ROAD,col,a,0,0,c,0,0,d,0,0);}}last=now;}
+}
+void lighthouse(Soup s,P3 at_){
+    int white=0xEFEAE0;int red=0x9C2F24;int dark=0x2B3236;
+    tube(s,PAINT,0x8E877A,at_,p_add(at_,0,1200,0),4300,4200,20,true);
+    List<int> r=new List<int>();r.push(3100);r.push(2850);r.push(2620);r.push(2430);r.push(2280);r.push(2170);r.push(2100);
+    for(int i=0;i<6;i+=1){int c=white;if(i==3){c=red;}tube(s,PAINT,c,p_add(at_,0,1200+i*2900,0),p_add(at_,0,1200+(i+1)*2900,0),r[i],r[i+1],24,false);}
+    P3 top=p_add(at_,0,18600,0);tube(s,PAINT,dark,top,p_add(top,0,350,0),3000,3000,24,true);
+    for(int i=0;i<16;i+=1){int a=i*256;P3 q=p_add(top,2850*m_cos(a)/16384,350,2850*m_sin(a)/16384);P3 b=p_add(top,2850*m_cos(a+256)/16384,350,2850*m_sin(a+256)/16384);tube(s,PAINT,dark,q,p_add(q,0,1100,0),40,40,6,false);tube(s,PAINT,dark,p_add(q,0,1100,0),p_add(b,0,1100,0),40,40,6,false);tube(s,PAINT,dark,p_add(q,0,600,0),p_add(b,0,600,0),30,30,6,false);}
+    tube(s,PAINT,white,p_add(top,0,350,0),p_add(top,0,1300,0),1750,1750,20,false);
+    for(int i=0;i<10;i+=1){int a=i*410;P3 q=p_add(top,1700*m_cos(a)/16384,1300,1700*m_sin(a)/16384);tube(s,PAINT,dark,q,p_add(q,0,2300,0),55,55,6,false);}
+    tube(s,GLASS,0xC9D6D8,p_add(top,0,1300,0),p_add(top,0,3600,0),1650,1650,20,false);tube(s,PAINT,0xE9D9A8,p_add(top,0,1500,0),p_add(top,0,3300,0),700,700,12,true);
+    tube(s,PAINT,red,p_add(top,0,3600,0),p_add(top,0,4900,0),1950,300,20,true);tube(s,PAINT,dark,p_add(top,0,4900,0),p_add(top,0,6300,0),60,30,6,true);ball(s,PAINT,dark,p_add(top,0,5000,0),330,330,330);
+    for(int i=0;i<3;i+=1){box(s,PAINT,0x2A2F33,p_add(at_,0,4800+i*4600,-2700+i*260),330,560,200);}
+}
+void cottage(Soup s,P3 c,int hx,int hz,int wall,int roof){
+    box(s,PAINT,wall,p_add(c,0,1500,0),hx,1500,hz);P3 a=p_add(c,-hx-350,2950,-hz-400);P3 b=p_add(c,hx+350,2950,-hz-400);P3 d=p_add(c,hx+350,2950,hz+400);P3 e=p_add(c,-hx-350,2950,hz+400);P3 l=p_add(c,-hx-350,2950+hz*8/10,0);P3 r=p_add(c,hx+350,2950+hz*8/10,0);
+    quad(s,0,PAINT,roof,a,l,r,b,0,0,1,1);quad(s,0,PAINT,roof,d,r,l,e,0,0,1,1);tri(s,0,PAINT,wall,a,0,0,e,0,0,l,0,0);tri(s,0,PAINT,wall,b,0,0,r,0,0,d,0,0);
+    for(int i=-1;i<=1;i+=1){box(s,PAINT,0x30383C,p_add(c,i*hx*6/10,1550,-hz),380,560,60);}box(s,PAINT,0x8A5A44,p_add(c,hx/2,3000+hz,0),350,900,350);
+}
+List<Soup> shore_parts(){List<Soup> l=new List<Soup>();Soup a=soup();Soup b=soup();Soup d=soup();
+    land_strip(a,0,-6200000,6200000,9000000,10600000,36000,46000,15000);
+    land_strip(b,1,-3000000,3000000,4700000,5400000,17000,24000,12000);
+    for(int i=0;i<6;i+=1){Soup k=soup();land_strip(k,2,-480000+i*62400,-480000+(i+1)*62400,660000,800000,1300,7200,8500);l.push(k);}
+    for(int i=0;i<4;i+=1){Soup k=soup();land_strip(k,3,250000+i*67500,250000+(i+1)*67500,820000,940000,1500,7600,8500);l.push(k);}
+    P3 foot=p3(134000,5200,712000);lighthouse(d,foot);cottage(d,p3(152000,5600,722000),5200,3000,0xE6DFD0,0x8A3B2E);cottage(d,p3(167500,5900,728000),3000,2300,0xD8D2C4,0x6B7276);
+    // A jetty and its shed under the hill, with a boat drawn up.
+    for(int i=0;i<14;i+=1){tube(d,TIMBER,0x6A5A48,p3(196000+i%2*2200,-600,668000-i/2*4200),p3(196000+i%2*2200,2300,668000-i/2*4200),170,160,8,true);}box(d,TIMBER,0x8A7860,p3(197100,2100,655000),1500,130,15000);cottage(d,p3(203000,2100,671000),3300,2300,0x7C3A2C,0x5C6468);
+    l.push(a);l.push(b);l.push(d);return l;}
+// ---- what is afloat
+List<Soup>? ship_parts(Tallship q,bool bare){if(bare){q.sails=new List<Sailplan>();}match(lines_of(q)){case Refused_lines(why){println(why);}case Drawn(h,_full,_litres){Vessel v=drawn(q,h,nobody());if(!bare){rope(v.rig,p3(-10400,2050,-350),p3(-17500,-400,-900),26,500,0x3A3C3E);}return v.parts();}}return none;}
+int value(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return 0;}
+int main(){
+    List<Tainted> a=args(9,8,72);if(a.len()!=6&&a.len()!=9){return 2;}int what=value(a[0],3);int light=value(a[1],3);int half=value(a[2],8);int n=m_max(value(a[3],256),1);int strip=value(a[4],7);int of_=m_max(value(a[5],8),1);
+    Hour hr=hour(light);if(a.len()==9){hr.haze=value(a[6],1000);hr.cloud=value(a[7],1000);hr.turn=value(a[8],4096);}P3 sun=p_unit(p3(-hr.way.x,hr.way.y,hr.way.z));Heaven sky=heaven(sun,hr.haze,hr.cloud);List<Soup> parts=new List<Soup>();P3 at_=p3(0,EYE_UP,0);int turn=0;
+    // How far each plate reaches from the middle of the view, in points: left, right, up and down.
+    int left=-1080;int right=1080;int up=600;int down=6;
+    if(what==0){Soup s=soup();box(s,PAINT,0,p3(0,-9000000,-900000),10,10,10);parts.push(s);down=0;}
+    if(what==1){parts=shore_parts();up=190;}
+    if(what>=2){int off=OFF;left=-330;right=330;up=430;down=100;turn=170;if(what==3){off=KETCH_OFF;left=-90;right=90;up=125;down=32;turn=420;}
+        if(what==2){if(let l=ship_parts(derwent_hunter(),false)){parts=l;}}else{if(let l=ship_parts(rhona_h(),true)){parts=l;}}
+        // Walk round her until she lies as she should, and turn the sun with us.
+        int c=m_cos(turn);int s=m_sin(turn);at_=p3(-off*s/16384,EYE_UP,-off*c/16384);P3 w=sun;sun=p3((w.x*c+w.z*s)/16384,w.y,(w.z*c-w.x*s)/16384);sky=heaven(sun,hr.haze,hr.cloud);}
+    if(what==0){turn=hr.turn;int c=m_cos(turn);int k=m_sin(turn);P3 w=sun;sun=p3((w.x*c+w.z*k)/16384,w.y,(w.z*c-w.x*k)/16384);sky=heaven(sun,hr.haze,hr.cloud);}
+    int f=FOCAL*half/2;int w=2*right*half/2;int tall=2*m_max(up,down)*half/2;Lens z=lens(at_,p3(at_.x+m_sin(turn)*6,at_.y,at_.z+m_cos(turn)*6),400,w,tall);z.focal=f;
+    if(let clock=host_clock()){if(let dir=host_start_directory("read,write,create")){if(let s=scene(parts)){
+        int t0=clock_now_ms(clock);Eye e=aloft(s,plain(),sky,sea(240,900));e.high=false;int top=tall/2-up*half/2;int foot=tall/2+down*half/2;int from=top+(foot-top)*strip/of_;int to=top+(foot-top)*(strip+1)/of_;
+        Pixmap p=new_pixmap(w,to-from);int ex=hr.dim;
+        for(int y=from;y<to;y+=1){for(int x=0;x<w;x+=1){int r=0;int g=0;int b=0;int hit=0;e.seed=y*w+x;
+            if(what==0){int dx0=(x*2-w)*8192/f;int dy0=(z.h-y*2)*8192/f;int len=m_isqrt(dx0*dx0+dy0*dy0+16384*16384);int vx=-dx0*16384/len;int vy=m_max(dy0*16384/len,170);int vz=16384*16384/len;int gx=(vx*m_cos(turn)+vz*m_sin(turn))/16384;int gz=(vz*m_cos(turn)-vx*m_sin(turn))/16384;
+                // Whole numbers leave a faint step in the blue at one height, so the clear air is the mean of eight heights close together.
+                int ar=0;int ag=0;int ab=0;for(int i=0;i<8;i+=1){sky.air(gx,vy+i*60-210,gz);ar+=sky.r;ag+=sky.g;ab+=sky.b;}
+                for(int i=0;i<n;i+=1){sky.r=ar/8;sky.g=ag/8;sky.b=ab/8;sky.cloud(gx,vy,gz,56,dice(e.seed*3+i,29));r+=sky.r;g+=sky.g;b+=sky.b;}hit=n;}
+            else{for(int i=0;i<n;i+=1){e.turn=i;e.dim=0;e.have=false;int across=(((x*2-w)*32768+e.chance())*16)/f;int high=(((z.h-y*2)*32768-e.chance())*16)/f;
+                int dx=z.ahead.x+(z.right.x/16*across+z.up.x/16*high)/65536;int dy=z.ahead.y+(z.right.y/16*across+z.up.y/16*high)/65536;int dz=z.ahead.z+(z.right.z/16*across+z.up.z/16*high)/65536;int len=m_max(e.root.of(dx/16*(dx/16)+dy/16*(dy/16)+dz/16*(dz/16)),1);dx=dx*65536/len;dy=dy*65536/len;dz=dz*65536/len;
+                e.seek(at_.x,at_.y,at_.z,dx,dy,dz);if(e.hit<0){continue;}int far=e.at_;int mat=(s.col[s.tri[e.hit*3]]>>24)&255;if(at_.y+dy*(far/64)/(EYE/64)<-60){continue;}
+                e.follow(at_.x,at_.y,at_.z,dx,dy,dz,f);if(e.g6!=2000){continue;}hit+=1;int lr=m_min(e.r,90000);int lg=m_min(e.g,90000);int lb=m_min(e.b,90000);
+                // Sailcloth lets some of the light behind it through: a third, warmed a little by the flax.
+                if(mat==CANVAS){int away=-(e.g0*sun.x+e.g1*sun.y+e.g2*sun.z)/16384;if(away>0){int qx=at_.x+dx*(far/64)/(EYE/64)+sun.x*60/16384;int qy=at_.y+dy*(far/64)/(EYE/64)+sun.y*60/16384;int qz=at_.z+dz*(far/64)/(EYE/64)+sun.z*60/16384;if(!e.shaded(qx,qy,qz,sun.x*64,sun.y*64,sun.z*64)){lr+=sky.sun_r*away/16384*20/100;lg+=sky.sun_g*away/16384*18/100;lb+=sky.sun_b*away/16384*14/100;}}}
+                r+=lr;g+=lg;b+=lb;}}
+            if(hit>0){r=r/hit*ex/1000*hr.r/1000;g=g/hit*ex/1000*hr.g/1000;b=b/hit*ex/1000*hr.b/1000;int m=(r*213+g*715+b*72)/1000;int k=30+ramp_(1024,9216,m)*35/100;r+=(m-r)*k/1000;g+=(m-g)*k/1000;b+=(m-b)*k/1000;int q=ramp_(200,5200,m);r=r*(860+q*17/100)/1000;b=b*(1230-q*30/100)/1000;int al=hit*255/n;p.px[(y-from)*w+x]=(al<<24)|((e.tone(r,0)*al/255)<<16)|((e.tone(g,0)*al/255)<<8)|(e.tone(b,0)*al/255);}}}
+        println($"{what} {light}: {s.tri.len()/3} triangles, {w} by {to-from} in {clock_now_ms(clock)-t0} ms");
+        bool ok=false;if(strip==0){ok=png_write(dir,"plate0.png",p);}if(strip==1){ok=png_write(dir,"plate1.png",p);}if(strip==2){ok=png_write(dir,"plate2.png",p);}if(strip==3){ok=png_write(dir,"plate3.png",p);}if(ok){return 0;}return 4;}println("no scene");return 3;}}
+    return 1;
+}
