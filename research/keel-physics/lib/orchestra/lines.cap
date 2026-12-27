@@ -1,0 +1,20 @@
+// Keel physics, orchestra: lines. What the hands did, a line at a time, from a file or as they play; and sound, written as it is made.
+//
+//   if(let l=lines_of(host_arg_parent(0,"read"))){while(let row=l.next()){...}}        the program's first word names the file; `-`: whatever is piped in
+//   says(out);                                                           a line for each thousandth of a second, and empties the list
+//
+// A row's numbers are whole. A word in it is kept as less than 0: its first two letters (`word_`).
+const int L_LONG=4096;                                                                               // the longest line that may be piped in
+export struct Lines { Tainted? file;int at;
+    List<int> parses(Tainted s,int from){List<int> row=new List<int>();int n=0;int long_=0;bool digits=false;bool less=false;int i=from;bool more=true;
+        while(more){int b=10;if(i<s.len()){b=s.at(i);}i+=1;
+            if(b>32){if(long_==0){less=b==45;digits=less||(b>=48&&b<=57);if(!digits){n=-256*b;}}else if(!digits&&long_==1){n-=b;}
+                if(digits&&b>=48&&b<=57&&n<100000000000000000){n=n*10+b-48;}long_+=1;continue;}
+            if(long_>0){if(less){n=-n;}row.push(n);n=0;long_=0;less=false;}if(b==10){more=false;}}
+        self.at=i;return row;}
+    // The next line's numbers, none when there are no more. A line with nothing in it gives an empty list.
+    List<int>? next(){if(let s=self.file){if(self.at>=s.len()){return none;}return self.parses(s,self.at);}if(let l=read_line(L_LONG)){return self.parses(l,0);}return none;}
+}
+export Lines? lines_of(Directory? d){List<Tainted> a=args(8,4096,8192);if(a.len()<1){return none;}if(a[0]=="-"){return new Lines{file:none,at:0};}
+    if(let k=d){if(let n=arg_name(0)){if(let s=dir_read(k,n,16777216)){return new Lines{file:s,at:0};}}}return none;}
+export void says(List<int> out){int n=out.len();for(int i=0;i<n;i+=96){string o="";for(int k=i;k<i+96&&k<n;k+=1){o=o+$"{q_to(out[k],1000000)} ";}println(o);}out.clear();}

@@ -11,8 +11,8 @@ make_() { p=$1; shift; new=1; if [ -x "$B/$p" ]; then new=; for s in "$@"; do if
     cc=$(command -v clang || command -v gcc || true)
     if [ -n "$cc" ]; then build/capstanc build --release --strict -o "$B/$p.c" "$@"; "$cc" -O3 -w -I runtime -o "$B/$p" "$B/$p.c" -lm -lpthread
     else build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$B/$p" "$@"; fi; chmod 700 "$B/$p"; }
-make_ rows_sound $T/science/real.cap $LUNGS $ORCHESTRA "$N/programs/rows_sound.cap"
-make_ piano_sound $T/science/real.cap $PIANO "$N/programs/piano_sound.cap"
+make_ rows_sound $T/science/real.cap $LUNGS $ORCHESTRA $LINES_ "$N/programs/rows_sound.cap"
+make_ piano_sound $T/science/real.cap $PIANO $LINES_ "$N/programs/piano_sound.cap"
 place=; for f in $files; do if head -n 1 "$f" | grep -q '^piano '; then place="all recital"; fi; done
 # Copied first: a program here is let into the one folder its file lies in, and not every shared drive allows that.
 t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; jobs=; i=0; mkdir "$t/in"
