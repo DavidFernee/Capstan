@@ -33,7 +33,8 @@ rest on the brake levers, and the levers swing on their pins as far as the brake
 ways: by counting how often a line goes through the hand's skin, and by how near the lever comes to the line of the finger's bones. The shortest riders' second finger does not quite reach.
 
 `programs/ride` works out a ride and writes it down; `programs/film` draws it. They are two programs because one with the engine and
-the people is past the compiler's limit on size.
+the people is past the compiler's limit on size. Every program with a whole person in it is near that limit too, so `check.sh` first leaves out
+what it never uses, with `keel-athletes`' `whittle.py`. Nothing of a body is taken away to make room: the belly, back and veins are everybody's.
 
 ## Training
 

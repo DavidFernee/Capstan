@@ -58,9 +58,12 @@ An effort is a share of her own best, so there is nowhere to ask for more than s
 **Players** (`doors/players.cap`). An athlete with a place in a team and its colours, who can be photographed at any moment of what they do.
 
 ```java
-KeelPlayer wing = keel_player(ava, 7).called("wing").wearing(0x7A1F2B, 0x20242C);
+KeelKit ours = keel_kit(KeelUniform.Guernsey, 0x7A1F2B, 0xF2E3C6, 0x20242C);      // its colour, trim and shorts
+KeelPlayer wing = keel_player(ava, 7).called("wing").wears(ours.numbered(14));
 Pixmap picture = wing.photo(kick, kick.strikes_at(), KeelCare.Quick);
 ```
+
+A kit (`doors/kits.cap`) is a list of plain garments from `keel-wardrobe`: a shirt, a singlet, a guernsey, a basketball vest, a netball dress or a training top, in a team's colours. `keel_team` numbers a whole squad in one.
 
 **Physics** (`doors/physics.cap`). Balls and boxes on level or sloping ground, in grams, millimetres and milliseconds.
 
@@ -77,6 +80,8 @@ Every person, garment and head of hair in every program comes from the same file
 | `KeelPlayer` | one athlete | a place in a team, its colours, the moves of one sport | each sport |
 
 Capstan has no inheritance yet, so each **holds** the one before it. A game asks for players, and makes no body, walk, clothes or hair of its own.
+
+**Before a picture.** `research/keel/keel current` says whether the people in your copy are the newest that are out, and if not, which commit to merge and what it brings. Building with `making.sh` or `keel check` says it too. `research/keel/keel bodies` lists every file that draws skin by itself; the shared people are always properly dressed, so a program asks for one of them and draws nobody of its own (`research/keel/bodies`).
 
 **Down: when the shared files improve.** `research/keel/keel stale` says which programs were built from older files, and why; `research/keel/keel rebuild` builds and checks those; one that fails is said to have failed and is not marked as built. A program is known by its card in `programs/`.
 

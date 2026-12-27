@@ -4,7 +4,10 @@
 set -eu
 cd "$(dirname "$0")/../.."; N=research/keel-cycle; mkdir -p "$N/build"
 . "$N/sources.sh"; picture_sources
-make_() { out=$1; shift; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$out" "$@"; chmod 700 "$N/build/$out"; }
+PEOPLE_=research/keel-athletes
+native() { build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap "$@"; }
+# A program with a whole person in it is past the compiler's limit on size, so what it never uses is left out first (keel-athletes' whittle.py).
+make_() { out=$1; shift; case " $* " in *"/lib/person.cap "*) set -- $(python3 -I $PEOPLE_/whittle.py "$PEOPLE_/build/whittled/cycle_$out" "$@");; esac; native -o "$N/build/$out" "$@"; chmod 700 "$N/build/$out"; }
 T="$N/programs/tester.cap"; bad=0
 make_ drive_checks $CYCLE $T "$N/programs/drive_checks.cap" & a=$!
 make_ ride_checks $CYCLE $T "$N/programs/ride_checks.cap" & b=$!

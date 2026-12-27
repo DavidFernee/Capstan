@@ -1,0 +1,96 @@
+// Is Windward on the shared frame the game it was? Its own script of 30,000 ticks is pressed on both, through keys and buttons on the new one, and every number of the
+// two is compared at every tick. On the way it is saved, loaded, and taped; the replay is then held against it. Several voyages, each to its own end.
+bool s_like(Game a, Game b) {
+    for (int i = 0; i <= 26; i += 1) {
+        if (game_read(a, i) != game_read(b, i)) { return false; }
+    }
+    return a.ce == b.ce && a.cn == b.cn && a.power == b.power && a.good == b.good && a.counted == b.counted;
+}
+
+int main() {
+    Game old = game_new();
+    KeelGame<Windward> game = windward_game();
+    KeelControls hands = game.controls();
+    int trim = 65 * 10;
+    int loads = 0;
+    int ended = 0;
+    for (int t = 1; t <= 30000; t += 1) {
+        bool mark = t % 50 == 0 && t % 2200 > 300;
+        bool tack = t % 2200 == 100;
+        bool let_out = t % 3100 == 700;
+        bool help = t % 3100 == 1500;
+        if (mark) { game_do(old, 5, game_read(old, 15)); }
+        if (tack) { game_do(old, 3, 0); }
+        if (let_out) { game_do(old, 2, 130); }
+        if (help) { game_do(old, 4, 1 - game_read(old, 25)); }
+        game_tick(old);
+
+        // A key that goes down and up again between two ticks still counts.
+        if (mark) { s_press(hands, "KeyM"); }
+        if (tack) { s_press(hands, "KeyT"); }
+        if (help) { s_press(hands, "KeyH"); }
+        if (let_out) { hands.on_screen(0, W_TRIM, trim); }
+        int played = game.pass(100000);
+        hands.on_screen(0, W_TRIM, 0);
+        if (played != 1 || !s_like(old, game.rules().sea)) {
+            println($"FAIL: after {t} ticks the two are not the same");
+            return 1;
+        }
+        if (t % 100 == 0) {
+            Game g = game.rules().sea;
+            println($"trace {t} {g.e} {g.n} {g.heading} {g.speed} {g.rel} {g.angle} {game_read(g, 8)} {g.mark} {g.status} {game_read(g, 16)} {game_read(g, 22)} {wild_read(g, t % 4, t / 100 % 7, 0)}");
+        }
+        if (t % 7001 == 0) {
+            // Saved, sailed on without anybody looking, and loaded: back at the same place.
+            if (let text = game.saved()) {
+                for (int i = 0; i < 300; i += 1) { game.step(); }
+                if (game.load(taint(text)) != KeelOpened.Done) { return 2; }
+                loads += 1;
+            } else { return 3; }
+        }
+        if (game.rules().sea.status != 0 && ended == 0) { ended = t; }
+    }
+    println($"PASS: 30000 ticks the same at every one, through {loads} saves; the voyage ended at {ended}");
+    return s_replay();
+}
+void s_press(KeelControls hands, string key) {
+    for (int i = 0; i < hands.keys(); i += 1) {
+        if (hands.key_name(i) == key) {
+            hands.key_down(i);
+            hands.key_up(i);
+        }
+    }
+}
+int s_replay() {
+    KeelGame<Windward> game = windward_game();
+    KeelControls hands = game.controls();
+    for (int t = 1; t <= 9000; t += 1) {
+        if (t % 50 == 0) { s_press(hands, "KeyM"); }
+        if (t % 1300 == 0) { s_press(hands, "KeyT"); }
+        if (t % 400 == 200) { hands.key_down(0); }
+        if (t % 400 == 215) { hands.key_up(0); }
+        game.step();
+    }
+    Game was = game.rules().sea;
+    if (let text = game.taped()) {
+        keel_hands_over(game);
+        KeelGame<Windward> again = windward_game();
+        if (again.watch(taint(text)) != KeelOpened.Done) { return 4; }
+        while (again.replay() == KeelShown.Going) { again.step(); }
+        if (again.replay() != KeelShown.Same || again.ticks() != 9000 || !s_like(was, again.rules().sea)) {
+            println("FAIL: the replay is not the game that was played");
+            return 5;
+        }
+        println($"PASS: a replay of 9000 ticks, {text.len()} letters long, is the same voyage");
+        if (let save = again.saved()) {
+            if (again.load(taint(save)) != KeelOpened.Done) { return 7; }
+            if (!keel_withstands(again, save, false, "9", 1) || !keel_withstands(again, save, false, "-", 1)
+                || !keel_withstands(again, save, false, "", 1)) {
+                return 8;
+            }
+            println("PASS: its spoiled saves are refused, or are voyages that can be sailed");
+        }
+        return 0;
+    }
+    return 6;
+}
