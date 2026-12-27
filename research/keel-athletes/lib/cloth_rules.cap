@@ -12,7 +12,7 @@
 //   List<int> whose=cloth_whose(sewn);                      once for a garment: what each point is worn round
 //   if(cloth_kept(f,x,y,z,whose[i],off)){ f.tox f.toy f.toz }   1/512 mm; off: how far off the skin, 1/32 mm. True if it had to be moved, and there it goes
 //   cloth_parted(x,old_,rest,gap)                           folds kept `gap` apart, 1/512 mm
-export const int ROUND_TRUNK=0;export const int ROUND_LEFT=1;export const int ROUND_RIGHT=2;export const int ON_SHOULDER=3;export const int IN_ARMPIT=5;        // the last two take a side: 3 and 4, 5 and 6
+const int CLOTH_ALIKE=8192;export const int ROUND_TRUNK=0;export const int ROUND_LEFT=1;export const int ROUND_RIGHT=2;export const int ON_SHOULDER=3;export const int IN_ARMPIT=5;        // the last two take a side: 3 and 4, 5 and 6
 const int CLOTH_UNIT=16;                           // 1/512 mm to 1/32
 const int CLOTH_REACH=60*32;                      // how near an arm has to be to matter, 1/32 mm
 const int CLOTH_ARM_OFF=32;                       // cloth is kept a millimetre off an arm that is outside it
@@ -31,7 +31,9 @@ export bool cloth_kept(Felt f,int x,int y,int z,int whose,int off){
     for(int go=0;go<3;go+=1){int px=f.tox/CLOTH_UNIT;int py=f.toy/CLOTH_UNIT;int pz=f.toz/CLOTH_UNIT;
         // The arm that is outside and nearest, if there is one: for the armpit, its own.
         Felt arm=f.parts[1];int a=1<<20;for(int k=1;k<3;k+=1){if(whose==k||whose==ON_SHOULDER+k-1){continue;}Felt q=f.parts[k];int d=cloth_feel_(q,px,py,pz)-CLOTH_ARM_OFF;if(d<a){a=d;arm=q;}}
-        Felt in_=f.parts[0];if(whose==ROUND_LEFT||whose==ROUND_RIGHT){in_=f.parts[whose];int t=cloth_feel_(f.parts[0],px,py,pz)-CLOTH_ARM_OFF;if(t<a){a=t;arm=f.parts[0];}}
+        Felt in_=f.parts[0];if(whose==ROUND_LEFT||whose==ROUND_RIGHT){in_=f.parts[whose];int t=cloth_feel_(f.parts[0],px,py,pz)-CLOTH_ARM_OFF;
+            // On top of a shoulder the trunk ends inside the arm and both face the same way: there it is no other side to keep off, and keeping off it anyway drew a ridge round the sleeve.
+            if(t<a&&(t>=CLOTH_REACH-CLOTH_ARM_OFF||cloth_feel_(in_,px,py,pz)>=CLOTH_REACH||f.parts[0].gx*in_.gx+f.parts[0].gy*in_.gy+f.parts[0].gz*in_.gz<(CLOTH_ALIKE<<14))){a=t;arm=f.parts[0];}}
         if(a>=0){ // nothing but what it is worn round, and that is the whole skin, melted together at the shoulder
             f.feel(px,py,pz);int d=f.d-off;if(d>=0){return moved;}int l=m_max(whole_root_(f.gx*f.gx+f.gy*f.gy+f.gz*f.gz),64);int by=m_min(-d,900);if(a<CLOTH_REACH/4&&whose<ON_SHOULDER){int e=cloth_feel_(in_,px,py,pz)-off;if(e>=0){return moved;}cloth_go_(f,in_,m_min(-e,900));moved=true;continue;}
             f.tox+=f.gx*by*CLOTH_UNIT/l;f.toy+=f.gy*by*CLOTH_UNIT/l;f.toz+=f.gz*by*CLOTH_UNIT/l;return true;}
