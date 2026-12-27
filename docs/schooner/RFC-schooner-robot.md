@@ -524,6 +524,10 @@ in the machine, none starts. A program that needs more than it has is stopped, a
 `tests/helm/screen.py` starts two programs, one with a screen and one without, on both processors. The desktop itself has
 no test in the suite yet: it needs the files of the design, which are in another pull request.
 
+The windows on it (My things, Aldis, Letters, Drafting, Photographs and Anchor) are all drawn by that one program from sample
+data. They are kept from the rest of the machine, not from each other: each becomes a program of its own when programs can
+own windows. Anchor's assistants give sample answers, and nothing is sent anywhere.
+
 What it does not do yet: the image has one program and no start plan, so the screen is not yet a capability that a plan
 gives. With two pixels to a point the desktop needs a heap of 512 MiB, so a machine with 2 GiB: every window keeps its own
 pixels, and the runtime keeps about 44% of a program's heap for its collector.

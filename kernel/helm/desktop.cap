@@ -64,8 +64,9 @@ export const int TYPED_HOME = 0x110004;
 export const int TYPED_END = 0x110005;
 export const int TYPED_TAB_BACK = 0x110006;
 
-export Desktop? open_desktop(int w, int h, Tainted sans, Tainted bold, Tainted prose, Tainted faces) {
+export Desktop? open_desktop(int w, int h, Tainted sans, Tainted bold, Tainted prose, Tainted faces, Tainted code) {
     if (let s = open_screen(w, h, 1120 * 760, sans, bold, prose, faces)) {
+        add_code_font(s, code);
         Desktop d = new Desktop{s: s, kept: new List<Kept>(), back: new List<Tainted int>(), scene: -1, hurt: new List<Box>(), px: -1, py: -1,
             over_id: -1, over_spot: -1, held_id: -1, held_spot: -1, drag: -1, drag_x: 0, drag_y: 0, on_id: -1, on_spot: -1, by_keys: false,
             words: no_words(), more: false};
@@ -398,7 +399,7 @@ void act_on(Desktop d, Spot p) {
 export void wheel(Desktop d, Tainted int by) {
     if (d.px < 0) { return; }
     int i = layer_at(d, d.px, d.py);
-    if (i < 0 || (d.kept[i].id != AT_FILES && d.kept[i].id != AT_ALDIS)) { return; }
+    if (i < 0 || (d.kept[i].id != AT_FILES && d.kept[i].id != AT_ALDIS && d.kept[i].id != AT_ANCHOR)) { return; }
     if (let n = within_bounds(by, -2000, 2000)) { roll(d.s, d.kept[i].id, d.px - d.kept[i].x, n); }
 }
 
@@ -431,7 +432,7 @@ void leave(Desktop d) {
     d.on_id = -1; d.on_spot = -1;
 }
 
-// The box the keyboard is on: 1 to find something, 2 the letter, 3 a message, 0 none.
+// The box the keyboard is on: 1 to find something, 2 the letter, 3 a message, 4 what Anchor is asked, 0 none.
 int field_on(Desktop d) {
     int i = index_of(d.kept, d.on_id);
     if (d.on_id < 0 || i < 0 || d.on_spot >= d.kept[i].spots.len()) { return 0; }
@@ -443,6 +444,7 @@ int field_on(Desktop d) {
 int most_in(int which) {
     if (which == 1) { return 60; }
     if (which == 2) { return 1200; }
+    if (which == 4) { return 240; }
     return 500;
 }
 
@@ -515,6 +517,7 @@ export void key(Desktop d, Tainted int typed) {
     else if (typed == TYPED_ENTER) { 
         if (which == 2) { put_in(f, 10, most); }
         if (which == 3) { press(d.s, ACT_SPEAK, 0); d.more = true; read_field(d); }
+        if (which == 4) { press(d.s, ACT_ASKING, 0); d.more = true; read_field(d); }
     }
     else {
         // Letters only: no controls, and nothing that turns the direction of the words around it.
