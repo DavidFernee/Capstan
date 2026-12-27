@@ -30,3 +30,11 @@ export Carved worn_inside(Carved f,Glade over){int n=f.pos.len()/3;List<int> pre
 // they look pinker than her arms do.
 export int skin_dye(int melanin,Paints p){Look_ k=new Look_{r:0,g:0,b:0,rough:0,shine:0,sheen:0,bump:0,through:0,dent_x:0,dent_y:0,dent_z:0};skin_tone(k,melanin,-190);return dye_of_(p,k.r)*65536+dye_of_(p,k.g)*256+dye_of_(p,k.b);}
 int dye_of_(Paints p,int light){int best=0;for(int i=1;i<256;i+=1){if(m_abs(p.lin[i]-light)<m_abs(p.lin[best]-light)){best=i;}}return best;}
+// What is left of something loose, such as a shirt, that is worn beneath something that stands off it, such as a jacket. It stays just where it hung: what covers it was hung over it. What nobody can see is left out,
+// and what can be seen is told by looking from each corner of it all round: at the front, the neck and the cuffs there is a way out past the jacket, and further in there is next to none.
+const int SHOWS_LEAST=3;                  // ways out of 26 that a corner may have and still be out of sight: down a sleeve, or up past the neck
+const int SHOWS_FAR=900*PER_MM;           // how far off the other side of a jacket may be
+export Carved shown_past(Carved f,Glade over){int n=f.pos.len()/3;List<bool> seen=new List<bool>();int edge=741455;int corner=605396;
+    for(int i=0;i<n;i+=1){int out=0;for(int k=0;k<27&&out<=SHOWS_LEAST;k+=1){int x=k%3-1;int y=k/3%3-1;int z=k/9-1;int many=m_abs(x)+m_abs(y)+m_abs(z);if(many==0){continue;}int by=1048576;if(many==2){by=edge;}if(many==3){by=corner;}
+            over.nearest(f.pos[i*3],f.pos[i*3+1],f.pos[i*3+2],x*by,y*by,z*by,SHOWS_FAR);if(over.hit<0){out+=1;}}seen.push(out>SHOWS_LEAST);}
+    Carved o=carved();o.parts=f.parts;o.pos=f.pos;o.nor=f.nor;o.grain=f.grain;for(int t=0;t<f.of_.len();t+=1){if(seen[f.tri[t*3]]||seen[f.tri[t*3+1]]||seen[f.tri[t*3+2]]){for(int e=0;e<3;e+=1){o.tri.push(f.tri[t*3+e]);}o.of_.push(f.of_[t]);}}size_up(o);return o;}

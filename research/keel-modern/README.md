@@ -64,7 +64,7 @@ a line round the collar and sleeves, has broad stripes, or has a collar of anoth
 Enterprize's crew, "They'll all have the top button undone. Some will have two undone." So `outfit` undoes the first or the first two for everybody who wears one, and `programs/chosen.cap` requires it.
 
 The front is cut only as far as the placket's foot, where the bands are sewn down, so the body below it is one piece. The body hangs straight from the chest, with room round it, and the ribbing at the end of a sleeve is knitted narrower than the sleeve
-and draws it in. A thick knit folds broadly: threads 40 mm long keep it from folding smaller, and ripples as fine as the net it is reckoned on are smoothed out of it at the end. The proportions were set beside photographs of real ones and a
+and draws it in. A thick knit folds broadly: threads 40 mm long keep it from folding smaller, and ripples as fine as the net it is reckoned on are smoothed out of it at the end. Whoever wears it standing first turns a little each way, arms low, and the cloth keeps some of the folds that makes; without that it hung like a board, however soft it was made. The collar and the opening are put straight again after. In a still picture whatever of the trousers a shirt worn outside covers is left out (`below_what_hangs`), so a waistband cannot come through where the cloth dips behind its edge; the ready people (`lib/packed.cap`) move, so they keep it and it can still show there. A button lies on the highest of what is about it. The proportions were set beside photographs of real ones and a
 wholesaler's published size chart. The hem is open 48 mm at each side and hangs 18 mm lower behind. A collar that is turned down is kept 3 mm clear of the shirt, so its line is not lost where the shoulders bunch up.
 
 | to have it | say |
@@ -90,7 +90,10 @@ An outfit is a list of `PlainGarment`s from `research/keel-wardrobe`, and nothin
     kit.push(polo().coloured(0x203A5C,0xFFFFFF,0xFFFFFF).undone(1));kit.push(shorts().coloured(0xE8E4DA,0,0));
     dress(a,outfit_of(kit),p);
 
-`outfit_of` takes them in any order, and adds close shorts and a close top wherever the list leaves somebody without.
+`outfit_of` takes them in any order, and adds close shorts and a close top wherever the list leaves somebody without. A suit is such a list too: `suit_jacket()`, `double_breasted_jacket()` or `evening_jacket()` with
+`shirt().undone(1)` and trousers of the jacket's colour. Where a list has more than one thing that opens, the closest cut goes on first, tucked in, and each looser one is let out over it. What the outer one hides is then left out (`shown_past`, in
+keel-wardrobe `lib/hose.cap`): each corner of the shirt looks all round for a way out past the jacket, and without one it cannot be seen, so it cannot poke through either. The shirt stays at the neck, down the front and at the cuffs. `stands_in(camera,a,o,p)`, in
+`lib/stands_in.cap`, puts somebody and the whole outfit in front of a camera; `programs/suit_seen.cap` photographs suits. The jackets themselves come from the ships' crews (`lib/tailored.cap` and `lib/suits.cap` in keel-wardrobe).
 
 How often anybody wears anything is supposed, not measured. A top and trousers that are both near the colour of skin (`like_skin`, a broad range set by eye) are never worn together: from far off they looked like nothing at all.
 

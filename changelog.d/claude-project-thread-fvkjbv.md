@@ -23,3 +23,7 @@
   of the fold between a heavy belly and the thighs when their wearer runs.
 - Dancers' tights on Keel's people are dyed to match each wearer's own skin, run in one line over the knee, and are left out where a
   leotard or a shoe covers them, so that they cannot come through; there is a pair cut to go into shoes.
+- Keel's people can wear suits: a plain, a double-breasted and an evening jacket, over a buttoned shirt that shows only at the neck,
+  down the front and at the cuffs. Any list of clothes can have a shirt and a jacket in it, and each goes on over the last.
+- Polo shirts hang in softer folds, as knitted cotton does, and no waistband shows through one in a still picture; tights no longer
+  make a ridge at the waist under a leotard.
