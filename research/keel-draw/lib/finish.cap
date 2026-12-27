@@ -1,6 +1,6 @@
 // The finish a camera gives: hollows darkened, a glow about what is bright, and the curve and colour of film. From research/keel-live/light.js.
 
-// Constants of the hollows: the part of the picture that this eye has; near, far, and half how wide and high it sees; one dot, and near and far of what is held close.
+// Constants of the hollows: the part of the picture that this eye has; near, far, and half how wide and high it sees; two dots, and how many dots there are; and near and far of what is held close.
 // Hollows are worked out from depth alone at half size: how much of the sky each dot could see past what stands close about it, near and far.
 const int DR_FRONT = 60;                   // depths under this, in thousandths, are things held close, drawn in a slice of their own
 KeelTone dr_away(KeelShade s, KeelTone d) {
@@ -11,7 +11,10 @@ KeelTone dr_away(KeelShade s, KeelTone d) {
     return near.times(far).over(far.minus(e.times(far.minus(near))));
 }
 KeelTone dr_hollow_deep(KeelShade s, KeelTone u) { KeelTone pane = s.constant(0); return s.see_level(0, dr_flat(pane.x().plus(u.x().times(pane.z())), pane.y().plus(u.y().times(pane.w()))), s.number(0)).x(); }
-KeelTone dr_spot(KeelShade s, KeelTone u, KeelTone mine) {
+// What is seen at the middle of the dot that a place falls in: a place between dots, with one dot's depth, would seem to lie above or below its own ground.
+KeelTone dr_spot(KeelShade s, KeelTone place, KeelTone mine) {
+    KeelTone dots = s.constant(2);
+    KeelTone u = place.times(dots.part("zwzw")).floor().add(500).times(dots.part("xyxy")).by(500);
     KeelTone d = dr_hollow_deep(s, u);
     KeelTone other = d.under(DR_FRONT).minus(mine).bare().above(500);
     KeelTone z = dr_away(s, d);
@@ -26,7 +29,7 @@ export KeelShade dr_hollow_pixels(int slices, int steps) {
     KeelShade s = keel_pixels(1, 3, see);
     KeelTone one = s.number(1000);
     KeelTone zero = s.number(0);
-    KeelTone at = s.input(0).times(s.three(1000, 1000, 0));
+    KeelTone at = s.input(0).plus(s.constant(2).by(250)).times(s.three(1000, 1000, 0));      // the middle of a dot, not where four meet
     KeelTone d0 = dr_hollow_deep(s, at);
     KeelTone mine = d0.under(DR_FRONT);
     KeelTone z = dr_away(s, d0);

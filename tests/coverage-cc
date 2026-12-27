@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# coverage-cc ARGS...: the C compiler of tests/coverage.py (gcc --coverage). A link is made as every
+# Capstan program's is, static-pie against musl by tools/capstan-cc (a program linked any other way
+# refuses to run), with musl-gcc driving COVERAGE_CC (default gcc, whose gcov reads the profiles)
+# and with tests/coverage_musl.c, which gives GCC's gcov runtime the glibc entry points it calls.
+# Anything else (preprocessing, compiling to an object, --version) is COVERAGE_CC's own. Linux only.
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+real="${COVERAGE_CC:-gcc}"
+for a in "$@"; do
+  case "$a" in -c|-E|-S|-M|-MM|-fsyntax-only|--version|-dumpversion|-dumpmachine|-v) exec "$real" "$@" ;; esac
+done
+if ! command -v musl-gcc >/dev/null 2>&1; then
+  echo "coverage-cc: instrumented programs are linked static-pie against musl, as every Capstan program is (decision 9 of 15 December 2026), and musl-gcc was not found; to fix it, install musl (Debian and Ubuntu: apt-get install musl-tools)" >&2
+  exit 2
+fi
+tmp="$(mktemp -d)"
+trap 'rm -rf -- "$tmp"' EXIT
+REALGCC="$real" musl-gcc -O2 -w -c "$ROOT/tests/coverage_musl.c" -o "$tmp/coverage_musl.o"
+REALGCC="$real" CAPSTAN_MUSL_CC=musl-gcc "$ROOT/tools/capstan-cc" "$@" "$tmp/coverage_musl.o"

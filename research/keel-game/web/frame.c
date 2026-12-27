@@ -3,6 +3,7 @@
  *
  * What a call makes is dropped at the next, except by open and take, which make a game. A page makes a new one of these for every save that it opens, and
  * goes on with the old one if the save is refused, so memory never grows. */
+#define CAP_PROGRAM_ENTRY      /* a page has no program to begin, so no process to check first */
 #include "capstan_rt.h"
 static int64_t *cap_validate_int(CapStr *t) { /* the same as the Capstan runtime's: plain decimal in 64 bits, with no leading noughts and no "-0" */
     int64_t i = 0, v = 0; bool less = false;

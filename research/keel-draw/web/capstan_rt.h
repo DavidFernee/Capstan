@@ -3,6 +3,7 @@
  * one stops the program. What a picture makes is dropped at the next; what loading makes is kept, and swept between calls (cap_tidy).
  * This is NOT the Capstan runtime and carries none of its assurance. */
 #ifndef CAPSTAN_WEB_SHIM_H
+#define CAP_PROGRAM_ENTRY      /* a page has no program to begin */
 #define CAPSTAN_WEB_SHIM_H
 #include <stdint.h>
 #include <stdbool.h>

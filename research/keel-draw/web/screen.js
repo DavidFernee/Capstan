@@ -24,26 +24,27 @@ vec4 unit_(vec4 a){ float l=dot(a.xyz,a.xyz); return l>0.?vec4(a.xyz*inversesqrt
 vec4 smooth_(vec4 a,vec4 b,vec4 x){ vec4 t=clamp((x-a)*inverse_(b-a),0.,1.); return t*t*(3.-2.*t); }
 vec4 dice_(vec4 a){ uvec3 v=uvec3(ivec3(floor(a.xyz+.5)))*1664525u+1013904223u; v.x+=v.y*v.z; v.y+=v.z*v.x; v.z+=v.x*v.y; v^=v>>16u; v.x+=v.y*v.z; v.y+=v.z*v.x; v.z+=v.x*v.y; return vec4(vec3(v>>8u)/16777215.,0.); }
 `;
+const MOST_WORK = 400000;      // as lib/shade.cap has it: steps, each counted as often as it can be done for one pixel
 const said = x => { const s = Number(x).toPrecision(10); return /[.e]/.test(s) ? s : s + '.'; }, WIDE = 2 ** -32;
 // One shade, as lib/shade.cap tells it, from l[k] on; gives its words and where it ends.
 function read(l, k, pixel) {
   const next = () => k < l.length ? l[k++] : bad('it ends too soon'), upto = (n, why) => { const v = next(); return v >= 0 && v <= n ? v : bad(why); };
   const inputs = upto(12, 'inputs'), outputs = upto(12, 'outputs'), constants = upto(320, 'constants'), steady = next(), seen = [], fixed = []; for (let n = upto(12, 'pictures'); n--;) seen.push(upto(3, 'a kind of picture'));
   for (let n = upto(4096, 'fixed numbers'); n--;) { const v = []; for (let j = 0; j < 4; j++) v.push(said(next() + (next() >>> 0) * WIDE)); fixed.push(`vec4(${v})`); }
-  const temps = upto(6000, 'steps'), steps = upto(6000, 'steps'); if (k + steps * 6 > l.length) bad('it ends too soon'); const made = new Uint8Array(temps), out = []; let deep = 0;
+  const temps = upto(6000, 'steps'), steps = upto(6000, 'steps'); if (k + steps * 6 > l.length) bad('it ends too soon'); const made = new Uint8Array(temps), out = [], blocks = []; let turns = 1, work = 0;
   const named = c => { const i = c & 65535, kind = c >> 16 & 7, order = c >> 19 & 255; if (c < 0 || c >> 29) bad('an operand'); let s; if (kind === 0) s = i < temps && made[i] ? 't' + i : bad('a step before it is made'); else if (kind === 1) s = fixed[i] || bad('a fixed number'); else if (kind === 2) s = i < constants ? i < 64 ? `F[${i}]` : `K[${i - 64}]` : bad('a constant'); else if (kind === 3) s = i < inputs ? pixel ? 'v_' + i : i < 4 ? 'a' + i : `r${i - 4}` : bad('an input'); else s = pixel ? 'gl_FragCoord' : 'vec4(float(gl_VertexID),float(gl_InstanceID),0.,0.)';
     if (order !== 228) s += '.' + [0, 2, 4, 6].map(j => 'xyzw'[order >> j & 3]).join(''); if (c >> 28 & 1) s = `abs(${s})`; return c >> 27 & 1 ? `(-${s})` : s; };
   const fresh = (i, s) => { if (i < 0 || i >= temps || made[i]) bad('a result'); made[i] = 1; out.push(`vec4 t${i}=${s};`); }, whole = (v, n) => Number.isInteger(v) && v >= 0 && v < n ? v : bad('a number too large');
-  for (let n = 0; n < steps; n++, k += 6) { const [what, to, a, b, c, d] = l.subarray(k, k + 6);
+  for (let n = 0; n < steps; n++, k += 6) { const [what, to, a, b, c, d] = l.subarray(k, k + 6); if ((work += turns) > MOST_WORK) bad('more work for one pixel than a shader may have');
     if (WORDS[what]) { if ((what === 22 || what === 23) && !pixel) bad('a neighbour'); fresh(to, WORDS[what](...[a, b, c, d].slice(0, ARGS[what]).map(named))); continue; }
     if (what >= 29 && what <= 33) { const i = whole(a, seen.length), kind = seen[i], p = named(b) + (kind ? '.xyz' : '.xy'), flat = kind === 2 ? 'xyz' : 'xy'; if ((what === 32) !== (kind === 3) || what === 33 && kind || what === 29 && !pixel) bad('a way of looking');
       fresh(to, what === 29 ? `texture(s${i},${p})` : what === 30 ? `textureLod(s${i},${p},${named(c)}.x)` : what === 31 ? `textureGrad(s${i},${p},${named(c)}.${flat},${named(d)}.${flat})` : what === 32 ? `vec4(textureLod(s${i},${p},0.))` : `texelFetch(s${i},clamp(ivec2(floor(${p})),ivec2(0),textureSize(s${i},0)-1),0)`); }
     else if (what === 34) { whole(b, constants); whole(c, constants - b + 1); if (!c || b < 64 && b + c > 64) bad('constants'); fresh(to, `${b < 64 ? 'F' : 'K'}[${b < 64 ? b : b - 64}+clamp(int(floor(${named(a)}.x)),0,${c - 1})]`); }
     else if (what === 35) { if (!made[whole(to, temps)]) bad('a step before it is made'); out.push(`t${to}=${named(a)};`); }
-    else if (what === 36) { if (a < 1 || a > 128) bad('a repeat'); deep++; out.push(`for(int i${n}=0;i${n}<${whole(a, 129)};i${n}++){`); fresh(to, `vec4(float(i${n}))`); }
-    else if (what === 37) { deep++; out.push(`if(${named(a)}.x>0.){`); } else if (what === 38) { if (!deep) bad('a block'); out.push('}else{'); } else if (what === 39) { if (!deep--) bad('a block'); out.push('}'); }
+    else if (what === 36) { if (a < 1 || a > 128) bad('a repeat'); blocks.push(a); turns *= a; out.push(`for(int i${n}=0;i${n}<${whole(a, 129)};i${n}++){`); fresh(to, `vec4(float(i${n}))`); }
+    else if (what === 37) { blocks.push(0); out.push(`if(${named(a)}.x>0.){`); } else if (what === 38) { if (blocks.pop() !== 0) bad('a block'); blocks.push(1); out.push('}else{'); } else if (what === 39) { if (!blocks.length) bad('a block'); turns /= blocks.pop() || 1; out.push('}'); }
     else if (what === 40 && pixel) out.push(`if(${named(a)}.x>0.) discard;`); else if (what === 41 && !pixel) out.push(`gl_Position=${named(a)};`); else if (what === 42 && !pixel) out.push(`v_${whole(to, outputs)}=${named(a)};`); else if (what === 43 && pixel) out.push(`o_=${named(a)};`); else bad('a step of no known kind'); }
-  if (deep) bad('a block left open'); return { k, inputs, outputs, constants, steady, seen, body: out.join('\n') };
+  if (blocks.length) bad('a block left open'); return { k, inputs, outputs, constants, steady, seen, body: out.join('\n') };
 }
 const ROWS = [0, 1, 2, 3].map(i => `layout(location=${4 + i}) in vec4 r${i};`).join('');
 function words(c, p) {
@@ -73,7 +74,7 @@ function open(canvas, set = {}) {
     const vao = gl.createVertexArray(); gl.bindVertexArray(vao); buffer(gl.ARRAY_BUFFER, corners); const at = layout === 3 ? [gl.SHORT, 24, 8, 4, 12] : layout === 2 ? [gl.INT, 20, 12, 4, 16] : [gl.SHORT, 12, 6, 2, 8]; gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, layout === 3 ? 4 : 3, at[0], false, at[1], 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, at[3], gl.BYTE, true, at[1], at[2]); gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, at[1], at[4]);
     if (bones) { buffer(gl.ARRAY_BUFFER, bones); gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 4, gl.UNSIGNED_BYTE, false, 4, 0); } for (let j = 4; j < 8; j++) gl.vertexAttribDivisor(j, 1);
     if (layout === 3) { gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 4, gl.UNSIGNED_BYTE, false, 24, 16); gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 4, gl.UNSIGNED_BYTE, true, 24, 20); gl.vertexAttribDivisor(4, 0); }
-    gl.bindVertexArray(null); const wide = indices instanceof Uint32Array; shapes[i] = { vao, index: indices.length ? buffer(gl.ELEMENT_ARRAY_BUFFER, indices) : null, n: indices.length, kind: wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, size: wide ? 4 : 2, rows: null, from: -1, layout };
+    gl.bindVertexArray(null); const wide = indices instanceof Uint32Array; shapes[i] = { vao, index: indices.length ? buffer(gl.ELEMENT_ARRAY_BUFFER, indices) : null, n: indices.length, kind: wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, size: wide ? 4 : 2, rows: null, from: -1, layout, corners: corners.byteLength / at[1], top: indices.reduce((a, b) => Math.max(a, b), -1) };
   }
   function picture(i, kind, form, w, h, d, levels, wrap, smooth) {
     if (kind < 0 || kind > 3 || !FORMS[form] || (form === 3) !== (kind === 3 || smooth === 2) || w < 1 || h < 1 || d < 1 || w > 8192 || h > 8192 || d > 256 || levels < 1 || levels > 14) bad('a picture'); const t = gl.createTexture(), K = KINDS[kind]; gl.activeTexture(gl.TEXTURE15); gl.bindTexture(K, t); const f = FORMS[form][0];
@@ -102,7 +103,7 @@ function open(canvas, set = {}) {
   function draw(p, s, x, first, n, r, from, copies, how) {
     const q = own(programs, p, 'a program'); if (!now || n < 0 || first < 0 || copies < 1 || copies > 1 << 20 || n > 1 << 24 || how < 0 || how > 511) bad('a drawing'); if (!q.ready) ready(q); else gl.useProgram(q.g);
     for (let j = 0; j < 2; j++) if (q.stamp[j] !== stamp[j]) { q.stamp[j] = stamp[j]; const m = j ? Math.max(q.n - 64, 1) : 64; if (q.at[j]) gl.uniform4fv(q.at[j], held[j], 0, m * 4); } q.seen.forEach((kind, i) => { const o = pictures[looks[i]]; if (!o || o.kind !== kind) bad('a shader that looks at a picture it was not given'); }); put(how); const mode = [gl.TRIANGLES, gl.TRIANGLE_STRIP, gl.LINES][how >> 7] ?? bad('a drawing');
-    if (s < 0) { gl.bindVertexArray(none); gl.drawArraysInstanced(mode, first, n, copies); return; } const S = own(shapes, s, 'a shape'), X = own(shapes, x, 'a shape'), R = r < 0 ? null : r === 0 ? stream || bad('rows') : own(rows, r, 'rows'); if (R && S.layout === 3 || first + n > X.n || from < 0 || R && from + copies > R.n) bad('more than there is'); gl.bindVertexArray(S.vao);
+    if (s < 0) { gl.bindVertexArray(none); gl.drawArraysInstanced(mode, first, n, copies); return; } const S = own(shapes, s, 'a shape'), X = own(shapes, x, 'a shape'), R = r < 0 ? null : r === 0 ? stream || bad('rows') : own(rows, r, 'rows'); if (R && S.layout === 3 || first + n > X.n || X.top >= S.corners || from < 0 || R && from + copies > R.n) bad('more than there is'); gl.bindVertexArray(S.vao);
     if (R && (S.rows !== R || S.from !== from)) { gl.bindBuffer(gl.ARRAY_BUFFER, R.b); for (let j = 0; j < 4; j++) { gl.enableVertexAttribArray(4 + j); gl.vertexAttribPointer(4 + j, 4, gl.INT, false, 64, from * 64 + j * 16); } S.rows = R; S.from = from; } gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, X.index); gl.drawElementsInstanced(mode, n, X.kind, first * X.size, copies);
   }
   const taken = (l, k, n) => { if (n < 0 || k + n > l.length) bad('it ends too soon'); return l.subarray(k, k + n); };

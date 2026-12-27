@@ -641,7 +641,9 @@ void dr_shared(KeelScene s, DrEye e, List<int> now, DrParts b, int clock, DrCast
     o.constant(DR_PANE, e.px * DR_ONE / c.wide, e.py * DR_ONE / c.high, e.pw * DR_ONE / c.wide, e.ph * DR_ONE / c.high);
     int mirrors = 0;
     if (s.fine.mirror > 0 && s.fine.samples > 1) { mirrors = DR_ONE; }
-    o.constant(DR_RANGE, exactly(s.near), exactly(s.far), mirrors, 0);
+    int thin = DR_ONE / 2;                                                          // a leaf's edge is there or not, or is there in part of a dot
+    if (s.fine.samples > 1) { thin = DR_ONE * 3 / 100; }
+    o.constant(DR_RANGE, exactly(s.near), exactly(s.far), mirrors, thin);
     dr_row(o, DR_RAY, e.ahead, DR_ONE, 0);
     dr_row(o, DR_RAY + 1, e.right, dr_inverse(e.lens_x), 0);
     dr_row(o, DR_RAY + 2, e.up, dr_inverse(e.lens_y), 0);
@@ -953,7 +955,7 @@ void dr_finish(KeelScene s, List<DrEye> eyes, int clock) {
             DrEye e = eyes[i];
             o.constant(0, e.px * DR_ONE / c.wide, e.py * DR_ONE / c.high, e.pw * DR_ONE / c.wide, e.ph * DR_ONE / c.high);
             o.constant(1, exactly(s.near), exactly(s.far), dr_inverse(e.lens_x), dr_inverse(e.lens_y));
-            o.constant(2, 2 * DR_ONE / e.pw, 2 * DR_ONE / e.ph, 0, 0);
+            o.constant(2, 2 * DR_ONE / e.pw, 2 * DR_ONE / e.ph, e.pw * DR_ONE, e.ph * DR_ONE);
             o.to_part(c.hollow, e.px / 2, e.py / 2, e.pw / 2, e.ph / 2);
             o.fill_with(p.hollow, KeelLay.Finish);
         }
