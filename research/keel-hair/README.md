@@ -144,14 +144,14 @@ int up=t.rides(hair,own.is_);                                 // how much higher
 c.stand(t.pressed(hair,goes_out_behind(own.cut_)));           // tails and plaits go out by the opening in the back of a cap; loose hair only swells there
 ```
 
-Every place of a hair keeps its direction from a point inside the head and is brought nearer to the skin, so hairs keep their order and none comes through the cloth. `onto/hat_checks.cap` counts them, in a plain hat with 7 mm to spare, with and without an opening:
+Every place of a hair keeps its direction from a point inside the head and is brought nearer to the skin, so hairs keep their order and none comes through the cloth. Below the edge hair leaves the band lying flat and opens out from there, late for straight hair and soon for coils (`hat_press_for` takes the curl); a tail goes out by the opening only on its way down from its tie, and hangs from there. The hats thread wrote these two. `onto/hat_checks.cap` counts them, in a plain hat with 7 mm to spare, with and without an opening:
 
 | | Places of its hairs over the edge | Through the hat | If it were not pressed | The hat rides up |
 |---|---|---|---|---|
-| Textured crop | 592,695 | 0 | 179,735 | 0 mm |
-| Long layers | 831,723 | 0 | 476,209 | 0 mm |
-| Afro | 3,860,743 | 0 | 3,410,217 | 10 mm |
-| Ponytail | 2,251,203 | 0; 74 beside the opening | 1,090,142 | not checked |
+| Textured crop | 592,700 | 0 | 179,735 | 0 mm |
+| Long layers | 832,678 | 0 | 476,209 | 0 mm |
+| Afro | 3,862,557 | 0 | 3,410,217 | 10 mm |
+| Ponytail | 2,251,255 | 0; 4 beside the opening | 1,090,142 | not checked |
 
 Looked at in the hats thread's own cap, beanie and sun hat (#1424) on an afro, long layers, a crop, a ponytail and box braids. How far a hat rides up is worked out from how much hair there is, but how closely each type packs, and that a hat finds 2 mm of room for every 3 it goes up, are judged. It is a shape and not a force: hair does not keep the hat's mark when it comes off, and a high bun or a very large style is flattened where a real one would not fit. `strap` is how high the strap across the foot of a cap's opening is: a tail goes out over it, and hair swells only above it. The hats library (#1435) calls this.
 
