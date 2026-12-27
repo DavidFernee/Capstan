@@ -6,7 +6,7 @@
 #define API(name) __attribute__((export_name(#name)))
 #define WIDE 2880
 #define HIGH 1620
-static CapStr *font[4]; static CapList *fonts, *sea_is; static cv_St_Tv *tv; static cv_St_Pixmap *screen, *sea; static uint8_t *out; static char said[1024];
+static CapStr *font[4]; static CapList *fonts, *sea_is; static cv_St_Tv *tv; static cv_St_Pixmap *screen, *sea, *sheet; static uint8_t *out; static char said[1024];
 static void ready(void) { if (!tv) cap_stop(-6); }
 API(begin) void begin(void) { cap_top = ((uintptr_t)&__heap_base + 15) & ~(uintptr_t)15; cap_init_globals(); }
 API(room) char *room(int k, int n) { if (k < 0 || k > 3 || n < 0) cap_stop(-8); font[k] = cap_alloc(sizeof(CapStr) + (size_t)n + 1); font[k]->len = n; return font[k]->data; }
@@ -14,7 +14,7 @@ API(open) int open_(int now) {
     fonts = cap_list_new();
     for (int i = 0; i < 4; i++) { cv_St_Font *f = cv_fn_font_load(font[i]); if (!f) return 0; cap_list_push(fonts, cap_vp(f)); }
     sea_is = cap_list_new(); cap_list_push(sea_is, cap_vi(-1));
-    screen = cv_fn_new_pixmap(WIDE, HIGH); sea = cv_fn_new_pixmap(WIDE, HIGH); out = cap_alloc((size_t)WIDE * HIGH * 4);
+    screen = cv_fn_new_pixmap(WIDE, HIGH); sea = cv_fn_new_pixmap(WIDE, HIGH); sheet = cv_fn_new_pixmap(cv_g_SHEET_W, cv_g_SHEET_H); out = cap_alloc((size_t)WIDE * HIGH * 4);
     tv = cv_fn_tv_open(now); return 1;
 }
 /* A press changes only numbers the television already keeps, so what it made to decide is dropped. */
@@ -34,7 +34,7 @@ API(where) int where(void) { ready(); return (int)tv->cv_f_screen; }
 static CapStr *once(bool dry) {
     cv_St_Pen *p = cap_alloc(sizeof *p); p->cv_f_cv = cv_fn_new_canvas(screen); p->cv_f_fonts = fonts;
     if (dry) cv_fn_Canvas__push_clip(p->cv_f_cv, cv_fn_rect(0, 0, 0, 0));
-    return cv_fn_tv_draw(p, tv, sea);
+    return cv_fn_tv_draw(p, tv, sea, sheet);
 }
 static int64_t kept(void) { int64_t n = 0; for (int64_t i = 0; i < fonts->len; i++) { cv_St_Font *a = fonts->items[i].p; n = n * 100003 + a->cv_f_cached + (int64_t)(uintptr_t)a->cv_f_cache; } return n; }
 API(draw) uint8_t *draw(void) {
@@ -48,6 +48,10 @@ API(draw) uint8_t *draw(void) {
     if (kept() == was) cap_top = m;
     return out;
 }
+/* The games' covers come in once, as red, green, blue and alpha, where the picture goes out. */
+API(covers_room) uint8_t *covers_room(void) { ready(); if (cv_g_SHEET_W * cv_g_SHEET_H > WIDE * HIGH) cap_stop(-7); return out; }
+API(covers) void covers(void) { ready(); for (int i = 0; i < cv_g_SHEET_W * cv_g_SHEET_H; i++) sheet->cv_f_px->items[i].i = 0xFF000000ll | (int64_t)out[i * 4] << 16 | (int64_t)out[i * 4 + 1] << 8 | out[i * 4 + 2]; }
+API(wanted) int wanted(void) { ready(); return (int)cv_fn_tv_page_wanted(tv); }
 API(words) const char *words(void) { return said; }
 API(used) int used(void) { return (int)(cap_top >> 20); }
 API(stopped) int stopped(void) { return cap_stopped_at; }

@@ -1,7 +1,8 @@
 # Schooner's home screen and files
 
 David chose Horizon, the harbour at dusk, as the pilot on 27 December 2026. The working version is in
-[`pilot/`](pilot/README.md). The three still directions it was chosen from are below.
+[`pilot/`](pilot/README.md), the television in [`tv/`](tv/README.md), and the games in
+[`games/`](games/README.md). The three still directions it was chosen from are below.
 
 ## The three directions
 

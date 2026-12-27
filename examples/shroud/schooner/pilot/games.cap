@@ -1,0 +1,114 @@
+// The Game Library's window: a wall of covers, and a page about each game.
+//
+// Until a game is packaged for Schooner this can only say so and point to the page where it
+// runs now. What a packaged game could reach is the same short list for all of them, because
+// a package has no way to ask for more.
+
+const int TABS_H = 62;
+
+int wall_cols(Win v) { if (v.w < 560) { return 2; } if (v.w < 860) { return 3; } return 4; }
+
+export void draw_games(Screen s) {
+    Desk d = s.d; Win v = d.wins[AT_GAMES];
+    s.start(v.w, v.h);
+    s.band(AT_GAMES, "");
+    if (d.game >= 0) { game_page(s, v); return; }
+    int x = 28; if (d.narrow()) { x = 16; }
+    int at = x;
+    for (int i = 0; i < SHELVES; i += 1) {
+        bool on = d.game_shelf == i; int f = SANS; int c = GREY;
+        if (on) { f = SANS_BOLD; c = NAVY; }
+        string name = shelf_name(i);
+        int w = 104; if (i == SHELF_PLAY) { w = 78; } if (i == SHELF_WATCH) { w = 92; }
+        s.p.say(name, at, BAND + 37, f, 156, c, AT_LEFT);
+        if (on) { s.p.area(at, BAND + 46, w - 26, 3, 0xFFC2541E); }
+        s.spot(at - 8, BAND + 14, w - 4, 40, ACT_SHELF, i, $"{name}, {shelf_count(i)} games", on);
+        at += w;
+    }
+    if (!d.narrow()) { s.p.say($"{shelf_count(d.game_shelf)} here", v.w - x, BAND + 37, SANS, 138, GREY, AT_RIGHT); }
+    int y0 = BAND + TABS_H; int foot = v.h; if (!d.narrow()) { foot = v.h - 11; }
+    s.within(0, y0, v.w, foot - y0);
+    int cols = wall_cols(v); int gap = 18; if (d.narrow()) { gap = 12; }
+    int cw = (v.w - 2 * x - (cols - 1) * gap) / cols; int ch = cw * 5 / 8; int rise = ch + 58;
+    int n = 0;
+    for (int i = 0; i < GAMES; i += 1) {
+        if (!on_shelf(i, d.game_shelf)) { continue; }
+        int px = x + (n % cols) * (cw + gap); int y = y0 + 6 + (n / cols) * rise - d.game_scroll;
+        n += 1;
+        if (y >= foot || y + rise <= y0) { continue; }
+        Game g = game(i);
+        cover(s.p.cv, s.covers, i, px, y, cw, ch);
+        s.fit(g.name, px, y + ch + 20, cw, SANS_BOLD, 146, NAVY);
+        s.fit(g.line, px, y + ch + 38, cw, SANS, 130, GREY);
+        s.spot(px - 4, y - 4, cw + 8, ch + 50, ACT_GAME, i, $"{g.name}. {g.line}", false);
+    }
+    s.without();
+    d.game_deep = int_max(0, (n + cols - 1) / cols * rise + 12 - (foot - y0));
+}
+
+int part(Screen s, string head, string words, int x, int y, int w) {
+    if (words == "") { return y; }
+    s.p.say(head, x, y, SANS_BOLD, 134, GREY, AT_LEFT);
+    return s.p.prose(words, x, y + 21, w, 20, SANS, 146, NAVY) + 14;
+}
+
+void game_page(Screen s, Win v) {
+    Desk d = s.d; Game g = game(d.game);
+    int x = 28; if (d.narrow()) { x = 16; }
+    s.ring_button("All games", "Back to all games", x, BAND + 14, 104, 34, NAVY, ACT_GAME, -1);
+    int y0 = BAND + TABS_H; int foot = v.h; if (!d.narrow()) { foot = v.h - 11; }
+    s.within(0, y0, v.w, foot - y0);
+    int y = y0 + 6 - d.game_scroll;
+    bool one = v.w < 760;
+    int cw = (v.w - 2 * x - 36) * 50 / 100; if (one) { cw = v.w - 2 * x; }
+    int ch = cw * 5 / 8;
+    cover(s.p.cv, s.covers, d.game, x, y, cw, ch);
+    // What it can reach goes under the picture on a wide window, last on a narrow one.
+    int tx = x + cw + 36; int tw = v.w - x - tx; int t = y + 26; int low = y + ch + 34;
+    if (one) { tx = x; tw = cw; t = y + ch + 38; }
+    int big = 270; if (d.narrow()) { big = 220; }
+    t = s.p.prose(g.name, tx, t, tw, 31, SANS_BOLD, big, NAVY) + 2;
+    t = s.p.prose(g.about, tx, t, tw, 22, SANS, 156, NAVY) + 8;
+    s.button("Open its page", tx, t - 12, 168, 42, 0xFF1F5C6B, WHITE, ACT_PLAY, d.game);
+    t = s.p.prose("It isn’t packaged for Schooner yet, so this opens the page it runs on now, outside Schooner.", tx, t + 50, tw, 19, SANS, 136, RUST) + 16;
+    t = part(s, "Controls", g.hands, tx, t, tw);
+    t = part(s, "Please note", g.made, tx, t, tw);
+    if (one) { low = t + 6; }
+    int half = (cw - 20) / 2;
+    s.p.say("Once it is packaged", x, low, SANS_BOLD, 156, NAVY, AT_LEFT);
+    int a = reach(s, "It can use", "Its own window|Sound|Your controls, while it is in front|A clock that counts play|Its own saved games", true, x, low + 28, half);
+    int b = reach(s, "It has no way to reach", "Your things|The network|The camera and microphone|Other programs|Another game’s saves", false, x + half + 20, low + 28, half);
+    int deep = int_max(int_max(a, b), t);
+    s.without();
+    d.game_deep = int_max(0, deep + d.game_scroll - foot + 10);
+}
+
+// A list with a tick or a bar beside each, so that it can be read without the colours.
+int reach(Screen s, string head, string all, bool can, int x, int y, int w) {
+    s.p.say(head, x, y, SANS_BOLD, 134, GREY, AT_LEFT);
+    int at = y + 24; int from = 0;
+    for (int i = 0; i <= all.len(); i += 1) {
+        if (i < all.len() && all.at(i) != 124) { continue; }
+        if (can) { s.p.line(x * 10 + 10, at * 10 - 45, x * 10 + 45, at * 10 - 10, 18, 0xFF2F7D5B); s.p.line(x * 10 + 42, at * 10 - 10, x * 10 + 110, at * 10 - 95, 18, 0xFF2F7D5B); }
+        else { s.p.line(x * 10 + 10, at * 10 - 48, x * 10 + 110, at * 10 - 48, 20, RUST); }
+        at = s.p.prose(all.slice(from, i), x + 20, at, w - 20, 18, SANS, 140, NAVY) + 5;
+        from = i + 1;
+    }
+    return at;
+}
+
+export void games_act(Desk d, int what, int n) {
+    if (what == ACT_SHELF && n >= 0 && n < SHELVES) { d.game_shelf = n; d.game = -1; d.game_scroll = 0; }
+    if (what == ACT_GAME && n < GAMES) {
+        if (n >= 0) { d.game_was = d.game_scroll; d.game_scroll = 0; d.game = n; }
+        else if (d.game >= 0) { d.game = -1; d.game_scroll = d.game_was; }
+    }
+    // The page reads this once, straight after the press, and clears it.
+    if (what == ACT_PLAY && n >= 0 && n < GAMES && d.game == n) { d.game_wanted = n; }
+    if (what == ACT_SHELF || what == ACT_GAME) { d.wins[AT_GAMES].dirty = true; }
+}
+
+export void games_roll(Desk d, int by) {
+    d.game_scroll = clamp(d.game_scroll + by, 0, d.game_deep);
+    d.wins[AT_GAMES].dirty = true;
+}

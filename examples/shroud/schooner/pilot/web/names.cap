@@ -1,10 +1,16 @@
 // The page calls the pilot's functions; nothing here runs. A program must have a main, and
 // this one names every function the page needs so that none is left out.
 int main() {
-    if (let s = open_screen(1440, 860, 1120 * 760, taint(""), taint(""), taint(""))) {
+    if (let s = open_screen(1440, 860, 1120 * 760, taint(""), taint(""), taint(""), taint(""))) {
         screen_size(s, 1440, 860); put_time(s, 0, 0, 1, 0);
-        press(s, 0, 0); move(s, 0, 0, 0); roll(s, 0, 0); type(s, 0, taint(""), 0);
+        press(s, 0, 0); move(s, 0, 0, 0); roll(s, 0, 0, 0); if (later(s)) { println(escape_log(words_in(s, 1))); } type(s, 0, taint(""), 0);
         own_picture(s, harbour(DUSK, THUMB_W, THUMB_H, 142));
+        harbour_print(s, 0, blank(1, 1));
+        if (let b = background_from(taint(""))) {
+            Living v = living(b, 10, 10); List<Tainted int> r = print_room(v, 0); print_settled(v, 0); Pixmap p = blank(1, 1); println($"{r.len()}");
+            back_at(v, p, 0, 0, 0, 1, 1); water_at(v, p, 0); shore_fine(v, p, 1); Box x = afloat_box(v, b.moves[0]); if (beats(b.moves[0])) { x = beat_box(v, b.moves[0]); } afloat_at(v, 0, p, 1, x.x); living_all(v, p, 0); v.calm = s.d.calm;
+        }
+        show_covers(s, blank(1, 1)); println($"{page_wanted(s)}");
         List<Layer> l = layers(s);
         draw(s, l[0].id); settled(s);
         println($"{s.d.scene()}");

@@ -11,16 +11,16 @@ export const int TV_HIGH = 810;
 const int INK = 0xFF0A1A22;
 const int PANEL = 0xF00D252E;
 const int PANEL_UP = 0xFF17363F;
-const int PAPER = 0xFFF3F6F2;
-const int MIST = 0xFFC3D3D3;
-const int LAMP = 0xFFF0C87A;
+export const int PAPER = 0xFFF3F6F2;
+export const int MIST = 0xFFC3D3D3;
+export const int LAMP = 0xFFF0C87A;
 const int DEEP = 0xFF0D252E;
-const int WARN = 0xFFF2A07A;
-const int EDGE = 64;
+export const int WARN = 0xFFF2A07A;
+export const int EDGE = 64;
 const int RAIL_H = 48;
 const int SHELF_Y = 676;
 
-struct Eye {
+export struct Eye {
     Pen p;
     Tv t;
     Pixmap sea;         // the harbour, drawn once
@@ -51,7 +51,7 @@ struct Eye {
 
 // ---- the rail: the system's own strip ------------------------------------------------
 
-void tv_rail(Eye v) {
+export void tv_rail(Eye v) {
     Pen p = v.p; Tv t = v.t;
     p.area(0, 0, TV_WIDE, RAIL_H, INK);
     p.area(0, RAIL_H, TV_WIDE, 2, 0xFF2B4C56);
@@ -168,15 +168,17 @@ void shelf(Eye v) {
     p.area(0, SHELF_Y, TV_WIDE, 2, 0xFF2B4C56);
     List<Berth> l = berths();
     for (int i = 0; i < BERTHS; i += 1) {
-        int x = 60 + i * 120;
-        t.spot(x, 684, 118, 104, 2, i);
+        int x = 60 + i * 110;
+        t.spot(x, 684, 108, 104, 2, i);
         bool here = t.on(2, i);
         int c = PAPER;
-        if (here) { p.rounded(x, 686, 118, 96, 8, PANEL_UP); p.outline(x, 686, 118, 96, 8, 40, LAMP); c = PAPER; }
-        berth_mark(v, l[i], x + 37, 698, 44, c);
+        if (here) { p.rounded(x, 686, 108, 96, 8, PANEL_UP); p.outline(x, 686, 108, 96, 8, 40, LAMP); c = PAPER; }
+        berth_mark(v, l[i], x + 32, 698, 44, c);
         int face = SANS;
         if (here) { face = SANS_BOLD; }
-        p.say(l[i].name, x + 59, 770, face, 180, c, AT_MIDDLE);
+        string name = l[i].name;
+        if (i == BERTH_GAMES) { name = "Games"; }        // the whole name is above once the lamp is on it
+        p.say(name, x + 54, 770, face, 180, c, AT_MIDDLE);
     }
 }
 
@@ -190,7 +192,7 @@ const int LANE = 66;
 int minute_x(int m) { return GRID_X + (clamp(m, GUIDE_FROM, GUIDE_TO) - GUIDE_FROM) * GRID_W / (GUIDE_TO - GUIDE_FROM); }
 
 // As much of s as fits in `room` points, ending in dots if some is left off.
-string cut_to(Pen p, string s, int room, int font, int size) {
+export string cut_to(Pen p, string s, int room, int font, int size) {
     if (p.wide(s, font, size) <= room) { return s; }
     int n = s.len();
     while (n > 1) {
@@ -866,7 +868,7 @@ void signin_screen(Eye v) {
 
 // ---- all of it ----------------------------------------------------------------------
 
-void screen_of(Eye v, int s) {
+void screen_of(Eye v, int s, Pixmap covers) {
     if (s == ON_HOME) { home_screen(v); }
     if (s == ON_GUIDE) { guide_screen(v); }
     if (s == ON_PLAY) { play_screen(v, v.t.bar > 0 || v.t.held); }
@@ -881,6 +883,8 @@ void screen_of(Eye v, int s) {
     if (s == ON_PROGRAMS) { programs_screen(v); }
     if (s == ON_MATE) { mate_screen(v); }
     if (s == ON_LIKES) { likes_screen(v); }
+    if (s == ON_GAMES) { games_screen(v, covers); }
+    if (s == ON_GAME) { game_screen(v, covers); }
 }
 
 // Darkens the upper left, where the words go, thinning out to the right and downwards.
@@ -926,7 +930,8 @@ void loudness(Eye v) {
 }
 
 // Draws what is on, and returns what a person who can't see it is told.
-export string tv_draw(Pen p, Tv t, Pixmap sea) {
+// `covers` is the games' sheet, or any other picture to go without.
+export string tv_draw(Pen p, Tv t, Pixmap sea, Pixmap covers) {
     Eye v = new Eye{p: p, t: t, sea: sea, said: ""};
     if (t.screen == ON_NOTHING) { t.spot_count = 0; p.area(0, 0, TV_WIDE, TV_HIGH, 0xFF000000); return "The television is off."; }
     if (t.screen == ON_QUICK) {
@@ -934,14 +939,14 @@ export string tv_draw(Pen p, Tv t, Pixmap sea) {
         int beneath = t.back[t.depth - 1];
         int row = t.row;
         t.screen = beneath; t.row = t.rows[beneath];
-        if (beneath == ON_PLAY) { play_screen(v, false); } else { screen_of(v, beneath); }
+        if (beneath == ON_PLAY) { play_screen(v, false); } else { screen_of(v, beneath, covers); }
         t.screen = ON_QUICK; t.row = row; t.spot_count = 0;
         quick_panel(v);
         if (t.loud_bar > 0) { loudness(v); }
         return v.said;
     }
     t.spot_count = 0;
-    screen_of(v, t.screen);
+    screen_of(v, t.screen, covers);
     if (t.loud_bar > 0) { loudness(v); }
     return v.said;
 }

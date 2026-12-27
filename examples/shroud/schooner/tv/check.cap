@@ -22,7 +22,7 @@ int main() {
     must(asked_for("blah", true) == "0 of 0: ", "nonsense found something", 0);
     must(asked_for("a comedy", false) == "0 of 0: ", "Mate worked with nobody signed in", 0);
     for (int i = 0; i < SAYINGS; i += 1) { println(saying(i) + " -> " + asked_for(saying(i), true)); }
-    int kept = 0; int asks = 0; int seen = 0; int asked = 0; int out = 0;
+    int kept = 0; int asks = 0; int seen = 0; int asked = 0; int out = 0; int pages = 0;
     for (int run = 0; run < 12; run += 1) {
         Dice d = dice(run * 77 + 5);
         Tv t = tv_open(1182);
@@ -33,6 +33,7 @@ int main() {
             if (k == PRESS_POWER && d.below(5) != 0) { k = PRESS_RIGHT; }
             // As a finger might, straight to the program that asks for the camera.
             if (t.screen == ON_HOME && d.below(4) == 0) { t.open(ON_PROGRAMS); t.row = 0; t.put_col(0, 0); k = PRESS_OK; }
+            if (t.screen == ON_HOME && d.below(40) == 0) { t.row = 2; t.put_col(2, BERTH_GAMES); k = PRESS_OK; }
             if (t.screen == ON_ASK && d.below(3) != 0) { k = PRESS_RIGHT; if (t.col(0) == 1) { k = PRESS_OK; } }
             if (k == PRESS_TALK && d.below(2) == 0) { k = PRESS_DOWN; }
             // As someone might who is speaking.
@@ -64,6 +65,12 @@ int main() {
             if (k == PRESS_SCHOONER && was != ON_NOTHING && was != ON_ASK) {
                 must(t.screen == ON_HOME || t.screen == ON_SIGNIN || t.screen == ON_ASK, "the Schooner button went somewhere else", i);
             }
+            int page = tv_page_wanted(t);
+            if (page >= 0) {
+                must(was == ON_GAME && k == PRESS_OK && c == 0 && page == t.game && t.signed, "a game's page opened without being asked for", i);
+                pages += 1;
+            }
+            if (t.screen == ON_GAME) { must(on_shelf(t.game, SHELF_ALL), "a game that isn't there", i); }
             if (!t.signed) {
                 bool ok = t.screen == ON_SIGNIN || t.screen == ON_GUIDE || t.screen == ON_NOTHING || t.screen == ON_QUICK || (t.screen == ON_PLAY && t.title < 0);
                 must(ok, "something of a person's was shown with nobody signed in", i);
@@ -72,7 +79,7 @@ int main() {
             }
         }
     }
-    must(kept > 5 && asks > 200 && seen > 5 && asked > 20 && out > 500, $"not enough was reached: {kept} {asks} {seen} {asked} {out}", 0);
-    println($"ok: 48,000 presses, {asked} questions, {seen} yeses, {asks} things said to Mate, {kept} likings kept, {out} with nobody signed in");
+    must(kept > 5 && asks > 200 && seen > 5 && asked > 20 && out > 500 && pages > 50, $"not enough was reached: {kept} {asks} {seen} {asked} {out} {pages}", 0);
+    println($"ok: 48,000 presses, {asked} questions, {seen} yeses, {asks} things said to Mate, {kept} likings kept, {out} with nobody signed in, {pages} games opened");
     return 0;
 }

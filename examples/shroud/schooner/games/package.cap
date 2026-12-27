@@ -1,0 +1,230 @@
+// How a game is packaged for Schooner: the manifest, and the only way to open one.
+//
+// A package is a manifest followed by its parts, one after another. The manifest says what the
+// game is and fixes the length and SHA-384 of every part, so the digest of the manifest alone
+// stands for the whole game. That digest has to be on the list the system was given (the boot
+// and supply RFC, section 2.2: by measurement, not by who signed). It is compared before a
+// byte of the manifest is read, so a changed or unknown file never reaches the reader.
+//
+// There is no field for asking to reach anything. Every game is started with the same few
+// things (a window, sound, controls while it is in front, a clock that counts play, its own
+// saves), so neither a mistake nor a maker can ask for the network, the camera or a person's
+// files: there is nowhere in a package to write it.
+//
+// The layout, numbers most significant byte first:
+//
+//     "capstan game 1\n"
+//     name      1 byte of length, then UTF-8, 1 to 60 bytes
+//     maker     the same
+//     version   4 bytes, from 1
+//     memory    2 bytes, in MiB, 1 to 2048: how much it may use, and never more
+//     notes     2 bytes of length, then UTF-8, up to 2000 bytes: credits that must be shown
+//     parts     2 bytes, 1 to 512, then for each
+//         name    1 byte of length, then a to z, 0 to 9, "-" and ".", 1 to 48 bytes
+//         size    4 bytes, 1 byte to 64 MiB
+//         digest  48 bytes, SHA-384 of the part
+//
+// The first part is "program". The rest are in the order of their names' bytes, no name twice.
+// Nothing follows the last part's digest. So one game has one manifest: no two different files
+// say the same thing.
+
+const string PACK_MARK = "capstan game 1\n";
+const int PACK_MANIFEST_MOST = 65536;
+export const int PACK_PART_MOST = 67108864;
+export const int PACK_PARTS_MOST = 512;
+const int PACK_NAME_MOST = 60;
+const int PACK_NOTES_MOST = 2000;
+const int PACK_PART_NAME_MOST = 48;
+export const int PACK_MEMORY_MOST = 2048;
+const int PACK_DIGEST = 48;
+
+// Opaque: only open_package makes one, so to hold one is to know that it was checked.
+export opaque struct GamePackage {
+    List<Tainted int> name;         // whole characters, not bytes
+    List<Tainted int> maker;
+    List<Tainted int> notes;
+    Tainted int version;
+    Tainted int memory;
+    List<PackPart> parts;
+}
+
+export opaque struct PackPart {
+    List<Tainted int> name;
+    Tainted int size;
+    List<Tainted int> digest;
+}
+
+export opaque enum PackageOpened { Ok(GamePackage game), Error(string reason) }
+export opaque enum PartOpened { Ok(List<Tainted int> bytes), Error(string reason) }
+
+struct PackReader {
+    List<Tainted int> b;
+    Tainted int at;
+    string wrong;                   // the first thing wrong; nothing is read after it
+
+    void bad(string why) { if (self.wrong == "") { self.wrong = why; } }
+    bool fine() { return self.wrong == ""; }
+    Tainted int number(int bytes) {
+        if (self.fine() && self.at + bytes > self.b.len()) { self.bad("it stops part way"); }
+        if (!self.fine()) { return 0; }
+        Tainted int n = 0;
+        for (int i = 0; i < bytes; i += 1) { n = n * 256 + self.b[self.at + i]; }
+        self.at += bytes;
+        return n;
+    }
+    List<Tainted int> take(Tainted int n, int most) {
+        List<Tainted int> out = new List<Tainted int>();
+        if (!self.fine()) { return out; }
+        if (n > most) { self.bad("a length is too long"); return out; }
+        if (n > self.b.len() - self.at) { self.bad("it stops part way"); return out; }
+        for (int i = 0; i < most; i += 1) { if (i >= n) { break; } out.push(self.b[self.at + i]); }
+        self.at += out.len();
+        return out;
+    }
+    // Words to be shown to a person, refused if any of them could show as something else.
+    List<Tainted int> words(Tainted int n, int most, bool lines) {
+        List<Tainted int> cps = strict_utf8(self.take(n, most));
+        for (int i = 0; i < cps.len(); i += 1) {
+            if (cps[i] == 10 && lines) { continue; }
+            if (!plain_character(cps[i])) { self.bad("its words have a character that can't be shown plainly"); }
+        }
+        if (cps.len() > 0 && (cps[0] == 32 || cps[cps.len() - 1] == 32)) { self.bad("its words start or end with a space"); }
+        return cps;
+    }
+}
+
+// Whole characters from UTF-8. Anything that isn't UTF-8 written its one shortest way becomes
+// 0xFFFD, which plain_character refuses.
+List<Tainted int> strict_utf8(List<Tainted int> b) {
+    List<Tainted int> out = new List<Tainted int>();
+    Tainted int c = 0; Tainted int due = 0; Tainted int least = 0;
+    for (int i = 0; i < b.len(); i += 1) {
+        Tainted int x = b[i];
+        if (due > 0) {
+            if (x < 0x80 || x > 0xBF) { out.push(0xFFFD); return out; }
+            c = c * 64 + (x & 0x3F); due -= 1;
+            if (due == 0) {
+                if (c < least || c > 0x10FFFF || (c >= 0xD800 && c < 0xE000)) { c = 0xFFFD; }
+                out.push(c);
+            }
+        } else if (x < 0x80) { out.push(x); }
+        else if (x >= 0xC0 && x < 0xE0) { c = x & 0x1F; due = 1; least = 0x80; }
+        else if (x >= 0xE0 && x < 0xF0) { c = x & 0x0F; due = 2; least = 0x800; }
+        else if (x >= 0xF0 && x < 0xF8) { c = x & 0x07; due = 3; least = 0x10000; }
+        else { out.push(0xFFFD); return out; }
+    }
+    if (due > 0) { out.push(0xFFFD); }
+    return out;
+}
+
+// Not a control, not a mark that turns text round, joins or hides, and not damaged UTF-8.
+Tainted bool plain_character(Tainted int c) {
+    if (c < 32 || (c >= 127 && c < 160) || c == 0xFFFD || c == 0xAD || c == 0x61C || c == 0x34F || c == 0xFEFF) { return false; }
+    if ((c >= 0x2000 && c <= 0x200F) || (c >= 0x2028 && c <= 0x202F) || (c >= 0x205F && c <= 0x206F) || c == 0xA0 || c == 0x3000 || c == 0x3164 || c == 0x115F || c == 0x1160 || c == 0xFFA0) { return false; }
+    if ((c >= 0xE000 && c < 0xF900) || (c >= 0xFE00 && c <= 0xFE0F) || (c >= 0xFFF0 && c <= 0xFFFF) || c >= 0xE0000) { return false; }
+    return true;
+}
+
+Tainted bool pack_same(List<Tainted int> a, List<Tainted int> b) {
+    if (a.len() != b.len()) { return false; }
+    Tainted int apart = 0;
+    for (int i = 0; i < a.len(); i += 1) { apart = apart | (a[i] ^ b[i]); }
+    return apart == 0;
+}
+Tainted bool says(List<Tainted int> a, string s) {
+    if (a.len() != s.len()) { return false; }
+    for (int i = 0; i < s.len(); i += 1) { if (a[i] != s.at(i)) { return false; } }
+    return true;
+}
+
+// Whether a comes before b, byte by byte, a shorter name before a longer one it begins.
+Tainted bool before(List<Tainted int> a, List<Tainted int> b) {
+    for (int i = 0; i < a.len() && i < b.len(); i += 1) {
+        if (a[i] < b[i]) { return true; }
+        if (a[i] > b[i]) { return false; }
+    }
+    return a.len() < b.len();
+}
+
+// Opens a manifest. `listed` is the digests of the games this system may start.
+export PackageOpened open_package(SeachestModule m, List<Tainted int> file, List<List<Tainted int>> listed) {
+    if (file.len() > PACK_MANIFEST_MOST) { return PackageOpened.Error("its manifest is too long"); }
+    // Our own copy: what is read below is what was measured, whatever becomes of the caller's.
+    List<Tainted int> b = new List<Tainted int>();
+    for (int i = 0; i < file.len(); i += 1) { b.push(file[i]); }
+    match (seachest_digest(m, SEACHEST_SHA384, b)) {
+        case Error(why) { return PackageOpened.Error("it could not be measured: " + why); }
+        case Ok(d, _approved) {
+            bool known = false;
+            for (int i = 0; i < listed.len(); i += 1) { if (listed[i].len() == PACK_DIGEST && pack_same(d, listed[i])) { known = true; } }
+            if (!known) { return PackageOpened.Error("it isn't on this system's list of games, or it has been changed"); }
+        }
+    }
+    return read_manifest(b);
+}
+
+PackageOpened read_manifest(List<Tainted int> b) {
+    PackReader r = new PackReader{b: b, at: 0, wrong: ""};
+    if (!says(r.take(PACK_MARK.len(), PACK_MARK.len()), PACK_MARK)) { r.bad("it isn't a game"); }
+    List<Tainted int> name = r.words(r.number(1), PACK_NAME_MOST, false);
+    List<Tainted int> maker = r.words(r.number(1), PACK_NAME_MOST, false);
+    if (name.len() == 0 || maker.len() == 0) { r.bad("it has no name or no maker"); }
+    Tainted int version = r.number(4);
+    if (version < 1) { r.bad("its version is nought"); }
+    Tainted int memory = r.number(2);
+    if (memory < 1 || memory > PACK_MEMORY_MOST) { r.bad("it asks for no memory, or too much"); }
+    List<Tainted int> notes = r.words(r.number(2), PACK_NOTES_MOST, true);
+    Tainted int count = r.number(2);
+    if (count < 1 || count > PACK_PARTS_MOST) { r.bad("it has no parts, or too many"); }
+    List<PackPart> parts = new List<PackPart>();
+    for (int i = 0; i < PACK_PARTS_MOST; i += 1) {
+        if (i >= count || !r.fine()) { break; }
+        List<Tainted int> pn = r.take(r.number(1), PACK_PART_NAME_MOST);
+        for (int k = 0; k < pn.len(); k += 1) {
+            Tainted int c = pn[k];
+            if (!((c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c == 45 || c == 46)) { r.bad("a part's name has a character that isn't allowed"); }
+        }
+        if (pn.len() == 0) { r.bad("a part has no name"); }
+        if (i == 0 && !says(pn, "program")) { r.bad("its first part isn't the program"); }
+        if (i > 0 && says(pn, "program")) { r.bad("it has two programs"); }
+        if (i > 1 && !before(parts[i - 1].name, pn)) { r.bad("its parts are out of order, or one is there twice"); }
+        Tainted int size = r.number(4);
+        if (size < 1 || size > PACK_PART_MOST) { r.bad("a part is empty, or too long"); }
+        parts.push(new PackPart{name: pn, size: size, digest: r.take(PACK_DIGEST, PACK_DIGEST)});
+    }
+    if (r.fine() && r.at != b.len()) { r.bad("something follows its last part"); }
+    if (!r.fine()) { return PackageOpened.Error(r.wrong); }
+    return PackageOpened.Ok(new GamePackage{name: name, maker: maker, notes: notes, version: version, memory: memory, parts: parts});
+}
+
+// ---- what a checked package says -----------------------------------------------------------
+//
+// Copies, so that nothing outside this file can alter what was checked. The words are still
+// input: they are drawn as words and never taken for anything else.
+
+List<Tainted int> pack_copy(List<Tainted int> a) {
+    List<Tainted int> b = new List<Tainted int>();
+    for (int i = 0; i < a.len(); i += 1) { b.push(a[i]); }
+    return b;
+}
+export List<Tainted int> package_name(GamePackage g) { return pack_copy(g.name); }
+export List<Tainted int> package_maker(GamePackage g) { return pack_copy(g.maker); }
+export List<Tainted int> package_notes(GamePackage g) { return pack_copy(g.notes); }
+export Tainted int package_version(GamePackage g) { return g.version; }
+export Tainted int package_memory(GamePackage g) { return g.memory; }
+export int package_parts(GamePackage g) { return g.parts.len(); }
+export List<Tainted int> part_name(GamePackage g, int i) { return pack_copy(g.parts[i].name); }
+export Tainted int part_size(GamePackage g, int i) { return g.parts[i].size; }
+
+// The bytes of a part, only if they are the ones the manifest fixed. Use what this returns,
+// never what was given to it.
+export PartOpened open_part(SeachestModule m, GamePackage g, int i, List<Tainted int> bytes) {
+    if (i < 0 || i >= g.parts.len()) { return PartOpened.Error("there is no such part"); }
+    if (bytes.len() != g.parts[i].size) { return PartOpened.Error("the part isn't the length it should be"); }
+    List<Tainted int> b = pack_copy(bytes);
+    match (seachest_digest(m, SEACHEST_SHA384, b)) {
+        case Error(why) { return PartOpened.Error("the part could not be measured: " + why); }
+        case Ok(d, _approved) { if (!pack_same(d, g.parts[i].digest)) { return PartOpened.Error("the part has been changed"); } }
+    }
+    return PartOpened.Ok(b);
+}

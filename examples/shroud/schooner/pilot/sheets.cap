@@ -3,14 +3,15 @@
 
 export int sheet_w(Desk d) {
     if (d.narrow()) { return d.w; }
-    if (d.sheet == SHEET_LET || d.sheet == SHEET_SEND) { return 560; }
+    if (d.sheet == SHEET_LET || d.sheet == SHEET_SEND || d.sheet == SHEET_DESCRIBE) { return 560; }
     return int_min(880, d.w - 40);
 }
 export int sheet_h(Desk d) {
     int most = d.h - RAIL_H - 12;
     if (d.sheet == SHEET_LET) { return int_min(476, most); }
     if (d.sheet == SHEET_SEND) { return int_min(340, most); }
-    if (d.sheet == SHEET_PICTURE) { if (d.narrow()) { return int_min(620, most); } return int_min(560, most); }
+    if (d.sheet == SHEET_PICTURE) { if (d.narrow()) { return int_min(660, most); } return int_min(500, most); }
+    if (d.sheet == SHEET_DESCRIBE) { return int_min(430, most); }
     return int_min(620, most);
 }
 
@@ -37,6 +38,7 @@ export void draw_sheet(Screen s) {
     if (k == SHEET_GIVE) { give_sheet(s); }
     if (k == SHEET_LET) { let_sheet(s); }
     if (k == SHEET_SEND) { send_sheet(s); }
+    if (k == SHEET_DESCRIBE) { describe_sheet(s); }
 }
 
 string picture_name(int k) {
@@ -45,7 +47,7 @@ string picture_name(int k) {
     if (k == MIDDAY) { return "Midday"; }
     if (k == NIGHT) { return "Moonrise"; }
     if (k == PICTURE_DAY) { return "Through the day"; }
-    return "Your own picture";
+    return "Your own";
 }
 
 void picture_sheet(Screen s) {
@@ -53,11 +55,11 @@ void picture_sheet(Screen s) {
     sheet_base(s, w, h);
     int x = 32; if (d.narrow()) { x = 18; }
     s.p.say("Choose your picture", x, 46, SANS_BOLD, 250, WHITE, AT_LEFT);
-    int e = s.p.prose("Use one of these, or any picture you like. No program is told which.", x, 72, w - 2 * x, 20, SANS, 144, PALE);
-    int cols = 3; if (d.narrow()) { cols = 2; }
+    int e = s.p.prose("Use one of these, or your own picture or animation. It can only be shown: it can’t read, listen or connect, and no program is told which it is.", x, 72, w - 2 * x, 20, SANS, 144, PALE);
+    int cols = 4; if (d.narrow()) { cols = 2; }
     int gap = 18; int cw = (w - 2 * x - (cols - 1) * gap) / cols;
-    int rows = 6 / cols;
-    int rise = (h - 78 - e) / rows; int ph = int_min(rise - 34, cw * 66 / 100);
+    int rows = 8 / cols;
+    int rise = (h - 82 - e) / rows; int ph = int_min(rise - 34, cw * 66 / 100);
     for (int i = 0; i < 6; i += 1) {
         int px = x + (i % cols) * (cw + gap); int y = e + (i / cols) * rise;
         if (i < HARBOURS) { s.picture(i, px, y, cw, ph); }
@@ -81,11 +83,42 @@ void picture_sheet(Screen s) {
         bool on = d.picture == i;
         if (on) { s.p.outline(px - 5, y - 5, cw + 10, ph + 10, 6, 28, LANTERN); }
         string name = picture_name(i);
-        if (i == PICTURE_OWN && d.own_ready) { name = "Yours. Press to change it"; }
+        if (i == PICTURE_OWN && d.own_ready) { name = "Yours. Press to change"; }
         s.p.say(name, px, y + ph + 21, SANS_BOLD, 138, WHITE, AT_LEFT);
         s.spot(px - 4, y - 4, cw + 8, ph + 30, ACT_PICTURE, i, name, on);
     }
-    s.button("Done", w - x - 120, h - 58, 120, 40, LANTERN, INK_DARK, ACT_SHEET_YES, 0);
+    // One asked for in words.
+    int px = x + (6 % cols) * (cw + gap); int y = e + (6 / cols) * rise;
+    s.flood(px, y, cw, ph, 0xFF16333F); s.p.rounded(px + 14, y + ph / 2 - 15, cw - 28, 30, 6, 0xFFF4F1E8);
+    s.fit("a calm harbour", px + 24, y + ph / 2 + 5, cw - 50, SANS, 134, 0xFF6C7A7E);
+    s.p.say("Describe one", px, y + ph + 21, SANS_BOLD, 138, WHITE, AT_LEFT);
+    s.spot(px - 4, y - 4, cw + 8, ph + 30, ACT_DESCRIBE, 0, "Describe a picture in words. A mock-up", false);
+    // Whether it moves.
+    px = x + (7 % cols) * (cw + gap); y = e + (7 / cols) * rise;
+    for (int i = 0; i < 2; i += 1) {
+        int half = int_min(36, (ph - 6) / 2); int by = y + i * (half + 6); string say = "Let it move"; if (i == 1) { say = "Keep it still"; }
+        bool on = d.moving == (i == 0); int fill = 0xFF16333F; int ink = WHITE; if (on) { fill = 0xFFEFE6D2; ink = INK_DARK; }
+        s.p.rounded(px, by, cw, half, 7, fill); s.p.say(say, px + cw / 2, by + half / 2 + 5, SANS_BOLD, 138, ink, AT_MIDDLE); s.spot(px, by, cw, half, ACT_MOVING, 1 - i, say, on);
+    }
+    s.button("Done", w - x - 120, h - 56, 120, 40, LANTERN, INK_DARK, ACT_SHEET_YES, 0);
+}
+
+// Asking for a picture in words. It says plainly that nothing can make one yet.
+void describe_sheet(Screen s) {
+    Desk d = s.d; int w = sheet_w(d); int h = sheet_h(d);
+    sheet_base(s, w, h);
+    int x = 28; if (d.narrow()) { x = 18; }
+    s.p.say("Describe a picture", x, 46, SANS_BOLD, 230, WHITE, AT_LEFT);
+    int e = s.p.prose("This is a mock-up. Capstan AI is being built and can’t draw yet. When it can, it will make a picture or a moving scene from what you type here. Whatever it makes can only be shown: it can’t read, listen or connect.", x, 74, w - 2 * x, 20, SANS, 144, PALE);
+    s.p.rounded(x, e + 4, w - 2 * x, 44, 7, 0xFFF4F1E8);
+    List<Tainted int> cps = utf8_decode(tainted_bytes(d.asked));
+    if (cps.len() == 0 && d.asked_caret < 0) { s.p.say("calm water at night", x + 13, e + 31, SANS, 150, 0xFF6C7A7E, AT_LEFT); }
+    s.field_text(cps, d.asked_caret, x + 12, e + 31, w - 2 * x - 24, 0xFF15262D);
+    s.spot(x, e + 4, w - 2 * x, 44, ACT_FOUND, 5, "Describe the picture you want", false);
+    int f = s.p.prose("For now it knows a few words and chooses from the harbours already here: dawn, midday, dusk, night, calm, windy.", x, e + 74, w - 2 * x, 20, SANS, 140, PALE);
+    if (d.answer.len() > 0) { s.p.prose(d.answer, x, f + 12, w - 2 * x, 20, SANS_BOLD, 144, LANTERN); }
+    int yw = 150; s.button("Try those words", w - x - yw, h - 58, yw, 40, LANTERN, INK_DARK, ACT_TRY, 0);
+    s.ring_button("Back", "Back to the pictures", w - x - yw - 102, h - 58, 90, 40, WHITE, ACT_SHEET_NO, 0);
 }
 
 void give_sheet(Screen s) {
@@ -97,7 +130,7 @@ void give_sheet(Screen s) {
     string want = "wants one thing to attach"; string until = "to read, until you close the letter"; string yes = "Let Letters read it";
     if (prog == AT_PHOTOS) { want = "wants one photograph"; until = "to read, until you close it"; yes = "Let it see this one"; }
     if (prog == AT_DRAFTING) { want = "wants one drawing"; until = "to read and change, until you take it back"; yes = "Let Drafting change it"; }
-    if (prog == AT_ALDIS) { want = "wants one thing to send"; until = "to read, and Marie gets a copy"; yes = "Send Marie a copy"; }
+    if (prog == AT_ALDIS) { want = "wants one thing to send"; until = $"to read, and {first_name(d.talk.who)} gets a copy"; if (!is_group(d.talk.who) && !d.talk.checked[d.talk.who]) { until = $"and you haven’t checked it’s {first_name(d.talk.who)}"; } yes = $"Send {first_name(d.talk.who)} a copy"; }
     int tx = x + 62;
     int head = 230; if (d.narrow()) { head = 180; }
     s.p.say($"{name} {want}", tx, 46, SANS_BOLD, head, WHITE, AT_LEFT);
@@ -154,6 +187,7 @@ void let_sheet(Screen s) {
     s.p.say("Pick one. No other program is told.", x + 82, 71, SANS, 140, PALE, AT_LEFT);
     int y = 96;
     for (int i = 1; i < PROGRAMS; i += 1) {
+        if (i == AT_GAMES) { continue; }
         string line = "To send in a message";
         if (i == AT_LETTERS) { line = "To attach to your letter"; }
         if (i == AT_DRAFTING) { line = "To draw on it"; if (it.t.kind != KIND_PLAN) { line = "Drafting opens drawings only"; } }

@@ -83,6 +83,23 @@ typedef struct CapByteBuf { int64_t len; } CapByteBuf;
 static CapByteBuf *cap_byte_buffer(int64_t n, int64_t l) { (void)n; cap_stop(l); }
 static void cap_bbuf_push(CapByteBuf *b, int64_t v, int64_t l) { (void)b; (void)v; cap_stop(l); }
 static CapStr *cap_bbuf_freeze(CapByteBuf *b) { (void)b; cap_stop(-9); }
+/* Plain decimal only, as in the real runtime: no leading zeros, no "-0", nothing that overflows. */
+static int64_t *cap_validate_int(CapStr *t) {
+    int64_t i = 0, v = 0; bool neg = false;
+    if (!t->len) return NULL;
+    if (t->data[0] == '-') { neg = true; i = 1; if (t->len == 1) return NULL; }
+    if (t->data[i] == '0' && (neg || t->len > i + 1)) return NULL;
+    for (; i < t->len; i++) {
+        unsigned char c = (unsigned char)t->data[i];
+        if (c < '0' || c > '9') return NULL;
+        if (v > INT64_MAX / 10) return NULL;
+        v *= 10;
+        if (__builtin_add_overflow(v, c - '0', &v)) return NULL;
+    }
+    int64_t *r = cap_alloc(sizeof *r); *r = neg ? -v : v; return r;
+}
+static int64_t *cap_validate_range(CapStr *t, int64_t lo, int64_t hi) { int64_t *v = cap_validate_int(t); return !v || *v < lo || *v > hi ? NULL : v; }
+static CapOptI cap_opt_unbox(const int64_t *p) { return p ? cap_opt_some(*p) : CAP_OPT_NONE; }
 static CapStr *cap_validate_ident(CapStr *t) {
     if (t->len == 0 || t->len > 255) return NULL;
     for (int64_t i = 0; i < t->len; i++) { unsigned char c = (unsigned char)t->data[i]; if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || (c >= '0' && c <= '9' && i > 0))) return NULL; }

@@ -43,7 +43,9 @@ export const int ON_NOTHING = 12;       // the screen is off
 export const int ON_MATE = 13;          // asking for something to watch
 export const int ON_LIKES = 14;         // what Mate remembers
 export const int ON_PROGRAMS = 15;
-const int SCREENS = 16;
+export const int ON_GAMES = 16;         // the Game Library
+export const int ON_GAME = 17;          // one game's page
+const int SCREENS = 18;
 const int ROWS = 8;
 
 export const int CALL_RINGING = 0;
@@ -118,6 +120,8 @@ export struct Tv {
     int kept;                   // 1 just after something was kept, 2 after it was not
     int notice;                 // 1 when what was chosen costs money
     int reminders;              // a bit for each offer
+    int game;                   // the one being read about
+    int game_wanted;            // one whose own page has just been asked for, or -1
 
     int col(int row) {
         int s = self.screen;
@@ -177,7 +181,7 @@ export Tv tv_open(int now) {
         spots: zeros(SPOTS * SPOT), spot_count: 0, typed: zeros(TYPED_MAX), typed_len: 0, granted: zeros(GRANTS), call: CALL_RINGING,
         program: BERTH_REEL, art: ART_REEF, title: 0, channel: 0, at: 0, held: false, bar: 0, cursor: now, now: now, signed: true, loud: 8, loud_bar: 0,
         hearing: false, hear_for: 0, heard: zeros(HEARD_MAX), heard_len: 0, answered: false, picks: zeros(PICKS), pick_count: 0, full: 0, by_name: false, want: 0, avoid: 0,
-        open_minded: false, likes: 0, dislikes: 0, new_likes: 0, new_dislikes: 0, kept: 0, notice: 0, reminders: 0};
+        open_minded: false, likes: 0, dislikes: 0, new_likes: 0, new_dislikes: 0, kept: 0, notice: 0, reminders: 0, game: 0, game_wanted: -1};
     for (int i = 0; i < GRANTS; i += 1) { t.granted[i] = 1; }
     t.rows[ON_HOME] = 1;
     return t;
@@ -201,6 +205,7 @@ export int tv_rows(Tv t) {
     if (s == ON_MATE) { if (!t.answered) { return SAYINGS + 1; } if (tv_may_keep(t)) { return 3; } return 2; }
     if (s == ON_LIKES) { return kept_count(t) + 1; }
     if (s == ON_PROGRAMS) { return 2; }
+    if (s == ON_GAMES) { return 2; }
     return 1;
 }
 
@@ -212,7 +217,8 @@ export int tv_cols(Tv t, int row) {
     if (s == ON_QUICK) { return set_values(QUICK_FIRST + row); }
     if (s == ON_SETTINGS) { return set_values(row); }
     if (s == ON_FIND) { if (row == 3) { return int_min(4, int_max(1, found(t).len())); } if (row == 2) { return 8; } return 10; }
-    if (s == ON_ASK) { return 2; }
+    if (s == ON_ASK || s == ON_GAME) { return 2; }
+    if (s == ON_GAMES) { return shelf_count(SHELF_PLAY + row); }
     if (s == ON_PROGRAM && t.program == BERTH_REEL) { return 4 - row; }
     if (s == ON_PROGRAM && berths()[t.program].channel >= 0) { return 1 + kept_by(berths()[t.program].channel).len(); }
     if (s == ON_PROGRAMS) { return PROGRAMS_WIDE; }
@@ -440,6 +446,7 @@ void choose(Tv t) {
         if (c == BERTH_GUIDE) { open_guide(t); return; }
         if (c == BERTH_MATE) { tv_forget_words(t); t.open(ON_MATE); t.row = 0; return; }
         if (c == BERTH_FIND) { t.open(ON_FIND); return; }
+        if (c == BERTH_GAMES) { t.open(ON_GAMES); return; }
         if (c == BERTH_PROGRAMS) { t.open(ON_PROGRAMS); return; }
         if (c == BERTH_SETTINGS) { t.open(ON_SETTINGS); return; }
         t.program = c;
@@ -508,6 +515,8 @@ void choose(Tv t) {
         if (k < TAGS) { t.likes = t.likes & ~(1 << k); } else { t.dislikes = t.dislikes & ~(1 << (k - TAGS)); }
         return;
     }
+    if (s == ON_GAMES) { t.game = game_at(t.row, c); t.cols[ON_GAME * ROWS] = 0; t.open(ON_GAME); return; }
+    if (s == ON_GAME && c == 0) { t.game_wanted = t.game; return; }
     t.leave();
 }
 
@@ -537,6 +546,9 @@ export void tv_signed_in(Tv t) {
     tv_forget_words(t);
     t.signed = true; t.depth = 0; t.screen = ON_HOME; t.row = 1;
 }
+
+// The game whose own page was just asked for, or -1. Asking clears it.
+export int tv_page_wanted(Tv t) { int n = t.game_wanted; t.game_wanted = -1; return n; }
 
 // A finger or pointer at (x, y), in points. The last thing drawn there is the one meant.
 export void tv_touch(Tv t, int x, int y) {
