@@ -330,7 +330,8 @@ proposed. None of it is built or covered by the proof in §4.5.**
 - **Who is first (PH-D4).** The person enrolled by the installer has the mark. They can give it to somebody
   else, which is itself an administrator action. The cost, which David accepted: if they are away and have
   given it to nobody, nobody can approve.
-- **Adding a way to sign in, or an administrator, takes a day** (DU-D4, [silent call for help](RFC-schooner-duress.md) §5).
+- **Adding a way to sign in, or an administrator, takes a day** (DU-D4, [silent call for help](RFC-schooner-duress.md) §5;
+  current thinking, which usability may change).
   Removing one is immediate.
 - **Changing a setting is an administrator action.** David said on 27 December 2026 that some settings may be
   made friendlier later, "but it'll be admins". *Proposed:* an administrator chooses only among settings

@@ -1,6 +1,8 @@
 # RFC: Schooner's silent call for help
 
-- **Status:** Draft. DU-D1 to DU-D4 are David's decisions; everything else is proposed. Nothing here is
+- **Status:** Draft. DU-D1 to DU-D4 are David's decisions; everything else is proposed. All of it,
+  the decisions included, is current thinking and not final: David said on 27 December 2026 that usability
+  has to be worked out and that this may change. **Not to be built until then.** Nothing here is
   implemented or proved.
 - **Builds on:** [identity](RFC-schooner-identity.md), [phone sign-in](RFC-schooner-phone-signin.md),
   [session](RFC-schooner-session.md), [agents](RFC-schooner-agents.md), [audit](RFC-schooner-audit.md)
@@ -77,7 +79,31 @@ computer breaks loses a day.
 - Schooner never suggests a contact, and advises choosing somebody who lives elsewhere.
 - After an ordinary opening, changing contacts works at once and the old contact is not told.
 
-## 7. What it cannot do
+## 7. Living with it
+
+Everybody pays for this feature, and few will ever need it. None of this has been tried with anyone.
+
+**The day's wait** touches no ordinary work. It is felt with a new phone, a lost security key, a move to a new
+computer, and anything marked to be kept away. Regular backups do not wait; setting up a new place for
+them does. Gentler choices to compare:
+
+| Choice | What it gives up |
+|---|---|
+| A day, or at once if a second person agrees from another place | An attacker may force that call, and some people have nobody to ask |
+| An hour for everyone | An attacker may well stay an hour |
+| No wait at home | Little is left, because home is where many people would be forced |
+| A day only for things kept away | An attacker can add their own phone and come back later |
+
+**Setup** asks for three fingers, a signal, one or two people and an address, at a moment when people are in a
+hurry and somebody may be watching. Asking for the fingers only, and explaining the rest on a page to visit
+later in private, is gentler, but fewer people would ever choose a signal. A ready-made signal would be
+known to attackers.
+
+**Forgetting:** one reminder a year, worded the same for everyone, could suggest choosing again.
+
+*Proposed:* try the first gentler wait and the shorter setup on a mock-up with a few ordinary people.
+
+## 8. What it cannot do
 
 - **Prove that no signal was used.** An attacker may suspect anybody, including somebody who left it blank.
 - **Hide what the person or their contact does.**
@@ -87,8 +113,9 @@ computer breaks loses a day.
 
 Schooner never refuses to open under a signal, because a refusal could get somebody hurt.
 
-## 8. Before it is built
+## 9. Before it is built
 
+- The usability questions of §7 are settled with David.
 - People who work with family violence review it.
 - Somebody independent tries to tell a signalled opening from an ordinary one.
 - A trial measures how often it goes off by accident.
