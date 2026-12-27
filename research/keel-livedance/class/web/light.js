@@ -15,7 +15,7 @@ struct Frame { eye: mat4x4f, stood: vec3f, seed: f32, size: vec2f, dot_: f32, gl
 @group(0) @binding(0) var<uniform> F: Frame;
 const GLOW = vec3f(62.0, 58.0, 52.0); const LIT = 8192.0;
 `;
-// ---- carrying somebody: where each corner is, a sum over bones whose terms never change (forms.py); then which way it faces, by the faces round it ----
+// ---- carrying somebody: where each corner is, a sum over bones whose terms never change (forms.py); then which way it faces: bare skin that only follows bones is turned by them, and the rest goes by the faces round it ----
 export const CARRY = SMALL + /* wgsl */`
 struct Body { base: u32, many: u32, me: u32, pad: u32, hips: vec4f, by: array<vec4f, 28> }
 @group(0) @binding(0) var<uniform> P: Body;
@@ -28,10 +28,10 @@ struct Body { base: u32, many: u32, me: u32, pad: u32, hips: vec4f, by: array<ve
 @group(0) @binding(7) var<storage, read> ring_first: array<u32>;
 @group(0) @binding(8) var<storage, read> ring: array<u32>;
 @group(0) @binding(9) var<storage, read> V: array<Corner>;
-@compute @workgroup_size(64) fn carry(@builtin(global_invocation_id) id: vec3u) { let i = id.x; if (i >= P.many) { return; } var p = vec3f(0.0);
-  for (var k = first[i]; k < first[i + 1u]; k++) { let t = terms[k]; let b = (t[0] & 255u) * 3u; let v = vec4f(un16(t[1]) / 32000.0, un16(t[2]).x / 32000.0, un16(t[0]).y / 16384.0); p += vec3f(dot(bones[b], v), dot(bones[b + 1u], v), dot(bones[b + 2u], v)); }
+@compute @workgroup_size(64) fn carry(@builtin(global_invocation_id) id: vec3u) { let i = id.x; if (i >= P.many) { return; } var p = vec3f(0.0); var n = vec3f(0.0); let s = un_octa(V[P.base + i].stands);
+  for (var k = first[i]; k < first[i + 1u]; k++) { let t = terms[k]; let b = (t[0] & 255u) * 3u; let v = vec4f(un16(t[1]) / 32000.0, un16(t[2]).x / 32000.0, un16(t[0]).y / 16384.0); p += vec3f(dot(bones[b], v), dot(bones[b + 1u], v), dot(bones[b + 2u], v)); n += vec3f(dot(bones[b].xyz, s), dot(bones[b + 1u].xyz, s), dot(bones[b + 2u].xyz, s)) * v.w; }
   for (var k = gfirst[i]; k < gfirst[i + 1u]; k++) { let e = gives[k]; let g = (e.y >> 16u) & 255u; let w = P.by[g >> 2u][g & 3u]; if (abs(w) < 6.0) { continue; } let b = (e.y >> 24u) * 3u; let v = vec3f(un16(e.x), un16(e.y).x) * (w / 524288000.0); p += vec3f(dot(bones[b].xyz, v), dot(bones[b + 1u].xyz, v), dot(bones[b + 2u].xyz, v)); }
-  posed[P.base + i] = vec4f(p + P.hips.xyz, 0.0); }
+  posed[P.base + i] = vec4f(p + P.hips.xyz, bitcast<f32>(octa(n / max(length(n), 1e-9)))); }
 @compute @workgroup_size(64) fn slopes(@builtin(global_invocation_id) id: vec3u) { let i = id.x; if (i >= P.many) { return; } let p = posed[P.base + i].xyz; var m = vec3f(0.0); let a = ring_first[i]; let z = ring_first[i + 1u]; if (a == z) { return; } var side = vec3f(0.0);
   for (var k = a; k < z; k++) { let e = ring[k]; let u = posed[P.base + (e & 65535u)].xyz - p; let v = posed[P.base + (e >> 16u)].xyz - p; if (k == a) { side = u; } m += cross(u * 1000.0, v * 1000.0); }
   m = m / max(length(m), 1e-12); var u = side - m * dot(side, m); u = u / max(length(u), 1e-12); let s = un_octa(V[P.base + i].stands); posed[P.base + i].w = bitcast<f32>(octa(u * s.x + cross(m, u) * s.y + m * s.z)); }

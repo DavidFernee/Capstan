@@ -31,7 +31,9 @@ def person(folder, who):
     for t in items: t['look'] = h.take(8 * h.one()).reshape(-1, 8)
     d['give'] = [dict(who=h.all(), part=h.all(), first=h.all(), next=h.all()) for _ in range(len(items) + 2)]
     for t in items: t['on'] = (h.all().reshape(-1, 3), h.all().reshape(-1, 3), h.all().reshape(-1, 3))
-    d['even'] = [(h.all().reshape(-1, 3), h.all()) for _ in range(h.one())]; assert h.one() == 2; d['foot'] = h.take(24).reshape(2, 4, 3); d['long'] = h.one(); d['head'] = h.take(12).reshape(4, 3); assert h.done(); return d
+    d['even'] = [(h.all().reshape(-1, 3), h.all()) for _ in range(h.one())]; 
+    for t in all_: t['pos'], t['nor'] = h.all().reshape(-1, 3), h.all().reshape(-1, 3)                             # their feet are brought to a dancer's shape as they are read (keel-studio's lib/sole)
+    assert h.one() == 2; d['foot'] = h.take(24).reshape(2, 4, 3); d['long'] = h.one(); d['head'] = h.take(12).reshape(4, 3); assert h.done(); return d
 
 def moves(folder, who):
     """Every line of the class: the bones (turns, then shifts), the things that give, how far the toes and the arches are bent, the lids, the gaze, and where the hips are."""

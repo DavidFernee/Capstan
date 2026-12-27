@@ -53,6 +53,8 @@ She is an invented adult and nobody's likeness. She wears a close top and shorts
 
 - **What Capstan works out beforehand.** `class_told` writes where every bone of a person is, 25 times a second through the 28.8 seconds; `class_room` writes the room and works out its light, which never changes.
   `class/web/dancer.py` and `room.py` pack them, 7 MB a person and 2 MB for the room.
+- **Which corners are kept.** Skin and cloth are thinned to within 0.2, 0.6 and 3 mm, at rest and in the five moments of the class when a thing is bent most differently, so that knuckles and elbows keep the corners they need. A corner of bare skin faces
+  the way that all those it stands for do on average, and turns with its bones.
 - **What the graphics chip does.** It carries skin and clothes by the bones, throws shadows from the six windows and from the same six in the mirror, passes light from one part of a body to another, and draws the room twice, once behind the glass.
 - **Use.** `class/draft.sh class_told`, then in a folder with keel-studio's kept people `class_told WHO 40 26000` and `dancer.py FOLDER WHO OUT`. Serve `class/web`'s `index.html`, `page.js`, `class.js` and `light.js` beside what was packed and `minuet.mp3` (keel-studio's `sound.sh`).
 - **Checked** (27 December 2026). At one moment, half of all corners are within 0.04 mm of Capstan's own and none is more than 9 mm away; the garment worn underneath is drawn in 6 mm on purpose, so that it can't show through. Every 0.4 seconds of the class: no foot is in the floor. A hand is in the barre by 13 mm at most, where it grips.
