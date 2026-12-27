@@ -22,6 +22,13 @@ async function open(set) {
     cleared() { D.cleared(); send(); }, model(k, reach, l) { D.model(k, reach, give(0, l)); send(); }, standing(l) { D.standing(give(0, l)); send(); }, settled() { D.settled(); send(); },
     // Shapes packed by research/keel-live/page.py: [name, corners, triangles, scale, bytes, kind].
     packed([name, corners, triangles, fine, z, kind = 0]) { z = z.byteOffset % 4 ? z.slice() : z; D.bounds(give(0, new Int32Array(z.buffer, z.byteOffset, corners * 3))); const lo = Array.from(new Int32Array(D.memory.buffer, D.in_(1), 6)); screen.block(++blocks, kind, z); D.packed(give(0, [+name, blocks, corners, triangles * 3, fine, kind & 1, ...lo])); send(); },
+    // One of the shared light people (research/keel-people): their number in the game's lists, their file's bytes, and its two pictures as ImageBitmaps made with
+    // premultiplyAlpha 'none', the first `side` dots across and the second half that. Without pictures they are drawn by their smaller sizes.
+    person(key, file, colour, slope, side = colour ? colour.width : 64) {
+      const v = new DataView(file.buffer, file.byteOffset, file.byteLength), long = v.getUint32(4, true), about = JSON.parse(new TextDecoder().decode(file.subarray(8, 8 + long))); if (v.getUint32(0, true) !== 0x31504c4b || about.version !== 1 || about.stride !== 24) throw Error('This is not one of the shared people.');
+      const body = new Uint8Array((file.length - 8 - long + 3) & ~3); body.set(file.subarray(8 + long)); const took = D.person(give(0, [key, side, about.corners.length, ...about.corners, ...about.triangles]), give(1, new Int32Array(body.buffer))); send(); if (!took) throw Error('This person\'s file is not as it should be.');
+      if (colour && slope) { screen.photo(D.person_picture(key, 0), colour); screen.photo(D.person_picture(key, 1), slope); D.now(4, key); }
+    },
     flash(v) { D.now(0, whole(v)); }, inside(v) { D.now(1, whole(v)); }, ease(v) { D.now(2, whole(v)); },
     // One picture. was, now: two of the game's lists; k: how far from one to the other; time: seconds.
     draw(was, now, k, time) { const w = set.canvas.width, h = set.canvas.height; if (w !== wide || h !== high) { D.size(wide = w, high = h); send(); } D.picture(w, h, give(0, was), give(1, now), Math.round(k * 65536), Math.round(time * 1000)); send(); } };

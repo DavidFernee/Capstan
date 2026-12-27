@@ -1,0 +1,207 @@
+// The shared light people (research/keel-people), as they are: their own corners, two pictures and 66 bones. FORMAT.md there says what is in a person's file.
+// Nothing of a body is made or changed here. The looks of skin, hair, eyes and cloth are those of research/keel-people/web/figures.js, in the scene's own light.
+//
+// A file comes from the page, so nothing in it is taken on trust: dr_figure_of gives nobody where a count, a bone, a kind or a corner's number is not as it should be.
+
+export const int DR_PERSON_BONES = 66;
+export const int DR_FIGURE_WORDS = 6;      // numbers of four bytes to a corner
+const int DR_KIND_CLOTH = 0;
+const int DR_KIND_SKIN = 1;
+const int DR_KIND_HAIR = 2;
+const int DR_KIND_SHOE = 3;
+const int DR_KIND_EYE = 4;
+const int DR_KIND_LOCK = 5;
+const int DR_KIND_HARD = 6;
+const int DR_FIGURE_CARRIES = 7;
+
+// Somebody: up to four sizes of them, the largest first. The smallest size's triangles come first in the shape. The two smallest have colours of their own; the others need the pictures.
+export struct DrFigure { int key; KeelShape shape; List<int> first; List<int> many; KeelPicture colour; KeelPicture slope; bool pictured; }
+
+// about: which number they have, the side of their picture, how many sizes, and for each its corners and then for each its triangles. words: the file's corners and triangles.
+export DrFigure? dr_figure_of(KeelOrders o, List<int> about, List<int> words) {
+    if (about.len() < 3) { return none; }
+    int sizes = about[2];
+    int side = about[1];
+    if (sizes < 1 || sizes > 4 || about.len() != 3 + sizes * 2 || side < 64 || side > 2048 || (side & (side - 1)) != 0) { return none; }
+    int corners = about[3];
+    int triangles = 0;
+    for (int i = 0; i < sizes; i += 1) {
+        if (about[3 + i] < 1 || about[3 + i] > corners || about[3 + sizes + i] < 1 || about[3 + sizes + i] > 100000) { return none; }
+        triangles += about[3 + sizes + i];
+    }
+    if (corners > 65535 || words.len() != corners * DR_FIGURE_WORDS + (triangles * 3 + 1) / 2) { return none; }
+    for (int i = 0; i < corners; i += 1) {
+        int a = i * DR_FIGURE_WORDS;
+        if (((words[a + 1] >> 16) & 127) > DR_KIND_HARD) { return none; }
+        for (int j = 0; j < 4; j += 1) { if (((words[a + 4] >> (8 * j)) & 255) >= DR_PERSON_BONES) { return none; } }
+    }
+    List<int> c = new List<int>();
+    for (int i = 0; i < corners * DR_FIGURE_WORDS; i += 1) { c.push(words[i]); }
+    List<int> x = new List<int>();
+    List<int> first = new List<int>(sizes, 0);
+    List<int> many = new List<int>(sizes, 0);
+    for (int i = sizes - 1; i >= 0; i -= 1) {
+        first[i] = x.len();
+        many[i] = about[3 + sizes + i] * 3;
+        for (int j = 0; j < many[i]; j += 1) {
+            int n = x.len();
+            int v = (words[corners * DR_FIGURE_WORDS + n / 2] >> (n % 2 * 16)) & 65535;
+            if (v >= about[3 + i]) { return none; }
+            x.push(v);
+        }
+    }
+    int levels = dr_bits(side);
+    return new DrFigure{key: about[0], shape: o.figure(c, x), first: first, many: many, colour: o.picture(KeelForm.Colours, side, side, levels, 0, 1), slope: o.picture(KeelForm.Colours, side / 2, side / 2, levels - 1, 0, 1), pictured: false};
+}
+
+// One row of the bones that a corner goes by, each as much as it has of it.
+KeelTone dr_limb_row(KeelShade c, KeelTone bones, KeelTone shares, int row) {
+    KeelTone o = c.number(0);
+    int n = DR_PERSON_BONES * 3;
+    for (int i = 0; i < 4; i += 1) {
+        KeelTone b = bones.x();
+        KeelTone k = shares.x();
+        if (i == 1) { b = bones.y(); k = shares.y(); }
+        if (i == 2) { b = bones.z(); k = shares.z(); }
+        if (i == 3) { b = bones.w(); k = shares.w(); }
+        o = o.plus(c.constant_at(DR_BONES, n, b.by(3000).add(row * 1000 + 100)).times(k));
+    }
+    return o;
+}
+// A corner's four inputs: place, and its kind; which way it looks; where in the pictures, or its colour; its bones; and in the fifth how much of each.
+export KeelShade dr_figure_corners() {
+    KeelShade c = keel_corners(DR_BONES + DR_PERSON_BONES * 3, DR_FIGURE_CARRIES);
+    KeelTone rest = c.input(0).times(c.constant(DR_SCALE).x());
+    KeelTone here = dr_whole(c, rest);
+    KeelTone n = c.input(1);
+    KeelTone a = dr_limb_row(c, c.input(3), c.input(4), 0);
+    KeelTone b = dr_limb_row(c, c.input(3), c.input(4), 1);
+    KeelTone d = dr_limb_row(c, c.input(3), c.input(4), 2);
+    KeelTone p = c.join(a.dot4(here), b.dot4(here), d.dot4(here), c.number(0));
+    KeelTone kind = c.input(0).w();
+    KeelTone own = kind.above(127500);
+    // Two numbers of two bytes: how far across and up the pictures, 65535 to one.
+    KeelTone ink = c.input(2);
+    KeelTone at = dr_flat(ink.x().plus(ink.y().by(256000)), ink.z().plus(ink.w().by(256000))).times(c.millionths(3891));
+    c.carry(0, c.join(p.x(), p.y(), p.z(), rest.y()));
+    c.carry(1, c.join(a.dot(n), b.dot(n), d.dot(n), c.number(0)));
+    c.carry(2, at.mixed(ink, own));
+    // Which way each of the axes they were at rest in goes now, for the picture of slopes.
+    c.carry(3, c.join(a.x(), b.x(), d.x(), c.number(0)));
+    c.carry(4, c.join(a.y(), b.y(), d.y(), c.number(0)));
+    c.carry(5, c.join(a.z(), b.z(), d.z(), c.number(0)));
+    c.carry(6, c.join(kind.minus(own.by(128000)), own, c.number(0), c.number(0)));
+    c.place(dr_seen_from(c, p));
+    return c;
+}
+KeelTone dr_like(KeelTone kind, int which) { return kind.add(-which * 1000).bare().under(500); }
+export KeelShade dr_figure_dark() {
+    List<KeelSeen> see = new List<KeelSeen>();
+    see.push(KeelSeen.Flat);
+    KeelShade s = keel_pixels(DR_FIGURE_CARRIES, DR_BONES + DR_PERSON_BONES * 3, see);
+    KeelTone kind = s.mark(6);
+    KeelTone hair = dr_like(kind.x(), DR_KIND_HAIR).plus(dr_like(kind.x(), DR_KIND_LOCK)).times(s.number(1000).minus(kind.y()));
+    s.drop(hair.times(s.see(0, s.input(2)).w().under(420)));
+    s.colour(s.number(1000));
+    return s;
+}
+// What a surface throws back: its own colour, the sun on it, and the sky in it, as figures.js has it.
+KeelTone dr_figure_seen(KeelTone p, KeelTone n, KeelTone g, KeelTone c, KeelTone rough, KeelTone f0, KeelTone open, KeelTone lit, int lamps) {
+    KeelShade s = p.from_shade();
+    KeelTone one = s.number(1000);
+    KeelTone e = p.unit().turned();
+    KeelTone sun = s.constant(DR_SUN);
+    KeelTone falls = s.constant(DR_LIGHT).times(n.dot(sun).at_least(0)).times(g.dot(sun).ramp(-20, 100)).times(lit);
+    KeelTone h = sun.plus(e).unit();
+    KeelTone f = f0.plus(one.minus(f0).times(one.minus(h.dot(e).at_least(0)).at_least(0).raised(5000)));
+    KeelTone shine = dr_shiny(n, e, rough).over(n.dot(e).at_least(200)).at_most(20000);
+    KeelTone r = n.times(n.dot(e).by(2000)).minus(e);
+    KeelTone all_ = falls.plus(dr_sky_light(n).times(open));
+    if (lamps > 0) { all_ = all_.plus(dr_lamps_on(p, n, 300, s.number(1000000), lamps)); }
+    return c.times(all_).plus(falls.times(f).times(shine)).plus(dr_sky_light(r).times(f0).times(open).times(one.minus(rough)));
+}
+export KeelShade dr_figure_pixels(int lamps, bool two) {
+    KeelShade s = keel_pixels(DR_FIGURE_CARRIES, DR_BONES + DR_PERSON_BONES * 3, dr_seeing(DR_SEE_LAND + 2));
+    KeelTone one = s.number(1000);
+    KeelTone zero = s.number(0);
+    KeelTone p = s.input(0);
+    KeelTone e = p.unit().turned();
+    KeelTone mark = s.mark(6);
+    KeelTone kind = mark.x();
+    KeelTone own = mark.y();
+    KeelTone cloth = dr_like(kind, DR_KIND_CLOTH);
+    KeelTone skin = dr_like(kind, DR_KIND_SKIN);
+    KeelTone lock = dr_like(kind, DR_KIND_LOCK);
+    KeelTone hair = dr_like(kind, DR_KIND_HAIR).plus(lock);
+    // The pictures are looked at whether they are wanted or not: a card can only work out how sharply where every dot asks.
+    KeelTone ink = s.input(2);
+    KeelTone look = s.see(DR_SEE_LAND, ink);
+    KeelTone slope = s.see(DR_SEE_LAND + 1, ink);
+    KeelTone sharp = look.w().spread().at_least(20);
+    KeelTone there = one.mixed(look.w().add(-420).over(sharp).add(500).held(), hair.times(one.minus(own)));
+    s.drop(there.under(20));
+    KeelTone c = s.hold(look.mixed(ink, own).raised(2200));
+    KeelTone dye = slope.w().mixed(ink.w(), own);
+    KeelTone g = s.hold(s.input(1).unit());
+    KeelTone n = s.hold(g);
+    s.when(one.minus(own).minus(lock));
+    KeelTone t = slope.by(2000).add(-1000);
+    s.set(n, s.input(3).times(t.x()).plus(s.input(4).times(t.y())).plus(s.input(5).times(t.z())).unit());
+    s.close();
+    KeelTone edge = g.dot(e).ramp(-100, 300);
+    // Seen from behind, as inside a sleeve.
+    s.when(g.dot(e).under(0));
+    s.set(c, c.times(one.minus(lock.by(600))));
+    s.set(g, g.turned());
+    s.set(n, n.times(one.minus(cloth.by(2000))));
+    s.close();
+    s.when(n.dot(g).under(100));
+    s.set(n, n.plus(g.times(s.number(150).minus(n.dot(g)))).unit());
+    s.close();
+    // What a team or a seat dyes; white stays as it is.
+    s.when(cloth);
+    KeelTone paint = s.constant(DR_TINT).raised(2200).by(1667);
+    s.set(c, c.times(paint.mixed(one, dye.ramp(760, 900))));
+    s.set(c, c.plus(c.times(one.minus(n.dot(e).at_least(0)).at_least(0).raised(3000)).by(300)));        // the down on it
+    s.close();
+    KeelTone open = s.number(600).mixed(one, n.y().ramp(-900, 500)).times(s.number(720).mixed(one, p.w().ramp(0, 900)));
+    KeelTone lit = dr_lit(p, g.dot(s.constant(DR_SUN)), two);
+    KeelTone sun = s.constant(DR_SUN);
+    KeelTone light = s.constant(DR_LIGHT);
+    KeelTone rough = s.hold(s.number(850));
+    KeelTone f0 = s.hold(s.number(40));
+    KeelTone more = s.hold(zero);
+    KeelTone m = s.hold(n);
+    s.when(skin);
+    // Skin in the open is lit by what has come through it as well.
+    s.set(c, c.at_most(800));
+    s.set(rough, s.number(520));
+    s.set(f0, edge.by(28));
+    KeelTone nl = n.dot(sun);
+    KeelTone wrap = s.three(260, 140, 100);
+    s.set(more, c.times(light).times(nl.plus(wrap).over(wrap.add(1000)).held().minus(nl.at_least(0)).at_least(0)).times(lit));
+    s.close();
+    s.when(hair);
+    s.set(rough, one);
+    s.set(f0, s.number(4));
+    s.set(m, g.mixed(n, s.number(500)).unit());
+    KeelTone down = s.three(150, -1000, 100).unit();
+    KeelTone along = down.minus(g.times(g.dot(down))).unit();
+    KeelTone th = along.dot(sun.plus(e).unit()).plus(c.dot(s.number(330)).by(3000).add(-300).by(300));
+    s.set(more, c.by(1200).add(3).times(light).times(one.minus(th.times(th)).at_least(0).raised(26000)).times(g.dot(sun).by(700).add(300).at_least(0)).times(lit).by(350));
+    s.close();
+    s.when(dr_like(kind, DR_KIND_EYE));
+    s.set(rough, s.number(80));
+    s.set(m, g.mixed(n, s.number(300)).unit());
+    s.close();
+    s.when(dr_like(kind, DR_KIND_SHOE));
+    s.set(rough, s.number(550));
+    s.close();
+    s.when(dr_like(kind, DR_KIND_HARD));
+    s.set(rough, s.number(220));
+    s.set(f0, s.number(50));
+    s.close();
+    KeelTone o = dr_far(dr_figure_seen(p, m, g, c, rough, f0, open, lit, lamps).plus(more), p, lamps);
+    s.colour(s.join(o.x(), o.y(), o.z(), there));
+    return s;
+}

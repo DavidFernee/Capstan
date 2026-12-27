@@ -1,0 +1,128 @@
+// Shows how the shared light people are drawn (lib/people.cap), without a person: posts stand for them, one of each kind of surface, first by the pictures and then by colours
+// of their own, each bent over two bones. `people list`, `people exact`; tests/compare.mjs holds a card's against it. `people spoiled files` offers files that are not as they should be.
+const int POSTS = 14;
+const int ROUND = 10;
+const int LEVELS = 9;
+int sine_(int turn) { return dr_sine(turn * DR_HALF_TURN / 32768) >> 16; }        // of 65536 to the round, in 1/65536
+int cosine_(int turn) { return dr_cosine(turn * DR_HALF_TURN / 32768) >> 16; }
+int two_(int a, int b) { return (a & 65535) | ((b & 65535) << 16); }
+int four_(int a, int b, int c, int d) { return (a & 255) | ((b & 255) << 8) | ((c & 255) << 16) | ((d & 255) << 24); }
+List<int> posts_() {
+    List<int> l = new List<int>();
+    for (int p = 0; p < POSTS; p += 1) {
+        for (int h = 0; h < LEVELS; h += 1) {
+            for (int r = 0; r < ROUND; r += 1) {
+                int turn = r * 65536 / ROUND;
+                int kind = p % 7;
+                int more = h * 255 / (LEVELS - 1);
+                int ink = two_(p * 4600 + r * 400, h * 8000);
+                if (p >= 7) { kind += 128; ink = four_(200 - p * 9, 90 + r * 8, 60 + h * 12, 255 * (r / 5)); }
+                l.push(two_((p - 7) * 2900 + 1450 + cosine_(turn) * 1100 / 65536, h * 3000));
+                l.push(two_(sine_(turn) * 1100 / 65536, kind));
+                l.push(four_(cosine_(turn) * 127 / 65536, 0, sine_(turn) * 127 / 65536, 0));
+                l.push(ink);
+                l.push(four_(p, 65 - p, 0, 0));
+                l.push(four_(255 - more, more, 0, 0));
+            }
+        }
+    }
+    List<int> x = new List<int>();
+    for (int size = 0; size < 2; size += 1) {
+        for (int p = 0; p < POSTS; p += 1) { for (int h = 0; h < LEVELS - 1; h += 1) { for (int r = 0; r < ROUND; r += 1) {
+            int a = (p * LEVELS + h) * ROUND + r;
+            int b = (p * LEVELS + h) * ROUND + (r + 1) % ROUND;
+            x.push(a); x.push(a + ROUND); x.push(b);
+            x.push(b); x.push(a + ROUND); x.push(b + ROUND);
+        } } }
+    }
+    for (int i = 0; i < x.len(); i += 2) { l.push(two_(x[i], x[i + 1])); }
+    return l;
+}
+List<int> about_() {
+    List<int> l = new List<int>();
+    int corners = POSTS * LEVELS * ROUND;
+    int triangles = POSTS * (LEVELS - 1) * ROUND * 2;
+    l.push(7); l.push(64); l.push(2); l.push(corners); l.push(corners); l.push(triangles); l.push(triangles);
+    return l;
+}
+void three_(List<int> l, int a, int b, int c) { l.push(a); l.push(b); l.push(c); }
+List<int> list(int ticks) {
+    int one = 16777216;
+    List<int> l = new List<int>();
+    l.push(1);
+    int far = 48000000;
+    three_(l, far, 15000, far + 24000);
+    three_(l, one, 0, 0); three_(l, 0, 16700000, -1600000); three_(l, 0, -1600000, -16700000);
+    l.push(1100);
+    l.push(0); l.push(0); l.push(0);
+    l.push(1);
+    l.push(7);
+    l.push(0xC04030 - 2147483648);
+    for (int bone = 0; bone < 66; bone += 1) {
+        int turn = 0;
+        if (bone >= 33) { turn = 2000 + ticks * 1500; }
+        int c = cosine_(turn) * 256;
+        int s = sine_(turn) * 256;
+        // Turned about a line 0.8 m up.
+        three_(l, far, 12800 - 12800 * (c / 256) / 65536, far - 12800 * (s / 256) / 65536);
+        three_(l, one, 0, 0); three_(l, 0, c, s); three_(l, 0, -s, c);
+    }
+    l.push(0);
+    return l;
+}
+void fills_(List<int> l, int id, int side, bool slope) {
+    l.push(5); l.push(id); l.push(side * side);
+    for (int y = 0; y < side; y += 1) { for (int x = 0; x < side; x += 1) {
+        int dot = four_(90 + x * 128 / side, 70 + y * 120 / side, 80, 255);
+        if (slope) { dot = four_(128 + sine_(x * 4096) * 40 / 65536, 128 + sine_(y * 4096) * 40 / 65536, 240, 255 * (y * 2 / side)); }
+        l.push(dot);
+    } }
+    l.push(6); l.push(id);
+}
+// Each of these is a file with one thing wrong with it.
+int refused_(KeelScene s) {
+    int wrong = 0;
+    for (int which = 0; which < 9; which += 1) {
+        List<int> a = about_();
+        List<int> w = posts_();
+        int at = 6 * 50;
+        if (which == 0) { a[1] = 60; }
+        if (which == 1) { a[2] = 5; }
+        if (which == 2) { a[3] = a[3] + 1; }
+        if (which == 3) { a[4] = 100; }
+        if (which == 4) { a[6] = -1; }
+        if (which == 5) { w[at + 1] = two_(0, 7); }
+        if (which == 6) { w[at + 4] = four_(1, 2, 3, 66); }
+        if (which == 7) { w[w.len() - 1] = two_(0, 65535); }
+        if (which == 8) { w.push(0); }
+        if (s.person(a, w)) { println("FAIL: took a file it should not have: " + int_to_str(which)); wrong += 1; }
+    }
+    if (!s.person(about_(), posts_())) { println("FAIL: did not take a file that is right"); wrong += 1; }
+    if (s.person(about_(), posts_())) { println("FAIL: took the same person twice"); wrong += 1; }
+    if (wrong == 0) { println("PASS: nine spoiled people refused, the good one taken, once"); return 0; }
+    return 1;
+}
+int main() {
+    int wide = 320;
+    int high = 180;
+    KeelFineness f = keel_light();
+    f.samples = 1; f.shadow = 128; f.glow = false; f.lamps = 1; f.sky = 128; f.sky_steps = 24; f.grain = 16; f.leaf = 16; f.cloud = 32; f.sea_rings = 60; f.sea_spokes = 48;
+    KeelScene s = keel_scene(f, 300, 2500000);
+    if (s.wrong() != "") { println(s.wrong()); return 1; }
+    int asked = args(3, 16, 64).len();
+    if (asked == 2) { return refused_(s); }
+    s.weather(keel_fair());
+    if (!s.person(about_(), posts_())) { println("The posts were not taken."); return 1; }
+    fills_(s.told(), s.person_picture(7, 0), 64, false);
+    fills_(s.told(), s.person_picture(7, 1), 32, true);
+    s.pictured(7);
+    s.size(wide, high);
+    s.picture(wide, high, list(0), list(1), 32768, 5000);
+    List<int> l = s.told();
+    if (asked == 1) { for (int i = 0; i < l.len(); i += 1) { println(int_to_str(l[i])); } return 0; }
+    KeelExact e = keel_exact(wide, high);
+    e.do_(l);
+    println(e.wrong());
+    for (int y = 0; y < high; y += 1) { for (int x = 0; x < wide; x += 1) { println(int_to_str(e.dot(x, y))); } }
+    return 0;
+}
