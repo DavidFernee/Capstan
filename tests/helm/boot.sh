@@ -171,9 +171,14 @@ $PY "$ROOT/tests/helm/isolation.py" "$ROOT" "$C" x86 "$QEMU" >"$tmp/isolation.ou
 isolation=$!
 $PY "$ROOT/tests/helm/mine.py" "$ROOT" "$C" x86 "$QEMU" >"$tmp/mine.out" 2>&1 &
 mine=$!
+# A fresh, independent set of attacks (tests/helm/fresh.py), written without reading isolation.py: many
+# hostile programs at once, a controller holding the motion gate's permission, and a scheduling timing probe.
+$PY "$ROOT/tests/helm/fresh.py" "$ROOT" "$C" x86 "$QEMU" >"$tmp/fresh.out" 2>&1 &
+fresh=$!
 if wait "$robot"; then pass; else fail "the robot: $(tail -25 "$tmp/robot.out")"; fi
 if wait "$mine"; then pass; else fail "Mine Clearance: $(tail -25 "$tmp/mine.out")"; fi
 if wait "$isolation"; then pass; else fail "isolation: $(tail -25 "$tmp/isolation.out")"; fi
+if wait "$fresh"; then pass; tail -1 "$tmp/fresh.out"; else fail "fresh attacks: $(tail -25 "$tmp/fresh.out")"; fi
 
 # 13. The page tables themselves: a test program loads them and lets user-mode code try every page that is
 #     not its own, on both processors.
@@ -195,6 +200,7 @@ if "$ROOT/bin/capstan" run "$ROOT/kernel/helm/space_trace.cap" >"$tmp/space.trac
         pass
         tail -1 "$tmp/arm.out"
         if $PY "$ROOT/tests/helm/mine.py" "$ROOT" "$C" arm >"$tmp/mine.out" 2>&1; then pass; else fail "Mine Clearance on ARM: $(tail -25 "$tmp/mine.out")"; fi
+        if $PY "$ROOT/tests/helm/fresh.py" "$ROOT" "$C" arm >"$tmp/fresh.out" 2>&1; then pass; tail -1 "$tmp/fresh.out"; else fail "fresh attacks on ARM: $(tail -25 "$tmp/fresh.out")"; fi
     elif (( status == 3 )); then missing="$(cat "$tmp/arm.out")"
     else fail "Schooner on ARM: $(tail -25 "$tmp/arm.out")"; fi
 else
@@ -209,4 +215,4 @@ if [[ -n "$missing" ]]; then
     echo "Schooner on ARM was not tried ($missing); the other $passed checks pass"
     exit 3
 fi
-echo "Helm H0-C: image $digest... boots in QEMU, runs Capstan in kernel mode and halts; $passed checks pass (reproducible image, PVH layout, clean boot, CWE-190 and CWE-674 stops, no-NX, no-RDRAND and too-little-memory refusals, a heap sized from the memory map, exception handler, a kernel at random places with no writable executable page, a robot whose programs each run in memory of their own, Mine Clearance's rules kept through a find, hostile programs kept in, page tables that keep programs apart on x86-64 and on 64-bit ARM; the same kernel, robots and hostile programs on 64-bit ARM)"
+echo "Helm H0-C: image $digest... boots in QEMU, runs Capstan in kernel mode and halts; $passed checks pass (reproducible image, PVH layout, clean boot, CWE-190 and CWE-674 stops, no-NX, no-RDRAND and too-little-memory refusals, a heap sized from the memory map, exception handler, a kernel at random places with no writable executable page, a robot whose programs each run in memory of their own, Mine Clearance's rules kept through a find, hostile programs kept in, a fresh independent set of attacks kept in with no scheduling timing channel, page tables that keep programs apart on x86-64 and on 64-bit ARM; the same kernel, robots and hostile programs on 64-bit ARM)"

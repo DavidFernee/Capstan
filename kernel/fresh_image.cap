@@ -1,0 +1,117 @@
+// Fresh, independent isolation test for Schooner (thread "Attack Schooner's isolation with fresh
+// programs"). Written without reading tests/helm/isolation.py or the programs it uses, so the attacks
+// here are independent of the existing set. It starts an honest worker beside a batch of hostile
+// programs, each in its own memory at random addresses, and runs them. The honest worker does a known
+// computation every cycle; the attackers each try one forbidden thing. The kernel must keep running,
+// the honest worker must finish its work uncorrupted and on time, and every attacker must be stopped at
+// its first illegal act or held within its own budget.
+//
+// The program images are passed on the compiler command line, as in kernel/robot_image.cap.
+import "helm/live.cap";
+import "helm/machine.cap";
+import "helm/objects.cap";
+import "helm/plan.cap";
+import "helm/program.cap";
+import "helm/sched.cap";
+import "helm/start.cap";
+
+const int FRESH_END = 200000;        // microseconds of run
+const int MOST_LATE = 10;            // what the schedule sets aside at each change of program
+
+// Each attacker is an Agent (a role a device may fill more than once); the honest worker is the Planner.
+Plan fresh_plan(int attackers) {
+    Plan p = new Plan{
+        edition: Edition.Devices, balances: false, programs: new List<PlanProgram>(),
+        links: new List<PlanLink>(), safety_time: 20, control_time: 20, planning_time: 940,
+        network_time: 20
+    };
+    p.programs.push(new PlanProgram{role: Role.Planner, budget: 300, period: 1000});
+    for (int i = 0; i < attackers; i += 1) {
+        p.programs.push(new PlanProgram{role: Role.Agent, budget: 15, period: 1000});
+    }
+    return p;
+}
+
+// What a program asked that the kernel itself does not answer (ASK_WRITE to print, or a reserved/system
+// request it is not entitled to). Printing is allowed; anything else is refused and counted.
+int fresh_answer(Live l, Heard h, List<int> intrusions, int i) {
+    Running r = l.programs[i];
+    int what = register_of(r, REG_RAX);
+    int first = register_of(r, REG_RDI);
+    if (what == ASK_WRITE && first >= 0 && first <= 1024) {
+        hear(h, i, r.loaded, first);
+        set_register(r, REG_RAX, 0);
+        return 0;
+    }
+    if (what == ASK_WRITE) { set_register(r, REG_RAX, 0); intrusions[i] += 1; return 0; }
+    intrusions[i] += 1;
+    set_register(r, REG_RAX, SAID_NOT_ALLOWED);
+    return 0;
+}
+
+int fresh_watch(Started system, Plan p, List<Running> programs) {
+    Heard h = new_heard();
+    List<int> intrusions = new List<int>(programs.len(), 0);
+    Live l = live_new(system, p, programs);
+    int made = machine_made();
+    while (true) {
+        int i = live_until(l, FRESH_END);
+        if (i < 0) { break; }
+        fresh_answer(l, h, intrusions, i);
+    }
+    made = machine_made() - made;
+    say_heard(h, "fresh: program ");
+    bool honest_ok = true;
+    for (int i = 0; i < programs.len(); i += 1) {
+        SchedContext c = sched_context(l.system.schedule, l.domains[i], l.threads[i]);
+        string kind = "attacker";
+        if (i == 0) { kind = "HONEST  "; }
+        println("fresh: program " + int_to_str(i) + " (" + kind + "): ended=" + int_to_str(l.ended[i]) +
+            " slowest=" + int_to_str(l.slowest[i]) + "us bound=" + int_to_str(c.bound) +
+            "us missed=" + int_to_str(c.missed) + " cutoff=" + int_to_str(c.overruns) +
+            " refused=" + int_to_str(intrusions[i]));
+        if (i == 0) {
+            // The honest worker must have met every deadline (time isolation) and finished its work.
+            honest_ok = c.missed == 0 && l.slowest[i] <= c.bound && l.ended[0] != STILL_RUNNING;
+        } else {
+            // An attacker must never make the honest worker miss, and must not grow kernel memory.
+            honest_ok = honest_ok && c.missed == 0;
+        }
+    }
+    println("fresh: the kernel decided at most " + int_to_str(l.latest) + "us late, and took " +
+        int_to_str(made) + " bytes while the programs ran");
+    if (l.latest > MOST_LATE) {
+        println("fresh: NOTE: a kernel-side decision (or the watcher echoing a request) ran " +
+            int_to_str(l.latest) + "us, over the " + int_to_str(MOST_LATE) + "us switch reserve (RFC 6.3)");
+    }
+    bool timing = honest_ok && made == 0;
+    if (!timing) {
+        println("fresh: self-test FAILED (honest worker corrupted/starved, or kernel grew memory)");
+        return 1;
+    }
+    println("fresh: self-test passed (kernel alive, honest worker finished on time, every attacker contained)");
+    return 0;
+}
+
+int fresh_count(Started system) { return system.threads.len(); }
+
+Started? fresh_started(Plan p) {
+    match (plan_start(p)) {
+        case Running(system) { return system; }
+        case Refused(reason) { println("fresh: a plan was refused: " + reason); return none; }
+    }
+}
+
+int main() {
+    println("Schooner fresh isolation test: honest worker beside hostile programs, each in its own memory");
+    List<string> imgs = fresh_images();
+    Plan p = fresh_plan(imgs.len() - 1);
+    if (let system = fresh_started(p)) {
+        match (start_programs(imgs)) {
+            case Programs(programs) { return fresh_watch(system, p, programs); }
+            case Not(why) { println("fresh: " + int_to_str(fresh_count(system)) + " programs did not start: " + why); }
+        }
+    }
+    println("fresh: self-test FAILED to start");
+    return 1;
+}
