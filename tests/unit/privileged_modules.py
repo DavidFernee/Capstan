@@ -35,8 +35,8 @@ PRIV_NET_RECEIVE, PRIV_DEPENDENCY = 32, 64
 PRIV_SEACHEST_TEST_SERVICES = 128
 # The Aldis tests, their helper and the secret handles' own tests, which need Seachest's
 # known-answer-test handle or secrets of chosen bytes (test services).
-SEACHEST_SERVICE_TESTS = ["tests/aldis/p4_agree.cap", "tests/aldis/p4_handshake.cap", "tests/aldis/p4_kat.cap",
-                   "tests/aldis/p5_kat.cap", "tests/aldis/p5_ratchet.cap", "tests/aldis/p8_call.cap", "tests/aldis/p8_kat.cap",
+SEACHEST_SERVICE_TESTS = ["tests/aldis/p1_contacts.cap", "tests/aldis/p4_agree.cap", "tests/aldis/p4_handshake.cap",
+                   "tests/aldis/p4_kat.cap", "tests/aldis/p5_kat.cap", "tests/aldis/p5_ratchet.cap", "tests/aldis/p8_call.cap", "tests/aldis/p8_kat.cap",
                    "tests/aldis/secrets_help.cap", "tests/seachest/secrets/secrets.cap"]
 
 
