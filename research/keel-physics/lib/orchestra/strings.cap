@@ -65,7 +65,7 @@ Rosin rosin(int wide,int heavy){List<int> t=new List<int>();for(int i=0;i<=OCTAV
             int lo=0;int hi=q_mul(COLD,by);for(int it=0;it<44;it+=1){int x=(lo+hi)/2;int q=q_mul(x,x);int rub=q_div(COLD+q_mul(WARM*4/10,q),Q_ONE+q);if(q_mul(rub,by)>x){lo=x;}else{hi=x;}}
             int q=q_mul(lo,lo);t.push(q_div(q_div(COLD+q_mul(WARM*4/10,q),Q_ONE+q),softer(lo)));}}
     return new Rosin{most:t,heavy:heavy};}
-export struct Cord { int fine;int top;int grip;int whole;int pull;int quick;int bend;int open;int rolls;                                // length, newtons, how fast a bend runs along it, its stiffness as an area, m2
+export struct Cord { int fine;int top;int grip;int whole;int pull;int quick;int bend;int open;int rolls;int airs;                                // length, newtons, how fast a bend runs along it, its stiffness as an area, m2
     int stop;int firm;bool bowed;bool known;int speed;int force;int place;int speed2;int force2;int place2;
     List<int> a;List<int> c1;List<int> c2;List<int> sn;List<int> way;List<int> da;List<int> db;List<int> lifts;int many;int all;int gives;int bent;int warm;int slid;int hair;int hairs;bool rings;       // bent: the bristles; warm: the rosin; slid: how fast it last slid; hair: the pull in the bow's hair, and its speed
     // How each swing goes at this length, with the bow where it is.
@@ -74,7 +74,7 @@ export struct Cord { int fine;int top;int grip;int whole;int pull;int quick;int 
         // An open string is held by the nut. A finger takes more, the more so the less firmly it is down: its flesh drains every swing at much the same pace, SET from 25 plucked notes of a real violin,
         // whose swings die by a factor of e in 1/(13+w/3,500) seconds. So a finger, not the bow, is what ends a short note.
         int soft=qn(23,100000);int skin=0;if(self.stop<self.whole-qn(1,1000)){soft=qn(33,100000);skin=q_int(25);if(self.firm<Q_ONE/2){soft+=q_mul(qn(6,100),Q_ONE/2-q_max(self.firm,0));}}
-        for(int k=0;k<n;k+=1){int j=k+1;int q=q_div(j*PI_,l);int bent=q_mul3(self.bend,q,q);int w=q_mul(j*turn,q_sqrt(Q_ONE+bent));int lost=q_div(qn(4,10),w)+bent*5/100+soft+q_div(skin,w)+q_div(2*q_mul(hard,box.gives(w)),j*PI_);
+        for(int k=0;k<n;k+=1){int j=k+1;int q=q_div(j*PI_,l);int bent=q_mul3(self.bend,q,q);int w=q_mul(j*turn,q_sqrt(Q_ONE+bent));int lost=q_div(self.airs,w)+bent*5/100+soft+q_div(skin,w)+q_div(2*q_mul(hard,box.gives(w)),j*PI_);
             self.swing(k,w,lost,q_sin((slope*j)%(2*PI_)),light,dt);self.lifts[k]=q_div(j*PI_,q_mul(w,l));y+=q_mul(self.way[k],self.da[k]);}
         // It rolls as well: waves of twist, 5.2 times as quick, that die fast.
         int m=n;if(self.force2>0||self.force>0){int rl=q_mul(light,q_mul(self.rolls,qn(52,10)));for(int k=0;k<40;k+=1){int j=k+1;int w=q_mul(j*turn,qn(52,10));if(w>q_int(125600)){break;}self.swing(m,w,qn(1,30),q_sin((slope*j)%(2*PI_)),rl,dt);self.lifts[m]=0;y+=q_mul(self.way[m],self.da[m]);m+=1;}}
@@ -103,8 +103,10 @@ export struct Cord { int fine;int top;int grip;int whole;int pull;int quick;int 
         return q_mul(bridge,self.pull);}
 }
 int grips_(int fine){return qn(1000000,S_RATE*fine);}                                       // the bristles take the whole of the bow's force in a millionth of a metre; and the rosin holds a millionth of the heat: both for one step
+// How loud each is beside a violin is SET from what players give at forte, as sound power: violin 89 dB, viola 87, cello 90 (ISO 23591, annex A).
 export struct Fiddle { List<Cord> cords;Box box;Rosin rub;int wide;Lot lot;int shake;int drag;int rocks;int rock;int rocking;int sways;List<Drift> hand;int ms;List<int> sum;List<int> moved;
     void eases(){for(int i=0;i<self.cords.len();i+=1){Cord c=self.cords[i];c.fine=1;c.top=q_int(8000);c.grip=grips_(1);c.known=false;}int n=0;while(n<self.box.fast.len()&&self.box.fast[n]<2*PI_*8000){n+=1;}self.box.used=n;}
+    void sounds(int share){List<int> l=self.box.strong;for(int i=0;i<l.len();i+=1){l[i]=q_mul(l[i],share);}List<int> w=self.box.ways;self.hears(w);}
     void hears(List<int> ways){int n=ways.len()/3;self.box.ways=ways;self.box.ha=new List<List<int>>();self.box.hb=new List<List<int>>();self.box.straight=new List<int>(n,0);int m=self.box.fast.len();for(int d=0;d<n;d+=1){self.box.ha.push(new List<int>(m,0));self.box.hb.push(new List<int>(m,0));}self.box.aims(qn(5,10),qn(2,10));}
     // A fingertip that only brushes the string, under three tenths of a newton, does not hold it to the board: the string keeps its length and loses some of its ring.
     void stops(int string_,int stop,int firm){Cord c=self.cords[string_];int s=q_clamp(stop,c.whole/12,c.whole);if(firm<qn(3,10)&&s<c.whole-qn(1,1000)&&s<c.stop-qn(2,1000)){s=c.stop;firm=qn(3,10);}if(q_abs(s-c.stop)>qn(5,1000000)||q_abs(firm-c.firm)>Q_ONE/20){c.stop=s;c.firm=firm;c.known=false;}c.rings=true;}
@@ -128,13 +130,13 @@ export struct Fiddle { List<Cord> cords;Box box;Rosin rub;int wide;Lot lot;int s
 // whole: millimetres; pulls: newtons; notes: as a piano's keys are counted, 69 the A of 440; bends: stiffness over pull, 1/10^9 m2.
 Fiddle fiddle_(int size,int hill,string lows,string louds,int whole,string pulls,string notes,string bends,string rolls,int wide,int heavy){List<int> r=numbers_(rolls);List<int> p=numbers_(pulls);List<int> n=numbers_(notes);List<int> e=numbers_(bends);Fiddle f=new Fiddle{cords:new List<Cord>(),box:box_of(size,hill,lows,louds,11),rub:rosin(qn(wide,1000),q_int(heavy)),wide:qn(wide,1000),lot:new Lot{seed:7},shake:0,drag:0,rocks:0,rock:0,rocking:0,sways:Q_ONE,hand:new List<Drift>(),ms:0,sum:new List<int>(S_RATE/1000,0),moved:new List<int>(6,0)};
     List<int> quick=numbers_("220 300 80 250 35 27");for(int i=0;i<6;i+=1){f.hand.push(drift(quick[i]));}List<int> front=new List<int>();front.push(Q_ONE);front.push(0);front.push(Q_ONE/20);f.hears(front);
-    for(int i=0;i<p.len();i+=1){int hz=q_mul(q_int(440),q_exp((n[i]-69)*15505440));int l=qn(whole,1000);f.cords.push(new Cord{fine:2,top:q_int(17000),grip:grips_(2),whole:l,pull:q_int(p[i]),quick:2*q_mul(l,hz),bend:qn(e[i],1000000000),open:n[i],rolls:qn(r[i],1000),stop:l,firm:0,bowed:false,known:false,speed:0,force:0,place:l/10,speed2:0,force2:0,place2:l/10,
+    for(int i=0;i<p.len();i+=1){int hz=q_mul(q_int(440),q_exp((n[i]-69)*15505440));int l=qn(whole,1000);f.cords.push(new Cord{fine:2,top:q_int(17000),grip:grips_(2),whole:l,pull:q_int(p[i]),quick:2*q_mul(l,hz),bend:qn(e[i],1000000000),open:n[i],rolls:qn(r[i],1000),airs:qn(4,10),stop:l,firm:0,bowed:false,known:false,speed:0,force:0,place:l/10,speed2:0,force2:0,place2:l/10,
         a:new List<int>(2*MOST_CORD,0),c1:new List<int>(MOST_CORD,0),c2:new List<int>(MOST_CORD,0),sn:new List<int>(MOST_CORD,0),way:new List<int>(MOST_CORD,0),da:new List<int>(MOST_CORD,0),db:new List<int>(MOST_CORD,0),lifts:new List<int>(MOST_CORD,0),many:0,all:0,gives:Q_ONE,bent:0,warm:0,slid:0,hair:0,hairs:0,rings:false});}
     return f;}
 export Fiddle violin(){return fiddle_(Q_ONE,2500,V_LOW,V_LOUD,328,"44 42 55 74","55 62 69 76","220 190 170 50","380 290 290 280",8,4);}
 const string A_LOW="262 300 900 -1300 416 503 700 100 470 540 900 250 494 505 300 850 588 384 320 850 700 400 800 -500";const string A_LOUD="750 -9 1000 -9 1300 -13 1700 -16 2100 -13 2700 -14 3300 -19 4000 -19 5000 -17 6400 -19 8000 -36 10000 -36";
-export Fiddle viola(){return fiddle_(qn(118,100),2300,A_LOW,A_LOUD,370,"48 48 52 62","48 55 62 69","300 260 210 170","330 300 300 300",9,5);}
-// Its lowest swings are where Bynum and Rossing found a cello's: 102, 144, 170, 195, 219 and 277 a second.
-const string C_LOW="255 250 900 -2500 360 350 700 2000 425 540 900 250 488 505 300 1000 548 384 320 1000 692 400 800 -1500";const string C_LOUD="750 -4 1000 -8 1300 -13 1700 -20 2100 -18 2700 -18 3300 -21 4000 -18 5000 -14 6400 -20 8000 -34 10000 -30";
-export Fiddle cello(){Fiddle f=fiddle_(qn(25,10),2200,C_LOW,C_LOUD,690,"132 132 136 172","36 43 50 57","1200 800 500 300","330 300 300 300",10,8);f.rocks=2*PI_*2400/S_RATE;return f;}
+export Fiddle viola(){Fiddle f=fiddle_(qn(118,100),2300,A_LOW,A_LOUD,370,"48 48 52 62","48 55 62 69","300 260 210 170","330 300 300 300",9,5);f.sounds(qn(67,100));return f;}
+// Its lowest swings are where Bynum and Rossing found a cello's: 102, 144, 170, 195, 219 and 277 a second. How loud they are, which way and how sharp is FITTED to eighteen notes of a real cello, from the open G up.
+const string C_LOW="255 83 900 -2416 360 150 700 3131 425 541 900 -4632 488 168 300 -1978 548 383 320 418 692 134 800 4105";const string C_LOUD="750 -4 1000 -8 1300 -13 1700 -20 2100 -18 2700 -18 3300 -21 4000 -18 5000 -14 6400 -20 8000 -34 10000 -30";
+export Fiddle cello(){Fiddle f=fiddle_(qn(25,10),2200,C_LOW,C_LOUD,690,"132 132 136 172","36 43 50 57","1200 800 500 300","330 300 300 300",10,8);f.rocks=2*PI_*2400/S_RATE;for(int i=0;i<4;i+=1){f.cords[i].airs=q_int(4);}f.sounds(qn(28,100));return f;}
 export Fiddle contrabass(){return fiddle_(qn(38,10),2200,V_LOW,V_LOUD,1060,"290 290 300 300","28 33 38 43","3000 2000 1200 800","330 300 300 300",12,16);}
