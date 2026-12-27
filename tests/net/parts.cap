@@ -1,0 +1,137 @@
+// Lets tests/net/parts.py call the network library: it reads calls from standard input and prints
+// what they gave. A call is a letter, the number of its arguments, and each argument as four bytes of
+// length and its bytes. Everything printed is numbers. For tests only.
+Bytes? part_read(int most) {
+    ByteInt long = 0;
+    for (int i = 0; i < 4; i += 1) {
+        if (let b = read_bytes(1)) { long = (long << 8) | bytes_of_text(b).at(0); } else { return none; }
+    }
+    if (long > most) { return none; }
+    ByteBuffer out = byte_buffer(0);
+    while (out.len() < long) {
+        if (let b = read_bytes(1)) { out.append(bytes_of_text(b)); } else { return none; }
+    }
+    return out.freeze();
+}
+
+void show(Bytes b) {
+    print(" x");
+    for (ByteInt i = 0; i < b.len(); i += 1) {
+        print(".");
+        print(int_to_str(b.at(i)));
+    }
+}
+
+void number(ByteInt n) {
+    print(" ");
+    print(int_to_str(n));
+}
+
+void truth(Tainted bool b) {
+    if (b) { print(" 1"); } else { print(" 0"); }
+}
+
+void maybe(Bytes? b) {
+    if (let it = b) { show(it); } else { print(" none"); }
+}
+
+Bytes arg(List<Bytes> a, int i) {
+    if (i < a.len()) { return a[i]; }
+    return bytes("");
+}
+
+ByteInt eight(List<Bytes> a, int i) {
+    ByteInt n = 0;
+    Bytes b = arg(a, i);
+    for (ByteInt k = 0; k < b.len() && k < 8; k += 1) { n = (n << 8) | b.at(k); }
+    return n;
+}
+
+void segment(NetSegmentResult r) {
+    if (let s = r.segment) {
+        number(s.from_port); number(s.to_port); number(s.seq); number(s.ack); number(s.flags);
+        number(s.window); number(s.most); show(s.data);
+    } else {
+        print(" none");
+    }
+}
+
+void packet_calls(Bytes call, List<Bytes> a) {
+    NetPacketResult r = net_packet_open(arg(a, 0), arg(a, 1), arg(a, 2), arg(a, 3));
+    if (let p = r.packet) {
+        if (call == bytes("P")) { number(p.kind); number(p.hops); show(p.from); show(p.to); show(p.body); }
+        if (call == bytes("N")) { maybe(net_neighbour_answer(p, arg(a, 1), arg(a, 2), arg(a, 3))); }
+        if (call == bytes("S")) { segment(net_segment_open(p)); }
+        if (call == bytes("U")) {
+            if (let d = net_datagram_open(p).datagram) { number(d.from_port); number(d.to_port); show(d.data); } else { print(" none"); }
+        }
+    } else {
+        print(" refused " + escape_log(r.refused));
+    }
+}
+
+void name_calls(Bytes call, List<Bytes> a) {
+    if (call == bytes("n")) { truth(net_name_ok(arg(a, 0))); }
+    if (call == bytes("a")) { truth(net_address_public(arg(a, 0))); }
+    if (call == bytes("Q")) { maybe(net_dns_question(arg(a, 0))); }
+    if (call == bytes("D")) {
+        NetAddresses got = net_dns_open(arg(a, 0), arg(a, 1));
+        for (int i = 0; i < got.found.len(); i += 1) { show(got.found[i].address); }
+        if (got.refused != "") { print(" refused " + escape_log(got.refused)); }
+    }
+}
+
+void tcp_calls(Bytes call, List<Bytes> a, NetTcp t) {
+    if (call == bytes("A")) {
+        NetPacketResult r = net_packet_open(arg(a, 0), arg(a, 1), arg(a, 2), arg(a, 3));
+        if (let p = r.packet) {
+            if (let s = net_segment_open(p).segment) { net_tcp_arrived(t, s, eight(a, 4)); truth(true); } else { truth(false); }
+        } else {
+            truth(false);
+        }
+    }
+    if (call == bytes("X")) {
+        if (let s = net_tcp_next(t, eight(a, 4)).segment) { maybe(net_segment_frame(arg(a, 0), arg(a, 1), arg(a, 2), arg(a, 3), s)); } else { print(" none"); }
+    }
+    if (call == bytes("Y")) { truth(net_tcp_say(t, arg(a, 0))); }
+    if (call == bytes("E")) { net_tcp_end(t); }
+    if (call == bytes("T")) { show(net_tcp_take(t)); }
+    if (call == bytes("W")) { truth(net_tcp_is_open(t)); truth(net_tcp_is_over(t)); truth(net_tcp_heard_all(t)); print(" " + escape_log(net_tcp_why(t))); }
+}
+
+int main() {
+    NetTcp? tcp = none;
+    while (true) {
+        List<Bytes> a = new List<Bytes>();
+        Bytes call = bytes("");
+        if (let head = read_bytes(2)) {
+            Bytes h = bytes_of_text(head);
+            if (h.len() < 2) { return 0; }
+            call = h.slice(0, 1);
+            for (ByteInt i = 0; i < h.at(1); i += 1) {
+                if (let one = part_read(1048576)) { a.push(one); } else { return 1; }
+            }
+        } else {
+            return 0;
+        }
+        if (call == bytes("O")) {
+            tcp = net_tcp_open(eight(a, 0), eight(a, 1), eight(a, 2)).tcp;
+            Tainted bool made = false;
+            if (let _t = tcp) { made = true; }
+            truth(made);
+        }
+        if (let t = tcp) { tcp_calls(call, a, t); }
+        if (call == bytes("s")) {
+            NetSegment s = new NetSegment{from_port: eight(a, 4), to_port: eight(a, 5), seq: eight(a, 6), ack: eight(a, 7), flags: eight(a, 8), window: eight(a, 9), most: eight(a, 10), data: arg(a, 11)};
+            maybe(net_segment_frame(arg(a, 0), arg(a, 1), arg(a, 2), arg(a, 3), s));
+        }
+        if (call == bytes("u")) {
+            NetDatagram d = new NetDatagram{from_port: eight(a, 4), to_port: eight(a, 5), data: arg(a, 6)};
+            maybe(net_datagram_frame(arg(a, 0), arg(a, 1), arg(a, 2), arg(a, 3), d));
+        }
+        if (call == bytes("P") || call == bytes("N") || call == bytes("S") || call == bytes("U")) { packet_calls(call, a); }
+        name_calls(call, a);
+        println("");
+        flush();
+    }
+}

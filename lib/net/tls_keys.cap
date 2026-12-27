@@ -1,0 +1,105 @@
+// The one place where the network library meets Seachest: the keys of one connection, and signatures.
+// It turns Bytes into what Seachest takes and back, and decides nothing.
+//
+// For the proof these functions are outside: what is said of each below (//!) is taken as given, and
+// tests/net/tls.py tries it. A refusal is an empty answer or a no, and the keys are then gone.
+//
+// Build with lib/seachest/api.cap and lib/std/text.cap.
+
+export opaque struct NetKeys {
+    SeachestModule module;
+    SeachestTls tls;
+    Bytes random;
+}
+
+export struct NetKeysResult { NetKeys? keys; }
+
+// Fresh keys for one connection.
+export NetKeysResult net_keys_start(SeachestModule m) {
+    match (seachest_random(m, 32)) {
+        case Ok(random, _a) {
+            match (seachest_tls_start(m)) {
+                case Ok(tls, _b) { return new NetKeysResult{keys: new NetKeys{module: m, tls: tls, random: net_keys_bytes(random)}}; }
+                case Error(_why) { return new NetKeysResult{keys: none}; }
+            }
+        }
+        case Error(_why) { return new NetKeysResult{keys: none}; }
+    }
+}
+
+List<Tainted int> net_keys_list(Bytes b) {
+    List<Tainted int> out = new List<Tainted int>();
+    for (ByteInt i = 0; i < b.len(); i += 1) { out.push(text_byte(taint_char(b.at(i)), 0)); }
+    return out;
+}
+
+Bytes net_keys_bytes(List<Tainted int> l) {
+    if (let b = bytes_of_list(l)) { return b; }
+    return bytes("");
+}
+
+Bytes net_keys_answer(SeachestBytes r) {
+    match (r) {
+        case Ok(b, _a) { return net_keys_bytes(b); }
+        case Error(_why) { return bytes(""); }
+    }
+}
+
+// The 32 random bytes that open the conversation.
+//! gives result.len() <= 32
+export Bytes net_keys_random(NetKeys k) { return k.random; }
+
+// This side's share for a group, by its TLS number.
+//! gives result.len() <= 1665
+export Bytes net_keys_share(NetKeys k, int group) { return net_keys_answer(seachest_tls_share(k.tls, group)); }
+
+export Tainted bool net_keys_agree(NetKeys k, ByteInt group, Bytes share, Bytes said) {
+    if (group == SEACHEST_TLS_HYBRID) { return seachest_tls_agree(k.tls, SEACHEST_TLS_HYBRID, net_keys_list(share), net_keys_list(said)); }
+    if (group == SEACHEST_TLS_P384) { return seachest_tls_agree(k.tls, SEACHEST_TLS_P384, net_keys_list(share), net_keys_list(said)); }
+    if (group == SEACHEST_TLS_P256) { return seachest_tls_agree(k.tls, SEACHEST_TLS_P256, net_keys_list(share), net_keys_list(said)); }
+    return false;
+}
+
+export Tainted bool net_keys_server_finished(NetKeys k, Bytes said, Bytes value) {
+    return seachest_tls_server_finished(k.tls, net_keys_list(said), net_keys_list(value));
+}
+
+//! gives result.len() <= 48
+export Bytes net_keys_finished(NetKeys k, Bytes said) { return net_keys_answer(seachest_tls_finished(k.tls, net_keys_list(said))); }
+
+export Tainted bool net_keys_application(NetKeys k, Bytes said) { return seachest_tls_application(k.tls, net_keys_list(said)); }
+
+export Tainted bool net_keys_update(NetKeys k, bool ours) { return seachest_tls_update(k.tls, ours); }
+
+export Tainted bool net_keys_update_due(NetKeys k) { return seachest_tls_update_due(k.tls); }
+
+// A whole record that carries `inner`.
+//! needs inner.len() <= 16640
+//! gives result.len() <= 16661
+export Bytes net_keys_seal(NetKeys k, Bytes inner) { return net_keys_answer(seachest_tls_seal(k.tls, net_keys_list(inner))); }
+
+// What a record carried, from what stood after its head.
+//! gives result.len() <= sealed.len()
+export Bytes net_keys_open(NetKeys k, Bytes sealed) { return net_keys_answer(seachest_tls_open(k.tls, net_keys_list(sealed))); }
+
+export void net_keys_close(NetKeys k) { seachest_tls_close(k.tls); }
+
+// SHA-384.
+//! gives result.len() <= 48
+export Bytes net_keys_hash(NetKeys k, Bytes b) {
+    match (seachest_digest(k.module, SEACHEST_SHA384, net_keys_list(b))) {
+        case Ok(d, _a) { return net_keys_bytes(d); }
+        case Error(_why) { return bytes(""); }
+    }
+}
+
+// Is this the signature of `message` by the holder of the key `point`: ECDSA on P-256 with SHA-256
+// (curve 256), or on P-384 with SHA-384 (384)? The signature is its two numbers, one after the other.
+export Tainted bool net_keys_signed(NetKeys k, ByteInt curve, Bytes point, Bytes message, Bytes signature) {
+    int kind = SEACHEST_ECDSA_P384;
+    if (curve == 256) { kind = SEACHEST_ECDSA_P256; }
+    match (seachest_verify(k.module, kind, net_keys_list(point), net_keys_list(message), new List<Tainted int>(), net_keys_list(signature))) {
+        case Ok(valid, _a) { return valid; }
+        case Error(_why) { return false; }
+    }
+}

@@ -1,0 +1,454 @@
+// Certificates (RFC 5280, and DER, X.690): is the key in this one really the key of the machine named?
+//
+// Only what is needed for that is read, and only in its one strict form. What this does not know and
+// is told it must know, it refuses. Signatures are ECDSA on P-256 with SHA-256 or on P-384 with
+// SHA-384: there is no RSA here. What is not checked: whether a certificate was taken back before its
+// time, and whether it stands in a public log (docs/net/SECURITY-PROOF.md, "What is left").
+
+import "wire.cap";
+import "names.cap";
+import "tls_keys.cap";
+
+const int CERT_MOST = 65535;            // bytes in one certificate
+export const int NET_CERTS_MOST = 8;    // certificates in a chain
+const int CERT_EXTENSIONS = 64;
+const int CERT_NAMES = 1024;
+
+// Kinds of value in DER.
+const int DER_YES = 1;
+const int DER_NUMBER = 2;
+const int DER_BITS = 3;
+const int DER_BYTES = 4;
+const int DER_KIND = 6;                 // an object identifier
+const int DER_SHORT_TIME = 23;
+const int DER_LONG_TIME = 24;
+const int DER_ROW = 48;                 // a sequence
+
+// One value: its kind (-1 if there is none where it was looked for) and where its content begins and ends.
+struct DerPart {
+    ByteInt kind;
+    ByteInt from;
+    ByteInt to;
+}
+
+//! needs 0 <= end
+//! gives result.from == end, result.to == end, result.kind == 0 - 1
+DerPart der_none(ByteInt end) { return new DerPart{kind: -1, from: end, to: end}; }
+
+// The value at `at` in the first `end` bytes of b. A length must be written in as few bytes as it can be.
+//! needs 0 <= at, at <= end, end <= b.len()
+//! gives at <= result.from, result.from <= result.to, result.to <= end, 0 - 1 <= result.kind, result.kind <= 255
+DerPart der_part(Bytes b, ByteInt at, ByteInt end) {
+    if (end - at < 2) { return der_none(end); }
+    ByteInt kind = b.at(at);
+    ByteInt long = b.at(at + 1);
+    ByteInt from = at + 2;
+    if (long >= 128) {
+        if (long == 129) {
+            if (end - at < 3) { return der_none(end); }
+            long = b.at(at + 2);
+            from = at + 3;
+            if (long < 128) { return der_none(end); }
+        } else {
+            if (long != 130 || end - at < 4) { return der_none(end); }
+            long = net_two(b, at + 2);
+            from = at + 4;
+            if (long < 256) { return der_none(end); }
+        }
+    }
+    if (long > end - from) { return der_none(end); }
+    return new DerPart{kind: kind, from: from, to: from + long};
+}
+
+// The value at `at` if it is of this kind.
+//! needs 0 <= at, at <= end, end <= b.len()
+//! gives at <= result.from, result.from <= result.to, result.to <= end, 0 - 1 <= result.kind, result.kind <= 255
+DerPart der_want(Bytes b, ByteInt at, ByteInt end, int kind) {
+    DerPart p = der_part(b, at, end);
+    if (p.kind != kind) { return der_none(end); }
+    return p;
+}
+
+// What a certificate says that matters here.
+struct Cert {
+    string refused;
+    Bytes signed;               // the part its signature is for
+    ByteInt by;                 // the curve of the key that signed it: 256 or 384
+    Bytes signature;
+    Bytes issuer;
+    Bytes subject;
+    ByteInt after;              // good from this date, and until this one, as 20261231235959
+    ByteInt until;
+    ByteInt curve;              // of its own key
+    Bytes point;
+    Tainted bool has_kind;      // does it say whether it may sign others?
+    Tainted bool may_issue;     // may it?
+    ByteInt below;              // how many issuers may stand between it and the last certificate
+    Tainted bool has_uses;
+    Tainted bool use_talk;      // may its key sign in a conversation?
+    Tainted bool use_issue;     // and other certificates?
+    Tainted bool has_purposes;
+    Tainted bool for_servers;
+    Tainted bool has_names;
+    Tainted bool named;         // is the machine asked for one of those it is for?
+}
+
+Cert cert_blank(string why) {
+    return new Cert{refused: why, signed: bytes(""), by: 0, signature: bytes(""), issuer: bytes(""), subject: bytes(""), after: 0, until: 0, curve: 0, point: bytes(""),
+        has_kind: false, may_issue: false, below: 1000, has_uses: false, use_talk: false, use_issue: false, has_purposes: false, for_servers: false, has_names: false, named: false};
+}
+
+// The two numbers of a signature, side by side, each in 32 or 48 bytes; empty if this is not one.
+//! needs 0 <= from, from <= to, to <= b.len()
+//! gives result.len() <= 96
+Bytes net_signature_numbers(Bytes b, ByteInt from, ByteInt to, ByteInt curve) {
+    ByteInt size = 48;
+    if (curve == 256) { size = 32; }
+    DerPart row = der_want(b, from, to, DER_ROW);
+    DerPart one = der_want(b, row.from, row.to, DER_NUMBER);
+    DerPart two = der_want(b, one.to, row.to, DER_NUMBER);
+    if (row.kind < 0 || one.kind < 0 || two.kind < 0 || row.to != to || two.to != row.to) { return bytes(""); }
+    ByteBuffer out = byte_buffer(96);
+    if (!cert_number(b, one.from, one.to, size, out)) { return bytes(""); }
+    if (!cert_number(b, two.from, two.to, size, out)) { return bytes(""); }
+    return out.freeze();
+}
+
+// Adds the number in b[from, to) to out, in `size` bytes. False if it is below 1, too long, or not in its one form.
+//! needs 0 <= from, from <= to, to <= b.len(), 1 <= size, size <= 48, out.len() <= 48
+//! gives out.len() <= was(out.len()) + size
+Tainted bool cert_number(Bytes b, ByteInt from, ByteInt to, ByteInt size, ByteBuffer out) {
+    if (from >= to || b.at(from) >= 128) { return false; }
+    ByteInt at = from;
+    if (b.at(from) == 0) {
+        if (to - from < 2) { return false; }
+        if (b.at(from + 1) < 128) { return false; }
+        at = from + 1;
+    }
+    ByteInt long = to - at;
+    if (long > size) { return false; }
+    //! keeps out.len() == start(out.len()) + i
+    for (ByteInt i = 0; i < size - long; i += 1) { out.push(0); }
+    out.append(b.slice(at, to));
+    return true;
+}
+
+// Two digits at `at`, or -1.
+//! needs 0 <= at, at + 2 <= b.len()
+//! gives 0 - 1 <= result, result <= 99
+ByteInt cert_digits(Bytes b, ByteInt at) {
+    ByteInt high = b.at(at) - 48;
+    ByteInt low = b.at(at + 1) - 48;
+    if (high < 0 || high > 9 || low < 0 || low > 9) { return -1; }
+    return high * 10 + low;
+}
+
+// The date in p as a number that reads as year, month, day, hour, minute and second, or -1.
+//! needs 0 <= p.from, p.from <= p.to, p.to <= b.len()
+//! gives 0 - 1 <= result, result <= 99999999999999
+ByteInt cert_date(Bytes b, DerPart p) {
+    ByteInt at = p.from;
+    ByteInt century = 0;
+    if (p.kind == DER_LONG_TIME) {
+        if (p.to - p.from != 15) { return -1; }
+        century = cert_digits(b, at);
+        at += 2;
+    } else {
+        if (p.kind != DER_SHORT_TIME || p.to - p.from != 13) { return -1; }
+        century = 20;
+        if (b.at(at) >= 53) { century = 19; }
+    }
+    ByteInt year = cert_digits(b, at);
+    ByteInt month = cert_digits(b, at + 2);
+    ByteInt day = cert_digits(b, at + 4);
+    ByteInt hour = cert_digits(b, at + 6);
+    ByteInt minute = cert_digits(b, at + 8);
+    ByteInt second = cert_digits(b, at + 10);
+    if (b.at(at + 12) != 90 || century < 0 || year < 0 || month < 0 || day < 0 || hour < 0 || minute < 0 || second < 0) { return -1; }
+    return (((((century * 100 + year) * 100 + month) * 100 + day) * 100 + hour) * 100 + minute) * 100 + second;
+}
+
+// The date `seconds` after the start of 1970, in the same form; -1 if it is not in the years 1970 to 9999.
+//! gives 0 - 1 <= result, result <= 99999999999999
+export ByteInt net_date(ByteInt seconds) {
+    if (seconds < 0 || seconds > 253402300799) { return -1; }
+    ByteInt days = seconds / 86400;
+    ByteInt rest = seconds % 86400;
+    // Count from 1 March of the year 0, so that a leap day is the last of its year.
+    ByteInt z = days + 719468;
+    ByteInt era = z / 146097;
+    ByteInt doe = z % 146097;
+    ByteInt yoe = net_least((doe - doe / 1460 + doe / 36524 - doe / 146096) / 365, 399);
+    ByteInt doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    if (doy < 0 || doy > 366) { return -1; }
+    ByteInt mp = (5 * doy + 2) / 153;
+    ByteInt day = doy - (153 * mp + 2) / 5 + 1;
+    ByteInt month = mp + 3;
+    ByteInt year = era * 400 + yoe;
+    if (month > 12) {
+        month = month - 12;
+        year += 1;
+    }
+    if (year > 9999 || day < 1 || day > 31) { return -1; }
+    return ((((year * 100 + month) * 100 + day) * 100 + rest / 3600) * 100 + rest % 3600 / 60) * 100 + rest % 60;
+}
+
+// Are the n letters of b from `at` those of host from `from`, small or large?
+//! needs 0 <= at, 0 <= n, at + n <= b.len(), 0 <= from, from + n <= host.len()
+Tainted bool cert_same_name(Bytes b, ByteInt at, Bytes host, ByteInt from, ByteInt n) {
+    for (ByteInt i = 0; i < n; i += 1) {
+        ByteInt c = b.at(at + i);
+        if (c >= 65 && c <= 90) { c += 32; }
+        if (c != host.at(from + i)) { return false; }
+    }
+    return true;
+}
+
+// Is host this name, or does "*." and the rest of host stand for it? The star is one whole part, the first,
+// and two more must follow it.
+//! needs 0 <= from, from <= to, to <= b.len()
+Tainted bool cert_is_for(Bytes b, ByteInt from, ByteInt to, Bytes host) {
+    if (to - from == host.len()) { return cert_same_name(b, from, host, 0, host.len()); }
+    if (to - from < 5 || to - from > host.len() + 1) { return false; }
+    if (b.at(from) != 42 || b.at(from + 1) != 46) { return false; }
+    ByteInt dot = -1;
+    ByteInt dots = 0;
+    //! keeps 0 - 1 <= dot, dot <= i - 1, dots <= i
+    for (ByteInt i = 0; i < host.len(); i += 1) {
+        if (host.at(i) == 46) {
+            if (dots == 0) { dot = i; }
+            dots += 1;
+        }
+    }
+    if (dots < 2 || dot < 1 || host.len() - dot != to - from - 1) { return false; }
+    return cert_same_name(b, from + 1, host, dot, host.len() - dot);
+}
+
+// Reads one extension into c. False if it is wrong, there twice, or must be understood and is not.
+//! needs 0 <= from, from <= to, to <= b.len()
+Tainted bool cert_extension(Bytes b, ByteInt from, ByteInt to, Bytes host, Cert c) {
+    DerPart which = der_want(b, from, to, DER_KIND);
+    if (which.kind < 0) { return false; }
+    DerPart next = der_part(b, which.to, to);
+    ByteInt at = which.to;
+    Tainted bool must = false;
+    if (next.kind == DER_YES) {
+        if (next.to - next.from != 1) { return false; }
+        if (b.at(next.from) != 255) { return false; }
+        must = true;
+        at = next.to;
+    }
+    DerPart value = der_want(b, at, to, DER_BYTES);
+    if (value.kind < 0 || value.to != to) { return false; }
+    ByteInt number = -1;
+    if (which.to - which.from == 3) {
+        if (net_two(b, which.from) == 21789) { number = b.at(which.from + 2); }     // 2.5.29
+    }
+    if (number == 19) { return cert_kind(b, value.from, value.to, c); }
+    if (number == 15) { return cert_uses(b, value.from, value.to, c); }
+    if (number == 37) { return cert_purposes(b, value.from, value.to, c); }
+    if (number == 17) { return cert_names(b, value.from, value.to, host, c); }
+    // 30 limits the names an issuer may sign for: refused, since those limits are not checked here.
+    return !must && number != 30;
+}
+
+// May this one sign others, and how far down?
+//! needs 0 <= from, from <= to, to <= b.len()
+Tainted bool cert_kind(Bytes b, ByteInt from, ByteInt to, Cert c) {
+    DerPart row = der_want(b, from, to, DER_ROW);
+    if (c.has_kind || row.kind < 0 || row.to != to) { return false; }
+    c.has_kind = true;
+    if (row.from == row.to) { return true; }
+    DerPart may = der_want(b, row.from, row.to, DER_YES);
+    if (may.kind < 0 || may.to - may.from != 1) { return false; }
+    if (b.at(may.from) != 255) { return false; }
+    c.may_issue = true;
+    if (may.to == row.to) { return true; }
+    DerPart below = der_want(b, may.to, row.to, DER_NUMBER);
+    if (below.kind < 0 || below.to != row.to || below.to - below.from != 1) { return false; }
+    c.below = b.at(below.from);
+    return c.below < 128;
+}
+
+//! needs 0 <= from, from <= to, to <= b.len()
+Tainted bool cert_uses(Bytes b, ByteInt from, ByteInt to, Cert c) {
+    DerPart bits = der_want(b, from, to, DER_BITS);
+    if (c.has_uses || bits.kind < 0 || bits.to != to || bits.to - bits.from < 2 || bits.to - bits.from > 3) { return false; }
+    if (b.at(bits.from) > 7) { return false; }
+    c.has_uses = true;
+    c.use_talk = (b.at(bits.from + 1) & 128) != 0;
+    c.use_issue = (b.at(bits.from + 1) & 4) != 0;
+    return true;
+}
+
+//! needs 0 <= from, from <= to, to <= b.len()
+Tainted bool cert_purposes(Bytes b, ByteInt from, ByteInt to, Cert c) {
+    DerPart row = der_want(b, from, to, DER_ROW);
+    if (c.has_purposes || row.kind < 0 || row.to != to) { return false; }
+    c.has_purposes = true;
+    Bytes serve = net_hex(bytes("2b06010505070301"));       // 1.3.6.1.5.5.7.3.1
+    ByteInt at = row.from;
+    //! keeps row.from <= at, at <= row.to
+    for (int i = 0; i < 64; i += 1) {
+        if (at < row.to) {
+            DerPart one = der_want(b, at, row.to, DER_KIND);
+            if (one.kind < 0) { return false; }
+            if (b.slice(one.from, one.to) == serve) { c.for_servers = true; }
+            at = one.to;
+        }
+    }
+    return at == row.to;
+}
+
+//! needs 0 <= from, from <= to, to <= b.len()
+Tainted bool cert_names(Bytes b, ByteInt from, ByteInt to, Bytes host, Cert c) {
+    DerPart row = der_want(b, from, to, DER_ROW);
+    if (c.has_names || row.kind < 0 || row.to != to) { return false; }
+    c.has_names = true;
+    ByteInt at = row.from;
+    //! keeps row.from <= at, at <= row.to
+    for (int i = 0; i < CERT_NAMES; i += 1) {
+        if (at < row.to) {
+            DerPart one = der_part(b, at, row.to);
+            if (one.kind < 0) { return false; }
+            if (one.kind == 130) {
+                if (cert_is_for(b, one.from, one.to, host)) { c.named = true; }
+            }
+            at = one.to;
+        }
+    }
+    return at == row.to;
+}
+
+// Which curve a key is on: 256 or 384, or 0 if it is not a key this knows, written as it must be.
+//! needs 0 <= from, from <= to, to <= b.len()
+//! gives 0 <= result, result <= 384
+ByteInt cert_curve(Bytes b, ByteInt from, ByteInt to) {
+    // An elliptic curve key, the curve, and the start of a point given by both its numbers.
+    if (to - from == 91 && net_holds(b, from, net_hex(bytes("3059301306072a8648ce3d020106082a8648ce3d03010703420004")))) { return 256; }
+    if (to - from == 120 && net_holds(b, from, net_hex(bytes("3076301006072a8648ce3d020106052b8104002203620004")))) { return 384; }
+    return 0;
+}
+
+// Reads a certificate, and whether it is for host.
+Cert cert_open(Bytes b, Bytes host) {
+    if (b.len() > CERT_MOST) { return cert_blank("too long a certificate"); }
+    DerPart whole = der_want(b, 0, b.len(), DER_ROW);
+    DerPart body = der_want(b, whole.from, whole.to, DER_ROW);
+    DerPart way = der_want(b, body.to, whole.to, DER_ROW);
+    DerPart sign = der_want(b, way.to, whole.to, DER_BITS);
+    if (whole.kind < 0 || body.kind < 0 || way.kind < 0 || sign.kind < 0 || whole.to != b.len() || sign.to != whole.to || sign.from == sign.to) { return cert_blank("not a certificate"); }
+    if (b.at(sign.from) != 0) { return cert_blank("not a certificate"); }
+    Bytes how = b.slice(way.from, way.to);
+    ByteInt by = 0;
+    if (how == net_hex(bytes("06082a8648ce3d040302"))) { by = 256; }
+    if (how == net_hex(bytes("06082a8648ce3d040303"))) { by = 384; }
+    if (by == 0) { return cert_blank("signed in a way not allowed"); }
+
+    DerPart version = der_want(b, body.from, body.to, 160);
+    DerPart serial = der_want(b, version.to, body.to, DER_NUMBER);
+    DerPart again = der_want(b, serial.to, body.to, DER_ROW);
+    DerPart issuer = der_want(b, again.to, body.to, DER_ROW);
+    DerPart dates = der_want(b, issuer.to, body.to, DER_ROW);
+    DerPart subject = der_want(b, dates.to, body.to, DER_ROW);
+    DerPart key = der_want(b, subject.to, body.to, DER_ROW);
+    DerPart extra = der_want(b, key.to, body.to, 163);
+    if (version.kind < 0 || serial.kind < 0 || again.kind < 0 || issuer.kind < 0 || dates.kind < 0 || subject.kind < 0 || key.kind < 0 || extra.kind < 0 || extra.to != body.to) { return cert_blank("not a certificate"); }
+    if (b.slice(version.from, version.to) != net_hex(bytes("020102"))) { return cert_blank("an old kind of certificate"); }
+    if (serial.from == serial.to || serial.to - serial.from > 21) { return cert_blank("not a certificate"); }
+    if (b.slice(again.from, again.to) != how) { return cert_blank("not a certificate"); }
+
+    DerPart after = der_part(b, dates.from, dates.to);
+    DerPart until = der_part(b, after.to, dates.to);
+    ByteInt curve = cert_curve(b, subject.to, key.to);
+    if (curve == 0) { return cert_blank("a key of a kind not allowed"); }
+    ByteInt size = 64;
+    if (curve == 384) { size = 96; }
+    if (key.to - subject.to < size) { return cert_blank("not a certificate"); }
+
+    Cert c = cert_blank("");
+    c.signed = b.slice(whole.from, body.to);
+    c.by = by;
+    c.signature = net_signature_numbers(b, sign.from + 1, sign.to, by);
+    c.issuer = b.slice(again.to, issuer.to);
+    c.subject = b.slice(dates.to, subject.to);
+    c.after = cert_date(b, after);
+    c.until = cert_date(b, until);
+    c.curve = curve;
+    c.point = b.slice(key.to - size, key.to);
+    if (c.signature.len() == 0 || c.after < 0 || c.until < 0 || until.to != dates.to) { return cert_blank("not a certificate"); }
+
+    DerPart row = der_want(b, extra.from, extra.to, DER_ROW);
+    if (row.kind < 0 || row.to != extra.to) { return cert_blank("not a certificate"); }
+    ByteInt at = row.from;
+    //! keeps row.from <= at, at <= row.to
+    for (int i = 0; i < CERT_EXTENSIONS; i += 1) {
+        if (at < row.to) {
+            DerPart one = der_want(b, at, row.to, DER_ROW);
+            if (one.kind < 0) { return cert_blank("not a certificate"); }
+            if (!cert_extension(b, one.from, one.to, host, c)) { return cert_blank("a certificate with a part not understood"); }
+            at = one.to;
+        }
+    }
+    if (at != row.to) { return cert_blank("too long a certificate"); }
+    return c;
+}
+
+export struct NetCertificate { Bytes der; }
+
+// Someone whose word is taken for who others are: their name and key as their own certificate gives them.
+export struct NetRoot {
+    Bytes name;
+    ByteInt curve;
+    Bytes point;
+    ByteInt until;
+}
+
+// The key a machine has shown to be its own, or why there is none.
+export struct NetServerKey {
+    ByteInt curve;
+    Bytes point;
+    string refused;
+}
+
+NetServerKey net_no_key(string why) { return new NetServerKey{curve: 0, point: bytes(""), refused: why}; }
+
+// Follows the chain a server gave, each signed by the next, until one is signed by a root. now is the date
+// as net_date() gives it.
+export NetServerKey net_chain_open(NetKeys k, List<NetCertificate> chain, Bytes host, List<NetRoot> roots, ByteInt now) {
+    if (!net_name_ok(host)) { return net_no_key("not a name"); }
+    if (now < 20200101000000) { return net_no_key("the date is not known"); }
+    if (chain.len() < 1 || chain.len() > NET_CERTS_MOST) { return net_no_key("no certificate"); }
+    ByteInt curve = 0;
+    Bytes point = bytes("");
+    Bytes issuer = bytes("");
+    Bytes signed = bytes("");
+    Bytes signature = bytes("");
+    ByteInt by = 0;
+    for (int i = 0; i < chain.len(); i += 1) {
+        Cert c = cert_open(chain[i].der, host);
+        if (c.refused != "") { return net_no_key(c.refused); }
+        if (now < c.after || now > c.until) { return net_no_key("a certificate out of its time"); }
+        if (c.has_purposes && !c.for_servers) { return net_no_key("a certificate for something else"); }
+        if (i == 0) {
+            if (!c.named) { return net_no_key("a certificate for another name"); }
+            if (c.may_issue || !c.has_purposes || (c.has_uses && !c.use_talk)) { return net_no_key("a certificate for something else"); }
+            curve = c.curve;
+            point = c.point;
+        } else {
+            if (c.subject != issuer || c.curve != by) { return net_no_key("a chain that does not hold together"); }
+            if (!c.may_issue || !c.use_issue || c.below < i - 1) { return net_no_key("a certificate from one who may not give any"); }
+            if (!net_keys_signed(k, c.curve, c.point, signed, signature)) { return net_no_key("a signature that is wrong"); }
+        }
+        issuer = c.issuer;
+        signed = c.signed;
+        signature = c.signature;
+        by = c.by;
+        for (int r = 0; r < roots.len(); r += 1) {
+            if (roots[r].name == issuer && roots[r].curve == by && roots[r].until >= now) {
+                if (net_keys_signed(k, by, roots[r].point, signed, signature)) { return new NetServerKey{curve: curve, point: point, refused: ""}; }
+            }
+        }
+    }
+    return net_no_key("no one trusted stands behind it");
+}

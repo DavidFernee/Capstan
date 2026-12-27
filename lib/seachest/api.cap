@@ -1659,6 +1659,325 @@ SeachestSecretResult seachest_secret_import_for_test(SeachestSession session, Se
     return SeachestSecretResult.Ok(seachest_secret_new(session, usage, sc_ct_copy(bytes), false), false);
 }
 
+// --- TLS 1.3, the client's keys (RFC 9846, TLS_AES_256_GCM_SHA384 only) -------------------
+//
+// One connection's key exchange and key schedule. Shared secrets, traffic keys, IVs and sequence
+// numbers stay in the module: the caller gives the messages exchanged so far and gets protected
+// records, opened records, and yes or no. The steps go in one order, and any refusal ends the
+// connection and wipes its keys:
+//
+//   seachest_tls_start           a fresh key for each group, never used for another connection
+//   seachest_tls_agree           with the server's share: the handshake's keys
+//   seachest_tls_server_finished whether the server's Finished is right
+//   seachest_tls_finished        the client's own Finished, to be sealed next
+//   seachest_tls_application     from the handshake's keys to the application's, both ways
+//
+// Whether the server is who it says (its certificate and signature) is for the caller to check
+// before seachest_tls_finished. Never approved: this key schedule has not been registered for testing.
+
+// Groups by their TLS numbers.
+const int SEACHEST_TLS_P256 = 23;
+const int SEACHEST_TLS_P384 = 24;
+const int SEACHEST_TLS_HYBRID = 4589;           // SecP384r1MLKEM1024
+// Records sealed or opened under one key: below AES-GCM's 2^24.5 (RFC 9846, 5.5).
+const int SEACHEST_TLS_MAX_RECORDS = 16777216;
+const int SEACHEST_TLS_UPDATE_AT = 8388608;
+const int SEACHEST_TLS_MAX_INNER = 16640;       // 2^14 + 256
+const int SEACHEST_TLS_MAX_TRANSCRIPT = 1048576;
+
+private const int SEACHEST_TLS_STARTED = 1;
+private const int SEACHEST_TLS_AGREED = 2;
+private const int SEACHEST_TLS_CHECKED = 3;     // the server's Finished was right
+private const int SEACHEST_TLS_FINISHING = 4;   // the client's was made
+private const int SEACHEST_TLS_OPEN = 5;
+private const int SEACHEST_TLS_CLOSED = 6;
+
+// One direction's keys: the traffic secret, the AES key followed by the IV, and the count of records.
+opaque struct SeachestTlsWay {
+    SeachestSecret secret;
+    SeachestSecret key;
+    int records;
+}
+
+opaque struct SeachestTls {
+    SeachestSession session;
+    int stage;
+    List<SeachestKemKey> keys;                  // hybrid, P-384, P-256
+    SeachestSecret? master;
+    SeachestTlsWay? reading;
+    SeachestTlsWay? writing;
+}
+
+opaque enum SeachestTlsResult { Ok(SeachestTls tls, bool approved), Error(string reason) }
+
+SeachestTlsResult seachest_tls_start(SeachestModule m) {
+    if (!seachest_ready(m, SEACHEST_CAST_HKDF | SEACHEST_CAST_HMAC | SEACHEST_CAST_SHA512 | SEACHEST_CAST_GCM)) { return SeachestTlsResult.Error(m.reason); }
+    string test_only = seachest_test_handle_refusal(m);
+    if (test_only != "") { return SeachestTlsResult.Error(test_only); }
+    match (seachest_session_open(m)) {
+        case Ok(session, _approved) {
+            SeachestTls t = new SeachestTls{session: session, stage: SEACHEST_TLS_STARTED, keys: new List<SeachestKemKey>(), master: none, reading: none, writing: none};
+            string why = seachest_tls_new_key(t, SEACHEST_KEM_HYBRID);
+            if (why == "") { why = seachest_tls_new_key(t, SEACHEST_ECDH_P384); }
+            if (why == "") { why = seachest_tls_new_key(t, SEACHEST_ECDH_P256); }
+            if (why != "") {
+                seachest_tls_close(t);
+                return SeachestTlsResult.Error(why);
+            }
+            return SeachestTlsResult.Ok(t, false);
+        }
+        case Error(why) { return SeachestTlsResult.Error(why); }
+    }
+}
+
+private string seachest_tls_new_key(SeachestTls t, int kind) {
+    match (seachest_kem_key_generate(t.session.module, kind)) {
+        case Ok(key, _approved) { t.keys.push(key); return ""; }
+        case Error(why) { return why; }
+    }
+}
+
+// Which of the three keys a group's is, or -1.
+private int seachest_tls_place(int group) {
+    if (group == SEACHEST_TLS_HYBRID) { return 0; }
+    if (group == SEACHEST_TLS_P384) { return 1; }
+    if (group == SEACHEST_TLS_P256) { return 2; }
+    return -1;
+}
+
+// The share for one group as TLS sends it: 4, x, y, and for the hybrid the ML-KEM-1024 key after them.
+SeachestBytes seachest_tls_share(SeachestTls t, int group) {
+    int place = seachest_tls_place(group);
+    if (place < 0) { return SeachestBytes.Error("unknown group"); }
+    if (t.stage != SEACHEST_TLS_STARTED) { return SeachestBytes.Error("the connection has gone past its start"); }
+    List<Tainted int> out = new List<Tainted int>();
+    out.push(4);
+    return SeachestBytes.Ok(seachest_concat(out, seachest_kem_public_key(t.keys[place])), false);
+}
+
+// Agrees the handshake's keys from the server's share. transcript: ClientHello and ServerHello.
+// False if anything is refused, and then the connection is over.
+bool seachest_tls_agree(SeachestTls t, int group, List<Tainted int> share, List<Tainted int> transcript) {
+    if (!seachest_tls_may(t, SEACHEST_TLS_STARTED, transcript)) { return false; }
+    int place = seachest_tls_place(group);
+    if (place < 0) { return seachest_tls_refuse(t); }
+    SeachestKemKey key = t.keys[place];
+    if (share.len() != seachest_kem_ct_len(key.kind) + 1 || !seachest_bytes_valid(share) || share[0] != 4) { return seachest_tls_refuse(t); }
+    if (seachest_key_refusal(t.session.module, key.owner, key.live) != "") { return seachest_tls_refuse(t); }
+    if (!seachest_ready(t.session.module, seachest_kem_casts(key.kind))) { return seachest_tls_refuse(t); }
+    match (seachest_kem_decaps_raw(key, seachest_slice(share, 1, share.len()))) {
+        case Ok(shared, _approved) {
+            List<Tainted int> none_yet = new List<Tainted int>();
+            List<Tainted int> zeros = seachest_tls_zeros();
+            List<Tainted int> early = sc_hkdf_extract(SEACHEST_SHA384, none_yet, zeros);
+            List<Tainted int> derived = seachest_tls_expand(early, "derived", sc_sha384(none_yet), 48);
+            List<Tainted int> handshake = sc_hkdf_extract(SEACHEST_SHA384, derived, shared);
+            sc_ct_wipe(shared);
+            List<Tainted int> heard = sc_sha384(transcript);
+            t.writing = seachest_tls_way(t, seachest_tls_expand(handshake, "c hs traffic", heard, 48));
+            t.reading = seachest_tls_way(t, seachest_tls_expand(handshake, "s hs traffic", heard, 48));
+            List<Tainted int> salt = seachest_tls_expand(handshake, "derived", sc_sha384(none_yet), 48);
+            sc_ct_wipe(handshake);
+            t.master = seachest_secret_new(t.session, SeachestUsage.Root, sc_hkdf_extract(SEACHEST_SHA384, salt, zeros), false);
+            sc_ct_wipe(salt);
+            seachest_tls_forget_keys(t);
+            t.stage = SEACHEST_TLS_AGREED;
+            return true;
+        }
+        case Error(_why) { return seachest_tls_refuse(t); }
+    }
+}
+
+// Whether the server's Finished holds the right value. transcript: everything before it.
+bool seachest_tls_server_finished(SeachestTls t, List<Tainted int> transcript, List<Tainted int> value) {
+    if (!seachest_tls_may(t, SEACHEST_TLS_AGREED, transcript)) { return false; }
+    if (let way = t.reading) {
+        if (value.len() == 48 && seachest_bytes_valid(value) && sc_yes(sc_ct_equal(seachest_tls_finished_value(way, transcript), value))) {
+            t.stage = SEACHEST_TLS_CHECKED;
+            return true;
+        }
+    }
+    return seachest_tls_refuse(t);
+}
+
+// The client's Finished value. transcript: everything up to and with the server's Finished.
+SeachestBytes seachest_tls_finished(SeachestTls t, List<Tainted int> transcript) {
+    if (!seachest_tls_may(t, SEACHEST_TLS_CHECKED, transcript)) { return SeachestBytes.Error("not yet, or no longer"); }
+    if (let way = t.writing) {
+        t.stage = SEACHEST_TLS_FINISHING;
+        return SeachestBytes.Ok(seachest_tls_finished_value(way, transcript), false);
+    }
+    seachest_tls_close(t);
+    return SeachestBytes.Error("no keys");
+}
+
+// The application's keys, for both directions. transcript: as for seachest_tls_finished.
+bool seachest_tls_application(SeachestTls t, List<Tainted int> transcript) {
+    if (!seachest_tls_may(t, SEACHEST_TLS_FINISHING, transcript)) { return false; }
+    if (let master = t.master) {
+        List<Tainted int> heard = sc_sha384(transcript);
+        List<Tainted int> ours = seachest_tls_expand(master.cell.bytes, "c ap traffic", heard, 48);
+        List<Tainted int> theirs = seachest_tls_expand(master.cell.bytes, "s ap traffic", heard, 48);
+        seachest_tls_forget_way(t.writing);
+        seachest_tls_forget_way(t.reading);
+        t.writing = seachest_tls_way(t, ours);
+        t.reading = seachest_tls_way(t, theirs);
+        seachest_secret_zeroise(master);
+        t.master = none;
+        t.stage = SEACHEST_TLS_OPEN;
+        return true;
+    }
+    return seachest_tls_refuse(t);
+}
+
+// The next key in one direction (KeyUpdate): this side's after sending one, or the server's.
+bool seachest_tls_update(SeachestTls t, bool ours) {
+    if (!seachest_tls_may(t, SEACHEST_TLS_OPEN, new List<Tainted int>())) { return false; }
+    SeachestTlsWay? now = t.reading;
+    if (ours) { now = t.writing; }
+    if (let way = now) {
+        SeachestTlsWay next = seachest_tls_way(t, seachest_tls_expand(way.secret.cell.bytes, "traffic upd", new List<Tainted int>(), 48));
+        seachest_tls_forget_way(way);
+        if (ours) { t.writing = next; } else { t.reading = next; }
+        return true;
+    }
+    return seachest_tls_refuse(t);
+}
+
+// Whether this side has sealed so many records under its key that the next one is due.
+bool seachest_tls_update_due(SeachestTls t) {
+    if (let way = t.writing) { return way.records >= SEACHEST_TLS_UPDATE_AT; }
+    return false;
+}
+
+// Seals the inside of one record (content, its kind, no more than 16,640 bytes in all) as the next one
+// this side sends, and gives the whole record.
+SeachestBytes seachest_tls_seal(SeachestTls t, List<Tainted int> inner) {
+    if (!seachest_tls_may(t, 0, inner) || inner.len() < 1 || inner.len() > SEACHEST_TLS_MAX_INNER) { seachest_tls_close(t); return SeachestBytes.Error("not allowed now"); }
+    if (let way = t.writing) {
+        if (way.records < SEACHEST_TLS_MAX_RECORDS) {
+            List<Tainted int> iv = seachest_tls_iv(way);
+            way.records += 1;
+            List<Tainted int> head = seachest_tls_head(inner.len() + 16);
+            match (sc_gcm_seal(seachest_slice(way.key.cell.bytes, 0, 32), iv, head, inner)) {
+                case Ok(sealed) { return SeachestBytes.Ok(seachest_concat(head, sealed), false); }
+                case Fail(_why) { }
+            }
+        }
+    }
+    seachest_tls_close(t);
+    return SeachestBytes.Error("no key, or its last record is sent");
+}
+
+// Opens the next record the server sent: what follows its five-byte head. A record that is not
+// the server's next one ends the connection.
+SeachestBytes seachest_tls_open(SeachestTls t, List<Tainted int> sealed) {
+    if (!seachest_tls_may(t, 0, sealed) || sealed.len() < 17 || sealed.len() > SEACHEST_TLS_MAX_INNER) { seachest_tls_close(t); return SeachestBytes.Error("not allowed now"); }
+    if (let way = t.reading) {
+        if (way.records < SEACHEST_TLS_MAX_RECORDS) {
+            List<Tainted int> iv = seachest_tls_iv(way);
+            way.records += 1;
+            match (sc_gcm_open(seachest_slice(way.key.cell.bytes, 0, 32), iv, seachest_tls_head(sealed.len()), sealed)) {
+                case Ok(inner) { return SeachestBytes.Ok(inner, false); }
+                case Fail(_why) { }
+            }
+        }
+    }
+    seachest_tls_close(t);
+    return SeachestBytes.Error("not the server's next record");
+}
+
+// Ends the connection and wipes every key it had.
+void seachest_tls_close(SeachestTls t) {
+    seachest_tls_forget_keys(t);
+    seachest_session_close(t.session);
+    t.master = none;
+    t.reading = none;
+    t.writing = none;
+    t.stage = SEACHEST_TLS_CLOSED;
+}
+
+// May the connection take this step? stage 0: any at which there are traffic keys. If not, it is over.
+private bool seachest_tls_may(SeachestTls t, int stage, List<Tainted int> input) {
+    SeachestModule m = t.session.module;
+    bool right = t.stage == stage || (stage == 0 && t.stage >= SEACHEST_TLS_AGREED && t.stage <= SEACHEST_TLS_OPEN);
+    if (right && t.session.open && input.len() <= SEACHEST_TLS_MAX_TRANSCRIPT && seachest_bytes_valid(input)
+        && seachest_ready(m, SEACHEST_CAST_HKDF | SEACHEST_CAST_HMAC | SEACHEST_CAST_SHA512 | SEACHEST_CAST_GCM)
+        && seachest_secret_room(t.session, 8) == "") { return true; }
+    return seachest_tls_refuse(t);
+}
+
+private bool seachest_tls_refuse(SeachestTls t) {
+    seachest_tls_close(t);
+    return false;
+}
+
+private void seachest_tls_forget_keys(SeachestTls t) {
+    for (int i = 0; i < t.keys.len(); i += 1) { seachest_kem_key_zeroise(t.keys[i]); }
+}
+
+private void seachest_tls_forget_way(SeachestTlsWay? old) {
+    if (let way = old) {
+        seachest_secret_zeroise(way.secret);
+        seachest_secret_zeroise(way.key);
+    }
+}
+
+private List<Tainted int> seachest_tls_zeros() {
+    List<Tainted int> out = new List<Tainted int>();
+    for (int i = 0; i < 48; i += 1) { out.push(0); }
+    return out;
+}
+
+// HKDF-Expand-Label (RFC 9846, 7.1).
+private List<Tainted int> seachest_tls_expand(List<Tainted int> secret, string label, List<Tainted int> context, int length) {
+    List<Tainted int> name = seachest_text_bytes("tls13 " + label);
+    List<Tainted int> info = new List<Tainted int>();
+    info.push(0);
+    info.push(length);
+    info.push(name.len());
+    info = seachest_concat(info, name);
+    info.push(context.len());
+    return sc_hkdf_expand(SEACHEST_SHA384, secret, seachest_concat(info, context), length);
+}
+
+// A direction's keys from its traffic secret, whose bytes it takes over.
+private SeachestTlsWay seachest_tls_way(SeachestTls t, List<Tainted int> secret) {
+    List<Tainted int> nothing = new List<Tainted int>();
+    List<Tainted int> key = seachest_tls_expand(secret, "key", nothing, 32);
+    List<Tainted int> iv = seachest_tls_expand(secret, "iv", nothing, 12);
+    SeachestTlsWay way = new SeachestTlsWay{secret: seachest_secret_new(t.session, SeachestUsage.Root, secret, false),
+        key: seachest_secret_new(t.session, SeachestUsage.Message, seachest_concat(key, iv), false), records: 0};
+    sc_ct_wipe(key);
+    sc_ct_wipe(iv);
+    return way;
+}
+
+private List<Tainted int> seachest_tls_finished_value(SeachestTlsWay way, List<Tainted int> transcript) {
+    List<Tainted int> key = seachest_tls_expand(way.secret.cell.bytes, "finished", new List<Tainted int>(), 48);
+    List<Tainted int> value = sc_hmac(SEACHEST_SHA384, key, sc_sha384(transcript));
+    sc_ct_wipe(key);
+    return value;
+}
+
+// The IV of the next record: the direction's own, with the number of the record mixed in.
+private List<Tainted int> seachest_tls_iv(SeachestTlsWay way) {
+    List<Tainted int> iv = seachest_slice(way.key.cell.bytes, 32, 44);
+    for (int i = 0; i < 8; i += 1) { iv[11 - i] = iv[11 - i] ^ ((way.records >>> (8 * i)) & 255); }
+    return iv;
+}
+
+// The head of a protected record, which is also what its seal covers.
+private List<Tainted int> seachest_tls_head(Tainted int length) {
+    List<Tainted int> out = new List<Tainted int>();
+    out.push(23);
+    out.push(3);
+    out.push(3);
+    out.push((length >>> 8) & 255);
+    out.push(length & 255);
+    return out;
+}
+
 // --- Inside the module only -------------------------------------------------------------
 
 // The approved-service indicator (design §5): an approved handle (not a test handle) of a

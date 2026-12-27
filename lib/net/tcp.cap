@@ -28,7 +28,7 @@ const int TCP_LATEST = 4503599627370496;    // the last moment a clock may show
 // phase: 1 asked, 2 open, 3 over. The counts are of bytes since the start, so they never go round.
 //! always 1 <= phase, phase <= 3, 1 <= here, here <= 65535, 1 <= there, there <= 65535
 //! always 0 <= first, first <= 4294967295, 0 <= peer_first, peer_first <= 4294967295
-//! always 0 <= done, done <= 1099511758847, 0 <= flying, flying <= out.len(), out.len() <= 65535
+//! always 0 <= done, done <= 1099511758847, 0 <= flying, flying <= reach, reach <= out.len(), out.len() <= 65535
 //! always 0 <= got, got <= 1099511758847, inbox.len() <= 65535, 0 <= peer_room, peer_room <= 65535
 //! always 1 <= most, most <= 1216, 1216 <= pace, pace <= 65535, 1216 <= slow, slow <= 65535
 //! always 0 <= due, due <= 4503599627430496, 1000 <= wait, wait <= 60000, 0 <= tries, tries <= 8, 0 <= repeats, repeats <= 3
@@ -39,8 +39,9 @@ export opaque struct NetTcp {
     ByteInt first;          // the number before this side's first byte
     ByteInt peer_first;     // and before the other side's
     ByteInt done;           // bytes the other side has said it has
-    ByteInt flying;         // bytes sent and not yet known to have arrived
-    Bytes out;              // those, and what waits to be sent
+    ByteInt flying;         // bytes on their way
+    ByteInt reach;          // and the most that ever were, before some had to be sent again
+    Bytes out;              // what is not known to have arrived, and what waits to be sent
     ByteInt got;            // bytes received in order
     ByteBuffer inbox;       // those the program has not taken
     ByteInt peer_room;      // how many more the other side takes
@@ -53,7 +54,8 @@ export opaque struct NetTcp {
     ByteInt repeats;        // answers in a row that say nothing new
     Tainted bool answer;    // the other side is owed an answer
     Tainted bool ending;    // the program has said all it will say
-    Tainted bool ended;     // and that was sent
+    Tainted bool ended;     // and that is on its way
+    Tainted bool end_sent;  // or was, once
     Tainted bool end_known; // and has arrived
     Tainted bool peer_ended;// the other side has said all it will say
     string why;             // why it is over
@@ -63,9 +65,9 @@ export opaque struct NetTcp {
 // not 32 bits. first must be random, so that nobody can guess what the next segment looks like.
 export NetTcpResult net_tcp_open(ByteInt here, ByteInt there, ByteInt first) {
     if (here < 1 || here > 65535 || there < 1 || there > 65535 || first < 0 || first > TCP_MOD) { return new NetTcpResult{tcp: none}; }
-    NetTcp t = new NetTcp{phase: 1, here: here, there: there, first: first, peer_first: 0, done: 0, flying: 0, out: bytes(""), got: 0,
+    NetTcp t = new NetTcp{phase: 1, here: here, there: there, first: first, peer_first: 0, done: 0, flying: 0, reach: 0, out: bytes(""), got: 0,
         inbox: byte_buffer(0), peer_room: 0, most: 1216, pace: 12160, slow: 65535, due: 0, wait: TCP_WAIT, tries: 0, repeats: 0,
-        answer: false, ending: false, ended: false, end_known: false, peer_ended: false, why: ""};
+        answer: false, ending: false, ended: false, end_sent: false, end_known: false, peer_ended: false, why: ""};
     return new NetTcpResult{tcp: t};
 }
 
@@ -104,8 +106,9 @@ export Tainted bool net_tcp_heard_all(NetTcp t) { return t.peer_ended && t.inbox
 void net_tcp_over(NetTcp t, string why) {
     if (t.phase != 3) { t.why = why; }
     t.phase = 3;
-    t.out = bytes("");
     t.flying = 0;
+    t.reach = 0;
+    t.out = bytes("");
     t.due = 0;
 }
 
@@ -168,23 +171,29 @@ void net_tcp_rest(NetTcp t, NetSegment s, ByteInt now) {
 Tainted bool net_tcp_heard(NetTcp t, NetSegment s, ByteInt now) {
     ByteInt news = net_tcp_past(s.ack, t.first + 1 + t.done);
     if (t.end_known) { news = 0; }
-    ByteInt sent = t.flying;
-    if (t.ended && !t.end_known) { sent += 1; }
+    ByteInt sent = t.reach;
+    if (t.end_sent && !t.end_known) { sent += 1; }
     if (news > TCP_HALF) { return true; }           // an old one, late
     if (news > sent) { return false; }
     t.tries = 0;
     if (news > 0) {
-        if (news > t.flying) {
+        if (news > t.reach) {
+            t.ended = true;
             t.end_known = true;
-            news = t.flying;
+            news = t.reach;
         }
+        ByteInt left = t.flying - net_least(news, t.flying);
+        ByteInt reach = t.reach - news;
+        t.flying = 0;
+        t.reach = 0;
         t.out = t.out.slice(news, t.out.len());
-        t.flying -= news;
+        t.reach = reach;
+        t.flying = net_least(left, reach);
         t.done += news;
         t.repeats = 0;
         t.wait = TCP_WAIT;
         t.due = 0;
-        if (t.flying > 0) { t.due = now + t.wait; }
+        if (t.flying > 0 || (t.ended && !t.end_known)) { t.due = now + t.wait; }
         ByteInt more = 1216;
         if (t.pace > t.slow) { more = 1 + 1478656 / t.pace; }
         t.pace += more;
@@ -253,12 +262,14 @@ export NetSegmentResult net_tcp_next(NetTcp t, ByteInt now) {
     if (to > t.flying) { long = net_least(to - t.flying, t.most); }
     if (long > 0) {
         ByteInt from = t.flying;
-        t.flying += long;
+        if (t.reach < from + long) { t.reach = from + long; }
+        t.flying = from + long;
         if (t.due == 0) { t.due = now + t.wait; }
         return net_tcp_make(t, NET_ACK + NET_PSH, from, t.out.slice(from, from + long));
     }
     if (t.ending && !t.ended && t.flying == t.out.len()) {
         t.ended = true;
+        t.end_sent = true;
         if (t.due == 0) { t.due = now + t.wait; }
         return net_tcp_make(t, NET_ACK + NET_FIN, t.flying, bytes(""));
     }
