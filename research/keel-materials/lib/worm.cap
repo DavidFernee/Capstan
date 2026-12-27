@@ -1,0 +1,28 @@
+// Shipworm and gribble: how deep they eat into timber standing in the sea, by the year; how fast one worm grows; and copper to keep them out.
+// Metres, years, degrees Celsius; salt in parts per thousand, the open sea 35. Any argument from 0 to 1,000,000 is safe; nothing here allocates or stops the program. Needs real.cap, load.cap and change.cap.
+//
+// BY THE YEAR. CSIRO's rule for piles round Australia: Nguyen, Leicester and Wang, Manual 7, https://fwpa.com.au/wp-content/uploads/2013/04/ManualNo7-MarineBorerAttack.pdf , its figures as Manual 12 gives them,
+// https://fwpa.com.au/wp-content/uploads/2013/04/ManualNo12-EqsTimberLife.pdf . It counts all borers together, at the worst place on the pile, which is between the tides or at the mud. Wait up to two years, and then so many mm a year.
+//   class_   how well the heartwood stands them, 1 the best to 4, from worm_class; 5 for the sapwood of a hardwood, 6 of a softwood. Not the class for rot
+export const int SEA_TASMANIA=0;export const int SEA_VICTORIA=1;export const int SEA_BIGHT=2;export const int SEA_PERTH=3;export const int SEA_NSW=4;export const int SEA_NORTH_WEST=5;export const int SEA_QUEENSLAND=6;      // their zones A to G
+int sea_warm(int sea){if(sea<=0){return 7;}if(sea==1){return 9;}if(sea==2){return 12;}if(sea==3){return 16;}if(sea==4){return 20;}if(sea==5){return 30;}return 38;}
+int worm_likes(int c,bool warm){if(c<=1){if(warm){return 13;}return 11;}if(c==2){if(warm){return 52;}return 17;}if(c==3){if(warm){return 88;}return 34;}if(c==4){if(warm){return 250;}return 170;}if(c==5){return 250;}return 400;}
+// How fast, mm a year. rough: in surf or a strong current, which they do not like. touching: against another timber, where they get in twice as fast. In fresh water, under 1 part of salt, none: ASSUMED, as their table starts there.
+export int worm_rate(int class_,int sea,int salt,bool rough,bool touching){if(salt<Q_ONE){return 0;}int x=worm_likes(class_,sea>=SEA_PERTH)*sea_warm(sea)*10;if(sea<=SEA_PERTH){if(salt<=q_int(10)){x=x*7/10;}else if(salt<=q_int(25)){x=x*8/10;}}if(rough){x=x*6/10;}if(touching){x=x*2;}return qn(x,1000);}
+// How deep after so many years, m; and the years until it is so deep, FULL if never.
+int worm_waits(int rate){return q_max(2*Q_ONE-rate/10,0);}
+export int worm_deep(int years,int rate){int t=years-worm_waits(rate);if(t<=0||rate<=0){return 0;}return up(lg(t)+lg(rate)-1854286438);}
+export int worm_reaches(int deep,int rate){if(rate<=0){return FULL;}if(deep<=0){return 0;}return q_min(up(lg(deep)+1854286438-lg(rate)),FULL/2)+worm_waits(rate);}
+// Into a log with so much sapwood round it. As the manual does, the sapwood is not waited for: both are eaten from the start, and added.
+export int worm_into(int years,int heart_rate,int sap_rate,int sap){return q_min(worm_deep(years,sap_rate),q_max(sap,0))+q_min(worm_deep(years,heart_rate),FULL/2);}
+// The class of a timber in this library, from WoodSolutions guide 5, table 9.1 (https://www.woodsolutions.com.au/system/files/2025-07/WS%20TDG%2005%20Timber%20Service%20Life%20Design%2002-21.pdf). 0 for one it does not list: Baltic pine, and regrowth timbers.
+export int worm_class(string name){if(name=="river red gum"){return 2;}if(name=="jarrah"||name=="grey ironbark"){return 3;}if(name=="spotted gum"||name=="Oregon"||name=="hoop pine"||name=="Huon pine"||name=="Californian redwood"||name=="white oak"){return 4;}return 0;}
+
+// ONE WORM, Teredo navalis: how much longer its burrow grows in a day, mm. 1.8 in its first season at Rotterdam (https://www.sciencedirect.com/science/article/abs/pii/S0964830511000035, seen in a search extract). None below 5 degrees, slow under 10, best from 15 to 25;
+// none below 5 parts of salt, hindered under 7, and well from 9: Tuente and others 2002, https://hmr.biomedcentral.com/counter/pdf/10.1007/s10152-002-0101-7.pdf . ASSUMED: straight lines between, and none left at 35 degrees. It turns to run along the grain, so this is not how deep it goes.
+export int worm_grows(int celsius,int salt){int w=slides(celsius,q_int(5),0,q_int(15),Q_ONE);if(celsius>q_int(25)){w=slides(celsius,q_int(25),Q_ONE,q_int(35),0);}return q_mul(qn(18,10),q_mul(w,slides(salt,q_int(5),0,q_int(9),Q_ONE)));}
+
+// COPPER on the bottom keeps them out while it lasts. How thick a sheet is, m, by its ounces to the square foot; and the years it lasts: HMS Victory's, 22 to 32 ounces, wore enough to be replaced every 20 years or so (https://oldcopper.org/special_topics/hms_victory_copper_sheathing.php,
+// seen in a search extract). ASSUMED: that is for 28 ounces, and the years go as the thickness.
+export int copper_thick(int ounces){return q_mul(q_min(ounces,q_int(100000)),qn(340566,1000000))/10000;}
+export int copper_lasts(int ounces){return q_min(ounces,q_int(1000000))/7*5;}

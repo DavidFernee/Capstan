@@ -1,0 +1,214 @@
+// Keel wardrobe: garment. What every plain garment has in common, whatever kind it is.
+//
+//   PlainGarment g=polo().coloured(0x203A5C,0xFFFFFF,0xFFFFFF).undone(2);        from lib/shirts, trousers, skirts, jackets, socks, gloves or headwear
+//   g.in_cloth(linen(),POPLIN)    g.looser(4)    g.long_(700)                   each gives the same garment back
+//   Loose l=shirt_alone(g,mens(SizeLetter.L));                                  by itself, cut round a standard body of that size, which is then taken away
+//   Loose l=shirt_alone_for(g,b);                                               by itself, cut to somebody
+//
+// SIZE. A letter stands for a standard adult: how tall and how heavy. A shoe goes by the length of the foot, a bra by band and cup, so a size has room for those as well. Cutting to a person needs no size.
+// The letters are ours, set by eye from what shops usually mean by them, and follow no maker's table.
+//
+// WOMEN always keep at least a bra and close shorts on under whatever they wear: the shared people come so, and nothing here takes either off.
+// mm, kg; foot: mm; band: mm round under the bust; cup: 0 A, 1 B and so on
+export struct GarmentSize {
+    int tall;
+    int kg;
+    bool woman;
+    int foot;
+    int band;
+    int cup;
+}
+export enum SizeLetter { XXS, XS, S, M, L, XL, XXL, XXXL }
+int size_step_(SizeLetter l) {
+    if (l == SizeLetter.XXS) { return -3; }
+    if (l == SizeLetter.XS) { return -2; }
+    if (l == SizeLetter.S) { return -1; }
+    if (l == SizeLetter.M) { return 0; }
+    if (l == SizeLetter.L) { return 1; }
+    if (l == SizeLetter.XL) { return 2; }
+    if (l == SizeLetter.XXL) { return 3; }
+    return 4;
+}
+export GarmentSize mens(SizeLetter l) {
+    int k = size_step_(l);
+    return new GarmentSize{tall: 1785 + k * 22, kg: 79 + k * 10 + m_max(k, 0) * k, woman: false, foot: 268 + k * 6, band: 0,
+        cup: 0};
+}
+export GarmentSize womens(SizeLetter l) {
+    int k = size_step_(l);
+    return new GarmentSize{tall: 1660 + k * 18, kg: 64 + k * 8 + m_max(k, 0) * k, woman: true, foot: 241 + k * 5, band: 750 + k * 50,
+        cup: 1 + m_max(k, 0) / 2};
+}
+// Somebody of that size: as big round as they weigh.
+export Physique standing_in(GarmentSize s) {
+    Grown k = Grown.Man;
+    if (s.woman) { k = Grown.Woman; }
+    return weighed(adult_of(k, s.tall, s.kg, 35).trained(450));
+}
+// cut: for what is pulled on; front, front_woman: a man's cut and a woman's, for what opens down the front. paint, pattern: which cloth of the painter's it is drawn in, and how it is laid out. ink: up to three colours.
+export struct PlainGarment {
+    string name;
+    Fabric cloth;
+    int paint;
+    int pattern;
+    List<int> ink;
+    Pattern cut;
+    ShirtCut? front;
+    ShirtCut? front_woman;
+    int open;
+    int least;
+    int made;
+    int most;
+    PlainGarment in_cloth(Fabric f, int paint) {
+        self.cloth = f;
+        self.paint = paint;
+        self.most = mostly_made_of(f);
+        return self;
+    }
+    PlainGarment coloured(int a, int b, int c) {
+        self.ink.clear();
+        self.ink.push(a);
+        self.ink.push(b);
+        self.ink.push(c);
+        return self;
+    }
+    // mm further off the body, or nearer if under nought; between 4 and 40 in all.
+    PlainGarment looser(int mm) {
+        self.cut.ease = m_clamp(self.cut.ease + mm, 4, 40);
+        if (let w = self.front) { w.ease = m_clamp(w.ease + mm, 4, 40); }
+        if (let w = self.front_woman) { w.ease = m_clamp(w.ease + mm, 4, 40); }
+        return self;
+    }
+    // How far a skirt or dress comes down from the hip joints, or a leg: mm on somebody of 1750, 100 to 860.
+    PlainGarment long_(int mm) {
+        int down = m_clamp(mm, 100, 860);
+        if (self.cut.kind != Kind.Legs) { self.cut.hem = -down; }
+        self.cut.leg = down;
+        return self;
+    }
+    // Buttons undone from the top, 0 to 7. A polo has at least one.
+    PlainGarment undone(int n) { self.open = m_clamp(n, self.least, BUTTONS); return self; }
+    // How far a zip is down, mm, 0 to 700.
+    PlainGarment unzipped(int mm) { self.open = m_clamp(mm, 0, 700); return self; }
+    // open: how many buttons are undone from the top, or how many mm a zip is down. least: the fewest buttons undone. made: what seams, hems, pockets, waistband and buttons add to its weight, thousandths. most: how far its threads may be drawn, thousandths
+}
+export PlainGarment plain_garment(string name, Fabric cloth, int paint, Pattern cut) {
+    List<int> c = new List<int>();
+    c.push(0xD8D6CE);
+    c.push(0x2A3444);
+    c.push(0x9A3B34);
+    return new PlainGarment{name: name, cloth: cloth, paint: paint, pattern: 0, ink: c, cut: cut, front: none,
+        front_woman: none, open: 0, least: 0, made: 60, most: mostly_made_of(cloth)};
+}
+// How far a cloth may be drawn before it is held: a knit a long way, a woven cloth hardly at all. Set by us.
+export int mostly_made_of(Fabric f) {
+    if (f.firm < 700) { return 1350; }
+    if (f.firm < 4000) { return 1120; }
+    return 1040;
+}
+// The figures a physics program wants. Bending stiffness from Peirce's length: its cube, times the weight of the cloth.
+export ClothFigures figures_of(Fabric f, int most) {
+    return new ClothFigures{grams: f.grams, firm: f.firm, firm_across: f.firm_across, skew: f.skew,
+        bend: stiffness_(f.stiff, f.grams), bend_across: stiffness_(f.stiff_across, f.grams), grip: f.grip,
+        thick: f.thick, holds: f.holds, most: most};
+}
+int stiffness_(int tenths, int grams) { return tenths * tenths * tenths * grams / 1000 * 981 / 100000; }
+// Sides of the cut become threads; what else holds two corners together, a tie. Where the cut pinched two parts of the cloth together along a side, as between the roots of two fingers, they are parted, and tied.
+export Loose loosened(PlainGarment w, List<int> x, List<int> tri0, List<int> ea, List<int> eb, List<int> len,
+    List<int> ties) {
+    Loose g = empty_loose(figures_of(w.cloth, w.most));
+    int m = tri0.len();
+    for (int i = 0; i < x.len(); i += 1) { g.pos.push(x[i] / PIN); }
+    Table_ many = pairs_(m);
+    Table_ first = pairs_(m);
+    List<int> up = new List<int>();
+    for (int i = 0; i < m; i += 1) { up.push(i); }
+    for (int i = 0; i < m; i += 1) {
+        int j = i - i % 3 + (i + 1) % 3;
+        int a = m_min(tri0[i], tri0[j]);
+        int b = m_max(tri0[i], tri0[j]);
+        many.put(a, b, m_max(many.find(a, b), 0) + 1);
+    }
+    for (int i = 0; i < m; i += 1) {
+        int j = i - i % 3 + (i + 1) % 3;
+        int a = m_min(tri0[i], tri0[j]);
+        int b = m_max(tri0[i], tri0[j]);
+        if (many.find(a, b) != 2) { continue; }
+        int k = first.find(a, b);
+        if (k < 0) {
+            first.put(a, b, i);
+            continue;
+        }
+        int l = k - k % 3 + (k + 1) % 3;
+        if (tri0[k] != tri0[i]) {
+            int c = k;
+            k = l;
+            l = c;
+        }
+        up[top_(up, i)] = top_(up, k);
+        up[top_(up, j)] = top_(up, l);
+    }
+    List<int> had = new List<int>(x.len() / 3, -1);
+    List<int> new_ = new List<int>(m, -1);
+    List<int> tri = new List<int>();
+    for (int i = 0; i < m; i += 1) {
+        int k = top_(up, i);
+        int v = tri0[i];
+        if (new_[k] < 0) {
+            if (had[v] < 0) {
+                had[v] = k;
+                new_[k] = v;
+            } else {
+                new_[k] = g.pos.len() / 3;
+                for (int c = 0; c < 3; c += 1) { g.pos.push(x[v * 3 + c] / PIN); }
+                g.tie_a.push(v);
+                g.tie_b.push(new_[k]);
+                g.tie_len.push(16);
+            }
+        }
+        tri.push(new_[k]);
+        g.tri.push(new_[k]);
+    }
+    Table_ long_ = pairs_(ea.len());
+    for (int e = 0; e < ea.len(); e += 1) {
+        int a = m_min(ea[e], eb[e]);
+        int b = m_max(ea[e], eb[e]);
+        if (long_.find(a, b) < 0) { long_.put(a, b, len[e]); }
+    }
+    Table_ done = pairs_(m);
+    for (int i = 0; i < m; i += 1) {
+        int j = i - i % 3 + (i + 1) % 3;
+        int a = m_min(tri[i], tri[j]);
+        int b = m_max(tri[i], tri[j]);
+        if (done.find(a, b) >= 0) { continue; }
+        int l = long_.find(m_min(tri0[i], tri0[j]), m_max(tri0[i], tri0[j]));
+        if (l < 0) {
+            int p = tri0[i] * 3;
+            int q = tri0[j] * 3;
+            int dx = x[p] - x[q];
+            int dy = x[p + 1] - x[q + 1];
+            int dz = x[p + 2] - x[q + 2];
+            l = m_max(whole_root_(dx * dx + dy * dy + dz * dz), 16);
+        }
+        done.put(a, b, 1);
+        g.a.push(a);
+        g.b.push(b);
+        g.len.push(l);
+    }
+    for (int k = 0; k < ties.len(); k += 1) {
+        int e = ties[k];
+        g.tie_a.push(ea[e]);
+        g.tie_b.push(eb[e]);
+        g.tie_len.push(len[e]);
+    }
+    g.weigh(w.made);
+    g.strengthen();
+    return g;
+}
+// What is pulled on, by itself.
+export Loose pulled_alone(PlainGarment g, Physique b) {
+    Pattern p = g.cut;
+    if (p.kind == Kind.Top || p.kind == Kind.Dress) { p.neck = neck_for(b, p.ease, m_max(p.neck, 6)); }
+    Sewn s = pulled_on(b, p);
+    return loosened(g, s.x, s.cast.f.tri, s.ea, s.eb, s.len, new List<int>());
+}

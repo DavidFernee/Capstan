@@ -1,0 +1,1 @@
+- Research prototype: Keel's materials library works out a mast held up by shrouds and stays: what each pulls, how the squeeze bends the mast, where it breaks and when it bows out.

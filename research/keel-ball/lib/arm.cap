@@ -1,0 +1,50 @@
+// Keel ball: arm. What carries a hand: a few links turned by motors or muscles, in the upright plane the player faces along.
+//
+//   Arm a=human_arm();   a.wants(place,speed,push);   a.moves(base,force_at_the_wrist);     one millisecond
+//
+// Links are counted from the body out. An angle is how far a link has swung forward from hanging straight down, radians. A joint can turn only
+// as hard and as fast as its limits, and what it pushes with it gives up as it nears its fastest: a wish it cannot meet is not met.
+// The same equations carry a person's arm and a robot's; only the numbers differ. What each joint was asked for at its most is kept,
+// since that is what somebody building such a robot has to know.
+export struct Link { string name;int long_;int mass;int middle_;int about;          // metres; kilograms; how far along its weight is; how hard to turn about there, kg m2
+    int most;int fastest;int least;int greatest;                                       // the joint at its near end: newton metres; radians a second; and how far it goes, from the link before
+    int asked;int gave;int went;int power; }                                           // the most ever asked for, given, turned at, and watts
+export struct Arm { string name;List<Link> l;List<int> q;List<int> v;List<int> push;
+    P3 base;P3 base_speed;P3 base_push;                                                // where its near end is, how fast that goes, and how that changes
+    int links(){return self.l.len();}
+    P3 along(int i){return p3(q_sin(self.q[i]),-q_cos(self.q[i]),0);}
+    P3 tip(int n){P3 p=self.base;for(int i=0;i<n;i+=1){p=v_on(p,self.along(i),self.l[i].long_);}return p;}
+    P3 tip_speed(int n){P3 p=self.base_speed;for(int i=0;i<n;i+=1){p=v_on(p,p3(q_cos(self.q[i]),q_sin(self.q[i]),0),q_mul(self.l[i].long_,self.v[i]));}return p;}
+    int joint(int i){if(i==0){return self.q[0];}return self.q[i]-self.q[i-1];}
+    int joint_speed(int i){if(i==0){return self.v[0];}return self.v[i]-self.v[i-1];}
+    // The hand's own frame at the end of the arm: y back up the forearm, x out of the back of the hand, z to the thumb, the palm facing down or forward.
+    Seat_ wrist(){P3 y=v_neg(self.along(self.l.len()-1));P3 z=p3(0,0,Q_ONE);return new Seat_{o:self.tip(self.l.len()),x:v_cross(y,z),y:y,z:z};}
+    int beyond(int i){int m=0;for(int k=i+1;k<self.l.len();k+=1){m+=self.l[k].mass;}return m;}
+    int swing_of(int i){return q_mul(self.l[i].mass,self.l[i].middle_)+q_mul(self.l[i].long_,self.beyond(i));}         // weight times how far out
+    int shared(int i,int j){if(i==j){Link k=self.l[i];return k.about+q_mul3(k.mass,k.middle_,k.middle_)+q_mul3(self.beyond(i),k.long_,k.long_);}int a=m_min(i,j);int b=m_max(i,j);return q_mul3(self.l[a].long_,self.swing_of(b),q_cos(self.q[i]-self.q[j]));}
+    // How hard the links must be turned to change their speeds like that, with this force at the wrist.
+    List<int> needs(List<int> change,P3 f){int n=self.l.len();List<int> r=new List<int>();for(int i=0;i<n;i+=1){int t=0;for(int j=0;j<n;j+=1){t+=q_mul(self.shared(i,j),change[j]);if(j!=i){int a=m_min(i,j);int b=m_max(i,j);t+=q_mul3(q_mul(self.l[a].long_,self.swing_of(b)),q_sin(self.q[i]-self.q[j]),q_mul(self.v[j],self.v[j]));}}t+=self.leans(i,f);r.push(t);}
+        for(int i=n-2;i>=0;i-=1){r[i]=r[i]+r[i+1];}return r;}        // from what each link needs to what each joint must give
+    // What weight, the body's own movement and the force at the wrist ask of a link.
+    int leans(int i,P3 f){int s=q_sin(self.q[i]);int c=q_cos(self.q[i]);int w=self.swing_of(i);return q_mul(w,q_mul(qn(980665,100000)+self.base_push.y,s)+q_mul(self.base_push.x,c))-q_mul(self.l[i].long_,q_mul(f.x,c)+q_mul(f.y,s));}
+    // Turns the joints towards wanted angles, speeds and changes of speed, as far as their limits let them, for one millisecond.
+    void drive(List<int> to,List<int> at_speed,List<int> change,P3 f,int firm){int n=self.l.len();List<int> c=new List<int>();for(int i=0;i<n;i+=1){c.push(change[i]+q_mul(q_mul(firm,firm),to[i]-self.q[i])+q_mul(2*firm,at_speed[i]-self.v[i]));}
+        List<int> t=self.needs(c,f);for(int i=0;i<n;i+=1){Link k=self.l[i];k.asked=q_max(k.asked,q_abs(t[i]));int s=self.joint_speed(i);int most=k.most;if((s>0)==(t[i]>0)){most=q_mul(k.most,q_clamp(2*(Q_ONE-q_div(q_abs(s),k.fastest)),0,Q_ONE));}t[i]=q_clamp(t[i],-most,most);}
+        self.turned(t,f);}
+    // Those joints turning that hard, what happens.
+    void turned(List<int> t,P3 f){int n=self.l.len();List<int> a=new List<int>();List<int> r=new List<int>();for(int i=0;i<n;i+=1){Link k=self.l[i];k.gave=q_max(k.gave,q_abs(t[i]));int s=self.joint_speed(i);k.went=q_max(k.went,q_abs(s));k.power=q_max(k.power,q_mul(t[i],s));self.push[i]=t[i];
+            int e=t[i]-self.leans(i,f);if(i+1<n){e-=t[i+1];}for(int j=0;j<n;j+=1){a.push(self.shared(i,j));if(j!=i){int lo=m_min(i,j);int hi=m_max(i,j);e-=q_mul3(q_mul(self.l[lo].long_,self.swing_of(hi)),q_sin(self.q[i]-self.q[j]),q_mul(self.v[j],self.v[j]));}}r.push(e);}
+        solved_(a,r,n);for(int i=0;i<n;i+=1){self.v[i]=self.v[i]+q_mul(r[i],TICK);self.q[i]=self.q[i]+q_mul(self.v[i],TICK);}self.base=v_on(self.base,self.base_speed,TICK);self.base_speed=v_on(self.base_speed,self.base_push,TICK);}
+}
+export Link link(string name,int long_mm,int mass_g,int middle_,int about_,int most,int fastest_deg){int l=qn(long_mm,1000);int m=qn(mass_g,1000);return new Link{name:name,long_:l,mass:m,middle_:l*middle_/1000,about:q_mul3(m,l*about_/1000,l*about_/1000),most:most*Q_ONE,fastest:deg_(fastest_deg),least:deg_(-200),greatest:deg_(200),asked:0,gave:0,went:0,power:0};}
+export Arm arm_of(string name,List<Link> l){return new Arm{name:name,l:l,q:new List<int>(l.len(),0),v:new List<int>(l.len(),0),push:new List<int>(l.len(),0),base:p3(0,0,0),base_speed:p3(0,0,0),base_push:p3(0,0,0)};}
+// A man of 1.85 m and 82 kg: lengths and weights of parts after de Leva (1996); the hand's weight rides at the end of the forearm. Strengths are ASSUMED, of the size measured for trained men.
+export Arm human_arm(){List<Link> l=new List<Link>();l.push(link("shoulder",300,2220,577,285,95,1200));l.push(link("elbow",285,1830,663,417,75,1500));return arm_of("a man's arm",l);}
+// A robot's, of the same reach, with quick motors such as legged robots have. ASSUMED: 120 newton metres and 1400 degrees a second at the shoulder, 90 and 1700 at the elbow.
+export Arm robot_arm(){List<Link> l=new List<Link>();l.push(link("shoulder",300,3400,450,300,120,1400));l.push(link("elbow",285,2600,560,380,90,1700));return arm_of("a robot's arm",l);}
+// Two links to a place: the angles that put the wrist there, the elbow behind.
+export List<int> reach_two(Arm a,P3 to){int u=a.l[0].long_;int f=a.l[1].long_;P3 d=v_sub(to,a.base);int r=q_clamp(v_len(p3(d.x,d.y,0)),q_abs(u-f)+qn(5,1000),u+f-qn(5,1000));int c=q_div(q_mul(u,u)+q_mul(r,r)-q_mul(f,f),2*q_mul(u,r));int e=q_div(q_mul(u,u)+q_mul(f,f)-q_mul(r,r),2*q_mul(u,f));
+    List<int> l=new List<int>();int q0=turn_of(d.x,-d.y)-turn_of(q_sqrt(q_max(Q_ONE-q_mul(c,c),0)),c);l.push(q0);l.push(q0+deg_(180)-turn_of(q_sqrt(q_max(Q_ONE-q_mul(e,e),0)),e));return l;}
+// The angle whose sine and cosine go as these, from minus half a turn to half a turn.
+export int turn_of(int s,int c){int l=q_sqrt(q_mul(s,s)+q_mul(c,c));if(l==0){return 0;}s=q_div(s,l);c=q_div(c,l);int half=deg_(180);if(s<0){half=-half;}if(q_abs(s)<=q_abs(c)){int a=arcsine_(s);if(c<0){a=half-a;}return a;}int b=arcsine_(c);if(s<0){return b-deg_(90);}return deg_(90)-b;}
+int arcsine_(int s){int x=s;for(int i=0;i<5;i+=1){x+=q_div(s-q_sin(x),q_cos(x));}return x;}            // good to half a right angle and a little past

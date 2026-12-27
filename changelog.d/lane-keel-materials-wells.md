@@ -1,0 +1,1 @@
+- Research prototype: Keel's materials library works out what is left of a dug well whose lining has fallen in: what fills it, how much water still comes, and how long it takes to clear.
