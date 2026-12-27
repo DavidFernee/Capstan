@@ -33,7 +33,7 @@ Grounds, grandstands, balls and players for field sports, beginning with Austral
 | `lib/cricket` | **The same oval in summer**: posts out; square, pitch, creases, circle, rope and sight screens in; and football back again |
 | `lib/figure` | **Players from Keel's athletes**, read from the files that library writes, and moved apart until nobody is inside anybody else |
 | `lib/ball` | A football from its two circumferences, and its flight with drag |
-| `lib/bodies` | Somebody from Keel's athletes who can move: a shape at rest, and where each of 64 bones carries it |
+| `lib/bodies` | Somebody from Keel's athletes who can move: a shape at rest, and where each of 66 bones carries it |
 | `lib/moving` | A kick from one footballer to another: she runs in and kicks, the ball flies, the other runs, leaps and marks it; and several players at once, with a ball that goes from one to another |
 | `lib/filming` | What the programs that draw a film share |
 | `lib/scenes` | A film of a still place with many things moving in it: only what moves is traced again. The idea is #1249's |

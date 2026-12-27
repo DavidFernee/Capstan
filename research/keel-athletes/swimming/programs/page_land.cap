@@ -1,0 +1,12 @@
+// The beach that swimmers off Whitehaven Beach see from the water, for the page in web/ to draw.      page_land       writes land.png where it is run, which is beside research/keel-beach/places/whitehaven.place
+//   Three pictures one under another, 192 cells of 4 m across by 256 along. Across: from 200 m to the swimmer's right to 564 m to their left; along: from 512 m behind where they start to 508 m ahead.
+//   First how high the ground is over the sea, 1/100 m, with 20,000 added: red is the 256s and green the rest. Then its colour, the square root of the light it sends back. Then how much of it is growing.
+// Where they start, the waves and the tide are page_sea's.
+const int START_=60;const int LAND_WIDE_=192;const int LAND_LONG_=256;const int LAND_CELL_=4000;const int SEA_HIGH_=260;const int SEA_TIDE_=300;
+int root_byte_(int light){int r=0;int b=128;while(b>0){if((r+b)*(r+b)<=light){r+=b;}b=b/2;}return r;}
+Pixmap land_told_(Coast p,BeachSea sea,int way){int sn=m_sin(way*4096/65536);int cs=m_cos(way*4096/65536);Pixmap s=new_pixmap(LAND_WIDE_,LAND_LONG_*3);
+    for(int j=0;j<LAND_LONG_;j+=1){for(int i=0;i<LAND_WIDE_;i+=1){int x=-200000+i*LAND_CELL_;int z=(j-LAND_LONG_/2)*LAND_CELL_;int e=START_*1000+(x*cs+z*sn)/16384;int t=(z*cs-x*sn)/16384;
+        int high=m_clamp((p.ground(e,t)-sea.tide)/10+20000,0,65535);s.px[j*LAND_WIDE_+i]=hex_rgb(high/256*65536+(high&255)*256);p.look(e,t);int dry=m_max(1024-p.sea,64);
+        s.px[(j+LAND_LONG_)*LAND_WIDE_+i]=hex_rgb(root_byte_(p.r*1024/dry)*65536+root_byte_(p.g*1024/dry)*256+root_byte_(p.b*1024/dry));int g=m_clamp(p.green/4,0,255);s.px[(j+LAND_LONG_*2)*LAND_WIDE_+i]=hex_rgb(g*65793);}}return s;}
+int main(){if(let here=host_start_directory("read,write,create")){if(let raw=dir_read(here,"whitehaven.place",8000000)){if(let place=place_from(raw,4105000,4505000)){BeachSea sea=beach_sea(place,SEA_HIGH_,SEA_TIDE_);
+    if(png_write(here,"land.png",land_told_(place,sea,along_the_beach(sea,START_*32000,0)))){return 0;}}}}return 1;}

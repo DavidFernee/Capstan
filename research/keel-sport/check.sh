@@ -4,7 +4,10 @@
 set -eu
 cd "$(dirname "$0")/../.."; S=research/keel-sport; N=research/keel-twin; mkdir -p "$S/build"
 A=research/keel-athletes; mkdir -p "$S/build/figures"
-make_() { out=$1; shift; rm -f "$S/build/$out"; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$S/build/$out" "$@" && chmod 700 "$S/build/$out"; }
+# How many bones a body has is written down twice, because this library does not load the athletes'.
+bones() { grep -o "$1=[0-9]*" "$2" | head -1 | cut -d= -f2; }
+[ "$(bones BONES $S/lib/bodies.cap)" = "$(bones BORNE_BONES $A/lib/borne.cap)" ] || { echo "FAIL Keel sport and Keel's athletes count a body's bones differently"; exit 1; }
+. research/keel/making.sh; make_() { out=$1; shift; made "$S/build/$out" "$@"; }
 # The people come from Keel's athletes, whose files name some things as these do: so those programs are built in a shell of their own, and the two meet in files.
 ( N=$A; . "$A/sources.sh"; make_ write_fan $(leaving "scenes sports three" $LEAN_) $CROWD "$A/crowd/programs/write.cap"; make_ mover $MOVER_ "$A/football/match/mover.cap"; make_ cast $ACTS_ "$A/football/game/cast.cap"; make_ parted $MOVER_ "$A/football/game/acted.cap" "$A/football/game/parted.cap"; make_ dressed $DRESSED_ "$A/football/game/dressed.cap" )
 . "$S/sources.sh"

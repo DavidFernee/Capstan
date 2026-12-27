@@ -1,0 +1,238 @@
+// Keel beach: sea. One sea for the eye, for swimmers and for divers. Draws nothing.
+//
+//   BeachSea sea = beach_sea(place, 300, 0);      waves 300 mm high; the tide stands 0 mm above its middle
+//   sea.at(x, z, ms)                              how high the water stands
+//   sea.flow(x, y, z, ms);  sea.u sea.v sea.w     how the water moves there: east, up and south
+//   sea.depth(x, z)                               still water down to the sand; under nought on dry land
+//
+// UNITS: 1/32 mm, x east, y up, z south, from the middle of the world the place was given; speeds are 1/32 mm a second.
+// The same moment always gives the same answer. sea.at_mm and sea.depth_mm are the same in whole mm.
+//
+// WAVES are a sum of twelve sine waves. Eight are short, 1.5 to 9 m long, and run before the wind; they fade as they come in.
+// Four are the longer ones that reach the beach. Waves slow down in shallow water and swing round to face the shore, so each
+// place has a time: how long a wave takes from there to the sand at the square root of (gravity times depth). Crests lie
+// where that time is the same, which is what turns them. They grow as they slow (Green's law) until they are 0.4 as high
+// as the water is deep, and break there.
+// CURRENT: the tide runs along the beach. ASSUMED, 0.15 m/s at most and none at the sand's edge; nobody's measurement was found.
+// ASSUMED too: how high the waves are, and the wind's heading, the south-east trade wind bent round the point.
+
+const int SEA_UNIT = 32;
+const int SHORT_WAVES = 8;
+const int LONG_WAVES = 4;
+const int FAR_OFF = 200000;                       // ms: further from the sand than any wave is followed
+const int SEA_SLOWEST = 700;                      // mm/s
+
+export struct BeachSea {
+    Coast place;
+    int tide;                                     // mm
+    int height;                                   // mm, as sailors give it: about what the highest third of the waves measure, crest to trough
+    List<int> to_sand;                            // ms for a wave to come in, a cell at a time
+    List<int> left;                               // how much of the open sea's waves reach a cell, 1/1024
+    int u;
+    int v;
+    int w;
+    int breaking;                                 // after at_mm: how much of the wave there is breaking, 1/1024
+    int phase_;                                   // after at_mm: where in the first long wave this is, 1/4096 of a turn
+
+    int depth_mm(int x, int z) { return self.tide - self.place.ground(x, z); }
+    int depth(int x, int z) { return self.depth_mm(x / SEA_UNIT, z / SEA_UNIT) * SEA_UNIT; }
+
+    // Between cells both of those run smoothly, as the ground does, so that the surface has no step in it.
+    int time_in(int x, int z) { return self.smooth_(self.to_sand, x, z); }
+    int left_of_it(int x, int z) { return self.smooth_(self.left, x, z); }
+    int smooth_(List<int> t, int x, int z) {
+        int n = self.place.across;
+        int cell = self.place.cell;
+        int u = m_clamp((x + self.place.at_x) * 64 / (cell / 16), 1024, (n - 3) * 1024);
+        int v = m_clamp((z + self.place.at_z) * 64 / (cell / 16), 1024, (n - 3) * 1024);
+        int k = ((v >> 10) - 1) * n + (u >> 10) - 1;
+        u = u & 1023;
+        v = v & 1023;
+        int a0 = (1024 - u) * (1024 - u) / 2048;
+        int a2 = u * u / 2048;
+        int a1 = 1024 - a0 - a2;
+        int b0 = (1024 - v) * (1024 - v) / 2048;
+        int b2 = v * v / 2048;
+        int b1 = 1024 - b0 - b2;
+        int s = (t[k] * a0 + t[k + 1] * a1 + t[k + 2] * a2) * b0;
+        s += (t[k + n] * a0 + t[k + n + 1] * a1 + t[k + n + 2] * a2) * b1;
+        s += (t[k + 2 * n] * a0 + t[k + 2 * n + 1] * a1 + t[k + 2 * n + 2] * a2) * b2;
+        return s >> 20;
+    }
+
+    // One short wave: its length in mm, and which way it goes in 1/4096 of a turn (0 is east, 1024 south).
+    int short_length(int i) { return 1500 + i * i * 153; }
+    int short_way(int i) { return 2560 + (i * 1511) % 700 - 350; }
+    int short_turn(int i, int x, int z, int ms) {
+        int l = self.short_length(i);
+        int a = self.short_way(i);
+        int along = (x * m_cos(a) + z * m_sin(a)) / 16384;
+        // Deep water: the time between crests is the square root of (2 pi length / gravity).
+        int period = m_isqrt(l * 640693 / 1000);
+        return (along * 4096 / l - ms * 4096 / m_max(period, 1) + i * 977) & 4095;
+    }
+    int short_high(int i, int deep) {
+        // Steepness alike for all, so the longer are the higher; with the long waves they make up the height asked for.
+        int a = self.height * self.short_length(i) / 84000;
+        return a * m_clamp(deep, 0, 2500) / 2500;
+    }
+    // A long wave, by the time from the sand.
+    int long_period(int i) { return 3300 + i * 610 - (i / 3) * 2600; }
+    int long_turn(int i, int time, int bend, int ms) {
+        return ((ms + time) * 4096 / self.long_period(i) + bend * (i + 2) / 3 + i * 1301) & 4095;
+    }
+    int long_high(int i, int deep) {
+        if (deep <= 0) { return 0; }
+        int a = self.height * (18 - i * 3) / 100;
+        // Green's law: the fourth root of how much shallower it is than 4 m.
+        int grown = a * 128 / m_max(m_isqrt(m_isqrt(m_clamp(deep, 60, 4000) * 67109)), 1);
+        return m_min(grown, deep * 10 / 100);
+    }
+    // Crests are never one straight line along a beach: a slow wander, 1/4096 of a turn.
+    int wander(int x, int z) { return (soft(x + 9000000, z + 9000000, 23000) - 512) * 3 / 2 + (soft(x, z + 5000000, 61000) - 512) * 2; }
+
+    // Height above still water, 1/1024 mm.
+    int swell_(int x, int z, int ms) {
+        int deep = self.depth_mm(x, z);
+        int h = 0;
+        int left = self.left_of_it(x, z);
+        for (int i = 0; i < SHORT_WAVES; i += 1) {
+            int a = self.short_high(i, deep) * left / 1024;
+            if (a > 0) { h += a * m_cos(self.short_turn(i, x, z, ms)) / 16; }
+        }
+        self.breaking = 0;
+        if (deep > 0 && deep < 9000) {
+            int time = self.time_in(x, z);
+            int bend = self.wander(x, z);
+            int all = 0;
+            for (int i = 0; i < LONG_WAVES; i += 1) {
+                int a = self.long_high(i, deep) * m_clamp(9000 - deep, 0, 4000) / 4000 * left / 1024;
+                int t = self.long_turn(i, time, bend, ms);
+                if (i == 0) { self.phase_ = t; }
+                all += a;
+                // In shallow water crests are sharp and troughs are flat: part of a wave of twice the pace is added.
+                int sharp = m_clamp(1500 - deep, 0, 1200) * 40 / 1200;
+                h += a * (m_cos(t) + m_cos(t * 2) * sharp / 100) / 16;
+            }
+            self.breaking = m_clamp((all * 100 / m_max(deep, 1) - 25) * 1024 / 14, 0, 1024);
+        }
+        return h;
+    }
+    int at_mm(int x, int z, int ms) { return self.tide + self.swell_(x, z, ms) / 1024; }
+    int at(int x, int z, int ms) { return self.tide * SEA_UNIT + self.swell_(x / SEA_UNIT, z / SEA_UNIT, ms) / 32; }
+
+    // Airy's waves: the water goes round in rings that shrink with depth, and flatten where the bottom is near.
+    void flow(int x, int y, int z, int ms) {
+        int mx = x / SEA_UNIT;
+        int mz = z / SEA_UNIT;
+        int deep = self.depth_mm(mx, mz);
+        self.u = 0;
+        self.v = 0;
+        self.w = 0;
+        if (deep <= 0) { return; }
+        int left = self.left_of_it(mx, mz);
+        int under = m_clamp(self.at_mm(mx, mz, ms) - y / SEA_UNIT, 0, deep);
+        for (int i = 0; i < SHORT_WAVES; i += 1) {
+            int l = self.short_length(i);
+            int t = self.short_turn(i, mx, mz, ms);
+            int period = m_max(m_isqrt(l * 640693 / 1000), 1);
+            // Speed at the top: 2 pi height over period, and e^(-2 pi depth / length) of it further down.
+            int fast = self.short_high(i, deep) * left / 1024 * 6283 / period;
+            fast = q_to(q_mul(q_int(fast), q_exp(-qn(under * 6283 / l, 1000))), SEA_UNIT);
+            int a = self.short_way(i);
+            int on = fast * m_cos(t) / 16384;
+            self.u += on * m_cos(a) / 16384;
+            self.w += on * m_sin(a) / 16384;
+            self.v += fast * m_sin(t) / 16384;
+        }
+        // The long waves are shallow ones: the same speed from top to bottom, towards the sand under a crest.
+        int time = self.time_in(mx, mz);
+        int ex = self.time_in(mx - 2000, mz) - self.time_in(mx + 2000, mz);
+        int ez = self.time_in(mx, mz - 2000) - self.time_in(mx, mz + 2000);
+        int l = m_max(m_isqrt(ex * ex + ez * ez), 1);
+        int bend = self.wander(mx, mz);
+        if (deep < 9000) {
+            for (int i = 0; i < LONG_WAVES; i += 1) {
+                int a = self.long_high(i, deep) * m_clamp(9000 - deep, 0, 4000) / 4000 * left / 1024;
+                int t = self.long_turn(i, time, bend, ms);
+                int fast = a * m_isqrt(9807 * 1000 / m_max(deep, 60) * 1000) / 1000 * SEA_UNIT;
+                int on = fast * m_cos(t) / 16384;
+                self.u += on * ex / l;
+                self.w += on * ez / l;
+                self.v -= a * 6283 / self.long_period(i) * SEA_UNIT * m_sin(t) / 16384 * (deep - under) / m_max(deep, 1);
+            }
+        }
+        // The tide, along the shore: square to the way in.
+        int run = 150 * m_clamp(deep, 0, 4000) / 4000 * SEA_UNIT * m_sin(ms / 1000 * 4096 / 44714) / 16384;
+        self.u += -run * ez / l;
+        self.w += run * ex / l;
+    }
+}
+
+export BeachSea beach_sea(Coast place, int height, int tide) {
+    BeachSea s = new BeachSea{place: place, tide: tide, height: height, to_sand: new List<int>(), left: new List<int>(), u: 0, v: 0, w: 0, breaking: 0, phase_: 0};
+    int n = place.across;
+    List<int> t = s.to_sand;
+    List<int> from_sea = new List<int>();         // ms since it left water 11 m deep
+    List<int> cross_ = new List<int>();
+    for (int i = 0; i < n * n; i += 1) {
+        int deep = tide - place.high[i];
+        if (deep <= 0) {
+            t.push(0);
+            from_sea.push(FAR_OFF * 5);
+            cross_.push(0);
+        } else {
+            t.push(FAR_OFF);
+            // Open sea is deep, and deep 400 m off on three sides at least: a dark pool up an inlet is not.
+            int wide = 0;
+            for (int q = 0; q < 4; q += 1) {
+                int o = 40;
+                if (q == 1) { o = -40; }
+                if (q == 2) { o = 40 * n; }
+                if (q == 3) { o = -40 * n; }
+                if (i + o < 0 || i + o >= n * n || tide - place.high[m_clamp(i + o, 0, n * n - 1)] > 8000) { wide += 1; }
+            }
+            if (deep > 11000 && wide > 2) { from_sea.push(0); } else { from_sea.push(FAR_OFF * 5); }
+            // Never slower than on a quarter of a metre or so, or a cell at the edge would hold a wave for ever.
+            int fast = m_max(m_isqrt(9807 * m_min(deep, 6000)), SEA_SLOWEST);
+            cross_.push(place.cell * 1000 / fast);
+        }
+    }
+    sweep_times(t, cross_, n);
+    sweep_times(from_sea, cross_, n);
+    // Waves lose themselves over shoals: far up an inlet there are none. ASSUMED: all there two minutes
+    // from deep water, and next to nothing left after three and a third.
+    for (int i = 0; i < n * n; i += 1) {
+        int since = from_sea[i];
+        // Land and the map's rim have no time of their own: they take the soonest of the cells about them, so that waves reach the sand.
+        if (since >= FAR_OFF) {
+            for (int q = 0; q < 25; q += 1) {
+                since = m_min(since, from_sea[m_clamp(i + (q / 5 - 2) * n + q % 5 - 2, 0, n * n - 1)]);
+            }
+        }
+        s.left.push(1024 - m_clamp((since - 120000) / 79, 0, 1010));
+    }
+    return s;
+}
+
+// Fast sweeping: each cell from its nearest neighbours, from all four corners in turn, twice over. Dry cells are passed by.
+void sweep_times(List<int> t, List<int> cross_, int n) {
+    for (int pass = 0; pass < 8; pass += 1) {
+        for (int j = 1; j < n - 1; j += 1) {
+            int row = j;
+            if (pass % 4 >= 2) { row = n - 1 - j; }
+            for (int i = 1; i < n - 1; i += 1) {
+                int k = row * n + i;
+                if (pass % 2 == 1) { k = row * n + n - 1 - i; }
+                int c = cross_[k];
+                if (c == 0) { continue; }
+                int a = m_min(t[k - 1], t[k + 1]);
+                int b = m_min(t[k - n], t[k + n]);
+                int best = m_min(a, b) + c;
+                int d = m_abs(a - b);
+                if (d < c) { best = (a + b + m_isqrt(2 * c * c - d * d)) / 2; }
+                if (best < t[k]) { t[k] = best; }
+            }
+        }
+    }
+}
