@@ -1,0 +1,66 @@
+// Keel game: sea. Waves on open water, the same for the rules and for the picture.
+//
+//     KeelSea sea = keel_sea(60).wave(9000, 14000, 260, 0).wave(14000, 6500, 110, 21000);    // which way it runs, crest to crest, trough to crest, where it begins
+//     sea.at(world_time);                                  // at the beginning of every tick: ticks since the game began
+//     int y = sea.high(x, z);                              // how high the water stands there, in 1/16 mm
+//     int lean = sea.leans(x, z, sin, cos);                // how steeply it climbs along a way, KEEL_ONE for one up in one along
+//     sea.tell(list);                                      // for the shared renderer, which draws this very sum
+//
+// The sum of long-crested waves on deep water, each at the speed that its length gives it. Nothing of it needs saving: the time says it all.
+// Lengths are mm; which way is 65,536 to a full turn, nought along +z. What is asked in a tick makes nothing new.
+const int GF_WAVE = 6;                 // numbers to a wave: its way (2), length, half its height, how far it turns in a tick (2^-32 of a turn), where it began
+const int GF_MOST_WAVES = 8;
+
+export opaque struct KeelSea {
+    List<int> waves;
+    int ticks_a_second;
+    int tick;
+
+    KeelSea wave(int way, int length, int height, int begins) {
+        if (self.waves.len() >= GF_MOST_WAVES * GF_WAVE) { return self; }
+        int l = gf_within(length, 500, 500000);
+        self.waves.push(keel_sin(way));
+        self.waves.push(keel_cos(way));
+        self.waves.push(l);
+        self.waves.push(gf_within(height, 0, l / 8) / 2);
+        // From crest to crest takes the square root of (2 pi length / gravity), in ms.
+        self.waves.push(4294967296000 / (gf_root(l * 640693 / 1000) * self.ticks_a_second));
+        self.waves.push(gf_round(begins));
+        return self;
+    }
+    void at(int tick) { self.tick = gf_within(tick, 0, 1000000000); }
+    int high(int x, int z) {
+        int h = 0;
+        for (int k = 0; k < self.waves.len(); k += GF_WAVE) { h += self.waves[k + 3] * 16 * keel_cos(gf_turn(self, k, x, z)) / KEEL_ONE; }
+        return h;
+    }
+    int leans(int x, int z, int sin, int cos) {
+        int s = 0;
+        for (int k = 0; k < self.waves.len(); k += GF_WAVE) {
+            int along = (self.waves[k] * sin + self.waves[k + 1] * cos) / KEEL_ONE;
+            s -= self.waves[k + 3] * keel_sin(gf_turn(self, k, x, z)) / KEEL_ONE * along * 6283 / 1000 / self.waves[k + 2];
+        }
+        return s;
+    }
+    // How many waves; and for each its way across and back (2^-24), its length and half its height (1/16 mm), and how far on it is (65,536 to a turn).
+    // The renderer's z runs the other way (stage.cap says why).
+    void tell(List<int> list) {
+        list.push(self.waves.len() / GF_WAVE);
+        for (int k = 0; k < self.waves.len(); k += GF_WAVE) {
+            list.push(self.waves[k] * 1024);
+            list.push(-self.waves[k + 1] * 1024);
+            list.push(self.waves[k + 2] * 16);
+            list.push(self.waves[k + 3] * 16);
+            list.push(gf_gone(self, k));
+        }
+    }
+}
+export KeelSea keel_sea(int ticks_a_second) {
+    return new KeelSea{waves: new List<int>(), ticks_a_second: gf_within(ticks_a_second, 1, 1000), tick: 0};
+}
+int gf_gone(KeelSea s, int k) { return gf_round(((s.tick * s.waves[k + 4]) >> 16) + s.waves[k + 5]); }
+// Where in a wave a place is.
+int gf_turn(KeelSea s, int k, int x, int z) {
+    int along = gf_within(x, -1000000000, 1000000000) * s.waves[k] + gf_within(z, -1000000000, 1000000000) * s.waves[k + 1];
+    return along * 4 / s.waves[k + 2] - gf_gone(s, k);
+}

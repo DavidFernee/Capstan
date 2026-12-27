@@ -1,0 +1,136 @@
+// Keel game: stage. A game's picture as the shared renderer (research/keel-draw) takes it: the shapes once, and then where everything is.
+//
+//     stage.shape(CRATE, 400, crate());                    // when the game begins: a number, how far off it is seen in metres, and its triangles (keel-k7's Soup, mm)
+//     stage.looks_through(game.rules().eye);               // then for each picture
+//     stage.puts(CRATE, x, y, z, face, tip, roll, 0xFFFFFF);   // where (1/16 mm), which way it faces, how far its bow is up and its right side down, and a tint
+//     stage.puff(x, y, z, 400, 0x60FFFFFF);                // spray or smoke: how far across, and colour with its thickness in the top byte
+//     stage.on_sea(sea);
+//
+// A shape is made with its bow along -z, its right side along +x and up along +y, in mm. What it is made of is one of ST_ below, in the place of a Soup's material (a hundred more than the renderer's
+// own number, so that none is taken for one of the ships' timbers).
+// In a game z runs ahead of x's left; the renderer's world is the other hand. So z is turned about here, and nowhere else.
+export const int ST_DULL = 100;
+export const int ST_EARTH = 101;
+export const int ST_GLASS = 104;
+export const int ST_STEEL = 105;
+export const int ST_WATER = 106;
+export const int ST_RUBBER = 107;
+export const int ST_CLOTH = 112;
+export const int ST_POLISHED = 114;
+export const int ST_ROCK = 116;
+export const int ST_BOARDS = 118;
+
+export opaque struct KeelStage {
+    List<int> keys;
+    List<int> reaches;
+    List<List<int>> shapes;
+    List<int> eye;
+    List<int> things;
+    List<int> puffs;
+    List<int> sea;
+
+    // Those with a place of their own are put about with puts(); one that stands still for good is made where it stands. A key from 1000 to 4095 is for the first kind,
+    // and one under 1000 for the second.
+    bool shape(int key, int reach, Soup s) {
+        if (let m = compile_mesh(s)) {
+            List<int> l = new List<int>();
+            l.push(0); l.push(0); l.push(0); l.push(0); l.push(16); l.push(0);
+            l.push(m.pos.len() / 3);
+            l.push(m.index.len() / 3);
+            for (int i = 0; i < m.pos.len() / 3; i += 1) {
+                for (int j = 0; j < 3; j += 1) { l.push(m.pos[i * 3 + j]); }
+                gf_way(l, m.attr[i * 3]);
+                int c = m.attr[i * 3 + 2];
+                l.push(((c & 255) << 16) | (c & 65280) | ((c >> 16) & 255));
+                l.push(gf_within(((c >> 24) & 255) - 100, 0, 255));
+            }
+            for (int i = 0; i < m.index.len(); i += 1) { l.push(m.index[i]); }
+            self.keys.push(key);
+            self.reaches.push(reach);
+            self.shapes.push(l);
+            return true;
+        }
+        return false;
+    }
+    int count() { return self.keys.len(); }
+    int key(int i) { return self.keys[i]; }
+    int reach(int i) { return self.reaches[i]; }
+    List<int> numbers(int i) { return self.shapes[i]; }
+
+    void clear() {
+        self.eye = new List<int>();
+        self.things = new List<int>();
+        self.puffs = new List<int>();
+        self.sea = new List<int>();
+    }
+    void looks_through(KeelCamera eye) {
+        self.eye = new List<int>();
+        eye.tell(self.eye);
+    }
+    void puts(int key, int x, int y, int z, int face, int tip, int roll, int tint) {
+        List<int> a = keel_set(face, tip, roll);
+        self.put_as(key, x, y, z, a, tint);
+    }
+    // The same with its own three axes, in the renderer's world: right, up and astern, KEEL_ONE long.
+    void put_as(int key, int x, int y, int z, List<int> axes, int tint) {
+        List<int> l = self.things;
+        l.push(key); l.push(x); l.push(y); l.push(-z);
+        for (int i = 0; i < 9; i += 1) { l.push(axes[i] * 1024); }
+        l.push(tint);
+    }
+    void puff(int x, int y, int z, int across, int tint) {
+        List<int> l = self.puffs;
+        l.push(x); l.push(y); l.push(-z); l.push(across * 8); l.push(tint);
+    }
+    void on_sea(KeelSea sea) {
+        self.sea = new List<int>();
+        sea.tell(self.sea);
+    }
+
+    // The whole picture: eyes, things, puffs, flat marks, people, lamps, and the sea.
+    List<int> all() {
+        List<int> l = new List<int>();
+        l.push(self.eye.len() / 13);
+        for (int i = 0; i < self.eye.len(); i += 1) { l.push(self.eye[i]); }
+        l.push(self.things.len() / 14);
+        for (int i = 0; i < self.things.len(); i += 1) { l.push(self.things[i]); }
+        l.push(self.puffs.len() / 5);
+        for (int i = 0; i < self.puffs.len(); i += 1) { l.push(self.puffs[i]); }
+        l.push(0); l.push(0); l.push(0);
+        for (int i = 0; i < self.sea.len(); i += 1) { l.push(self.sea[i]); }
+        return l;
+    }
+}
+export KeelStage keel_stage() {
+    return new KeelStage{keys: new List<int>(), reaches: new List<int>(), shapes: new List<List<int>>(), eye: new List<int>(),
+        things: new List<int>(), puffs: new List<int>(), sea: new List<int>()};
+}
+// Right, up and astern of what faces that way, with its bow up by `tip` and its right side down by `roll`, as the renderer has them.
+export List<int> keel_set(int face, int tip, int roll) {
+    int fs = keel_sin(face); int fc = keel_cos(face);
+    int ps = keel_sin(tip); int pc = keel_cos(tip);
+    int rs = keel_sin(roll); int rc = keel_cos(roll);
+    int ux = -fs * ps / KEEL_ONE; int uy = pc; int uz = fc * ps / KEEL_ONE;            // up, once tipped
+    List<int> a = new List<int>();
+    a.push((fc * rc - ux * rs) / KEEL_ONE); a.push(-uy * rs / KEEL_ONE); a.push((fs * rc - uz * rs) / KEEL_ONE);
+    a.push((ux * rc + fc * rs) / KEEL_ONE); a.push(uy * rc / KEEL_ONE); a.push((uz * rc + fs * rs) / KEEL_ONE);
+    a.push(-fs * pc / KEEL_ONE); a.push(-ps); a.push(fc * pc / KEEL_ONE);
+    return a;
+}
+// A way out of the two numbers that compile_mesh keeps it in.
+void gf_way(List<int> l, int packed) {
+    int a = packed & 65535;
+    int b = (packed >> 16) & 65535;
+    if (a > 32767) { a -= 65536; }
+    if (b > 32767) { b -= 65536; }
+    int y = 32767 - gf_size(a) - gf_size(b);
+    if (y < 0) {
+        int c = 32767 - gf_size(b);
+        int d = 32767 - gf_size(a);
+        if (a < 0) { c = -c; }
+        if (b < 0) { d = -d; }
+        a = c;
+        b = d;
+    }
+    l.push(a / 2); l.push(y / 2); l.push(b / 2);
+}
