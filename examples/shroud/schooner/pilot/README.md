@@ -105,7 +105,8 @@ Every press should show something within 50 milliseconds, bring back a window se
 drawn within 250, on one core about six times slower than a cloud machine's and with no graphics chip. How it is done:
 
 - Only what a press changed is marked as changed, and what a closed window looked like is kept. A window that only
-  comes to the front has its band drawn and nothing else (`Layer.band`). `fresh_test.sh` presses at random and checks that
+  comes to the front has its band drawn and nothing else (`Layer.band`). A letter typed in the menu, or a turn of the
+  wheel there, marks only the rows it changes (`Layer.from` and `to`). `fresh_test.sh` presses at random and checks that
   nothing unmarked has changed, and that a layer drawn in strips is the same as one drawn at once. `fresh_test.sh sums`
   prints a sum of every picture: compare them before and after a change to how things are drawn.
 - `../quick.cap` does Shroud's plain fills and letters a run of pixels at a time. The pixels are the same.
@@ -119,7 +120,8 @@ drawn within 250, on one core about six times slower than a cloud machine's and 
 
 Measured in Chromium at 1440 by 860, slowed six times: on a plain screen windows open in 40 to 80 milliseconds and close
 in 40 to 50, and the menu shows its frame in about 70 and is full in 120. The frame is a little over the limit. On a
-fine screen with no graphics chip, windows open in about 190 and close in 110 to 140, and the menu takes about 600: over it.
+fine screen with no graphics chip, windows open in about 190 and close in 110 to 140, and the menu takes about 600: over it. A letter typed in the
+menu shows in 40 to 170 on a plain screen and 100 to 270 on a fine one, but the first letter, whose words are all new, in 730.
 
 ## Running it somewhere else
 

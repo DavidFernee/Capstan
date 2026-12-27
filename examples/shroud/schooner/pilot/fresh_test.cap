@@ -1,11 +1,11 @@
 // Whether a display may keep what it drew: after every press, whatever isn't marked as changed must
 // be drawn exactly as it was the last time, also a window that was closed in between; one marked for its
-// band only must be the same below it; and a layer drawn in strips must be the same as drawn at once.   sh fresh_test.sh
+// band only, or for some of its rows, must be the same outside them; and a layer drawn in strips must be the same as drawn at once.   sh fresh_test.sh
 //
 // It presses what is on the screen, at random but the same way every time. Say `sums` as well and it prints
 // what every layer adds up to, to compare one way of drawing with another.
 
-struct Seen { int id; int w; int h; Tainted int sum; Tainted int low; }
+struct Seen { int id; int w; int h; Tainted int sum; Tainted int low; List<Tainted int> rows; }
 
 Tainted? words_of(Directory d, string name) { if (let p = validate_name(name + "-Latin.ttf")) { return dir_read(d, p, 262144); } return none; }
 
@@ -22,6 +22,9 @@ Tainted int added_up(Screen s, int w, int h) {
     return a;
 }
 
+// What each row of points comes to by itself.
+List<Tainted int> each_row(Screen s, int w, int h) { List<Tainted int> r = new List<Tainted int>(); for (int y = 0; y < h; y += 1) { r.push(lines_sum(s, w, y, y + 1, 1)); } return r; }
+
 int found(List<Seen> l, int id) { for (int i = 0; i < l.len(); i += 1) { if (l[i].id == id) { return i; } } return -1; }
 
 // Every layer that changed is drawn and noted; every other must come out as it was noted.
@@ -32,15 +35,19 @@ Tainted int look(Screen s, List<Seen> seen, List<Spot> all, int step, string aft
         draw(s, l.id);
         Tainted int sum = added_up(s, l.w, l.h);
         Tainted int low = lines_sum(s, l.w, int_min(BAND, l.h), l.h, 1);
+        List<Tainted int> rows = each_row(s, l.w, l.h);
         bool usable = s.d.sheet == SHEET_NONE || l.id == LAYER_SHEET || l.id == LAYER_RAIL;
         if (stay >= 0 && l.id != stay && l.id != LAYER_SHEET) { usable = false; }
         if (usable) { for (int k = 0; k < s.spots.len(); k += 1) { all.push(s.spots[k]); } }
         if (sums) { println($"{step} {l.id} {sum}"); }
-        if (at < 0) { seen.push(new Seen{id: l.id, w: l.w, h: l.h, sum: sum, low: low}); continue; }
+        if (at < 0) { seen.push(new Seen{id: l.id, w: l.w, h: l.h, sum: sum, low: low, rows: rows}); continue; }
         Seen v = seen[at];
         if (!l.changed && v.w == l.w && v.h == l.h && v.sum != sum) { println($"WRONG: step {step}, after {after}: layer {l.id} looks different and wasn't marked"); bad += 1; }
         if (l.band && v.w == l.w && v.h == l.h && v.low != low) { println($"WRONG: step {step}, after {after}: layer {l.id} changed below its band"); bad += 1; }
-        v.w = l.w; v.h = l.h; v.sum = sum; v.low = low;
+        if (l.changed && v.w == l.w && v.h == l.h) {
+            for (int y = 0; y < l.h; y += 1) { if ((y < l.from || y >= l.to) && v.rows[y] != rows[y]) { println($"WRONG: step {step}, after {after}: layer {l.id} changed in row {y}, outside {l.from} to {l.to}"); bad += 1; break; } }
+        }
+        v.rows = rows; v.w = l.w; v.h = l.h; v.sum = sum; v.low = low;
         if ((step + i) % 9 != 0) { continue; }
         Tainted int whole = lines_sum(s, l.w, 0, l.h, 1); Tainted int parts = 1;
         for (int y = 0; y < l.h; y += 90) { int to = int_min(y + 90, l.h); draw_part(s, l.id, 0, y, l.w, to - y); parts = lines_sum(s, l.w, y, to, parts); }
@@ -91,12 +98,33 @@ Tainted int asking(Screen s) {
     return bad;
 }
 
+// The menu, typed in a letter at a time, sometimes two before it is drawn: each must mark only some of its rows, and enough.
+Tainted int menu_typing(Screen s) {
+    List<Seen> seen = new List<Seen>(); List<Spot> all = new List<Spot>(); Tainted int bad = 0; int step = 0;
+    List<string> words = new List<string>(); words.push("a"); words.push("al"); words.push("a"); words.push(""); words.push("s"); words.push("se"); words.push("sea"); words.push("seaq"); words.push(""); words.push("l"); words.push("le"); words.push("p"); words.push(""); words.push("t");
+    for (int hung = 0; hung < 3; hung += 1) {
+        press(s, ACT_MENU, 0); if (hung == 1) { press(s, ACT_HANG, HANG_PROGRAM * 1000 + AT_LETTERS); } if (hung == 2) { press(s, ACT_HANG, HANG_THING * 1000 + 1); }
+        bad += look(s, seen, all, step, "opening the menu", false, -1); step += 1;
+        for (int i = 0; i < words.len(); i += 1) {
+            type(s, 7, taint(words[i]), words[i].len()); if (i % 5 == 3) { roll(s, LAYER_SHEET, 0, 60); continue; }
+            List<Layer> l = layers(s); for (int k = 0; k < l.len(); k += 1) { if (l[k].id == LAYER_SHEET && l[k].from == 0) { println($"WRONG: all of the menu is drawn for {words[i]}"); bad += 1; } }
+            bad += look(s, seen, all, step, $"typing {words[i]} in the menu", false, -1); step += 1;
+            type(s, 7, taint(words[i]), 0); bad += look(s, seen, all, step, "moving the caret", false, -1); step += 1;
+            roll(s, LAYER_SHEET, 0, 50); bad += look(s, seen, all, step, "rolling the menu", false, -1); step += 1;
+        }
+        press(s, ACT_SHEET_NO, 0);
+    }
+    return bad;
+}
+
 int main() {
     List<Tainted> a = args(2, 4096, 8192); bool sums = false; if (a.len() == 2) { if (a[1] == "sums") { sums = true; } }
     if (let d = host_arg_directory(0, "read")) { if (let sans = words_of(d, "Figtree-Medium")) { if (let bold = words_of(d, "Figtree-Bold")) { if (let prose = words_of(d, "Newsreader-Text")) { if (let code = words_of(d, "JetBrainsMono-Regular")) {
         Tainted int bad = 0;
         if (let s = open_screen(1280, 800, 1120 * 760, sans, bold, prose, taint(""))) { add_code_font(s, code); bad += walk(s, 11, 160, sums, -1); }
         if (let s = open_screen(390, 760, 1120 * 760, sans, bold, prose, taint(""))) { add_code_font(s, code); bad += walk(s, 5, 120, sums, -1); }
+        if (let s = open_screen(1280, 800, 1120 * 760, sans, bold, prose, taint(""))) { bad += menu_typing(s); }
+        if (let s = open_screen(390, 760, 1120 * 760, sans, bold, prose, taint(""))) { bad += menu_typing(s); }
         // Anchor by itself.
         if (let s = open_screen(1280, 800, 1120 * 760, sans, bold, prose, taint(""))) { add_code_font(s, code); bad += asking(s); bad += walk(s, 3, 80, sums, AT_ANCHOR); }
         if (let s = open_screen(390, 760, 1120 * 760, sans, bold, prose, taint(""))) { add_code_font(s, code); bad += asking(s); bad += walk(s, 8, 80, sums, AT_ANCHOR); }

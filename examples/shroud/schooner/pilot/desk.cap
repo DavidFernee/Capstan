@@ -106,6 +106,8 @@ export struct Win {
     bool band_front;        // whether its band was last drawn as the front window's
 }
 
+export const int ALL_ROWS = 100000;         // more than any layer has
+
 export struct Desk {
     int w;                  // the screen, in points
     int h;
@@ -166,8 +168,15 @@ export struct Desk {
     bool shelf_dirty;       // which programs run, and which is in front
     bool rail_dirty;
     bool sheet_dirty;
+    int sheet_from;         // the rows of the sheet that are to be drawn again, once due[5] says that some are
+    int sheet_to;
     List<bool> due;         // the layers other than windows that are still to be drawn again, from LAYER_CLOCK on
 
+    // Of the sheet, only rows `from` up to `to` have changed, on top of whatever else was still to be drawn.
+    void sheet_rows(int from, int to) {
+        if (self.due[5]) { self.sheet_from = int_min(self.sheet_from, from); self.sheet_to = int_max(self.sheet_to, to); return; }
+        self.due[5] = true; self.sheet_from = from; self.sheet_to = to;
+    }
     bool narrow() { return self.w < 700; }
     bool low() { return self.w < 700 || self.h < 620; }
 
@@ -575,7 +584,7 @@ export Desk new_desk(int w, int h) {
     Helpers helpers = new_helpers();
     Desk d = new Desk{w: w, h: h, items: new List<Item>(), grants: new List<Leave>(), notes: new List<Note>(), wins: wins, order: order, minutes: 1172, weekday: 0, date: 27, month: 11, words: plain_words(), packs: new List<Words>(),
         locker: 0, picked: -1, rows: false, find: taint(""), find_caret: -1, scroll: 0, scroll_side: 0, deep: 0, deep_side: 0, sheet: SHEET_NONE, sheet_for: 0, sheet_locker: 0, sheet_pick: -1, line: new_halyard(),
-        picture: DUSK, moving: true, calm: 100, asked: taint(""), asked_caret: -1, answer: taint(""), own_ready: false, keeper_ready: false, own_light: false, mic: false, cam: false, talk: new_talk(), helpers: helpers, work: new_work(helpers), call_from: 0, sink: 30, letter_has: -1, letter: taint(""), letter_caret: -1, drawing: 0, photo: -1, home_dirty: true, fact_on: true, fact_dirty: true, cards_on: true, put_by: new List<bool>(CARDS, false), over: -1, cards_dirty: true, time_dirty: true, shelf_dirty: true, rail_dirty: true, sheet_dirty: true, due: new List<bool>(6, true)};
+        picture: DUSK, moving: true, calm: 100, asked: taint(""), asked_caret: -1, answer: taint(""), own_ready: false, keeper_ready: false, own_light: false, mic: false, cam: false, talk: new_talk(), helpers: helpers, work: new_work(helpers), call_from: 0, sink: 30, letter_has: -1, letter: taint(""), letter_caret: -1, drawing: 0, photo: -1, home_dirty: true, fact_on: true, fact_dirty: true, cards_on: true, put_by: new List<bool>(CARDS, false), over: -1, cards_dirty: true, time_dirty: true, shelf_dirty: true, rail_dirty: true, sheet_dirty: true, sheet_from: 0, sheet_to: ALL_ROWS, due: new List<bool>(6, true)};
     List<Thing> l = house_things();
     for (int i = 0; i < l.len(); i += 1) {
         Thing t = l[i];

@@ -95,6 +95,8 @@ const strip=L=>{const t=performance.now(),y=L.y>=L.h?0:L.y,to=Math.min(L.h,y+STR
 const work=long=>{const t=performance.now();while(waits.size&&performance.now()-t<long){strip([...waits].sort((a,b)=>order(a)-order(b)||b.z-a.z)[0])}
  if(waits.size&&!more){more=1;requestAnimationFrame(()=>setTimeout(()=>{more=0;work(40);if(!waits.size)after()}))}};
 const again=(L,h)=>{if(L.left>0&&h===L.h){L.left=h}else{L.y=0;L.left=h}L.fresh=true;waits.add(L)};
+// Only some lines have changed: they are drawn, and with them whatever still waited. All of them, if that went round the end.
+const some=(L,from,to)=>{if(L.left>0){if(L.y+L.left>L.h||from===0&&to===L.h){again(L,L.h);return}const end=Math.max(to,L.y+L.left);L.y=Math.min(from,L.y);L.left=end-L.y}else{L.y=from;L.left=to-from}L.fresh=true;waits.add(L)};
 const paint=(L,y0,y1)=>{const w=L.w*DOTS,h=L.h*DOTS;if(L.see.width!==w||L.see.height!==h){L.see.width=w;L.see.height=h}
  const o=m.draw(L.id,y0,y1),v=ints(),b=o>>2,p=v[b];
  L.see.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(m.memory.buffer,p,w*h*4),w,h),0,0,0,y0*DOTS,w,(y1-y0)*DOTS);if(!L.fresh)return;
@@ -117,12 +119,12 @@ const ahead=()=>{if(waits.size||performance.now()<quiet||document.hidden){setTim
  for(let id=0;id<PROGRAMS;id++){if(live.has(id))continue;let L=kept.get(id);if(!L){const a=m.shape(id);L=make(id);L.w=Math.floor(a/10000);L.h=a%10000;L.y=0;L.left=L.h;L.fresh=true;kept.set(id,L)}
   if(L.left>0){strip(L);setTimeout(ahead,40);return}}
  if(sheets.length){m.ahead(sheets[0],line,line+STRIP);line+=STRIP;if(line>H){line=0;sheets.shift()}setTimeout(ahead,40)}};
-const see=()=>{let opened=false;const o=m.layers(),v=ints().slice(o>>2,(o>>2)+113),n=v[0],seen=new Set(),sheet=m.sheet()>0;
- for(let i=0;i<n;i++){const[id,x,y,w,h,changed,band]=v.subarray(1+i*7,8+i*7);seen.add(id);let L=live.get(id),made=!L;
+const see=()=>{let opened=false;const o=m.layers(),v=ints().slice(o>>2,(o>>2)+145),n=v[0],seen=new Set(),sheet=m.sheet()>0;
+ for(let i=0;i<n;i++){const[id,x,y,w,h,changed,,from,to]=v.subarray(1+i*9,10+i*9);seen.add(id);let L=live.get(id),made=!L;
   // A window that was closed is as it was, unless it is marked as changed.
   if(made&&kept.has(id)){L=kept.get(id);kept.delete(id);live.set(id,L);stage.append(L.box);if(L.left>0)waits.add(L)}
   if(!L){L=make(id);live.set(id,L);stage.append(L.box)}
-  const same=L.w===w&&L.h===h;if(changed||!same){if(band&&same&&!(L.left>0)){L.y=0;L.left=40;L.fresh=true;waits.add(L)}else{if(!same)L.left=0;again(L,h)}}
+  const same=L.w===w&&L.h===h;if(!same){L.left=0;again(L,h)}else if(changed)some(L,from,to)
   L.px=x;L.py=y;L.z=i;L.w=w;L.h=h;L.box.style.cssText=`left:${x}px;top:${y}px;width:${w}px;height:${h}px;z-index:${id===RAIL?60:id===SHEET?50:10+i}`;L.box.inert=sheet&&id!==SHEET&&id!==RAIL;
   if(made&&id===SHEET)opened=true}
  for(const L of waits)if(!seen.has(L.id))waits.delete(L);

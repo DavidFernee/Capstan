@@ -26,9 +26,9 @@ static void bytes_of(cv_St_Pixmap *m, uint8_t *o, size_t from, size_t n) {
 }
 static void bytes(cv_St_Pixmap *m, uint8_t *o) { bytes_of(m, o, 0, (size_t)(m->cv_f_w * m->cv_f_h)); }
 API(layers) int32_t *layers(void) {
-    uintptr_t mark = cap_top; CapList *l = cv_fn_layers(it()); static int32_t s[1 + 16 * 7]; if (l->len > 16) cap_stop(-7);
+    uintptr_t mark = cap_top; CapList *l = cv_fn_layers(it()); static int32_t s[1 + 16 * 9]; if (l->len > 16) cap_stop(-7);
     int32_t *o = s; *o++ = (int32_t)l->len;
-    for (int64_t i = 0; i < l->len; i++) { cv_St_Layer *a = l->items[i].p; *o++ = (int32_t)a->cv_f_id; *o++ = (int32_t)a->cv_f_x; *o++ = (int32_t)a->cv_f_y; *o++ = (int32_t)a->cv_f_w; *o++ = (int32_t)a->cv_f_h; *o++ = a->cv_f_changed; *o++ = a->cv_f_band; }
+    for (int64_t i = 0; i < l->len; i++) { cv_St_Layer *a = l->items[i].p; *o++ = (int32_t)a->cv_f_id; *o++ = (int32_t)a->cv_f_x; *o++ = (int32_t)a->cv_f_y; *o++ = (int32_t)a->cv_f_w; *o++ = (int32_t)a->cv_f_h; *o++ = a->cv_f_changed; *o++ = a->cv_f_band; *o++ = (int32_t)a->cv_f_from; *o++ = (int32_t)a->cv_f_to; }
     cap_top = mark; return s;
 }
 /* What a drawing makes is dropped as soon as it is read, unless a letter was drawn for the first time: the fonts keep those. */

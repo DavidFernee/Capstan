@@ -20,6 +20,8 @@ export struct Layer {
     int h;
     bool changed;
     bool band;          // of a window: nothing has changed but its band, the top BAND points
+    int from;           // only rows `from` up to `to` have changed, in points from the layer's top; the rest is as last drawn
+    int to;
 }
 
 export const int THUMB_W = 400 * DOTS;
@@ -76,34 +78,40 @@ void note_due(Desk d) {
     if (d.cards_dirty) { d.due[1] = true; }
     if (d.shelf_dirty) { d.due[3] = true; }
     if (d.rail_dirty) { d.due[4] = true; }
-    if (d.sheet_dirty) { d.due[5] = true; }
+    if (d.sheet_dirty) { d.due[5] = true; d.sheet_from = 0; d.sheet_to = ALL_ROWS; }
     d.fact_dirty = false; d.home_dirty = false; d.time_dirty = false; d.cards_dirty = false; d.shelf_dirty = false; d.rail_dirty = false; d.sheet_dirty = false;
 }
 
 export List<Layer> layers(Screen s) {
     Desk d = s.d; note_due(d);
-    List<Layer> l = new List<Layer>();
+    List<Layer> l = new List<Layer>(); int all = ALL_ROWS;
     int foot = d.h - SHELF_H - 6;
     if (d.narrow()) { foot = d.h - SHELF_H + 2; }
-    l.push(new Layer{id: LAYER_CLOCK, x: 0, y: RAIL_H, w: clock_w(d), h: clock_h(d), changed: d.due[0], band: false});
+    l.push(new Layer{id: LAYER_CLOCK, x: 0, y: RAIL_H, w: clock_w(d), h: clock_h(d), changed: d.due[0], band: false, from: 0, to: all});
     int cx = 40; if (d.narrow()) { cx = 12; }
-    if (d.cards() > 0) { l.push(new Layer{id: LAYER_CARRY, x: cx - card_margin(d), y: foot - carry_h(d) - 14, w: carry_w(d), h: carry_h(d), changed: d.due[1], band: false}); }
-    if (d.fact_on && fact_fits(d, foot)) { l.push(new Layer{id: LAYER_FACT, x: cx - card_margin(d), y: fact_y(d) - card_margin(d), w: fact_w(d), h: fact_h(d), changed: d.due[2], band: false}); }
+    if (d.cards() > 0) { l.push(new Layer{id: LAYER_CARRY, x: cx - card_margin(d), y: foot - carry_h(d) - 14, w: carry_w(d), h: carry_h(d), changed: d.due[1], band: false, from: 0, to: all}); }
+    if (d.fact_on && fact_fits(d, foot)) { l.push(new Layer{id: LAYER_FACT, x: cx - card_margin(d), y: fact_y(d) - card_margin(d), w: fact_w(d), h: fact_h(d), changed: d.due[2], band: false, from: 0, to: all}); }
     for (int i = 0; i < d.order.len(); i += 1) {
         Win v = d.wins[d.order[i]];
         bool band = v.band_front != (d.front() == d.order[i]);
-        if (v.up && !v.hidden) { l.push(new Layer{id: d.order[i], x: v.x, y: v.y, w: v.w, h: v.h, changed: v.dirty || band, band: band && !v.dirty}); }
+        if (v.up && !v.hidden) { l.push(new Layer{id: d.order[i], x: v.x, y: v.y, w: v.w, h: v.h, changed: v.dirty || band, band: band && !v.dirty, from: 0, to: all}); }
     }
-    l.push(new Layer{id: LAYER_SHELF, x: (d.w - shelf_w(d)) / 2, y: d.h - SHELF_H, w: shelf_w(d), h: SHELF_H, changed: d.due[3], band: false});
+    l.push(new Layer{id: LAYER_SHELF, x: (d.w - shelf_w(d)) / 2, y: d.h - SHELF_H, w: shelf_w(d), h: SHELF_H, changed: d.due[3], band: false, from: 0, to: all});
     // The menu hangs under its own button; the other sheets, in the middle.
     int sx = (d.w - sheet_w(d)) / 2; if (d.sheet == SHEET_MENU) { sx = int_min(12, sx); }
-    if (d.sheet != SHEET_NONE) { l.push(new Layer{id: LAYER_SHEET, x: sx, y: RAIL_H - 2, w: sheet_w(d), h: sheet_h(d), changed: d.due[5], band: false}); }
-    l.push(new Layer{id: LAYER_RAIL, x: 0, y: 0, w: d.w, h: RAIL_H, changed: d.due[4], band: false});
+    if (d.sheet != SHEET_NONE) { l.push(new Layer{id: LAYER_SHEET, x: sx, y: RAIL_H - 2, w: sheet_w(d), h: sheet_h(d), changed: d.due[5], band: false, from: d.sheet_from, to: d.sheet_to}); }
+    l.push(new Layer{id: LAYER_RAIL, x: 0, y: 0, w: d.w, h: RAIL_H, changed: d.due[4], band: false, from: 0, to: all});
+    for (int i = 0; i < l.len(); i += 1) {
+        Layer a = l[i]; if (a.band) { a.to = BAND; }
+        a.to = clamp(a.to, 0, a.h); a.from = clamp(a.from, 0, a.to); if (!a.changed) { a.from = 0; a.to = 0; }
+    }
     return l;
 }
 
 // The layers, back to front. One that isn't marked as changed looks as it did when it was last drawn, also a window
-// that has been closed since: keep what was drawn, and show it again. fresh_test.sh checks that.
+// that has been closed since: keep what was drawn, and show it again. One that is marked is the same outside its rows `from`
+// up to `to`, if its size is the same; whoever hadn't finished drawing it adds what was left. What can be pressed on it may
+// have changed anywhere: a drawing of no height is enough to ask. fresh_test.sh checks all this.
 //
 // Draws one layer, which then no longer counts as changed. Its picture is s.p.cv.pm and what can be pressed on it is s.spots,
 // until the next is drawn.
@@ -186,7 +194,7 @@ export void type(Screen s, int where, Tainted words, int caret) {
     if (where == 1) { s.d.find = words; s.d.find_caret = caret; s.d.scroll = 0; s.d.wins[AT_FILES].dirty = true; }
     if (where == 2) { s.d.letter = words; s.d.letter_caret = caret; s.d.wins[AT_LETTERS].dirty = true; }
     if (where == 5) { s.d.asked = words; s.d.asked_caret = caret; s.d.sheet_dirty = true; }
-    if (where == 7) { if (words != s.d.line.find) { s.d.line.scroll = 0; } s.d.line.find = words; s.d.line.caret = caret; s.d.sheet_dirty = true; }
+    if (where == 7) { menu_typed(s.d, words, caret); }
     if (where == 3) { s.d.talk.words = words; s.d.talk.caret = caret; s.d.wins[AT_ALDIS].dirty = true; }
     if (where == 8 || where == 9) { if (words != s.d.talk.typed) { s.d.talk.refused = false; } s.d.talk.typed = words; s.d.talk.typed_caret = caret; s.d.wins[AT_ALDIS].dirty = true; }
     if (where == 4) { s.d.work.words = words; s.d.work.caret = caret; s.d.wins[AT_ANCHOR].dirty = true; }
