@@ -11,18 +11,22 @@ David asked, on 26 December 2026, to see shirts worn open "with all different bu
 | `lib/hanging.cap` | Cloth in several layers that hangs on somebody: bands and collars stiffer than the rest, one front lying over the other, buttons, rain soaked up |
 | `lib/shirt.cap` | The cut of a shirt, a polo and a sailing jacket to anybody of `research/keel-athletes`, and which buttons are done up |
 | `lib/cottons.cap` | What poplin, chambray, oxford, a coated shell, a button and a drop of water look like, dry and wet |
+| `lib/positions.cap` | Seven positions that crease a shirt, and three of dance and yoga |
 | `lib/drops.cap` | Drops standing on a coated shell |
-| `lib/fewer.cap` | The same hung cloth in far fewer corners, for a game or a phone |
+| `lib/fewer.cap` | The same hung cloth, or any surface, in far fewer corners, for a game or a phone |
 | `lib/wardrobe.cap` | Patterns, made to measure: tops, trousers and shorts, skirts, dresses, scarves, beanies |
 | `lib/fabrics.cap` | What jersey, knitting, fleece, denim, cord, flannel, prints, quilting, wool and drill look like |
-| `lib/outfit.cap` | Who wears what: a whole outfit from a number, an age and the weather |
-| `lib/packed.cap` | An outfit in few corners, each sharing the movement of up to four bones, written to a file |
+| `lib/shirt_cut.cap`, `lib/cloth_numbers.cap` | A shirt's cut in numbers, and which cloth is which: all a program needs to name a garment |
+| `lib/outfit.cap` | Who wears what: a whole outfit from a number, an age and the weather, as a list of plain garments |
+| `lib/dressing.cap` | Puts any such list on anybody |
+| `lib/packed.cap` | An outfit in few corners, each sharing the movement of up to four bones, written to a file. Its corners are taken away by `lib/ease.cap` in keel-athletes, which tears no cloth and keeps the edges of stripes |
 | `lib/beneath.cap` | Which skin a garment hides, so that it can be left out and never come through as somebody moves. Needs nothing else here |
 | `lib/unpacked.cap` | Reads that file. Needs nothing else here, so a stadium's program can use it |
 | `programs/photo.cap` | Photographs of somebody in a shirt or jacket, once for each way of doing it up |
 | `programs/checks.cap` | Hangs one and measures it |
 | `programs/hang.cap` | A quick look at the cloth on a plain clay figure, to work by; a woman's is drawn without the figure |
-| `programs/handed.cap` | Jackets and polos for Enterprize's crew, written down for the ship's own program |
+| `programs/polo_seen.cap` | A polo on somebody, in any fit and any of the positions, photographed all round and close to, to be held beside photographs of real ones |
+| `programs/handed.cap` | Jackets and polos for Enterprize's crew, written down for the ship's own program: `handed WHO CORNERS OPEN RAIN > jacket0.csv` |
 | `programs/rack.cap` | Outfits as they hang on somebody, with nobody drawn in them |
 | `programs/worn.cap` | Somebody in one of them |
 | `programs/packed.cap` | Writes an outfit down for a crowd |
@@ -55,11 +59,24 @@ model and have not been compared with a real shirt.
 
 ## The polo
 
-`polo_shirt(man)` is a knitted shirt pulled on over the head: short ribbed sleeves, three buttons in a placket, and a collar knitted in one straight strip, whose ends hang down along the opening. In cloth `PIQUE` it is plain, has
+`polo_shirt(man)` is a knitted shirt pulled on over the head: short ribbed sleeves, three buttons 46 mm apart in a placket 150 mm long, and a collar knitted in one straight strip, whose ends hang down along the opening. In cloth `PIQUE` it is plain, has
 a line round the collar and sleeves, has broad stripes, or has a collar of another colour. `pulled_on_with(undone)` says how many buttons are undone. David, 26 December 2026: "I don't know anybody who does all of the buttons up all of the way on the Polo", and, of
 Enterprize's crew, "They'll all have the top button undone. Some will have two undone." So `outfit` undoes the first or the first two for everybody who wears one, and `programs/chosen.cap` requires it.
 
-The front below the placket is really two layers sewn together; the outer is brought down and in beneath the other so that no edge shows, but a faint line can be seen in hard light.
+The front is cut only as far as the placket's foot, where the bands are sewn down, so the body below it is one piece. The body hangs straight from the chest, with room round it, and the ribbing at the end of a sleeve is knitted narrower than the sleeve
+and draws it in. A thick knit folds broadly: threads 40 mm long keep it from folding smaller, and ripples as fine as the net it is reckoned on are smoothed out of it at the end. The proportions were set beside photographs of real ones and a
+wholesaler's published size chart. The hem is open 48 mm at each side and hangs 18 mm lower behind. A collar that is turned down is kept 3 mm clear of the shirt, so its line is not lost where the shoulders bunch up.
+
+| to have it | say |
+| --- | --- |
+| closer, or roomier and longer | `polo().fit(Fit.Slim)`, `polo().fit(Fit.Relaxed)`; a plain `polo()` is regular |
+| with long sleeves, ribbed at the wrist | `polo().long_sleeves()` |
+| with its collar turned up | `polo().collar_up()` |
+| tucked into the trousers | `polo().tucked()` |
+
+A woman's is cut shorter in the sleeve and taken in at the waist, and which cut is used goes by who wears it. Round the chest there are about 7 cm between slim and regular and 10 between regular and relaxed: those steps, and the vents, are set by us.
+Tucked in, 28 mm is left above the belt to fall over it. `lib/positions.cap` has seven positions that crease a shirt: standing, arms up, arms folded, bending, twisting, sitting and hauling a rope; and for dance and yoga a foot stretched to the side with the arms curved overhead, a wide lunge, and a leg lifted behind. With the arms straight up, the cloth on the shoulders stands up
+in a thicker roll beside the neck than a real one does. Not made: the tape inside the collar, and stitching along the vents.
 
 Trousers and skirts are drawn without the 45 mm at the waist, and under a polo or a shirt done up a man's vest is left out (a woman keeps a bra's worth of top): both are always covered, and both came through as lines.
 
@@ -67,9 +84,17 @@ Trousers and skirts are drawn without the 45 mm at the waist, and under a polo o
 
 `outfit(n,woman,age,warmth)` always gives the same clothes for the same four. The number picks one of sixteen sets of colours that go together, then what is worn next the skin, below, over it, and round
 the neck and on the head. `warmth` runs from 0, a cold wet night, to 1000, a hot day. About one in three comes in a team's colours, which the crowd gives; the teams are invented.
+An outfit is a list of `PlainGarment`s from `research/keel-wardrobe`, and nothing else is worn. `lib/dressing.cap` asks each garment for its cut, cloth and colours and knows none of them itself, so a garment improved in the wardrobe is improved on everybody, and no program that dresses people has to change. A uniform or a team's kit is a list of your own:
+
+    List<PlainGarment> kit=new List<PlainGarment>();
+    kit.push(polo().coloured(0x203A5C,0xFFFFFF,0xFFFFFF).undone(1));kit.push(shorts().coloured(0xE8E4DA,0,0));
+    dress(a,outfit_of(kit),p);
+
+`outfit_of` takes them in any order, and adds close shorts and a close top wherever the list leaves somebody without.
+
 How often anybody wears anything is supposed, not measured. A top and trousers that are both near the colour of skin (`like_skin`, a broad range set by eye) are never worn together: from far off they looked like nothing at all.
 
-For a crowd, an outfit is made once to somebody's own measurements and written down in 20,000 corners or fewer, about a megabyte. The crowd's program moves it with the same bones as the body beneath, so
+For a crowd, an outfit is made once to somebody's own measurements and written down in few corners: `packed` is told how many triangles' worth to aim for, and takes corners away where they are least missed. Told 1,000,000 it takes none, for a program that is to draw somebody from near (35 to 70 MB). The crowd's program moves it with the same bones as the body beneath, so
 it costs no cloth simulation there. That is also its limit: the cloth does not swing or settle again when somebody sits, and it is drawn out into sharp folds below the arms, and turns in on itself in front of the shoulders, when they are raised.
 
 ### Shoes

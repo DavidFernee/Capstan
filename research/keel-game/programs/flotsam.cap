@@ -1,0 +1,155 @@
+// Flotsam: a small new game made from the shared frame. You row a dinghy among the ferries and pick up what fell off a ship, for two minutes.
+export const int F_ROW = 0;
+export const int F_TURN = 1;
+export const int F_VIEW = 2;
+const int F_LOOK = 3;
+
+export const int CRATE = 1;
+const int FERRY = 2;
+const int F_TICKS = 60;
+const int F_LONG = 7200;               // two minutes
+const int F_BAY = 90000;               // from the middle to the edge, mm
+
+export struct Flotsam {
+    KeelWorld world;
+    KeelCamera eye;
+    fn(int, int) -> int sea;
+    int boat;
+    int speed;                 // mm a tick, in thousandths
+    int time;
+    int crates;
+    int hit;                   // ticks since a ferry ran her down; nought if none did
+}
+
+Flotsam flotsam_new(int seed, int players) {
+    KeelWorld w = keel_world(24, seed);
+    int boat = w.add(9, 0, 0, 0, 0);
+    for (int i = 0; i < 16; i += 1) {
+        int _crate = w.add(CRATE, w.chance(2 * F_BAY) - F_BAY, 0, w.chance(2 * F_BAY) - F_BAY, w.chance(65536));
+    }
+    for (int i = 0; i < 4; i += 1) {
+        int _ferry = w.add(FERRY, w.chance(2 * F_BAY) - F_BAY, 0, (i * 2 - 3) * 24000, 16384 + i % 2 * 32768);
+    }
+    Flotsam f = new Flotsam{world: w, eye: keel_camera().behind(9500, 4200).above(70000).beside(16000,
+        7000).through_eyes(-600, 1250),
+        sea: |int x, int z| -> int { return 0; }, boat: boat, speed: 0, time: 0, crates: 0, hit: 0};
+    f.eye.follow(0, 600, 0, 0, F_TICKS, f.sea);
+    return f;
+}
+
+impl KeelRules<Flotsam> for Flotsam {
+    void tick(Flotsam self, KeelHands hands) {
+        KeelWorld w = self.world;
+        w.next();
+        if (hands.begun(0, F_VIEW)) { self.eye.next_view(); }
+        self.eye.look(hands.much(0, F_LOOK) * 60 / 1000, 0);
+        if (self.time < F_LONG) {
+            self.time += 1;
+            flotsam_boat(self, hands);
+            flotsam_others(self);
+        }
+        self.eye.follow(w.across(self.boat), 600, w.back(self.boat), w.faces(self.boat), F_TICKS, self.sea);
+    }
+    void keep(Flotsam self, KeelSave save) {
+        save.part("flotsam");
+        self.speed = save.number(self.speed, -100000, 100000);
+        self.time = save.number(self.time, 0, F_LONG);
+        self.crates = save.number(self.crates, 0, F_LONG);
+        self.hit = save.number(self.hit, 0, 120);
+        self.world.keep(save);
+        save.must(self.world.has(self.boat));
+        self.eye.keep(save);
+    }
+}
+
+void flotsam_boat(Flotsam f, KeelHands hands) {
+    KeelWorld w = f.world;
+    // The oars pull her on, the water holds her back, and she turns the better for having way on.
+    int pull = hands.much(0, F_ROW);
+    if (f.hit > 0) { pull = 0; }
+    f.speed += pull * 9 / 10 - f.speed / 90;
+    int face = w.faces(f.boat) + hands.much(0, F_TURN) * (120 + gf_size(f.speed) / 500) / 1000;
+    int x = w.across(f.boat) + keel_sin(face) * f.speed / 1000 / KEEL_ONE;
+    int z = w.back(f.boat) + keel_cos(face) * f.speed / 1000 / KEEL_ONE;
+    w.move(f.boat, gf_within(x, -F_BAY, F_BAY), 0, gf_within(z, -F_BAY, F_BAY), face);
+
+    int crate = w.nearest(CRATE, x, z, 2600, 0);
+    if (crate != 0) {
+        f.crates += 1;
+        w.remove(crate);
+        int _next = w.add(CRATE, w.chance(2 * F_BAY) - F_BAY, 0, w.chance(2 * F_BAY) - F_BAY, w.chance(65536));
+    }
+    if (f.hit > 0) {
+        f.hit = (f.hit + 1) % 121;
+    } else if (w.nearest(FERRY, x, z, 8500, 0) != 0) {
+        f.hit = 1;
+        f.speed = 0;
+        f.crates = gf_within(f.crates - 3, 0, F_LONG);
+    }
+}
+void flotsam_others(Flotsam f) {
+    KeelWorld w = f.world;
+    for (int i = 0; i < w.places(); i += 1) {
+        int thing = w.in_place(i);
+        int x = w.across(thing);
+        int z = w.back(thing);
+        int face = w.faces(thing);
+        if (w.kind_of(thing) == CRATE) { w.move(thing, x + (f.time + i) % 2, 0, z + (f.time + i) % 3 / 2, face + 12 - i % 3 * 12); }
+        if (w.kind_of(thing) == FERRY) {
+            x += keel_sin(face) * 75 / KEEL_ONE;
+            if (gf_size(x) > F_BAY + 20000) {
+                w.jump(thing, -x, 0, z, face);
+            } else {
+                w.move(thing, x, 0, z, face);
+            }
+        }
+    }
+}
+
+export KeelGame<Flotsam> flotsam_game() {
+    return keel_game<Flotsam>("flotsam", 1, F_TICKS, |int seed,
+        int players| -> Flotsam { return flotsam_new(seed, players); }, keel_controls()
+        .held(F_ROW, "ArrowUp", 1000).held(F_ROW, "ArrowDown", -500).held(F_ROW, "KeyW", 1000).held(F_ROW, "KeyS",
+        -500).stick(F_ROW, 1, -1000)
+        .held(F_TURN, "ArrowLeft", -1000).held(F_TURN, "ArrowRight", 1000).held(F_TURN, "KeyA",
+        -1000).held(F_TURN, "KeyD", 1000).stick(F_TURN, 0, 1000).eased(F_TURN, 150)
+        .tap(F_VIEW, "KeyC").button(F_VIEW, 3, 1000)
+        .drag(F_LOOK, 0, 40).stick(F_LOOK, 2, 1000)
+        .touch("Left", "ArrowLeft").touch("Row", "ArrowUp").touch("Right", "ArrowRight").touch("View", "KeyC"));
+}
+
+// What is to be seen, between the last tick and this.
+export void flotsam_show(KeelGame<Flotsam> game, KeelSketch s) {
+    Flotsam f = game.rules();
+    KeelWorld w = f.world;
+    int part = game.clock().part();
+    s.looks_through(f.eye);
+    // Light on the water, always in the same places, so that one can see how fast she goes.
+    int bx = w.across(f.boat) / 6000;
+    int bz = w.back(f.boat) / 6000;
+    for (int i = -11; i <= 11; i += 1) {
+        for (int k = -11; k <= 11; k += 1) {
+            int n = gf_mixed(bx + i, bz + k) & 4095;
+            s.floor((bx + i) * 6000 + n, (bz + k) * 6000 + n * 7 % 4096, 900 + n % 700, 130, 0, 0x3F7C93);
+        }
+    }
+    for (int i = 0; i < w.places(); i += 1) {
+        int thing = w.in_place(i);
+        int x = w.across_at(thing, part);
+        int z = w.back_at(thing, part);
+        int face = w.faces_at(thing, part);
+        if (w.kind_of(thing) == CRATE) { s.block(x, -200, z, face, 1300, 1300, 1100, 0xC98B4A); }
+        if (w.kind_of(thing) == FERRY) {
+            s.wedge(x, 0, z, face, 15000, 5400, 2600, 2400, 0xE9ECEA);
+            s.block(x - keel_sin(face) * 1500 / KEEL_ONE, 2400, z, face, 8000, 4200, 2200, 0xF2C230);
+        }
+        if (thing == f.boat && !(f.hit > 0 && f.hit / 8 % 2 == 1)) {
+            s.wedge(x, 0, z, face, 3600, 1500, 500, 520, 0xD8412F);
+            s.block(x, 520, z, face, 500, 500, 750, 0x20313B);
+        }
+    }
+    int left = (F_LONG - f.time + F_TICKS - 1) / F_TICKS;
+    s.words(-940, 860, 90, -1, 0xFFFFFF, $"{f.crates} crates");
+    s.words(940, 860, 90, 1, 0xFFFFFF, $"{left} s");
+    if (f.time >= F_LONG) { s.words(0, 120, 150, 0, 0xFFFFFF, $"Time! {f.crates} crates"); }
+}

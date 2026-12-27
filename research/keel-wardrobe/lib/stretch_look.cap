@@ -1,0 +1,30 @@
+// Keel wardrobe: stretch look. How the four cloths of lib/stretch take the light, near and far.
+//
+// Read off close photographs (Wikimedia Commons: a cotton single jersey, a nylon and elastane jersey pulled into folds, a crumpled satin) and by eye: no measured values.
+//   62 COTTON JERSEY   about 14 columns of loops to the cm; quite dull, with a bloom of loose fibres along its sides; columns of uneven yarn show as faint streaks
+//   63 NYLON, ELASTANE  about 22 to the cm, too fine to see but close to; a broad dull gleam that follows the body, a little brighter where it is pulled, never as rubber shines
+//   64 RIBBED          ribs 2.8 mm apart that open as it stretches: the groove between is dark, and paler when it is pulled wide
+//   65 SATIN KNIT      a smooth face: dark where it does not face the light, and a hard bright streak where it does
+// u: across a piece, v: along it, in_: from its edge, and 100 mm more where that is a waistband, 1/32 mm; s.seed: how much wider it is than it was cut, thousandths of its area.
+void by_all_(Look_ k,int d){k.r=k.r*d/1000;k.g=k.g*d/1000;k.b=k.b*d/1000;}
+int seen_at_(int foot,int cell){return m_clamp((cell*7/8-foot)*1024/m_max(cell*5/8,1),0,1024);}
+// Two legs that lean together to a column, a row up from the last. 1000 on the average.
+int knit_loops_(int u,int v,int wale,int course){int h=u%wale*1024/wale;int side=m_abs(h-512);int y=(v+side*course/1400)%course*1024/course;return 1040+(256-m_abs(side-230))*230/1024-m_max(side-390,0)*2-m_max(m_abs(y-512)-320,0)/2;}
+export void stretch_look(Paints p,Look_ k,Strip_ c,Stock_ s,int gu,int gv,int gin,int foot,bool near){
+    int u=gu+8000000;int v=gv+8000000;p.rgb(k,c.a);int wide=m_clamp(s.seed,800,1700);bool waist=gin>=100*PER_MM;int in_=gin;if(waist){in_-=100*PER_MM;}int deep=8*PER_MM;if(waist){deep=34*PER_MM;}int over=wide-1000;
+    int wale=23;int course=18;k.bump=180;
+    if(c.cloth==62){k.rough=930;k.shine=210;k.sheen=1900;k.through=60;int streak=(soft(u,v/16,60)-512)*70/512+(soft(u,v,1400)-512)*40/512;by_all_(k,1000+streak);}
+    if(c.cloth==63){wale=15;course=12;k.rough=640-m_clamp(over,0,400)*80/400;k.shine=420+m_clamp(over,0,400)/3;k.sheen=700;k.through=20;k.bump=70;by_all_(k,960+(soft(u,v/8,240)-512)*26/512);}
+    if(c.cloth==64){wale=16;course=16;k.rough=900;k.shine=240;k.sheen=1500;k.through=50;int rib=90;int h=u%rib*1024/rib;int up=m_abs(h-512);int groove=m_max(up-300,0)*(1500-m_clamp(over,0,600))/1000;int see=seen_at_(foot,rib);by_all_(k,1000+((1090-groove*2)-1000)*see/1024);}
+    if(c.cloth==65){wale=12;course=9;k.rough=250;k.shine=2100;k.sheen=0;k.through=0;k.bump=40;by_all_(k,700);}
+    // Pulled wide, there is less yarn to the square mm, and it pales.
+    if(over>0){by_all_(k,1000+over*260/1000);k.through+=over*160/1000;}
+    if(s.extra>=2100){by_all_(k,820);return;}
+    if(near){int see=seen_at_(foot,wale);if(see>0){by_all_(k,1000+(knit_loops_(u,v,wale,course)-1000)*see/1024);}}
+    // The hem: a shade darker for being double, a line of shade where it ends, and two rows of stitches; a waistband has one, at its foot.
+    if(in_<deep){by_all_(k,955);}if(m_abs(in_-deep-14)<18){by_all_(k,650);}
+    if(!near||foot>40){return;}int first=deep-2*PER_MM;for(int row=0;row<2;row+=1){int off=m_abs(in_-first+row*3*PER_MM);if(row==1&&waist){break;}if(off<6){if((u+v)%88<62){by_all_(k,1230);}else{by_all_(k,680);}}else if(off<15){by_all_(k,860);}}
+    // Seams: down the sides of the body, the inside of a leg and beneath an arm, sewn flat with a zigzag 5 mm across.
+    int piece=s.extra-2000;int at_=1<<20;if(piece==0){at_=m_abs(m_abs(gu)-7540);}else if(piece<3){at_=m_abs(m_abs(gu)-4400);}else{int side=1;if(piece==3){side=-1;}at_=m_abs(gu*side-4000);}
+    if(at_<90){int z=v%80;int zig=m_abs(z-40)*2;int d=m_abs(at_-zig);if(at_<8){by_all_(k,720);}else if(d<7){by_all_(k,1180);}else{by_all_(k,930);}}
+}

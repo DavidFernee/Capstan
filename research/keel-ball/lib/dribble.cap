@@ -10,7 +10,7 @@ export const int WAITING=0;export const int RIDING=1;
 export struct Dribble { Held d;int meets;int lets_go;int up;                        // heights of the ball's middle where it is met and let go, metres; and how fast it should then be rising
     int phase;int since;int touched;int fall;int rise;P3 from;P3 speed_from;int want;P3 place;P3 going;
     int good;int lost;List<Bounced> done;int touch_sum;int touch_most;int last_meet;int apart;
-    P3 ball_to_wrist(P3 b){return p3(b.x-mm_(850),b.y+self.d.b.round_+mm_(118),b.z);}
+    P3 ball_to_wrist(P3 b){return p3(b.x-mm_(870),b.y+self.d.b.round_+mm_(118),b.z);}
     // How fast it must be sent down to come back to be met rising as wanted: what the last bounces kept says how much is lost.
     int down_speed(){Ball b=self.d.b;int g2=2*qn(980665,100000);int e=b.back;int back=q_mul(self.up,self.up)+q_mul(g2,self.meets-b.round_);return q_sqrt(q_max(q_div(back,q_mul(e,e))-q_mul(g2,self.let_now-b.round_),Q_ONE));}
     // How high it is going to come, after the floor if it is on its way there.
@@ -20,7 +20,7 @@ export struct Dribble { Held d;int meets;int lets_go;int up;                    
         int left=q_mul(v,v)-q_mul(2*g,self.meet_now-y);if(left<=0){return first+q_div(v,g);}return first+q_div(v-q_sqrt(left),g);}
     // A hand a little past the ball's middle, on the side it is straying to, sends it back.
     int aside_(int off,int going){return q_clamp(q_mul(qn(self.steer,100),off)+q_mul(qn(self.steer,300),going),mm_(-250),mm_(250));}
-    Wish hand(int push){Wish w=at_rest().thumb(-20,18,6,8).finger(0,14,10,20,10).finger(1,14,2,22,10).finger(2,14,-6,22,10).finger(3,16,-16,20,10);w.wrist(self.d.wrist_for(push),0);return w.firmly(1500);}
+    Wish hand(int push){Wish w=at_rest().thumb(-20,18,6,8).finger(0,10,10,16,8).finger(1,10,2,18,8).finger(2,10,-6,18,8).finger(3,12,-16,16,8);w.wrist(self.d.wrist_for(push),0);return w.firmly(1500);}
     void tick(){Held d=self.d;Ball b=d.b;bool on=d.s.touch>0;int slope=0;
         if(self.phase==WAITING){
             // Where and when it will come up to the meeting height; the hand gets there with it, a little slower.
@@ -66,7 +66,7 @@ export struct Dribble { Held d;int meets;int lets_go;int up;                    
 export struct Bounced { int at_;int met;int left_;int touched;int down_;int wanted;int most;int x;int z;P3 spin; }
 export Dribble dribble(Held d){return dribble_at(d,325,403,qn(19,10));}
 // Lower or higher, or harder: where the ball is let go and met, thousandths of the player's height, and how fast it should be rising as it is met, metres a second.
-export Dribble dribble_at(Held d,int low,int high,int up){int h=qn(185,100);Dribble r=new Dribble{d:d,meets:h*high/1000,lets_go:h*low/1000,up:up,phase:WAITING,since:100,touched:0,fall:0,rise:0,from:p3(0,0,0),speed_from:p3(0,0,0),want:0,place:p3(0,0,0),going:p3(0,0,0),good:0,lost:0,done:new List<Bounced>(),touch_sum:0,touch_most:0,last_meet:0,apart:0,speed_ref:0,path:0,follow:0,steer:25,along_up:85,press:0,hangs_on:400,gives:28,early:40,over:350,leads:120,stroke:1300,tips:12,meet_now:h*high/1000,let_now:h*low/1000,learnt:0,brake:80,feel:2000};
+export Dribble dribble_at(Held d,int low,int high,int up){int h=qn(185,100);Dribble r=new Dribble{d:d,meets:h*high/1000,lets_go:h*low/1000,up:up,phase:WAITING,since:100,touched:0,fall:0,rise:0,from:p3(0,0,0),speed_from:p3(0,0,0),want:0,place:p3(0,0,0),going:p3(0,0,0),good:0,lost:0,done:new List<Bounced>(),touch_sum:0,touch_most:0,last_meet:0,apart:0,speed_ref:0,path:0,follow:0,steer:25,along_up:85,press:0,hangs_on:400,gives:28,early:55,over:350,leads:160,stroke:1300,tips:12,meet_now:h*high/1000,let_now:h*low/1000,learnt:0,brake:80,feel:2000};
     d.a.base=p3(0,qn(108,100),0);d.b.put(p3(qn(420,1000),h*high/1000-qn(12,100),0));d.b.going(p3(0,qn(24,10),0));r.place=r.ball_to_wrist(p3(qn(420,1000),r.meets+qn(1,100),0));List<int> q=reach_two(d.a,r.place);for(int i=0;i<2;i+=1){d.a.q[i]=q[i];}return r;}
 // Somebody to do it: a person's arm and hand, or a robot's.
 export Held dribbler(bool robot){Wish w=at_rest().wrist(-30,0);if(robot){return held_by_robot(robot_arm(),basketball(),w);}return held(human_arm(),bones(1050,1000),1000,basketball(),w);}

@@ -18,6 +18,7 @@ make_ belayed $ON_LINE "$N/programs/belayed.cap"
 make_ club $ON_LINE "$N/programs/club.cap"
 make_ slice $AT_BOARD "$N/programs/slice.cap"
 make_ worn $SEEN "$N/programs/worn.cap"
+make_ pinch $GRIPPED "$N/programs/pinch.cap"
 make_ pipe_film $PIPED "$N/programs/pipe_film.cap"
 make_ line_learn $LINE "$N/programs/line_learn.cap"
 make_ rehearse $MOVING $SQUEEZED "$N/programs/rehearse.cap"
@@ -27,6 +28,7 @@ make_ wind_film $TURNED "$N/programs/wind_film.cap"
 make_ violin_film $FIDDLED "$N/programs/violin_film.cap"
 make_ wind_rows $MOVING $WINDED "$N/programs/wind_rows.cap"
 make_ violin_rows $MOVING $BOWED "$N/programs/violin_rows.cap"
+make_ piano_rows $ORCHESTRA "$N/programs/piano_rows.cap"
 make_ drum_rows $MOVING $DRUMMED "$N/programs/drum_rows.cap"
 # Each of these is on its own, so they run side by side; what they say is kept and shown in order.
 "$N/build/checks" >"$N/build/said-hands" & a=$!
@@ -47,8 +49,9 @@ else echo "NOT CHECKED: C. P. E. Bach's scales, because his table in research/ke
 if [ -f research/keel-movement/lib/movement.cap ]; then make_ asked $ASKED "$N/programs/asked.cap"; "$N/build/asked" || bad=1; else echo "NOT CHECKED: the shanty as a movement for robots, because research/keel-movement (#1366) is not here"; fi
 for p in $a $b $c $d $e $f4 $f5 $f6 $f7; do wait "$p" || bad=1; done
 cat "$N/build/said-hands" "$N/build/said-0" "$N/build/said-1" "$N/build/said-2" "$N/build/said-3" "$N/build/said-4" "$N/build/said-5" "$N/build/said-6" "$N/build/said-7"
+said=$("$N/build/pinch" 1); echo "$said"; case $said in *FAIL*) bad=1;; esac
 # The orchestra, one instrument to a program, four at a time.
-seq 0 13 | xargs -P 4 -I{} "$N/build/orchestra_checks" {} || bad=1
+seq 0 14 | xargs -P 4 -I{} "$N/build/orchestra_checks" {} || bad=1
 for f in "$N"/refused/*.cap; do
     want=$(sed -n '1s|^// REFUSED: ||p' "$f")
     if said=$(build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/refused" $MOVING "$f" 2>&1); then echo "FAIL: accepted: $f"; bad=1

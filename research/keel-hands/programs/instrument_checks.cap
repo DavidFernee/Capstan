@@ -75,7 +75,7 @@ void scales_(Tally_ t){
 int whistled(int flow,int open,bool top,int want){Whistle_ w=whistle();List<int> gap=new List<int>();for(int i=0;i<FINGER_HOLES;i+=1){if((i<open&&!top)||(top&&i==5)){gap.push(5*Q_ONE);}else{gap.push(0);}}int n=WHISTLE_STEPS*2/5;int most=0;int first=-1;int last=0;int many=0;bool low=false;
     for(int i=0;i<n;i+=1){int s=q_mul(flow*Q_ONE/100,qn(20833,100000));if(i<3840){s=s/3840*i;}int was=w.window.out;w.step(s,gap);int now=w.window.out;if(i>n/3){most=q_max(most,q_abs(now));}if(i>n/2){if(now< -most/5){low=true;}if(low&&was<0&&now>=0){low=false;int at_=i*64+q_to(q_div(-was,now-was),64);if(first<0){first=at_;}else{many+=1;}last=at_;}}}
     if(many<9){return -9999;}return cents_(q_div(WHISTLE_STEPS*many,1)/(last-first)*64,hertz(want));}
-void whistles(Tally_ t){List<int> flows=signed_("620 690 900 820 1000 955 1130");List<int> want=signed_("74 76 78 79 81 83 85");int worst=0;string s="";for(int i=0;i<want.len();i+=1){int c=whistled(flows[i],i,false,want[i]);worst=m_max(worst,m_abs(c));s=s+$" {c}";}
+void whistles(Tally_ t){List<int> flows=listed_in("620 690 900 820 1000 955 1130");List<int> want=listed_in("74 76 78 79 81 83 85");int worst=0;string s="";for(int i=0;i<want.len();i+=1){int c=whistled(flows[i],i,false,want[i]);worst=m_max(worst,m_abs(c));s=s+$" {c}";}
     t.that(worst<=30,$"The tin whistle's seven notes, blown as hard as a real one was, are this many cents from true:{s}");
     int up=whistled(1290,0,true,86);t.that(m_abs(up)<=30,$"  its high D, with the top hole open: {up} cents");
     int over_=whistled(1300,0,false,86);t.that(m_abs(over_)<=30,$"  all six holes shut and blown twice as hard, it jumps the octave: {over_} cents from the high D");
