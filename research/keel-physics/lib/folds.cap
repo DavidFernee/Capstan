@@ -1,0 +1,173 @@
+// Keel physics: folds. Sheet metal that bends, stretches and folds up, worked out from the metal alone. For crashes made beforehand, not for live play.
+//
+//   Metal m=metal(stiffness,squash,density,proof,greatest,quick,root);       MPa, kg/m3, MPa, and how it hardens when it is bent fast
+//   Folding f=square_tube(m,wide,thick,long,8);                             millimetres; so many squares of metal from the middle of a side to its corner
+//   f.weight(grams,speed);  f.till_still();  f.crushed()                       a weight comes down on it, m/s; how much shorter it is, mm
+//
+// All in millimetres, milliseconds, grams and newtons, and so MPa and thousandths of a joule. Numbers count 1/2^26 as the engine's do, except where a name
+// ends in the power of two that it counts.
+//
+// THE METAL is cut into four-cornered plates a few millimetres across that bend and stretch (Belytschko, Lin and Tsay 1984: one point in each, five
+// layers deep). Each layer yields by itself (von Mises, in a flat sheet), hardens as it is worked, and more if it is worked fast (Cowper and Symonds). The
+// sheet thickens where it is squashed. One point in a plate does not feel some ways it can twist; a weak spring holds those, and what goes into it is counted.
+//
+// THE TUBE is a quarter of a square one, the rest being its mirror image. So only folding that is alike on opposite sides can come out: a tube that
+// starts to lean, or folds unlike on its two sides, cannot. Its foot and head do not slide. It is pressed in and out by a twentieth of its thickness near the
+// top, as no real tube is perfectly straight and one that is would not know which way to fold.
+//
+// Sides that meet push each other apart when the middles of the sheets are a thickness from each other. They slide without friction.
+const int LAYERS=5;const int S22=4194304;const int SEARCH=64;const int BUCKETS=8192;
+const int DEEPEST=4096;                          // the table of strength ends at a strain of 4
+const int SWAY=2;                                // for how many folds from the top it is pressed in and out
+// Whole shifts to the nearest.
+export int down(int a,int bits){return (a+(1<<(bits-1)))>>bits;}
+
+export struct Metal { int stiff;int squash;int density;List<int> bears;List<int> fast;int power;int flat22;int slant22;            // MPa and kg/m3, whole; squash 1/2^26; strength by strain in 1/1024 steps, 1,024 MPa as 1; how much more by speed
+    // Its strength after so much stretching, 1/2^36: 1,024 MPa is 1.
+    int strength(int worked){int k=worked>>26;if(k>=DEEPEST){return self.bears[DEEPEST];}int a=self.bears[k];return a+(((self.bears[k+1]-a)*((worked&67108863)>>10))>>16);}
+    // How many times stronger at a rate of stretching, per millisecond. Between the sixteenths of each doubling, a straight line.
+    int hurry(int rate){if(rate<16){return F_ONE;}int k=0;int r=rate;while(r>=32){r=r>>1;k+=1;}int low=(rate>>k)-16;int part=rate-((low+16)<<k);int at=k*16+low;int a=self.fast[at];return F_ONE+a+(((self.fast[at+1]-a)*part)>>k);}
+}
+// The metal's curve is strength = a (strain)^n. n and a are the ones that give both figures of a pulling test: the stress that leaves 0.2% (proof) and the
+// greatest that it bore over its first width. Such a curve reaches its greatest at a strain of n (Considere).
+export Metal metal(int stiff,int squash,int density,int proof,int greatest,int quick,int root){
+    int at=qn(2,1000)+q_div(proof,q_int(stiff));int want=q_ln(q_div(greatest,proof));int lo=at*3;int hi=Q_ONE/2;for(int i=0;i<40;i+=1){int n=(lo+hi)/2;if(q_mul(n,q_ln(n)-q_ln(at)-Q_ONE)>want){hi=n;}else{lo=n;}}
+    int n=(lo+hi)/2;int y=q_ln(proof/1024);List<int> b=new List<int>(DEEPEST+1,0);for(int i=0;i<=DEEPEST;i+=1){b[i]=q_to_f(q_exp(y+q_mul(n,q_ln(at+qn(i,1024))-q_ln(at))));}
+    // quick: per second; the rate here is per millisecond and in 1/2^26.
+    List<int> f=new List<int>(40*16+1,0);for(int k=0;k<40;k+=1){for(int i=0;i<16;i+=1){int r=q_ln(q_int(16+i))+(k-26)*q_ln(2*Q_ONE)-q_ln(quick/1000);f[k*16+i]=q_to_f(q_exp(q_div(r,root)));}}f[640]=f[639];
+    return new Metal{stiff:stiff,squash:q_to_f(squash),density:density,bears:b,fast:f,power:n,flat22:((stiff<<40)/((F_ONE-f_mul(q_to_f(squash),q_to_f(squash)))>>8)),slant22:((stiff<<39)/((F_ONE+q_to_f(squash))>>8))};}
+
+export struct Folding { Metal m;int across;int up;int thick;int dt36;int first36;                              // plates round the quarter and up it; mm; the step, ms
+    List<int> x40;List<int> v;List<int> w;List<int> f22;List<int> q22;List<int> g30;List<int> j30;List<int> grams;List<int> holds;List<int> firm;         // each knot: place, speed, turning, force, couple; step over mass and over inertia; mass and inertia in 1/2^36; which ways it may not go; how hard it pushes
+    List<int> n;List<int> h;List<int> s22;List<int> worked36;List<int> bears;List<int> shear22;List<int> twist22;                                     // each plate: its knots, thickness, stress of each layer, how far worked, how strong
+    List<int> px;List<int> py;List<int> pv;List<int> pw;List<int> b1;List<int> b2;List<int> gm;List<int> deep;List<int> share;                         // room to work in
+    List<int> head;List<int> next;List<int> knots;List<int> plates;int pairs;int touching;int cell;                                                   // who may meet
+    int load;int speed40;int top40;int long40;int ticks;int spent22;int slack22;int work22;int most22;int now22;int soft;int ms36;
+    int sr;int ep;int yy;int sa;int sb;int st;                                                                                                             // the layer in hand
+    List<int> cw;List<int> dw;
+
+    int crushed(){return down(self.long40-self.top40,14);}
+    int gone(){return f_to(self.crushed(),1000);}
+    // Bring a layer back to what the metal can bear. sa, sb, st: along, across and slanting, 1,024 MPa as 1. Gives how much it was worked, 1/2^36.
+    int give(int i){
+        int a=self.sa+self.sb;int b=self.sb-self.sa;int t=self.st;int p=f_mul(a,a)/4;int q=3*(f_mul(b,b)/4+f_mul(t,t));int y=self.bears[i];if(p+q<=f_mul(y,y)){return 0;}
+        // How far along the way back (2 G times the multiplier, 1/2^30), by the secant rule.
+        Metal m=self.m;int was=self.worked36[i];int vm=self.root(p+q,y);int g3=self.sr;
+        int d=f_div(vm-y,vm)*16;int d0=0;int e0=vm-y;int u=F_ONE;int k=F_ONE;int dep=0;int got=vm;
+        for(int r=0;r<12;r+=1){
+            u=(1<<56)/(1073741824+f_mul(d,self.yy));k=(1<<56)/(1073741824+d);got=self.root(f_mul(p,f_mul(u,u))+f_mul(q,f_mul(k,k)),y);
+            dep=((((d>>4)*got)>>26)*g3)>>16;                                             // g3: 1,024 MPa over 3 G, 1/2^52 of it a count when it meets 1/2^26s
+            int is=f_mul(m.strength(was+dep),m.hurry((dep<<26)/self.dt36));int e=got-is;if(f_abs(e)<400||e==e0){break;}
+            int go=d-(e*((d-d0)>>4))/(e-e0)*16;if(go<=0){go=d/2;}d0=d;e0=e;d=go;}
+        a=f_mul(a,u);b=f_mul(b,k);self.st=f_mul(t,k);self.sa=(a-b)/2;self.sb=(a+b)/2;self.worked36[i]=was+dep;self.bears[i]=m.strength(was+dep);self.ep=got;return dep;}
+    int root(int n,int near){int r=near;for(int i=0;i<20;i+=1){int s=(r+f_div(n,r))/2;if(f_abs(s-r)<4){return s;}r=s;}return r;}
+
+    void plate(int e){
+        List<int> x40=self.x40;List<int> v=self.v;List<int> w=self.w;List<int> n=self.n;int n0=n[e*4]*3;int n1=n[e*4+1]*3;int n2=n[e*4+2]*3;int n3=n[e*4+3]*3;int o1=x40[n0];int o2=x40[n0+1];int o3=x40[n0+2];
+        int x1=down(x40[n1]-o1,14);int y1=down(x40[n1+1]-o2,14);int z1=down(x40[n1+2]-o3,14);int x2=down(x40[n2]-o1,14);int y2=down(x40[n2+1]-o2,14);int z2=down(x40[n2+2]-o3,14);int x3=down(x40[n3]-o1,14);int y3=down(x40[n3+1]-o2,14);int z3=down(x40[n3+2]-o3,14);
+        // Its own axes: across its diagonals, along its first side.
+        int bx=x3-x1;int by_=y3-y1;int bz=z3-z1;int cx=f_mul(y2,bz)-f_mul(z2,by_);int cy=f_mul(z2,bx)-f_mul(x2,bz);int cz=f_mul(x2,by_)-f_mul(y2,bx);int l=f_length(cx,cy,cz);cx=f_div(cx,l);cy=f_div(cy,l);cz=f_div(cz,l);
+        int s=f_dot(x1,y1,z1,cx,cy,cz);int ax=x1-f_mul(s,cx);int ay=y1-f_mul(s,cy);int az=z1-f_mul(s,cz);l=f_length(ax,ay,az);ax=f_div(ax,l);ay=f_div(ay,l);az=f_div(az,l);bx=f_mul(cy,az)-f_mul(cz,ay);by_=f_mul(cz,ax)-f_mul(cx,az);bz=f_mul(cx,ay)-f_mul(cy,ax);
+        List<int> px=self.px;List<int> py=self.py;px[1]=f_dot(x1,y1,z1,ax,ay,az);py[1]=f_dot(x1,y1,z1,bx,by_,bz);px[2]=f_dot(x2,y2,z2,ax,ay,az);py[2]=f_dot(x2,y2,z2,bx,by_,bz);px[3]=f_dot(x3,y3,z3,ax,ay,az);py[3]=f_dot(x3,y3,z3,bx,by_,bz);
+        List<int> b1=self.b1;List<int> b2=self.b2;b1[0]=(py[1]-py[3])/2;b1[1]=py[2]/2;b1[2]=-b1[0];b1[3]=-b1[1];b2[0]=(px[3]-px[1])/2;b2[1]=-px[2]/2;b2[2]=-b2[0];b2[3]=-b2[1];
+        int area=(f_mul(px[2],py[3]-py[1])+f_mul(px[1]-px[3],py[2]))/2;int over=f_div(F_ONE,area);
+        // How it is being stretched, bent and slanted, per millisecond, and the ways of moving that one point does not feel.
+        int hx=px[2]-px[1]-px[3];int hy=py[2]-py[1]-py[3];int d0=0;int d1=0;int d2=0;int d3=0;int d4=0;int d5=0;int d6=0;int d7=0;int q0=0;int q1=0;int q2=0;int q3=0;int q4=0;int bb=0;List<int> gm=self.gm;
+        for(int i=0;i<4;i+=1){int k=n[e*4+i]*3;int p1=b1[i];int p2=b2[i];int va=f_dot(v[k],v[k+1],v[k+2],ax,ay,az);int vb=f_dot(v[k],v[k+1],v[k+2],bx,by_,bz);int vc=f_dot(v[k],v[k+1],v[k+2],cx,cy,cz);int wa=f_dot(w[k],w[k+1],w[k+2],ax,ay,az);int wb=f_dot(w[k],w[k+1],w[k+2],bx,by_,bz);
+            d0+=f_mul(p1,va);d1+=f_mul(p2,vb);d2+=f_mul(p2,va)+f_mul(p1,vb);d3+=f_mul(p1,wb);d4-=f_mul(p2,wa);d5+=f_mul(p2,wb)-f_mul(p1,wa);d6+=f_mul(p1,vc)+f_mul(area,wb)/4;d7+=f_mul(p2,vc)-f_mul(area,wa)/4;
+            int g=-f_mul(f_mul(hx,p1)+f_mul(hy,p2),over);if(i%2==0){g+=F_ONE;}else{g-=F_ONE;}gm[i]=g;bb+=f_mul(p1,p1)+f_mul(p2,p2);q0+=f_mul(g,va);q1+=f_mul(g,vb);q2+=f_mul(g,vc);q3+=f_mul(g,wa);q4+=f_mul(g,wb);}
+        int dt=self.dt36;int by=down(over*(dt>>4),22);                                    // step over area, 1/2^36
+        d0=down(d0*by,26);d1=down(d1*by,26);d2=down(d2*by,26);d3=down(d3*by,26);d4=down(d4*by,26);d5=down(d5*by,26);d6=down(d6*by,26);d7=down(d7*by,26);
+        // Layer by layer: spring, then yield. 1/2^22 MPa.
+        Metal m=self.m;int stiff=m.stiff;int ps=m.squash;int flat=m.flat22;int slant=m.slant22;int thick=self.h[e];List<int> s22=self.s22;int f0=0;int f1=0;int f2=0;int m0=0;int m1=0;int m2=0;int ez=0;int o=e*LAYERS;int back=0;int each=f_mul(area,thick);
+        for(int k=0;k<LAYERS;k+=1){int z=f_mul(self.deep[k],thick);int e0=d0+f_mul(z,d3);int e1=d1+f_mul(z,d4);int e2=d2+f_mul(z,d5);int i=(o+k)*3;int a0=s22[i];int a1=s22[i+1];
+            int t0=a0+down((flat>>6)*down(e0+f_mul(ps,e1),4),26);int t1=a1+down((flat>>6)*down(e1+f_mul(ps,e0),4),26);int t2=s22[i+2]+down((slant>>6)*down(e2,4),26);
+            self.sa=down(t0,6);self.sb=down(t1,6);self.st=down(t2,6);int dep=self.give(o+k);if(dep>0){t0=self.sa*64;t1=self.sb*64;t2=self.st*64;back+=f_mul(self.share[k],f_mul(self.ep*64,down(dep,10)));}
+            s22[i]=t0;s22[i+1]=t1;s22[i+2]=t2;int c=self.share[k];ez+=f_mul(c,f_mul(F_ONE-2*ps,((t0-a0+t1-a1)<<14)/stiff)-e0-e1);
+            int r=f_mul(c,thick);int p0=f_mul(r,t0);int p1=f_mul(r,t1);int p2=f_mul(r,t2);f0+=p0;f1+=p1;f2+=p2;m0+=f_mul(z,p0);m1+=f_mul(z,p1);m2+=f_mul(z,p2);}
+        self.work22+=f_mul(back,each);
+        List<int> sh=self.shear22;sh[e*2]=sh[e*2]+down((slant>>6)*down(d6,4),26);sh[e*2+1]=sh[e*2+1]+down((slant>>6)*down(d7,4),26);int r5=thick*5/6;int s0=f_mul(sh[e*2],r5);int s1=f_mul(sh[e*2+1],r5);
+        // The weak spring.
+        int cm=f_mul(f_mul(down(self.soft*stiff/8,4),thick),f_mul(bb,over));int sq=f_mul(thick,thick);int cb=f_mul(cm/24,sq);int cw_=f_mul(f_mul(f_mul(f_mul(self.soft,slant)*5/72,f_mul(thick,sq)),f_mul(bb,over)),over);int c5=e*5;
+        int g0=self.springs(c5,cm,q0,dt);int g1=self.springs(c5+1,cm,q1,dt);int g2=self.springs(c5+2,cw_,q2,dt);int g3=self.springs(c5+3,cb,q3,dt);int g4=self.springs(c5+4,cb,q4,dt);int qa=f_mul(area/4,s0);int qb=f_mul(area/4,s1);
+        List<int> f=self.f22;List<int> q=self.q22;
+        for(int i=0;i<4;i+=1){int k=n[e*4+i]*3;int p1=b1[i];int p2=b2[i];int g=gm[i];int fa=f_mul(p1,f0)+f_mul(p2,f2)+f_mul(g,g0);int fb=f_mul(p2,f1)+f_mul(p1,f2)+f_mul(g,g1);int fc=f_mul(p1,s0)+f_mul(p2,s1)+f_mul(g,g2);int ma=f_mul(g,g3)-qb-f_mul(p2,m1)-f_mul(p1,m2);int mb=qa+f_mul(p1,m0)+f_mul(p2,m2)+f_mul(g,g4);
+            f[k]=f[k]-f_mul(fa,ax)-f_mul(fb,bx)-f_mul(fc,cx);f[k+1]=f[k+1]-f_mul(fa,ay)-f_mul(fb,by_)-f_mul(fc,cy);f[k+2]=f[k+2]-f_mul(fa,az)-f_mul(fb,bz)-f_mul(fc,cz);q[k]=q[k]-f_mul(ma,ax)-f_mul(mb,bx);q[k+1]=q[k+1]-f_mul(ma,ay)-f_mul(mb,by_);q[k+2]=q[k+2]-f_mul(ma,az)-f_mul(mb,bz);}
+        self.h[e]=thick+down(thick*ez,36);}
+    // stiffness in 1/2^26, movement in a step, the push in 1/2^22.
+    int springs(int i,int c,int q,int dt){int go=down(q*(dt>>6),20);int t=self.twist22[i]+down((c>>8)*go,28);self.twist22[i]=t;self.slack22+=down(t*(go>>4),32);return t;}
+
+    // The step may be no longer than sound takes across the smallest plate.
+    void pace(){int least=F_ONE*1000;for(int e=0;e<self.across*self.up;e+=1){int far=0;for(int i=0;i<4;i+=1){far=f_most(far,self.apart2(self.n[e*4+i],self.n[e*4+(i+1)%4]));}
+            int a=self.n[e*4]*3;int b=self.n[e*4+1]*3;int c=self.n[e*4+2]*3;int d=self.n[e*4+3]*3;int ux=self.off(c,a);int uy=self.off(c+1,a+1);int uz=self.off(c+2,a+2);int vx=self.off(d,b);int vy=self.off(d+1,b+1);int vz=self.off(d+2,b+2);
+            int area=f_length(f_mul(uy,vz)-f_mul(uz,vy),f_mul(uz,vx)-f_mul(ux,vz),f_mul(ux,vy)-f_mul(uy,vx))/2;least=f_least(least,f_div(area,self.root(far,f_most(far,F_ONE/64))));}
+        self.set_step(least);}
+    int off(int a,int b){return down(self.x40[a]-self.x40[b],14);}
+    int apart2(int a,int b){int x=self.off(a*3,b*3);int y=self.off(a*3+1,b*3+1);int z=self.off(a*3+2,b*3+2);return f_mul(x,x)+f_mul(y,y)+f_mul(z,z);}
+    // least: mm. Sound goes root(E / rho (1 - p^2)), mm a millisecond.
+    void set_step(int least){Metal m=self.m;int fast=q_to_f(q_sqrt(q_div(q_div(q_int(m.stiff),Q_ONE-q_mul(m.squash*4,m.squash*4)),q_int(m.density))))*1000/1024;                      // over 1,024
+        self.dt36=f_div(least,fast)*4/5;if(self.first36==0){self.first36=self.dt36;}for(int i=0;i<self.g30.len();i+=1){self.g30[i]=(self.dt36<<30)/self.grams[i];self.j30[i]=(self.dt36<<30)/self.grams[self.g30.len()+i];}}
+
+    int bucket(int a,int b,int c){return ((a*73856093)^(b*19349663)^(c*83492791))&(BUCKETS-1);}
+    int which(int at40){return (at40+(1<<48))/self.cell;}
+    // Who might touch whom before the next look: a knot and a plate it is not part of, nor close to along the sheet.
+    void look(){List<int> x=self.x40;int nn=self.g30.len();for(int i=0;i<BUCKETS;i+=1){self.head[i]=-1;}for(int i=0;i<nn;i+=1){int k=self.bucket(self.which(x[i*3]),self.which(x[i*3+1]),self.which(x[i*3+2]));self.next[i]=self.head[k];self.head[k]=i;}
+        self.pairs=0;int gap=self.thick*16/10;
+        for(int e=0;e<self.across*self.up;e+=1){int cx=0;int cy=0;int cz=0;for(int i=0;i<4;i+=1){int k=self.n[e*4+i]*3;cx+=x[k]/4;cy+=x[k+1]/4;cz+=x[k+2]/4;}
+            int r=0;for(int i=0;i<4;i+=1){int k=self.n[e*4+i]*3;r=f_most(r,f_length(down(x[k]-cx,14),down(x[k+1]-cy,14),down(x[k+2]-cz,14)));}r+=gap;int rr=f_mul(r,r);int far=r<<14;
+            for(int a=self.which(cx-far);a<=self.which(cx+far);a+=1){for(int b=self.which(cy-far);b<=self.which(cy+far);b+=1){for(int c=self.which(cz-far);c<=self.which(cz+far);c+=1){
+                for(int i=self.head[self.bucket(a,b,c)];i>=0;i=self.next[i]){int dx=x[i*3]-cx;int dy=x[i*3+1]-cy;int dz=x[i*3+2]-cz;if(dx>far||dy>far||dz>far||dx< -far||dy< -far||dz< -far){continue;}dx=down(dx,14);dy=down(dy,14);dz=down(dz,14);
+                    if(f_mul(dx,dx)+f_mul(dy,dy)+f_mul(dz,dz)>rr||self.which(x[i*3])!=a||self.which(x[i*3+1])!=b||self.which(x[i*3+2])!=c||self.beside(i,e)){continue;}
+                    self.knots[self.pairs]=i;self.plates[self.pairs]=e;self.pairs+=1;}}}}}}
+    // Within two thicknesses along the sheet as it was when flat.
+    bool beside(int i,int e){int wide=self.across+1;int s=i%wide-e%self.across;int z=i/wide-e/self.across;if(s>0){s-=1;}if(z>0){z-=1;}int a=f_abs(s)*self.cw[4];int b=f_abs(z)*self.cw[5];if(a>2*self.thick||b>2*self.thick){return false;}return f_mul(a,a)+f_mul(b,b)<4*f_mul(self.thick,self.thick);}
+    // The place on a line between two knots nearest to a third. Leaves the two shares in dw, gives the distance squared.
+    int along_(int ax,int ay,int az,int bx,int by_,int bz,int slot){int ux=bx-ax;int uy=by_-ay;int uz=bz-az;int u=f_div(-f_mul(ux,ax)-f_mul(uy,ay)-f_mul(uz,az),f_mul(ux,ux)+f_mul(uy,uy)+f_mul(uz,uz));u=f_least(f_most(u,0),F_ONE);int x=ax+f_mul(u,ux);int y=ay+f_mul(u,uy);int z=az+f_mul(u,uz);self.dw[slot]=u;return f_mul(x,x)+f_mul(y,y)+f_mul(z,z);}
+    // Nearest place on a triangle to where the knot is, which is nought here: its shares of the three corners go in dw.
+    int corner3(int ax,int ay,int az,int bx,int by_,int bz,int cx,int cy,int cz){List<int> d=self.dw;int ux=bx-ax;int uy=by_-ay;int uz=bz-az;int vx=cx-ax;int vy=cy-ay;int vz=cz-az;int nx=f_mul(uy,vz)-f_mul(uz,vy);int ny=f_mul(uz,vx)-f_mul(ux,vz);int nz=f_mul(ux,vy)-f_mul(uy,vx);int l=f_mul(nx,nx)+f_mul(ny,ny)+f_mul(nz,nz);
+        if(l>64){int p=f_div(f_mul(f_mul(az,vy)-f_mul(ay,vz),nx)+f_mul(f_mul(ax,vz)-f_mul(az,vx),ny)+f_mul(f_mul(ay,vx)-f_mul(ax,vy),nz),l);int q=f_div(f_mul(f_mul(uz,ay)-f_mul(uy,az),nx)+f_mul(f_mul(ux,az)-f_mul(uz,ax),ny)+f_mul(f_mul(uy,ax)-f_mul(ux,ay),nz),l);
+            if(p>=0&&q>=0&&p+q<=F_ONE){d[0]=F_ONE-p-q;d[1]=p;d[2]=q;int s=f_mul(ax,nx)+f_mul(ay,ny)+f_mul(az,nz);return f_div(f_mul(s,s),l);}}
+        int m=self.along_(ax,ay,az,bx,by_,bz,3);int r=self.along_(bx,by_,bz,cx,cy,cz,4);int t=self.along_(cx,cy,cz,ax,ay,az,5);if(m<=r&&m<=t){d[0]=F_ONE-d[3];d[1]=d[3];d[2]=0;return m;}if(r<=t){d[0]=0;d[1]=F_ONE-d[4];d[2]=d[4];return r;}d[1]=0;d[2]=F_ONE-d[5];d[0]=d[5];return t;}
+    void part_them(){List<int> x=self.x40;List<int> f=self.f22;List<int> c=self.cw;List<int> px=self.px;List<int> py=self.py;List<int> pz=self.pv;int gap=self.thick;int most=f_mul(gap,gap);self.touching=0;
+        for(int p=0;p<self.pairs;p+=1){int i=self.knots[p]*3;int e=self.plates[p]*4;int mx=0;int my=0;int mz=0;int lx=F_ONE*500;int hx=-lx;int ly=lx;int hy=hx;int lz=lx;int hz=hx;
+            for(int k=0;k<4;k+=1){int j=self.n[e+k]*3;int a=down(x[j]-x[i],14);int b=down(x[j+1]-x[i+1],14);int z=down(x[j+2]-x[i+2],14);px[k]=a;py[k]=b;pz[k]=z;mx+=a;my+=b;mz+=z;lx=f_least(lx,a);hx=f_most(hx,a);ly=f_least(ly,b);hy=f_most(hy,b);lz=f_least(lz,z);hz=f_most(hz,z);}
+            if(lx>gap||ly>gap||lz>gap||hx< -gap||hy< -gap||hz< -gap){continue;}mx=mx/4;my=my/4;mz=mz/4;int best=most;
+            for(int k=0;k<4;k+=1){int j=(k+1)%4;int s=self.corner3(px[k],py[k],pz[k],px[j],py[j],pz[j],mx,my,mz);if(s<best){best=s;int q=self.dw[2]/4;c[0]=q;c[1]=q;c[2]=q;c[3]=q;c[k]=q+self.dw[0];c[j]=q+self.dw[1];}}
+            if(best>=most||best<=0){continue;}int l=f_root(best<<F_BITS);if(l<64){continue;}int tx=0;int ty=0;int tz=0;for(int k=0;k<4;k+=1){tx-=f_mul(c[k],px[k]);ty-=f_mul(c[k],py[k]);tz-=f_mul(c[k],pz[k]);}
+            self.touching+=1;int push=down(self.firm[i/3]*(gap-l),8);tx=f_mul(push,f_div(tx,l));ty=f_mul(push,f_div(ty,l));tz=f_mul(push,f_div(tz,l));f[i]=f[i]+tx;f[i+1]=f[i+1]+ty;f[i+2]=f[i+2]+tz;
+            for(int k=0;k<4;k+=1){int j=self.n[e+k]*3;f[j]=f[j]-f_mul(c[k],tx);f[j+1]=f[j+1]-f_mul(c[k],ty);f[j+2]=f[j+2]-f_mul(c[k],tz);}}}
+
+    void step(){int nn=self.g30.len();List<int> f=self.f22;List<int> q=self.q22;List<int> x=self.x40;List<int> v=self.v;List<int> w=self.w;for(int i=0;i<nn*3;i+=1){f[i]=0;q[i]=0;}
+        bool looks=self.ticks%SEARCH==0;if(looks){self.pace();}for(int e=0;e<self.across*self.up;e+=1){self.plate(e);}if(looks){self.look();}self.part_them();
+        // The plates above and below: what they push the metal with, and what pushes back on the weight, which is a quarter of the whole.
+        int up=0;int half=self.thick/2;for(int i=0;i<nn;i+=1){int o=i*3+2;int ways=self.holds[i];if((ways&64)!=0){up+=f[o];}else if((ways&4)==0){int low=down(x[o],14)-half;if(low<0){f[o]=f[o]-down(self.firm[i]*low,8);}int high=down(self.top40-x[o],14)-half;if(high<0){int p=down(self.firm[i]*high,8);f[o]=f[o]+p;up-=p;}}}
+        self.now22=up*4;self.most22=f_most(self.most22,self.now22);int fall=self.load/4;int pull=fall*S22*981/100000;             // newtons: grams times 9.81 thousandths of a mm a ms a ms
+        int go=((up-pull)<<20)/fall;self.speed40+=down(go*(self.dt36>>8),30);self.spent22-=f_mul(up,down(down(self.speed40,14)*self.dt36,36));self.top40+=down((self.speed40>>8)*(self.dt36>>8),20);self.ms36+=self.dt36;
+        int sp=down(self.speed40,14);int dt=self.dt36;
+        for(int i=0;i<nn;i+=1){int g=self.g30[i];int j=self.j30[i];int ways=self.holds[i];for(int k=0;k<3;k+=1){int o=i*3+k;if((ways&(1<<k))==0){v[o]=v[o]+down(f[o]*g,26);}else{v[o]=0;}if((ways&(8<<k))==0){w[o]=w[o]+down(q[o]*j,26);}else{w[o]=0;}}
+            if((ways&64)!=0){v[i*3+2]=sp;}for(int k=0;k<3;k+=1){int o=i*3+k;x[o]=x[o]+down((v[o]>>2)*(dt>>2),18);}}
+        self.ticks+=1;}
+    // grams, and mm a millisecond, which is m/s.
+    void weight(int grams,int speed){self.load=grams;self.speed40=-(speed<<14);int nn=self.g30.len();for(int i=0;i<nn;i+=1){if((self.holds[i]&64)!=0){self.v[i*3+2]=-speed;}}}
+    void till_still(){while(self.speed40<0){self.step();}}
+}
+// Millimetres. wide is from the middle of one side's metal to the other's. half: how many plates from the middle of a side to a corner.
+export Folding square_tube(Metal m,int wide,int thick,int long_,int half){
+    int across=2*half;int w=wide/2;int size=w/half;int up=(long_+size/2)/size;int tall=long_/up;int nn=(across+1)*(up+1);int ne=across*up;List<int> deep=new List<int>();List<int> share=new List<int>();
+    // Gauss's five places and weights, over half the thickness and over all of it.
+    int g1=30406350;int g2=18068032;deep.push(-g1);deep.push(-g2);deep.push(0);deep.push(g2);deep.push(g1);int c1=7949947;int c2=16060113;share.push(c1);share.push(c2);share.push(F_ONE-2*c1-2*c2);share.push(c2);share.push(c1);
+    Folding f=new Folding{m:m,across:across,up:up,thick:thick,dt36:0,first36:0,x40:blanks(nn*3),v:blanks(nn*3),w:blanks(nn*3),f22:blanks(nn*3),q22:blanks(nn*3),g30:blanks(nn),j30:blanks(nn),grams:blanks(nn*2),holds:blanks(nn),firm:blanks(nn),
+        n:blanks(ne*4),h:new List<int>(ne,thick),s22:blanks(ne*LAYERS*3),worked36:blanks(ne*LAYERS),bears:new List<int>(ne*LAYERS,m.bears[0]),shear22:blanks(ne*2),twist22:blanks(ne*5),px:blanks(4),py:blanks(4),pv:blanks(4),pw:blanks(4),b1:blanks(4),b2:blanks(4),gm:blanks(4),deep:deep,share:share,
+        head:blanks(BUCKETS),next:blanks(nn),knots:blanks(nn*60),plates:blanks(nn*60),pairs:0,touching:0,cell:(size*16/10)<<14,load:0,speed40:0,top40:long_<<14,long40:long_<<14,ticks:0,spent22:0,slack22:0,work22:0,most22:0,now22:0,soft:si(3,100),ms36:0,
+        sr:0,ep:0,yy:0,sa:0,sb:0,st:0,cw:blanks(6),dw:blanks(6)};
+    f.sr=f_mul(si(2048,3*m.stiff),F_ONE+m.squash);f.yy=f_div(F_ONE+m.squash,3*(F_ONE-m.squash));f.cw[4]=size;f.cw[5]=tall;
+    // Half the length of a natural fold (Wierzbicki and Abramowicz 1983): 0.983 cube root(thick wide^2).
+    int fold=q_to_f(q_mul(qn(983,1000),q_pow(q_mul(q_mul(thick*4,wide*4),wide*4),Q_ONE/3)));int plate=q_mul(q_mul(q_mul(size*4,tall*4),thick*4),q_div(q_int(m.density),q_int(1000000)))/4;int spin=q_mul(plate,q_mul(thick*4,thick*4)/12+q_mul(size*4,tall*4)/12);
+    for(int j=0;j<=up;j+=1){for(int i=0;i<=across;i+=1){int k=j*(across+1)+i;int z=tall*j;if(j==up){z=long_;}int below=long_-z;int out=0;int s=i*size;if(i>half){s=(across-i)*size;}
+        if(below<SWAY*fold){out=q_to_f(q_mul(q_mul(thick/5,q_sin(q_mul(843314857,f_div(below,fold)*4))),q_cos(q_mul(843314857/2,f_div(s,w)*4))));}
+        int a=w+out;int b=s;int ways=2+8+32;if(i>half){a=s;b=w-out;ways=1+16+32;}if(i!=0&&i!=across){ways=0;}if(j==0){ways=ways|7;}if(j==up){ways=ways|(1+2+64);}
+        f.x40[k*3]=a<<14;f.x40[k*3+1]=b<<14;f.x40[k*3+2]=z<<14;f.holds[k]=ways;}}
+    for(int e=0;e<ne;e+=1){int k=(e/across)*(across+1)+e%across;f.n[e*4]=k;f.n[e*4+1]=k+1;f.n[e*4+2]=k+across+2;f.n[e*4+3]=k+across+1;for(int i=0;i<4;i+=1){int c=f.n[e*4+i];f.grams[c]=f.grams[c]+plate*256;f.grams[nn+c]=f.grams[nn+c]+spin*256;}}
+    f.pace();for(int i=0;i<nn;i+=1){f.firm[i]=(f_div(f.grams[i],f.dt36)<<14)/f.dt36/10;}
+    return f;}
+List<int> blanks(int n){return new List<int>(n,0);}

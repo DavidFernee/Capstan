@@ -66,6 +66,11 @@ make_ borne_checks $(bare $(without "likeness feeling anyone outline tape girths
 make_ shorts_checks $(hairless "likeness anyone outline tape girths viewing scenes touch feeling crowd oval png") "$N/programs/shorts_checks.cap"; "$N/build/shorts_checks" || bad=1
 make_ bra_checks $BODIES "$N/programs/bra_checks.cap"; "$N/build/bra_checks" || bad=1
 make_ fat_checks $BODIES "$N/programs/fat_checks.cap"; "$N/build/fat_checks" || bad=1
+make_ cloth_checks $(blind $(bare $(without "likeness anyone outline tape girths viewing scenes touch feeling crowd oval gait holding ready three sports"))) "$N/programs/cloth_checks.cap"
+"$N/build/cloth_checks" man > "$N/build/cloth_man.txt" & man=$!
+"$N/build/cloth_checks" woman > "$N/build/cloth_woman.txt" & woman=$!
+"$N/build/cloth_checks" rules || bad=1
+wait $man || bad=1; wait $woman || bad=1; cat "$N/build/cloth_man.txt" "$N/build/cloth_woman.txt"
 make_ swell_checks $(bare $(without "likeness anyone outline tape girths viewing scenes touch feeling crowd oval png gait holding ready three sports")) "$N/programs/swell_checks.cap"; "$N/build/swell_checks" || bad=1
 make_ layer_checks $BODIES $LAYERS "$N/programs/layer_checks.cap"; for i in 0 1 2 3 4; do "$N/build/layer_checks" $i > "$N/build/layer_$i.txt" || bad=1; cat "$N/build/layer_$i.txt"; done
 make_ brawn_checks $SKILLED $BRAWN "$N/programs/brawn_checks.cap"; "$N/build/brawn_checks" || bad=1
@@ -91,9 +96,9 @@ if tail -n +2 "$N/lib/points.cap" | grep -vxFf research/keel-k7/lib/core/mesh.ca
 make_ match $MATCHES "$N/programs/match.cap"
 make_ figure $(leaving "bundle moments sent apart" $MOVER_) $N/lib/carry.cap $N/lib/oval.cap "$N/football/match/figure.cap"
 make_ mover $MOVER_ "$N/football/match/mover.cap"
-make_ write_fan $(leaving "scenes sports three" $LEAN_) $CROWD "$N/crowd/programs/write.cap"
-make_ look_fan $(leaving "scenes sports three" $LEAN_) $CROWD "$N/crowd/programs/look.cap"
-make_ crowd_checks $(leaving "scenes sports three" $LEAN_) $CROWD $N/lib/tape.cap "$N/crowd/programs/checks.cap"; "$N/build/crowd_checks" || bad=1
+make_ write_fan $(leaving "scenes sports three ready moments cloth_moving veins" $LEAN_) $N/lib/plain_arms.cap $CROWD "$N/crowd/programs/write.cap"
+make_ look_fan $(leaving "scenes sports three ready moments cloth_moving veins" $LEAN_) $N/lib/plain_arms.cap $CROWD "$N/crowd/programs/look.cap"
+make_ crowd_checks $(leaving "scenes sports three ready moments cloth_moving veins" $LEAN_) $N/lib/plain_arms.cap $CROWD $N/lib/tape.cap "$N/crowd/programs/checks.cap"; "$N/build/crowd_checks" || bad=1
 make_ side_checks $(leaving apart $MOVER_) "$N/football/match/checks.cap"; "$N/build/side_checks" || bad=1
 # Two in contact, skin against skin: a tackle from the side, and a ruck contest.
 make_ contact_checks $MOVER_ "$N/football/match/contact_checks.cap"; for k in 1 3; do ( cd "$N/football/takes"; ../../build/contact_checks $k ) || bad=1; done

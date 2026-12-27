@@ -23,6 +23,12 @@ mount namespace that cannot be made (with `unshare -rm`, or as root through `sud
 where unprivileged user namespaces are restricted), is a failure, never a skip. Linux only.
 
 Usage: python3 -I tests/unit/runtime_faults.py ROOT CAPSTANC CC [CFLAGS...]
+
+CC links the Capstan programs (tests/run.sh passes tools/capstan-cc, which links them static-pie
+against musl, as every program is). The seccomp launcher is a C harness, not a Capstan program, and
+needs the kernel's headers (linux/audit.h, linux/filter.h, linux/seccomp.h), which musl's include
+path does not have: it is built with CAPSTAN_HOST_CC if that is set (tests/run.sh sets it to its
+HOST_CC, as for its other C harnesses), and with CC otherwise.
 """
 import errno, glob, os, platform, shutil, subprocess, sys, tempfile
 
@@ -30,6 +36,7 @@ ROOT = os.path.abspath(sys.argv[1])
 CAPSTANC = sys.argv[2]
 CC = sys.argv[3]
 CFLAGS = sys.argv[4:] or ["-O2", "-std=gnu11", "-w"]
+HOST_CC = os.environ.get("CAPSTAN_HOST_CC") or CC
 
 PROGRAMS = {
     "out": '''int main() {
@@ -164,7 +171,7 @@ def main():
             exes[name] = exe
         launcher = os.path.join(tmp, "fault")
         open(launcher + ".c", "w").write(LAUNCHER)
-        r = run([CC, "-O2", "-w", launcher + ".c", "-o", launcher])
+        r = run([HOST_CC, "-O2", "-w", launcher + ".c", "-o", launcher])
         if r.returncode != 0:
             sys.exit(f"FAIL  runtime faults: the seccomp launcher does not build: {r.stderr}")
 
