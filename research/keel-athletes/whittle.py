@@ -192,6 +192,8 @@ def main():
             continue
         idle = sorted((c, d) for _, method, c, d in spare[f] if not is_said(method))
         to = os.path.join(out, f)
+        if os.path.abspath(to) == os.path.abspath(f):          # a whole path joins to itself: the source would be written over
+            sys.exit(f"whittle: name {f} from the top of the repository, not by its whole path")
         os.makedirs(os.path.dirname(to), exist_ok=True)
         with open(to, "w", encoding="utf-8") as h:
             for a, b in live:

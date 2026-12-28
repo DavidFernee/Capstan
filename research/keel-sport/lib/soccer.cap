@@ -1,0 +1,81 @@
+// Keel sport: soccer. The ball, how it swerves, bounces and rolls, and what stands on the field besides the goals.
+//
+//   Stadium a=venue(7);  a.for_soccer(105000,68000);                                   an oval, its posts out and a pitch in the middle of it; a.for_football() puts it back
+//   Shot s=aimed(p3(30000,115,0),p3(52500,1800,2900),25000,p3(0,-40000,0),lawn());     from here to there at 25 m/s, spinning 40 radians a second about y
+//   s.on(lawn());  s.meets(g);  s.place()  s.goal(g)  s.rolling                        a millisecond of it; the posts, bar and net; where it is, mm
+//   Scene b=soccer_ball(turn_told(s.spun),0x1C5E7A);                                   as drawn, 1/16 mm
+//
+// PUBLISHED. Ball: 68 to 70 cm round, 410 to 450 g (Law 2). Drag: 0.47 below and 0.18 above a Reynolds number of 240,000 for a ball of 32 panels (Asai and Seo, 2013, doi 10.1186/2193-1801-2-171). Swerve: a side
+// force of 0.35(1-e^(-0.0000239 Re S)), S the ball's skin speed over its own, from Carre, Goodwill and Haake (2005), wind tunnel, Reynolds numbers of 90,000 to 290,000, S under a half. Bounce: let fall 2 m a ball should
+// come back 0.6 to 1 m from a good natural pitch, and roll 4 to 10 m from a ramp (FIFA natural pitch rating system): the middle of each is used. Corner posts at least 1.5 m high and 1 m quarter circles (Law 1).
+// SUPPOSED: that drag falls evenly between Reynolds numbers of 160,000 and 240,000; that a ball keeps all its spin in the air and the same share of its speed however fast it lands; the grip of grass and of a post; that a
+// roll begins at 3.7 m/s; how a net gives. LEFT OUT: the second, small term of the swerve, which can turn it the other way when a ball is slow and hardly spins; and the wandering of a ball that does not spin at all.
+export const int SOCCER=2;
+export const int BALL_ROUND=690;export const int BALL_HALF=110;const int BALL_GRAMS=430;          // mm, mm, g
+const int POST_HALF=60;
+// The grass as a ball meets it: thousandths of its speed that it keeps, how well it grips, thousandths, and how fast a rolling ball slows, mm/s each second.
+export struct Lawn { int keeps;int grips;int slows; }
+export Lawn lawn(){return new Lawn{keeps:632,grips:600,slows:980};}
+// e to the minus x, both in thousandths, for x of nought or more.
+int fades(int x){int k=1048576-m_min(x,9000)*4096/1000;for(int i=0;i<8;i+=1){k=k*k/1048576;}return k*1000/1048576;}
+// Speeds in mm/s. The Reynolds number of the ball, in hundreds: speed times 220 mm over air's 15 mm2/s.
+int reynolds(int speed){return speed*BALL_HALF*2/1500;}
+export int ball_drag(int speed){return 470-290*m_clamp(reynolds(speed)-1600,0,800)/800;}
+// spin in thousandths of a radian a second.
+export int ball_swerve(int speed,int spin){if(speed<500){return 0;}int s=m_min(spin*BALL_HALF/speed,500);int re=m_clamp(reynolds(speed),900,2900);return 350*(1000-fades(239*re*s/100000))/1000;}
+// at_, a thousandth of a mm; v, a thousandth of a mm a second; spin, a thousandth of a radian a second, right-handed about each axis: rolling towards +x is spin about -z. spun: how far it has turned, thousandths of a radian.
+export struct Shot { P3 at_;P3 v;P3 spin;P3 spun;int ms;int bounces;bool rolling;bool in_net;int struck;int left_x;int left_y;int left_z;
+    P3 place(){return p3(self.at_.x/1000,self.at_.y/1000,self.at_.z/1000);}
+    P3 speed(){return p3(self.v.x/1000,self.v.y/1000,self.v.z/1000);}
+    // Its bottom slides over the ground by this much, a thousandth of a mm a second.
+    P3 slide(){return p3(self.v.x+self.spin.z*BALL_HALF,0,self.v.z-self.spin.x*BALL_HALF);}
+    // The ground stops as much of the slide as its grip allows, up to all of it: a hollow ball gives two fifths to its speed and the rest to its spin.
+    void rubs(int most){P3 s=self.slide();int n=m_len(s);if(n<1){return;}int d=m_min(n*2/5,most);int dx=-s.x*d/n;int dz=-s.z*d/n;self.v=p_add(self.v,dx,0,dz);self.spin=p_add(self.spin,-dz*3/(2*BALL_HALF),0,dx*3/(2*BALL_HALF));}
+    // One millisecond.
+    void on(Lawn l){P3 u=self.speed();int n=m_len(u);if(n>0){
+            // Half of 1.2 kg a cubic metre, times 0.0380 square metres, over its weight, is 0.0530 for each metre.
+            int k=600*3801/BALL_GRAMS;int d=ball_drag(n);self.v=p_add(self.v,-u.x*n/1000*d/1000*k/100000,-u.y*n/1000*d/1000*k/100000,-u.z*n/1000*d/1000*k/100000);
+            int w=m_len(self.spin);if(w>0&&!self.rolling){int c=ball_swerve(n,w);P3 q=self.spin;int fx=(q.y*u.z-q.z*u.y)*16/w;int fy=(q.z*u.x-q.x*u.z)*16/w;int fz=(q.x*u.y-q.y*u.x)*16/w;self.v=p_add(self.v,fx*n/1000*c/1000*k/1600000,fy*n/1000*c/1000*k/1600000,fz*n/1000*c/1000*k/1600000);}}
+        if(self.rolling){self.v.y=0;self.rubs(9810*l.grips/1000);int m=m_len(self.v);if(m<=l.slows){self.v=p3(0,0,0);self.spin=p3(0,0,0);}else{int k=m-l.slows;P3 w=self.spin;self.v=p3(self.v.x*k/m,0,self.v.z*k/m);self.spin=p3(w.x*k/m,w.y*k/m,w.z*k/m);}}else{self.v.y-=9810;}
+        // What is less than a thousandth of a mm is carried over to the next.
+        int x=self.v.x+self.left_x;int y=self.v.y+self.left_y;int z=self.v.z+self.left_z;self.left_x=x%1000;self.left_y=y%1000;self.left_z=z%1000;self.at_=p_add(self.at_,x/1000,y/1000,z/1000);self.spun=p_add(self.spun,self.spin.x/1000,self.spin.y/1000,self.spin.z/1000);self.ms+=1;
+        if(self.at_.y<BALL_HALF*1000){self.at_.y=BALL_HALF*1000;if(!self.rolling){int down=-self.v.y;self.bounces+=1;self.rubs(down*(1000+l.keeps)/1000*l.grips/1000);self.v.y=down*l.keeps/1000;if(self.v.y<200000){self.v.y=0;self.rolling=true;}}}}
+    // Off something round: where its middle line is nearest, how thick it is.
+    void off_bar_(P3 q,int half){P3 c=self.at_;P3 d=p3((c.x-q.x*1000)/64,(c.y-q.y*1000)/64,(c.z-q.z*1000)/64);int n=m_len(d);int reach=(BALL_HALF+half)*1000/64;if(n>=reach||n<1){return;}int into=-(self.v.x/64*d.x+self.v.y/64*d.y+self.v.z/64*d.z)/n*64;if(into<=0){return;}
+        int b=into*175/100;self.v=p_add(self.v,d.x*b/n,d.y*b/n,d.z*b/n);self.struck+=1;self.rolling=false;}
+    // The posts, the bar and the net of the goals at both ends.
+    void meets(Ground g){P3 p=self.place();if(m_abs(p.x)<g.long_/2-400){return;}int e=1;if(p.x<0){e=-1;}int x=e*g.long_/2;int h=MOUTH/2+POST_HALF;if(p.y<BAR+POST_HALF){for(int s=-1;s<=1;s+=2){self.off_bar_(p3(x,p.y,s*h),POST_HALF);}}if(m_abs(p.z)<h+POST_HALF){self.off_bar_(p3(x,BAR+POST_HALF,p.z),POST_HALF);}
+        // Inside the net: it gives, takes nearly all the ball has, and lets it fall.
+        int deep=(p.x-x)*e;if(self.goal(g)&&!self.in_net){self.in_net=true;}if(!self.in_net){return;}int back=2000-1200*m_clamp(p.y,0,BAR)/BAR;if(deep+BALL_HALF>back&&self.v.x*e>0){self.v=p3(-self.v.x/100,self.v.y*3/4,self.v.z/4);self.spin=p3(0,0,0);}
+        if(m_abs(p.z)+BALL_HALF>h-POST_HALF&&self.v.z*p.z>0){self.v.z=-self.v.z/12;}if(p.y+BALL_HALF>BAR&&self.v.y>0){self.v.y=-self.v.y/12;}}
+    // Law 10: the whole of it over the line, between the posts and under the bar.
+    bool goal(Ground g){P3 p=self.place();return m_abs(p.x)-BALL_HALF>g.long_/2+POST_HALF&&m_abs(p.x)<g.long_/2+2300&&m_abs(p.z)<MOUTH/2&&p.y<BAR;}
+}
+export Shot shot(P3 from,P3 v,P3 spin){return new Shot{at_:p3(from.x*1000,m_max(from.y,BALL_HALF)*1000,from.z*1000),v:p3(v.x*1000,v.y*1000,v.z*1000),spin:spin,spun:p3(0,0,0),ms:0,bounces:0,rolling:false,in_net:false,struck:0,left_x:0,left_y:0,left_z:0};}
+// Struck so hard, spinning so, that it passes through a place before it lands or as it does. Its direction is found by trying it and turning by what it missed by, as anybody who practises does.
+export Shot aimed(P3 from,P3 to,int speed,P3 spin,Lawn l){P3 d=p_sub(to,from);int far=m_max(m_len(p3(d.x,0,d.z)),1);P3 way=p_unit(p_add(d,0,far/20,0));int side=0;int up=0;Shot s=shot(from,p3(0,0,0),spin);
+    for(int i=0;i<48;i+=1){P3 q=p_unit(p_add(d,-d.z*side/far,up,d.x*side/far));way=q;s=shot(from,p3(q.x*speed/16384,q.y*speed/16384,q.z*speed/16384),spin);int x=0;int y=0;int gone=0;while(s.ms<6000&&gone<far){s.on(l);P3 p=s.place();int px=p.x-from.x;int pz=p.z-from.z;gone=(px*d.x+pz*d.z)/far;x=(pz*d.x-px*d.z)/far;y=p.y;if(s.bounces>0&&gone<far-400){break;}}
+        int miss=to.y-y;if(m_abs(miss)<10&&m_abs(x)<10&&gone>=far){break;}if(gone<far){up+=m_max((far-gone)/8,20);}else{up+=miss/2;}side-=x/2;up=m_clamp(up,-far,far);}
+    return shot(from,p3(way.x*speed/16384,way.y*speed/16384,way.z*speed/16384),spin);}
+// ---- as drawn ----
+// Three ways a thing lies, of 16384, from how far it has turned, in thousandths of a radian about each axis. It is right for a ball that turns about one axis, which is what is drawn.
+export struct Turned { P3 x;P3 y;P3 z; }
+export Turned turn_told(P3 spun){int n=m_len(spun);if(n<1){return new Turned{x:p3(16384,0,0),y:p3(0,16384,0),z:p3(0,0,16384)};}P3 u=p3(spun.x*16384/n,spun.y*16384/n,spun.z*16384/n);int a=(n*4096/6283)&4095;return new Turned{x:about_(p3(16384,0,0),u,a),y:about_(p3(0,16384,0),u,a),z:about_(p3(0,0,16384),u,a)};}
+P3 about_(P3 a,P3 u,int turn){int c=m_cos(turn);int s=m_sin(turn);P3 k=p_cross(u,a);k=p3(k.x/16384,k.y/16384,k.z/16384);int d=(a.x*u.x+a.y*u.y+a.z*u.z)/16384*(16384-c)/16384;return p3((a.x*c+k.x*s)/16384+u.x*d/16384,(a.y*c+k.y*s)/16384+u.y*d/16384,(a.z*c+k.z*s)/16384+u.z*d/16384);}
+// The 32 panels of a truncated icosahedron: which way each faces, its twelve five-sided ones first.
+export List<P3> panels_made(){List<P3> l=new List<P3>();int a=8613;int b=13938;for(int i=0;i<4;i+=1){int s=a*(1-i%2*2);int t=b*(1-i/2*2);l.push(p3(0,s,t));l.push(p3(s,t,0));l.push(p3(t,0,s));}
+    int c=9459;int e=5846;int f=15306;for(int i=0;i<8;i+=1){l.push(p3(c*(1-i%2*2),c*(1-i/2%2*2),c*(1-i/4*2)));}for(int i=0;i<4;i+=1){int s=e*(1-i%2*2);int t=f*(1-i/2*2);l.push(p3(0,t,s));l.push(p3(t,s,0));l.push(p3(s,0,t));}return l;}
+// Which panel a way out from its middle meets, and how far from the seam, thousandths of its radius. A panel's own flat face is nearer the middle the bigger it is: 2.327 against 2.267 of its edge.
+export struct Panel_ { int which;int seam; }
+export Panel_ panel_at(List<P3> l,P3 d){int best=-1;int first=-1;int second=-1;for(int i=0;i<l.len();i+=1){int k=d.x*l[i].x+d.y*l[i].y+d.z*l[i].z;if(i<12){k=k/2327*1000;}else{k=k/2267*1000;}if(k>first){second=first;first=k;best=i;}else if(k>second){second=k;}}return new Panel_{which:best,seam:(first-second)/(16384*16384/2300)};}
+export Scene soccer_ball(Turned q,int rgb){List<P3> l=panels_made();Scene s=new Scene{pos:new List<int>(),nor:new List<int>(),col:new List<int>(),tex:new List<int>(),tri:new List<int>(),lo:p3(0,0,0),hi:p3(0,0,0)};int nu=144;int nv=72;
+    for(int i=0;i<=nv;i+=1){int t=i*2048/nv-1024;for(int j=0;j<=nu;j+=1){int u=j*4096/nu;P3 d=p3(m_cos(t)*m_cos(u)/16384,m_sin(t),m_cos(t)*m_sin(u)/16384);Panel_ p=panel_at(l,d);int r=BALL_HALF*16;int c=0xF1F2EF;if(p.which<12){c=rgb;}if(p.seam<14){r-=(14-p.seam)*20/14;c=shade_by(c,62);}
+            P3 e=p3((q.x.x*d.x+q.y.x*d.y+q.z.x*d.z)/16384,(q.x.y*d.x+q.y.y*d.y+q.z.y*d.z)/16384,(q.x.z*d.x+q.y.z*d.y+q.z.z*d.z)/16384);s.pos.push(e.x*r/16384);s.pos.push(e.y*r/16384);s.pos.push(e.z*r/16384);s.nor.push(e.x);s.nor.push(e.y);s.nor.push(e.z);s.col.push((HIDE<<24)|rgb_of(c));s.tex.push(m_min(j*65536/nu,65535)|((i*800)<<16));}}
+    for(int i=0;i<nv;i+=1){for(int j=0;j<nu;j+=1){int p=i*(nu+1)+j;s.tri.push(p);s.tri.push(p+nu+2);s.tri.push(p+1);s.tri.push(p);s.tri.push(p+nu+1);s.tri.push(p+nu+2);}}
+    box_of(s);return s;}
+// ---- the field ----
+// A turf as big as another, worn and striped as it is, with a pitch marked on it instead of what was there.
+export Turf soccer_field(Turf f,Ground g){Turf t=turf(f.rx,f.rz);t.mown(5250,f.depth);t.wear=f.wear;t.verge=f.verge;chalk_pitch(t,g);return t;}
+// Corner posts with their flags, and the two benches, 5 m to each side of the halfway line, away from the main cameras. clear: how much grass there is behind that touchline.
+export void soccer_things(Soup s,Ground g,int clear,int rgb){goals(s,g);for(int e=-1;e<=1;e+=2){for(int f=-1;f<=1;f+=2){P3 a=p3(e*g.long_/2,0,f*g.wide/2);tube(s,PAINT,0xF4F4F0,a,p_add(a,0,1550,0),16,16,8,true);P3 b=p_add(a,0,1530,0);P3 c=p_add(a,0,1180,0);P3 d=p_add(a,-e*150,1490,f*420);P3 h=p_add(a,-e*150,1170,f*420);quad(s,0,CLOTH,rgb,b,d,h,c,0,0,9,9);quad(s,0,CLOTH,rgb,c,h,d,b,0,0,9,9);}
+        int z=-g.wide/2-m_clamp(clear-1900,1000,3500);shelter(s,m_min(e*5000,e*14500),m_max(e*5000,e*14500),z,rgb);}}

@@ -1,0 +1,33 @@
+// Keel soccer, the game: nets. Cord that hangs, and gives when a ball goes into it. Whole numbers, nothing new made in a step.
+//
+//   Net n=net_of(1);   n.steps(ball);        1: the goal at +x, -1: the other;      n.p: where each knot is, 1/256 mm, three numbers each
+//
+// Knots about a quarter of a metre apart, twice as far as a real net's, each held to the next by a cord that can go slack and cannot stretch: position by position (Jakobsen, 2001), four times a step. Tied to the posts and bar in front, to two
+// stanchions behind, and pegged along the ground. What the net does to the ball is in ball.cap: it stops it over about half a metre. SUPPOSED: that a line drawn tight joins the two stanchions, how slack the rest hangs (3 in 100), and how soon the air stills it.
+export const int NET_ACROSS=31;export const int NET_ROWS=15;const int ROOF_ROWS=3;const int SIDE_IN=5;export const int KNOTS=585;const int NU=256;const int SOFTEST=30;
+export struct Net { int e;int awake;List<int> p;List<int> o;List<int> held;List<int> a;List<int> b;List<int> l2;
+    void ties(int a,int b){int x=self.p[a*3]-self.p[b*3];int y=self.p[a*3+1]-self.p[b*3+1];int z=self.p[a*3+2]-self.p[b*3+2];self.a.push(a);self.b.push(b);self.l2.push((x*x+y*y+z*z)/1000*(1000+SOFTEST*2));}
+    void at_first_(int i,int deep,int high,int across,bool tied){self.p[i*3]=self.e*(HALF_LONG+POST_+deep)*NU;self.p[i*3+1]=high*NU;self.p[i*3+2]=across*NU;for(int k=0;k<3;k+=1){self.o[i*3+k]=self.p[i*3+k];}if(tied){self.held[i]=1;}}
+    void wakes(){self.awake=4000;}
+    void steps(Thrown f){int e=self.e;bool on=f.netted&&f.x*e>0;if(on&&f.vx*f.vx+f.vz*f.vz+f.vy*f.vy>90000000000){self.wakes();}if(self.awake<=0){return;}self.awake-=20;for(int k=0;k<4;k+=1){self.quarter_(f,on);}}
+    void quarter_(Thrown f,bool on){List<int> p=self.p;List<int> o=self.o;List<int> held=self.held;for(int i=0;i<KNOTS*3;i+=1){if(held[i/3]!=0){continue;}int x=p[i];int v=(x-o[i])*984/1000;o[i]=x;p[i]=x+v;if(i%3==1){p[i]=p[i]-63;}}
+        if(on){self.pushed_(f);}List<int> a=self.a;List<int> b=self.b;List<int> l=self.l2;int n=a.len();for(int t=0;t<3;t+=1){for(int i=0;i<n;i+=1){int j=a[i]*3;int k=b[i]*3;int x=p[k]-p[j];int y=p[k+1]-p[j+1];int z=p[k+2]-p[j+2];int d=x*x+y*y+z*z;int r=l[i];if(d<=r){continue;}int w=(d-r)/((d+r)>>11);int hj=held[j/3];int hk=held[k/3];if(hj+hk==2){continue;}if(hj+hk==1){w=w*2;}
+                x=(x*w)/4096;y=(y*w)/4096;z=(z*w)/4096;if(hj==0){p[j]=p[j]+x;p[j+1]=p[j+1]+y;p[j+2]=p[j+2]+z;}if(hk==0){p[k]=p[k]-x;p[k+1]=p[k+1]-y;p[k+2]=p[k+2]-z;}}}
+        for(int i=0;i<KNOTS;i+=1){if(p[i*3+1]<2000){p[i*3+1]=2000;}}if(on){self.pushed_(f);}}
+    // The ball is inside, so whatever cord is over against it is outside it.
+    void pushed_(Thrown f){List<int> p=self.p;int e=self.e;int bx=f.x/1000*NU;int by=f.y/1000*NU;int bz=f.z/1000*NU;int r=300*NU;int front=(B_HALF+8)*NU;
+        for(int i=0;i<KNOTS;i+=1){if(self.held[i]!=0){continue;}int x=p[i*3]-bx;int y=p[i*3+1]-by;int z=p[i*3+2]-bz;if(i<NET_ACROSS*NET_ROWS){if(i<NET_ACROSS*ROOF_ROWS){int d=g_far(x,z);if(d<r&&y<front-d*6/10){p[i*3+1]=by+front-d*6/10;}}else{int d=g_far(y,z);if(d<r&&x*e<front-d*6/10){p[i*3]=bx+e*(front-d*6/10);}}}
+            else{int s=1;if(i>=NET_ACROSS*NET_ROWS+(KNOTS-NET_ACROSS*NET_ROWS)/2){s=-1;}int d=g_far(x,y);if(d<r&&z*s<front-d*6/10){p[i*3+2]=bz+s*(front-d*6/10);}}}}
+}
+// How far back a row is, and how high, mm.
+int net_deep_(int j){if(j<=ROOF_ROWS){return 800*j/ROOF_ROWS;}return 800+1200*(j-ROOF_ROWS)/(NET_ROWS-1-ROOF_ROWS);}
+int net_high_(int j){int h=UNDER_BAR+POST_;if(j<=ROOF_ROWS){return h;}return h-h*(j-ROOF_ROWS)/(NET_ROWS-1-ROOF_ROWS);}
+// The knot at column u and row j of the sheet; and the one i in from the post on a side, 0 to SIDE_IN, the last of them the sheet's own edge.
+export int knot_(int u,int j){return j*NET_ACROSS+u;}
+export int side_knot(int side,int j,int i){if(i==SIDE_IN){return knot_(side*(NET_ACROSS-1),j);}return NET_ACROSS*NET_ROWS+(1-side)*(NET_ROWS-ROOF_ROWS)*SIDE_IN+(j-ROOF_ROWS)*SIDE_IN+i;}
+export Net net_of(int e){Net n=new Net{e:e,awake:0,p:new List<int>(KNOTS*3,0),o:new List<int>(KNOTS*3,0),held:new List<int>(KNOTS,0),a:new List<int>(),b:new List<int>(),l2:new List<int>()};int half=MOUTH_HALF+POST_;
+    for(int j=0;j<NET_ROWS;j+=1){for(int u=0;u<NET_ACROSS;u+=1){n.at_first_(knot_(u,j),net_deep_(j),net_high_(j),-half+half*2*u/(NET_ACROSS-1),j==0||j==NET_ROWS-1||j==ROOF_ROWS||(j<ROOF_ROWS&&(u==0||u==NET_ACROSS-1)));}}
+    for(int side=0;side<2;side+=1){for(int j=ROOF_ROWS;j<NET_ROWS;j+=1){for(int i=0;i<SIDE_IN;i+=1){n.at_first_(side_knot(side,j,i),net_deep_(j)*i/SIDE_IN,net_high_(j),(side*2-1)*half,i==0||j==NET_ROWS-1||j==ROOF_ROWS);}}}
+    for(int j=0;j<NET_ROWS;j+=1){for(int u=0;u<NET_ACROSS;u+=1){if(u>0){n.ties(knot_(u-1,j),knot_(u,j));}if(j>0){n.ties(knot_(u,j-1),knot_(u,j));}}}
+    for(int side=0;side<2;side+=1){for(int j=ROOF_ROWS+1;j<NET_ROWS;j+=1){for(int i=0;i<=SIDE_IN;i+=1){if(i>0){n.ties(side_knot(side,j,i-1),side_knot(side,j,i));}if(i<SIDE_IN){n.ties(side_knot(side,j-1,i),side_knot(side,j,i));}}}}
+    n.wakes();Thrown f=still_ball();for(int k=0;k<200;k+=1){n.steps(f);}n.awake=0;return n;}

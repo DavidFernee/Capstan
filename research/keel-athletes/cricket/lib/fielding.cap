@@ -81,6 +81,11 @@ export struct Fielding_ { Physique b;Played runs;P3 from;P3 to;P3 ball;int strid
     // They have time to run only so far, mm: if that does not take them round behind the ball, they stop short of it and pick it up at a stretch.
     void in_time(int can){int far=m_max(level_(self.to,self.from),1);if(far>can){self.to=p3(self.from.x+(self.to.x-self.from.x)*can/far,0,self.from.z+(self.to.z-self.from.z)*can/far);}}
 }
+// ---- running: one stride of each leg
+Stance land_right(){Stance p=running();p.pelvis(-3,8,-1);p.chest(4,10,1);p.head(0,4,0);legs_(p,RIGHT_SIDE,-2,-86,48,-2,-99,-4,-6,8,99);legs_(p,LEFT_SIDE,2,-96,-18,3,-22,-97,4,-90,-40);arm_(p,LEFT_SIDE,28,-94,14,-26,-10,96,560);arm_(p,RIGHT_SIDE,-34,-86,-36,-4,-52,85,600);return p;}
+Stance over_right(){Stance p=running();p.pelvis(-5,9,-3);p.chest(8,11,2);p.head(0,4,0);legs_(p,RIGHT_SIDE,0,-94,34,-3,-90,-42,-8,0,99);legs_(p,LEFT_SIDE,3,-88,46,4,-26,-96,4,-88,-46);arm_(p,LEFT_SIDE,30,-88,-36,-18,-46,87,560);arm_(p,RIGHT_SIDE,-26,-94,18,20,8,97,600);return p;}
+// One whole step of an easy run, over and over.
+Movement run_cycle(){Movement m=movement("running",BY_FOOT,RIGHT_SIDE,0);m.beat(0,land_right(),RIGHT_SIDE);m.beat(90,over_right(),RIGHT_SIDE);m.beat(210,mirrored(running()),IN_AIR);m.beat(320,mirrored(land_right()),LEFT_SIDE);m.beat(410,mirrored(over_right()),LEFT_SIDE);m.beat(530,running(),IN_AIR);m.beat(640,land_right(),RIGHT_SIDE);m.beat(730,over_right(),RIGHT_SIDE);return m;}
 // ball: where they mean to meet it, on the ground; meets: when, ms after they first move.
 export Fielding_ fielding(Physique b,P3 from,P3 ball,int meets){Played g=played(b,sport(RUN_CYCLE));P3 a=g.hip_at(0);P3 c=g.hip_at(g.m.lasts());P3 away=one_long(p3(ball.x*1000,0,(ball.z+1200)*1000));P3 to=p3(ball.x+((away.x*BALL_IN_FRONT_)>>20),0,ball.z+((away.z*BALL_IN_FRONT_)>>20));return new Fielding_{b:b,runs:g,from:from,to:to,ball:ball,stride:m_max((c.z-a.z)/PER_MM,500),meets:meets,was:none,ran:none,early:0,throws:false,aim:p3(0,0,0),gather:0,side:RIGHT_SIDE,lets_go:-1,slack:0,waits:0,steps:1,hard:1000,flings:none,t:new Throwing{lands:0,strides:0,leaves:0},wrong_foot:false,bears:0,right:nothing_put_right()};}
 // The bowler goes after it from wherever the follow-through has got to.

@@ -1,0 +1,37 @@
+// Keel soccer, the game: the referee. One more body, moved, tired and seen as the players are, who keeps up with play and says what has been given.
+//
+//   referees(g)        once a step, after on_a_step          g.ref: the body          g.blows, g.blast: how many times the whistle has gone, and what kind the last was
+//
+// Law 5 leaves where to stand to them; what is done here is the usual diagonal: a little behind the ball, on the side of it that is nearer a line from one corner of the field to the other, near enough to see and out of the way, level with the ball when it is kicked from a stop.
+// The whistle is for what the Laws and their guide say it is needed for: a kick-off, a foul, offside, a penalty and the end of a half. A throw-in, a corner, a goal kick and a goal are pointed, not blown.
+// SUPPOSED: how far off they stay, 9 to 12 m, and when they stop walking and run.
+export const int REFEREE_=22;export const int A_SHORT=1;export const int A_LONG=2;export const int TWICE=3;export const int THRICE=4;              // which body; g.blast
+export const int ARM_UP=1;export const int ARM_ALONG=2;export const int ARM_DOWN=3;                                                          // g.ref.how, while g.ref.cool lasts: straight up; out towards tx, tz; down to a spot there. g.ref.run: how long the whistle is still at their lips
+export Body somebody_else(List<int> can){return new Body{i:REFEREE_,side:2,who:1,can:can,x:0,z:-10000000,vx:0,vz:0,wx:0,wz:0,face:0,want:0,gaze:0,act:0,ms:0,hit:0,long_:0,left:false,met:false,how:0,tx:0,ty:0,tz:0,pace:0,to:-1,cool:0,blown:0,spare:can[12],think:0,sx_:0,sz_:0,run:0,reach:9000,off_:0,gone:0,out_:0,up:0,asked:false,jumped:0,leg:-1,leg_ms:0,seen:0,left_:0,runs:false,did:false,px:0,pz:0,round:0};}
+void blows_(Game g,int how){g.blows+=1;g.blast=how;g.ref.run=700;if(how==TWICE){g.ref.run=1300;}if(how==THRICE){g.ref.run=2000;}}
+// The arm on that side of them points.
+void points_(Game g,int how,int x,int z){Body r=g.ref;r.how=how;r.tx=x;r.tz=z;r.cool=1900;r.left=g_turn(r.face,g_way(x-r.mx(),z-r.mz()))>0;}
+void says_(Game g){int t=g.what;int e=way_(g,g.side);int x=g.ref.mx()+e*20000;int z=g.ref.mz();
+    if(t==TOLD_OFFSIDE){blows_(g,A_SHORT);points_(g,ARM_UP,x,z);}else if(t==TOLD_FOUL){blows_(g,A_LONG);points_(g,ARM_ALONG,x,z);}else if(t==TOLD_PENALTY){blows_(g,A_LONG);points_(g,ARM_DOWN,g.at_x,g.at_z);}
+    else if(t==TOLD_HALF){blows_(g,TWICE);points_(g,ARM_ALONG,0,0);}else if(t==TOLD_FULL){blows_(g,THRICE);points_(g,ARM_ALONG,0,0);}else if(t==TOLD_GOAL){points_(g,ARM_ALONG,0,0);}
+    else if(t==TOLD_THROW){points_(g,ARM_ALONG,x,z);}else if(g.mode==SETTING){points_(g,ARM_ALONG,g.at_x,g.at_z);}}
+// Where to be: left in sx_ and sz_.
+void place_for_(Game g,Body r){int bx=ball_x(g);int bz=ball_z(g);int e=way_(g,g.last_side);if(g.mode==SETTING){e=way_(g,g.side);bx=g.at_x;bz=g.at_z;}int s=1;if(bz> -bx*4/10){s=-1;}int x=bx-e*7000;int z=bz+s*9500;bool kept=g.held>=0&&g.p[g.held].who==0;
+    if(g.mode==SETTING){if(g.kind==KICKOFF){x=-e*2500;z=-9500;}else if(g.kind==GOALKICK){kept=true;}else if(g.kind==CORNERKICK){x=e*(HALF_LONG-19000);z=0;if(bz>0){z=-5000;}else{z=5000;}}else if(g.kind==PENALTYKICK){x=e*(HALF_LONG-10000);z=-9800;}else if(g.kind==FREEKICK){x=bx+e*4000;}}
+    if(kept){x=bx+e*30000;z=-9000;}if(g.mode==SCORED||g.mode==HALFTIME||g.mode==IS_OVER_){x=0;z=-9000;}
+    r.sx_=g_clamp(x,-HALF_LONG+4500,HALF_LONG-4500);r.sz_=g_clamp(z,-HALF_WIDE+4000,HALF_WIDE-4000);}
+export void referees(Game g){Body r=g.ref;r.cool=g_max(r.cool-MS,0);r.run=g_max(r.run-MS,0);
+    // Everybody has been put in their places: so are they. During a drill they watch from beyond the far touchline.
+    if(g.p[0].jumped!=r.leg){r.leg=g.p[0].jumped;r.leg_ms=g.whistle;r.vx=0;r.vz=0;r.cool=0;r.run=0;r.off_=0;r.did=false;r.jumped+=1;place_for_(g,r);r.x=r.sx_*1000;r.z=r.sz_*1000;if(g.drill>0){r.x=0;r.z=-(HALF_WIDE+2200)*1000;}r.want=g_way(ball_x(g)-r.mx(),ball_z(g)-r.mz());r.face=r.want;}
+    if(g.drill>0){r.wx=0;r.wz=0;faces_(g,r);moves_(g,r);return;}
+    if(g.whistle!=r.leg_ms){r.leg_ms=g.whistle;says_(g);}
+    if(g.mode==SETTING&&g.kind==KICKOFF){if(r.off_==0&&g.ms>=500){r.off_=1;blows_(g,A_SHORT);points_(g,ARM_ALONG,r.mx()+way_(g,g.side)*20000,r.mz());}}else{r.off_=0;}
+    place_for_(g,r);int d=g_far(r.sx_-r.mx(),r.sz_-r.mz());if(d<1000){r.did=false;}else if(d>2800){r.did=true;}
+    if(r.did){int v=1500;if(d>4000){v=3000;}if(d>9000){v=4600;}if(d>16000){v=6200;}if(g.mode!=PLAYING){v=g_min(v,3000);}goes_(r,r.sx_,r.sz_,v);}else{r.wx=0;r.wz=0;r.left_=0;}
+    // Play has come to them: they give it room.
+    int close=from_ball(g,r);if(g.mode==PLAYING&&close<7000){int n=g_max(close,1);r.wx=(r.mx()-ball_x(g))*4200/n;r.wz=(r.mz()-ball_z(g))*4200/n;r.left_=4000;}
+    // Out of the way of a ball that is coming.
+    if(g.mode==PLAYING){for(int t=1;t<12;t+=1){int dx=r.mx()+r.vx*t/10-g.path[t*3];int dz=r.mz()+r.vz*t/10-g.path[t*3+2];int n=g_far(dx,dz);if(n<2200&&g.path[t*3+1]<2200){int ax=-g.ball.vz/1000;int az=g.ball.vx/1000;int l=g_max(g_far(ax,az),1);int w=4200;if(ax*dx+az*dz<0){w=-4200;}r.wx=ax*w/l;r.wz=az*w/l;r.left_=4000;break;}}}
+    faces_(g,r);moves_(g,r);
+    // Round the players, not through them.
+    for(int i=0;i<EVERYBODY;i+=1){int dx=r.mx()-g.p[i].mx();int dz=r.mz()-g.p[i].mz();if(g_abs(dx)<900&&g_abs(dz)<900){int n=g_max(g_far(dx,dz),1);if(n<900){r.x+=dx*(900-n)/n*150;r.z+=dz*(900-n)/n*150;}}}}
