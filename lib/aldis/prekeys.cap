@@ -47,6 +47,19 @@ export struct AldisPrekey {
     SeachestKemKey key;
 }
 
+// A last-resort key that has been rotated away, and the initial messages accepted under it.
+export struct AldisRetiredKem {
+    AldisPrekey prekey;
+    List<List<Tainted int>> seen;
+}
+
+// How long after its expiry a prekey still answers a message that was slow to arrive, in seconds: 30
+// days, as long as the server keeps a message, or up to 180 in field mode. After that Bob refuses it.
+const int ALDIS_PREKEY_LATE = 2592000;
+const int ALDIS_PREKEY_LATE_MAX = 15552000;
+// Rotated-away signed prekeys, and last-resort keys, kept at once: weekly rotation for 180 days, and some.
+const int ALDIS_MAX_RETIRED = 30;
+
 // Bob's private prekey state: what P4 needs to answer initial messages.
 export struct AldisPrekeyStore {
     AldisIdentity owner;
@@ -57,6 +70,12 @@ export struct AldisPrekeyStore {
     // SHA-384(EK_A || ct) of every initial message accepted under PQLR, kept until PQLR is
     // rotated, so such a message is accepted at most once.
     List<List<Tainted int>> pqlr_seen;
+    // Rotated away (aldis_prekeys_rotate), oldest first: no longer published, and kept only for the
+    // messages already on their way to them.
+    List<AldisPrekey> old_spks;
+    List<AldisRetiredKem> old_pqlrs;
+    int late;       // seconds past its expiry a prekey still answers
+    int next_id;    // the id of the next prekey made
     // A newer store has replaced this one (aldis_p4_accept). It answers nothing more: it does not
     // list the message that was accepted, and would accept it again.
     bool spent;
@@ -161,6 +180,14 @@ AldisSignedKey aldis_take_record(AldisReader r, int role) {
 
 // --- Identities ------------------------------------------------------------------------------
 
+// Nothing keeps the keys of an identity that could not be finished.
+private AldisIdentityResult aldis_identity_failed(SeachestSigningKey sig, SeachestKemKey dh, SeachestKemKey kem, string why) {
+    seachest_signing_key_zeroise(sig);
+    seachest_kem_key_zeroise(dh);
+    seachest_kem_key_zeroise(kem);
+    return AldisIdentityResult.Error(why);
+}
+
 // A new identity: IKsig, and IKdh and IKkem signed by it with the given ids, valid until expiry.
 export AldisIdentityResult aldis_identity_new(SeachestModule m, int dh_id, int kem_id, int expiry) {
     match (seachest_signing_key_generate(m, SEACHEST_SIG_HYBRID)) {
@@ -176,16 +203,23 @@ export AldisIdentityResult aldis_identity_new(SeachestModule m, int dh_id, int k
                                             AldisPublicIdentity pub = new AldisPublicIdentity{sig_pub: seachest_signing_public_key(sig), dh: dh_rec, kem: kem_rec};
                                             return AldisIdentityResult.Ok(new AldisIdentity{sig: sig, dh: dh, kem: kem, pub: pub});
                                         }
-                                        case Error(why) { return AldisIdentityResult.Error(why); }
+                                        case Error(why) { return aldis_identity_failed(sig, dh, kem, why); }
                                     }
                                 }
-                                case Error(why) { return AldisIdentityResult.Error(why); }
+                                case Error(why) { return aldis_identity_failed(sig, dh, kem, why); }
                             }
                         }
-                        case Error(why) { return AldisIdentityResult.Error("P4: ML-KEM key generation refused: " + why); }
+                        case Error(why) {
+                            seachest_signing_key_zeroise(sig);
+                            seachest_kem_key_zeroise(dh);
+                            return AldisIdentityResult.Error("P4: ML-KEM key generation refused: " + why);
+                        }
                     }
                 }
-                case Error(why) { return AldisIdentityResult.Error("P4: P-384 key generation refused: " + why); }
+                case Error(why) {
+                    seachest_signing_key_zeroise(sig);
+                    return AldisIdentityResult.Error("P4: P-384 key generation refused: " + why);
+                }
             }
         }
         case Error(why) { return AldisIdentityResult.Error("P4: signing key generation refused: " + why); }
@@ -245,42 +279,138 @@ private AldisPrekeyResult aldis_prekey_new(SeachestModule m, SeachestSigningKey 
     }
 }
 
+// Nothing keeps the prekeys of a store that could not be finished.
+private AldisStoreResult aldis_prekeys_failed(List<AldisPrekey> made, string why) {
+    for (int i = 0; i < made.len(); i += 1) { seachest_kem_key_zeroise(made[i].key); }
+    return AldisStoreResult.Error(why);
+}
+
 // A new store for owner: an SPK, n_opk OPKs, n_pq PQOPKs and a PQLR, with ids first_id,
 // first_id + 1, ... in that order, all valid until expiry.
 export AldisStoreResult aldis_prekeys_new(SeachestModule m, AldisIdentity owner, int first_id, int n_opk, int n_pq, int expiry) {
     if (first_id < 0 || n_opk < 0 || n_pq < 0) { return AldisStoreResult.Error("P4: negative prekey ids or counts"); }
     int id = first_id;
+    List<AldisPrekey> made = new List<AldisPrekey>();
     AldisPrekey? spk = none;
     match (aldis_prekey_new(m, owner.sig, SEACHEST_ECDH_P384, ALDIS_TAG_SPK, id, expiry)) {
-        case Ok(p) { spk = p; }
-        case Error(why) { return AldisStoreResult.Error(why); }
+        case Ok(p) {
+            spk = p;
+            made.push(p);
+        }
+        case Error(why) { return aldis_prekeys_failed(made, why); }
     }
     id += 1;
     List<AldisPrekey> opks = new List<AldisPrekey>();
     for (int i = 0; i < n_opk; i += 1) {
         match (aldis_prekey_new(m, owner.sig, SEACHEST_ECDH_P384, ALDIS_TAG_OPK, id, expiry)) {
-            case Ok(p) { opks.push(p); }
-            case Error(why) { return AldisStoreResult.Error(why); }
+            case Ok(p) {
+                opks.push(p);
+                made.push(p);
+            }
+            case Error(why) { return aldis_prekeys_failed(made, why); }
         }
         id += 1;
     }
     List<AldisPrekey> pqopks = new List<AldisPrekey>();
     for (int i = 0; i < n_pq; i += 1) {
         match (aldis_prekey_new(m, owner.sig, SEACHEST_MLKEM_1024, ALDIS_TAG_PQOPK, id, expiry)) {
-            case Ok(p) { pqopks.push(p); }
-            case Error(why) { return AldisStoreResult.Error(why); }
+            case Ok(p) {
+                pqopks.push(p);
+                made.push(p);
+            }
+            case Error(why) { return aldis_prekeys_failed(made, why); }
         }
         id += 1;
     }
     match (aldis_prekey_new(m, owner.sig, SEACHEST_MLKEM_1024, ALDIS_TAG_PQLR, id, expiry)) {
         case Ok(pqlr) {
             if (let s = spk) {
-                return AldisStoreResult.Ok(new AldisPrekeyStore{owner: owner, spk: s, opks: opks, pqopks: pqopks, pqlr: pqlr, pqlr_seen: new List<List<Tainted int>>(), spent: false});
+                return AldisStoreResult.Ok(new AldisPrekeyStore{owner: owner, spk: s, opks: opks, pqopks: pqopks, pqlr: pqlr, pqlr_seen: new List<List<Tainted int>>(), old_spks: new List<AldisPrekey>(), old_pqlrs: new List<AldisRetiredKem>(), late: ALDIS_PREKEY_LATE, next_id: id + 1, spent: false});
             }
             return AldisStoreResult.Error("P4: no signed prekey");
         }
+        case Error(why) { return aldis_prekeys_failed(made, why); }
+    }
+}
+
+// Has a key of the store's owner gone unanswerable: past its expiry, and past the time allowed for a
+// message sent before then to arrive?
+export Tainted bool aldis_prekey_over(AldisPrekeyStore s, AldisPrekey p, int now) { return p.rec.expiry <= now - s.late; }
+
+export const string ALDIS_STORE_SPENT = "P4: this prekey store has been replaced by a newer one";
+
+// How long past its expiry a prekey still answers, 0 to 180 days: field mode's longer absence needs
+// more than the default 30. Returns the new store, and marks the one passed in as spent.
+export AldisStoreResult aldis_prekeys_set_late(AldisPrekeyStore s, int late) {
+    if (late < 0 || late > ALDIS_PREKEY_LATE_MAX) { return AldisStoreResult.Error("P4: prekeys answer late messages for 0 to 180 days"); }
+    if (s.spent) { return AldisStoreResult.Error(ALDIS_STORE_SPENT); }
+    s.spent = true;
+    return AldisStoreResult.Ok(new AldisPrekeyStore{owner: s.owner, spk: s.spk, opks: s.opks, pqopks: s.pqopks, pqlr: s.pqlr, pqlr_seen: s.pqlr_seen, old_spks: s.old_spks, old_pqlrs: s.old_pqlrs, late: late, next_id: s.next_id, spent: false});
+}
+
+// The keys of `keys` still answerable, in order; the others go on `gone`.
+private List<AldisPrekey> aldis_prekeys_live(AldisPrekeyStore s, List<AldisPrekey> keys, int now, List<AldisPrekey> gone) {
+    List<AldisPrekey> live = new List<AldisPrekey>();
+    for (int i = 0; i < keys.len(); i += 1) {
+        if (aldis_prekey_over(s, keys[i], now)) {
+            gone.push(keys[i]);
+        } else {
+            live.push(keys[i]);
+        }
+    }
+    return live;
+}
+
+// Weekly rotation: a new SPK and PQLR, with n_opk more OPKs and n_pq more PQOPKs, all valid until
+// expiry. The SPK and PQLR they replace go on answering messages already on their way, and PQLR's
+// list of accepted messages goes with it and starts empty for the new key. Every key past answering
+// is zeroised, unused one-time keys included, and so are the oldest retired ones past
+// ALDIS_MAX_RETIRED. Returns the new store, and marks the one passed in as spent. An error changes
+// nothing.
+export AldisStoreResult aldis_prekeys_rotate(SeachestModule m, AldisPrekeyStore s, int n_opk, int n_pq, int now, int expiry) {
+    if (s.spent) { return AldisStoreResult.Error(ALDIS_STORE_SPENT); }
+    if (expiry <= now) { return AldisStoreResult.Error("P4: the new prekeys would have expired already"); }
+    match (aldis_prekeys_new(m, s.owner, s.next_id, n_opk, n_pq, expiry)) {
+        case Ok(made) {
+            List<AldisPrekey> gone = new List<AldisPrekey>();
+            List<AldisPrekey> spks = aldis_copy_prekeys(s.old_spks);
+            spks.push(s.spk);
+            spks = aldis_prekeys_live(s, spks, now, gone);
+            List<AldisPrekey> old_spks = new List<AldisPrekey>();
+            for (int i = 0; i < spks.len(); i += 1) {
+                if (i < spks.len() - ALDIS_MAX_RETIRED) {
+                    gone.push(spks[i]);
+                } else {
+                    old_spks.push(spks[i]);
+                }
+            }
+            List<AldisRetiredKem> kems = new List<AldisRetiredKem>();
+            for (int i = 0; i < s.old_pqlrs.len(); i += 1) { kems.push(s.old_pqlrs[i]); }
+            kems.push(new AldisRetiredKem{prekey: s.pqlr, seen: s.pqlr_seen});
+            List<AldisRetiredKem> old_pqlrs = new List<AldisRetiredKem>();
+            for (int i = 0; i < kems.len(); i += 1) {
+                if (i < kems.len() - ALDIS_MAX_RETIRED || aldis_prekey_over(s, kems[i].prekey, now)) {
+                    gone.push(kems[i].prekey);
+                } else {
+                    old_pqlrs.push(kems[i]);
+                }
+            }
+            List<AldisPrekey> opks = aldis_prekeys_live(s, s.opks, now, gone);
+            for (int i = 0; i < made.opks.len(); i += 1) { opks.push(made.opks[i]); }
+            List<AldisPrekey> pqopks = aldis_prekeys_live(s, s.pqopks, now, gone);
+            for (int i = 0; i < made.pqopks.len(); i += 1) { pqopks.push(made.pqopks[i]); }
+            s.spent = true;
+            for (int i = 0; i < gone.len(); i += 1) { seachest_kem_key_zeroise(gone[i].key); }
+            return AldisStoreResult.Ok(new AldisPrekeyStore{owner: s.owner, spk: made.spk, opks: opks, pqopks: pqopks, pqlr: made.pqlr, pqlr_seen: made.pqlr_seen, old_spks: old_spks, old_pqlrs: old_pqlrs, late: s.late, next_id: made.next_id, spent: false});
+        }
         case Error(why) { return AldisStoreResult.Error(why); }
     }
+}
+
+private List<AldisPrekey> aldis_copy_prekeys(List<AldisPrekey> keys) {
+    List<AldisPrekey> out = new List<AldisPrekey>();
+    for (int i = 0; i < keys.len(); i += 1) { out.push(keys[i]); }
+    return out;
 }
 
 // The bundle the server would hand out: the OPK at opk_index (or none if it is -1) and the

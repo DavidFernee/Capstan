@@ -5,3 +5,5 @@
   and sample photographs are our own, and its menu builds one plain sentence and is where permission is given. Schooner has no display or file system yet.
 - Schooner's pilot shows a tall ship fact each day, with a link to the page it was checked against. Its Aldis takes nobody
   without an invitation that works once. Both are drawn only: Schooner has no network yet.
+- Schooner's pilot lists, finds and counts only files up to the level somebody is signed in at, shows each file's level and that
+  level's own share of the disk, and has a mock sign-in at another level. Lower files are only read from a higher sign-in.

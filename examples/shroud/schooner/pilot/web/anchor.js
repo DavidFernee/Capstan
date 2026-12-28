@@ -32,7 +32,7 @@ const codeField=(L,label)=>{const el=document.createElement('textarea');el.box=1
  el.addEventListener('click',e=>{if(e.pointerType&&e.pointerType!=='mouse'&&!L.slid){m.code_point(...spot(e),0);see();wait()}});return el};
 const toCode=()=>{if(hovers.matches||document.activeElement?.box)live.get(ANCHOR)?.els.get('26:10:0')?.focus({preventScroll:true})};
 // Anchor's designer. A part, or a new one, can be pulled to its place with a mouse; a finger or a pen rolls, and has Up and Down.
-const PART=127,NEW_PART=128,PART_DO=129,SET=130;
+const PART=132,NEW_PART=133,PART_DO=134,SET=135;
 const pulls=L=>{const at=e=>{const r=L.box.getBoundingClientRect();return[Math.round((e.clientX-r.left)/scale),Math.round((e.clientY-r.top)/scale)]};let from=null;
  L.box.addEventListener('pointerdown',e=>{const a=e.target.act;if(e.button||e.pointerType!=='mouse'||a!==PART&&a!==NEW_PART)return;from=at(e);m.code_point(...from,5)});
  L.box.addEventListener('pointermove',e=>{if(!from)return;const p=at(e);if(!L.slid){if(Math.abs(p[0]-from[0])+Math.abs(p[1]-from[1])<5)return;L.slid=true;L.box.setPointerCapture(e.pointerId)}m.code_point(...p,6);soon()});

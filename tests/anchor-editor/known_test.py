@@ -15,7 +15,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 LEFT_OUT = {
     "trust", "read_file", "write_file", "write_html_file", "write_log_file", "write_csv_file",
     "workspace_open", "workspace_read_file", "workspace_close", "host_directory",  # taken out of the language
-    "unmark", "build_source_pins", "os_random_bytes", "json_text", "file_bytes", "tcp_receive", "udp_receive",
+    "unmark", "build_source_pins", "os_random_bytes", "json_text", "file_bytes", "tcp_receive", "udp_receive", "net_bytes",
     "dir_write_c", "dir_write_asm", "dir_write_cap", "dir_write_exec", "arg_write_c",
     "c_ident", "c_digits", "c_string",  # only for pinned files
     "Bytes", "ByteBuffer", "ByteInt",  # types

@@ -45,6 +45,7 @@ export const int DO_HUSH = 17;
 export const int DO_LANGUAGE = 40;
 export const int DO_CARDS = 18;
 export const int DO_FACT = 20;
+export const int DO_LEVEL = 41;
 
 export struct Halyard {
     int kind;               // what hangs first, or HANG_NONE
@@ -79,7 +80,7 @@ export int icon_of(int verb) {
     if (verb == DO_SEND || verb == DO_POST) { return ICON_SEND; } if (verb == DO_TAKE || verb == DO_EMPTY) { return ICON_TAKE; } if (verb == DO_OPEN) { return ICON_OPEN; }
     if (verb == DO_AWAY) { return ICON_AWAY; } if (verb == DO_SHUT) { return ICON_CLOSE; } if (verb == DO_GIVE) { return ICON_GIVE; } if (verb == DO_WRITE) { return ICON_WRITE; }
     if (verb == DO_CALL) { return ICON_CALL; } if (verb == DO_CHECK) { return ICON_CHECK; } if (verb == DO_HOME) { return ICON_HOME; } if (verb == DO_PICTURE) { return ICON_PICTURE; }
-    if (verb == DO_HUSH) { return ICON_HUSH; } if (verb == DO_LANGUAGE) { return ICON_LANGUAGE; } if (verb == DO_CARDS) { return ICON_SHOW; } if (verb == DO_FACT) { return ICON_BOAT; }
+    if (verb == DO_LEVEL) { return ICON_LOCK; } if (verb == DO_HUSH) { return ICON_HUSH; } if (verb == DO_LANGUAGE) { return ICON_LANGUAGE; } if (verb == DO_CARDS) { return ICON_SHOW; } if (verb == DO_FACT) { return ICON_BOAT; }
     return ICON_WAVES;
 }
 
@@ -119,8 +120,9 @@ export List<Choice> offered(Desk d) {
 }
 
 void offer_thing(Desk d, List<Choice> l, int i, int act, int n, string row) {
-    Thing t = d.items[i].t;
-    offer(l, act, n, taint(t.name), d.words.two("{0}, {1}", d.words.of(kind_word(t.kind)), d.words.of(locker_name(d.items[i].locker))), HANG_THING, i, row);
+    Thing t = d.items[i].t; Tainted line = d.words.two("{0}, {1}", d.words.of(kind_word(t.kind)), d.words.of(locker_name(d.items[i].locker)));
+    if (d.level > LEVEL_OS) { line = d.words.two("{0}, {1}", taint(level_short(d.items[i].level)), line); }      // else they are all alike
+    offer(l, act, n, taint(t.name), line, HANG_THING, i, row);
 }
 
 void first_choices(Desk d, List<Choice> l) {
@@ -130,27 +132,31 @@ void first_choices(Desk d, List<Choice> l) {
         for (int i = 0; i < d.items.len(); i += 1) { if (!had[i] && d.items[i].t.days == day) { had[i] = true; offer_thing(d, l, i, ACT_HANG, HANG_THING * 1000 + i, "Things"); } }
     }
     for (int i = 0; i < PROGRAMS; i += 1) {
+        if (!d.has(i)) { continue; }
         string line = "Not running"; if (d.wins[i].up) { line = "Running"; }
         offer(l, ACT_HANG, HANG_PROGRAM * 1000 + i, d.words.of(program_name(i)), d.words.of(line), HANG_PROGRAM, i, "Programs");
     }
-    for (int i = 0; i < CONTACTS; i += 1) { if (!d.talk.knows(i)) { continue; } offer(l, ACT_HANG, HANG_PERSON * 1000 + i, taint(contact_name(i)), d.words.of("In Aldis"), HANG_PERSON, i, "People"); }
+    for (int i = 0; i < CONTACTS; i += 1) { if (!d.has(AT_ALDIS) || !d.talk.knows(i)) { continue; } offer(l, ACT_HANG, HANG_PERSON * 1000 + i, taint(contact_name(i)), d.words.of("In Aldis"), HANG_PERSON, i, "People"); }
     if (d.mic || d.cam) { offer(l, ACT_VERB, DO_HUSH, d.words.of("Stop listening"), d.words.of("Turns the microphone and camera off"), HANG_NONE, ICON_HUSH, "This screen"); }
     offer(l, ACT_VERB, DO_HOME, d.words.of("Home screen"), d.words.of("Puts every window away"), HANG_NONE, ICON_HOME, "This screen");
     offer(l, ACT_VERB, DO_PICTURE, d.words.of("Change picture"), d.words.of("What is behind everything"), HANG_NONE, ICON_PICTURE, "This screen");
     if (d.packs.len() > 0) { offer(l, ACT_VERB, DO_LANGUAGE, d.words.of("Language"), d.words.of("What Schooner speaks"), HANG_NONE, ICON_LANGUAGE, "This screen"); }
     if (d.moving) { offer(l, ACT_VERB, DO_MOVE, d.words.of("Keep it still"), d.words.of("The picture stops moving"), HANG_NONE, ICON_STILL, "This screen"); }
     else { offer(l, ACT_VERB, DO_MOVE, d.words.of("Let it move"), d.words.of("The picture moves again"), HANG_NONE, ICON_WAVES, "This screen"); }
-    if (d.cards() > 0) { offer(l, ACT_VERB, DO_CARDS, d.words.of("Turn the cards off"), d.words.of("Above the programs"), HANG_NONE, ICON_AWAY, "This screen"); }
-    else { offer(l, ACT_VERB, DO_CARDS, d.words.of("Turn the cards on"), d.words.of("Above the programs"), HANG_NONE, ICON_SHOW, "This screen"); }
+    if (d.level <= LEVEL_OS) {
+        if (d.cards() > 0) { offer(l, ACT_VERB, DO_CARDS, d.words.of("Turn the cards off"), d.words.of("Above the programs"), HANG_NONE, ICON_AWAY, "This screen"); }
+        else { offer(l, ACT_VERB, DO_CARDS, d.words.of("Turn the cards on"), d.words.of("Above the programs"), HANG_NONE, ICON_SHOW, "This screen"); }
+    }
     string fact = "Show the ship fact"; if (d.fact_on) { fact = "Hide the ship fact"; }
     offer(l, ACT_VERB, DO_FACT, d.words.of(fact), d.words.of("A new one every day"), HANG_NONE, ICON_BOAT, "This screen");
+    offer(l, ACT_VERB, DO_LEVEL, d.words.of("Sign in at another level"), taint(level_name(d.level)), HANG_NONE, ICON_LOCK, "This screen");
 }
 
 void thing_verbs(Desk d, List<Choice> l, int i) {
     offer_verb(d, l, DO_SHOW, "Show it in My things", "Who can open it, and its history");
     offer_verb(d, l, DO_READ, "Let a program read it", "You choose which one");
-    if (can_be_changed(d.items[i].t.kind)) { offer_verb(d, l, DO_CHANGE, "Let a program change it", "Old versions are kept"); }
-    offer_verb(d, l, DO_SEND, "Send someone a copy", "Sealed, by Aldis");
+    if (can_be_changed(d.items[i].t.kind) && d.own(i)) { offer_verb(d, l, DO_CHANGE, "Let a program change it", "Old versions are kept"); }
+    if (d.has(AT_ALDIS)) { offer_verb(d, l, DO_SEND, "Send someone a copy", "Sealed, by Aldis"); }
     int n = 0; for (int p = 0; p < PROGRAMS; p += 1) { if (d.holds(p, i)) { n += 1; } }
     if (n == 1) { offer_verb(d, l, DO_TAKE, "Take it back", "One program can open it"); }
     if (n > 1) { offer_said(l, DO_TAKE, d.words.of("Take it back"), d.words.one("{0} programs can open it", counted(n))); }
@@ -185,6 +191,7 @@ void with_choices(Desk d, List<Choice> l) {
     Halyard y = d.line; int v = y.verb;
     if (v == DO_READ || v == DO_CHANGE || v == DO_TAKE) {
         for (int p = AT_ALDIS; p < PROGRAMS; p += 1) {
+            if (!d.has(p)) { continue; }
             bool has = d.holds(p, y.what); string line = "To send it to someone";
             if (p == AT_LETTERS) { line = "To attach it to your letter"; } if (p == AT_DRAFTING) { line = "To look at it"; } if (p == AT_PHOTOS) { line = "To look at it"; } if (p == AT_ANCHOR) { line = "To look at the code"; }
             if (v == DO_TAKE) {
@@ -333,6 +340,7 @@ void carry_out(Desk d) {
     if (v == DO_CALL) { d.open(AT_ALDIS); talk_act(d, ACT_CALL, a); }
     if (v == DO_CHECK) { d.open(AT_ALDIS); talk_act(d, ACT_CHECK, a); }
     if (v == DO_HOME) { d.act(ACT_HOME, 0); }
+    if (v == DO_LEVEL) { d.act(ACT_LEVELS, 0); }
     if (v == DO_LANGUAGE) { d.raise_sheet(SHEET_LANGUAGE, 0); }
     if (v == DO_PICTURE) { d.raise_sheet(SHEET_PICTURE, 0); }
     if (v == DO_MOVE) { d.moving = !d.moving; }

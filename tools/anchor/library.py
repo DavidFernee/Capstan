@@ -62,7 +62,7 @@ def known_in(path):
                 inside = m.group(1)
         else:
             kept = ""
-            if inside and re.match(r"    (?!private |policy |return |if |for |while |let )[\w<>?, ]+ \w+\(.*\) \{", line):
+            if inside and re.match(r"    (?! |private |policy |return |if |for |while |let )[\w<>?, ]+ \w+\(.*\) \{", line):
                 rows.append((inside, said_in(line), what))
         note = []
     return rows

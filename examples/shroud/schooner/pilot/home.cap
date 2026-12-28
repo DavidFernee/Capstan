@@ -128,20 +128,23 @@ export void draw_fact(Screen s) {
 
 // ---- the shelf ------------------------------------------------------------------------
 
-export int shelf_w(Desk d) { if (d.narrow()) { return d.w; } return 700; }
+export int shelf_w(Desk d) { if (d.narrow()) { return d.w; } if (d.level > LEVEL_OS) { return 400; } return 700; }
 
 export void draw_shelf(Screen s) {
     Desk d = s.d;
     int w = shelf_w(d);
     s.start(w, SHELF_H);
-    int n = PROGRAMS + 1;
-    if (d.narrow()) { s.flood(0, 12, w, SHELF_H - 12, INK_DARK); n = PROGRAMS; }
+    int most = 0; for (int i = 0; i < PROGRAMS; i += 1) { if (d.has(i)) { most += 1; } }
+    int n = most + 1;
+    if (d.narrow()) { s.flood(0, 12, w, SHELF_H - 12, INK_DARK); n = most; }
     else { s.p.rounded(0, 0, w, SHELF_H - 10, 14, 0xF00A1E28); s.p.outline(0, 0, w, SHELF_H - 10, 14, 8, 0xFF2F505C); }
     int cell = (w - 20) / n;
     int top = 8; int size = 52;
     if (d.narrow()) { top = 18; size = 44; }
+    int k = 0;
     for (int i = 0; i < PROGRAMS; i += 1) {
-        int mid = 10 + cell * i + cell / 2;
+        if (!d.has(i)) { continue; }
+        int mid = 10 + cell * k + cell / 2; k += 1;
         Win v = d.wins[i];
         bool front = d.front() == i;
         if (front) { s.p.rounded(mid - cell / 2 + 4, top - 4, cell - 8, size + 30, 9, 0xFF1D3D49); }
@@ -155,8 +158,8 @@ export void draw_shelf(Screen s) {
         s.spotting(mid - cell / 2 + 4, top - 4, cell - 8, size + 30, ACT_OPEN, i, said, front);
     }
     if (!d.narrow()) {
-        int mid = 10 + cell * PROGRAMS + cell / 2;
-        s.p.area(10 + cell * PROGRAMS, 18, 1, 52, 0xFF2F505C);
+        int mid = 10 + cell * most + cell / 2;
+        s.p.area(10 + cell * most, 18, 1, 52, 0xFF2F505C);
         badge(s.p, "Find", mid - size / 2, top, size);
         s.p.say("Find", mid, top + size + 17, SANS_BOLD, 122, 0xFFE8EFEC, AT_MIDDLE);
         s.spot(mid - cell / 2 + 4, top - 4, cell - 8, size + 30, ACT_FOUND, 0, "Find something", false);
@@ -180,7 +183,10 @@ export void draw_rail(Screen s) {
     s.spot(6, 3, 90, 30, ACT_MENU, 0, "Schooner’s menu", open);
     if (!d.narrow() || (d.w >= 388 && !d.mic && !d.cam)) { int home = 34; icon(p, ICON_HOME, 105, 7, 23, WHITE, LANTERN); if (!d.narrow()) { p.say("Home", 133, 23, SANS_BOLD, 134, WHITE, AT_LEFT); home = 76; } s.spot(100, 3, home, 30, ACT_HOME, 0, "Go to the home screen", false); }
     int mid = d.w / 2;
-    if (d.sheet != SHEET_NONE && !open) { p.say("Schooner is asking", mid, 23, SANS_BOLD, 130, LANTERN, AT_MIDDLE); }
+    if (d.sheet != SHEET_NONE && !open) {
+        if (d.narrow() && !d.mic && !d.cam) { mid = (d.w + 100) / 2; if (d.w < 388) { mid = (d.w + 60) / 2; } }      // clear of the level
+        p.say("Schooner is asking", mid, 23, SANS_BOLD, 130, LANTERN, AT_MIDDLE);
+    }
     else if (d.mic || d.cam) {
         // A program using the microphone or camera cannot hide it.
         string can = "Aldis can hear you"; int half = 88;
@@ -191,11 +197,20 @@ export void draw_rail(Screen s) {
         s.ringing(s.of("Stop"), s.one("{0}. Stop it", s.of(can)), mid + half - 34, 6, 52, 24, LANTERN, ACT_HUSH, 0);
     } else {
         // On a phone it stands between the buttons and the time, in fewer words if it must.
-        string quiet = "Nothing can hear or see you"; if (d.narrow()) { mid = (d.w + 56) / 2; if (d.w < 372) { quiet = "No one can hear"; mid = (d.w + 20) / 2; } else if (d.w < 388) { mid = (d.w + 18) / 2; } }
+        string quiet = "Nothing can hear or see you"; if (d.narrow()) { quiet = "No one can hear"; mid = (d.w + 100) / 2; if (d.w < 388) { mid = (d.w + 60) / 2; } }
         p.say(quiet, mid, 23, SANS, 126, PALE, AT_MIDDLE);
     }
     // On the narrowest screens the sign matters more than the time.
     if (d.w >= 372 || (!d.mic && !d.cam)) { p.saying(d.clock(), d.w - 18, 23, SANS_BOLD, 134, WHITE, AT_RIGHT); }
+    // The level somebody is signed in at. On a phone it gives way to the sign that Aldis is listening, which is only ever at the usual one.
+    if (!d.narrow() || (!d.mic && !d.cam)) {
+        string level = level_short(d.level); int lw = 40; int lx = 142; if (d.w < 388) { lx = 100; }
+        if (d.w >= 900) { level = level_name(d.level); lw = 136; if (d.level > LEVEL_OS) { lw = 100; } }
+        if (!d.narrow()) { lx = d.w - 138 - lw; }
+        int plate_ = 0xFF1D3D49; if (d.level > LEVEL_OS) { plate_ = 0xFF1F5FA8; }
+        p.rounded(lx, 7, lw, 23, 6, plate_); p.saying(taint(level), lx + lw / 2, 23, SANS_BOLD, 122, WHITE, AT_MIDDLE);
+        s.spotting(lx, 4, lw, 29, ACT_LEVELS, 0, s.one("Signed in at {0}. Press to change the level", taint(level_name(d.level))), d.sheet == SHEET_LEVEL);
+    }
     if (!d.narrow()) {
         p.outline(d.w - 124, 13, 24, 11, 3, 12, PALE);
         p.area(d.w - 122, 15, 16, 7, PALE);

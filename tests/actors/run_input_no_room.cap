@@ -1,0 +1,59 @@
+// spec: concurrency.actors
+// run: 0
+// stdin: long 900000
+// Concurrency P5: a line that the heap of the actor that asked has no room for is refused (CWE-400).
+actor struct Small limits { heap: 512 * 1024 } {
+    Reply<int>? done;
+    new () { self.done = none; }
+    behaviour read(Reply<int> r) {
+        if (let old = self.done) { old.refuse(); }
+        if (start_read_line(1000000, reply_to(line)) == StartOutcome.Started) {
+            self.done = r;
+        } else {
+            r.refuse();
+            self.done = none;
+        }
+    }
+    behaviour line(Answer<Tainted?> a) {
+        int found = 3;
+        match (a) {
+            case Value(_line) {}
+            case Refused(why) {
+                match (why) {
+                    case ReceiverHeapFull { found = 0; }
+                    case Declined {}
+                    case Stopped {}
+                }
+            }
+        }
+        if (let r = self.done) { r.answer(found); }
+        self.done = none;
+    }
+}
+
+actor struct Main {
+    new (Budget budget) {
+        set_exit_status(9);
+        if (let b = budget.take_for(Small)) {
+            match (spawn Small() with b) {
+                case Spawned(link) {
+                    if (let c = link.credit()) {
+                        match (c.read(reply_to(told))) {
+                            case Sent {}
+                            case Refused(credit, kept, _why) { kept.release(); credit.give_back(); }
+                        }
+                    }
+                    link.release();
+                }
+                case Refused(back, _kept, _why) { back.give_back(); }
+            }
+        }
+        budget.give_back();
+    }
+    behaviour told(Answer<int> a) {
+        match (a) {
+            case Value(n) { set_exit_status(n); }
+            case Refused(_why) { set_exit_status(5); }
+        }
+    }
+}

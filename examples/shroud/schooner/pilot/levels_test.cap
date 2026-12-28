@@ -1,0 +1,84 @@
+// Whether a sign-in learns nothing of the levels above it: two computers that differ only in what lies up there must look and
+// answer alike, before anybody signs in higher, after somebody has, and at every press between. And that what lies below is only
+// read from above.   sh levels_test.sh
+
+Tainted? latin_face(Directory d, string name) { if (let p = validate_name(name + "-Latin.ttf")) { return dir_read(d, p, 262144); } return none; }
+
+Tainted int layer_sum(Screen s, Layer l) {
+    draw(s, l.id); Tainted int a = l.id * 7 + l.x * 11 + l.y * 13 + l.w * 17 + l.h; List<Tainted int> px = s.p.cv.pm.px;
+    for (int i = 0; i < l.w * DOTS * l.h * DOTS; i += 1) { a = (a * 31 + px[i]) & 0xFFFFFFFFFFFF; }
+    for (int i = 0; i < s.spots.len(); i += 1) { Spot p = s.spots[i]; a = (a * 31 + p.x * 7 + p.y * 11 + p.act * 19 + p.n) & 0xFFFFFFFFFFFF; List<Tainted int> b = tainted_bytes(p.label); for (int k = 0; k < b.len(); k += 1) { a = (a * 31 + b[k]) & 0xFFFFFFFFFFFF; } }
+    return a;
+}
+Tainted int screen_sum(Screen s) { Tainted int a = 1; List<Layer> l = layers(s); for (int i = 0; i < l.len(); i += 1) { a = (a * 31 + layer_sum(s, l[i])) & 0xFFFFFFFFFFFF; } return a; }
+
+void enter_level(Screen s, int level) { press(s, ACT_LEVELS, 0); press(s, ACT_LEVEL, level); press(s, ACT_SHEET_YES, 0); }
+
+int wrong(bool right, string what) { if (right) { return 0; } println("WRONG: " + what); return 1; }
+
+// The same presses on both, chosen from what the first shows.
+int alike(Screen a, Screen b, int seed, int steps) {
+    Dice r = dice(seed); int bad = 0; string after = "the start";
+    for (int i = 0; i < steps && bad == 0; i += 1) {
+        if (screen_sum(a) != screen_sum(b)) { println($"WRONG: step {i}, after {after}: the two look different"); bad += 1; }
+        List<Layer> l = layers(a); List<Spot> all = new List<Spot>();
+        for (int k = 0; k < l.len(); k += 1) { if (a.d.sheet != SHEET_NONE && l[k].id != LAYER_SHEET && l[k].id != LAYER_RAIL) { continue; } draw(a, l[k].id); for (int j = 0; j < a.spots.len(); j += 1) { all.push(a.spots[j]); } }
+        int k = r.below(12);
+        if (k == 0) { type(a, 1, taint("sp"), 2); type(b, 1, taint("sp"), 2); type(a, 7, taint("w"), 1); type(b, 7, taint("w"), 1); after = "typing"; continue; }
+        if (k == 1) { roll(a, a.d.front(), 100, 120); roll(b, b.d.front(), 100, 120); after = "rolling"; continue; }
+        // Not into the level above: there the two are meant to differ.
+        Spot p = all[r.below(all.len())]; int act = p.act; int n = p.n; if (act == ACT_LEVEL && n == LEVEL_P) { n = LEVEL_S; }
+        press(a, act, n); press(b, act, n); after = $"{act} {n}";
+    }
+    return bad;
+}
+
+bool names_it(Screen s, string name) {
+    List<Layer> l = layers(s); List<Tainted int> want = tainted_bytes(taint(name));
+    for (int i = 0; i < l.len(); i += 1) { draw(s, l[i].id); for (int k = 0; k < s.spots.len(); k += 1) { if (has_words(s.spots[k].label, want)) { return true; } } }
+    return false;
+}
+
+int both(Screen a, Screen b, int seed) {
+    b.shelf = new List<Item>(); int bad = alike(a, b, seed, 70);
+    // Somebody signs in higher on both, works there, and leaves: below, the two are alike again.
+    press(a, ACT_SHEET_NO, 0); press(b, ACT_SHEET_NO, 0); press(a, ACT_SHEET_NO, 0); press(b, ACT_SHEET_NO, 0);
+    Tainted int before = screen_sum(a);
+    enter_level(a, LEVEL_P); enter_level(b, LEVEL_P);
+    bad += wrong(a.d.level == LEVEL_P && a.d.items.len() == b.d.items.len() + 5, "the higher level should show its own things as well");
+    press(a, ACT_FOUND, 0); press(a, ACT_VIEW, 1); press(a, ACT_LOCKER, 3);
+    bad += wrong(names_it(a, "Tax return") && names_it(a, "Boat costs"), "from above, both levels should be seen");
+    press(a, ACT_CARRY, 1); press(a, ACT_OPEN, AT_ALDIS); press(a, ACT_CALL, 0);
+    bad += wrong(!a.d.wins[AT_ALDIS].up && !a.d.wins[AT_LETTERS].up && !a.d.mic, "nothing that sends should open up here");
+    // Nor does Anchor, and what the compiler was asked below is answered below.
+    press(a, ACT_OPEN, AT_ANCHOR); code_typed(a, taint("x"), true); Tainted none_ = code_copied(a, false);
+    bool deaf = false; if (none_.len() == 0) { deaf = true; }
+    bad += wrong(!a.d.wins[AT_ANCHOR].up && !code_key(a, 1, 0) && deaf && code_serial(a) == a.below[0].work.serial, "Anchor should be neither open nor typed in up here");
+    a.d.give(0, AT_DRAFTING, MAY_CHANGE, ""); a.d.give(35, AT_DRAFTING, MAY_CHANGE, "");
+    bad += wrong(a.d.holds(AT_DRAFTING, 0) && !a.d.may_change(AT_DRAFTING, 0) && a.d.may_change(AT_DRAFTING, 35), "a lower thing can only be read, and one of this level can be changed");
+    press(a, ACT_SINK, 80); int was = a.sitting;
+    enter_level(a, LEVEL_S); bad += wrong(a.d.refused && a.d.level == LEVEL_P && a.sitting == was, "SECRET should be refused");
+    press(a, ACT_SHEET_NO, 0); enter_level(a, LEVEL_OS); enter_level(b, LEVEL_OS);
+    bad += wrong(a.d.level == LEVEL_OS && a.below.len() == 0 && a.sitting == was + 1, "leaving should end the higher sign-in");
+    bool same = false; if (screen_sum(a) == before) { if (screen_sum(b) == before) { same = true; } }
+    bad += wrong(same, "what was done above can be seen below");
+    // Every level that can't be had gets one answer.
+    enter_level(a, LEVEL_S); Tainted int one = screen_sum(a); press(a, ACT_SHEET_NO, 0);
+    press(a, ACT_LEVELS, 0); press(a, ACT_LEVEL, LEVEL_TS); press(a, ACT_SHEET_YES, 0); bad += wrong(a.d.refused, "TOP SECRET should be refused"); a.d.sheet_pick = LEVEL_S;
+    bool one_answer = false; if (screen_sum(a) == one) { one_answer = true; } bad += wrong(one_answer, "two refusals differ"); press(a, ACT_SHEET_NO, 0);
+    // Found in the list the higher things were in, then in all of it.
+    press(a, ACT_FOUND, 0); press(b, ACT_FOUND, 0); press(a, ACT_VIEW, 1); press(b, ACT_VIEW, 1); press(a, ACT_LOCKER, 3); press(b, ACT_LOCKER, 3);
+    bad += wrong(names_it(a, "Boat costs") && !names_it(a, "Tax return") && !names_it(a, "PROTECTED"), "a higher name or level shows below");
+    return bad + alike(a, b, seed + 1, 40);
+}
+
+int main() {
+    if (let d = host_arg_directory(0, "read")) { if (let sans = latin_face(d, "Figtree-Medium")) { if (let bold = latin_face(d, "Figtree-Bold")) { if (let prose = latin_face(d, "Newsreader-Text")) {
+        int bad = 0;
+        if (let a = open_screen(1280, 800, 1360 * 820, sans, bold, prose, taint(""))) { if (let b = open_screen(1280, 800, 1360 * 820, sans, bold, prose, taint(""))) { bad += both(a, b, 21); } }
+        if (let a = open_screen(390, 760, 1360 * 820, sans, bold, prose, taint(""))) { if (let b = open_screen(390, 760, 1360 * 820, sans, bold, prose, taint(""))) { bad += both(a, b, 4); } }
+        if (bad == 0) { println("levels: every check passed"); return 0; }
+        return 1;
+    } } } }
+    println("The fonts could not be read"); return 1;
+}

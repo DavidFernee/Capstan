@@ -43,7 +43,8 @@ export Screen? open_screen(int w, int h, int most, Tainted sans, Tainted bold, T
     prints.push(blank(1, 1));               // where the lighthouse keeper goes, if there is one
     Pixmap one = blank(1, 1);
     Screen s = new Screen{d: new_desk(w, h), fonts: fonts, dots: new List<Tainted int>(most * DOTS * DOTS, 0), p: new Pen{cv: new_canvas(one), fonts: fonts, words: plain_words()}, spots: new List<Spot>(), lo: 0, hi: 0, part: none, prints: prints, photos: new List<Pixmap>(), faces: faces_from(faces),
-        easel: new List<Tainted int>(KEEP_SIZE * KEEP_SIZE * DOTS * DOTS, 0), kept: new List<Tainted int>(KEEP * KEEP_SIZE * KEEP_SIZE * DOTS * DOTS, 0), kept_as: new List<int>(KEEP, -1), keep_next: 0};
+        easel: new List<Tainted int>(KEEP_SIZE * KEEP_SIZE * DOTS * DOTS, 0), kept: new List<Tainted int>(KEEP * KEEP_SIZE * KEEP_SIZE * DOTS * DOTS, 0), kept_as: new List<int>(KEEP, -1), keep_next: 0,
+        shelf: upper_shelf(), below: new List<Desk>(), sitting: 0};
     return s;
 }
 
@@ -183,7 +184,23 @@ export void draw_ahead(Screen s, int sheet, int y, int h) {
 // The page today's fact comes from. ACT_FACT_OPEN asks whoever shows the screens to open it in the browser; nothing else does.
 export string fact_source(Screen s) { return ship_fact(s.d.date).at; }
 
-export void press(Screen s, int act, int n) { s.d.act(act, n); }
+export void press(Screen s, int act, int n) { s.d.act(act, n); if (s.d.go >= 0) { sign_in(s, s.d.go); } }
+
+// Signs in at a level, or leaves for the one below. A higher sign-in is a desk of its own: what is open below isn't told, and goes on
+// as it was. Leaving ends it, with all that was opened there. (The rules: docs/schooner/RFC-schooner-file-visibility.md, #1477. Who it is
+// isn't checked: this is a pilot.)
+void sign_in(Screen s, int level) {
+    Desk d = s.d; d.go = -1;
+    if (level < d.level && s.below.len() > 0) {
+        Desk low = s.below[0]; s.below = new List<Desk>(); machine_facts(d, low); s.d = low; s.sitting += 1; return;
+    }
+    // One answer, whether somebody isn't cleared for it or the computer isn't made for it.
+    if (level != LEVEL_P || d.level != LEVEL_OS) { d.refused = true; d.sheet_dirty = true; return; }
+    d.lower_sheet(); s.below.push(d); s.d = desk_above(d, s.shelf); s.sitting += 1;
+}
+// Changes whenever somebody signs in at another level or leaves it. Whoever shows the screens must then forget every picture it keeps,
+// closed windows too, before it shows anything: they are of another level.
+export int sitting(Screen s) { return s.sitting; }
 export void screen_size(Screen s, int w, int h) { s.d.size(w, h); }
 export void move(Screen s, int prog, int x, int y) { if (prog >= 0 && prog < PROGRAMS) { s.d.move(prog, x, y); } }
 export void roll(Screen s, int prog, int x, int by) { if (prog == LAYER_SHEET && s.d.sheet == SHEET_MENU) { menu_roll(s.d, by); return; } s.d.roll(prog, x, by); }
@@ -192,30 +209,35 @@ export bool later(Screen s) { bool more = talk_later(s.d); return anchor_later(s
 
 // Anchor's code, where a display does the typing itself. `where` 10 to 13 in type() are its boxes; what follows is for the
 // code. A key is one of anchor_rules.cap's CODE_, with WITH_ added up; the answer says whether it was wanted.
-export void code_typed(Screen s, Tainted words, bool letters) { if (words.len() <= 60000) { anchor_typed(s.d, words, letters); } }
-export bool code_key(Screen s, int key, int with) { return anchor_key(s.d, key, with); }
+// Above the usual level there is no Anchor: nothing typed or pressed there reaches it, and what the compiler or Claude was still
+// working out goes to the desk that asked.
+bool codes(Screen s) { return s.d.has(AT_ANCHOR); }
+Desk coder(Screen s) { if (!codes(s) && s.below.len() > 0) { return s.below[0]; } return s.d; }
+export void code_typed(Screen s, Tainted words, bool letters) { if (codes(s) && words.len() <= 60000) { anchor_typed(s.d, words, letters); } }
+export bool code_key(Screen s, int key, int with) { return codes(s) && anchor_key(s.d, key, with); }
 // Where the pointer pressed or rests, in points from the window's corner. `how` is a POINT_, or -1 when it only rests there.
 export void code_point(Screen s, int x, int y, int how) {
+    if (!codes(s)) { return; }
     if (how >= POINT_PULL) { studio_point(s.d, x, y, how); return; }
     List<int> at = place_at(s, x, y);
     if (how < 0) { anchor_hover(s.d, at[0], at[1]); } else if (at[0] >= 0) { anchor_pointed(s.d, at[0], at[1], how); }
 }
-export Tainted code_copied(Screen s, bool cut) { return anchor_copied(s.d, cut); }
-export void code_roll(Screen s, int x, int y, int by, int side) { anchor_roll(s.d, x, y, by, side); }
+export Tainted code_copied(Screen s, bool cut) { if (!codes(s)) { return taint(""); } return anchor_copied(s.d, cut); }
+export void code_roll(Screen s, int x, int y, int by, int side) { if (codes(s)) { anchor_roll(s.d, x, y, by, side); } }
 // The compiler is the display's to run, if it has one. code_job() says what to do next, a JOB_; code_text() gives the files, and code_serial()
 // a number to hand back with what came of it: read_report() in lib/anchor/insight.cap says in what form. What is untrusted may follow a byte 2,
 // as read_marks() says.
-export int code_job(Screen s) { return anchor_job(s.d); }
-export int code_serial(Screen s) { return s.d.work.serial; }
-export Tainted code_text(Screen s, int job) { return job_text(s.d, job); }
-export void code_done(Screen s, int job, int serial, Tainted answer) { job_done(s.d, job, serial, answer); }
+export int code_job(Screen s) { return anchor_job(coder(s)); }
+export int code_serial(Screen s) { return coder(s).work.serial; }
+export Tainted code_text(Screen s, int job) { return job_text(coder(s), job); }
+export void code_done(Screen s, int job, int serial, Tainted answer) { job_done(coder(s), job, serial, answer); }
 // Whether the display can really pass words to Claude; what the person pressed Send on, or nothing; and what came back.
-export void code_keys(Screen s, bool mac) { s.d.work.mac = mac; }
-export void claude_here(Screen s, bool real) { s.d.work.real = real; s.d.wins[AT_ANCHOR].dirty = true; }
-export Tainted claude_asked(Screen s) { return anchor_posted(s.d); }
-export void claude_answered(Screen s, Tainted words) { anchor_answer(s.d, words); }
+export void code_keys(Screen s, bool mac) { coder(s).work.mac = mac; }
+export void claude_here(Screen s, bool real) { Desk d = coder(s); d.work.real = real; d.wins[AT_ANCHOR].dirty = true; }
+export Tainted claude_asked(Screen s) { return anchor_posted(coder(s)); }
+export void claude_answered(Screen s, Tainted words) { anchor_answer(coder(s), words); }
 // Which Anchor shows: OVER_ if a box is open over the code, for whoever moves the keyboard to it.
-export int code_over(Screen s) { return s.d.work.over; }
+export int code_over(Screen s) { if (!codes(s)) { return OVER_NONE; } return s.d.work.over; }
 export void put_time(Screen s, int minutes, int weekday, int date, int month) {
     if (date != s.d.date) { s.d.fact_dirty = true; }
     s.d.minutes = clamp(minutes, 0, 1439);

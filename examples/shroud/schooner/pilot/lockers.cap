@@ -42,6 +42,10 @@ void sidebar(Screen s, int h) {
     s.p.say("Where it came from", 24, y + 20, SANS_BOLD, 122, GREY, AT_LEFT);
     y += 48;
     for (int i = 0; i < 4; i += 1) { side_row(s, origin_name(i), BY_ORIGIN + i, y, i); y += 33; }
+    // Of this level's own share, so that it says nothing of any other.
+    if (h - 48 < y) { return; }
+    s.p.say("Space used at this level", 24, h - 40, SANS_BOLD, 122, GREY, AT_LEFT);
+    s.p.saying(s.two("{0} of {1}", s.d.words.amount(space_used(s.d.level)), s.d.words.amount(space_share(s.d.level))), 24, h - 20, SANS, 134, NAVY, AT_LEFT);
 }
 
 Tainted came_from(Desk d, Thing t) {
@@ -74,11 +78,13 @@ void find_bar(Screen s, List<Tainted int> cps, int at, int x, int y) {
     quick_rect(s.p.cv, rect(cx, pts(y - 14), 3 * FX, pts(18)), 0xFFC2541E);
 }
 
+string holds_up_to(int level) { if (level == LEVEL_P) { return "Holds up to PROTECTED"; } return "Holds up to OFFICIAL: Sensitive"; }
+
 export void draw_files(Screen s) {
     Desk d = s.d;
     Win v = d.wins[AT_FILES];
     s.start(v.w, v.h);
-    s.band(AT_FILES, "Holds up to OFFICIAL: Sensitive");
+    s.band(AT_FILES, holds_up_to(d.level));
     bool one = d.narrow();
     if (one && d.picked >= 0) { facts(s, 0, v.w, v.h); return; }
     int x = 0; int right = v.w;
@@ -133,12 +139,13 @@ export void draw_files(Screen s) {
         int cx = in_x + (n % cols) * step;
         n += 1;
         if (y > foot || y + rise < y0) { continue; }
-        Tainted said = s.d.words.three("{0}, {1}, {2}", taint(t.name), s.of(kind_word(t.kind)), came_from(d, t));
+        Tainted said = s.d.words.three("{0}, {1}, {2}", taint(t.name), s.of(kind_word(t.kind)), came_from(d, t)); said = s.two("{0}. {1}", said, taint(level_name(d.items[i].level)));
         if (d.rows) { file_row(s, i, in_x, y, room, one); s.spotting(in_x - 8, y - 6, room + 16, 44, ACT_PICK, i, said, d.picked == i); continue; }
         if (d.picked == i) { s.p.rounded(cx - 8, y - 8, pic + 16, rise - 4, 9, CHOSEN); }
         s.likeness(i, cx, y, pic, ph);
         s.p.outline(cx, y, pic, ph, 0, 7, 0xFFB4C3C2);
         held_by(s, i, cx + pic - 4, y + ph - 22);
+        level_chip(s, d.items[i].level, cx + 4, y + ph - 20);
         s.fitting(taint(t.name), cx, y + ph + 21, pic, SANS_BOLD, 142, NAVY);
         origin_sign(s.p, t.from, cx * 10 + 42, (y + ph + 35) * 10);
         s.fitting(came_from(d, t), cx + 13, y + ph + 40, pic - 13, SANS, 126, GREY);
@@ -172,7 +179,8 @@ void file_row(Screen s, int i, int x, int y, int room, bool one) {
     else { s.p.area_t((x - 2) * 10, (y + 39) * 10, (room + 4) * 10, 7, RULE); }
     s.likeness(i, x, y, 40, 32); s.p.outline(x, y, 40, 32, 0, 7, 0xFFB4C3C2);
     int name = room * 42 / 100 - 52; if (one) { name = room - 170; }
-    s.fitting(taint(it.t.name), x + 54, y + 21, name, SANS_BOLD, 142, NAVY);
+    s.fitting(taint(it.t.name), x + 54, y + 21, name - 36, SANS_BOLD, 142, NAVY);
+    level_chip(s, it.level, x + 54 + name - 30, y + 9);
     int fx_ = x + 54 + name + 14;
     origin_sign(s.p, it.t.from, fx_ * 10, (y + 16) * 10);
     s.fitting(came_from(s.d, it.t), fx_ + 12, y + 21, 96, SANS, 132, GREY);
@@ -248,15 +256,20 @@ void facts(Screen s, int x, int w, int h) {
         s.ringing(s.of("Take back"), s.one("Take it back from {0}", s.of(program_name(k.prog))), ix + room - 84, y - 8, 84, 25, RUST, ACT_TAKE, i * 100 + k.prog);
         y += 46;
     }
-    if (held == 0) { y = s.p.prose("No program on this computer can open it, or knows it is here.", ix, y + 14, room, 19, SANS, 138, NAVY) + 4; }
+    if (d.level > LEVEL_OS) {
+        string only = "No program at this level can open it."; if (held > 0) { only = "Nothing else at this level can open it."; }
+        y = s.p.prose(only, ix, y + 12, room, 19, SANS, 138, NAVY) + 4;
+    }
+    else if (held == 0) { y = s.p.prose("No program on this computer can open it, or knows it is here.", ix, y + 14, room, 19, SANS, 138, NAVY) + 4; }
     else { y = s.p.prose("Nothing else can open it, or knows it is here.", ix, y + 10, room, 19, SANS, 138, NAVY) + 4; }
     if (t.kind != KIND_LOCKER) {
         icon_button(s, ICON_EYE, "Let a program open it", ix, y, room, NAVY, WHITE, LANTERN, ACT_LET); y += 48;
-        icon_button(s, ICON_SEND, "Send a copy", ix, y, room, LINEN_DIM, NAVY, BRASS, ACT_SEND); y += 66;
+        if (d.has(AT_ALDIS)) { icon_button(s, ICON_SEND, "Send a copy", ix, y, room, LINEN_DIM, NAVY, BRASS, ACT_SEND); y += 66; } else { y += 18; }
     }
     y = fact(s, "Came from", arrived(d.words, t), ix, y, room);
     y = fact(s, "Kind", s.two("{0}, {1}, checked when it arrived", s.of(kind_word(t.kind)), d.words.amount(it.size)), ix, y, room);
-    y = fact(s, "Marking", taint("OFFICIAL: Sensitive"), ix, y, room);
+    y = fact(s, "Marking", taint(level_name(it.level)), ix, y, room);
+    if (!d.own(i)) { y = s.p.prose("It can be read here, but not changed. To change it, go back to its own level.", ix, y + 2, room, 19, SANS, 138, NAVY) + 12; }
     s.p.say("Its history", ix, y + 10, SANS_BOLD, 156, NAVY, AT_LEFT);
     y += 36;
     for (int k = d.notes.len() - 1; k >= 0; k -= 1) {
