@@ -22,11 +22,10 @@ The sources of each are in `drills.cap`. From `football/takes`:
 
 ## What they found
 
-Hands that went through the hip in a handball and through the knees at a ground ball; players sunk in the grass while they got up; anybody in the air falling at the wrong rate; feet that skated after a mark, and hopped in the middle of a crouch. These are mended for matches as well, in `cast.cap`, `steps.cap` and `roam.cap`.
+Hands that went through the hip in a handball and through the knees at a ground ball; players sunk in the grass while they got up; anybody in the air falling at the wrong rate; feet that skated after a mark, and hopped in the middle of a crouch; a ball picked up at a run by legs that had stopped running. These are mended for matches as well, in `cast.cap`, `steps.cap` and `roam.cap`.
 
 ## Still wrong
 
-- Tackling: hands inside the player's own thighs, and a wrist bent too far, as she gets up.
-- Marking contests and rucks: thighs too far back in the leap, and a push off the ground harder than legs give.
-- Handball square: some stops harder than boots hold on grass.
-- Goal kicking: the kicking thigh goes further back than a hip lets it.
+- Marking contests: as the two part after the leap an arm goes up to 85 mm into the other player, one leaves the ground faster than legs could send her, and they come down faster than they could fall. That is where a recorded contest is fitted to players it was not recorded with.
+- Tackling: a thigh or a hand up to 60 mm inside the other player as they come apart, and one foot that slides 50 mm.
+- Handball square, leading, ground balls, goal kicking and rucks: one to three moments each when somebody falls faster than they could, or stops a little harder than boots hold on grass.

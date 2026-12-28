@@ -51,6 +51,7 @@ files_of() {
         set +eu
         home=$(about "$1" home); list=$(about "$1" list); door=$(about "$1" door)
         leaves=$(about "$1" leaves)      # files of that list this library does without, by name
+        plain=$(about "$1" plain)        # and files it has in their plain form: lib/no_whiskers in place of lib/whiskers
         # Each sources.sh calls its own folder by a letter of its own; `base` is for one that keeps N for another library's.
         N=$home; J=$home; M=$home; R=$home; S=$home; T=$home
         base=$(about "$1" base); [ -z "$base" ] || N=$base
@@ -60,7 +61,9 @@ files_of() {
             eval "chosen=\$$one"
             [ -n "$chosen" ] || stop "'$1' names a list of files, $one, which $home/sources.sh does not have"
             for file in $chosen; do
-                case " $leaves " in *" $(basename "$file" .cap) "*) ;; *) printf '%s\n' "$file" ;; esac
+                called=$(basename "$file" .cap)
+                case " $plain " in *" $called "*) file=$(dirname "$file")/no_$called.cap ;; esac
+                case " $leaves " in *" $called "*) ;; *) printf '%s\n' "$file" ;; esac
             done
         done
         for one in $door; do printf '%s\n' "$one"; done
@@ -95,7 +98,7 @@ compile() {      # PROGRAM WHERE-TO
     slim=$(python3 -I research/keel-athletes/whittle.py "$kept" $files "$1") || return 1
     if said=$($COMPILER -o "$2" $slim 2>&1) || {
         case "$said" in *"AST-node limit"*) ;; *) printf '%s\n' "$said" >&2; false ;; esac &&
-        build/capstanc build --strict --release --root . -o "$2.c" $slim && ${CC:-cc} -O2 -std=gnu11 -w -Iruntime "$2.c" -o "$2" -lm && rm -f "$2.c"
+        build/capstanc build --strict --release --root . -o "$2.c" $slim && tools/capstan-cc -O2 -std=gnu11 -w -Iruntime "$2.c" -o "$2" -lm && rm -f "$2.c"
     }; then rm -rf "$kept"; else rm -rf "$kept"; return 1; fi
 }
 # Whether any of these libraries is too large for the native compiler: its card then says "by: c".

@@ -21,9 +21,15 @@
 //     run.waits(2000);
 //     KeelMotion all_of_it = run.so_far();
 //
+// Some things everybody does without being told, so every sport has them:
+//   - somebody a move leaves on the ground gets up again, from the back, the front, either side or sitting. A sport hands over a
+//     movement of its own with ava.performs(own), and ava.performs_and(own, KeelWhenDown.StaysDown) if it says itself what is next;
+//   - somebody who has stopped, puffing hard, bends over with their hands on their knees until they have breath enough or are sent
+//     off again. A sport with a way of its own says run.when_spent(KeelWhenSpent.StandsTall).
+//
 // Up is height, ahead is the way they face at the start, and across is to their left. Millimetres and milliseconds.
 
-export enum KeelTraining { Resting, Running, Sprinting, Lifting, AllRound }
+export enum KeelTraining { Resting, Running, Sprinting, Lifting, AllRound, Stretching, Dancing }
 export enum KeelEffort { Easy, Steady, Hard, FlatOut }
 export enum KeelMove {
     DropPunt, Handball, HighMark, JumpShot, FastBowl, CoverDrive, InstepKick, JumpHeader, Serve,
@@ -41,6 +47,12 @@ export enum KeelRole {
     GoalShooter, GoalAttack, WingAttack, Centre, WingDefence, GoalDefence, Goalkeeper
 }
 export enum KeelSide { Left, Right }
+
+// What somebody does when what they were doing leaves them on the ground, and when they stand still puffing hard. The first of
+// each is what everybody does unless their sport says otherwise.
+export enum KeelWhenDown { GetsUp, StaysDown }
+export enum KeelWhenSpent { HandsOnKnees, StandsTall }
+export enum KeelLying { OnTheBack, OnTheLeftSide, OnTheRightSide, FaceDown }
 
 export opaque struct KeelAthlete {
     int number;
@@ -111,7 +123,33 @@ export opaque struct KeelAthlete {
     KeelMotion plays(KeelMove move, KeelEffort effort) {
         Doing d = does(self.able, keel_movement(move), keel_effort(effort), self.number);
         Hit hit = d.hit();
-        return keel_motion(d.body(), d.movement(), d.strikes(), hit.speed, 0, breath_of(self.able, d, keel_effort(effort)));
+        return keel_motion(d.body(), and_up_again(d.body(), d.movement(), keel_pushes_with(self), HURRY_UP), d.strikes(), hit.speed, 0, breath_of(self.able, d, keel_effort(effort)));
+    }
+    // A movement of a sport's own: a dive, a tackle, a slide. Somebody it leaves on the ground gets up again, whichever way they lie.
+    KeelMotion performs(Movement own) { return self.performs_and(own, KeelWhenDown.GetsUp); }
+    // The same for a sport that says for itself what comes after.
+    KeelMotion performs_and(Movement own, KeelWhenDown then) {
+        match (then) {
+            case GetsUp { return keel_breathing(self, and_up_again(self.able.body(), own, keel_pushes_with(self), HURRY_UP)); }
+            case StaysDown { return keel_breathing(self, own); }
+        }
+    }
+    // Up off the ground: about 3.7 seconds from the back taking it easy, as young adults do, and 2.1 flat out.
+    KeelMotion gets_up(KeelLying lying, KeelEffort effort) {
+        Physique b = self.able.body();
+        int lasts = keel_up_takes(effort);
+        match (lying) {
+            case OnTheBack { return keel_breathing(self, up_off_the_back(b, keel_pushes_with(self), lasts)); }
+            case OnTheLeftSide { return keel_breathing(self, up_off_the_side(b, LEFT_SIDE, lasts)); }
+            case OnTheRightSide { return keel_breathing(self, up_off_the_side(b, RIGHT_SIDE, lasts)); }
+            case FaceDown { return keel_breathing(self, up_off_the_front(b, keel_pushes_with(self), lasts)); }
+        }
+    }
+    // Bent over with their hands on their knees for so many milliseconds, breathing as hard as what they have just done makes them.
+    // It does not rest them: say rests() as well.
+    KeelMotion gets_breath_back(int ms) {
+        int stays = m_clamp(ms, 0, 60000);
+        return keel_breathing(self, hands_on_knees(self.able.body(), stays, keel_how_full(self, stays + HANDS_GO * 2)));
     }
     // Straight up off both feet, and down again.
     KeelMotion jumps(KeelEffort effort) {
@@ -135,7 +173,7 @@ export opaque struct KeelAthlete {
     KeelRunner sets_off() {
         Bearing b = new Bearing{face: 0, look: 0, most: self.able.top_speed(), round: false};
         return new KeelRunner{who: self, ms: 0, x: 0, z: 0, vx: 0, vz: 0, to_x: 0, to_z: 0, share: 0, eyes: false, eye_x: 0,
-            eye_z: 0, how: b, going: 0, path: new List<P3>(), face: new List<int>(), look: new List<int>(), run_ms: 0};
+            eye_z: 0, how: b, going: 0, path: new List<P3>(), face: new List<int>(), look: new List<int>(), puffs: new List<int>(), bends: true, run_ms: 0};
     }
     // A drill, timed, with whatever was seen that no body can do. Ten seconds or so to work out.
     KeelSession drills(KeelDrill drill) {
@@ -168,6 +206,8 @@ export opaque struct KeelRunner {
     List<P3> path;
     List<int> face;
     List<int> look;
+    List<int> puffs;     // how hard they breathe, thousandths
+    bool bends;
     int run_ms;
 
     // Where to, and how hard. It can be changed at any moment, however fast they are going. They stop when they get there.
@@ -184,6 +224,13 @@ export opaque struct KeelRunner {
     }
     void looks_ahead() {
         self.eyes = false;
+    }
+    // What they do when they stand still, puffing hard. Hands on their knees, unless the sport has a way of its own.
+    void when_spent(KeelWhenSpent then) {
+        match (then) {
+            case HandsOnKnees { self.bends = true; }
+            case StandsTall { self.bends = false; }
+        }
     }
     // Pulls up as soon as they can.
     void stops() {
@@ -207,7 +254,9 @@ export opaque struct KeelRunner {
         while (self.path.len() < 30) { keel_goes_on(self); }
         List<int> front = keel_steadied(self.face, 14);
         Course c = new Course{path: keel_evened(self.path), face: front, look: keel_seen_round(front, self.look), passed: new List<int>(), over: self.ms};
-        return keel_ran(self.who.able, round_it_as(self.who.able.body(), c, false, self.who.number, self.who.own), 0);
+        Movement m = round_it_as(self.who.able.body(), c, false, self.who.number, self.who.own);
+        if (self.bends) { keel_bends(self, m, c.path); }
+        return keel_ran(self.who.able, m, 0);
     }
 }
 
@@ -366,6 +415,7 @@ void keel_goes_on(KeelRunner run) {
     }
     int off = (run.how.look - run.how.face);
     keel_pushes(run, g, dx * want / m_max(far, 1), dz * want / m_max(far, 1), v);
+    run.puffs.push(run.who.able.puffing());
     run.path.push(p3(run.x / 1000, 0, run.z / 1000));
     run.face.push(run.how.face);
     run.look.push(run.how.face + one_turn(off));
@@ -379,6 +429,37 @@ void keel_goes_on(KeelRunner run) {
         run.run_ms = 0;
     }
 }
+// Wherever they have stopped, puffing hard, they bend over until they have breath enough or it is time to go.
+const int KEEL_SPENT = 700;            // thousandths of the hardest they can breathe
+const int KEEL_REVIVED = 500;
+void keel_bends(KeelRunner run, Movement m, List<P3> path) {
+    int all_ = m_min(m_min(path.len(), run.puffs.len()), m_min(m.l.len(), m.way.len()));
+    int i = 1;
+    while (i < all_) {
+        if (!keel_still(path, i)) { i += 1; continue; }
+        int begins = i;
+        while (i < all_ && keel_still(path, i)) { i += 1; }
+        bool goes_on = i < all_;
+        int from_ = begins + 50;                               // half a second to finish pulling up
+        int to = i;
+        if (goes_on) { to = i - 20; }
+        if (from_ >= all_ || run.puffs[begins] < KEEL_SPENT) { continue; }
+        for (int k = from_; k < to; k += 1) {
+            if (run.puffs[k] < KEEL_REVIVED) { to = m_min(to, k + HANDS_GO / GT); goes_on = true; }
+        }
+        // Not worth it for less than two and a half seconds, unless nobody knows yet how long it will be.
+        if (goes_on && to - from_ < 250) { continue; }
+        Breath air = breath_running(run.who.able, m, m.lasts());
+        for (int k = from_; k < to; k += 1) {
+            int e = soft_step_((k - from_) * GT, 0, HANDS_GO);
+            if (goes_on) { e = m_min(e, soft_step_((to - k) * GT, 0, HANDS_GO)); }
+            Placed_ w = bends_where_they_stand(run.who.able.body(), m.l[k].s, m.way[k], e, air.air(k * GT));
+            m.l[k] = new Beat{at: m.l[k].at, s: w.p, on: BOTH_FEET};
+            m.way[k] = w.hip;
+        }
+    }
+}
+bool keel_still(List<P3> path, int i) { return m_abs(path[i].x - path[i - 1].x) + m_abs(path[i].z - path[i - 1].z) == 0; }
 // Towards the speed and the way they want, along the way they go and across it, by as much as a hundredth of a second allows.
 void keel_pushes(KeelRunner run, Going g, int want_x, int want_z, int v) {
     int ux = 0;
@@ -408,7 +489,14 @@ P3 keel_placed(KeelMotion m, P3 a) {
     P3 b = keel_turned(a, m.turned);
     return p3(b.x + m.from_across * PER_MM, b.y, b.z + m.from_ahead * PER_MM);
 }
-P3 keel_hips_at(KeelMotion m, int ms) { return keel_placed(m, m.path.hip_at(m_clamp(ms, 0, m.over))); }
+P3 keel_hips_at(KeelMotion m, int ms) { return keel_placed(m, keel_hips_of(m, ms)); }
+// Where the movement has them, and what it took to keep the feet where they stand.
+P3 keel_hips_of(KeelMotion m, int ms) {
+    int now = m_clamp(ms, 0, m.over);
+    int i = now / m.how.every();
+    P3 put = partly_to(m.how.moved_at(i), m.how.moved_at(i + 1), (now - i * m.how.every()) * 1024 / m.how.every());
+    return and_to_(m.path.hip_at(now), put);
+}
 // Arms, and a leg that is not stood on, out of the way of somebody else's body.
 Stance keel_gives_way(KeelMotion m, Stance p, List<BodyRod> mine, List<BodyRod> theirs) {
     List<P3> pushes = new List<P3>(RODS_ * 2, p3(0, 0, 0));
@@ -436,7 +524,7 @@ Stance keel_gives_way(KeelMotion m, Stance p, List<BodyRod> mine, List<BodyRod> 
 Rig keel_bones_at(KeelMotion m, int ms) { return keel_bones_in(m, m.pose(ms), ms); }
 Rig keel_bones_in(KeelMotion m, Stance p, int ms) {
     Rig r = boned(m.whose, p);
-    P3 h = m.path.hip_at(m_clamp(ms, 0, m.over));
+    P3 h = keel_hips_of(m, ms);
     r.shift(h.x - r.pelvis.o.x, h.y - r.pelvis.o.y, h.z - r.pelvis.o.z);
     return r;
 }
@@ -462,6 +550,26 @@ KeelAthlete keel_already(Able able, Grown kind, int number) {
 KeelMotion keel_motion(Physique b, Movement m, int met, int speed, int there, Breath air) {
     return new KeelMotion{how: doable_move(b, m), path: played(b, m), over: m.lasts(), met: met, speed: speed, there: there,
         air: air, whose: b, from_across: 0, from_ahead: 0, turned: 0};
+}
+// For the doors that add to this one: a movement of this person's, breathing as they are now. A sport's own movement goes
+// through KeelAthlete.performs, which also gets them up again.
+export KeelMotion keel_breathing(KeelAthlete who, Movement m) {
+    return keel_motion(who.body(), m, 0, 0, 0, breath_standing(who.able, m.lasts()));
+}
+List<int> keel_how_full(KeelAthlete who, int lasts) {
+    Breath air = breath_standing(who.able, lasts);
+    List<int> full = new List<int>();
+    for (int ms = 0; ms <= lasts; ms += GT) { full.push(air.air(ms)); }
+    return full;
+}
+// Which hand they push themselves up with. It goes by their number.
+int keel_pushes_with(KeelAthlete who) {
+    if (who.number % 2 == 1) { return RIGHT_SIDE; }
+    return LEFT_SIDE;
+}
+int keel_up_takes(KeelEffort effort) {
+    int hurry = m_clamp((keel_effort(effort).thousandths() - 400) * 1000 / 600, 0, 1000);
+    return EASY_UP - (EASY_UP - HURRY_UP) * hurry / 1000;
 }
 // A run, breathing in time with their feet.
 KeelMotion keel_ran(Able able, Movement m, int there) {
@@ -592,6 +700,8 @@ Week keel_week(KeelTraining kind) {
         case Sprinting { return week().sprints(4).lifts(LOWER, 3).runs(1); }
         case Lifting { return week().lifts(ALL_OVER, 6).runs(1); }
         case AllRound { return week().runs(3).sprints(2).lifts(ALL_OVER, 3); }
+        case Stretching { return week().stretches(1).runs(1).lifts(ALL_OVER, 1); }
+        case Dancing { return week().stretches(10).runs(2).sprints(1).lifts(ALL_OVER, 2); }
     }
 }
 int keel_drill(KeelDrill drill) {

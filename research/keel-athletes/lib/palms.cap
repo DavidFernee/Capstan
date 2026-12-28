@@ -20,7 +20,7 @@ void fingers_laid_(Rig r,int i,LivingHand h){Bones b=h.bones_();Laid l=h.laid_()
 void stays_in_line_(List<int> b,int o,At_ hand,At_ straight){P3 at_=hand.back(p3(b[o]/FINE_,b[o+1]/FINE_,b[o+2]/FINE_));if(at_.y<=0){return;}P3 to=straight.put(at_.x,at_.y,at_.z);int l=0;P3 w=p3(b[o+10],b[o+11],b[o+12]);P3 flat=straight.x;if(dot_(w,hand.x)<0){flat=p3(-flat.x,-flat.y,-flat.z);}if(m_abs(dot_(w,hand.x))>WHOLE*8/10){flat=one_long(p3((w.x+flat.x)/2,(w.y+flat.y)/2,(w.z+flat.z)/2));b[o+10]=flat.x;b[o+11]=flat.y;b[o+12]=flat.z;}
     if(b[o+6]>1){b[o+3]=b[o+3]+b[o]-to.x*FINE_;b[o+4]=b[o+4]+b[o+1]-to.y*FINE_;b[o+5]=b[o+5]+b[o+2]-to.z*FINE_;l=b[o+3]*b[o+3]+b[o+4]*b[o+4]+b[o+5]*b[o+5];b[o+6]=m_max(l,1);}b[o]=to.x*FINE_;b[o+1]=to.y*FINE_;b[o+2]=to.z*FINE_;}
 export void handed_(Clay c,Physique b,Rig r,int i,int per){LivingHand h=posed_hand_(b,r,i,per);if(r.rods.len()<60){fingers_laid_(r,i,h);}
-    int from=c.b.len();Fleshed s=worn_on(c,h,r.hand[i],i,person_of(b.melanin,0,b.fat,b.age,1),HAND_L+i*6,0,ARM_L+i);c.knit[(HAND_L+i*6)*6+4]=(WRIST_MELTS*per+m_clamp(WHOLE-dot_(r.hand[i].y,r.fore[i].y),0,WHOLE)/1024*11*per/1024)*FINE_;for(int o=from;o<c.b.len();o+=BAR){stays_in_line_(c.b,o,r.hand[i],unbent_(r.hand[i],r.fore[i]));c.b[o+16]=46+i+(c.b[o+16]+1)*HAND_BONE;}if(r.wears.len()<2){r.wears.push(s);}}
+    int from=c.b.len();Fleshed s=worn_flesh(c,h,r.hand[i],i,person_of(b.melanin,0,b.fat,b.age,1),HAND_L+i*6,0,ARM_L+i);c.knit[(HAND_L+i*6)*6+4]=(WRIST_MELTS*per+m_clamp(WHOLE-dot_(r.hand[i].y,r.fore[i].y),0,WHOLE)/1024*11*per/1024)*FINE_;for(int o=from;o<c.b.len();o+=BAR){stays_in_line_(c.b,o,r.hand[i],unbent_(r.hand[i],r.fore[i]));c.b[o+16]=46+i+(c.b[o+16]+1)*HAND_BONE;}if(r.wears.len()<2){r.wears.push(s);}}
 // A hand's frame as it would lie with the wrist straight, by the shortest turn.
 export At_ unbent_(At_ hand,At_ fore){P3 a=hand.y;P3 b=fore.y;int by=WHOLE+dot_(a,b);if(by<WHOLE/16){return hand;}return new At_{o:hand.o,x:turned_on_(hand.x,a,b,by),y:b,z:turned_on_(hand.z,a,b,by)};}
 P3 turned_on_(P3 v,P3 a,P3 b,int by){int d=dot_(v,a);int e=(d+dot_(v,b))*1024/(by>>10);return p3(v.x-(((a.x+b.x)*e)>>20)+((b.x*d)>>19),v.y-(((a.y+b.y)*e)>>20)+((b.y*d)>>19),v.z-(((a.z+b.z)*e)>>20)+((b.z*d)>>19));}
@@ -66,7 +66,7 @@ export Cast trimmed_by(Cast s,Rig r,int which,bool rest,int per){List<int> g=new
 // Bare skin is made in three meshes: the arm's, the hand's, finer, and between them the wrist's, finer than either, so that palm and forearm run into
 // each other in one piece of skin with the wrist bent any way. The three are told apart by one rule, so that where one ends the next begins.
 export const int THE_ARM=0;export const int THE_WRIST=1;export const int THE_HAND=2;
-const int CUFF_UP=32;const int CUFF_DOWN=20;const int CUFF_ROOM=62;          // mm: how far up the forearm and down the hand it goes, and what is searched for it
+const int CUFF_UP=32;export const int CUFF_DOWN=20;const int CUFF_ROOM=62;          // mm: how far up the forearm and down the hand it goes, and what is searched for it
 export const int CUFF_CELL=16;                // half a millimetre
 export Cast of_three(Cast m,Rig r,int i,int which,int per){List<int> g=new List<int>();At_ d=r.hand[i];At_ a=r.fore[i];int far=300*per;int over_=per/2;P3 mid=r.hand[i].o;
     for(int v=0;v<m.near.len();v+=1){P3 p=place_at(m.f.pos,v*3);int n=m.near[v];int arm_=far;int hand_=far;if(n<46){arm_=CUFF_UP*per-(a.back(p).y+r.forearm);}else{hand_=d.back(p).y+CUFF_DOWN*per;}
@@ -95,5 +95,5 @@ export Cast creased_(Cast m,Physique b,Rig r,int i,OwnSkin own,int per,int cell,
     List<int> had=creases_in(m,r,i,own.seed);own_colours(m,own,b,r,flush,false);crease_colours(m,r,i,per,had,flush,14*28*28/(cell*cell));wrist_marks(m,b,r,i,own.seed,per);return of_three(m,r,i,which,per);}
 // The five nails of a hand, to stand.
 // `mine`: which of the picture's skins is theirs; the skin that folds round each nail is of that, in the colours the rest of the hand has.
-export List<Carved> nails_on(Rig r,int i,OwnSkin own,int mine,int flush){List<Carved> l=r.wears[i].nails;for(int d=0;d<l.len();d+=1){Carved f=l[d];if(f.parts[0].matter==OF_FINGERNAIL){continue;}f.parts[0].matter=OF_FINGERNAIL;if(f.parts.len()<2){continue;}f.parts[1]=stock_of(OF_SKIN,own.melanin,own.seed,1+mine*32+H_HAND+i);
+export List<Carved> nails_on(Rig r,int i,OwnSkin own,int mine,int flush){nailed(r.wears[i]);List<Carved> l=r.wears[i].nails;for(int d=0;d<l.len();d+=1){Carved f=l[d];if(f.parts[0].matter==OF_FINGERNAIL){continue;}f.parts[0].matter=OF_FINGERNAIL;if(f.parts.len()<2){continue;}f.parts[1]=stock_of(OF_SKIN,own.melanin,own.seed,1+mine*32+H_HAND+i);
     List<bool> done=new List<bool>(f.pos.len()/3,false);for(int t=0;t<f.of_.len();t+=1){if(f.of_[t]!=1){continue;}for(int c=0;c<3;c+=1){int v=f.tri[t*3+c];if(!done[v]){done[v]=true;f.grain[v*3]=f.grain[v*3]-60+flush;}}}}return l;}

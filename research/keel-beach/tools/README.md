@@ -15,4 +15,4 @@
 3. **Depth.** For each cell, the depth at which the model gives the color seen, by red where red still reaches the sand and by green beyond. Each picture's tide is taken out, and the middle of the four is kept.
 4. **Land.** Color is the middle of the four pictures. Height is the Copernicus map, which counts the trees. Beaches are given an assumed slope, because the map is too coarse for them.
 
-The file is a 64-byte heading, 256 colors of three 16-bit numbers, a 16-bit height for each cell (0.02 m steps from 100 m below) and a color number for each cell, 0 for sea.
+The file is whole numbers written as text, because the compiler refuses programs that pick bytes out of a file from outside. In order: the rows (1200) and the cell's side (10000 mm); 256 colors of three numbers; then for each row, the first height and how each next cell differs from the one before it (0.02 m steps from 100 m below); then for each row, runs of one color, as the color number plus 256 times the cells in the run less one. Color 0 is sea. Every number is checked as it is read.

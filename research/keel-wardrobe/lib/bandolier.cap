@@ -1,0 +1,29 @@
+// Keel wardrobe: a bandolier and a waist belt, of brown leather, as mounted men wore them about 1903 to 1918. For anybody, in any pose, over whatever they wear.
+//
+//   Bandolier w=bandolier_round(rig,b,glade(shirt),12*PER_MM);   w.ring.draws_in(tunic,2*PER_MM,ITS_BODY,70*PER_MM,90);   List<Carved> l=w.made(HIDE,paints);
+//
+// READ: Australian War Memorial C991162, "Pattern 1903, 90 round bandolier, Australian Light Horse": brown leather, made in 1916, nine pouches, four on one side and five on the other, each with a flap held by a brass stud, and a brass
+// buckle to set its length; the rider wore one across the shoulder. JUDGED by eye: which side the five are on, the size of a pouch, 64 mm across, 74 high and 25 deep, and the strap 50 wide. Over the left shoulder, as most photographs
+// have it. A real one's strap is cut in a curve; here it is straight. What the pouches held is left out: they are closed.
+export struct Bandolier { Ring ring;Rig r;int per;
+    List<Carved> made(int rgb,Paints p){int thick=3*PER_MM;List<Carved> l=new List<Carved>();int hide=leather_of(p,rgb);int brass=brass_of(p);l.push(self.ring.strap(hide,thick));List<int> along=self.ring.along();int all_=along[STRAP_STEPS];
+        // It begins at the front, below the breast. Steps go from there up over the shoulder or down under the arm, as the strap lies.
+        int top=0;int most=-(1<<40);for(int k=0;k<STRAP_STEPS;k+=1){P3 q=self.r.chest.back(self.ring.at_(1,k,0));int v=q.y;if(v>most){most=v;top=k;}}int over=along[top];bool front=self.r.chest.back(self.ring.at_(1,(top+8)%STRAP_STEPS,0)).z>self.r.chest.back(self.ring.at_(1,top,0)).z;int turn=1;if(!front){turn=-1;}
+        Carved o=carved();int a=o.part(OF_CLOTH,hide,0);o.parts[a].extra=1000+IS_BAND*4;int b=o.part(OF_CLOTH,hide,0);o.parts[b].extra=1000+IS_BAND*4;Carved z=carved();int c=z.part(OF_CLOTH,brass,0);z.parts[c].extra=1000+IS_BAND*4;
+        for(int i=0;i<9;i+=1){int s=0;if(i<5){s=over+turn*(118+i*76)*PER_MM;}else{s=over-turn*(150+(i-5)*78)*PER_MM;}At_ at=self.ring.place(s+all_*4);at.o=along_by(at.o,at.z,thick);
+            // Its flap opens at the top, which is the edge of the strap nearer the head.
+            if((at.y.x>>10)*(self.r.chest.y.x>>10)+(at.y.y>>10)*(self.r.chest.y.y>>10)+(at.y.z>>10)*(self.r.chest.y.z>>10)<0){at.y=less(p3(0,0,0),at.y);at.x=less(p3(0,0,0),at.x);}
+            pouch_on(o,a,at,64*PER_MM,74*PER_MM,25*PER_MM,0,1000);pouch_on(o,b,at,64*PER_MM,74*PER_MM,25*PER_MM,5*PER_MM/2,560);
+            // A tab from the flap down to its stud.
+            At_ tab=new At_{o:at.put(0,-12*PER_MM,26*PER_MM),x:at.x,y:at.y,z:at.z};pouch_on(o,b,tab,17*PER_MM,30*PER_MM,3*PER_MM,0,1000);stud_on(z,c,new At_{o:tab.put(0,-7*PER_MM,3*PER_MM),x:at.x,y:at.y,z:at.z},4*PER_MM,3*PER_MM);}
+        At_ at=self.ring.place(over-turn*76*PER_MM+all_*4);at.o=along_by(at.o,at.z,thick);buckle_on(z,c,at,44*PER_MM,60*PER_MM,4*PER_MM);strap_smoothed_(o);strap_smoothed_(z);l.push(o);l.push(z);return l;}
+}
+// under: what it lies on. over: how much cloth is between, 1/32 mm.
+export Bandolier bandolier_round(Rig r,Physique b,Glade under,int over){int per=PER_MM*(b.tall*1000/1750)/1000;P3 sh=r.chest.back(r.upper[0].o);int x=m_abs(sh.x)*62/100;
+    // From half way along the left shoulder to the right hip bone, in the plane that also goes from front to back.
+    P3 a=r.chest.put(x,sh.y,-6*per);P3 h=r.pelvis.put(-150*per,176*per,0);P3 mid=p3((a.x+h.x)/2,(a.y+h.y)/2,(a.z+h.z)/2);P3 up=one_long(less(a,h));P3 z=r.chest.z;P3 y=one_long(across_both(z,up));P3 f=one_long(across_both(up,y));if((f.x>>10)*(z.x>>10)+(f.y>>10)*(z.y>>10)+(f.z>>10)*(z.z>>10)<0){f=less(p3(0,0,0),f);}return new Bandolier{ring:ring_round(under,new At_{o:mid,x:across_both(y,f),y:y,z:f},50*PER_MM,over),r:r,per:per};}
+// The belt at the waist, 45 mm, with a brass buckle in front.
+export Ring belt_round(Rig r,Physique b,Glade under,int over){int per=PER_MM*(b.tall*1000/1750)/1000;At_ p=r.pelvis;P3 mid=p.put(0,122*per,0);P3 y=one_long(p3((p.y.x+r.waist.y.x)/2,(p.y.y+r.waist.y.y)/2,(p.y.z+r.waist.y.z)/2));P3 x=one_long(across_both(y,p.z));return ring_round(under,new At_{o:mid,x:x,y:y,z:one_long(across_both(x,y))},45*PER_MM,over);}
+export List<Carved> belt_made(Ring w,int rgb,Paints p){List<Carved> l=new List<Carved>();l.push(w.strap(leather_of(p,rgb),3*PER_MM));Carved z=carved();int c=z.part(OF_CLOTH,brass_of(p),0);z.parts[c].extra=1000+IS_BAND*4;At_ at=w.place(0);at.o=along_by(at.o,at.z,3*PER_MM);buckle_on(z,c,at,46*PER_MM,54*PER_MM,4*PER_MM);strap_smoothed_(z);l.push(z);return l;}
+export int leather_of(Paints p,int rgb){return p.kit(new Strip_{style:0,a:rgb,b:(rgb>>1)&0x7F7F7F,c:rgb,number:0,cloth:LEATHER});}
+export int brass_of(Paints p){return p.kit(new Strip_{style:1,a:0xB08D45,b:0x6A5226,c:0,number:0,cloth:LEATHER});}

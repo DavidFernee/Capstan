@@ -1,0 +1,329 @@
+// Keel movement: the rest of C. P. E. Bach's fingering, as he wrote it: two notes and more at once, held notes, leaps and broken chords.
+//
+//   List<Passage> l=bach_passages();   l[0].touches[0]      one finger on one key: when, which note, which finger, how long
+//
+// Figures XL to LXVI of the chapter on fingering in his Versuch (Berlin, 1753), plates Tab. I to III; his scales, and his two whole pieces,
+// are in bach.cap. Read by program from the engraving of the edition at versuch.cpebach.org (the Packard Humanities Institute), read again by
+// eye, and compared with its photographs of the 1753 plates. Only the notes and the finger numbers are here, which are Bach's; not the
+// edition's text. Figure numbers are the edition's, which from LV on are one more than the plates'.
+//
+// Times are in sixteenths, as he wrote them. Seconds, thirds and chords stand on the plates without any, and are a quarter each here. Notes are
+// midi numbers, 60 being the C in the middle, at the pitch he wrote for either hand. `part` counts the passages of a figure that he parts by
+// double bars; where both hands have numbers, each has its own row with the same `part`, to be played alone except in XLIV, LVII 3 and LXVI,
+// where the hands share the notes. `way` is 1 for the row he printed highest, then 2 and 3. A note he left without a number has the finger
+// that had it just before, as his paragraph 67 says.
+//
+// `struck` is nought where a finger takes over a key that another is already holding down, so that it does not sound again (his
+// paragraph 88). What each figure is for:
+//   XL seconds; XLI broken seconds; XLII thirds; XLIII broken thirds; XLIV fourths; XLV fifths and sixths; XLVI sixths in a row;
+//   XLVII, XLVIII octave leaps; XLIX to LIII chords of three notes, a fourth to an octave wide; LIV another way for some hands; LV chords of
+//   four; LVI broken chords; LVII held notes; LVIII fingers over the thumb in leaps; LIX the thumb put in after a leap; LX fingers left out; LXI one
+//   finger for another on a held key; LXII one finger sliding from a black key to a white; LXIII a repeated note; LXIV one or two notes beyond the
+//   thumb; LXV finger 4 over 5, and the hand drawn together; LXVI both hands sharing a middle part.
+//
+// WHAT IS NOT HIS. The numbers of the broken chords in LVI 2 to 6: he gives them once, on the four chords of LVI 1, and here each note has the
+// finger it has in its chord. The left hand's 5 on the A of LVII 2, which he left bare. And in XLII 18, the second example (d), the plate has 3
+// over 2 on the third chord, which a left hand cannot play so; the edition prints 3 over 5, and so does this.
+export struct KeyTouch { int at;int note;int finger;int lasts;int struck; }
+export struct Passage { string figure;int paragraph;int hand;int part;int way;List<KeyTouch> touches; }
+// Four numbers a touch: when, note, finger, how long. A finger that takes over a held key has ten added.
+Passage passage_(string figure,int paragraph,int hand,int part,int way,string s){List<KeyTouch> l=new List<KeyTouch>();List<int> n=numbers_in(s);for(int i=0;i+3<n.len();i+=4){int struck=1;int f=n[i+2];if(f>10){struck=0;f-=10;}l.push(new KeyTouch{at:n[i],note:n[i+1],finger:f,lasts:n[i+3],struck:struck});}
+    return new Passage{figure:figure,paragraph:paragraph,hand:hand,part:part,way:way,touches:l};}
+List<int> numbers_in(string s){List<int> l=new List<int>();int n=0;for(int i=0;i<s.len();i+=1){if(s.at(i)==32){l.push(n);n=0;}else{n=n*10+s.at(i)-48;}}l.push(n);return l;}
+export List<Passage> bach_passages(){List<Passage> l=new List<Passage>();
+    l.push(passage_("XL",67,HAND_RIGHT,1,1,"0 67 2 4 4 67 2 4 4 69 3 4 8 65 1 4 8 74 5 4"));
+    l.push(passage_("XL",67,HAND_RIGHT,2,1,"0 67 3 4 4 67 3 4 4 69 4 4 8 66 2 4 8 69 4 4"));
+    l.push(passage_("XL",67,HAND_RIGHT,3,1,"2 72 5 2 4 60 1 2 6 60 1 2 8 60 1 4 8 62 2 2 10 69 5 4 12 59 1 4"));
+    l.push(passage_("XL",67,HAND_RIGHT,4,1,"2 67 1 2 4 79 5 2 6 77 4 2 6 79 5 2 8 76 3 4 8 79 5 4"));
+    l.push(passage_("XL",67,HAND_LEFT,5,1,"0 55 3 4 4 55 3 4 4 57 2 4 8 53 4 4 8 59 1 4"));
+    l.push(passage_("XL",67,HAND_LEFT,6,1,"2 62 1 2 4 59 2 2 6 55 4 2 8 55 4 4 8 57 3 4 12 53 5 4 12 62 1 4"));
+    l.push(passage_("XL",67,HAND_LEFT,7,1,"2 43 5 2 4 55 1 2 6 53 2 2 6 55 1 2 8 52 3 4 8 55 1 4"));
+    l.push(passage_("XL",67,HAND_LEFT,8,1,"2 60 1 2 4 48 5 2 6 48 5 2 8 48 5 4 8 50 4 2 10 57 1 2 12 47 5 4 12 55 1 2"));
+    l.push(passage_("XLI",68,HAND_RIGHT,1,1,"0 60 3 1 1 62 4 1 2 62 3 1 3 64 4 1"));
+    l.push(passage_("XLI",68,HAND_RIGHT,1,2,"0 60 2 1 1 62 3 1 2 62 2 1 3 64 3 1"));
+    l.push(passage_("XLI",68,HAND_LEFT,1,1,"0 60 3 1 1 62 2 1 2 62 3 1 3 64 2 1"));
+    l.push(passage_("XLI",68,HAND_LEFT,1,2,"0 60 4 1 1 62 3 1 2 62 4 1 3 64 3 1"));
+    l.push(passage_("XLI",68,HAND_RIGHT,2,1,"0 72 4 1 1 71 3 1 2 71 4 1 3 69 3 1"));
+    l.push(passage_("XLI",68,HAND_RIGHT,2,2,"0 72 3 1 1 71 2 1 2 71 3 1 3 69 2 1"));
+    l.push(passage_("XLI",68,HAND_LEFT,2,1,"0 72 1 1 1 71 2 1 2 71 1 1 3 69 2 1"));
+    l.push(passage_("XLI",68,HAND_LEFT,2,2,"0 72 2 1 1 71 3 1 2 71 2 1 3 69 3 1"));
+    l.push(passage_("XLI",68,HAND_LEFT,3,1,"0 61 2 1 1 59 1 1 2 59 1 1 3 57 2 1"));
+    l.push(passage_("XLI",68,HAND_LEFT,4,1,"0 57 1 1 1 56 2 1 2 56 2 1 3 54 3 1 4 54 3 1 5 52 1 1"));
+    l.push(passage_("XLII",69,HAND_RIGHT,1,1,"0 64 3 4 0 67 5 4 4 62 2 4 4 65 4 4 8 60 1 4 8 64 3 4 12 59 1 4 12 62 2 4 16 62 2 4 16 65 4 4 20 60 1 4 20 64 3 4"));
+    l.push(passage_("XLII",69,HAND_LEFT,1,1,"0 64 2 4 0 67 1 4 4 62 3 4 4 65 1 4 8 60 4 4 8 64 2 4 12 59 5 4 12 62 3 4 16 62 3 4 16 65 1 4 20 60 4 4 20 64 2 4"));
+    l.push(passage_("XLII",69,HAND_RIGHT,2,1,"0 59 1 4 0 62 2 4 4 60 1 4 4 64 3 4 8 62 2 4 8 65 4 4 12 64 3 4 12 67 5 4 16 62 2 4 16 65 4 4 20 60 1 4 20 64 3 4"));
+    l.push(passage_("XLII",69,HAND_LEFT,2,1,"0 59 5 4 0 62 3 4 4 60 4 4 4 64 2 4 8 62 3 4 8 65 1 4 12 64 2 4 12 67 1 4 16 62 3 4 16 65 1 4 20 60 4 4 20 64 2 4"));
+    l.push(passage_("XLII",69,HAND_RIGHT,3,1,"0 60 1 4 0 64 3 4 4 64 3 4 4 67 5 4 8 64 3 4 8 67 5 4 12 60 1 4 12 64 3 4 16 59 1 4 16 62 2 4 20 62 2 4 20 65 4 4 24 62 2 4 24 65 4 4 28 59 1 4 28 62 2 4 32 60 1 4 32 64 3 4"));
+    l.push(passage_("XLII",69,HAND_LEFT,3,1,"0 60 4 4 0 64 2 4 4 64 2 4 4 67 1 4 8 64 2 4 8 67 1 4 12 60 4 4 12 64 2 4 16 59 5 4 16 62 3 4 20 62 3 4 20 65 1 4 24 62 3 4 24 65 1 4 28 59 5 4 28 62 3 4 32 60 4 4 32 64 2 4"));
+    l.push(passage_("XLII",69,HAND_RIGHT,4,1,"0 67 1 4 0 71 3 4 4 71 3 4 4 74 5 4 8 71 3 4 8 74 5 4 12 67 1 4 12 71 3 4 16 66 2 4 16 69 3 4 20 69 3 4 20 72 5 4 24 69 3 4 24 72 5 4 28 66 2 4 28 69 3 4"));
+    l.push(passage_("XLII",69,HAND_LEFT,4,1,"0 67 4 4 0 71 2 4 4 71 2 4 4 74 1 4 8 71 2 4 8 74 1 4 12 67 4 4 12 71 2 4 16 66 4 4 16 69 2 4 20 69 2 4 20 72 1 4 24 69 2 4 24 72 1 4 28 66 4 4 28 69 2 4"));
+    l.push(passage_("XLII",69,HAND_RIGHT,5,1,"0 58 2 4 0 62 4 4 4 62 4 4 4 65 5 4 8 62 4 4 8 65 5 4 12 58 2 4 12 62 4 4 16 57 1 4 16 60 3 4 20 60 3 4 20 63 5 4 24 60 3 4 24 63 5 4 28 57 1 4 28 60 3 4"));
+    l.push(passage_("XLII",69,HAND_LEFT,5,1,"0 58 4 4 0 62 2 4 4 62 2 4 4 65 1 4 8 62 2 4 8 65 1 4 12 58 4 4 12 62 2 4 16 57 5 4 16 60 3 4 20 60 3 4 20 63 2 4 24 60 3 4 24 63 2 4 28 57 5 4 28 60 3 4"));
+    l.push(passage_("XLII",69,HAND_RIGHT,6,1,"0 60 1 4 0 64 2 4 4 64 2 4 4 67 4 4 8 64 2 4 8 67 4 4 12 60 1 4 12 64 2 4 16 62 1 4 16 66 3 4 20 66 3 4 20 69 5 4 24 66 3 4 24 69 5 4 28 62 1 4 28 66 2 4 32 64 1 4 32 67 3 4"));
+    l.push(passage_("XLII",69,HAND_LEFT,6,1,"0 60 5 4 0 64 3 4 4 64 3 4 4 67 1 4 8 64 3 4 8 67 1 4 12 60 5 4 12 64 3 4 16 62 4 4 16 66 2 4 20 66 2 4 20 69 1 4 24 66 2 4 24 69 1 4 28 62 5 4 28 66 3 4 32 64 4 4 32 67 2 4"));
+    l.push(passage_("XLII",69,HAND_RIGHT,7,1,"0 70 3 4 0 74 5 4 4 69 2 4 4 72 4 4 8 67 1 4 8 70 3 4 12 66 2 4 12 69 3 4 16 72 3 4 16 75 5 4 20 70 2 4 20 74 4 4 24 69 1 4 24 72 3 4 28 67 1 4 28 70 2 4"));
+    l.push(passage_("XLII",69,HAND_LEFT,7,1,"0 70 3 4 0 74 1 4 4 69 4 4 4 72 2 4 8 67 4 4 8 70 2 4 12 66 3 4 12 69 1 4 16 72 4 4 16 75 2 4 20 70 3 4 20 74 1 4 24 69 4 4 24 72 2 4 28 67 5 4 28 70 3 4"));
+    l.push(passage_("XLII",69,HAND_RIGHT,8,1,"0 74 3 4 0 77 5 4 4 73 2 4 4 76 4 4"));
+    l.push(passage_("XLII",69,HAND_LEFT,8,1,"0 74 3 4 0 77 1 4 4 73 4 4 4 76 2 4"));
+    l.push(passage_("XLII",69,HAND_RIGHT,9,1,"0 74 1 4 0 77 4 4 4 73 2 4 4 76 3 4"));
+    l.push(passage_("XLII",69,HAND_LEFT,10,1,"0 47 4 4 0 50 1 4 4 48 3 4 4 51 2 4"));
+    l.push(passage_("XLII",69,HAND_RIGHT,11,1,"0 72 3 4 0 75 5 4 4 71 2 4 4 74 4 4"));
+    l.push(passage_("XLII",69,HAND_LEFT,11,1,"0 72 4 4 0 75 2 4 4 71 5 4 4 74 3 4"));
+    l.push(passage_("XLII",69,HAND_RIGHT,12,1,"0 72 2 4 0 75 4 4 4 71 1 4 4 74 3 4"));
+    l.push(passage_("XLII",69,HAND_LEFT,12,1,"0 72 4 4 0 75 2 4 4 71 3 4 4 74 1 4"));
+    l.push(passage_("XLII",69,HAND_RIGHT,13,1,"0 72 1 4 0 75 4 4 4 70 2 4 4 74 3 4"));
+    l.push(passage_("XLII",69,HAND_LEFT,13,1,"0 72 4 4 0 75 2 4 4 70 3 4 4 74 1 4"));
+    l.push(passage_("XLII",69,HAND_RIGHT,14,1,"0 66 3 4 0 69 5 4 4 65 1 4 4 68 4 4 8 63 2 4 8 66 3 4 12 65 1 4 12 68 4 4"));
+    l.push(passage_("XLII",69,HAND_LEFT,14,1,"0 66 3 4 0 69 1 4 4 65 4 4 4 68 2 4 8 63 5 4 8 66 3 4 12 65 4 4 12 68 2 4"));
+    l.push(passage_("XLII",69,HAND_RIGHT,15,1,"0 66 2 4 0 69 4 4 4 65 1 4 4 68 3 4 8 63 2 4 8 66 4 4 12 65 1 4 12 68 4 4"));
+    l.push(passage_("XLII",69,HAND_RIGHT,16,1,"0 66 3 4 0 69 5 4 4 64 1 4 4 68 4 4 8 63 2 4 8 66 3 4 12 61 2 4 12 64 4 4 16 60 1 4 16 63 3 4 20 61 2 4 20 64 4 4"));
+    l.push(passage_("XLII",69,HAND_LEFT,16,1,"0 66 3 4 0 69 1 4 4 64 4 4 4 68 2 4 8 63 4 4 8 66 2 4 12 61 3 4 12 64 1 4 16 60 4 4 16 63 2 4 20 61 3 4 20 64 1 4"));
+    l.push(passage_("XLII",69,HAND_LEFT,17,1,"0 54 3 4 0 57 1 4 4 52 4 4 4 56 2 4 8 51 5 4 8 54 3 4 12 49 5 4 12 52 3 4"));
+    l.push(passage_("XLII",69,HAND_LEFT,18,1,"0 54 3 4 0 57 1 4 4 52 4 4 4 56 2 4 8 51 5 4 8 54 3 4 12 49 3 4 12 52 1 4"));
+    l.push(passage_("XLII",69,HAND_RIGHT,19,1,"0 71 3 4 0 74 5 4 4 69 2 4 4 73 4 4 8 67 1 4 8 71 3 4 12 66 2 4 12 69 4 4 16 64 1 4 16 67 3 4 20 62 1 4 20 66 2 4"));
+    l.push(passage_("XLII",69,HAND_LEFT,19,1,"0 71 3 4 0 74 1 4 4 69 4 4 4 73 2 4 8 67 3 4 8 71 1 4 12 66 4 4 12 69 2 4 16 64 3 4 16 67 1 4 20 62 4 4 20 66 2 4"));
+    l.push(passage_("XLII",69,HAND_RIGHT,20,1,"0 59 1 4 0 62 3 4 4 61 2 4 4 64 4 4 8 62 1 4 8 66 3 4 12 64 2 4 12 67 4 4 16 66 2 4 16 69 4 4 20 67 3 4 20 71 5 4"));
+    l.push(passage_("XLII",69,HAND_LEFT,20,1,"0 59 4 4 0 62 2 4 4 61 3 4 4 64 1 4 8 62 4 4 8 66 2 4 12 64 3 4 12 67 1 4 16 66 4 4 16 69 2 4 20 67 3 4 20 71 1 4"));
+    l.push(passage_("XLII",69,HAND_RIGHT,21,1,"0 72 4 2 0 76 5 2 2 64 1 2 4 71 3 2 4 74 5 2 6 64 1 2"));
+    l.push(passage_("XLII",69,HAND_LEFT,22,1,"0 43 5 2 0 46 4 2 2 55 1 2 4 45 5 2 4 48 4 2 6 54 2 2"));
+    l.push(passage_("XLII",69,HAND_RIGHT,23,1,"0 69 2 2 0 72 4 2 2 67 2 1 2 71 4 1 3 65 2 1 3 69 4 1 4 64 2 1 4 67 4 1 5 62 2 1 5 65 4 1 6 60 2 1 6 64 4 1 7 59 2 1 7 62 4 1"));
+    l.push(passage_("XLII",69,HAND_LEFT,23,1,"0 69 4 2 0 72 2 2 2 67 4 1 2 71 2 1 3 65 4 1 3 69 2 1 4 64 4 1 4 67 2 1 5 62 4 1 5 65 2 1 6 60 4 1 6 64 2 1 7 59 4 1 7 62 2 1"));
+    l.push(passage_("XLII",69,HAND_RIGHT,24,1,"0 60 2 2 0 64 4 2 2 62 2 1 2 65 4 1 3 64 2 1 3 67 4 1"));
+    l.push(passage_("XLII",69,HAND_LEFT,24,1,"0 60 4 2 0 64 2 2 2 62 4 1 2 65 2 1 3 64 4 1 3 67 2 1"));
+    l.push(passage_("XLIII",70,HAND_RIGHT,1,1,"0 60 2 1 1 64 4 1 2 62 2 1 3 65 4 1"));
+    l.push(passage_("XLIII",70,HAND_RIGHT,1,2,"0 60 1 1 1 64 3 1 2 62 1 1 3 65 3 1"));
+    l.push(passage_("XLIII",70,HAND_LEFT,1,1,"0 60 3 1 1 64 1 1 2 62 3 1 3 65 1 1"));
+    l.push(passage_("XLIII",70,HAND_LEFT,1,2,"0 60 4 1 1 64 2 1 2 62 4 1 3 65 2 1"));
+    l.push(passage_("XLIII",70,HAND_RIGHT,2,1,"0 67 4 1 1 64 2 1 2 65 4 1 3 62 2 1"));
+    l.push(passage_("XLIII",70,HAND_RIGHT,2,2,"0 67 3 1 1 64 1 1 2 65 3 1 3 62 1 1"));
+    l.push(passage_("XLIII",70,HAND_LEFT,2,1,"0 67 1 1 1 64 3 1 2 65 1 1 3 62 3 1"));
+    l.push(passage_("XLIII",70,HAND_LEFT,2,2,"0 67 2 1 1 64 4 1 2 65 2 1 3 62 4 1"));
+    l.push(passage_("XLIII",70,HAND_RIGHT,3,1,"0 61 2 1 1 65 4 1 2 63 2 1 3 66 4 1 4 65 1 1 5 68 3 1 6 66 2 1 7 70 4 1"));
+    l.push(passage_("XLIII",70,HAND_LEFT,3,1,"0 61 3 1 1 65 1 1 2 63 4 1 3 66 2 1 4 65 4 1 5 68 2 1 6 66 4 1 7 70 2 1"));
+    l.push(passage_("XLIII",70,HAND_RIGHT,4,1,"0 73 4 1 1 70 2 1 2 72 4 1 3 68 2 1 4 70 4 1 5 66 2 1 6 68 3 1 7 65 1 1 8 66 4 1 9 63 2 1 10 65 4 1"));
+    l.push(passage_("XLIII",70,HAND_LEFT,4,1,"0 73 2 1 1 70 4 1 2 72 1 1 3 68 3 1 4 70 2 1 5 66 4 1 6 68 2 1 7 65 4 1 8 66 2 1 9 63 4 1 10 65 1 1"));
+    l.push(passage_("XLIII",70,HAND_RIGHT,5,1,"0 67 1 8 2 79 5 1 3 76 3 1 4 77 5 1 5 74 3 1 6 76 5 1 7 72 3 1"));
+    l.push(passage_("XLIII",70,HAND_LEFT,5,1,"0 67 5 8 2 79 1 1 3 76 2 1 4 77 1 1 5 74 2 1 6 76 1 1 7 72 3 1"));
+    l.push(passage_("XLIII",70,HAND_RIGHT,6,1,"0 67 1 2 2 79 5 1 3 76 3 1 4 77 4 1 5 74 2 1 6 67 1 2 8 77 4 1 9 74 2 1 10 76 4 1 11 72 2 1 12 67 1 2 14 76 4 1 15 72 2 1 16 74 4 1 17 71 2 1"));
+    l.push(passage_("XLIII",70,HAND_LEFT,6,1,"0 67 5 2 2 79 1 1 3 76 2 1 4 77 1 1 5 74 2 1 6 67 5 2 8 77 1 1 9 74 2 1 10 76 1 1 11 72 3 1 12 67 5 2 14 76 1 1 15 72 3 1 16 74 2 1 17 71 4 1"));
+    l.push(passage_("XLIII",70,HAND_RIGHT,7,1,"0 79 5 6 2 76 4 1 3 72 2 1 4 74 3 1 5 71 1 1 6 79 5 6 8 72 2 1 9 69 1 1 10 71 2 1 11 67 1 1"));
+    l.push(passage_("XLIII",70,HAND_LEFT,7,1,"0 79 1 6 2 76 2 1 3 72 4 1 4 74 3 1 5 71 5 1 6 79 1 6 8 72 3 1 9 69 5 1 10 71 3 1 11 67 5 1"));
+    l.push(passage_("XLIII",70,HAND_RIGHT,8,1,"0 79 5 12 2 67 1 1 3 71 2 1 4 69 1 1 5 72 2 1 6 71 1 1 7 74 3 1 8 72 2 1 9 76 4 1 10 74 2 1 11 77 4 1"));
+    l.push(passage_("XLIII",70,HAND_LEFT,8,1,"0 79 1 12 2 67 5 1 3 71 3 1 4 69 5 1 5 72 3 1 6 71 5 1 7 74 3 1 8 72 4 1 9 76 2 1 10 74 4 1 11 77 2 1"));
+    l.push(passage_("XLIII",70,HAND_RIGHT,9,1,"0 80 5 12 2 68 1 1 3 72 2 1 4 70 1 1 5 73 2 1 6 72 1 1 7 75 3 1 8 73 2 1 9 77 4 1 10 75 2 1 11 78 4 1"));
+    l.push(passage_("XLIII",70,HAND_LEFT,9,1,"0 80 1 12 2 68 5 1 3 72 3 1 4 70 4 1 5 73 2 1 6 72 4 1 7 75 2 1 8 73 4 1 9 77 2 1 10 75 4 1 11 78 2 1"));
+    l.push(passage_("XLIII",70,HAND_RIGHT,10,1,"0 80 5 2 2 75 3 1 3 72 1 1 4 73 2 1 5 70 1 1 6 80 5 2 8 73 2 1 9 70 1 1 10 72 2 1 11 68 1 1"));
+    l.push(passage_("XLIII",70,HAND_LEFT,10,1,"0 80 1 2 2 75 2 1 3 72 4 1 4 73 2 1 5 70 4 1 6 80 1 2 8 73 2 1 9 70 4 1 10 72 3 1 11 68 5 1"));
+    l.push(passage_("XLIV",71,HAND_RIGHT,1,1,"0 67 2 4 0 72 5 4 4 65 1 4 4 70 4 4 8 63 2 4 8 69 5 4 12 62 1 4 12 67 4 4"));
+    l.push(passage_("XLIV",71,HAND_LEFT,1,1,"0 63 2 4 4 62 1 4 8 60 2 4 12 58 3 4"));
+    l.push(passage_("XLIV",71,HAND_RIGHT,2,1,"0 58 3 4 4 57 2 4"));
+    l.push(passage_("XLIV",71,HAND_LEFT,2,1,"0 50 4 4 0 55 1 4 4 48 5 4 4 54 2 4"));
+    l.push(passage_("XLIV",71,HAND_RIGHT,3,1,"1 67 1 1 2 72 4 1 3 67 1 1 5 65 1 1 6 71 4 1 7 65 1 1"));
+    l.push(passage_("XLIV",71,HAND_RIGHT,3,2,"1 67 2 1 2 72 5 1 3 67 2 1 5 65 2 1 6 71 5 1 7 65 2 1"));
+    l.push(passage_("XLIV",71,HAND_LEFT,3,1,"0 64 1 4 4 62 2 4"));
+    l.push(passage_("XLIV",71,HAND_RIGHT,4,1,"0 64 3 4 4 62 2 4"));
+    l.push(passage_("XLIV",71,HAND_LEFT,4,1,"1 55 4 1 2 60 1 1 3 55 4 1 5 53 4 1 6 59 1 1 7 53 4 1"));
+    l.push(passage_("XLIV",71,HAND_LEFT,4,2,"1 55 5 1 2 60 2 1 3 55 5 1 5 53 5 1 6 59 2 1 7 53 5 1"));
+    l.push(passage_("XLIV",71,HAND_RIGHT,5,1,"1 68 2 1 2 73 5 1 3 68 2 1 5 66 2 1 6 72 5 1 7 66 2 1 9 65 1 1 10 70 4 1 11 65 1 1 13 63 2 1 14 68 4 1 15 63 2 1 17 65 1 1 18 70 4 1 19 65 1 1"));
+    l.push(passage_("XLIV",71,HAND_RIGHT,5,2,"1 68 2 1 2 73 5 1 3 68 2 1 5 66 2 1 6 72 5 1 7 66 2 1 9 65 1 1 10 70 4 1 11 65 1 1 13 63 2 1 14 68 5 1 15 63 2 1 17 65 1 1 18 70 4 1 19 65 1 1"));
+    l.push(passage_("XLIV",71,HAND_LEFT,5,1,"0 65 1 4 4 63 2 4 8 61 3 4 12 60 4 4 16 61 3 4"));
+    l.push(passage_("XLIV",71,HAND_RIGHT,6,1,"0 65 4 4 4 63 3 4"));
+    l.push(passage_("XLIV",71,HAND_LEFT,6,1,"1 56 4 1 2 61 2 1 3 56 4 1 5 54 4 1 6 60 1 1 7 54 4 1"));
+    l.push(passage_("XLIV",71,HAND_LEFT,6,2,"1 56 4 1 2 61 1 1 3 56 4 1 5 54 4 1 6 60 1 1 7 54 4 1"));
+    l.push(passage_("XLIV",71,HAND_LEFT,6,3,"1 56 5 1 2 61 2 1 3 56 5 1 5 54 4 1 6 60 1 1 7 54 4 1"));
+    l.push(passage_("XLIV",71,HAND_RIGHT,7,1,"1 67 1 1 2 72 3 1 3 67 1 1 4 76 5 1 5 67 1 1 6 72 3 1 7 67 1 1"));
+    l.push(passage_("XLIV",71,HAND_LEFT,7,1,"0 64 2 4"));
+    l.push(passage_("XLIV",71,HAND_RIGHT,8,1,"1 67 1 1 2 72 2 1 3 67 1 1 4 76 4 1 5 67 1 1 6 79 5 1 7 67 1 1"));
+    l.push(passage_("XLIV",71,HAND_LEFT,8,1,"0 60 1 4"));
+    l.push(passage_("XLIV",71,HAND_RIGHT,9,1,"0 74 5 1 1 69 3 1 2 74 5 1 3 69 3 1 4 66 2 1 5 69 3 1"));
+    l.push(passage_("XLIV",71,HAND_RIGHT,10,1,"0 60 1 1 1 64 2 1 2 69 4 1 3 64 2 1 4 72 5 1 5 64 2 1 6 69 4 1 7 64 2 1"));
+    l.push(passage_("XLIV",71,HAND_LEFT,11,1,"1 60 1 1 2 55 3 1 3 60 1 1 4 52 5 1 5 60 1 1 6 55 3 1 7 60 1 1"));
+    l.push(passage_("XLIV",71,HAND_LEFT,12,1,"1 48 1 1 2 43 2 1 3 48 1 1 4 40 4 1 5 48 1 1 6 36 5 1 7 48 1 1"));
+    l.push(passage_("XLIV",71,HAND_LEFT,13,1,"0 50 5 1 1 55 3 1 2 50 5 1 3 55 3 1 4 58 2 1 5 55 3 1"));
+    l.push(passage_("XLIV",71,HAND_LEFT,14,1,"0 57 1 1 1 53 2 1 2 48 4 1 3 53 2 1 4 45 5 1 5 53 2 1 6 48 4 1 7 53 2 1"));
+    l.push(passage_("XLV",72,HAND_RIGHT,1,1,"0 65 1 4 0 72 4 4"));
+    l.push(passage_("XLV",72,HAND_LEFT,1,1,"0 65 4 4 0 72 1 4"));
+    l.push(passage_("XLV",72,HAND_RIGHT,2,1,"0 65 1 4 0 72 5 4"));
+    l.push(passage_("XLV",72,HAND_LEFT,2,1,"0 65 5 4 0 72 1 4"));
+    l.push(passage_("XLV",72,HAND_RIGHT,3,1,"0 65 2 4 0 72 5 4"));
+    l.push(passage_("XLV",72,HAND_LEFT,3,1,"0 65 5 4 0 72 2 4"));
+    l.push(passage_("XLV",72,HAND_RIGHT,4,1,"0 65 1 4 0 74 4 4"));
+    l.push(passage_("XLV",72,HAND_LEFT,4,1,"0 65 4 4 0 74 1 4"));
+    l.push(passage_("XLV",72,HAND_RIGHT,5,1,"0 65 1 4 0 74 5 4"));
+    l.push(passage_("XLV",72,HAND_LEFT,5,1,"0 65 5 4 0 74 1 4"));
+    l.push(passage_("XLV",72,HAND_RIGHT,6,1,"0 65 2 4 0 74 5 4"));
+    l.push(passage_("XLV",72,HAND_LEFT,6,1,"0 65 5 4 0 74 2 4"));
+    l.push(passage_("XLVI",72,HAND_RIGHT,1,1,"0 66 2 4 0 74 5 4 4 64 1 4 4 73 4 4 8 67 1 4 8 76 5 4 12 66 2 4 12 74 5 4"));
+    l.push(passage_("XLVI",72,HAND_LEFT,1,1,"0 66 4 4 0 74 1 4 4 64 5 4 4 73 2 4 8 67 5 4 8 76 1 4 12 66 4 4 12 74 1 4"));
+    l.push(passage_("XLVII",75,HAND_RIGHT,1,1,"0 65 4 2 2 63 3 2 4 62 2 2 6 60 1 2 8 58 2 2 10 70 5 2"));
+    l.push(passage_("XLVII",75,HAND_LEFT,2,1,"0 47 4 2 2 49 3 2 4 50 2 2 6 52 1 2 8 54 2 2 10 42 5 2"));
+    l.push(passage_("XLVII",75,HAND_RIGHT,3,1,"0 78 5 2 2 66 2 1 3 67 1 1 4 69 2 2"));
+    l.push(passage_("XLVII",75,HAND_LEFT,4,1,"0 42 5 2 2 54 2 1 3 52 1 1 4 50 2 2"));
+    l.push(passage_("XLVII",75,HAND_RIGHT,5,1,"0 78 5 2 2 66 2 1 3 65 1 1"));
+    l.push(passage_("XLVII",75,HAND_LEFT,6,1,"0 42 5 2 2 54 2 1 3 55 1 1"));
+    l.push(passage_("XLVII",75,HAND_RIGHT,7,1,"0 67 1 2 2 79 4 1 3 81 5 1 4 79 4 2"));
+    l.push(passage_("XLVII",75,HAND_LEFT,8,1,"0 55 1 2 2 43 4 1 3 41 5 1 4 43 4 2"));
+    l.push(passage_("XLVIII",75,HAND_RIGHT,1,1,"0 72 5 2 2 60 1 1 3 59 2 1 4 60 1 2"));
+    l.push(passage_("XLVIII",75,HAND_LEFT,2,1,"0 43 5 2 2 55 1 1 3 57 2 1 4 55 1 2"));
+    l.push(passage_("XLIX",76,HAND_RIGHT,1,1,"0 67 1 4 0 69 2 4 0 72 4 4"));
+    l.push(passage_("XLIX",76,HAND_LEFT,1,1,"0 67 4 4 0 69 3 4 0 72 1 4"));
+    l.push(passage_("XLIX",76,HAND_RIGHT,2,1,"0 67 2 4 0 69 3 4 0 72 5 4"));
+    l.push(passage_("XLIX",76,HAND_LEFT,2,1,"0 67 5 4 0 69 4 4 0 72 2 4"));
+    l.push(passage_("XLIX",76,HAND_RIGHT,3,1,"0 67 1 4 0 71 3 4 0 72 4 4"));
+    l.push(passage_("XLIX",76,HAND_LEFT,3,1,"0 67 5 4 0 71 3 4 0 72 2 4"));
+    l.push(passage_("XLIX",76,HAND_RIGHT,4,1,"0 67 2 4 0 71 4 4 0 72 5 4"));
+    l.push(passage_("XLIX",76,HAND_LEFT,4,1,"0 67 4 4 0 71 2 4 0 72 1 4"));
+    l.push(passage_("XLIX",76,HAND_RIGHT,5,1,"0 67 3 1 0 69 4 4 0 72 5 4 1 65 2 1 2 64 1 1 3 65 2 1"));
+    l.push(passage_("XLIX",76,HAND_LEFT,5,1,"0 67 3 1 0 69 2 4 0 72 1 4 1 65 4 1 2 64 5 1 3 65 4 1"));
+    l.push(passage_("XLIX",76,HAND_RIGHT,6,1,"0 67 1 4 0 70 2 4 0 72 3 1 1 74 4 1 2 76 5 2"));
+    l.push(passage_("XLIX",76,HAND_LEFT,6,1,"0 67 5 4 0 70 4 4 0 72 3 1 1 74 2 1 2 76 1 2"));
+    l.push(passage_("L",77,HAND_RIGHT,1,1,"0 65 1 4 0 69 3 4 0 72 5 4"));
+    l.push(passage_("L",77,HAND_LEFT,1,1,"0 65 5 4 0 69 3 4 0 72 1 4"));
+    l.push(passage_("L",77,HAND_RIGHT,2,1,"0 65 2 4 0 69 4 4 0 72 5 4"));
+    l.push(passage_("L",77,HAND_LEFT,2,1,"0 65 5 4 0 69 4 4 0 72 2 4"));
+    l.push(passage_("L",77,HAND_RIGHT,3,1,"0 65 1 4 0 69 2 4 0 72 4 4"));
+    l.push(passage_("L",77,HAND_LEFT,3,1,"0 65 4 4 0 69 2 4 0 72 1 4"));
+    l.push(passage_("L",77,HAND_RIGHT,4,1,"0 65 2 4 0 68 3 4 0 72 5 4"));
+    l.push(passage_("L",77,HAND_RIGHT,5,1,"0 65 1 4 0 71 4 4 0 72 5 4"));
+    l.push(passage_("L",77,HAND_RIGHT,5,2,"0 65 2 4 0 71 4 4 0 72 5 4"));
+    l.push(passage_("L",77,HAND_LEFT,5,1,"0 65 5 4 0 71 2 4 0 72 1 4"));
+    l.push(passage_("L",77,HAND_RIGHT,6,1,"0 65 1 4 0 71 3 4 0 72 4 4"));
+    l.push(passage_("L",77,HAND_LEFT,6,1,"0 65 5 4 0 71 3 4 0 72 2 4"));
+    l.push(passage_("L",77,HAND_RIGHT,7,1,"0 65 2 4 0 67 3 4 0 72 5 4"));
+    l.push(passage_("L",77,HAND_LEFT,7,1,"0 65 4 4 0 67 3 4 0 72 1 4"));
+    l.push(passage_("L",77,HAND_RIGHT,8,1,"0 65 1 4 0 67 2 4 0 72 5 4"));
+    l.push(passage_("L",77,HAND_LEFT,8,1,"0 65 3 4 0 67 2 4 0 72 1 4"));
+    l.push(passage_("L",77,HAND_LEFT,9,1,"0 50 5 4 0 54 3 4 0 57 2 4"));
+    l.push(passage_("LI",78,HAND_RIGHT,1,1,"0 64 1 4 0 69 3 4 0 72 5 4"));
+    l.push(passage_("LI",78,HAND_LEFT,1,1,"0 64 5 4 0 69 2 4 0 72 1 4"));
+    l.push(passage_("LI",78,HAND_RIGHT,2,1,"0 64 1 4 0 70 4 4 0 73 5 4"));
+    l.push(passage_("LI",78,HAND_LEFT,2,1,"0 64 5 4 0 70 2 4 0 73 1 4"));
+    l.push(passage_("LI",78,HAND_RIGHT,3,1,"0 64 1 4 0 69 2 4 0 72 4 4"));
+    l.push(passage_("LI",78,HAND_LEFT,3,1,"0 64 5 4 0 69 3 4 0 72 1 4"));
+    l.push(passage_("LI",78,HAND_RIGHT,4,1,"0 64 2 4 0 69 4 4 0 72 5 4"));
+    l.push(passage_("LI",78,HAND_LEFT,4,1,"0 64 5 4 0 69 3 4 0 72 2 4"));
+    l.push(passage_("LI",78,HAND_RIGHT,5,1,"0 64 2 4 0 67 3 4 0 72 5 4"));
+    l.push(passage_("LI",78,HAND_LEFT,5,1,"0 64 5 4 0 67 3 4 0 72 1 4"));
+    l.push(passage_("LI",78,HAND_RIGHT,6,1,"0 64 1 4 0 67 2 4 0 72 5 4"));
+    l.push(passage_("LI",78,HAND_LEFT,6,1,"0 64 5 4 0 67 4 4 0 72 1 4"));
+    l.push(passage_("LI",78,HAND_RIGHT,7,1,"0 64 1 4 0 67 3 4 0 72 5 4"));
+    l.push(passage_("LI",78,HAND_LEFT,7,1,"0 64 4 4 0 67 2 4 0 72 1 4"));
+    l.push(passage_("LI",78,HAND_LEFT,7,2,"0 64 5 4 0 67 4 4 0 72 2 4"));
+    l.push(passage_("LI",78,HAND_RIGHT,8,1,"0 64 1 4 0 71 4 4 0 72 5 4"));
+    l.push(passage_("LI",78,HAND_LEFT,8,1,"0 64 5 4 0 71 2 4 0 72 1 4"));
+    l.push(passage_("LI",78,HAND_RIGHT,9,1,"0 63 2 4 0 70 4 4 0 72 5 4"));
+    l.push(passage_("LI",78,HAND_RIGHT,10,1,"0 64 1 4 0 65 2 4 0 72 5 4"));
+    l.push(passage_("LI",78,HAND_LEFT,10,1,"0 64 5 4 0 65 4 4 0 72 1 4"));
+    l.push(passage_("LI",78,HAND_RIGHT,11,1,"0 63 2 4 0 65 3 4 0 72 5 4"));
+    l.push(passage_("LI",78,HAND_LEFT,11,1,"0 63 4 4 0 65 3 4 0 72 1 4"));
+    l.push(passage_("LI",78,HAND_LEFT,12,1,"0 50 5 4 0 56 3 4 0 58 2 4"));
+    l.push(passage_("LII",78,HAND_RIGHT,1,1,"0 62 1 4 0 69 4 4 0 72 5 4"));
+    l.push(passage_("LII",78,HAND_LEFT,1,1,"0 62 5 4 0 69 2 4 0 72 1 4"));
+    l.push(passage_("LII",78,HAND_RIGHT,2,1,"0 63 2 4 0 69 4 4 0 72 5 4"));
+    l.push(passage_("LII",78,HAND_RIGHT,3,1,"0 62 1 4 0 67 3 4 0 72 5 4"));
+    l.push(passage_("LII",78,HAND_LEFT,3,1,"0 62 5 4 0 67 2 4 0 72 1 4"));
+    l.push(passage_("LII",78,HAND_LEFT,3,2,"0 62 5 4 0 67 3 4 0 72 1 4"));
+    l.push(passage_("LII",78,HAND_RIGHT,4,1,"0 62 1 4 0 65 2 4 0 72 5 4"));
+    l.push(passage_("LII",78,HAND_LEFT,4,1,"0 62 5 4 0 65 3 4 0 72 1 4"));
+    l.push(passage_("LII",78,HAND_LEFT,4,2,"0 62 5 4 0 65 4 4 0 72 1 4"));
+    l.push(passage_("LII",78,HAND_LEFT,5,1,"0 41 5 4 0 45 4 4 0 51 2 4"));
+    l.push(passage_("LIII",78,HAND_RIGHT,1,1,"0 60 1 4 0 70 4 4 0 72 5 4"));
+    l.push(passage_("LIII",78,HAND_LEFT,1,1,"0 60 5 4 0 70 2 4 0 72 1 4"));
+    l.push(passage_("LIII",78,HAND_RIGHT,2,1,"0 60 1 4 0 69 4 4 0 72 5 4"));
+    l.push(passage_("LIII",78,HAND_LEFT,2,1,"0 60 5 4 0 69 2 4 0 72 1 4"));
+    l.push(passage_("LIII",78,HAND_RIGHT,3,1,"0 60 1 4 0 68 3 4 0 72 5 4"));
+    l.push(passage_("LIII",78,HAND_RIGHT,4,1,"0 60 1 4 0 67 3 4 0 72 5 4"));
+    l.push(passage_("LIII",78,HAND_LEFT,4,1,"0 60 5 4 0 67 2 4 0 72 1 4"));
+    l.push(passage_("LIII",78,HAND_RIGHT,5,1,"0 60 1 4 0 65 2 4 0 72 5 4"));
+    l.push(passage_("LIII",78,HAND_LEFT,5,1,"0 60 5 4 0 65 3 4 0 72 1 4"));
+    l.push(passage_("LIII",78,HAND_RIGHT,6,1,"0 60 1 4 0 64 2 4 0 72 5 4"));
+    l.push(passage_("LIII",78,HAND_LEFT,6,1,"0 60 5 4 0 64 4 4 0 72 1 4"));
+    l.push(passage_("LIV",78,HAND_RIGHT,1,1,"0 63 2 4 0 65 1 4 0 72 5 4"));
+    l.push(passage_("LIV",78,HAND_LEFT,2,1,"0 50 5 4 0 57 1 4 0 58 2 4"));
+    l.push(passage_("LV",79,HAND_RIGHT,1,1,"0 67 1 4 0 69 2 4 0 72 4 4 0 74 5 4"));
+    l.push(passage_("LV",79,HAND_LEFT,1,1,"0 67 5 4 0 69 4 4 0 72 2 4 0 74 1 4"));
+    l.push(passage_("LV",79,HAND_RIGHT,2,1,"0 65 1 4 0 67 2 4 0 72 4 4 0 74 5 4"));
+    l.push(passage_("LV",79,HAND_LEFT,2,1,"0 65 5 4 0 67 4 4 0 72 2 4 0 74 1 4"));
+    l.push(passage_("LV",79,HAND_RIGHT,3,1,"0 65 1 4 0 69 2 4 0 72 4 4 0 74 5 4"));
+    l.push(passage_("LV",79,HAND_LEFT,3,1,"0 65 5 4 0 69 4 4 0 72 2 4 0 74 1 4"));
+    l.push(passage_("LV",79,HAND_RIGHT,4,1,"0 67 1 4 0 71 2 4 0 72 3 4 0 76 5 4"));
+    l.push(passage_("LV",79,HAND_LEFT,4,1,"0 67 5 4 0 71 3 4 0 72 2 4 0 76 1 4"));
+    l.push(passage_("LV",79,HAND_RIGHT,5,1,"0 67 1 4 0 69 2 4 0 72 4 4 0 76 5 4"));
+    l.push(passage_("LV",79,HAND_LEFT,5,1,"0 67 5 4 0 69 4 4 0 72 2 4 0 76 1 4"));
+    l.push(passage_("LV",79,HAND_RIGHT,6,1,"0 62 1 4 0 65 2 4 0 69 4 4 0 72 5 4"));
+    l.push(passage_("LV",79,HAND_LEFT,6,1,"0 62 5 4 0 65 4 4 0 69 2 4 0 72 1 4"));
+    l.push(passage_("LV",79,HAND_RIGHT,7,1,"0 62 1 4 0 65 2 4 0 68 3 4 0 72 5 4"));
+    l.push(passage_("LV",79,HAND_RIGHT,8,1,"0 62 1 4 0 67 3 4 0 69 4 4 0 72 5 4"));
+    l.push(passage_("LV",79,HAND_LEFT,8,1,"0 62 5 4 0 67 3 4 0 69 2 4 0 72 1 4"));
+    l.push(passage_("LV",79,HAND_RIGHT,9,1,"0 62 1 4 0 65 2 4 0 67 3 4 0 72 5 4"));
+    l.push(passage_("LV",79,HAND_LEFT,9,1,"0 62 5 4 0 65 3 4 0 67 2 4 0 72 1 4"));
+    l.push(passage_("LV",79,HAND_LEFT,9,2,"0 62 5 4 0 65 4 4 0 67 3 4 0 72 1 4"));
+    l.push(passage_("LV",79,HAND_RIGHT,10,1,"0 63 2 4 0 66 3 4 0 69 4 4 0 72 5 4"));
+    l.push(passage_("LV",79,HAND_RIGHT,11,1,"0 60 1 4 0 64 2 4 0 67 3 4 0 72 5 4"));
+    l.push(passage_("LV",79,HAND_LEFT,11,1,"0 60 5 4 0 64 4 4 0 67 2 4 0 72 1 4"));
+    l.push(passage_("LV",79,HAND_RIGHT,12,1,"0 60 1 4 0 65 2 4 0 69 4 4 0 72 5 4"));
+    l.push(passage_("LV",79,HAND_LEFT,12,1,"0 60 5 4 0 65 3 4 0 69 2 4 0 72 1 4"));
+    l.push(passage_("LV",79,HAND_RIGHT,13,1,"0 60 1 4 0 65 2 4 0 68 3 4 0 72 5 4"));
+    l.push(passage_("LV",79,HAND_RIGHT,14,1,"0 60 1 4 0 64 2 4 0 69 4 4 0 72 5 4"));
+    l.push(passage_("LV",79,HAND_LEFT,14,1,"0 60 5 4 0 64 4 4 0 69 2 4 0 72 1 4"));
+    l.push(passage_("LV",79,HAND_RIGHT,15,1,"0 60 1 4 0 65 2 4 0 67 3 4 0 72 5 4"));
+    l.push(passage_("LV",79,HAND_LEFT,15,1,"0 60 5 4 0 65 3 4 0 67 2 4 0 72 1 4"));
+    l.push(passage_("LV",79,HAND_LEFT,16,1,"0 50 5 4 0 54 3 4 0 57 2 4 0 59 1 4"));
+    l.push(passage_("LV",79,HAND_LEFT,17,1,"0 50 5 4 0 54 3 4 0 57 2 4 0 60 1 4"));
+    l.push(passage_("LV",79,HAND_LEFT,18,1,"0 40 5 4 0 43 4 4 0 46 3 4 0 49 2 4"));
+    l.push(passage_("LV",79,HAND_LEFT,19,1,"0 38 5 4 0 42 3 4 0 45 2 4 0 50 1 4"));
+    l.push(passage_("LVI",82,HAND_RIGHT,1,1,"0 64 2 4 0 67 3 4 0 72 5 4 4 62 1 4 4 67 3 4 4 72 5 4 8 62 1 4 8 65 2 4 8 67 3 4 8 71 5 4 12 60 1 4 12 64 2 4 12 67 3 4 12 72 5 4"));
+    l.push(passage_("LVI",82,HAND_RIGHT,2,1,"0 64 2 1 1 67 3 1 2 72 5 1 3 64 2 1 4 62 1 1 5 67 3 1 6 72 5 1 7 67 3 1 8 62 1 1 9 65 2 1 10 67 3 1 11 71 5 1 12 60 1 1 13 64 2 1 14 67 3 1 15 72 5 1"));
+    l.push(passage_("LVI",82,HAND_RIGHT,3,1,"0 72 5 1 1 67 3 1 2 64 2 1 3 67 3 1 4 72 5 1 5 67 3 1 6 62 1 1 7 67 3 1 8 71 5 1 9 65 2 1 10 67 3 1 11 62 1 1 12 72 5 1 13 67 3 1 14 64 2 1 15 60 1 1"));
+    l.push(passage_("LVI",82,HAND_RIGHT,4,1,"0 67 3 1 1 72 5 1 2 64 2 1 3 72 5 1 4 67 3 1 5 72 5 1 6 62 1 1 7 72 5 1 8 65 2 4 8 67 3 1 9 71 5 1 10 62 1 1 11 71 5 1 12 60 1 1 13 72 5 1 14 67 3 1 15 64 2 1"));
+    l.push(passage_("LVI",82,HAND_RIGHT,5,1,"0 64 2 4 0 67 3 2 2 72 5 2 4 62 1 4 4 67 3 2 6 72 5 2 8 62 1 4 8 65 2 4 8 67 3 2 10 71 5 2"));
+    l.push(passage_("LVI",82,HAND_RIGHT,6,1,"0 64 2 2 2 67 3 2 4 72 5 2 6 64 2 2 8 67 3 2 10 72 5 2 12 62 1 2 14 67 3 2 16 72 5 2 18 62 1 2 20 67 3 2 22 72 5 2 24 62 1 2 26 65 2 2 28 67 3 2 30 71 5 2 32 65 2 2 34 62 1 2 36 60 1 2 38 64 2 2 40 67 3 2 42 72 5 4"));
+    l.push(passage_("LVI",83,HAND_LEFT,7,1,"0 55 1 2 2 50 2 1 3 47 3 1 4 43 5 4"));
+    l.push(passage_("LVI",83,HAND_LEFT,8,1,"1 58 2 1 2 57 1 1 3 55 2 1 4 53 3 1 5 52 4 1 6 53 3 1 7 57 1 1 8 50 5 1 9 53 3 1 10 57 2 1 11 62 1 1"));
+    l.push(passage_("LVII",85,HAND_RIGHT,1,1,"0 72 1 6 2 76 3 2 4 81 5 6 6 72 2 2 8 71 1 6 10 81 5 2 12 79 5 6 14 71 2 2 16 69 1 2"));
+    l.push(passage_("LVII",85,HAND_LEFT,1,1,"0 72 5 6 2 76 3 2 4 81 1 6 6 72 4 2 8 71 5 6 10 81 1 2 12 79 1 6 14 71 4 2 16 69 5 2"));
+    l.push(passage_("LVII",85,HAND_RIGHT,2,1,"0 72 1 6 2 76 3 2 4 81 5 6 6 72 1 2 8 70 2 6 10 81 5 2 12 79 5 6 14 70 2 2 16 69 1 6 18 79 5 2 20 78 4 4 22 72 1 2 24 70 2 2"));
+    l.push(passage_("LVII",85,HAND_LEFT,2,1,"0 72 5 6 2 76 3 2 4 81 1 6 6 72 5 2 8 70 5 6 10 81 1 2 12 79 1 6 14 70 4 2 16 69 5 6 18 79 1 2 20 78 2 4 22 72 5 2 24 70 5 2"));
+    l.push(passage_("LVII",85,HAND_RIGHT,3,1,"0 72 1 32 2 84 5 2 4 83 5 2 6 81 4 2 8 79 3 6 14 78 2 2 16 81 4 2 18 79 3 2 20 83 5 2 22 81 5 2 24 79 4 2 26 78 3 2 28 76 3 2 30 74 2 2 32 66 2 8 32 74 5 4 36 72 4 4 40 67 1 8 40 71 3 8"));
+    l.push(passage_("LVII",85,HAND_LEFT,3,1,"0 57 4 32 32 57 4 8 40 55 5 8"));
+    l.push(passage_("LVII",85,HAND_RIGHT,4,1,"0 63 2 6 2 67 3 2 4 72 5 6 6 63 2 2 8 62 1 4 10 72 5 4 12 61 1 4 14 70 5 4"));
+    l.push(passage_("LVII",85,HAND_LEFT,5,1,"0 52 5 6 2 55 3 2 4 61 1 6 6 52 5 2 8 50 5 4 10 61 1 2"));
+    l.push(passage_("LVIII",86,HAND_RIGHT,1,1,"0 79 5 1 1 75 3 1 2 72 2 1 3 67 1 1 4 63 2 1 5 60 1 1"));
+    l.push(passage_("LVIII",86,HAND_LEFT,2,1,"0 36 5 1 1 39 4 1 2 43 2 1 3 48 1 1 4 51 2 1 5 55 1 1"));
+    l.push(passage_("LVIII",86,HAND_RIGHT,3,1,"0 79 5 1 1 76 4 1 2 73 3 1 3 70 2 1 4 67 1 1 5 64 3 1 6 61 2 2"));
+    l.push(passage_("LVIII",86,HAND_LEFT,4,1,"0 40 5 1 1 44 3 1 2 47 2 1 3 50 1 1 4 53 3 1 5 56 2 1"));
+    l.push(passage_("LVIII",86,HAND_RIGHT,5,1,"0 79 5 1 1 76 4 1 2 73 3 1 3 70 2 1 4 67 1 1 5 64 4 1 6 61 3 1 7 58 2 1"));
+    l.push(passage_("LVIII",86,HAND_LEFT,6,1,"0 40 5 1 1 43 4 1 2 46 3 1 3 49 2 1 4 52 1 1 5 55 4 1 6 58 3 1 7 61 2 1"));
+    l.push(passage_("LIX",86,HAND_RIGHT,1,1,"1 64 2 1 2 60 1 1 3 67 4 1 4 64 1 1 5 72 4 1 6 67 1 1 7 76 4 1"));
+    l.push(passage_("LIX",86,HAND_LEFT,2,1,"1 60 2 1 2 64 1 1 3 55 4 1 4 60 1 1 5 52 4 1 6 55 1 1 7 48 4 1"));
+    l.push(passage_("LIX",86,HAND_RIGHT,3,1,"1 64 3 1 2 61 2 1 3 67 5 1 4 64 1 1"));
+    l.push(passage_("LIX",86,HAND_LEFT,4,1,"1 61 2 1 2 64 1 1 3 55 4 1 4 61 2 1 5 52 5 1 6 55 1 1 7 49 4 1"));
+    l.push(passage_("LX",87,HAND_RIGHT,1,1,"0 64 1 2 2 76 5 2 4 75 4 2 6 73 3 2 8 71 1 2 10 70 2 2 12 80 5 2 14 78 4 2 16 76 1 2 18 75 3 2 20 73 2 2 22 71 1 2"));
+    l.push(passage_("LX",87,HAND_LEFT,2,1,"0 59 1 2 2 47 5 2 4 49 4 2 6 51 3 2 8 52 1 2 10 54 2 2 12 44 5 2 14 46 4 2 16 47 1 2 18 49 3 2 20 51 2 2 22 52 1 2"));
+    l.push(passage_("LX",87,HAND_RIGHT,3,1,"0 68 2 1 1 76 5 1 2 75 4 1 3 73 3 1 4 72 1 1 5 75 2 1 6 78 3 1 7 81 5 1 8 80 4 2"));
+    l.push(passage_("LX",87,HAND_RIGHT,3,2,"0 68 2 1 1 76 5 1 2 75 3 1 3 73 2 1 4 72 1 1 5 75 2 1 6 78 3 1 7 81 5 1 8 80 4 2"));
+    l.push(passage_("LX",87,HAND_RIGHT,4,1,"0 68 2 1 1 76 4 1 2 75 3 1 3 73 2 1 4 72 1 1"));
+    l.push(passage_("LX",87,HAND_RIGHT,5,1,"0 68 2 1 1 76 5 1 2 75 4 1 3 73 3 1 4 72 2 1 5 75 3 1 6 78 4 1 7 81 5 1"));
+    l.push(passage_("LX",87,HAND_LEFT,6,1,"0 55 1 4 4 43 5 4 8 45 1 4 12 38 5 4"));
+    l.push(passage_("LX",87,HAND_LEFT,7,1,"0 55 1 4 4 43 5 4 8 45 2 4 12 38 5 4"));
+    l.push(passage_("LXI",88,HAND_RIGHT,1,1,"0 76 5 2 2 71 3 2 4 68 2 2 6 64 1 2 8 63 2 2 10 64 1 2 12 76 5 4 16 76 12 2 18 78 3 2 20 80 4 2 22 76 2 2"));
+    l.push(passage_("LXI",88,HAND_LEFT,2,1,"0 52 5 2 2 56 3 2 4 59 2 2 6 64 1 2 8 63 2 2 10 64 1 2 12 52 5 4 16 52 11 2 18 50 2 2 20 48 3 2 22 47 4 2"));
+    l.push(passage_("LXI",88,HAND_RIGHT,3,1,"0 75 5 8 2 70 3 6 4 67 2 4 6 63 1 2 8 63 13 2 10 60 1 2 12 58 3 2 14 56 2 2"));
+    l.push(passage_("LXI",88,HAND_LEFT,4,1,"0 39 5 8 2 43 3 6 4 46 2 4 6 51 1 2 8 51 13 2 10 55 1 2 12 53 2 2 14 51 3 2"));
+    l.push(passage_("LXII",89,HAND_RIGHT,1,1,"2 70 5 2 4 69 5 2 6 61 2 2"));
+    l.push(passage_("LXII",89,HAND_LEFT,2,1,"0 49 5 2 2 50 5 2 4 58 2 2"));
+    l.push(passage_("LXIII",91,HAND_RIGHT,1,1,"1 84 5 1 2 79 3 1 3 76 2 1 4 72 1 2 6 72 3 2 8 74 4 2 10 67 1 2"));
+    l.push(passage_("LXIII",91,HAND_LEFT,2,1,"1 43 5 1 2 48 3 1 3 52 2 1 4 55 1 2 6 55 3 2 8 60 1 2 10 55 3 2"));
+    l.push(passage_("LXIV",92,HAND_RIGHT,1,1,"0 72 1 2 2 73 2 2 4 75 3 2 6 77 1 2 8 78 3 2 10 77 1 2 12 75 3 2 14 73 2 2 16 72 1 2"));
+    l.push(passage_("LXIV",92,HAND_LEFT,2,1,"0 52 1 2 2 51 2 2 4 49 3 2 6 47 1 2 8 46 3 2 10 47 1 2 12 49 3 2 14 51 2 2 16 52 1 2"));
+    l.push(passage_("LXIV",92,HAND_RIGHT,3,1,"2 65 1 2 4 67 2 2 6 68 3 2 8 70 4 2 10 72 1 2 12 73 4 2 14 72 1 2 16 70 4 2 18 68 3 2 20 67 2 2 22 65 1 2"));
+    l.push(passage_("LXIV",92,HAND_LEFT,4,1,"2 58 2 2 4 56 3 2 6 54 4 2 8 53 1 2 10 51 4 2 12 53 1 2 14 54 3 2 16 56 2 2 18 54 3 2"));
+    l.push(passage_("LXIV",92,HAND_RIGHT,5,1,"2 65 1 1 3 67 2 1 4 69 3 1 5 70 4 1 6 72 1 1 7 73 3 1 8 75 4 1 9 73 3 1 10 72 1 1 11 70 4 1 12 69 3 1 13 67 2 1 14 65 1 2"));
+    l.push(passage_("LXIV",92,HAND_RIGHT,5,2,"2 65 1 1 3 67 2 1 4 69 3 1 5 70 4 1 6 72 1 1 7 73 2 1 8 75 3 1 9 73 2 1 10 72 1 1 11 70 4 1 12 69 3 1 13 67 2 1 14 65 1 2"));
+    l.push(passage_("LXIV",92,HAND_LEFT,6,1,"1 58 2 1 2 56 3 1 3 54 4 1 4 53 1 1 5 51 3 1 6 50 4 1 7 51 3 1 8 53 1 1 9 54 4 1 10 56 3 1 11 58 2 1 12 54 4 1"));
+    l.push(passage_("LXIV",92,HAND_LEFT,6,2,"1 58 2 1 2 56 3 1 3 54 4 1 4 53 1 1 5 51 2 1 6 50 3 1 7 51 2 1 8 53 1 1 9 54 4 1 10 56 3 1 11 58 2 1 12 54 4 1"));
+    l.push(passage_("LXV",93,HAND_LEFT,1,1,"2 50 2 2 4 53 1 2 6 45 5 2 8 44 4 2"));
+    l.push(passage_("LXV",93,HAND_RIGHT,2,1,"0 68 2 2 2 65 1 2 4 68 2 2 6 72 3 2 8 68 2 2 10 72 3 2 12 77 5 14 26 79 2 2 28 80 3 2 30 79 2 2 32 77 1 2 34 75 3 2"));
+    l.push(passage_("LXVI",94,HAND_RIGHT,1,1,"0 70 2 1 0 79 5 4 1 74 3 1 2 69 1 1 3 74 2 1 4 82 5 5 5 74 2 1 7 74 1 1 9 79 2 1 10 80 3 1 11 82 4 1 12 76 5 4 13 73 2 1 14 72 1 1 15 70 3 1"));
+    l.push(passage_("LXVI",94,HAND_LEFT,1,1,"0 55 5 8 4 67 1 1 6 65 1 1 8 60 4 8 8 64 2 4"));
+    return l;}

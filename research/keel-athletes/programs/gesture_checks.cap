@@ -1,0 +1,59 @@
+// Checks on lib/gestures: that whoever talks with their hands, folds their arms or waves does it as a body can, comes back to how they stood, and goes round without a jump.
+//   gesture_checks PART      PART: 0 to 3, so that they can be run side by side
+int gestures_reach(Rig a, Rig b) {
+    int far = 0;
+    for (int s = 0; s < 2; s += 1) {
+        P3 p = less(a.hand[s].o, a.chest.o);
+        P3 q = less(b.hand[s].o, b.chest.o);
+        far = m_max(far, far_apart(p, q));
+    }
+    return far / PER_MM;
+}
+int main() {
+    Marks t = new Marks{good: 0, bad: 0};
+    List<Tainted> l = args(1, 8, 8);
+    if (l.len() != 1) { return 2; }
+    int part = 0 - 1;
+    for (int i = 0; i < 4; i += 1) { if (l[0] == $"{i}") { part = i; } }
+    if (part < 0) { return 2; }
+    for (int which = part; which < GESTURES; which += 4) {
+        Gesture m = gesture(which);
+        int ends = 0;
+        int quick = 0;
+        int jump = 0;
+        int put_right = 0;
+        int does = 9999;
+        for (int who = 0; who < 5; who += 1) {
+            Grown g = Grown.Woman;
+            if (who % 2 == 1) { g = Grown.Man; }
+            Physique b = adult_of(g, 1560 + who * 75, 54 + who * 13, 24 + who * 9);
+            Stance p = standing_pose();
+            int hand = who % 2;
+            Rig rest = boned(b, p);
+            Rig was = rest;
+            int most = 0;
+            for (int ms = 0; ms <= m.lasts() + 40; ms += 40) {
+                Stance q = gesturing(b, p, m, ms, hand, who);
+                BodyLimits k = body_limits();
+                Stance again = within_limits(b, q, false, false, k);
+                put_right = m_max(put_right, k.most);
+                Rig r = boned(b, again);
+                quick = m_max(quick, gestures_reach(r, was) * 25);
+                most = m_max(most, gestures_reach(r, rest));
+                was = r;
+            }
+            ends = m_max(ends, gestures_reach(was, rest));
+            does = m_min(does, most);
+            if (m.to > 0) { jump = m_max(jump, gestures_reach(boned(b, gesturing(b, p, m, m.from_, hand, who)), boned(b, gesturing(b, p, m, m.to, hand, who)))); }
+        }
+        string what = GESTURE_NAMES[which];
+        t.that(ends <= 2, $"{what}: their hands come back to where they were, to {ends} mm");
+        t.that(put_right <= 2, $"{what}: nothing is left for lib/limits to put right, {put_right} degrees at most");
+        t.that(quick < 3500, $"{what}: a hand goes {quick} mm a second at the quickest, under 3500");
+        t.that(does > 100, $"{what}: and goes somewhere, {does} mm at the least");
+        if (m.to > 0) { t.that(jump <= 3, $"{what}: what is held goes round without a jump, {jump} mm"); }
+    }
+    println($"{t.good} good, {t.bad} bad");
+    if (t.bad > 0) { return 1; }
+    return 0;
+}

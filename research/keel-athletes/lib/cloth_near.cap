@@ -1,0 +1,50 @@
+// Keel athletes: cloth near. How cloth that is carried by bones shares them evenly, what lies beside a place on it, and leaving out what clothes cover. Used by lib/borne, lib/cloth_moving and lib/layered.
+// Knit that fits close is drawn across a joint: a thread pulls on the threads beside it. Skin is shared out among the bones more sharply than that, in the groin above all, and a leotard shared out like skin
+// is torn between the legs when one is raised. So cloth is taken together in patches CREASE_PATCH across, neighbours along the cloth come together CREASE_PULL times over, and each corner takes what the patches round
+// it have. A patch belongs to one leg, to one arm or to none: the insides of two thighs lie close and are not joined, nor are a sleeve and the side it hangs against. Before find_what_gives, which then lays it on the skin.
+export const int CREASE_PATCH=12;export const int CREASE_PULL=45;
+export void shares_evened(Borne_ w,int times){shares_evened_(w,times,new List<int>());}
+void shares_evened_(Borne_ w,int times,List<int> how){if(w.share.len()==0){return;}ClothPatches_ s=cloth_patches_(w);int n=w.f.pos.len()/3;int m=s.many.len();List<int> all_=new List<int>(m*BORNE_BONES,0);
+    for(int i=0;i<n;i+=1){for(int k=0;k<4;k+=1){int o=s.of_[i]*BORNE_BONES+w.bone[i*4+k];all_[o]=all_[o]+w.share[i*4+k]*64;}}for(int c=0;c<m;c+=1){for(int k=0;k<BORNE_BONES;k+=1){all_[c*BORNE_BONES+k]=all_[c*BORNE_BONES+k]/s.many[c];}}
+    all_=s.together(all_,BORNE_BONES,times);List<int> sum=new List<int>(BORNE_BONES,0);for(int i=0;i<n;i+=1){for(int k=0;k<BORNE_BONES;k+=1){sum[k]=0;}for(int j=i*8;j<i*8+8;j+=2){int a=s.on[j]*BORNE_BONES;int much=s.on[j+1];if(much>0){for(int k=0;k<BORNE_BONES;k+=1){sum[k]=sum[k]+all_[a+k]*much;}}}if(how.len()>0){if(how[i]==0){continue;}int whole=0;for(int k=0;k<BORNE_BONES;k+=1){whole+=sum[k];}whole=m_max(whole/1024,1);for(int k=0;k<BORNE_BONES;k+=1){sum[k]=sum[k]/whole*how[i];}for(int k=0;k<4;k+=1){int b=w.bone[i*4+k];sum[b]=sum[b]+w.share[i*4+k]*(1024-how[i]);}}crease_shared_(w,i,sum);}}
+// What hangs loose is drawn across the armpit in the same way, or a sleeve tears off a shirt when the arm goes up. Only above the waist, and wholly from 60 mm over it: a leg of a pair of shorts hangs by lib/cloth_moving. r: as it was made.
+export const int LOOSE_PULL=60;
+export void shares_evened_above(Borne_ w,Rig r,int times){List<int> how=new List<int>();bool any=false;for(int i=0;i<w.f.pos.len();i+=3){int up=gently_(r.waist.back(p3(w.f.pos[i],w.f.pos[i+1],w.f.pos[i+2])).y,0,60*PER_MM);how.push(up);if(up>0){any=true;}}if(any){shares_evened_(w,times,how);}}
+// Cloth taken together in patches: which one a corner is in, how many are in each, which lie beside which, and the four that a corner lies nearest to, with how much it goes with each, 1024 together.
+export struct ClothPatches_ { List<int> of_;List<int> many;List<List<int>> by;List<int> on;
+    // so many numbers for each patch, brought together with those beside it
+    List<int> together(List<int> l,int each,int times){int m=self.many.len();for(int turn=0;turn<times;turn+=1){List<int> new_=new List<int>(l.len(),0);for(int c=0;c<m;c+=1){List<int> b=self.by[c];int o=c*each;for(int k=0;k<each;k+=1){int s=0;for(int j=0;j<b.len();j+=1){s+=l[b[j]*each+k];}if(b.len()>0){new_[o+k]=(l[o+k]+s/b.len())/2;}else{new_[o+k]=l[o+k];}}}l=new_;}return l;}
+}
+export ClothPatches_ cloth_patches_(Borne_ w){int cell=CREASE_PATCH*PER_MM;List<int> p=w.f.pos;int n=p.len()/3;int far=1<<24;int size=4096;while(size<n){size=size*2;}List<int> head=new List<int>(size,-1);List<int> next=new List<int>();List<int> key=new List<int>();List<int> many=new List<int>();List<int> mid=new List<int>();List<int> of_=new List<int>(n,0);
+    for(int i=0;i<n;i+=1){List<int> on_=new List<int>(4,0);for(int k=0;k<4;k+=1){int b=w.bone[i*4+k]-FIRST_SIDE;if(b<0||b>=SIDE_BONES*2){continue;}int j=b%SIDE_BONES;int o=b/SIDE_BONES;if(j<IN_HIP&&j>IN_SHOULDER){o+=2;}else if(j<IN_THIGH||j>IN_FOOT){continue;}on_[o]=on_[o]+w.share[i*4+k];}int leg=0;for(int o=0;o<4;o+=1){if(on_[o]>512){leg=o+1;}}
+        int x=(p[i*3]+far)/cell;int y=(p[i*3+1]+far)/cell;int z=(p[i*3+2]+far)/cell;int slot=crease_slot_(x,y,z)&(size-1);int c=head[slot];while(c>=0&&(key[c*4]!=x||key[c*4+1]!=y||key[c*4+2]!=z||key[c*4+3]!=leg)){c=next[c];}
+        if(c<0){c=next.len();next.push(head[slot]);head[slot]=c;key.push(x);key.push(y);key.push(z);key.push(leg);many.push(0);for(int k=0;k<3;k+=1){mid.push(0);}}
+        of_[i]=c;many[c]=many[c]+1;for(int k=0;k<3;k+=1){mid[c*3+k]=mid[c*3+k]+p[i*3+k];}}
+    int m=many.len();List<List<int>> by=new List<List<int>>();for(int c=0;c<m;c+=1){by.push(new List<int>());for(int k=0;k<3;k+=1){mid[c*3+k]=mid[c*3+k]/many[c];}}
+    List<int> tri=w.f.tri;for(int i=0;i<tri.len();i+=1){int a=of_[tri[i]];int e=i+1;if(i%3==2){e=i-2;}int b=of_[tri[e]];if(a==b){continue;}crease_beside_(by[a],b);crease_beside_(by[b],a);}
+    List<int> on=new List<int>();int out=(cell*2)*(cell*2);for(int i=0;i<n;i+=1){int o=on.len();for(int k=0;k<4;k+=1){on.push(of_[i]);on.push(0);}List<int> l=by[of_[i]];for(int j= -1;j<l.len();j+=1){int a=of_[i];if(j>=0){a=l[j];}int dx=p[i*3]-mid[a*3];int dy=p[i*3+1]-mid[a*3+1];int dz=p[i*3+2]-mid[a*3+2];int much=1024-(dx*dx+dy*dy+dz*dz)*1024/out;if(much<=0){continue;}much=(much*much)>>10;
+            for(int k=o;k<o+8;k+=2){if(much>on[k+1]){int was=on[k];int by_=on[k+1];on[k]=a;on[k+1]=much;a=was;much=by_;}}}
+        int all_=0;for(int k=o;k<o+8;k+=2){all_+=on[k+1];}if(all_==0){on[o+1]=1024;continue;}int left=1024;for(int k=o+2;k<o+8;k+=2){on[k+1]=on[k+1]*1024/all_;left-=on[k+1];}on[o+1]=left;}
+    return new ClothPatches_{of_:of_,many:many,by:by,on:on};}
+void crease_beside_(List<int> l,int c){for(int i=0;i<l.len();i+=1){if(l[i]==c){return;}}l.push(c);}
+// The four that a corner follows most, out of how much it goes with each.
+void crease_shared_(Borne_ w,int i,List<int> sum){int all_=0;for(int k=0;k<4;k+=1){int most=0;int who=0;for(int b=0;b<BORNE_BONES;b+=1){if(sum[b]>most){most=sum[b];who=b;}}if(k==0&&most==0){return;}w.bone[i*4+k]=who;w.share[i*4+k]=most>>8;all_+=most>>8;if(most>0){sum[who]=0;}}
+    if(all_==0){return;}int left=1024;for(int k=1;k<4;k+=1){int s=w.share[i*4+k]*1024/all_;w.share[i*4+k]=s;left-=s;}w.share[i*4]=left;}
+// Whether something somebody is made of is of that matter, and carried by several bones.
+export bool cloth_is_(Borne_ w,int matter){return w.f.parts.len()>0&&w.f.parts[0].matter==matter&&w.share.len()>0;}
+// A triangle goes if all three of its corners are covered, 1, and one is so near what covers it that it might come through, 2.
+export void cloth_unseen_(Carved f,List<int> seen){List<int> tri=f.tri;List<int> of_=f.of_;List<int> to=new List<int>();List<int> part=new List<int>();for(int i=0;i<tri.len();i+=3){int a=seen[tri[i]];int b=seen[tri[i+1]];int c=seen[tri[i+2]];if(a>0&&b>0&&c>0&&a+b+c>3){continue;}to.push(tri[i]);to.push(tri[i+1]);to.push(tri[i+2]);part.push(of_[i/3]);}f.tri=to;f.of_=part;}
+// Places to look up the nearest of, no further than half a cell off: where it begins in p, or -1.
+export struct ClothNear_ { List<int> p;int cell;int mask;List<int> head;List<int> after;int h;
+    int nearest(int x,int y,int z){int far=1<<24;int c=self.cell;int cx=(x+far-c/2)/c;int cy=(y+far-c/2)/c;int cz=(z+far-c/2)/c;int least=c*c/4;int best=-1;List<int> p=self.p;for(int k=0;k<8;k+=1){int j=self.head[crease_slot_(cx+(k&1),cy+((k>>1)&1),cz+(k>>2))&self.mask];while(j>=0){int dx=x-p[j*3];int dy=y-p[j*3+1];int dz=z-p[j*3+2];int ll=dx*dx+dy*dy+dz*dz;if(ll<least||(ll==least&&j*3<best)){least=ll;best=j*3;}j=self.after[j];}}return best;}
+    // How far down, along the way out (ux,uy,uz), the lowest of what lies over a place is, if anything within a third of a cell to the side does: h. How well it is covered, 1/1024: all the way up to an edge, and less and less beyond it, where all that covers it lies to one side.
+    int covers(int px,int py,int pz,int ux,int uy,int uz){int far=1<<24;int c=self.cell;int cx=(px+far-c/2)/c;int cy=(py+far-c/2)/c;int cz=(pz+far-c/2)/c;int out=c*c/9;int all_=0;int sx=0;int sy=0;int sz=0;int least=1<<20;List<int> p=self.p;for(int k=0;k<8;k+=1){int j=self.head[crease_slot_(cx+(k&1),cy+((k>>1)&1),cz+(k>>2))&self.mask];while(j>=0){int dx=p[j*3]-px;int dy=p[j*3+1]-py;int dz=p[j*3+2]-pz;int up=(dx*ux+dy*uy+dz*uz)>>14;dx-=(up*ux)>>14;dy-=(up*uy)>>14;dz-=(up*uz)>>14;if(dx*dx+dy*dy+dz*dz<out&&m_abs(up)<c/2){all_+=1;sx+=dx;sy+=dy;sz+=dz;least=m_min(least,up);}j=self.after[j];}}
+        self.h=least;if(all_<3){return 0;}int off=whole_root_(sx*sx+sy*sy+sz*sz)/all_;return m_clamp((c*27/100-off)*8192/c,0,1024);}
+}
+export ClothNear_ crease_near_(List<int> p,int cell){int n=p.len()/3;int size=4096;while(size<n*2){size=size*2;}int far=1<<24;List<int> head=new List<int>(size,-1);List<int> after=new List<int>(n,-1);for(int i=0;i<n;i+=1){int s=crease_slot_((p[i*3]+far)/cell,(p[i*3+1]+far)/cell,(p[i*3+2]+far)/cell)&(size-1);after[i]=head[s];head[s]=i;}return new ClothNear_{p:p,cell:cell,mask:size-1,head:head,after:after,h:0};}
+// The same where thousands of places lie within reach: it looks close by first, and further off only where nothing is close, and there among one place in `few`.
+export struct ClothSooner_ { List<ClothNear_> l;int few;
+    int nearest(int x,int y,int z){for(int i=0;i<self.l.len();i+=1){int e=self.l[i].nearest(x,y,z);if(e>=0){if(i>1){return e*self.few;}return e;}}return -1;}
+}
+export ClothSooner_ crease_sooner_(List<int> p,int cell,int few){List<ClothNear_> l=new List<ClothNear_>();l.push(crease_near_(p,cell/5));l.push(crease_near_(p,cell*2/5));List<int> some=new List<int>();for(int i=0;i+2<p.len();i+=few*3){for(int e=0;e<3;e+=1){some.push(p[i+e]);}}l.push(crease_near_(some,cell*2/3));l.push(crease_near_(some,cell));return new ClothSooner_{l:l,few:few};}
+export int crease_slot_(int a,int b,int c){int h=(a*73856093)^(b*19349663)^(c*83492791);return h^(h>>17);}

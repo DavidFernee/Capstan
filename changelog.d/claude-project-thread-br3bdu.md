@@ -18,8 +18,24 @@
   They go forwards, backwards and sideways on legs held to published measurements, and turn their hips to the run as they get quicker.
   Both sides have the builds of measured women footballers and wear a guernsey and shorts cut to the body. The umpires' whistles in
   any stretch of a match can be made from the physics of the breath, the air and the pea, as heard from anywhere in the ground.
-  Twenty-four different people make up the crowds, and they wear outfits from the modern fashion library.
+  Twenty-four different people make up the crowds, and they wear outfits from the modern fashion library; from far off each still has their own colours, and close to their clothes, hair and faces are whole.
   Perth Stadium, Adelaide Oval, Sydney Football Stadium, Melbourne Rectangular Stadium, Stadium Australia, Western Sydney Stadium, Lang Park and Kardinia Park have outsides of their own, and three grounds that were mirror images are the right way round.
   In a match nobody is drawn in a position a body can't reach, and two players who are not in a contest never go through each other.
   Footballers can be put through thirteen training drills, from the 20 metre sprint to tackling and ruck work, and be timed at them.
   Spectators sit facing the ground, which they did not before, and no coat comes out through the back of a seat.
+  Docklands Stadium and the Gabba have more of what stands round them.
+  A footballer who picks the ball up at a run keeps running, where her planted foot used to slide.
+  Carrara Stadium and the Sydney Cricket Ground have what is theirs outside, a cloth roof and a glass front, so every ground now does.
+  Spectators wear sixteen kinds of shoes and four of socks, shirt sleeves are no wider than sleeves are, and underwear stays where it is when an arm is raised.
+  A player who has been tackled gets up by a hand and a knee, and takes as long over it as people do.
+  Skin or a bra no longer comes out through a sleeve or a side when a spectator's arms go up.
+  Spectators who cheer open their mouths, and inside it is dark; they used to grin with their jaws all but shut.
+  Hats are fitted to the head as it is drawn, so that no temple comes through a cap, and sunglasses have a bridge between the glasses.
+  Two players who have been up for a mark are kept out of each other as soon as they come apart.
+  A spectator's hat is cut for the head of the spectator who wears it, and its crown meets its brim: smoothing meant for ragged hems had drawn the crown in, and forehead and hair showed between the two.
+  A spectator with long hair no longer looks bald on top. Made light, each hair went in long straight steps through the skull; it now follows the head.
+  Hair no longer comes out through the foot of a spectator's beanie.
+  Clothes under a raised arm are no longer drawn out into spikes: the change from following the chest to following the arm is spread along all of the cloth between them. A check counts what is left.
+  An open shirt hangs over the skirt or trousers of a spectator who stands, instead of letting them through in strips, and what is cut away beneath it is cut in a straight line.
+  The sides of a jacket over a long-sleeved dress hang straight. They were pushed out past the dress's sleeves in rags. A dress's cuff no longer hangs out through a jacket's sleeve.
+  Spectators in a skirt or a dress sit with their knees together.

@@ -1,0 +1,23 @@
+// Cuts the tutu and the pointe shoes for five women and a man of quite different build, and measures how they fit.     dancewear_checks      prints PASS or FAIL
+struct Told_ { int bad;
+    void say(bool ok,string who,string what){if(ok){println($"PASS: {who}: {what}");}else{println($"FAIL: {who}: {what}");self.bad+=1;}}
+}
+// How deep a point is in her limbs.
+int in_limbs(List<ClothLimb> l,Carved o){int worst=0;for(int k=0;k<l.len();k+=1){for(int i=0;i<o.pos.len();i+=3){worst=m_max(worst,in_limb(l[k],o.pos[i],o.pos[i+1],o.pos[i+2]));}}return worst;}
+void fits_waist(Told_ t,string who,Physique b,Rig r,Clay q,int per){Tutu s=tutu(q,b,r);int near=1<<30;int far=0;
+    for(int a=0;a<AROUND;a+=1){P3 p=r.pelvis.put(s.rest[a*3],s.rest[a*3+1],s.rest[a*3+2]);int d=q.look(p.x,p.y,p.z)/FINE_;near=m_min(near,d);far=m_max(far,d);}
+    t.say(near>=2*per&&far<=8*per,who,$"the skirt is sewn on all round her waist, {near*10/PER_MM} to {far*10/PER_MM} tenths of a mm from her skin");
+    s.settle(r);List<ClothLimb> l=s.skin_of(r);int deep=m_max(in_limbs(l,s.nets()),in_limbs(l,s.feathers()));t.say(deep<=3*PER_MM,who,$"no net or feather in her legs or arms ({deep*10/PER_MM} tenths of a mm)");
+    // It stands out: its hem is well outside the hips on every side.
+    int least=1<<30;for(int a=0;a<AROUND;a+=1){int i=((RINGS-1)*AROUND+a)*3;P3 p=r.pelvis.back(p3(s.x[i]/128,s.x[i+1]/128,s.x[i+2]/128));least=m_min(least,whole_root_(p.x*p.x+p.z*p.z));}t.say(least>300*per,who,$"its hem stands {least/PER_MM} mm out from her middle, or more");}
+void fits_foot(Told_ t,string who,Physique b,Rig r,Clay q,Sharer h,int per){
+    for(int side=0;side<2;side+=1){List<Borne_> l=pointe_shoe(q,b,r,h,side);Carved f=l[0].f;int deep=0;int long_=0;
+        // Bent back to where the foot was before its arch was made, the shoe's own skin has to lie outside the foot's. The clay is of the straight foot, so this looks at the box, which does not bend.
+        for(int i=0;i<f.pos.len();i+=3){P3 o=r.foot[side].back(p3(f.pos[i],f.pos[i+1],f.pos[i+2]));long_=m_max(long_,o.z);if(o.z>box_end(b)*8/10&&o.z<box_end(b)*97/100){deep=m_max(deep,-(q.look(f.pos[i],f.pos[i+1],f.pos[i+2])/FINE_));}}
+        int want=box_end(b);t.say(m_abs(long_-want)<8*per,who,$"shoe {side}: its platform is {long_/PER_MM} mm from the ankle, and {want/PER_MM} is right for that foot");
+        t.say(deep<=12*per,who,$"shoe {side}: the box closes on the toes by {deep*10/PER_MM} tenths of a mm");}}
+void dressed(Told_ t,string who,Physique b,bool skirt){b=weighed(b);Stance p=open_pose();for(int s=0;s<2;s+=1){p.foot(s,(1-2*s)*13,-92,34);}Rig r=rigged(b,p);Clay q=body_clay(b,r);int per=PER_MM*(b.tall*1000/1750)/1000;Sharer h=sharer(b,r);fits_foot(t,who,b,r,q,h,per);if(skirt){fits_waist(t,who,b,r,q,per);}}
+int main(){Told_ t=new Told_{bad:0};
+    dressed(t,"dancer, 1.65 m, 49 kg",dancer_of(1650,49,27),true);dressed(t,"dancer, 1.52 m, 41 kg",dancer_of(1520,41,20),true);dressed(t,"dancer, 1.80 m, 63 kg",dancer_of(1800,63,24),true);
+    dressed(t,"woman, 1.68 m, 66 kg",adult_of(Grown.Woman,1680,66,35),true);dressed(t,"woman, 1.63 m, 92 kg",adult_of(Grown.Woman,1630,92,45),true);dressed(t,"man, 1.83 m, 76 kg",male_dancer_of(1830,76,26),false);
+    if(t.bad>0){println($"dancewear: {t.bad} checks FAILED");return 1;}println("dancewear: every check passed");return 0;}

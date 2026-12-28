@@ -7,6 +7,7 @@ export const int LEFT_SIDE=0;export const int RIGHT_SIDE=1;
 // A bone's own frame, laid out as if standing with arms down: x to the person's left, y up, z to the front. 1/2^20.
 export struct At_ { P3 o;P3 x;P3 y;P3 z;
     P3 put(int a,int b,int c){return p3(self.o.x+((self.x.x*a+self.y.x*b+self.z.x*c)>>20),self.o.y+((self.x.y*a+self.y.y*b+self.z.y*c)>>20),self.o.z+((self.x.z*a+self.y.z*b+self.z.z*c)>>20));}
+    P3 put_mm(int per,int a,int b,int c){return self.put(a*per,b*per,c*per);}                  // in millimetres of a body whose own are `per` long
     P3 back(P3 p){int a=p.x-self.o.x;int b=p.y-self.o.y;int c=p.z-self.o.z;return p3((self.x.x*a+self.x.y*b+self.x.z*c)>>20,(self.y.x*a+self.y.y*b+self.y.z*c)>>20,(self.z.x*a+self.z.y*b+self.z.z*c)>>20);}
     P3 way(int a,int b,int c){return one_long(p3((self.x.x*a+self.y.x*b+self.z.x*c)>>4,(self.x.y*a+self.y.y*b+self.z.y*c)>>4,(self.x.z*a+self.y.z*b+self.z.z*c)>>4));}
 }
@@ -164,3 +165,6 @@ export struct BodyLimits { int poses;int mended;int most;string worst;int at;int
     string says(){if(self.excuse!=""){return $"NOT held to what a body can do: {self.excuse}";}string bones_="";if(self.bent>0){bones_=$"; {self.bent} times the bones they were given had to be put right";}if(self.mended==0){return $"{self.poses} poses, all within what a body can do{bones_}";}return $"{self.mended} of {self.poses} poses were put right, the worst the {self.worst}, by {self.most} degrees, in pose {self.at}{bones_}";}
 }
 export BodyLimits body_limits(){return new BodyLimits{poses:0,mended:0,most:0,worst:"",at:0,bent:0,excuse:""};}
+// How surely a place near an arm is the side of the trunk and not a sleeve, 1/1024: it lies between that arm and the trunk, and faces the arm, where the near side of a sleeve faces away from it. (x,y,z): its way out, 1/16384. Going by
+// distance alone, the shirt and shorts of somebody with broad hips went off with their arms and left the side bare.
+export int beside_an_arm(Rig r,int side,P3 p,int x,int y,int z){P3 u=r.upper[side].back(p);P3 k=r.upper[side].x;P3 m=r.upper[side].z;P3 t=r.chest.x;int s=1;if(r.chest.back(r.upper[side].o).x<0){s=-1;}int off=(u.x*dot_(k,t)+u.z*dot_(m,t))/WHOLE*s;if(off>=0){return 0;}int out=((x*(t.x>>6)+y*(t.y>>6)+z*(t.z>>6))>>14)*s;return m_clamp(-off*1024/(10*PER_MM),0,1024)*m_clamp(out*1024/6554,0,1024)/1024;}

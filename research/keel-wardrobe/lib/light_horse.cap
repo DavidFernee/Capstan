@@ -1,0 +1,22 @@
+// Keel wardrobe: a light horseman, whole. Everything a trooper of the Australian Light Horse wore in Palestine in 1917, on anybody of the shared people, standing or in the saddle.
+//
+//   Trooper t=as_light_horseman(a,paints(),p3(0,0,0),40,none);   a.enter(camera);   t.hatted(a,camera);
+//
+// The parts are lib/tunics, breeches, leather_leggings, bandolier, straps, plume and hats: each fits anybody by itself. This puts them on in order and draws each in under the next.
+// Under it all he has a shirt, of which nothing shows. No badges, patches or weapons. A slouch hat has the wearer's own hair pressed under it, as every hat does.
+export const int FELT_KHAKI=0x94835E;const int PUGGAREE=0xA8976F;const int TAN_BOOT=0x5E3D26;
+export struct Trooper { Tunic coat;List<Carved> l;Paints p;P3 air;int seed;Carved? hat;
+    // The hat, once he stands before the camera, for only then is it known how his hair lies.
+    void hatted(Athlete a,Camera_ c){List<Carved> l=self.hat_and_plume(a);for(int i=0;i<l.len();i+=1){c.stand(l[i]);}}
+    // The same for whoever has only his face, clay and bones ready.
+    List<Carved> hat_and_plume(Athlete a){List<Carved> l=new List<Carved>();HatCut k=hat_cut(SLOUCH);int crown=self.p.kit(new Strip_{style:0,a:FELT_KHAKI,b:FELT_KHAKI,c:FELT_KHAKI,number:0,cloth:WOOLLEN});int band=self.p.kit(new Strip_{style:0,a:PUGGAREE,b:PUGGAREE,c:PUGGAREE,number:0,cloth:DRILL});HatShape w=hat_shape(a,k);Carved h=hat_worn_as(a,w,hat_cloths(crown,crown,band));l.push(h);self.hat=h;l.push(emu_plume(w,self.air,self.seed,self.p));return l;}
+}
+// about: what the tunic lies on besides him, such as a saddle, or none: made as lib/tailor's under_them makes him alone.
+// air: what the wind or the going pulls at, on top of his weight. frames: how many sixtieths of a second the tunic is let hang.
+export Trooper as_light_horseman(Athlete a,Paints p,P3 air,int frames,Felt? about){Physique b=a.b;Rig r=a.where();if(bones_put_right(r,false,false,a.limits)){a.pose=stance_of(r);r=a.where();}Pattern low=a_top(6,60,-20,neck_for(b,6,14));Sewn legs=riding_breeches(b,46);legs.off=64;Sewn shirt=pulled_on(b,low);shirt.off=110;List<Sewn> l=new List<Sewn>();l.push(legs);dress_as_(l,b,a.pose,p3(air.x,air.y-9800,air.z),14,a.coarse>=1700);List<Sewn> in_=new List<Sewn>();in_.push(shirt);dress_as_(in_,b,a.pose,p3(0,-9800,0),12,true);l.push(shirt);Felt f=under_them(b,r);Felt all_round=f;if(let w=about){all_round=w;}
+    int wool=breeches_cloth(p,CORDED);int grey=p.kit(new Strip_{style:0,a:0x9FA39C,b:0x9FA39C,c:0x9FA39C,number:0,cloth:FLANNEL});Carved lower=under_leggings(legs.sewn(wool,false,f,none,false),r,PER_MM*(b.tall*1000/1750)/1000);Carved inner=shirt.sewn(grey,false,f,glade(lower),false);Glade under=glade(joined_(lower,inner));
+    PlainGarment g=service_tunic();Tunic t=tunic_on(g,b,a.pose,frames,air,all_round,glade(lower),p);Clay skin=body_clay(b,r);Ring belt=belt_round(r,b,under,7*PER_MM);belt.clears(skin,5*PER_MM);belt.draws_in(t.cloth,2*PER_MM,ITS_BODY,70*PER_MM,90);Bandolier over=bandolier_round(r,b,under,9*PER_MM);over.ring.clears(skin,5*PER_MM);over.ring.draws_in(t.cloth,2*PER_MM,ITS_BODY,70*PER_MM,90);lies_on_him(t.cloth,skin,belt.f,110*PER_MM,PER_MM);lies_on_him(t.cloth,skin,over.ring.f,110*PER_MM,PER_MM);cuffed_(t,r,b);tunic_trimmed_(t,g,r,b,p);
+    List<Carved> all_=new List<Carved>();all_.push(lower);all_.push(t.cloth);all_.push(t.trim);List<Carved> more=belt_made(belt,HIDE,p);for(int i=0;i<more.len();i+=1){all_.push(more[i]);}more=over.made(HIDE,p);for(int i=0;i<more.len();i+=1){all_.push(more[i]);}more=leather_leggings(b,r,body_clay(b,r),lower,HIDE,p);for(int i=0;i<more.len();i+=1){all_.push(more[i]);}
+    a.worn=l;a.bottoms=wool;a.top=grey;a.clothes=all_;a.socks=grey;a.sock_top=300;a.shoe=new Shoe{upper:TAN_BOOT,sole:0x14100D,trim:(TAN_BOOT>>1)&0x7F7F7F,kind:5};return new Trooper{coat:t,l:all_,p:p,air:air,seed:a.l.seed,hat:none};}
+// Two things as one, for whatever lies on both.
+export Carved joined_(Carved a,Carved b){Carved o=carved();for(int g=0;g<2;g+=1){Carved f=a;if(g==1){f=b;}int base=o.pos.len()/3;int from=o.parts.len();for(int i=0;i<f.parts.len();i+=1){o.parts.push(f.parts[i]);}for(int i=0;i<f.pos.len();i+=1){o.pos.push(f.pos[i]);o.nor.push(f.nor[i]);o.grain.push(f.grain[i]);}for(int i=0;i<f.tri.len();i+=1){o.tri.push(base+f.tri[i]);}for(int i=0;i<f.of_.len();i+=1){o.of_.push(from+f.of_[i]);}}size_up(o);return o;}

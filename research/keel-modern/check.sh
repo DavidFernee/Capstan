@@ -7,7 +7,7 @@ set -eu
 cd "$(dirname "$0")/../.."; M=research/keel-modern; mkdir -p "$M/build"
 . "$M/sources.sh"
 . research/keel/making.sh; ONLY_C=1; make_() { out=$1; shift; made "$M/build/$out" "$@"; }
-for p in checks photo hang rack worn chosen; do make_ $p $MODERN "$M/programs/$p.cap" & done; wait
+for p in checks photo hang rack; do make_ $p $MODERN "$M/programs/$p.cap" & done; for p in worn polo_seen suit_seen chosen waist_checks; do make_ $p $CHOSEN "$M/programs/$p.cap" & done; wait
 make_ handed $HANDED "$M/programs/handed.cap" & make_ packed $PACKED "$M/programs/packed.cap" & make_ seated $SEATED "$M/programs/seated.cap" & wait
 bad=0; T=$(mktemp -d)
 # WHO MASK RAIN: two at a time, half a minute each
@@ -18,9 +18,11 @@ while [ $# -gt 0 ]; do
     wait $A || bad=1; cat "$T/a"; if [ -n "$B" ]; then wait $B || bad=1; cat "$T/b"; fi
 done
 "$M/build/chosen" || bad=1
+# WHO OUTFIT: a jacket over a shirt or jumper, two and a half minutes each
+"$M/build/waist_checks" 12087 5 1 & A=$!; "$M/build/waist_checks" 22136 5 1 & B=$!; wait $A || bad=1; wait $B || bad=1
 # Fan 1050 of keel-athletes/crowd, a woman, on a cold day: a skirt, a jumper and a scarf. A file cut short must be refused.
 B=$PWD/$M/build
-if "$B/packed" 1050 300 1 1496 73 27 533 193 104 516 20000 > "$T/a.kwn" && (cd "$T" && "$B/seated" 1050 1 a.kwn 64 1); then echo "PASS: an outfit written down and read back"; else echo "FAIL: an outfit written down"; bad=1; fi
+if "$B/packed" 1050 300 1 1496 73 27 533 193 104 516 20000 > "$T/a.kwn" && (cd "$T" && "$B/seated" 1050 1 a.kwn 64 1); then echo "PASS: an outfit written down and read back, and little of it drawn out into spikes with the arms up"; else echo "FAIL: an outfit written down"; bad=1; fi
 head -c 500000 "$T/a.kwn" > "$T/b.kwn"; said=$(cd "$T" && "$B/seated" 1050 1 b.kwn 64 1) || true
 if [ "$said" = "not an outfit" ]; then echo "PASS: half an outfit is refused"; else echo "FAIL: half an outfit is read"; bad=1; fi
 rm -rf "$T"

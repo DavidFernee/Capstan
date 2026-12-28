@@ -1,0 +1,11 @@
+// Keel modern: stands in. Puts somebody and the whole of their outfit in front of a camera.
+//
+//   stands_in(c,a,o,p);        instead of a.enter(c), once dress(a,o,p) has been said
+//
+// What goes over the top hides most of it, and of the trousers' waist: only what shows of each is put in the picture, as lib/dressing says.
+bool is_dyed_with_(Carved f,int dye){return f.parts.len()>0&&f.parts[0].matter==OF_CLOTH&&f.parts[0].which==dye;}
+export void stands_in(Camera_ c,Athlete a,Outfit o,Paints p){Physique b=a.b;a.enter(c);Felt f=under_them(b,a.rig);List<Carved> more=over_it(a,o,p,f);
+    if(o.covered()){Carved low=carved();for(int i=0;i<c.l.len();i+=1){if(is_dyed_with_(c.l[i].f,a.bottoms)){low=c.l[i].f;}}
+        List<Thing> kept=new List<Thing>();List<Carved> less=new List<Carved>();bool top=false;for(int i=0;i<c.l.len();i+=1){Carved q=c.l[i].f;if(!top&&is_dyed_with_(q,a.top)){top=true;less.push(top_under_what_hangs(o,under_jacket_over(o,q,b,low),more,a.rig.pelvis));}else if(is_dyed_with_(q,a.bottoms)){less.push(below_what_hangs(o,q,more,a.rig.pelvis));}else{kept.push(c.l[i]);}}
+        c.l=kept;for(int i=0;i<less.len();i+=1){if(less[i].tri.len()>0){c.stand(less[i]);}}}
+    for(int i=0;i<more.len();i+=1){c.stand(more[i]);}}

@@ -1,0 +1,15 @@
+// Keel cycle: paper. The published equations of a bicycle that rolls without slipping and leans only a little, to hold `upright` against:
+//   M q'' + v C1 q' + (g K0 + v2 K2) q = 0, q being lean and steer
+// J.P. Meijaard, J.M. Papadopoulos, A. Ruina and A.L. Schwab, Linearized dynamics equations for the balance and steer of a bicycle, Proc. R. Soc. A 463 (2007), equations 5.3, for the bicycle in their table 1.
+export struct Paper { int v;int lean;int steer;int lean_rate;int steer_rate;int a1;int a2;
+    void pulls(int p,int d,int pr,int dr){int g=STANDARD_PULL+qn(335,100000);int vv=q_mul(self.v,self.v);
+        int f1=q_mul(self.v,q_mul(hundred_million(3386641391),dr))+q_mul(q_mul(g,-hundred_million(8095000000)),p)+q_mul(q_mul(g,-hundred_million(259951685))+q_mul(vv,hundred_million(7659734590)),d);
+        int f2=q_mul(self.v,q_mul(-hundred_million(85035641),pr)+q_mul(hundred_million(168540397),dr))+q_mul(q_mul(g,-hundred_million(259951685)),p)+q_mul(q_mul(g,-hundred_million(80329488))+q_mul(vv,hundred_million(265431524)),d);
+        int m1=hundred_million(8081722000);int m2=hundred_million(231941332);int m3=hundred_million(29784188);int det=q_mul(m1,m3)-q_mul(m2,m2);self.a1=q_div(q_mul(m2,f2)-q_mul(m3,f1),det);self.a2=q_div(q_mul(m2,f1)-q_mul(m1,f2),det);}
+    // Runge and Kutta's fourth order rule.
+    void step(int hz){int p=self.lean;int d=self.steer;int u=self.lean_rate;int w=self.steer_rate;self.pulls(p,d,u,w);int k1=self.a1;int l1=self.a2;int h=hz*2;
+        self.pulls(p+u/h,d+w/h,u+k1/h,w+l1/h);int k2=self.a1;int l2=self.a2;self.pulls(p+(u+k1/h)/h,d+(w+l1/h)/h,u+k2/h,w+l2/h);int k3=self.a1;int l3=self.a2;self.pulls(p+(u+k2/h)/hz,d+(w+l2/h)/hz,u+k3/hz,w+l3/hz);
+        self.lean+=(u*6+(k1+k2+k3)/hz)/6/hz;self.steer+=(w*6+(l1+l2+l3)/hz)/6/hz;self.lean_rate+=(k1+2*k2+2*k3+self.a1)/6/hz;self.steer_rate+=(l1+2*l2+2*l3+self.a2)/6/hz;}
+}
+int hundred_million(int n){return q_div(q_int(n/10),q_int(10000000));}
+export Paper paper(int v,int lean_rate){return new Paper{v:v,lean:0,steer:0,lean_rate:lean_rate,steer_rate:0,a1:0,a2:0};}

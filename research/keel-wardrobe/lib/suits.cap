@@ -1,0 +1,51 @@
+// Keel wardrobe: suits. The tailored jackets by name, as plain garments like any other, so that an outfit can have one in it.
+//
+//   l.push(suit_jacket().coloured(0x3A3D45,0x3A3D45,0x1A1612));        colours: the cloth, the lapels and collar, the buttons
+//   if(let w=tailoring_of(g,!b.woman)){l.push(tailored_as(g,w,b,a.rig,f,all_beneath_(a,o),p));}        where dressing hangs what is worn over the rest, before it asks for `front_of`
+//
+// Where nobody asks `tailoring_of`, one hangs as the soft coat it is made from.
+PlainGarment suit_(string name,int cloth,int lapels,int buttons){PlainGarment g=coat().coloured(cloth,lapels,buttons);g.name=name;return g;}
+export PlainGarment suit_jacket(){return suit_("suit jacket",0x3A3D45,0x3A3D45,0x1A1612);}
+export PlainGarment double_breasted_jacket(){return suit_("double-breasted jacket",0x2C3040,0x2C3040,0x15151A);}
+// Its lapels are faced in silk, and so are its buttons.
+export PlainGarment evening_jacket(){return suit_("evening jacket",0x15161A,0x050507,0x050507);}
+// To go with any of them, in the same cloth: straight, with a crease down the front and the back of each leg.
+export PlainGarment suit_trousers(){PlainGarment g=plain_garment("suit trousers",wool_coating().weighing(270),WOOLLEN,some_legs(850,2)).coloured(0x3A3D45,0x3A3D45,0x1A1612);g.cut.pressed=true;g.made=350;return g;}
+// How a garment is tailored; none if it is not.
+export TailoredCut? tailoring_of(PlainGarment g,bool man){if(g.name=="suit jacket"){return lounge_jacket(man);}if(g.name=="double-breasted jacket"){return double_breasted(man);}if(g.name=="evening jacket"){return dinner_jacket(man);}return none;}
+// Lets a jacket out where a shirt or trousers under it stand further out than it lies. How far is found for every small cube of the air it is in and evened out from
+// cube to cube, so that a lapel and the front it lies on, and the two sides of a seam, go out together. body: which way is out; clear: how far it stays off.
+const int CUBE_=14*PER_MM;const int LOOK_=34*PER_MM;const int SKIRT_=30*PER_MM;
+P3 way_off_(Felt body,int x,int y,int z){body.feel(x,y,z);int l=m_max(whole_root_(body.gx*body.gx+body.gy*body.gy+body.gz*body.gz),64);return p3(body.gx*16384/l,body.gy*16384/l,body.gz*16384/l);}
+// All but the skirt of a jacket. Its first `arms` points are the sleeves.
+void let_out(Carved j,Felt body,At_ hips,Glade beneath,int clear,int arms){
+    int n=j.pos.len()/3;P3 lo=p3(j.pos[0],j.pos[1],j.pos[2]);P3 hi=lo;for(int v=0;v<n;v+=1){int x=j.pos[v*3];int y=j.pos[v*3+1];int z=j.pos[v*3+2];lo=p3(m_min(lo.x,x),m_min(lo.y,y),m_min(lo.z,z));hi=p3(m_max(hi.x,x),m_max(hi.y,y),m_max(hi.z,z));}
+    lo=p3(lo.x-3*CUBE_,lo.y-3*CUBE_,lo.z-3*CUBE_);int nx=(hi.x-lo.x)/CUBE_+4;int ny=(hi.y-lo.y)/CUBE_+4;int nz=(hi.z-lo.z)/CUBE_+4;List<int> far=new List<int>(nx*ny*nz,-1);
+    for(int v=0;v<n;v+=1){int x=j.pos[v*3];int y=j.pos[v*3+1];int z=j.pos[v*3+2];int go=0;if(v<arms||hips.back(p3(x,y,z)).y>=SKIRT_){P3 d=way_off_(body,x,y,z);
+            beneath.nearest(x+d.x*LOOK_/16384,y+d.y*LOOK_/16384,z+d.z*LOOK_/16384,-d.x*64,-d.y*64,-d.z*64,LOOK_+clear);if(beneath.hit>=0){go=LOOK_+clear-beneath.at_;}}
+        int k=(((z-lo.z)/CUBE_)*ny+(y-lo.y)/CUBE_)*nx+(x-lo.x)/CUBE_;far[k]=m_max(far[k],go);}
+    // First the most there is round about, then three times the middle of it.
+    for(int pass=0;pass<5;pass+=1){List<int> was=far;far=new List<int>(nx*ny*nz,-1);for(int z=1;z<nz-1;z+=1){for(int y=1;y<ny-1;y+=1){for(int x=1;x<nx-1;x+=1){int most=-1;int sum=0;int of=0;for(int a=-1;a<=1;a+=1){for(int b=-1;b<=1;b+=1){for(int c=-1;c<=1;c+=1){int w=was[((z+a)*ny+y+b)*nx+x+c];if(w>=0){most=m_max(most,w);sum+=w;of+=1;}}}}
+        if(of>0){int k=(z*ny+y)*nx+x;if(pass<2){far[k]=most;}else{far[k]=sum/of;}}}}}}
+    for(int v=0;v<n;v+=1){int x=j.pos[v*3]-lo.x-CUBE_/2;int y=j.pos[v*3+1]-lo.y-CUBE_/2;int z=j.pos[v*3+2]-lo.z-CUBE_/2;int fx=x%CUBE_;int fy=y%CUBE_;int fz=z%CUBE_;int k=((z/CUBE_)*ny+y/CUBE_)*nx+x/CUBE_;int go=0;
+        for(int c=0;c<8;c+=1){int wx=CUBE_-fx;int at_=k;if(c%2==1){wx=fx;at_+=1;}int wy=CUBE_-fy;if(c/2%2==1){wy=fy;at_+=nx;}int wz=CUBE_-fz;if(c/4==1){wz=fz;at_+=nx*ny;}go+=m_max(far[at_],0)*wx/CUBE_*wy/CUBE_*wz/CUBE_;}
+        if(go<=0){continue;}P3 d=way_off_(body,j.pos[v*3],j.pos[v*3+1],j.pos[v*3+2]);j.pos[v*3]=j.pos[v*3]+d.x*go/16384;j.pos[v*3+1]=j.pos[v*3+1]+d.y*go/16384;j.pos[v*3+2]=j.pos[v*3+2]+d.z*go/16384;}
+}
+// The skirt is cut for somebody who stands. When a thigh swings forward it swings out from the hips like a flap, straight all the way down and evenly round, by as much as the trousers in `low` ask for. What the arms wear does not count.
+// How far round the hips a place is, in 1024ths of an ARC_, of which there are 40.
+const int ARCS_=40;const int SKIRT_LOOK=140*PER_MM;const int STEEPEST_=1000;      // no steeper than about 45 degrees: a lap goes further than that, and the front lies in it
+int round_the_(P3 q){int x=q.x*5/8;int z=q.z;int a=x*10240/m_max(m_abs(x)+m_abs(z),1);if(z<0){a=20480-a;}else if(x<0){a+=40960;}return a;}
+void swung_out(Carved j,At_ hips,Glade low,int clear,int arms){int n=j.pos.len()/3;List<int> steep=new List<int>(ARCS_,0);
+    for(int v=arms;v<n;v+=1){P3 p=p3(j.pos[v*3],j.pos[v*3+1],j.pos[v*3+2]);P3 q=hips.back(p);if(q.y>=SKIRT_){continue;}P3 d=one_long(hips.way(q.x*640,0,q.z*1024));P3 o=along_by(p,d,SKIRT_LOOK);low.nearest(o.x,o.y,o.z,-d.x,-d.y,-d.z,SKIRT_LOOK+clear);
+        if(low.hit>=0){int a=round_the_(q)/1024%ARCS_;steep[a]=m_clamp((SKIRT_LOOK+clear-low.at_)*1024/m_max(SKIRT_-q.y,60*PER_MM),steep[a],STEEPEST_);}}
+    for(int pass=0;pass<5;pass+=1){List<int> was=steep;steep=new List<int>();for(int a=0;a<ARCS_;a+=1){int l=was[(a+ARCS_-1)%ARCS_];int r=was[(a+1)%ARCS_];if(pass<2){steep.push(m_max(was[a],m_max(l,r)));}else{steep.push((l+was[a]*2+r)/4);}}}
+    for(int v=arms;v<n;v+=1){P3 p=p3(j.pos[v*3],j.pos[v*3+1],j.pos[v*3+2]);P3 q=hips.back(p);if(q.y>=SKIRT_){continue;}int a=round_the_(q);int f=a%1024;int k=(steep[a/1024%ARCS_]*(1024-f)+steep[(a/1024+1)%ARCS_]*f)/1024;P3 o=along_by(p,one_long(hips.way(q.x*640,0,q.z*1024)),k*(SKIRT_-q.y)/1024);
+        j.pos[v*3]=o.x;j.pos[v*3+1]=o.y;j.pos[v*3+2]=o.z;}}
+// It on somebody who stands as r has them, over what `under` is the outside of and the clothes in `beneath`.
+// low: the trousers or skirt among them by itself, which is what the foot of the jacket has to clear.
+export Carved tailored_as(PlainGarment g,TailoredCut w,Physique b,Rig r,Felt under,Glade beneath,Paints p){return tailored_over(g,w,b,r,under,beneath,beneath,p);}
+export Carved tailored_over(PlainGarment g,TailoredCut w,Physique b,Rig r,Felt under,Glade beneath,Glade low,Paints p){
+    int cloth=p.kit(new Strip_{style:g.pattern,a:g.ink[0],b:g.ink[0],c:g.ink[0],number:0,cloth:g.paint});int facing=cloth;if(g.ink[1]!=g.ink[0]){facing=p.kit(new Strip_{style:0,a:g.ink[1],b:g.ink[1],c:g.ink[1],number:0,cloth:SHELL});}
+    List<int> sleeves=new List<int>();Carved j=tailored_from(tailored_to(b,r,under,w,true),b,r,cloth,facing,p.kit(new Strip_{style:0,a:g.ink[2],b:0x222222,c:0,number:0,cloth:SHIRT_BUTTON}),sleeves);int arms=0;if(sleeves.len()>0){arms=sleeves[0];}
+    // Sleeves and body together, so that the seam between them stays shut; then the skirt.
+    let_out(j,under,r.pelvis,beneath,4*PER_MM,arms);swung_out(j,r.pelvis,low,5*PER_MM,arms);size_up(j);return j;}

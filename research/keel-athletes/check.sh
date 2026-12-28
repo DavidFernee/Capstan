@@ -15,17 +15,22 @@ make_ shuffle_checks $MOVING $SHUFFLE "$N/programs/watching.cap" "$N/programs/sh
 make_ footwork_checks $MOVING $FOOTWORK "$N/programs/watching.cap" "$N/programs/footwork_checks.cap"; "$N/build/footwork_checks" || bad=1
 make_ going_checks $MOVING $FOOTWORK "$N/programs/watching.cap" "$N/programs/going_checks.cap"; "$N/build/going_checks" || bad=1
 make_ stride_checks $MOVING $FOOTWORK $BRAWN $WALKED "$N/programs/watching.cap" "$N/programs/stride_checks.cap"; "$N/build/stride_checks" || bad=1
+make_ rising_checks $MOVING $FOOTWORK $POSSIBLE $BRAWN $WALKED $AFOOT $PULLS $SQUATS $GROUNDED $OFF_THE_BACK $SPENT "$N/programs/watching.cap" "$N/programs/rising_checks.cap"; "$N/build/rising_checks" || bad=1
 make_ drills_checks $MOVING $FOOTWORK $POSSIBLE $DRILLS "$N/programs/watching.cap" "$N/programs/drills_checks.cap"; "$N/build/drills_checks" || bad=1
 make_ possible_checks $MOVING $FOOTWORK $POSSIBLE "$N/programs/watching.cap" "$N/programs/possible_checks.cap"; "$N/build/possible_checks" || bad=1
 make_ glade_checks $BODIES "$N/programs/glade_checks.cap"; "$N/build/glade_checks" || bad=1
 make_ worn_checks $PEOPLE "$N/programs/worn_checks.cap"; for k in 0 1 2 3 4 5; do "$N/build/worn_checks" $k || bad=1; done
-make_ door_checks $SKILLED $FOOTWORK $POSSIBLE $DRILLS $BRAWN $WALKED research/keel/doors/athletes.cap research/keel/doors/strides.cap "$N/programs/watching.cap" "$N/programs/door_checks.cap"; "$N/build/door_checks" || bad=1
+make_ door_checks $SKILLED $FOOTWORK $POSSIBLE $DRILLS $BRAWN $WALKED $PULLS $SQUATS $GROUNDED $OFF_THE_BACK $SPENT research/keel/doors/athletes.cap research/keel/doors/strides.cap "$N/programs/watching.cap" "$N/programs/seen_at_the_door.cap" "$N/programs/door_checks.cap"; "$N/build/door_checks" || bad=1
+make_ by_themselves_checks $SKILLED $FOOTWORK $POSSIBLE $DRILLS $BRAWN $WALKED $PULLS $SQUATS $GROUNDED $OFF_THE_BACK $SPENT research/keel/doors/athletes.cap research/keel/doors/strides.cap "$N/programs/watching.cap" "$N/programs/seen_at_the_door.cap" "$N/programs/by_themselves_checks.cap"; "$N/build/by_themselves_checks" || bad=1
 make_ lift_checks $SKILLED $PULLS $FOOTWORK $BRAWN $POSSIBLE $LIFTING "$N/lifting/who.cap" "$N/programs/watching.cap" "$N/lifting/programs/lift_checks.cap"; for k in 0 1 2 3 4 5 6 7 8; do "$N/build/lift_checks" $k || bad=1; done
 make_ lift_plan $SKILLED $PULLS $FOOTWORK $BRAWN $LIFTING "$N/lifting/who.cap" "$N/lifting/programs/lift_plan.cap"; "$N/build/lift_plan" 8 1000 >/dev/null || bad=1
+make_ workout $(calm $(boatless $(without "outline scenes likeness crowd feeling tape girths ready touch three sports gait holding suit swim_cap whiskers"))) "$N/lib/no_swimmers.cap" $PULLS "$N/lifting/named.cap" "$N/lifting/gym.cap" "$N/lifting/programs/workout.cap"      # built, not run: it takes minutes to make a person
 make_ floor_checks $MOVING $PULLS $FOOTWORK $SQUATS $PILATES "$N/programs/watching.cap" "$N/floor/programs/floor_checks.cap"; "$N/build/floor_checks" || bad=1
 make_ floor_look lib/shroud/png.cap $MOVING $EASEL $PULLS $FOOTWORK $SQUATS $PILATES "$N/floor/programs/floor_look.cap"
-( . "$N/floor/sources.sh"; make_ mat $MAT "$N/floor/programs/mat.cap" ) || bad=1
+( . "$N/floor/sources.sh"; make_ mat $MAT "$N/floor/programs/mat.cap"; make_ hang_look $MAT "$N/floor/programs/hang_look.cap" ) || bad=1
 make_ doable_checks $MOVING $FOOTWORK $POSSIBLE "$N/programs/watching.cap" "$N/programs/doable_checks.cap"; "$N/build/doable_checks" || bad=1
+make_ afoot_checks $MOVING $FOOTWORK $BRAWN $WALKED $AFOOT $POSSIBLE "$N/programs/watching.cap" "$N/programs/afoot_checks.cap"; for part in 0 1 2 3; do "$N/build/afoot_checks" $part || bad=1; done
+make_ gesture_checks $MOVING $FOOTWORK $GESTURES "$N/programs/watching.cap" "$N/programs/gesture_checks.cap"; for part in 0 1 2 3; do "$N/build/gesture_checks" $part || bad=1; done
 make_ limits_checks $MOVING $FOOTWORK "$N/programs/watching.cap" "$N/programs/limits_checks.cap"; "$N/build/limits_checks" || bad=1
 make_ recording_checks $MOVING $RECORDED "$N/programs/watching.cap" "$N/programs/recording_checks.cap"; "$N/build/recording_checks" || bad=1
 make_ kept_recording $MOVING $RECORDED "$N/programs/kept_recording.cap"
@@ -62,18 +67,27 @@ make_ body_checks $DRESSED "$N/programs/body_checks.cap"; "$N/build/body_checks"
 make_ vein_checks $DRESSED "$N/programs/vein_checks.cap"; "$N/build/vein_checks" || bad=1
 make_ wrist_checks $DRESSED "$N/programs/wrist_checks.cap"; "$N/build/wrist_checks" || bad=1
 make_ shape_checks $BODIES "$N/lib/touch.cap" "$N/programs/shape_checks.cap"; "$N/build/shape_checks" || bad=1
+make_ hand_carried $(bare $(without "likeness feeling anyone outline tape girths scenes viewing oval crowd ready three sports gait veins")) $N/lib/plain_arms.cap "$N/programs/hand_carried.cap"; "$N/build/hand_carried" || bad=1
 make_ borne_checks $(bare $(without "likeness feeling anyone outline tape girths scenes viewing oval crowd ready three sports gait veins")) $N/lib/plain_arms.cap "$N/programs/borne_checks.cap"; "$N/build/borne_checks" || bad=1
 make_ shorts_checks $(hairless "likeness anyone outline tape girths viewing scenes touch feeling crowd oval png") "$N/programs/shorts_checks.cap"; "$N/build/shorts_checks" || bad=1
 make_ bra_checks $BODIES "$N/programs/bra_checks.cap"; "$N/build/bra_checks" || bad=1
 make_ fat_checks $BODIES "$N/programs/fat_checks.cap"; "$N/build/fat_checks" || bad=1
+make_ cloth_checks $(ruled $(blind $(bare $(without "likeness anyone outline tape girths viewing scenes touch feeling crowd oval gait holding ready three sports")))) "$N/programs/cloth_checks.cap"
+"$N/build/cloth_checks" man > "$N/build/cloth_man.txt" & man=$!
+"$N/build/cloth_checks" woman > "$N/build/cloth_woman.txt" & woman=$!
+"$N/build/cloth_checks" broad > "$N/build/cloth_broad.txt" & broad=$!
+"$N/build/cloth_checks" skirt > "$N/build/cloth_skirt.txt" & skirt=$!
+"$N/build/cloth_checks" rules || bad=1
+wait $man || bad=1; wait $woman || bad=1; wait $broad || bad=1; wait $skirt || bad=1; cat "$N/build/cloth_man.txt" "$N/build/cloth_woman.txt" "$N/build/cloth_broad.txt" "$N/build/cloth_skirt.txt"
 make_ swell_checks $(bare $(without "likeness anyone outline tape girths viewing scenes touch feeling crowd oval png gait holding ready three sports")) "$N/programs/swell_checks.cap"; "$N/build/swell_checks" || bad=1
+make_ layered_checks $(bare $(without "likeness anyone outline tape girths viewing scenes touch feeling crowd oval png gait holding ready three sports")) "$N/lib/layered.cap" "$N/programs/layered_checks.cap"; "$N/build/layered_checks" || bad=1
 make_ layer_checks $BODIES $LAYERS "$N/programs/layer_checks.cap"; for i in 0 1 2 3 4; do "$N/build/layer_checks" $i > "$N/build/layer_$i.txt" || bad=1; cat "$N/build/layer_$i.txt"; done
 make_ brawn_checks $SKILLED $BRAWN "$N/programs/brawn_checks.cap"; "$N/build/brawn_checks" || bad=1
 make_ bysport_checks $BODIES $BYSPORT "$N/programs/bysport_checks.cap"; "$N/build/bysport_checks" || bad=1
 make_ breath_checks $DRESSED "$N/programs/breath_checks.cap"; "$N/build/breath_checks" || bad=1
 make_ build_checks $(bare $BODIES) "$N/programs/build_checks.cap"; "$N/build/build_checks" || bad=1
 make_ lung_checks $AIR "$N/programs/lung_checks.cap"; "$N/build/lung_checks" || bad=1
-make_ carried $DRESSED "$N/programs/carried.cap"
+make_ carried $(leaving "suit swim_cap" $DRESSED) "$N/lib/no_swimmers.cap" "$N/programs/carried.cap"
 make_ borne_fit $(bare $(without "likeness feeling anyone outline tape girths scenes viewing oval crowd ready three sports gait veins")) $N/lib/plain_arms.cap "$N/programs/borne_fit.cap"
 make_ minding $BODIES $EASEL "$N/programs/minding.cap"
 make_ chins $BODIES $EASEL "$N/programs/chins.cap"
@@ -92,17 +106,17 @@ if tail -n +2 "$N/lib/points.cap" | grep -vxFf research/keel-k7/lib/core/mesh.ca
 make_ match $MATCHES "$N/programs/match.cap"
 make_ figure $(leaving "bundle moments sent apart" $MOVER_) $N/lib/carry.cap $N/lib/oval.cap "$N/football/match/figure.cap"
 make_ mover $MOVER_ "$N/football/match/mover.cap"
-make_ write_fan $(leaving "scenes sports three" $LEAN_) $CROWD "$N/crowd/programs/write.cap"
-make_ look_fan $(leaving "scenes sports three" $LEAN_) $CROWD "$N/crowd/programs/look.cap"
-make_ crowd_checks $(leaving "scenes sports three" $LEAN_) $CROWD $N/lib/tape.cap "$N/crowd/programs/checks.cap"; "$N/build/crowd_checks" || bad=1
+make_ write_fan $(leaving "scenes sports three ready moments cloth_moving veins" $LEAN_) $N/lib/plain_arms.cap $CROWD "$N/crowd/programs/write.cap"
+make_ look_fan $(leaving "scenes sports three ready moments cloth_moving veins" $LEAN_) $N/lib/plain_arms.cap $CROWD "$N/crowd/programs/look.cap"
+make_ crowd_checks $(leaving "scenes sports three ready moments cloth_moving veins" $LEAN_) $N/lib/plain_arms.cap $CROWD $N/lib/tape.cap "$N/crowd/programs/checks.cap"; "$N/build/crowd_checks" || bad=1
 make_ side_checks $(leaving apart $MOVER_) "$N/football/match/checks.cap"; "$N/build/side_checks" || bad=1
 # Two in contact, skin against skin: a tackle from the side, and a ruck contest.
 make_ contact_checks $MOVER_ "$N/football/match/contact_checks.cap"; for k in 1 3; do ( cd "$N/football/takes"; ../../build/contact_checks $k ) || bad=1; done
 # A whole match: the score, the running and the temperaments, about a minute through C and several in the native compiler's program.
 make_ whole_match $ACTS_ "$N/football/game/match.cap"
 make_ cast $ACTS_ "$N/football/game/cast.cap"; ( cd "$N/football/takes"; ../../build/cast 8 1044700 100 97 && ../../build/cast 8 1197200 60 97 && ../../build/cast 8 1044700 100 96 && ../../build/cast 8 1197200 60 96 ) || bad=1
-# The training drills whose movement is clean so far (football/training): 900000 and a drill's number in place of a match. 5, 7, 8 and 10 to 13 have faults still, listed in its README.
-( cd "$N/football/takes"; for k in 1 2 3 4 6 9; do ../../build/cast 90000$k 1000 180 96 || exit 1; done ) || bad=1
+# The training drills (football/training): 900000 and a drill's number in place of a match. What is still wrong with them is listed in its README.
+( cd "$N/football/takes"; for k in 1 2 3 4 5 6 7 8 9 10 11 12 13; do ../../build/cast $((900000+k)) 1000 180 96 || exit 1; done ) || bad=1
 make_ timed $ACTS_ "$N/football/training/timed.cap"; for k in 1 2 4; do ( cd "$N/football/takes"; ../../build/timed $k ) || bad=1; done
 make_ whistles $WHISTLES_ "$N/football/game/whistles.cap"
 make_ dressed $DRESSED_ "$N/football/game/dressed.cap"

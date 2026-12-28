@@ -11,7 +11,7 @@ David asked, on 26 December 2026, to see shirts worn open "with all different bu
 | `lib/hanging.cap` | Cloth in several layers that hangs on somebody: bands and collars stiffer than the rest, one front lying over the other, buttons, rain soaked up |
 | `lib/shirt.cap` | The cut of a shirt, a polo and a sailing jacket to anybody of `research/keel-athletes`, and which buttons are done up |
 | `lib/cottons.cap` | What poplin, chambray, oxford, a coated shell, a button and a drop of water look like, dry and wet |
-| `lib/positions.cap` | Seven positions that crease a shirt, and three of dance and yoga |
+| `lib/positions.cap` | Seven positions that crease a shirt, and four of dance and yoga |
 | `lib/drops.cap` | Drops standing on a coated shell |
 | `lib/fewer.cap` | The same hung cloth, or any surface, in far fewer corners, for a game or a phone |
 | `lib/wardrobe.cap` | Patterns, made to measure: tops, trousers and shorts, skirts, dresses, scarves, beanies |
@@ -29,7 +29,7 @@ David asked, on 26 December 2026, to see shirts worn open "with all different bu
 | `programs/handed.cap` | Jackets and polos for Enterprize's crew, written down for the ship's own program: `handed WHO CORNERS OPEN RAIN > jacket0.csv` |
 | `programs/rack.cap` | Outfits as they hang on somebody, with nobody drawn in them |
 | `programs/worn.cap` | Somebody in one of them |
-| `programs/packed.cap` | Writes an outfit down for a crowd |
+| `programs/packed.cap` | Writes an outfit down for a crowd, cut to the body and head of the one who wears it; an outfit of another number can be cut for the same person |
 | `programs/seated.cap` | Checks a written outfit in eight of the crowd's own positions |
 
 The people, their hair, their jeans and the camera are those of `research/keel-athletes`, used as they are, so an improvement there arrives here by itself.
@@ -64,7 +64,7 @@ a line round the collar and sleeves, has broad stripes, or has a collar of anoth
 Enterprize's crew, "They'll all have the top button undone. Some will have two undone." So `outfit` undoes the first or the first two for everybody who wears one, and `programs/chosen.cap` requires it.
 
 The front is cut only as far as the placket's foot, where the bands are sewn down, so the body below it is one piece. The body hangs straight from the chest, with room round it, and the ribbing at the end of a sleeve is knitted narrower than the sleeve
-and draws it in. A thick knit folds broadly: threads 40 mm long keep it from folding smaller, and ripples as fine as the net it is reckoned on are smoothed out of it at the end. The proportions were set beside photographs of real ones and a
+and draws it in. A thick knit folds broadly: threads 40 mm long keep it from folding smaller, and ripples as fine as the net it is reckoned on are smoothed out of it at the end. Whoever wears it standing first turns a little each way, arms low, and the cloth keeps some of the folds that makes; without that it hung like a board, however soft it was made. The collar and the opening are put straight again after. In a still picture whatever of the trousers a shirt worn outside covers is left out (`below_what_hangs`), so a waistband cannot come through where the cloth dips behind its edge; the ready people (`lib/packed.cap`) move, so they keep it and it can still show there. A button lies on the highest of what is about it. The proportions were set beside photographs of real ones and a
 wholesaler's published size chart. The hem is open 48 mm at each side and hangs 18 mm lower behind. A collar that is turned down is kept 3 mm clear of the shirt, so its line is not lost where the shoulders bunch up.
 
 | to have it | say |
@@ -75,7 +75,7 @@ wholesaler's published size chart. The hem is open 48 mm at each side and hangs 
 | tucked into the trousers | `polo().tucked()` |
 
 A woman's is cut shorter in the sleeve and taken in at the waist, and which cut is used goes by who wears it. Round the chest there are about 7 cm between slim and regular and 10 between regular and relaxed: those steps, and the vents, are set by us.
-Tucked in, 28 mm is left above the belt to fall over it. `lib/positions.cap` has seven positions that crease a shirt: standing, arms up, arms folded, bending, twisting, sitting and hauling a rope; and for dance and yoga a foot stretched to the side with the arms curved overhead, a wide lunge, and a leg lifted behind. With the arms straight up, the cloth on the shoulders stands up
+Tucked in, 28 mm is left above the belt to fall over it. `lib/positions.cap` has seven positions that crease a shirt: standing, arms up, arms folded, bending, twisting, sitting and hauling a rope; and for dance and yoga a foot stretched to the side with the arms curved overhead, a wide lunge, a leg lifted behind, and folded right over bent knees. With the arms straight up, the cloth on the shoulders stands up
 in a thicker roll beside the neck than a real one does. Not made: the tape inside the collar, and stitching along the vents.
 
 Trousers and skirts are drawn without the 45 mm at the waist, and under a polo or a shirt done up a man's vest is left out (a woman keeps a bra's worth of top): both are always covered, and both came through as lines.
@@ -90,7 +90,11 @@ An outfit is a list of `PlainGarment`s from `research/keel-wardrobe`, and nothin
     kit.push(polo().coloured(0x203A5C,0xFFFFFF,0xFFFFFF).undone(1));kit.push(shorts().coloured(0xE8E4DA,0,0));
     dress(a,outfit_of(kit),p);
 
-`outfit_of` takes them in any order, and adds close shorts and a close top wherever the list leaves somebody without.
+`outfit_of` takes them in any order, and adds close shorts and a close top wherever the list leaves somebody without. A suit is such a list too: `suit_jacket()`, `double_breasted_jacket()` or `evening_jacket()` with
+`shirt().undone(1)` and `suit_trousers()` in the jacket's colour: pressed wool, with a crease down the front and the back of each leg. On somebody who walks or sits the skirt of the jacket swings out
+from the hips over the thighs, evenly and in one piece; below its button none of the shirt is drawn but the sleeves (`shown_above`). Shoes with a suit are black. Where a list has more than one thing that opens, the closest cut goes on first, tucked in, and each looser one is let out over it. What the outer one hides is then left out (`shown_past`, in
+keel-wardrobe `lib/hose.cap`): each corner of the shirt looks all round for a way out past the jacket, and without one it cannot be seen, so it cannot poke through either. The shirt stays at the neck, down the front and at the cuffs. `stands_in(camera,a,o,p)`, in
+`lib/stands_in.cap`, puts somebody and the whole outfit in front of a camera; `programs/suit_seen.cap` photographs suits, standing, sitting or walking. The jackets themselves come from the ships' crews (`lib/tailored.cap` and `lib/suits.cap` in keel-wardrobe).
 
 How often anybody wears anything is supposed, not measured. A top and trousers that are both near the colour of skin (`like_skin`, a broad range set by eye) are never worn together: from far off they looked like nothing at all.
 

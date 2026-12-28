@@ -1,0 +1,88 @@
+// Does hair keep inside every hat?     hat_hair WHO FEW      a line for each kind of hat, the two knitted ones of keel-modern first, on `anyone` WHO: how many places of their hair are above its edge, how many of those are outside the cloth, and by how much at most, mm
+// FEW: 1 for hair as it is, 2 for the light hair of a crowd. Hair may be outside at the opening behind a cap, from the strap up. False if one place in two hundred is outside.
+int upto_(Tainted a, int most) { for (int i = 0; i <= most; i += 1) { if (a == $"{i}") { return i; } } return -1; }
+// The cloth, seen from the middle of the head: how far it is each way, 128 ways round by 64 from level to straight up. Nought where there is none.
+const int MIDDLE_ = 20 * PER_MM;
+int cell_(P3 v) {
+    int flat = whole_root_(v.x * v.x + v.z * v.z);
+    int up = compass_of(m_max(flat, 1), v.y - MIDDLE_) & 4095;
+    if (up > 1100) { return -1; }
+    return m_min(up / 16, 63) * 128 + ((compass_of(v.z, v.x) & 4095) / 32);
+}
+int main() {
+    List<Tainted> l = args(2, 8, 60);
+    if (l.len() != 2) { return 2; }
+    int who = upto_(l[0], 5000);
+    int few = upto_(l[1], 40);
+    if (who < 0 || few < 1) { return 2; }
+    Paints p = paints();
+    int bad = 0;
+    int per = PER_MM;
+    Athlete a = anyone(who, p);
+    a.pose = easy(a.b);
+    a.coarse = 1700;
+    a.few = few;
+    P3 o = a.where().head.o;
+    Camera_ c = camera_at(p3(o.x, o.y, o.z + 1700 * per), o, 150, 20, p);
+    a.enter(c);
+    // The hair as it was before any hat, put back for each.
+    List<Thing> free = new List<Thing>();
+    for (int i = 0; i < a.hairs.len(); i += 1) { free.push(thing(a.hairs[i].f)); }
+    for (int kind = 0; kind <= SLOUCH; kind += 1) {
+        if (kind == 1) { continue; }
+        for (int i = 0; i < free.len(); i += 1) {
+            a.hairs[i].f = free[i].f;
+            a.hairs[i].t = free[i].t;
+        }
+        At_ f = hat_frame(a.face);
+        Carved hat = carved();
+        if (kind < CAP) {
+            hat = beanie_on(a, 0);
+        } else {
+            f = hat_shape(a, hat_cut(kind)).f;
+            hat = hat_worn(a, hat_cut(kind), hat_cloths(0, 0, 0));
+        }
+        List<int> cloth = new List<int>(64 * 128, 0);
+        for (int i = 0; i < hat.pos.len(); i += 3) {
+            P3 v = f.back(p3(hat.pos[i], hat.pos[i + 1], hat.pos[i + 2]));
+            int k = cell_(v);
+            if (k >= 0) { cloth[k] = m_max(cloth[k], whole_root_(v.x * v.x + v.z * v.z + (v.y - MIDDLE_) * (v.y - MIDDLE_))); }
+        }
+        // Where no corner of the cloth fell, the furthest of what is next to it.
+        for (int pass = 0; pass < 5; pass += 1) {
+            List<int> was = cloth;
+            cloth = new List<int>(64 * 128, 0);
+            for (int k = 0; k < 64 * 128; k += 1) {
+                cloth[k] = was[k];
+                if (was[k] > 0) { continue; }
+                int row = k / 128 * 128;
+                cloth[k] = m_max(was[row + (k + 1) % 128], was[row + (k + 127) % 128]);
+                if (k >= 128) { cloth[k] = m_max(cloth[k], was[k - 128]); }
+                if (k < 63 * 128) { cloth[k] = m_max(cloth[k], was[k + 128]); }
+            }
+        }
+        int above = 0;
+        int out = 0;
+        int worst = 0;
+        for (int t = 0; t < c.l.len(); t += 1) {
+            Carved q = c.l[t].f;
+            if (q.parts.len() == 0 || q.parts[0].matter != OF_HAIR) { continue; }
+            // As the camera has it, which is what is seen: a corner of each piece, then its two sides.
+            List<int> seen = c.l[t].t.tri;
+            for (int i = 0; i < seen.len(); i += 9) {
+                P3 v = f.back(p3(seen[i], seen[i + 1], seen[i + 2]));
+                int k = cell_(v);
+                if (k < 0 || v.y < MIDDLE_ + 25 * per || cloth[k] == 0) { continue; }
+                above += 1;
+                if (v.z < 0 && m_abs(v.x) < 60 * per && v.y < 70 * per && kind >= CAP && hat_cut(kind).gap > 0) { continue; }
+                int over = whole_root_(v.x * v.x + v.z * v.z + (v.y - MIDDLE_) * (v.y - MIDDLE_)) - cloth[k];
+                if (over > per) { out += 1; }
+                worst = m_max(worst, over);
+            }
+        }
+        println($"{who} hat {kind}: {above} places of hair, {out} outside, the furthest {worst / per} mm");
+        if (out * 200 > above) { bad += 1; }
+    }
+    if (bad > 0) { return 1; }
+    return 0;
+}
