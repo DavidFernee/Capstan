@@ -1,0 +1,13 @@
+// Keel crowd: clothed. What an outfit read back by keel-modern's lib/unpacked is to whoever sits down in it: how far it stands off them, and whether it is a skirt.
+//
+//   Rig r=in_seat_wearing(b,how,step,0,n,worn_in(u,b,rest));    (lib/fan) with hands on the clothes and not in them, and knees together in a skirt
+// A skirt or a dress, from 150 to 230 mm below the hip joints: a mini is longer, and trousers part before that. A coat that hangs open does not go across, and one done up is as good a reason.
+export bool skirted_(Unfolded u,Physique b,Rig r){int y=r.thigh[0].o.y;return b.woman&&closed_in_front(u,y-150*PER_MM,y-230*PER_MM,r.pelvis.o.z);}
+// How far their clothes stand off them, for lib/reach: the sleeves off the rods the forearms are measured as, the front off the chest, and the lap off the thighs. Three corners in four are nearer than that, so a cuff that flares does not count, and a quarter is taken off for what padding gives.
+export Worn worn_in(Unfolded u,Physique b,Rig r){List<int> arm=new List<int>(FURTHEST_,0);List<int> front=new List<int>(FURTHEST_,0);List<int> lap=new List<int>(FURTHEST_,0);int thin=b.tall*18/1000*thick_(b)/1000;int deep=b.tall*58/1000*thick_(b)/1000;
+    for(int v=0;v<u.kind.len();v+=1){int k=u.bone[v*4];P3 q=p3(u.pos[v*3],u.pos[v*3+1],u.pos[v*3+2]);for(int s=0;s<2;s+=1){if(k!=FIRST_SIDE+s*SIDE_BONES+IN_FORE){continue;}P3 l=r.fore[s].back(q);int by=m_clamp(whole_root_(l.x*l.x+l.z*l.z)/PER_MM-thin,0,FURTHEST_-1);arm[by]=arm[by]+1;}
+        for(int s=0;s<2;s+=1){if(k!=FIRST_SIDE+s*SIDE_BONES+IN_THIGH){continue;}P3 l=r.thigh[s].back(q);int far= -l.y*1000/r.leg;if(far<350||far>800||m_abs(l.x)>l.z){continue;}int by=m_clamp(l.z/PER_MM-b.tall*(38-far*7/1000)/1000*thick_(b)/1000,0,FURTHEST_-1);lap[by]=lap[by]+1;}
+        if(k==2){P3 l=r.chest.back(q);if(l.z>0&&m_abs(l.x)<100*PER_MM){int by=m_clamp(l.z/PER_MM-deep,0,FURTHEST_-1);front[by]=front[by]+1;}}}
+    return clad(skirted_(u,b,r),m_clamp(three_in_four_(arm,4)*3/4,4,50),m_clamp(three_in_four_(front,8)*3/4,4,60),m_clamp(three_in_four_(lap,6),4,90));}
+const int FURTHEST_=120;
+int three_in_four_(List<int> many,int bare){int all_=0;for(int i=0;i<many.len();i+=1){all_+=many[i];}if(all_==0){return bare;}int sum=0;for(int i=0;i<many.len();i+=1){sum+=many[i];if(sum*4>=all_*3){return i;}}return bare;}

@@ -1,0 +1,34 @@
+// An outfit whose sleeves slide on the arms of whoever wears it, from one whose sleeves are fixed to them (lib/slides).     slid NUMBER WOMAN FILE > new.kwn
+// NUMBER, WOMAN: which of keel-athletes' crowd/lib/fan people it was packed for. FILE, from `packed`, is in this folder.
+int upto_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+int main(){
+    List<Tainted> l=args(3,40,100);if(l.len()!=3){return 2;}
+    int who=upto_(l[0],5000);int woman=upto_(l[1],1);if(who<0||woman<0){return 2;}
+    if(let here=host_start_directory("read")){if(let name=validate_path(l[2])){if(let t=dir_read(here,name,OUTFIT_MOST)){if(let u=unpacked(t)){
+        Physique b=fan_build(who,woman==1);Rig rest=rigged(b,rest_pose());lay_fingers(b,rest);Worn wear=worn_in(u,b,rest);
+        // Every way a crowd has of holding its arms; those with the arms up count for more, for the cloth goes furthest there, and those that press it against the body for less.
+        List<Rig> poses=new List<Rig>();List<int> often=new List<int>();
+        for(int how=0;how<MANNERS;how+=1){
+            int much=1024;if(how==ARMS_UP||how==CHEERING){much=1638;}if(how==FOLDED||how==CROSSED){much=512;}
+            if(how==CHIN_IN_HAND||how==HOLDING_CUP||how==ON_PHONE||how==RISING){continue;}
+            poses.push(in_seat_wearing(b,how,moments_of(how)/2,0,who,wear));often.push(much);
+        }
+        if(slides_free(u,b,rest,poses,often)<0){return 1;}
+        if(let to=host_stdout()){if(!send_again_(to,u)){return 3;}return 0;}
+    }}}}
+    return 4;
+}
+// As lib/packed writes it.
+bool send_again_(StandardOutput to,Unfolded f){
+    Sender o=sender(to);o.bytes(0x314E574B,4);int team=0;if(f.team){team=1;}o.byte_(team);int n=f.kind.len();o.bytes(n,4);o.bytes(f.tri.len()/3,4);
+    for(int i=0;i<n;i+=1){
+        for(int c=0;c<3;c+=1){o.bytes(m_clamp(f.pos[i*3+c]+8388608,0,16777215),3);}
+        for(int c=0;c<3;c+=1){o.bytes(m_clamp(f.nor[i*3+c]+32768,0,65535),2);}
+        o.bytes(f.ink[i],4);o.byte_(f.kind[i]);
+        int rest=255;List<int> w=new List<int>();for(int e=1;e<4;e+=1){int s=(f.share[i*4+e]*255+512)/1024;w.push(s);rest-=s;}
+        for(int e=0;e<4;e+=1){o.byte_(f.bone[i*4+e]);}
+        o.byte_(rest);for(int e=0;e<3;e+=1){o.byte_(w[e]);}
+    }
+    for(int i=0;i<f.tri.len();i+=1){o.bytes(f.tri[i],3);}
+    o.flush_();return o.bad==0;
+}

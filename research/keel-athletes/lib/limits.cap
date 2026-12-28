@@ -67,11 +67,12 @@ export struct BodyRod { P3 a;P3 b;int rad; }
 export const int RODS_=17;
 export const List<string> ROD_NAMES=rod_names_();
 List<string> rod_names_(){List<string> l=new List<string>();l.push("hips");l.push("belly");l.push("chest");l.push("neck");l.push("head");for(int s=0;s<2;s+=1){string a="left ";if(s==1){a="right ";}l.push(a+"upper arm");l.push(a+"forearm");l.push(a+"hand");l.push(a+"thigh");l.push(a+"shin");l.push(a+"foot");}return l;}
+// The head is measured from its own middle, behind the eyes: the crown is 65 thousandths of height over that and the chin 74 under it.
 export List<BodyRod> body_rods_of(Physique b,Rig r){List<BodyRod> l=new List<BodyRod>();int h=b.tall*PER_MM;int bmi=b.weight*1000000/(b.tall*b.tall/1000)/1000;int w=whole_root_(m_clamp(bmi,16,40)*1000000/23);
     int hp=h*62/1000*w/1000;l.push(new BodyRod{a:r.pelvis.put(-h*38/1000,h*22/1000,-h*6/1000),b:r.pelvis.put(h*38/1000,h*22/1000,-h*6/1000),rad:hp});
     l.push(new BodyRod{a:r.waist.put(-h*30/1000,h*24/1000,0),b:r.waist.put(h*30/1000,h*24/1000,0),rad:h*54/1000*w/1000});
     l.push(new BodyRod{a:r.chest.put(-h*36/1000,h*78/1000,-h*6/1000),b:r.chest.put(h*36/1000,h*78/1000,-h*6/1000),rad:h*62/1000*w/1000});
-    l.push(new BodyRod{a:r.neck.o,b:r.head.put(0,0,0),rad:h*28/1000});l.push(new BodyRod{a:r.head.put(0,h*22/1000,h*6/1000),b:r.head.put(0,h*52/1000,h*4/1000),rad:h*44/1000});
+    l.push(new BodyRod{a:r.neck.o,b:r.head.put(0,0,0),rad:h*28/1000});l.push(new BodyRod{a:r.head.put(0,-h*12/1000,h*6/1000),b:r.head.put(0,h*21/1000,0),rad:h*44/1000});
     for(int s=0;s<2;s+=1){At_ u=r.upper[s];l.push(new BodyRod{a:u.put(0,-r.arm/4,0),b:r.fore[s].o,rad:h*23/1000*w/1000});l.push(new BodyRod{a:r.fore[s].o,b:r.hand[s].o,rad:h*18/1000*w/1000});l.push(new BodyRod{a:r.hand[s].o,b:r.hand[s].put(0,-h*(80-r.grip[s*3]*40/1000)/1000,0),rad:h*10/1000});
         At_ t=r.thigh[s];l.push(new BodyRod{a:t.put(0,-r.leg/4,0),b:t.put(0,-r.leg*95/100,0),rad:h*36/1000*w/1000});At_ k=r.shin[s];l.push(new BodyRod{a:k.put(0,-r.shank/10,0),b:k.put(0,-r.shank*95/100,0),rad:h*25/1000*w/1000});l.push(new BodyRod{a:r.foot[s].put(0,-h*22/1000,-h*20/1000),b:r.foot[s].put(0,-h*26/1000,h*90/1000),rad:h*18/1000});}
     return l;}

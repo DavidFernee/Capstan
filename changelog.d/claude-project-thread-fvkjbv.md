@@ -28,3 +28,4 @@
 - Polo shirts hang in softer folds, as knitted cotton does, and no waistband shows through one in a still picture; tights no longer
   make a ridge at the waist under a leotard.
 - Shorts and trousers no longer come through the hem of a loose top on people in a crowd, and one person in a crowd can have several outfits.
+- In a crowd, sleeves slide on raised arms, so the cloth beneath the arm is no longer stretched like a web.

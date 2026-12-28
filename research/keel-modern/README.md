@@ -22,6 +22,7 @@ David asked, on 26 December 2026, to see shirts worn open "with all different bu
 | `lib/packed.cap` | An outfit in few corners, each sharing the movement of up to four bones, written to a file. Its corners are taken away by `lib/ease.cap` in keel-athletes, which tears no cloth and keeps the edges of stripes |
 | `lib/beneath.cap` | Which skin a garment hides, so that it can be left out and never come through as somebody moves. Needs nothing else here |
 | `lib/unpacked.cap` | Reads that file. Needs nothing else here, so a stadium's program can use it |
+| `lib/slides.cap` | Lets the sleeves of an outfit read back slide on the arms, so that the cloth beneath a raised arm is no longer drawn out: works out anew which bones carry each corner, and where it lies at rest |
 | `programs/photo.cap` | Photographs of somebody in a shirt or jacket, once for each way of doing it up |
 | `programs/checks.cap` | Hangs one and measures it |
 | `programs/hang.cap` | A quick look at the cloth on a plain clay figure, to work by; a woman's is drawn without the figure |
@@ -31,6 +32,7 @@ David asked, on 26 December 2026, to see shirts worn open "with all different bu
 | `programs/worn.cap` | Somebody in one of them |
 | `programs/packed.cap` | Writes an outfit down for a crowd, cut to the body and head of the one who wears it; an outfit of another number can be cut for the same person |
 | `programs/seated.cap` | Checks a written outfit in eight of the crowd's own positions |
+| `programs/slid.cap` | Writes one down again with its sleeves let slide: `slid NUMBER WOMAN FILE > new.kwn`, about a minute |
 
 The people, their hair, their jeans and the camera are those of `research/keel-athletes`, used as they are, so an improvement there arrives here by itself.
 One line is added to its `kit_look` as it is read (`sources.sh`), which sends cloths numbered 40 to 99 to `lib/cottons.cap`.
@@ -99,7 +101,8 @@ keel-wardrobe `lib/hose.cap`): each corner of the shirt looks all round for a wa
 How often anybody wears anything is supposed, not measured. A top and trousers that are both near the colour of skin (`like_skin`, a broad range set by eye) are never worn together: from far off they looked like nothing at all.
 
 For a crowd, an outfit is made once to somebody's own measurements and written down in few corners: `packed` is told how many triangles' worth to aim for, and takes corners away where they are least missed. Told 1,000,000 it takes none, for a program that is to draw somebody from near (35 to 70 MB). The crowd's program moves it with the same bones as the body beneath, so
-it costs no cloth simulation there. That is also its limit: the cloth does not swing or settle again when somebody sits, and it is drawn out into sharp folds below the arms, and turns in on itself in front of the shoulders, when they are raised.
+it costs no cloth simulation there. That is also its limit: the cloth does not swing or settle again when somebody sits, and it is drawn out into sharp folds below the arms when they are raised. `slid`, run afterwards on the file, takes most of that away: the cloth settles in each of the crowd's positions by itself, no thread longer than it was cut, and the bones
+and shares that come nearest to all of those at once are written down in place of the old. An open coat still shows a little skin below a raised arm.
 
 ### Shoes
 

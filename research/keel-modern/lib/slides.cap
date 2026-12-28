@@ -1,0 +1,412 @@
+// Keel modern: slides. How a loose shirt gives way when its wearer moves.
+//
+//   int n=slides_free(outfit,b,rest,poses,often);     outfit: from lib/unpacked; b, rest: whoever wears it, in the rest pose; how many corners were changed
+//
+// A program carries an outfit by its bones alone. With a sleeve that simply goes with its arm, the cloth beneath the arm has to reach three times as far as it
+// is long when the arm goes up. Real cloth does not stretch: the sleeve slides down the arm, and the side of the shirt is drawn up.
+//
+// So the cloth is first let settle in every pose by itself, where no thread may be longer than it was cut and none may be inside the body (T. Jakobsen, Advanced
+// character physics, 2001: each thread that is too long draws its two ends together, again and again). Then for each corner it is worked out which four bones, in
+// what shares, and which place at rest, bring it closest to all of those at once (B. H. Le and Z. Deng, Smooth skinning decomposition with rigid bones, 2012).
+// Two neighbours are asked to stay as they lie to one another, more than each is asked to be in its own place, or the cloth would come out rough.
+//
+// poses: the ways it is to be right in; often: how much each counts, 1024 for one.
+
+const int LONGER_=1147;                       // how much longer than it was cut a thread may be, of 1024: knitted cotton gives a little
+const int SETTLES_=400;                       // rounds
+const int FINER_=16;                          // of 1/32 mm, while it settles
+const int OFF_SKIN_=4*PER_MM;                 // how far from the skin it settles
+const int OFF_AFTER_=7*PER_MM;                // and how far off it is asked to be afterwards, for bones cannot follow it all the way
+const int SLIDES_BELOW_=420*PER_MM;           // no further below the shoulder than this does an arm draw at a shirt
+const int BESIDE_=12;                          // how much more it counts to lie right to one's neighbours
+const int FITS_=30;                           // rounds of working out what follows what
+const int BONES_=11;                          // hips, waist, chest, and four for each arm
+const int ALL_OF_IT_=1<<20;
+
+// The cloth by itself: every place once, however many corners lie there.
+struct Sheet_ {
+    List<int> first;                          // for each corner of the outfit, which place it is at
+    List<int> corner;                         // for each place, one of its corners
+    List<int> thread;                         // two places for each side of a triangle
+    List<int> cut;                            // how long it was cut, squared, and with the little it gives
+    List<bool> free;                          // whether it may be changed
+    List<bool> large;                         // whether it is of a garment, and not of a rolled edge, a strap or a pair of glasses
+    bool open_front;                          // whether there is another top beneath it, as beneath a jacket
+    int places(){return self.corner.len();}
+}
+
+int carries_(int k){if(k<3){return k;}if(k<7){return FIRST_SIDE+IN_SHOULDER+k-3;}return FIRST_SIDE+SIDE_BONES+IN_SHOULDER+k-7;}
+
+// How much of a corner goes with a bone, 1024 in all.
+int goes_with_(Unfolded u,int v,int from,int to){int sum=0;for(int e=v*4;e<v*4+4;e+=1){if(u.bone[e]>=from&&u.bone[e]<to){sum+=u.share[e];}}return sum;}
+int goes_with_legs_(Unfolded u,int v){int sum=0;for(int s=0;s<2;s+=1){int o=FIRST_SIDE+s*SIDE_BONES;sum+=goes_with_(u,v,o+IN_HIP,o+IN_HIP+6);}return sum;}
+P3 place_of_(List<int> pos,int v){return p3(pos[v*3],pos[v*3+1],pos[v*3+2]);}
+
+const int CHEST_=150*PER_MM;                  // so far below the shoulders it is a top, and not trousers
+const int WHOLE_PIECE_=3000;                  // a garment has as many places as this
+Sheet_ sheet_of_(Unfolded u,Rig rest){
+    int n=u.kind.len();
+    Table_ here=pairs_(n+16);
+    Sheet_ s=new Sheet_{first:new List<int>(),corner:new List<int>(),thread:new List<int>(),cut:new List<int>(),free:new List<bool>(),large:new List<bool>(),open_front:false};
+    for(int v=0;v<n;v+=1){
+        int a=(u.pos[v*3]+131072)*262144+u.pos[v*3+1]+131072;
+        int b=u.pos[v*3+2]+131072;
+        int k=here.find(a,b);
+        if(k<0){k=s.corner.len();here.put(a,b,k);s.corner.push(v);}
+        s.first.push(k);
+    }
+    Table_ met=pairs_(u.tri.len()+16);
+    int m=s.places();
+    // Which piece each place is of: the lowest number in it, handed on until nothing changes.
+    List<int> piece=new List<int>();for(int k=0;k<m;k+=1){piece.push(k);}
+    for(int t=0;t<u.tri.len();t+=1){
+        int i=s.first[u.tri[t]];
+        int j=s.first[u.tri[t-t%3+(t+1)%3]];
+        if(i==j){continue;}
+        int lo=m_min(i,j);int hi=m_max(i,j);
+        if(met.find(lo,hi)>=0){continue;}
+        met.put(lo,hi,1);
+        s.thread.push(lo);s.thread.push(hi);
+        P3 d=less(place_of_(u.pos,s.corner[lo]),place_of_(u.pos,s.corner[hi]));
+        int long_=whole_root_((d.x*d.x+d.y*d.y+d.z*d.z)*FINER_*FINER_)*LONGER_/1024;
+        s.cut.push(long_*long_);
+        while(piece[lo]!=lo){lo=piece[lo];}
+        while(piece[hi]!=hi){hi=piece[hi];}
+        piece[m_max(lo,hi)]=m_min(lo,hi);
+    }
+    List<int> many=new List<int>(m,0);
+    for(int k=0;k<m;k+=1){piece[k]=piece[piece[k]];int r=piece[k];while(piece[r]!=r){r=piece[r];}piece[k]=r;many[r]=many[r]+1;}
+    // Only what has a sleeve is moved: it has places that go with an arm.
+    List<bool> sleeved=new List<bool>(m,false);
+    for(int k=0;k<m;k+=1){int v=s.corner[k];for(int e=0;e<2;e+=1){int o=FIRST_SIDE+e*SIDE_BONES;if(goes_with_(u,v,o+IN_UPPER,o+IN_WRIST)>512){sleeved[piece[k]]=true;}}}
+    for(int k=0;k<m;k+=1){
+        int v=s.corner[k];
+        bool may=many[piece[k]]>=WHOLE_PIECE_&&sleeved[piece[k]]&&u.pos[v*3+1]>rest.upper[0].o.y-SLIDES_BELOW_;
+        s.large.push(many[piece[k]]>=WHOLE_PIECE_);
+        if(s.large[k]&&!sleeved[piece[k]]&&u.pos[v*3+1]>rest.upper[0].o.y-CHEST_){s.open_front=true;}
+        int known=0;for(int c=0;c<BONES_;c+=1){known+=goes_with_(u,v,carries_(c),carries_(c)+1);}
+        s.free.push(may&&known>1000&&goes_with_(u,v,OF_HEAD_,OF_HEAD_+1)<10&&goes_with_legs_(u,v)<200);
+    }
+    return s;
+}
+
+// ---- the skin ----
+// As the bones carry it, which is how a crowd's is drawn: beside a raised arm it bulges further than a body does, and cloth that only cleared the body was behind it.
+struct Hide_ {
+    List<int> pos;List<int> nor;List<int> next;Table_ grid;
+    List<int> of;                             // which limb each corner is of, as on_limb_ has it
+    // The corner of it nearest to a place, or none within about CELL_: less than nought. Cloth round a forearm lies on that arm and no other part, whatever it is held against, and
+    // the rest never lies on a forearm or a hand.
+    int beneath(int x,int y,int z,int limb){
+        int best=-1;int near=CELL_*CELL_*2;
+        for(int g=0;g<27;g+=1){
+            int i=self.grid.find(cell_on_(x,g%3-1)*8192+cell_on_(y,g/3%3-1),cell_on_(z,g/9-1));
+            while(i>=0){int dx=x-self.pos[i*3];int dy=y-self.pos[i*3+1];int dz=z-self.pos[i*3+2];int d=dx*dx+dy*dy+dz*dz;if(d<near&&lies_on_(limb,self.of[i])){near=d;best=i;}i=self.next[i];}
+        }
+        return best;
+    }
+    // How far outside corner i of it a place is, 1/32 mm.
+    int off(int i,int x,int y,int z){return ((x-self.pos[i*3])*self.nor[i*3]+(y-self.pos[i*3+1])*self.nor[i*3+1]+(z-self.pos[i*3+2])*self.nor[i*3+2])/16384;}
+}
+const int CELL_=36*PER_MM;
+int cell_on_(int v,int by){return (v+131072)/CELL_+by+1;}
+// The trunk is 0, the upper arms 1 and 2, and what comes after an elbow 3 and 4.
+int on_limb_(List<int> bone,List<int> share,int v){
+    for(int s=0;s<2;s+=1){
+        int up=0;int fore=0;int o=FIRST_SIDE+s*SIDE_BONES;
+        for(int e=v*4;e<v*4+4;e+=1){int k=bone[e]-o;if(k==IN_UPPER){up+=share[e];}if(k>IN_UPPER&&k<IN_HIP){fore+=share[e];}}
+        if(fore>300){return 3+s;}
+        if(up>512){return 1+s;}
+    }
+    return 0;
+}
+bool lies_on_(int cloth,int skin){if(cloth>2){return skin==cloth||skin==cloth-2;}return skin<3;}
+Hide_ hide_(Borne_ skin,List<int> go){
+    Carved f=skin.carried(go);int n=f.pos.len()/3;Table_ grid=pairs_(n+16);List<int> next=new List<int>(n,-1);
+    for(int i=0;i<n;i+=1){int a=cell_on_(f.pos[i*3],0)*8192+cell_on_(f.pos[i*3+1],0);int c=cell_on_(f.pos[i*3+2],0);next[i]=grid.find(a,c);grid.put(a,c,i);}
+    List<int> of=new List<int>();for(int i=0;i<n;i+=1){of.push(on_limb_(skin.bone,skin.share,i));}
+    return new Hide_{pos:f.pos,nor:f.nor,next:next,grid:grid,of:of};
+}
+
+// ---- in one pose ----
+// Lets it settle. at: where every place is, 1/32 mm, which is changed. Gives which corner of the skin each came to lie on, or less than nought.
+List<int> settles_(Sheet_ s,List<int> at,Hide_ skin,List<int> limb){
+    int m=s.places();List<int> on=new List<int>(m,-1);
+    List<int> x=new List<int>();for(int i=0;i<m*3;i+=1){x.push(at[i]*FINER_);}
+    List<int> was=new List<int>();for(int i=0;i<m*3;i+=1){was.push(x[i]);}
+    for(int round_=0;round_<SETTLES_;round_+=1){
+        List<int> go=new List<int>(m*3,0);
+        List<int> many=new List<int>(m,0);
+        for(int e=0;e<s.cut.len();e+=1){
+            int i=s.thread[e*2];int j=s.thread[e*2+1];
+            int dx=x[j*3]-x[i*3];int dy=x[j*3+1]-x[i*3+1];int dz=x[j*3+2]-x[i*3+2];
+            int far=dx*dx+dy*dy+dz*dz;
+            if(far<=s.cut[e]){continue;}
+            // Half of what it is too long by, at each end; the root of cut/far is found through the two together.
+            int long_=m_max(whole_root_(far),1);
+            int over=(far-s.cut[e])/(long_+whole_root_(s.cut[e]))*512/long_;
+            go[i*3]=go[i*3]+dx*over/1024;go[i*3+1]=go[i*3+1]+dy*over/1024;go[i*3+2]=go[i*3+2]+dz*over/1024;
+            go[j*3]=go[j*3]-dx*over/1024;go[j*3+1]=go[j*3+1]-dy*over/1024;go[j*3+2]=go[j*3+2]-dz*over/1024;
+            many[i]=many[i]+1;many[j]=many[j]+1;
+        }
+        // Each place goes to the middle of where its threads draw it, a little beyond, and on as it went the round before.
+        for(int k=0;k<m;k+=1){
+            if(!s.free[k]){continue;}
+            int by=m_max(many[k],1);
+            for(int c=k*3;c<k*3+3;c+=1){int next=x[c]+go[c]*17/(by*10)+(x[c]-was[c])*85/100;was[c]=x[c];x[c]=next;}
+        }
+        // What is over which place of the skin changes slowly.
+        if(round_%60==0){for(int k=0;k<m;k+=1){if(s.free[k]){on[k]=skin.beneath(x[k*3]/FINER_,x[k*3+1]/FINER_,x[k*3+2]/FINER_,limb[k]);}}}
+        if(round_%6!=5&&round_!=SETTLES_-1){continue;}
+        for(int k=0;k<m;k+=1){
+            int i=on[k];if(i<0){continue;}
+            int in_=OFF_SKIN_-skin.off(i,x[k*3]/FINER_,x[k*3+1]/FINER_,x[k*3+2]/FINER_);
+            if(in_<=0){continue;}
+            for(int c=0;c<3;c+=1){x[k*3+c]=x[k*3+c]+skin.nor[i*3+c]*in_*FINER_/16384;}
+        }
+    }
+    for(int k=0;k<m;k+=1){if(s.free[k]){for(int c=k*3;c<k*3+3;c+=1){at[c]=x[c]/FINER_;}}}
+    return on;
+}
+
+// ---- in all of them ----
+struct Follows_ {
+    int poses;
+    List<List<int>> moves;                    // from lib/borne: how each bone goes from rest to each pose
+    List<int> often;                          // the root of how much each pose counts, 1024 for one
+    List<int> pos;                            // where each place is at rest
+    List<int> share;                          // BONES_ for each place, ALL_OF_IT_ in all
+    // Where bone b takes a place in pose p.
+    P3 taken(int k,int b,int p){
+        List<int> m=self.moves[p];int o=carries_(b)*12;int x=self.pos[k*3];int y=self.pos[k*3+1];int z=self.pos[k*3+2];
+        return p3((m[o]*x+m[o+1]*y+m[o+2]*z+m[o+9])>>20,(m[o+3]*x+m[o+4]*y+m[o+5]*z+m[o+10])>>20,(m[o+6]*x+m[o+7]*y+m[o+8]*z+m[o+11])>>20);
+    }
+    // Where all of them together do.
+    P3 lies(int k,int p){
+        int x=0;int y=0;int z=0;
+        for(int b=0;b<BONES_;b+=1){int w=self.share[k*BONES_+b];if(w>0){P3 q=self.taken(k,b,p);x+=q.x*w;y+=q.y*w;z+=q.z*w;}}
+        return p3(x>>20,y>>20,z>>20);
+    }
+    // The shares that bring a place closest to `want`, three numbers for each pose: downhill step by step, every time back to shares that are none below
+    // nought and make one whole.   most: how many bones may be left
+    void better_shares(int k,List<int> want,int most){
+        int rows=self.poses*3;
+        List<int> a=new List<int>(BONES_*rows,0);List<int> mid=new List<int>(rows,0);
+        for(int p=0;p<self.poses;p+=1){
+            int c=self.often[p];
+            for(int b=0;b<BONES_;b+=1){P3 q=self.taken(k,b,p);int o=b*rows+p*3;a[o]=q.x*c/1024;a[o+1]=q.y*c/1024;a[o+2]=q.z*c/1024;}
+        }
+        for(int r=0;r<rows;r+=1){int sum=0;for(int b=0;b<BONES_;b+=1){sum+=a[b*rows+r];}mid[r]=sum/BONES_;for(int b=0;b<BONES_;b+=1){a[b*rows+r]=a[b*rows+r]-mid[r];}}
+        List<int> h=new List<int>(BONES_*BONES_,0);List<int> g=new List<int>(BONES_,0);int all_=STAYS_;
+        for(int b=0;b<BONES_;b+=1){
+            for(int d=0;d<=b;d+=1){int sum=0;for(int r=0;r<rows;r+=1){sum+=a[b*rows+r]*a[d*rows+r];}h[b*BONES_+d]=sum;h[d*BONES_+b]=sum;}
+            int sum=0;for(int r=0;r<rows;r+=1){sum+=a[b*rows+r]*(want[r]*self.often[r/3]/1024-mid[r]);}
+            g[b]=sum;all_+=h[b*BONES_+b];
+        }
+        List<int> x=new List<int>();List<int> old=new List<int>();List<int> y=new List<int>();
+        for(int b=0;b<BONES_;b+=1){int w=self.share[k*BONES_+b];x.push(w);old.push(w);y.push(w);}
+        for(int step=0;step<25;step+=1){
+            List<int> z=new List<int>();
+            for(int b=0;b<BONES_;b+=1){int up=STAYS_*(y[b]-old[b])-g[b]*ALL_OF_IT_;for(int d=0;d<BONES_;d+=1){up+=h[b*BONES_+d]*y[d];}z.push(y[b]-up/all_);}
+            made_whole_(z);
+            // Nesterov's: on a little further the same way, more so each time.
+            for(int b=0;b<BONES_;b+=1){y[b]=z[b]+(z[b]-x[b])*step/(step+3);x[b]=z[b];}
+        }
+        for(int left_=BONES_;left_>most;left_-=1){int least=-1;for(int b=0;b<BONES_;b+=1){if(x[b]>=0&&(least<0||x[b]<x[least])){least=b;}}x[least]=-1;}
+        int sum=0;for(int b=0;b<BONES_;b+=1){x[b]=m_max(x[b],0);sum+=x[b];}
+        for(int b=0;b<BONES_;b+=1){self.share[k*BONES_+b]=x[b]*(ALL_OF_IT_/1024)/m_max(sum/1024,1);}
+    }
+    // Shares as a file has them, in 255ths, so that the place at rest can make up for what that loses.
+    void in_steps(int k){
+        int o=k*BONES_;int most=0;int sum=0;
+        for(int b=0;b<BONES_;b+=1){int s=(self.share[o+b]*255+ALL_OF_IT_/2)/ALL_OF_IT_;self.share[o+b]=s;sum+=s;if(s>self.share[o+most]){most=b;}}
+        self.share[o+most]=self.share[o+most]+255-sum;
+        for(int b=0;b<BONES_;b+=1){self.share[o+b]=self.share[o+b]*ALL_OF_IT_/255;}
+    }
+    // The place at rest that does, by least squares: three unknowns.
+    void better_place(int k,List<int> want){
+        List<int> g=new List<int>(9,0);int hx=0;int hy=0;int hz=0;
+        for(int p=0;p<self.poses;p+=1){
+            List<int> m=self.moves[p];List<int> t=new List<int>(9,0);
+            for(int b=0;b<BONES_;b+=1){int w=self.share[k*BONES_+b]>>8;if(w>0){int o=carries_(b)*12;for(int c=0;c<9;c+=1){t[c]=t[c]+((m[o+c]*w)>>20);}}}
+            int much=self.often[p]*self.often[p]/1024;P3 q=self.lies(k,p);
+            int ex=want[p*3]-q.x;int ey=want[p*3+1]-q.y;int ez=want[p*3+2]-q.z;
+            for(int c=0;c<3;c+=1){for(int d=0;d<3;d+=1){g[c*3+d]=g[c*3+d]+(t[c]*t[d]+t[c+3]*t[d+3]+t[c+6]*t[d+6])/4096*much/1024;}}
+            hx+=(t[0]*ex+t[3]*ey+t[6]*ez)/4096*much/1024;hy+=(t[1]*ex+t[4]*ey+t[7]*ez)/4096*much/1024;hz+=(t[2]*ex+t[5]*ey+t[8]*ez)/4096*much/1024;
+        }
+        // A third of a pose more for where it is, so that nothing flies off that the poses say little of.
+        for(int c=0;c<9;c+=4){g[c]=g[c]+1365;}
+        int c0=g[4]*g[8]-g[5]*g[7];int c1=g[5]*g[6]-g[3]*g[8];int c2=g[3]*g[7]-g[4]*g[6];int whole_=m_max((g[0]*c0+g[1]*c1+g[2]*c2)/4096,1);
+        self.pos[k*3]=self.pos[k*3]+(c0*hx+(g[2]*g[7]-g[1]*g[8])*hy+(g[1]*g[5]-g[2]*g[4])*hz)/whole_;
+        self.pos[k*3+1]=self.pos[k*3+1]+(c1*hx+(g[0]*g[8]-g[2]*g[6])*hy+(g[2]*g[3]-g[0]*g[5])*hz)/whole_;
+        self.pos[k*3+2]=self.pos[k*3+2]+(c2*hx+(g[1]*g[6]-g[0]*g[7])*hy+(g[0]*g[4]-g[1]*g[3])*hz)/whole_;
+    }
+}
+const int STAYS_=300*1024;                    // how much it counts for a share to stay as it was
+
+// The nearest shares to these that are none below nought and make ALL_OF_IT_ (J. Duchi and others, Efficient projections onto the l1-ball, 2008).
+void made_whole_(List<int> z){
+    int n=z.len();List<int> l=new List<int>();for(int i=0;i<n;i+=1){l.push(z[i]);}
+    for(int i=1;i<n;i+=1){int v=l[i];int j=i;while(j>0&&l[j-1]<v){l[j]=l[j-1];j-=1;}l[j]=v;}
+    int sum=0;int off=0;for(int i=0;i<n;i+=1){sum+=l[i];int t=(sum-ALL_OF_IT_)/(i+1);if(l[i]>t){off=t;}}
+    for(int i=0;i<n;i+=1){z[i]=m_max(z[i]-off,0);}
+}
+
+// The middle of what every free place's free neighbours have, `wide` numbers for each place.
+List<int> beside_it_(Sheet_ s,List<int> of,int wide){
+    int m=s.places();List<int> sum=new List<int>(m*wide,0);List<int> many=new List<int>(m,0);
+    for(int e=0;e<s.cut.len();e+=1){
+        int i=s.thread[e*2];int j=s.thread[e*2+1];if(!s.free[i]||!s.free[j]){continue;}
+        many[i]=many[i]+1;many[j]=many[j]+1;
+        for(int c=0;c<wide;c+=1){sum[i*wide+c]=sum[i*wide+c]+of[j*wide+c];sum[j*wide+c]=sum[j*wide+c]+of[i*wide+c];}
+    }
+    for(int k=0;k<m;k+=1){for(int c=k*wide;c<k*wide+wide;c+=1){if(many[k]>0){sum[c]=sum[c]/many[k];}else{sum[c]=of[c];}}}
+    return sum;
+}
+
+// Where the bones of one pose carry places that are at `pos` at rest.
+List<int> where_it_lies_(List<int> pos,List<int> bone,List<int> share,List<int> m){
+    List<int> l=new List<int>();
+    for(int v=0;v<pos.len();v+=3){
+        int x=0;int y=0;int z=0;
+        for(int e=v/3*4;e<v/3*4+4;e+=1){
+            int w=share[e];if(w==0){continue;}int o=bone[e]*12;
+            x+=((m[o]*pos[v]+m[o+1]*pos[v+1]+m[o+2]*pos[v+2]+m[o+9])>>10)*w;
+            y+=((m[o+3]*pos[v]+m[o+4]*pos[v+1]+m[o+5]*pos[v+2]+m[o+10])>>10)*w;
+            z+=((m[o+6]*pos[v]+m[o+7]*pos[v+1]+m[o+8]*pos[v+2]+m[o+11])>>10)*w;
+        }
+        l.push(x>>20);l.push(y>>20);l.push(z>>20);
+    }
+    return l;
+}
+
+// Where some thread is drawn out in any pose, 1024, and going over to 0 a few threads away.
+List<int> drawn_out_(Sheet_ s,List<int> now_,int wide){
+    List<int> l=new List<int>(s.places(),0);
+    for(int e=0;e<s.cut.len();e+=1){
+        int i=s.thread[e*2];int j=s.thread[e*2+1];
+        for(int o=0;o<wide;o+=3){
+            int dx=now_[i*wide+o]-now_[j*wide+o];int dy=now_[i*wide+o+1]-now_[j*wide+o+1];int dz=now_[i*wide+o+2]-now_[j*wide+o+2];
+            if((dx*dx+dy*dy+dz*dz)*FINER_*FINER_>s.cut[e]*2){l[i]=1024;l[j]=1024;}
+        }
+    }
+    for(int pass=0;pass<3;pass+=1){List<int> by=beside_it_(s,l,1);for(int k=0;k<l.len();k+=1){l[k]=m_max(l[k],m_min(by[k]*3,1024));}}
+    for(int pass=0;pass<6;pass+=1){List<int> by=beside_it_(s,l,1);for(int k=0;k<l.len();k+=1){l[k]=(l[k]+by[k])/2;}}
+    return l;
+}
+
+export int slides_free(Unfolded u,Physique b,Rig rest,List<Rig> poses,List<int> often){
+    Sheet_ s=sheet_of_(u,rest);int m=s.places();int many=poses.len();
+    int changed=0;for(int k=0;k<m;k+=1){if(s.free[k]){changed+=1;}}
+    if(changed==0||many==0){return 0;}
+    // Where it lies now, and where it settles.
+    List<List<int>> moves=new List<List<int>>();List<Hide_> skin=new List<Hide_>();List<List<int>> over=new List<List<int>>();List<int> want=new List<int>(m*many*3,0);List<int> now_=new List<int>(m*many*3,0);
+    List<int> pos=new List<int>();for(int k=0;k<m;k+=1){for(int c=0;c<3;c+=1){pos.push(u.pos[s.corner[k]*3+c]);}}
+    List<int> bone=new List<int>();List<int> share=new List<int>();for(int k=0;k<m;k+=1){for(int e=0;e<4;e+=1){bone.push(u.bone[s.corner[k]*4+e]);share.push(u.share[s.corner[k]*4+e]);}}
+    List<int> limb=new List<int>();for(int k=0;k<m;k+=1){limb.push(on_limb_(bone,share,k));}
+    P3 mid=rest.waist.o;Cast cast=body_clay(b,rest).mould(224,0,p3(mid.x-REACHES_,mid.y-REACHES_,mid.z-REACHES_),p3(mid.x+REACHES_,mid.y+REACHES_,mid.z+REACHES_));
+    Borne_ bare=borne_by(sharer(b,rest),cast.f);
+    for(int p=0;p<many;p+=1){
+        List<int> go=moves_between(rest,poses[p]);moves.push(go);
+        Hide_ f=hide_(bare,go);skin.push(f);
+        List<int> at=where_it_lies_(pos,bone,share,go);
+        for(int i=0;i<m*3;i+=1){now_[i/3*many*3+p*3+i%3]=at[i];}
+        over.push(settles_(s,at,f,limb));
+        for(int i=0;i<m*3;i+=1){want[i/3*many*3+p*3+i%3]=at[i];}
+    }
+    // What hardly moved is left as it was made, and between that and the rest it goes over little by little.
+    int wide=many*3;List<int> much=new List<int>(m,0);
+    for(int k=0;k<m;k+=1){if(!s.free[k]){continue;}int far=0;for(int p=0;p<many;p+=1){int o=k*wide+p*3;far=m_max(far,far_apart(p3(want[o],want[o+1],want[o+2]),p3(now_[o],now_[o+1],now_[o+2])));}much[k]=gently_(far,4*PER_MM,18*PER_MM);}
+    for(int pass=0;pass<6;pass+=1){List<int> by=beside_it_(s,much,1);for(int k=0;k<m;k+=1){if(s.free[k]){much[k]=m_max(much[k],by[k]);}}}
+    // Past the elbow a sleeve goes with its arm, whose bend it has been cut to.
+    for(int k=0;k<m;k+=1){if(limb[k]>2){int down= -rest.fore[limb[k]-3].back(p3(pos[k*3],pos[k*3+1],pos[k*3+2])).y;much[k]=much[k]*(1024-gently_(down,ELBOW_,ELBOW_+110*PER_MM))/1024;}}
+    // Of a top beneath a jacket there is only what shows between its fronts, so they stay where they are.
+    if(s.open_front){for(int k=0;k<m;k+=1){if(pos[k*3+2]>rest.waist.o.z){much[k]=much[k]*gently_(m_abs(pos[k*3]),FRONTS_,FRONTS_+80*PER_MM)/1024;}}}
+    changed=0;
+    for(int k=0;k<m;k+=1){
+        if(much[k]<20){s.free[k]=false;}
+        if(s.free[k]){changed+=1;}
+        for(int c=k*wide;c<k*wide+wide;c+=1){want[c]=now_[c]+(want[c]-now_[c])*much[k]/1024;}
+    }
+    List<int> root=new List<int>();for(int p=0;p<many;p+=1){root.push(whole_root_(often[p]*1024));}
+    Follows_ w=new Follows_{poses:many,moves:moves,often:root,pos:pos,share:new List<int>(m*BONES_,0)};
+    for(int k=0;k<m;k+=1){
+        if(!s.free[k]){continue;}
+        int sum=0;for(int b_=0;b_<BONES_;b_+=1){int has=0;for(int e=0;e<4;e+=1){if(bone[k*4+e]==carries_(b_)){has+=share[k*4+e];}}w.share[k*BONES_+b_]=has;sum+=has;}
+        if(sum==0){w.share[k*BONES_+2]=1;sum=1;}
+        for(int b_=0;b_<BONES_;b_+=1){w.share[k*BONES_+b_]=w.share[k*BONES_+b_]*ALL_OF_IT_/sum;}
+    }
+    // How each lies to its neighbours, which it is to keep: as it settled, where a thread was drawn out; everywhere else as it was made, with its folds, for
+    // settling leaves small dents of its own.
+    List<int> torn=drawn_out_(s,now_,wide);
+    List<int> lean=beside_it_(s,want,wide);List<int> made=beside_it_(s,now_,wide);
+    for(int i=0;i<lean.len();i+=1){int as_made=now_[i]-made[i];lean[i]=as_made+(want[i]-lean[i]-as_made)*torn[i/wide]/1024;}
+    List<int> out_=new List<int>(m*wide,0);
+    for(int round_=0;round_<=FITS_;round_+=1){
+        List<int> lies=new List<int>(m*wide,0);
+        for(int k=0;k<m;k+=1){if(!s.free[k]){continue;}for(int p=0;p<many;p+=1){P3 q=w.lies(k,p);int o=k*wide+p*3;lies[o]=q.x;lies[o+1]=q.y;lies[o+2]=q.z;
+            // Whatever is still in the skin is asked to be further out.
+            if(round_%4==3&&round_<FITS_-1){Hide_ f=skin[p];int i=over[p][k];if(i<0){continue;}int in_=OFF_AFTER_-f.off(i,q.x,q.y,q.z);if(in_>0){for(int c=0;c<3;c+=1){out_[o+c]=out_[o+c]+f.nor[i*3+c]*in_*4/81920;}}}}}
+        List<int> by=beside_it_(s,lies,wide);
+        int most=BONES_;if(round_>=FITS_-6){most=4;}
+        List<int> to=new List<int>(wide,0);
+        for(int k=0;k<m;k+=1){
+            if(!s.free[k]){continue;}
+            for(int c=0;c<wide;c+=1){int o=k*wide+c;to[c]=(want[o]+out_[o]+BESIDE_*(by[o]+lean[o]))/(1+BESIDE_);}
+            // At the last only its place at rest, for shares as a file has them.
+            if(round_<FITS_){w.better_shares(k,to,most);}else{w.in_steps(k);}
+            w.better_place(k,to);
+        }
+    }
+    handed_back_(u,s,w);
+    return changed;
+}
+const int ELBOW_=20*PER_MM;
+const int FRONTS_=110*PER_MM;
+const int REACHES_=46000;                     // 1/32 mm from the waist, as far as a hand can
+
+// ---- and back into the outfit ----
+void handed_back_(Unfolded u,Sheet_ s,Follows_ w){
+    int n=u.kind.len();List<int> was=new List<int>();for(int i=0;i<n*3;i+=1){was.push(u.pos[i]);}
+    // A rolled edge or a strap goes with the cloth it lies on: with the nearest place of it, within ON_IT_. Whatever lies beneath a jacket stays as it is, its edges too.
+    Table_ grid=pairs_(n+16);List<int> next=new List<int>(s.places(),-1);
+    for(int k=0;k<s.places();k+=1){if(!s.large[k]){continue;}P3 q=place_of_(was,s.corner[k]);int a=square_on_(q.x,0)*8192+square_on_(q.y,0);int c=square_on_(q.z,0);next[k]=grid.find(a,c);grid.put(a,c,k);}
+    for(int v=0;v<n;v+=1){
+        int k=s.first[v];
+        if(!s.free[k]){
+            if(s.large[k]||goes_with_(u,v,OF_HEAD_,OF_HEAD_+1)>=10||goes_with_legs_(u,v)>=200){continue;}
+            P3 q=place_of_(was,v);int best=-1;int near=ON_IT_;
+            for(int g=0;g<27;g+=1){int i=grid.find(square_on_(q.x,g%3-1)*8192+square_on_(q.y,g/3%3-1),square_on_(q.z,g/9-1));while(i>=0){int d=far_apart(q,place_of_(was,s.corner[i]));if(d<near){near=d;best=i;}i=next[i];}}
+            if(best<0||!s.free[m_max(best,0)]){continue;}
+            k=best;
+        }
+        for(int c=0;c<3;c+=1){u.pos[v*3+c]=was[v*3+c]+w.pos[k*3+c]-was[s.corner[k]*3+c];}
+        List<int> of=new List<int>();List<int> by=new List<int>();
+        for(int b=0;b<BONES_;b+=1){int x=w.share[k*BONES_+b]>>10;if(x>0){of.push(carries_(b));by.push(x);}}
+        while(of.len()<4){of.push(0);by.push(0);}
+        int sum=0;for(int e=1;e<4;e+=1){sum+=by[e];}by[0]=1024-sum;
+        for(int e=0;e<4;e+=1){u.bone[v*4+e]=of[e];u.share[v*4+e]=by[e];}
+    }
+    faces_again_(u,s,was);
+}
+const int ON_IT_=20*PER_MM;
+int square_on_(int v,int by){return (v+131072)/ON_IT_+by+1;}
+
+// The way each corner of the moved cloth faces now, out on the same side as before.
+void faces_again_(Unfolded u,Sheet_ s,List<int> was){
+    int m=s.places();List<int> up=new List<int>(m*3,0);
+    for(int t=0;t+2<u.tri.len();t+=3){
+        int a=u.tri[t];int b=u.tri[t+1];int c=u.tri[t+2];if(!s.free[s.first[a]]&&!s.free[s.first[b]]&&!s.free[s.first[c]]){continue;}
+        P3 q=place_of_(u.pos,a);P3 x=less(place_of_(u.pos,b),q);P3 y=less(place_of_(u.pos,c),q);
+        int nx=x.y*y.z-x.z*y.y;int ny=x.z*y.x-x.x*y.z;int nz=x.x*y.y-x.y*y.x;
+        for(int e=0;e<3;e+=1){int k=s.first[u.tri[t+e]]*3;up[k]=up[k]+nx;up[k+1]=up[k+1]+ny;up[k+2]=up[k+2]+nz;}
+    }
+    for(int v=0;v<s.first.len();v+=1){
+        int k=s.first[v];if(!s.free[k]){continue;}
+        int x=up[k*3];int y=up[k*3+1];int z=up[k*3+2];int big=m_max(m_abs(x),m_max(m_abs(y),m_abs(z)));if(big==0){continue;}
+        while(big>(1<<22)){x=x/2;y=y/2;z=z/2;big=big/2;}
+        while(big<(1<<20)){x=x*2;y=y*2;z=z*2;big=big*2;}
+        P3 to=one_long(p3(x,y,z));int same=to.x/64*u.nor[v*3]+to.y/64*u.nor[v*3+1]+to.z/64*u.nor[v*3+2];int side=1;if(same<0){side=-1;}
+        u.nor[v*3]=side*(to.x>>6);u.nor[v*3+1]=side*(to.y>>6);u.nor[v*3+2]=side*(to.z>>6);
+    }
+}

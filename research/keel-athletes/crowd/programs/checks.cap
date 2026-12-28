@@ -13,4 +13,12 @@ void the_seats(Tally_ t){int astray=0;int sunk=0;int seen=0;int far=0;
 // Whoever has a skirt on sits with the knees together, and not one through the other: from joint to joint, against twice what a knee is from its joint to its inner side.
 void the_knees(Tally_ t){int most=0;int least=1<<30;for(int i=0;i<12;i+=1){Physique b=fan_build(900+i*50,true);for(int how=0;how<MANNERS;how+=1){if(on_feet(how)||how==CROSSED||how==RISING){continue;}Rig r=in_seat_neatly(b,how,0,0,900+i*50);int d=far_apart(r.shin[0].o,r.shin[1].o)/PER_MM;most=m_max(most,d);least=m_min(least,d);}}
     t.that(least>=96&&most<=150,$"in a skirt the knees are {least} to {most} mm apart from joint to joint, where 96 to 150 is asked");}
-int main(){Tally_ t=new Tally_{good:0,bad:0};the_people(t);the_seats(t);println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}
+// A long hair that lies 2 mm over a head 90 mm round its middle and then hangs, made light: it stays outside the head all the way, or the head looks bald.
+const int LAID=60;
+void the_hair(Tally_ t){Flock_ f=flock_();int r=92*PER_MM;
+    for(int i=0;i<LAID;i+=1){int down=i*350*PER_MM/(LAID-1);int turn=m_min(down*10430/r,WHOLE_TURN/4);int fall=m_max(down-r*WHOLE_TURN/4/10430,0);P3 at_=p3((r*(turn_sine_(turn)>>8))>>12,((r*(turn_cosine_(turn)>>8))>>12)-fall,0);
+        for(int e=0;e<2;e+=1){f.pos.push(at_.x);f.pos.push(at_.y);f.pos.push(e*3-1);for(int q=0;q<3;q+=1){f.nor.push(0);}for(int q=0;q<4;q+=1){f.bone.push(0);f.share.push(0);}f.ink.push(0);f.of_.push(0);f.hair.push(true);f.piece.push(0);}
+        if(i+1<LAID){int a=i*2;f.tri.push(a);f.tri.push(a+1);f.tri.push(a+2);f.tri.push(a+1);f.tri.push(a+3);f.tri.push(a+2);}}
+    Flock_ l=combed(f,100,18,PER_MM/4);int rows=l.of_.len()/2;int least=1<<30;for(int i=0;i+1<rows;i+=1){int a=i*6;int x=(l.pos[a]+l.pos[a+6])/2;int y=m_max((l.pos[a+1]+l.pos[a+7])/2,0);least=m_min(least,whole_root_(x*x+y*y));}
+    t.that(rows>=2&&rows<=18&&least>=91*PER_MM,$"a long hair in {rows} places lies {least*10/PER_MM-900} tenths of a millimetre off the head at the least, where 10 is asked");}
+int main(){Tally_ t=new Tally_{good:0,bad:0};the_people(t);the_seats(t);the_hair(t);println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}
