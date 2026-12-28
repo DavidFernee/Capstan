@@ -125,7 +125,7 @@ frame-pointer chain with per-call stack maps, not through a separate shadow stac
    root whose object is never used again, which is harmless, and it runs only where
    tests run it. The check is part of the collector it tests, but it is independent of
    the maps the code generator emits.
-3. Constant-time behaviour of `secret_eq`, `hash_verify` and `verify_password` holds in
+3. Constant-time behaviour of `secret_eq` and `hash_verify` holds in
    the source; it is not verified at the machine-code level (RFC §5).
 4. Translation validation of code generation (RFC §6.2) beyond the image and metadata
    checks of `native_check`.

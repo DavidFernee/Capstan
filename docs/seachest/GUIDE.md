@@ -1,7 +1,7 @@
 # Seachest: a programmer's guide
 
 Seachest is Capstan's cryptographic module. Every cryptographic operation a Capstan program
-performs goes through it: the `hash()` and password builtins, and the services in
+performs goes through it: the `hash()` and `hash_verify()` builtins, and the services in
 [`lib/seachest/api.cap`](../../lib/seachest/api.cap). It is designed for FIPS 140-3
 validation ([design](../architecture/SEACHEST-CRYPTO-MODULE.md)); this guide is for the
 programmer using it. For the validation view, see the [Security Policy draft](SECURITY-POLICY.md)
@@ -49,7 +49,7 @@ algorithm and one post-quantum algorithm.
 | You want to | Use | Notes |
 | --- | --- | --- |
 | Hash data | `seachest_digest` with `SEACHEST_SHA256`, `_SHA384`, `_SHA512`, `_SHA3_256` or `_SHA3_512` | Or the `hash()` builtin, which records its scheme. Not for passwords. |
-| Store a password | the `hash_password()`, `verify_password()` and `needs_rehash()` builtins | PBKDF2-HMAC-SHA-256, 600,000 iterations, fresh 16-byte salt. The record names its scheme, so it can be upgraded. |
+| Sign people in | nothing here: Capstan has no passwords | People sign in with a passkey or a security key. Shackle (`lib/shackle`) is the library for it; it is not finished, and accepts no sign-in yet. |
 | Authenticate a message | `seachest_cmac_key_generate` (or `_import`), `seachest_cmac`, `seachest_cmac_verify` | AES-256-CMAC with 128-bit tags. Verification is constant-time. Use this. |
 | Authenticate a message under an AEAD key | `seachest_gmac`, `seachest_gmac_verify` | AES-GMAC: GCM with no plaintext. The result is the module's IV and the tag (28 bytes); each GMAC counts with the key's seals, and is approved on the same terms. |
 | Authenticate a message (withdrawn) | `seachest_mac_key_generate` (or `_import`), `seachest_mac`, `seachest_mac_verify` | HMAC-SHA-256/384/512. Withdrawn on 8 December 2026 (CRYPTOGRAPHIC-ADMISSIBILITY §1.2), and removed once its users have moved to CMAC. |
@@ -61,7 +61,6 @@ algorithm and one post-quantum algorithm.
 | Store keys at rest | `seachest_wrap_key_generate` (or `_import`), `seachest_aead_key_wrap`, `seachest_aead_key_unwrap`; `seachest_wrap_key_wrap`, `seachest_wrap_key_unwrap` for a key hierarchy | AES-256 KW (SP 800-38F). A wrapped key is 48 bytes and comes back only as an opaque key. |
 | Derive keys | `seachest_kdf` | The SP 800-56C one-step KDF with SHA-384: a shared secret and your context (`fixed_info`) give a key of 16–1024 bytes. Use this. |
 | Derive keys (withdrawn) | `seachest_hkdf` | HKDF with SHA-256/384/512. Withdrawn on 8 December 2026 (CRYPTOGRAPHIC-ADMISSIBILITY §1.2), and removed once its users have moved to `seachest_kdf`. |
-| Derive a key from a password | `seachest_pbkdf2` | SHA-256 or SHA-512, at least 1,000 iterations. For storing passwords, use the builtins instead. |
 | Random bytes | `seachest_random` | From the module's CTR_DRBG (AES-256), up to 65,536 bytes a call. |
 
 P-256 (`SEACHEST_ECDSA_P256`, `SEACHEST_ECDH_P256`) is there for interoperability at 128-bit
@@ -96,7 +95,7 @@ the result is remembered. `seachest_self_test(m)` reruns all of them, and the in
 
 If any self-test, pairwise-consistency test, entropy health test or the integrity test
 fails, **the whole process** enters the error state. From then on every service, on every
-handle, returns `Error`, and the `hash()` and password builtins stop the program. Nothing
+handle, returns `Error`, and the `hash()` builtins stop the program. Nothing
 resets the error state: only a new process does. This is deliberate; FIPS 140-3 requires
 that a module that has failed a self-test gives no cryptographic output.
 
@@ -128,20 +127,17 @@ practice:
   chose;
 - **parameters outside those validated:** not approved, though the service still answers.
   The one-step KDF and HKDF are approved with 28 to 8,192 bytes of shared secret and at
-  most 256 bytes of output. PBKDF2 is approved with an 8–128-byte password, a 16–512-byte salt, at most
-  512 bytes of output, and at most 600,000 iterations for an output of up to 32 bytes or
-  37,500 for a longer one (the ranges registered for algorithm testing:
+  most 256 bytes of output. (These are the ranges registered for algorithm testing:
   [ACVP.md](ACVP.md));
 - **sealing under an imported AEAD key:** not approved (below);
 - **a zeroised handle, or any handle once the process is in the error state:** its status
   reports neither approved mode nor random bytes available.
 
-The hash and password builtins (`hash()`, `hash_verify()`, `hash_password()`,
-`verify_password()`, `needs_rehash()`) return plain values, so they have no `approved` field.
+The hash builtins (`hash()` and `hash_verify()`) return plain values, so they have no `approved` field.
 Their indicator is `seachest_builtins_approved()`, from `lib/seachest/api.cap`, called after
 the builtin: true in a native build once the integrity test has verified, the module is not in
 the error state, and no builtin has served a request outside the module's CAVP registration
-(for example a password shorter than 8 bytes). It is false before any builtin has run the
+(a `hash()` input over 8,192 bytes). It is false before any builtin has run the
 integrity test, and always false in a C build. Once false for being outside the registration,
 it stays false for the rest of the process.
 
@@ -382,26 +378,6 @@ void mac_example(SeachestModule m) {
 Imported MAC keys must be 14–1024 bytes (at least 112 bits).
 `seachest_mac_key_import_truncated` gives shorter tags, of at least 16 bytes.
 
-### Passwords
-
-```capstan
-// main reads the password, with secret_env("APP_PASSWORD", 256), and hands it on: secret_env
-// is callable only in main or a test, so no other code reads the environment.
-void password_example(Secret pw) {
-    string record = hash_password(pw);
-    println("stored: " + to_text(record.len()) + " characters");
-    if (verify_password(pw, record) && needs_rehash(record)) {
-        // A record made under an older scheme: hash it again with the current one.
-        println("upgrade the record");
-    }
-}
-```
-
-A record looks like `cap1$pbkdf2-sha256$600000$<salt>$<key>`. `verify_password` accepts
-records of any scheme still in the table, and `needs_rehash` tells you when to upgrade.
-Never use `hash()` for passwords: it is fast and unsalted, and the compiler rejects it when
-it can see a password flowing in.
-
 ### Key schedules: secrets that stay in the module
 
 A protocol that derives keys from keys, such as a ratchet (`lib/aldis/`), holds every
@@ -541,11 +517,10 @@ Frames are never approved, like everything sealed under a key made from a secret
 | RSA public key | modulus 2048–4096 bits, odd; exponent odd, 2^16 < e < 2^256; signature exactly as long as the modulus |
 | Random bytes | up to 65,536 per call |
 | Key-wrapping key; wrapped key | 32 bytes; 48 bytes |
-| PBKDF2 | at least 1,000 iterations; salt 16–1024 bytes; password up to 256 bytes |
 
 Over a limit, the service returns `Error` with the reason. It doesn't truncate.
 
-**Memory.** Each module handle, and each call to `hash_password()`, builds its own 64 MiB working set for its noise source (the CPU-jitter source walks memory larger than the cache). While the set is filled, peak use is about twice that: opening the module measured 125 MiB peak resident memory in the native build and 131 MiB in a C build (one Linux machine; [ENTROPY.md](ENTROPY.md)). A program run with `CAPSTAN_MAX_HEAP` below 128M cannot open the module in the native build (112M fails, 128M succeeds; a C build needs about 112M). The default limit, three quarters of physical memory, is enough on any machine with 256 MiB or more. A server that calls `hash_password()` concurrently pays the 64 MiB for each call in flight, so serialise those calls or size the heap for them. `seachest_zeroise()` releases a handle's working set; prefer one long-lived handle to many.
+**Memory.** Each module handle builds its own 64 MiB working set for its noise source (the CPU-jitter source walks memory larger than the cache). While the set is filled, peak use is about twice that: opening the module measured 125 MiB peak resident memory in the native build and 131 MiB in a C build (one Linux machine; [ENTROPY.md](ENTROPY.md)). A program run with `CAPSTAN_MAX_HEAP` below 128M cannot open the module in the native build (112M fails, 128M succeeds; a C build needs about 112M). The default limit, three quarters of physical memory, is enough on any machine with 256 MiB or more. `seachest_zeroise()` releases a handle's working set; prefer one long-lived handle to many.
 
 ## The C build and the native build
 

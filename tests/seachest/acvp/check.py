@@ -8,7 +8,7 @@ tools/seachest/acvp/acvp.py check over the vector sets in vectors/:
 
 - vectors/nist: a subset of NIST's ACVP sample vector sets (usnistgov/ACVP-Server), cut
   by tools/seachest/acvp/trim.py to what Seachest answers;
-- vectors/local: AES-256-GCM, PBKDF2 and P-256/P-384 ECDH sets, which NIST's sample draw
+- vectors/local: AES-256-GCM and P-256/P-384 ECDH sets, which NIST's sample draw
   lacks, and CTR_DRBG at the module's own nonce and personalisation-string lengths, written
   by tools/seachest/acvp/local_vectors.py with answers from pyca/cryptography (and, for the
   DRBG, SP 800-90A written out in Python).
@@ -185,15 +185,6 @@ def registration_problems():
     want(domain_max(kw["payloadLen"]) == 8 * const("kw.cap", "SC_KW_MAX_PAYLOAD"), "ACVP-AES-KW payloadLen max must be SC_KW_MAX_PAYLOAD bits")
     want(domain_has(kw["payloadLen"], 8 * (const("api.cap", "SEACHEST_WRAPPED_KEY_BYTES") - 8)),
          "ACVP-AES-KW payloadLen must include the services' payload (SEACHEST_WRAPPED_KEY_BYTES less one semiblock)")
-    caps = sorted(by["PBKDF"][0]["capabilities"], key=lambda c: domain_max(c["keyLen"]))
-    want(len(caps) == 2, "PBKDF must have two capabilities (short and long outputs)")
-    if len(caps) == 2:
-        short, long_ = caps
-        want(domain_max(short["keyLen"]) == 8 * const("api.cap", "SEACHEST_PBKDF2_REG_SHORT_OUTPUT"), "PBKDF short keyLen max must be SEACHEST_PBKDF2_REG_SHORT_OUTPUT bits")
-        want(domain_max(short["iterationCount"]) == const("api.cap", "SEACHEST_PBKDF2_REG_SHORT_ITERATIONS"), "PBKDF short iterationCount max must be SEACHEST_PBKDF2_REG_SHORT_ITERATIONS")
-        want(domain_max(long_["keyLen"]) == 8 * const("api.cap", "SEACHEST_PBKDF2_REG_MAX_OUTPUT"), "PBKDF long keyLen max must be SEACHEST_PBKDF2_REG_MAX_OUTPUT bits")
-        want(domain_max(long_["iterationCount"]) == const("api.cap", "SEACHEST_PBKDF2_REG_LONG_ITERATIONS"), "PBKDF long iterationCount max must be SEACHEST_PBKDF2_REG_LONG_ITERATIONS")
-        want(min(d["min"] for d in long_["keyLen"]) == domain_max(short["keyLen"]) + 8, "PBKDF long keyLen must start where the short one ends")
     return bad
 
 

@@ -24,8 +24,7 @@ native fixpoint. The C backend and the C runtime remain, as the reference for
 differential testing and for platforms the native backend does not target yet.
 
 What is not done: it targets only x86-64 Linux (N7), and it is about two to four
-times slower than the C build at `-O2` (no register allocation; every check kept;
-password hashing takes about 4 s against 0.3 s).
+times slower than the C build at `-O2` (no register allocation; every check kept).
 
 It is the production route to a C-free Capstan (DESIGN-MAP section 4, `docs/C-FREE-BOOTSTRAP.md`).
 The C backend stays as the reference: every native test builds the same program
@@ -236,15 +235,12 @@ same `CAPSTAN_SCHED_TRACE`. A program without actors contains none of this.
 
 ## Secrets and cryptography
 
-`hash`, `hash_verify`, `hash_password`, `verify_password`, `needs_rehash`,
-`secret_env` and `secret_eq` are Capstan in `lib/native/rt.cap`, mirroring the C
-runtime: algorithm-tagged SHA-256; PBKDF2-HMAC-SHA256 at 600,000 iterations with a
-16-byte salt from `getrandom` (status 103 without secure randomness); the exact
-123-byte record format and parser; constant-time comparison. The hashing is
-`lib/crypto.cap` (checked against the published vectors and hashlib), included with
-an `rt_c_` prefix. `tests/native/crypto.cap` checks that hashes match the C build,
-that a record made by either build verifies in the other, and that both reject the
-same malformed records. `secret_env` copies only the value out of the environment, and
+`secret_env` and `secret_eq` are Capstan in `lib/native/rt.cap`, mirroring the C runtime.
+`hash` and `hash_verify` compile to calls into Seachest (`lib/seachest/builtins.cap`), as
+they do in the C build: algorithm-tagged SHA-256 and constant-time comparison.
+`tests/native/crypto.cap` checks that hashes match the C build, that a record made by either
+build verifies in the other, and that both reject the same malformed records.
+`secret_env` copies only the value out of the environment, and
 the collector wipes every block it frees, so secret material does not linger in freed
 memory (the C runtime wipes only secret allocations).
 

@@ -75,7 +75,7 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
 ```
 
 - No struct, function, policy, constant or enum may take a builtin's name (`hash`,
-  `verify_password`, `escape_html`, ...): it would replace the builtin for the whole program,
+  `hash_verify`, `escape_html`, ...): it would replace the builtin for the whole program,
   so a dependency could swap a check for its own (CWE-694). `run` is the one exception for now,
   because the native test harness and a few examples and tests use it as a function name; a
   replaced `run` can start nothing, but its launcher checks no longer apply.
@@ -212,16 +212,15 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   independent. Seachest keeps its own boundary (below). The entry point may stay private.
 - Seachest's boundary: a function or constant declared in `lib/seachest/` outside its
   public API file, `api.cap`, is visible only to Seachest's own files and its tests
-  (`tests/seachest/`); a use from anywhere else is `error[CWE-284]`. The hash and password
+  (`tests/seachest/`); a use from anywhere else is `error[CWE-284]`. The hash
   builtins reach Seachest through code generation, not through a call the program wrote.
   A file is one of Seachest's files only when its text is the text the compiler pins for its
   name, wherever it is and however its path is spelt; "source files in `lib/seachest/`" below
   means these files. A file directly in a `lib/seachest/` directory that is not Seachest, and a
   file Seachest would run (one its files import, or the `builtins.cap` beside its `api.cap`)
   that is not Seachest, are refused with `error[CWE-494]`, as is a declaration outside
-  Seachest of a function the hash and password builtins compile to (`seachest_builtin_hash`,
-  `seachest_builtin_hash_verify`, `seachest_builtin_hash_password`,
-  `seachest_builtin_verify_password`, `seachest_builtin_needs_rehash`).
+  Seachest of a function the hash builtins compile to (`seachest_builtin_hash`,
+  `seachest_builtin_hash_verify`).
 - A struct field may be prefixed with `private`, for example
   `struct Vault { private int key; int label; }`. A private field may be read, written or
   initialised only by source code in the same defining file (module). Imported callers cannot
@@ -545,7 +544,7 @@ Stage 0 performs none of this.
   `sql_query`), the display server (`host_display`, `display_send`, `display_receive`,
   `display_read_fd`, `host_shm`, `shm_create`, `shm_write_pixels`), the network (`tcp_connect`,
   `tcp_send`, `tcp_receive`, `udp_send`, `udp_receive`), the entropy source
-  (`os_random_bytes`, `hash_password`, which draws a salt), the closing of a host handle
+  (`os_random_bytes`), the closing of a host handle
   (`host_close`) or the end of the process (`exit`, which flushes standard output). Every other
   builtin computes, reads memory the runtime already holds, or reads a clock, and does not block.
   A builtin the classification does not name counts as blocking: the rule fails closed, and the
@@ -555,8 +554,7 @@ Stage 0 performs none of this.
 - **What a function may run.** A function or policy blocks if anything it may run blocks, to a
   fixed point: calls (methods, generic instances and interface methods are resolved to their
   function by then), the policy of a protected function, `authorize` and the test assertions,
-  Seachest's function behind a hash builtin (so `hash_password` blocks through Seachest's seeding
-  of its generator), and a closure where it is created. Counting a closure where it is created is
+  Seachest's function behind a hash builtin, and a closure where it is created. Counting a closure where it is created is
   sound because a function value is NotSendable: every closure an actor calls was created by code
   the actor itself runs, or is held by a constant.
 - **No actor reads a constant that can hold a function value.** A constant is an object, so code
@@ -1299,8 +1297,8 @@ CSV records with `csv_row()` of `lib/std/csv.cap`.
 | `sql_query("literal", params...)` | query text must be a literal; values are bound parameters |
 | `run("program", args...)` | no shell; arguments are passed separately, each as one argument of the program. **Constraints.** (1) The program is a string literal (CWE-78). (2) Neither it nor the fixed text of any argument holds a NUL (CWE-158: the operating system reads the name, and the program each argument, up to the NUL). (3) **Every argument is an `Arg`** (see its row), and has one of two forms. *Fixed text*: a string literal, a `const`, a constant parameter of the enclosing function, a join of those, or an `int` literal that is not negative (`8080`), which the compiler converts. Fixed text stands anywhere: it is an option, a subcommand, a file name, `"--"`. *An option written with its value*: a join whose fixed text, as written in the call (literals and constants, read from the left; a constant parameter, an `Arg` value and a function result are not read), begins with `--`, a name, and `=`. The name is one or more letters, digits, `-` and `_`, the first a letter or a digit, with no escaped byte. What follows that `=` is the option's value and may hold **data, which in this version is a number and nothing else** (decision S3a): `int_to_str(n)` or an interpolated `int`, with fixed text between them (`"--lines=" + int_to_str(n)`, `$"--range={a},{b}"`). A `validate_ident()` result, any other `Arg` value whose text the call does not show (a variable, field, element, parameter or function result) and an interpolated `bool` are refused there (CWE-88): a word made from data can name a program that the program runs (`tar --to-command=`, `--checkpoint-action=exec=`, `--use-compress-program=`, `sort --compress-program=`, `rsync --rsh=`, `man --pager=`, `wget --use-askpass=`, `nmap --script=`, `gcc --specs=`), and no list of programs or options can know them all. (4) **Data stands nowhere else.** An argument that is not fixed text and does not begin with such an option is refused (CWE-88): an `int` that is not a literal (`n`, `8000 + 80`, `-9`), an `Arg` variable, field, element, parameter or function result, and a join such as `w + "_backup"`, `"pre_" + w`, `"-n=" + w` (one dash), `"--user" + w` (no `=`), `lead + w` for a constant parameter or an `Arg` named `lead`. (5) An option that holds data does not follow an argument that is, or may be, exactly `"--"` (the literal, a constant with that value, a constant parameter whose text is not read): after `"--"` a program reads every argument as a word of its own (CWE-88). (6) **A number in an option's value must not be negative**: it is checked when the argument is made, and a negative number stops the program (CWE-88, `run() argument number is negative`), because a negative number can carry a meaning of its own (`--pid=-1`). (7) A `string` computed at run time, `Tainted` input, a `Secret` (CWE-532), a `ByteInt` and text of another text type are refused in every position (CWE-88, CWE-116), in an option's value too. A `RelPath` or `PathName` is never an argument (CWE-88): what a path means to another program is that program's interface, and none is declared (decision S3a). **Semantics.** The program receives the arguments in order, each exactly the bytes of its `Arg`. (In this version `run()` prints the program and its arguments and starts nothing.) **What the rule gives.** Every argument that the program can read as a word of its own (a subcommand, a file name, a command for it to start, a process number, an option's name) is text the programmer wrote; data reaches the program only after the `=` of a long option whose name the programmer wrote. Data there is decimal digits, and the fixed text the programmer put between numbers: no letter, sign, space, comma, `=`, `/`, `@` or quote comes from data, so data never names a program, a file, a script or an option, and a program that splits an option's value splits it where the programmer wrote the separator. That holds for every program, because it is a property of the call, not of a list of programs. **Defence in depth.** If the program is a known shell, interpreter, launcher, loader, build tool or package manager (`sh`, `bash`, `env`, `xargs`, `sudo`, `ssh`, `ssh-agent`, `nice`, `timeout`, `python…`, `perl…`, `node`, `java`, `git`, `make`, `ninja`, `cargo`, `npm`, `systemctl`, `ccache`, `qemu-…`, `wine…`, `i386`, `x86_64`, `uname26`, `py`, `R`, `sqlite3`, `lldb`, `psql`, every `ld-linux…`, `ld-musl…` and `ld64.so…` loader, and others; matched on the file name alone, whatever the directory, so `/opt/homebrew/bin/genv` is `genv`; in any letter case; without `.exe`; as written and with version suffixes such as `8.6` or `-5.2` and architecture or build suffixes such as `-x86_64`, `_amd64`, `-armv7l`, `.static` or `-musl` taken off one at a time (`busybox-x86_64` is `busybox`); and with or without the `g` that Homebrew puts before a GNU tool), every argument must be a string literal (CWE-78): no option's value holds data there either. The list is not what the guarantee rests on and cannot be complete; it errs on the side of refusing (the `g` rule also covers `gperf`). **Diagnostics.** `error[CWE-88]: this argument of run() holds data … and data stands only as the value of a long option written before it in the same argument`; `error[CWE-88]: a number computed at run time is data …` for an `int` argument; `error[CWE-88]: this argument of run() holds data and follows "--" …`; `error[CWE-88]: in this version run() takes data only as a number in an option's value …` for a validated identifier or another `Arg` value in an option's value; `error[CWE-88]: … cannot be an argument of run() (Arg)` for computed text and untrusted input; at run time, `run() argument number is negative [CWE-88 prevented]`. **Not in this version.** A data argument that is a word of its own (`run("id", who)`, `run("kill", "--", pid)`, a file name), and any word made from data in an option's value (`"--user=" + who`), are refused, not accepted with a caveat: whether a program treats a given word as a name, a number or a command is a fact about that program, and the call does not state it. Such arguments return with a declared program interface (decision S3a: programs declare their interfaces first), in which each position of a program's command line has a kind (operand of a stated type, option, subcommand) that the checker can hold the call to. Single-dash options with values (`-n5`, `-n=5`) are not accepted for data either: write the long form |
 | `secret_env("NAME", max)` → `Secret?`, `secret_eq(secret, other)` | `secret_env` is callable only in `main` or a test (CWE-250, CWE-526): main reads the Secret and hands it on, so no other code reads the environment; a name it reads may not also be granted by a `host_env` (CWE-200), and gives `none` in a set-ID process. Environment variable names must be string literals without embedded NUL (CWE-158) and portable names as for `host_env` (CWE-732); a value longer than `max` bytes (0..2^20) stops the program (CWE-789); `secret_env` copies the value into a managed Secret but does not remove the host process-environment copy; `secret_eq` comparison is content-independent for equal-length inputs, with operand lengths public |
-| `hash(x)`, `hash_verify(x, h)` | integrity hashing with the newest hash scheme (see [Hash and password schemes](#hash-and-password-schemes)); output tagged `cap1$sha256$…`; `hash_verify` accepts only tags in the scheme table; not for passwords (CWE-916): an argument that is `Tainted` (validate it, or hash the data with `seachest_digest()` of `lib/seachest/api.cap` if it is no password), names a password-like variable or field, or is a local assigned (directly or through other locals) from one or from `secret_env()` is rejected; `hash()` of a `Secret` is an error (CWE-532), `hash_verify()` of one is allowed |
-| `hash_password(p)`, `verify_password(p, h)`, `needs_rehash(h)` | `hash_password` uses the newest password scheme (today PBKDF2-SHA256, 600,000 iterations) and the record carries it; `verify_password` accepts any scheme still in the table; `needs_rehash` is true unless the record uses the newest. See [Hash and password schemes](#hash-and-password-schemes) |
+| `hash(x)`, `hash_verify(x, h)` | integrity hashing with the newest hash scheme (see [Hash schemes](#hash-schemes)); output tagged `cap1$sha256$…`; `hash_verify` accepts only tags in the scheme table; not for passwords (CWE-916): an argument that is `Tainted` (validate it, or hash the data with `seachest_digest()` of `lib/seachest/api.cap` if it is no password), names a password-like variable or field, or is a local assigned (directly or through other locals) from one or from `secret_env()` is rejected; `hash()` of a `Secret` is an error (CWE-532), `hash_verify()` of one is allowed |
+| `hash_password`, `verify_password`, `needs_rehash` | removed: Capstan has no passwords. Calling one, or declaring something of that name, is `error[CWE-309]`. See [No passwords](#no-passwords) |
 | `os_random_bytes(n)` → `List<int>` | `n` (1..256) bytes of operating-system randomness (`/dev/urandom`, `getrandom`), mixed into Seachest's DRBG personalisation string and never credited as entropy. Only source files in `lib/seachest/` may call it (CWE-330); programs use `seachest_random()` from `lib/seachest/api.cap`, which runs the DRBG's self-test and the SP 800-90B health tests. A count outside 1..256 stops the program (CWE-789); without secure randomness the program stops with status 103 |
 | `seachest_clock_ns()` → `int` | a monotonic clock in nanoseconds (`CLOCK_MONOTONIC`, or on macOS the raw uptime clock, since macOS's `CLOCK_MONOTONIC` counts whole microseconds; 0 if it cannot be read), for Seachest's CPU-jitter noise source and its timing measurements. Only Seachest's own `jitter.cap` (byte-identical to the embedded copy) and, in a build passed `--seachest-tests`, Seachest's tests whose text the compiler pins (the Makefile's `PRIV_SEACHEST_TESTS`; never by path) may call it (CWE-284). `jitter.cap`'s per-sample functions are private: its exported entry points take their samples back to back, after a fresh clock read and a discarded sample, so no program gains a fine-grained timer through the module |
 | `seachest_test_build()` → `bool` | whether the program was compiled with `--seachest-tests` (a build of Seachest's own tests, by the test compiler `build/capstanc-test`; the production compiler has no such option, and the compiler itself is built without it). The checker replaces the call with the constant, so no backend or run-time setting is involved. Seachest reports no result as approved in such a build. Only source files in `lib/seachest/` may call it (CWE-284) |
@@ -1407,58 +1405,57 @@ so discarding the result is `error[CWE-252]` and "absent" cannot be used as an i
   stays within 0..capacity.
 
 
-## Hash and password schemes
+## Hash schemes
 
-Each language version fixes two tables of schemes. Both backends compile the hash and
-password builtins to calls into Seachest, Capstan's cryptographic module
+Each language version fixes a table of hash schemes. Both backends compile the hash
+builtins to calls into Seachest, Capstan's cryptographic module
 (`lib/seachest/builtins.cap`, which the compiler adds to every program that calls them,
 from a built-in copy if the program does not load Seachest itself). Seachest and stage 0
-hold identical copies of the tables. Every call runs the known-answer self-tests of the
+hold identical copies of the table. Every call runs the known-answer self-tests of the
 algorithms it uses, and stops the program if one fails.
 Every entry has one of three states:
 
-| State | New hashes | Verifies | `needs_rehash` |
-|---|---|---|---|
-| **current** (exactly one, listed first) | yes | yes | false |
-| **deprecated** | no | yes | true |
-| **removed** | no | never | true |
+| State | New hashes | Verifies |
+|---|---|---|
+| **current** (exactly one, listed first) | yes | yes |
+| **deprecated** | no | yes |
+| **removed** | no | never |
 
-| Table | Entries |
-|---|---|
-| hash schemes | `sha256` (current) |
-| password schemes | `pbkdf2-sha256$600000` (current) |
+The table today has one entry, `sha256` (current).
 
-- `hash()` and `hash_password()` always use the current entry. A record names its
-  scheme: `cap1$<scheme>$<digest>`, or `cap1$<scheme>$<salt>$<key>` for passwords
-  (16-byte salt and 32-byte key, lowercase hexadecimal).
-- `hash_verify()` and `verify_password()` accept a record only if its scheme is
-  **exactly** a current or deprecated entry. The cost comes from the table, never
-  from the record, so a stored or attacker-supplied record can neither lower the
-  cost (downgrade) nor raise it (CWE-400). Removed schemes, unknown algorithms,
-  costs not in the table and malformed records never verify.
-- **Every password scheme is salted.** Each record carries exactly 16 bytes of salt,
-  drawn fresh for every call by `hash_password()` from Seachest's HMAC_DRBG, seeded from
-  the operating system's generator through the SP 800-90B health tests. The salt is never supplied by the caller, fixed
-  or empty, so hashing the same password twice gives different records. A record
-  whose salt is missing, shorter or longer never verifies. No unsalted or fast-hash
-  scheme (such as plain `sha256`) may ever enter the password table; `hash()` is
-  integrity hashing and is rejected for passwords (CWE-916).
-- `needs_rehash(h)` is true for every record that is not well formed under the current
-  password scheme. The intended use: after a successful `verify_password`, if
-  `needs_rehash` holds, store `hash_password()` of the same password.
+- `hash()` always uses the current entry. A record names its scheme:
+  `cap1$<scheme>$<digest>`, in lowercase hexadecimal.
+- `hash_verify()` accepts a record only if its scheme is **exactly** a current or
+  deprecated entry, so a stored or attacker-supplied record cannot choose a weaker one.
+  Removed schemes, unknown algorithms and malformed records never verify. The comparison is
+  constant-time for equal-length operands.
 - **Upgrading.** A language version that strengthens a scheme adds the new entry as
-  current and marks the old one deprecated. Existing records keep verifying, report
-  `needs_rehash`, and are re-hashed at the next successful sign-in, with no change
-  to user code. A later version may mark the deprecated entry removed; records
-  still using it then never verify, and their users must reset their password. A
-  scheme becomes current only if it is at least as strong as the one it succeeds.
-  It is removed once it is weaker than current guidance. A deprecated entry must
-  itself still meet the floor for its algorithm (600,000 PBKDF2-SHA256 iterations
-  today).
+  current and marks the old one deprecated; existing records keep verifying, with no change
+  to user code. A later version may mark the deprecated entry removed; records still using it
+  then never verify. A scheme becomes current only if it is at least as strong as the one it
+  succeeds, and is removed once it is weaker than current guidance.
 - A table whose first entry is not current, with more than one current entry, or
   with a malformed entry stops the program (CWE-1188); it is a runtime defect.
-- Every entry's cost is bounded (PBKDF2 at most 600,000 iterations per output block
-  today), and the key comparison is constant-time for equal-length operands.
+
+### No passwords
+
+Capstan has no passwords (David's decisions of 8 and 13 December 2026:
+[CRYPTOGRAPHIC-ADMISSIBILITY](architecture/CRYPTOGRAPHIC-ADMISSIBILITY.md) §1.2 and
+[decision 7](architecture/DECISIONS-2026-12-13.md)). No builtin and no service of Seachest
+stores a password, checks one or derives a key from one. People sign in with a passkey or a
+security key; Shackle (`lib/shackle`) is the library for it, and is not finished.
+
+- The builtins `hash_password`, `verify_password` and `needs_rehash` were removed. Calling one
+  is `error[CWE-309]`, and so is declaring a struct, function, policy, constant or enum of that
+  name, so no dependency can bring a password check back under the language's own name.
+- `hash()` and `hash_verify()` stay refused for a value that may be a password (CWE-916, in
+  the table of built-in functions above).
+- A page may not ask for one: joining `<input type="password">` into `Html` is
+  `error[CWE-309]`, however the word is split, capitalised or spelt with character references,
+  and computed text may not choose an `<input>`'s type (CWE-79). Typed fragments
+  (`html"…"`) have no `<input>` at all, and Shroud has no password field.
+- **What this does not stop.** A program can still compare two texts of its own, so it can
+  write its own password check. The compiler cannot know what a text means to a person.
 
 ## Secret comparison
 
@@ -1466,8 +1463,8 @@ Every entry has one of three states:
 operands. It is **not length-hiding**: the comparison work depends on the operand
 lengths, and a length mismatch is observable. Treat both lengths as public. Do not
 use this API where a secret's length is itself confidential or where an attacker can
-use timing to discover it. In particular, do not use it as a variable-length password
-verifier; use `hash_password()` and `verify_password()` for passwords. A future
+use timing to discover it. In particular, it is no password verifier: Capstan has no
+passwords (see [Hash schemes](#hash-schemes)). A future
 length-hiding API would require a fixed public representation/bound and separate
 implementation and verification evidence. The current runtime/C compiler is not
 claimed to provide that property.
@@ -1587,8 +1584,8 @@ claimed to provide that property.
     parameter types in order. It runs before the policy is evaluated, and the policy before the
     access decision, so neither may act on the world or change state that outlives the request:
     through every function and method they reach, they may call only builtins that read or compute
-    (an allow-list: the `escape_*` and `validate_*` functions, hashing and password
-    verification, `clock_now_ms` and pure conversions) and only the reading methods of built-in
+    (an allow-list: the `escape_*` and `validate_*` functions, hashing,
+    `clock_now_ms` and pure conversions) and only the reading methods of built-in
     collections (`len`, `at`, `get`, `has`, `keys`, `slice`), may not assign to a field or element,
     and are followed through `authorize` into the policies they evaluate;
   - the handler is `protected(P)` for the route's policy `P` and takes `Grant<P>` and then `P`'s
@@ -1980,7 +1977,7 @@ When the language gains a feature, add its area here and its tests together.
 | `builtins.validators` | the ways out of `Tainted` |
 | `builtins.escapers` | `escape_html`, `escape_log`, `escape_csv`, `escape_c`, `escape_json`, and the `CSource` constructors `c_ident`, `c_digits`, `c_string` |
 | `builtins.sinks` | `sql_query` and `run` |
-| `builtins.crypto` | hashing and password hashing |
+| `builtins.crypto` | hashing |
 | `builtins.host` | host-I/O handles and their issuers: display, shared memory, monotonic clock |
 | `safety.banned` | dangerous C idioms and weak primitives that do not exist |
 | `auth.policy` | policies and policy analysis |

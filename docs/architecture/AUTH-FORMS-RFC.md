@@ -28,9 +28,9 @@ Capstan should give every application safe defaults for four things:
 - **GUI windows.** The same form definition rendered as a Shroud window, using the same validation.
 - **Anchor.** One click in Anchor produces a running app with sign-up, sign-in and an account page.
 
-Bosun's Locker gets a hard rule from David (section 7): **it never accepts a password database
-without salts.** A password column has its own type. Every value in it must be a valid record under
-the #754 scheme table, with its 16-byte salt. Legacy hashes can enter only through re-enrolment.
+**There are no passwords** (Amendments 2 and 3, §12): sign-in is a passkey plus a hardware factor,
+through Shackle, and Bosun's Locker has no password column (section 7 is withdrawn). Where the
+sections below still describe a password step, the amendments govern.
 
 A companion RFC, [VAULT-RFC.md](VAULT-RFC.md), proposes the third default: a password vault
 library, also available in Anchor with one click.
@@ -80,7 +80,7 @@ library, also available in Anchor with one click.
 | `Html`, `escape_html`, `LogText`, `escape_log` | Contextual output types; misuse is a compile error (CWE-79, CWE-116) | Web rendering, audit logs |
 | `authorize P(args)` → `Grant<P>?`; `protected(P)` | A `Grant<P>` can only come from `authorize`, cannot be stored, and must be the first parameter of a `protected(P)` function | Compiler-enforced access checks |
 | `lib/crypto.cap` | SHA-256, HMAC-SHA256, PBKDF2 in Capstan | CSRF token MAC, TOTP (HMAC-SHA-256) |
-| Shroud | Views, layout, keyboard, accessibility tree; `password_field` (dots on screen, no copying, screen readers hear only the length); first Wayland window (#725) | GUI forms |
+| Shroud | Views, layout, keyboard, accessibility tree; no password field (Amendment 3); first Wayland window (#725) | GUI forms |
 | `lib/bosun/storage.cap` | BL1 prototype: bounded in-memory byte regions, generation-checked references. No schema, columns, files, WAL or transactions | Basis for the password column validator |
 | HTTP server | **None.** Topsail (TOPSAIL-0 to 2) is planned, not started | Web forms need it |
 | Random tokens for programs | **None.** The runtimes have a CSPRNG for salts, but no builtin gives programs random bytes | Session, CSRF and recovery tokens |
@@ -572,12 +572,11 @@ needs no new syntax:
 Form sign_up_form() {
     return form("sign_up", [
         email_field("email", "E-mail address", required()),
-        new_password_field("password", "Password"),
         submit("Create account")]);
 }
 ```
 
-- **Field kinds:** text (bounded length), e-mail, current password, new password, integer (range),
+- **Field kinds:** text (bounded length), e-mail, integer (range),
   choice (closed list), checkbox, and one-time code.
 - **No hidden fields:** the CSRF token is the only hidden field, and the renderer adds it.
 - **Validation:** `validate(form, Tainted input)` gives either a typed result or per-field errors.
@@ -609,8 +608,7 @@ Form sign_up_form() {
 
 The same `Form` renders as a Shroud `View`:
 
-- **Fields:** text fields; `password_field` for secrets, which already refuses copying and announces
-  only length.
+- **Fields:** text fields. There is no password field (Amendment 3).
 - **Labels and errors:** labels are tied to fields in the accessibility tree, and errors are
   announced.
 - **Keyboard:** focus follows the definition's order, and Enter submits.
@@ -662,6 +660,9 @@ One click ("New app with accounts") produces a project that builds and runs with
   `docs/ANCHOR.md` asks templates to show.
 
 ## 7. Bosun's Locker: no password database without salts
+
+> **Withdrawn, 28 December 2026** (§12, Amendment 3): Capstan has no passwords, so there is no
+> password column. The text below is kept as a record.
 
 ### 7.1 The `PasswordHash` column type
 
@@ -934,3 +935,19 @@ Gangway they mean:
 
 The sections named above keep their first text until the Gangway owner rewrites them; this
 amendment governs where they differ.
+
+### Amendment 3 (28 December 2026): passwords removed from the code
+
+David, 28 December: "we're not doing passwords", and Shackle is the mechanism for sign-in.
+Amendment 2 withdrew passwords from the design; this one records that the code has followed.
+
+- The builtins `hash_password`, `verify_password` and `needs_rehash` and Seachest's PBKDF2 no
+  longer exist. Their names stay reserved, and using one is an error (CWE-309).
+- Shroud has no password field, and `Html` refuses one.
+- **§7 is withdrawn.** Bosun's Locker has no `PasswordHash` column type and no
+  `lib/bosun/password_column.cap`: with no password records there is nothing for a column to hold.
+  The rule it served, no password database without salts, becomes no password database. The
+  `LegacyCredential` quarantine goes with it, since users move over by the one-time enrolment token
+  of Amendment 2.
+- `FirstFactorPassed` comes from a passkey checked by Shackle, never from a password step. Shackle's
+  signature step does not accept anything yet, so no sign-in works until it does.

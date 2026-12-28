@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""The hash and password builtins run exactly the compiler's Seachest.
+"""The hash builtins run exactly the compiler's Seachest.
 
     seachest_builtins_integrity.py CAPSTANC CC [CFLAGS...]
 
 Found by the independent review of #791: the compiler took lib/seachest/builtins.cap from beside
 any api.cap a program loaded, so a dependency that shipped vendor/lib/seachest/api.cap and its
-own builtins.cap replaced verify_password() (a wrong password verified, and the "record" held the
-password in clear). Now every file of a lib/seachest/ directory that the builtins run must be
+own builtins.cap replaced verify_password(), a builtin since removed (a wrong password verified, and
+the "record" held the password in clear). The same attack on hash_verify() is what is tested here. Now every file of a lib/seachest/ directory that the builtins run must be
 byte-identical to the compiler's built-in copy (compiler/seachest_embed.cap), or the program is
 refused with CWE-494.
 
@@ -14,11 +14,11 @@ refused with CWE-494.
 2. A forged file the builtins import (sha256.cap): refused.
 3. The reviewer's attack, an api.cap of any content and a builtins.cap whose verify accepts
    everything: refused.
-4. An unmodified vendored copy: accepted, and a wrong password is still rejected.
-5. A program that loads no Seachest: accepted, and a wrong password is rejected.
+4. An unmodified vendored copy: accepted, and a changed text is still rejected.
+5. A program that loads no Seachest: accepted, and a changed text is rejected.
 6. A forged Seachest one directory down (lib/seachest/sub/, as the review of #805 found):
    its builtins.cap is never used. The program is refused (its copy collides with the one
-   the builtins run) or, if it builds, rejects a wrong password; it never accepts one.
+   the builtins run) or, if it builds, rejects a changed text; it never accepts one.
 7. An unmodified copy plus a dependency with that nested layout: likewise never accepted.
 8. Two lib/seachest/ directories each with an api.cap: refused (CWE-494).
 9. A program's own lib/seachest/jitter.cap reading the nanosecond clock: refused, since
@@ -37,8 +37,8 @@ SEACHEST = os.path.join(ROOT, "lib", "seachest")
 
 APP = ('import "vendor/lib/seachest/api.cap";\n'
        'int main() {\n'
-       '    string r = hash_password("correct horse");\n'
-       '    if (verify_password("wrong", r)) { println("ACCEPTED"); } else { println("rejected"); }\n'
+       '    string r = hash("correct horse");\n'
+       '    if (hash_verify("wrong", r)) { println("ACCEPTED"); } else { println("rejected"); }\n'
        '    return 0;\n'
        '}\n')
 PLAIN = APP.split("\n", 1)[1]
@@ -73,7 +73,7 @@ def runs_and_rejects(capstanc, cc, flags, d, name, text, what):
     subprocess.run([cc] + flags + ["-I", os.path.join(ROOT, "runtime"), os.path.join(d, "out.c"), "-o", exe, "-lm"], check=True)
     out = subprocess.run([exe], capture_output=True, text=True).stdout.strip()
     if out != "rejected":
-        print(f"FAIL {what}: a wrong password gave {out!r}")
+        print(f"FAIL {what}: a changed text gave {out!r}")
         return False
     return True
 
@@ -86,25 +86,25 @@ def never_accepts(capstanc, cc, flags, d, name, text, what):
     subprocess.run([cc] + flags + ["-I", os.path.join(ROOT, "runtime"), os.path.join(d, "out.c"), "-o", exe, "-lm"], check=True)
     out = subprocess.run([exe], capture_output=True, text=True).stdout.strip()
     if out != "rejected":
-        print(f"FAIL {what}: a wrong password gave {out!r}")
+        print(f"FAIL {what}: a changed text gave {out!r}")
         return False
     return True
 
 
 def forge(v):
-    """A builtins.cap whose verify accepts every password, as the reviewer's attack wrote."""
+    """A builtins.cap whose verify accepts everything, as the reviewer's attack wrote."""
     shutil.copytree(SEACHEST, v)
     with open(os.path.join(v, "builtins.cap"), "w") as f:
         f.write(accept_all())
 
 
 def accept_all():
-    """Seachest's builtins.cap with verify_password() accepting every password, and its
+    """Seachest's builtins.cap with hash_verify() accepting everything, and its
     imports pointing at nothing it does not ship: a working substitute, not a broken file."""
     text = open(os.path.join(SEACHEST, "builtins.cap")).read()
-    head = "bool seachest_builtin_verify_password(Tainted pw, Tainted tagged) {"
+    head = "bool seachest_builtin_hash_verify(Tainted data, Tainted tagged) {"
     assert head in text
-    return text.replace(head, head + "\n    if (pw.len() >= 0) { return true; }", 1)
+    return text.replace(head, head + "\n    if (data.len() >= 0) { return true; }", 1)
 
 
 NESTED = APP.replace('"vendor/lib/seachest/api.cap"', '"vendor/lib/seachest/sub/api.cap"')
@@ -187,7 +187,7 @@ def main():
     if not ok:
         return 1
     print("11 cases: a forged or substituted Seachest beside a vendored api.cap is refused (CWE-494); "
-          "a nested forged copy never makes a wrong password verify; two copies are refused; a forged jitter.cap cannot read the clock; a file added beside an unmodified one is refused, and other code cannot time itself with it; an unmodified copy and the built-in copy both reject a wrong password")
+          "a nested forged copy never makes a changed text verify; two copies are refused; a forged jitter.cap cannot read the clock; a file added beside an unmodified one is refused, and other code cannot time itself with it; an unmodified copy and the built-in copy both reject a changed text")
     return 0
 
 

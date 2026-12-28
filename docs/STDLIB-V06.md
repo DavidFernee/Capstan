@@ -1,5 +1,8 @@
 # Standard-library inventory and v0.6 roadmap
 
+> **Note, 28 December 2026:** the password builtins and PBKDF2 named below have been removed. Capstan has
+> no passwords ([SPEC](SPEC.md#no-passwords)).
+
 **Status:** initial inventory and design proposal, 24 November 2026. This document records the current public surface visible in `docs/SPEC.md`, `docs/DESIGN-MAP.md`, `lib/crypto.cap`, `lib/shroud/` references and the test harness. It is not a claim that the v0.6 APIs below exist. The T1 standard-library integration has been claimed as a separate workstream. The claimed `feature/t1-stdlib` branch was not visible in the remote branch listing at this review snapshot, so its implementation state and API boundary remain unverified. This assessment deliberately does not change its files or compiler/runtime integration.
 
 ## Executive assessment

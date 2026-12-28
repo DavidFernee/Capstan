@@ -27,7 +27,6 @@ public file is `api.cap`.
   - RSA signature verification only (PKCS#1 v1.5 and PSS, 2048–4096 bits), until the end of 2030;
   - AES-256-CMAC and AES-GMAC for message authentication (HMAC-SHA-256/384/512 is withdrawn, and goes once Aldis has moved off it);
   - the SP 800-56C one-step KDF with SHA-384 (HKDF is withdrawn, and goes once Aldis has moved off it);
-  - PBKDF2;
   - AES-256-GCM, with the IV made inside the module;
   - CTR_DRBG (AES-256);
   - ECDSA and ECDH on P-256 and P-384;
@@ -35,8 +34,8 @@ public file is `api.cap`.
   - hybrid signatures (ECDSA P-384 + ML-DSA-87) and hybrid key establishment (ECDH P-384
     + ML-KEM-1024), which are the defaults.
 - **No non-approved algorithm** is inside the boundary.
-- **The language's own builtins** go through the module: `hash()`, `hash_password()`
-  and the rest. The old copies are gone. A CI inventory test fails if the constants of a
+- **The language's own builtins** go through the module: `hash()` and
+  `hash_verify()`. The old copies are gone. A CI inventory test fails if the constants of a
   cryptographic primitive appear in any other file, and its list of exceptions is empty.
 
 **FIPS 140-3 mechanisms.**
@@ -51,7 +50,7 @@ public file is `api.cap`.
 - **The approved-service indicator** is on every result of the module's API. It is false
   in these cases:
   - for a test handle, a C build, a build with `--seachest-tests`, or a key made by another handle;
-  - for the one-step KDF, HKDF or PBKDF2 outside the parameter ranges in the ACVP registration, or for
+  - for the one-step KDF or HKDF outside the parameter ranges in the ACVP registration, or for
     byte-returning key establishment above the registered output limit;
   - for AES-GCM sealing under an imported key, because the module can count its 2^32
     invocations only for keys it generated (IG C.H);
@@ -61,8 +60,8 @@ public file is `api.cap`.
 - **The builtins report through `seachest_builtins_approved()`** (#819). It is false
   before the integrity test has run, in a C build or a build with `--seachest-tests`,
   after a process-wide failure, and from
-  the first builtin request outside the registration onwards (for example, a password
-  shorter than 8 bytes).
+  the first builtin request outside the registration onwards (a `hash()` input
+  over 8,192 bytes).
 - **Zeroisation** of keys and of the whole module.
 - **Keys are opaque.** The language prevents callers from reading key bytes.
 - **The module boundary is enforced at compile time:**
@@ -89,10 +88,10 @@ public file is `api.cap`.
 
 - **ACVP:** Seachest's ACVP registration and test harness are complete. The native build
   answers **all 3,698 tests** in NIST's published ACVP sample vector sets that fall within
-  its scope, with no failures. It also passes locally generated sets for AES-256-GCM,
-  PBKDF2 and One-Pass DH. Answers that depend on the module's own randomness are checked
+  its scope, with no failures. It also passes locally generated sets for AES-256-GCM
+  and One-Pass DH. Answers that depend on the module's own randomness are checked
   with an independent library.
-- **Timing:** across nine secret-dependent operations, the largest |t| is 2.31, so no leak
+- **Timing:** across eight secret-dependent operations, the largest |t| is 2.31, so no leak
   was seen. What each test could detect is limited: shifts from a few nanoseconds for the
   comparison up to 1.78 ms for ECDH P-384 ([TIMING.md](TIMING.md) gives the limit for
   each). A deliberately leaky control shows 554, so the method can see a leak in fast code.

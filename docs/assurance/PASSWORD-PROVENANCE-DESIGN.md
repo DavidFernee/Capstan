@@ -1,5 +1,9 @@
 # Password provenance design
 
+> **Withdrawn, 28 December 2026.** Capstan has no passwords: `hash_password()` and its companions were
+> removed, so there is no password type to design. The CWE-916 check it describes stays as a backstop.
+> Kept as a record.
+
 > Status: first fail-closed increment proposed on PR #238 and extracted into PR #477; neither implementation PR is merged yet. First-class Password remains a proposed follow-up for issue #232.
 > This document separates properties Capstan can enforce from the application decision that identifies a value as a password.
 

@@ -139,7 +139,7 @@ with stuck, biased and at-the-cutoff streams for every H.
 3. **The ESV submission** through the laboratory, with its Public Use Document.
 
 **Known limit:** where the clock is coarse, the source's samples repeat and the health tests
-fail, so `seachest_open()` and the `hash_password()` family fail closed. This is the
+fail, so `seachest_open()` fails closed. This is the
 behaviour a validation requires, but it means Seachest needs a nanosecond-resolution
 monotonic clock. Linux on x86-64 has one; other platforms are not yet characterised.
 

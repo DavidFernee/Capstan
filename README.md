@@ -138,7 +138,7 @@ See [the specification](docs/SPEC.md#language-server) for what it supports.
 | `int total;` | `error[CWE-457]` must be initialised |
 | `new Config{port: 80}` missing a field | `error[CWE-908]` field not initialised |
 | `string db_password = "hunter2";` | `error[CWE-798]` use `secret_env("NAME", 65536)` |
-| `md5(…)`, `sha1(…)` | `error[CWE-327]` use `hash()` / `hash_password()` |
+| `md5(…)`, `sha1(…)` | `error[CWE-327]` use `hash()` |
 | `flags & 1 == 0` | `error[CWE-783]` bitwise operators need parentheses when mixed with others |
 | `1 << 64`, `admin & owner` on bools | `error[CWE-1335]`, `error[CWE-480]` |
 | `printf(…)`, `strcpy(…)`, `free(…)` | `error[CWE-134/120/415]` these don't exist |
@@ -266,13 +266,13 @@ reference evaluator on `main`; lowering the whole language to it is under way. S
 
 ## Seachest: the cryptographic module
 
-Capstan's cryptographic builtins go through Seachest, including `hash()`, `hash_password()`
+Capstan's cryptographic builtins go through Seachest, including `hash()` and `hash_verify()`
 alongside the services exposed by `lib/seachest/api.cap`. Seachest is written in Capstan and
 designed for FIPS 140-3 validation at overall Security Level 1. **It is not validated: it
 holds no CAVP, ESV or CMVP certificate, and no laboratory has assessed it.**
 
 - **Built:**
-  - the module: SHA-2, SHA-3, HMAC, HKDF, PBKDF2, AES-256-GCM, HMAC_DRBG, ECDSA and ECDH
+  - the module: SHA-2, SHA-3, HMAC, HKDF, AES-256-GCM, HMAC_DRBG, ECDSA and ECDH
     on P-256/P-384, ML-KEM-1024 and ML-DSA-87, with hybrid post-quantum defaults;
   - self-tests, a process-wide error state, an approved-service indicator, an integrity
     test, and a module boundary the compiler enforces;

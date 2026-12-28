@@ -26,8 +26,8 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 
 INSIDE = """int_to_str char_str read_line args exit join url validate_ident validate_int escape_c escape_html
-escape_log unmark build_source_pins trust taint secret_eq hash hash_verify hash_password verify_password
-needs_rehash os_random_bytes seachest_fail_closed seachest_process_flags seachest_code_block
+escape_log unmark build_source_pins trust taint secret_eq hash hash_verify
+os_random_bytes seachest_fail_closed seachest_process_flags seachest_code_block
 seachest_code_digest seachest_clock_ns seachest_jitter_steps seachest_darwin seachest_test_build
 escape_csv c_ident c_digits c_string bytes bytes_of_text bytes_of_list byte_buffer Bytes ByteBuffer
 ByteInt text_of_bytes validate_path validate_name path_join path_text validate_range to_text

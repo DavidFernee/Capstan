@@ -39,7 +39,6 @@ percentiles, and takes the largest |t|.
 | ECDH P-256 and P-384 (scalar multiplication) | private key 1 | random private key |
 | ECDSA P-384 signing | nonce k = 1 | random nonce k |
 | ML-KEM-1024 decapsulation | valid ciphertext | random ciphertext (implicit rejection) |
-| PBKDF2-HMAC-SHA-256 | fixed password | random password of the same length |
 | Control: early-exit comparison, 1,024 bytes | differing in the first byte | differing in the last byte |
 
 ## Results
@@ -63,7 +62,6 @@ for each fast operation and 2,000 for each slow one (`--samples 8000`).
 | ECDH P-384 | 41.3 ms | 0.99 | 1.78 ms |
 | ECDSA P-384 signing | 38.5 ms | 1.23 | 1.32 ms |
 | ML-KEM-1024 decapsulation | 1.73 ms | 1.57 | 21 µs |
-| PBKDF2-HMAC-SHA-256 (100 iterations) | 0.69 ms | 1.74 | 3.3 µs |
 | **Control (early-exit comparison)** | 1.06 µs | **554** | 26 ns |
 
 Every Seachest operation is below 4.5. The control shows that this machine and method see a

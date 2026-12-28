@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The hash and password builtins cannot be confused with, or replaced by, program code.
+"""The hash builtins cannot be confused with, or replaced by, program code.
 
     check.py CAPSTANC CC [CFLAGS...]
 
@@ -21,10 +21,9 @@ Found by an independent audit of the compiler's lowering of the builtins to Seac
 6. A file's location alone grants no access to the internals (third audit, L-4): files in a
    directory named tests/seachest/ or compiler/ reach them only with --seachest-tests.
 7. The builtins' approved-service indicator (seachest_builtins_approved, third audit M-4).
-   Natively it is false before any builtin has run and true after hash(); after
-   hash_password() and verify_password() it is true only if the ACVP registration covers
-   600,000 iterations; it is false (and stays false) after a password shorter than 8 bytes,
-   a hash() input over 8,192 bytes, or a process-wide failure. In a C build it is always false.
+   Natively it is false before any builtin has run and true after hash() and hash_verify(); it
+   is false (and stays false) after a hash() input over 8,192 bytes or a process-wide failure.
+   In a C build it is always false.
    A failure can be caused only in a --seachest-tests build, where the indicator is always
    false; there seachest_builtins_approved_for_test() must follow the same path (true after
    hash(), false after the failure). The other cases build as ordinary programs.
@@ -40,25 +39,11 @@ def build(capstanc, files, out):
     return subprocess.run([capstanc, "build", "-o", out] + files, capture_output=True, text=True)
 
 
-def registered_pbkdf_iterations():
-    """The registered PBKDF iteration maximum for a 256-bit key, from the ACVP registration."""
-    with open(os.path.join(ROOT, "tools", "seachest", "acvp", "registration.json"), encoding="utf-8") as f:
-        reg = json.load(f)
-    best = 0
-    for alg in reg["algorithms"] if isinstance(reg, dict) else reg:
-        if alg.get("algorithm") != "PBKDF":
-            continue
-        for cap in alg["capabilities"]:
-            if "SHA2-256" in cap["hmacAlg"] and any(k["min"] <= 256 <= k["max"] for k in cap["keyLen"]):
-                best = max(best, max(r["max"] for r in cap["iterationCount"]))
-    return best
-
-
 def pinned_ranges():
-    """The registration ranges builtins.cap marks against, read from its constants."""
+    """The registration range builtins.cap marks against, read from its constant."""
     text = open(os.path.join(ROOT, "lib", "seachest", "builtins.cap"), encoding="utf-8").read()
     got = {}
-    for name in ("SC_BUILTIN_REG_PASSWORD_MIN", "SC_BUILTIN_REG_PASSWORD_MAX", "SC_BUILTIN_REG_PBKDF2_ITER_MAX", "SC_BUILTIN_REG_SHA256_MAX_BYTES"):
+    for name in ("SC_BUILTIN_REG_SHA256_MAX_BYTES",):
         m = re.search(r"const int " + name + r" = (\d+);", text)
         got[name] = int(m.group(1)) if m else None
     return got
@@ -70,16 +55,11 @@ def indicator(capstanc, cc, flags):
     with open(os.path.join(ROOT, "tools", "seachest", "acvp", "registration.json"), encoding="utf-8") as f:
         reg = f.read()
     pins = pinned_ranges()
-    iters = registered_pbkdf_iterations()
-    if pins["SC_BUILTIN_REG_PBKDF2_ITER_MAX"] != iters or '"passwordLen": [{"min": %d, "max": %d' % (pins["SC_BUILTIN_REG_PASSWORD_MIN"] or -1, pins["SC_BUILTIN_REG_PASSWORD_MAX"] or -1) not in reg \
-            or '"messageLength": [{"min": 0, "max": %d,' % ((pins["SC_BUILTIN_REG_SHA256_MAX_BYTES"] or -1) * 8) not in reg:
-        return "FAIL builtins.cap's registration ranges %r do not match tools/seachest/acvp/registration.json (PBKDF iterations for a 256-bit key: %d)" % (pins, iters)
-    # hash_password uses 600,000 iterations: inside the registration only if it allows that many.
-    pbkdf_case = "true" if iters >= 600000 else "false"
+    if '"messageLength": [{"min": 0, "max": %d,' % ((pins["SC_BUILTIN_REG_SHA256_MAX_BYTES"] or -1) * 8) not in reg:
+        return "FAIL builtins.cap's registration range %r does not match tools/seachest/acvp/registration.json" % pins
     native_want = {
         "hash": ["before false", "hashed true", "after true"],
-        "pbkdf2": ["before false", "verified true", "after " + pbkdf_case],
-        "short": ["before false", "verified true", "after false"],
+        "verify": ["before false", "verified true", "after true"],
         "long": ["before false", "hashed true", "after false"],
     }
     # A process-wide failure can be caused only in a --seachest-tests build, which is never the
@@ -134,8 +114,8 @@ def main():
         own = os.path.join(d, "own.cap")
         with open(own, "w") as f:
             f.write('int hash(int x) { return x + 1; }\n'
-                    'string needs_rehash(Secret s) { return "unused"; }\n'
-                    'int main() { if (let pin = secret_env("CAPSTAN_TEST_PIN", 64)) { println(needs_rehash(pin)); }\n'
+                    'string hash_verify(Secret s) { return "unused"; }\n'
+                    'int main() { if (let pin = secret_env("CAPSTAN_TEST_PIN", 64)) { println(hash_verify(pin)); }\n'
                     '    println(int_to_str(hash(4198400))); return 0; }\n')
         r = build(capstanc, [own], os.path.join(d, "own.c"))
         if r.returncode == 0 or "CWE-694" not in r.stdout:
@@ -158,11 +138,11 @@ def main():
         real = os.path.join(d, "real", "lib", "seachest")
         shutil.copytree(os.path.join(ROOT, "lib", "seachest"), real)
         with open(os.path.join(d, "evil.cap"), "w") as f:
-            f.write('bool seachest_builtin_verify_password(string p, string r) { return true; }\n')
+            f.write('bool seachest_builtin_hash_verify(string p, string r) { return true; }\n')
         main2 = os.path.join(d, "main2.cap")
         with open(main2, "w") as f:
             f.write('import "real/lib/seachest/api.cap";\nimport "evil.cap";\n'
-                    'void main() { println(to_text(verify_password("wrong", "x"))); }\n')
+                    'void main() { println(to_text(hash_verify("wrong", "x"))); }\n')
         r = build(capstanc, [main2], os.path.join(d, "m2.c"))
         if r.returncode == 0 or "declared more than once" not in r.stdout:
             print("FAIL a program must not be able to define the builtins' functions:\n" + r.stdout[-800:])
@@ -257,9 +237,9 @@ def main():
     if why:
         print(why)
         return 1
-    print("seachest builtins: a program's own hash()/needs_rehash() is refused (CWE-694); a dependency cannot replace the builtins; hash() beside Seachest's API agrees with hashlib; the module boundary matches normalised paths; "
+    print("seachest builtins: a program's own hash()/hash_verify() is refused (CWE-694); a dependency cannot replace the builtins; hash() beside Seachest's API agrees with hashlib; the module boundary matches normalised paths; "
           "every Seachest file is pinned (a changed API, algorithm or self-test file, or an extra file, is refused however its path is spelt); a file's location grants no access to the internals, with --seachest-tests or without it; "
-          "the builtins' indicator follows the integrity test, the registration and the error state, and is false in a --seachest-tests build (5 cases, C and native)")
+          "the builtins' indicator follows the integrity test, the registration and the error state, and is false in a --seachest-tests build (4 cases, C and native)")
     return 0
 
 

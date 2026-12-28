@@ -9,6 +9,12 @@ sign-in only with user verification), D10 (NIST and/or ASD algorithms only), D14
 programmer could make a security mistake should be impossible") and its misuse inventory (§3b);
 VAULT-RFC D1 (a compulsory hardware unlock factor).
 
+> **Amended 28 December 2026 (David): no passwords.** Capstan has none, so nothing can make the
+> `PasswordVerified` record this RFC uses in §4.2, §5.3 and its threat table. A second factor
+> (`begin_second_factor`) follows a passkey sign-in, and the record that names the account must come
+> from that. The type's new name and definition are for Shackle's owner; until then, read
+> `PasswordVerified` as "the account whose first factor, a passkey, was just checked".
+
 ## 1. Summary
 
 Shackle gives Capstan programs both sides of FIDO, written in Capstan with no C library:

@@ -47,7 +47,7 @@ each is tested by the atlas or assessed, with what Capstan could do about it.
 | 11 | 94 | Code injection | **Prevented** | No `eval`. The compiler itself only emits source text through `escape_c()` |
 | 12 | 20 | Improper input validation | **Prevented** as a type error | Input sources return `Tainted`. Leaving it requires a validator or an escaper |
 | 13 | 77 | Command injection | **Prevented** | As CWE-78 |
-| 14 | 287 | Improper authentication | Partial | `Secret`, `secret_eq()` and `hash_password()` make the parts safe. *Gap:* no built-in session/auth framework |
+| 14 | 287 | Improper authentication | Partial | `Secret` and `secret_eq()` make the parts safe, and there are no passwords: sign-in is to be by passkey or security key (Shackle, not finished). *Gap:* no built-in session/auth framework |
 | 15 | 269 | Improper privilege management | Partial | Policies and grants. *Gap:* policy meaning is the developer's |
 | 16 | 502 | Deserialisation of untrusted data | **Prevented** (by absence) | No object deserialisation. Roadmap: typed decoders that return `Tainted` fields |
 | 17 | 200 | Exposure of sensitive information | Partial | `Secret` can't be printed, logged, concatenated, written or read; `sensitive struct` data needs a grant. *Gap:* the type must be declared sensitive |
@@ -82,9 +82,9 @@ each is tested by the atlas or assessed, with what Capstan could do about it.
 | 191 | Integer underflow | Checked arithmetic |
 | 208 | Timing side channel on secret comparison | `==` on `Secret` is an error, as is `==` on strings named like tokens or passwords; `secret_eq()` is constant-time |
 | 252 | Unchecked return value | Warning when `write_file()`'s result is ignored |
-| 327 / 328 | Weak cryptography | No weak primitives. `hash()` and `hash_password()` tag their outputs with the algorithm, so a new language version can change defaults while still verifying old values; `needs_rehash()` flags them for upgrade |
+| 327 / 328 | Weak cryptography | No weak primitives. `hash()` tags its output with the algorithm, so a new language version can change the default while still verifying old values |
 | 561 / 563 / 570 / 571 / 1164 | Dead code, unused variables, constant conditions, self-assignment | Warnings (errors with `--strict`) |
-| 916 / 759 / 760 | Fast or unsalted password hashing | `hash()` on a password-named value is an error; use `hash_password()` |
+| 916 / 759 / 760 | Fast or unsalted password hashing | No password hashing exists, because Capstan has no passwords: `hash_password()` is refused (CWE-309), and `hash()` on a password-named or `Tainted` value is an error |
 | 338 | Weak random numbers | `rand()` doesn't exist (secure random API on the roadmap) |
 | 369 | Division by zero | Literal zero rejected at compile time; checked at run time |
 | 415 | Double free | No manual memory management |

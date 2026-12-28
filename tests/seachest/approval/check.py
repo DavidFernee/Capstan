@@ -4,7 +4,7 @@
     check.py CAPSTANC CC [CFLAGS...]
 
 Found by the third independent audit (docs/seachest/README.md):
-- M-2: HKDF and PBKDF2 results are approved only within the parameters registered for CAVP
+- M-2: one-step KDF and HKDF results are approved only within the parameters registered for CAVP
   testing (tools/seachest/acvp/registration.json);
 - M-3: AES-GCM sealing is approved only under a key the module generated, whose 2^32
   invocations it counts; sealing under an imported key works but is not approved;
@@ -26,11 +26,6 @@ WANT = ["hkdf-ikm-27 false", "hkdf-ikm-28 true", "hkdf-ikm-8192 true", "hkdf-ikm
         "hkdf-output-256 true", "hkdf-output-257 false",
         "kdf-secret-27 false", "kdf-secret-28 true", "kdf-secret-8192 true", "kdf-secret-8193 false",
         "kdf-output-256 true", "kdf-output-257 false",
-        "pbkdf2-password-7 false", "pbkdf2-password-8 true", "pbkdf2-password-129 false", "pbkdf2-output-513 false",
-        "pbkdf2-salt-512 true", "pbkdf2-salt-513 false",
-        "pbkdf2-iter-600000-out-32 true", "pbkdf2-iter-37500-out-33 true", "pbkdf2-iter-37501-out-33 false",
-        "pbkdf2-iter-37500-out-64 true", "pbkdf2-iter-37501-out-64 false",
-        "pbkdf2-sha512-iter-37501-out-64 false", "pbkdf2-sha512-iter-600000-out-64 false",
         "kem-256-encapsulate true", "kem-256-decapsulate true",
         "kem-257-encapsulate false", "kem-257-decapsulate false",
         "gcm-seal-generated-key true", "gcm-seal-imported-key false", "gcm-open-imported-key true",
@@ -94,7 +89,7 @@ def main():
             if not run(texe, as_c(WANT), "native --seachest-tests"):
                 return 1
     where = "C and native builds; every value false in a --seachest-tests build" if native else "C build (native not run: not Linux x86-64)"
-    print("seachest approval: the indicator is false outside the registered one-step KDF, HKDF and PBKDF2 ranges, for sealing under an imported key, and on a zeroised handle (%d cases; %s)" % (len(WANT), where))
+    print("seachest approval: the indicator is false outside the registered one-step KDF and HKDF ranges, for sealing under an imported key, and on a zeroised handle (%d cases; %s)" % (len(WANT), where))
     return 0
 
 

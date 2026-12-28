@@ -19,7 +19,7 @@ version 1.0. Where their syntax appears in the grammar (§A.7) it is marked. The
 | Concurrency | `actor` and `actor struct`, `behaviour` methods, `spawn`, links and credits, replies, the sendable classification and the rules for constants and waiting in actors (design: `docs/proposals/CONCURRENCY-IMPLEMENTATION-PLAN.md`) |
 | Data enums | `data enum`, an enum whose values are data rather than results (§12.4), so a program may drop one unread |
 | Linear and lockable structs | `linear`, `lockable`, `locking`, `lock_order`, `destroy` and `take` |
-| Hashing, passwords and cryptography | `hash`, `hash_password`, their verifiers and the cryptographic module |
+| Hashing and cryptography | `hash`, `hash_verify` and the cryptographic module |
 | Other built-in functions | `exit`, `assert`, `join`, `to_text` called by name, and every built-in function not listed in §14 |
 | Interpolation of other types | holes of an interpolated string whose type is not `int`, `bool` or `string` |
 | The standard library | the modules under `lib/std` |

@@ -4,15 +4,15 @@
 // the first. tests/reject/auth_*.cap are the mistakes this rules out.
 import "lib/auth_factors.cap";
 
-string sign_in(string account, bool password_ok, bool code_ok) {
-    if (let first = check_password(account, password_ok)) {
-        if (let second = check_totp(first, code_ok)) {
+string sign_in(string account, bool passkey_ok, bool key_ok) {
+    if (let first = check_passkey(account, passkey_ok)) {
+        if (let second = check_security_key(first, key_ok)) {
             Session s = issue_session(second);
             return "session for " + session_account(s);
         }
         return "second factor failed";
     }
-    return "password failed";
+    return "passkey failed";
 }
 
 int main() {

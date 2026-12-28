@@ -71,7 +71,6 @@ in §13.
 | CTR_DRBG (AES-256) | SP 800-90A Rev. 1 | random bits; with the derivation function; reseed; prediction resistance available; seeded from Seachest's own entropy source (SP 800-90B, [ESV number]) | [A-number] |
 | KDA, one-step (Option 1, H = SHA-384) | SP 800-56C Rev. 2 | key derivation (`seachest_kdf`); the key-establishment KDF, including the hybrid's Z ‖ T | [A-number] |
 | KDA, HKDF (two-step) | SP 800-56C Rev. 2 | key derivation with HMAC-SHA-256/384/512 (`seachest_hkdf`, withdrawn: see §13) | [A-number] |
-| PBKDF2 | SP 800-132 | HMAC-SHA-256/512; at least 1,000 iterations; salt at least 128 bits | [A-number] |
 | ECDSA | FIPS 186-5 | P-256 with SHA-256, P-384 with SHA-384: key generation (testing candidates), public-key validation, signature generation and verification | [A-number] |
 | RSA signature verification | FIPS 186-5 | verification only (no signing, key generation or encryption): PKCS#1 v1.5 and PSS with SHA-256/384/512; moduli of 2048 to 4096 bits, approved at 2048, 3072 and 4096; removed at the end of 2030 (ISM-0476) | [A-number] |
 | KAS-ECC-SSC | SP 800-56A Rev. 3 | One-Pass Diffie-Hellman, C(1e, 1s), P-256 and P-384, with full public-key validation; the shared secret only ever enters the KDF | [A-number] |
@@ -150,9 +149,6 @@ all of the following hold:
 - the parameters are within those registered for CAVP testing: for the one-step KDF
   (`seachest_kdf`) and HKDF, 224 to 65,536 bits of shared secret and at most 2,048 bits of
   output;
-  for PBKDF2 an 8–128-byte
-  password, a 16–512-byte salt, at most 512 bytes of output, and at most 600,000 iterations
-  for an output of up to 32 bytes or 37,500 for a longer one;
 - for AES-GCM sealing, the key was made by the module and no copy of it can seal
   elsewhere, so the module counts its invocations against the 2^32 limit for random IVs
   (SP 800-38D §8.3, IG C.H). That covers keys from `seachest_aead_key_generate` and the
@@ -179,19 +175,16 @@ Seachest's tests read what a validated build would report through
 `seachest_approved_for_test()` and `seachest_builtins_approved_for_test()`, which only such
 a build may call (CWE-489).
 
-**The builtins' indicator.** `hash()`, `hash_verify()`, `hash_password()`,
-`verify_password()` and `needs_rehash()` take no handle and return plain values, so their
+**The builtins' indicator.** `hash()` and `hash_verify()` take no handle and return plain values, so their
 indicator is a call: `seachest_builtins_approved()`, made after the builtin. It is true when
 the process runs the validated configuration (a native build whose integrity test has
 verified, with the module not in the error state) and no builtin has served a request outside
 the CAVP registration. Each builtin uses only approved algorithms, runs their self-tests and
 the integrity test, and stops the program rather than return a result after any failure. A
-request outside the registration (a password shorter than 8 or longer than 128 bytes, more
-PBKDF2 iterations than registered for a 256-bit key, or a `hash()` input over 8,192 bytes) is
+request outside the registration (a `hash()` input over 8,192 bytes) is
 still served, so stored records keep verifying, but it sets a sticky process flag and the
 indicator is false from then on. It is also false before any builtin or handle has run the
-integrity test, and always false in a C build. The registration covers PBKDF2 at up to
-600,000 iterations for a 256-bit key, so `hash_password()`'s 600,000 are within it.
+integrity test, and always false in a C build.
 
 | Service | Function | Approved security functions | SSPs (G generate, R read, W write, E execute, Z zeroise) |
 | --- | --- | --- | --- |
@@ -210,7 +203,6 @@ integrity test, and always false in a C build. The registration covers PBKDF2 at
 | AEAD seal/open | `seachest_aead_seal`, `seachest_aead_open` | AES-256-GCM, CTR_DRBG (IV) | AES key: E |
 | Key derivation | `seachest_kdf` | KDA one-step | shared secret: E (caller-held) |
 | Key derivation (withdrawn) | `seachest_hkdf` | KDA HKDF | input keying material: E (caller-held) |
-| Password-based derivation | `seachest_pbkdf2`, `hash_password()`, `verify_password()`, `needs_rehash()` (builtins' indicator: `seachest_builtins_approved()`) | PBKDF2, CTR_DRBG (salt) | password: E |
 | Signing key generate | `seachest_signing_key_generate` | ECDSA, ML-DSA, CTR_DRBG, PCT | private keys, seeds: G |
 | Sign | `seachest_sign` | ECDSA, ML-DSA, CTR_DRBG | private keys: E; ML-DSA rnd: G, Z |
 | Verify | `seachest_verify` | ECDSA, ML-DSA | none (public keys) |
@@ -232,14 +224,14 @@ integrity test, and always false in a C build. The registration covers PBKDF2 at
 ## 5. Software/firmware security
 
 - **Pinned source.** The compiler pins every file of `lib/seachest/` by its SHA-256 (or, for
-  the files the hash and password builtins run, by an embedded copy). A file is part of the
+  the files the hash builtins run, by an embedded copy). A file is part of the
   module only when its text is the text pinned for its name, never because of its directory or
   how its path is spelt, in the compiler, the native backend and stage 0 alike. The compiler
   refuses (CWE-494) a file in a `lib/seachest/` directory that is not Seachest (a modified,
   substituted or added file), and any file that Seachest would run (a file one of its files
   imports, or the `builtins.cap` beside its `api.cap`, even one the program imports itself)
   that is not Seachest, whatever its directory is called; only Seachest may declare the
-  functions the hash and password builtins compile to. Stage 0 refuses the same files. So what the backend seals is always Seachest as released with that compiler, and
+  functions the hash builtins compile to. Stage 0 refuses the same files. So what the backend seals is always Seachest as released with that compiler, and
   the integrity test attests that.
 - **Integrity test.** When Capstan's native backend builds a program, it computes a
   SHA-256 digest over the executable's code and Seachest's constant data, and seals the
@@ -277,7 +269,7 @@ No claim is made. For information:
   - constant-time comparisons for tags and keys.
 - Statistical timing measurements (dudect's method, native build, with a positive control)
   found no dependence on the secret in AES-256, the GCM and HMAC tag checks, ECDH P-256
-  and P-384, ECDSA P-384 signing, ML-KEM-1024 decapsulation or PBKDF2: the largest |t| was
+  and P-384, ECDSA P-384 signing, ML-KEM-1024 decapsulation: the largest |t| was
   2.31, against 4.5 for evidence of a leak. See [TIMING.md](TIMING.md) for the method, the
   results and their limits.
 
@@ -295,9 +287,8 @@ No claim is made. For information:
 | ML-KEM decapsulation key; seeds d, z; message m | CSP | DRBG | never output | opaque key value; seeds transient | zeroise service; seeds after use |
 | ML-DSA private key; seed ξ; rnd | CSP | DRBG | never output | opaque key value; seed and rnd transient | zeroise service; seed and rnd after use |
 | Shared secrets Z (ECDH) and T (ML-KEM) | CSP | key establishment | never output: only into the KDF | transient | after the KDF |
-| Derived keys | CSP | KDF, HKDF, PBKDF2 | output to the caller | caller | caller's responsibility |
+| Derived keys | CSP | KDF, HKDF | output to the caller | caller | caller's responsibility |
 | Secrets of a session (key-establishment outputs and what HKDF and HMAC derive from them) | CSP | KDF, HKDF, HMAC | never output | opaque secret value, held in its session | `seachest_secret_zeroise`; `seachest_session_close`; `seachest_zeroise` |
-| Passwords and PBKDF2 intermediate values | CSP | entered by the caller | never output | transient | after use |
 | Public keys (ECDSA, ECDH, ML-KEM, ML-DSA) | PSP | with their private keys | output | opaque key value | with the key |
 
 - **Storage.** Keys live in `opaque` structs whose fields the language makes unreadable
@@ -332,7 +323,6 @@ them.
 | HMAC | HMAC-SHA-256/384/512 known answers |
 | One-step KDF | known answer (SHA-384, two hash blocks) |
 | HKDF | known answer (SHA-384) |
-| PBKDF2 | HMAC-SHA-512 and HMAC-SHA-256 known answers |
 | AES-256-GCM | encrypt and decrypt known answers (they cover GMAC, which is GCM with no plaintext) |
 | AES-256-CMAC | NIST's sample (several blocks, so K2) and a one-block message (K1); a changed tag is refused |
 | CTR_DRBG | instantiate, reseed, generate, generate; second output compared (SP 800-90A §11.3), from NIST's ctrDRBG sample (AES-256, derivation function) |
@@ -370,7 +360,7 @@ be assessed again on each tested platform ([ENTROPY.md](ENTROPY.md)):
 
 - every service on every handle returns `Error`;
 - the handle that found the failure wipes its DRBG state and every secret in its sessions;
-- the `hash()` and password builtins stop the program;
+- the `hash()` builtins stop the program;
 - nothing leaves the error state except a new process, which repeats the pre-operational
   test.
 
@@ -434,8 +424,9 @@ These are known gaps, stated so a laboratory and NIST see them up front.
 
    See [ENTROPY.md](ENTROPY.md).
    - **Withdrawn services (8 December 2026).** PBKDF2, HKDF and standalone HMAC are withdrawn
-     (CRYPTOGRAPHIC-ADMISSIBILITY §1.2). The tables in §2 still list them because the code still
-     has them; they leave the tables when they leave the code.
+     (CRYPTOGRAPHIC-ADMISSIBILITY §1.2). PBKDF2 has left the code and the tables, with the password
+     builtins: Capstan has no passwords. The tables in §2 still list HKDF and HMAC because the code
+     still has them; they leave the tables when they leave the code.
    - **Derivation from secrets.** `seachest_hkdf_secrets`, `seachest_hmac_secret` and
      `seachest_aead_key_derive` are HKDF and HMAC again, inside the module and on secrets only
      (decision 21 of 20 December 2026). What the first two give is never reported approved, and the

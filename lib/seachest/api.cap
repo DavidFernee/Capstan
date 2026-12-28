@@ -7,7 +7,7 @@
 //   self-test fails the module is in the error state and every service returns an
 //   error, never cryptographic output (FIPS 140-3 / ISO/IEC 19790 §7.10.2). The error
 //   state is process-wide: it is recorded in a word only Seachest can set
-//   (seachest_process_flags), so every handle and every hash or password builtin in the
+//   (seachest_process_flags), so every handle and every hash builtin in the
 //   process refuses to serve. Only a new process leaves it; nothing resets it.
 // - Each algorithm's known-answer test (CAST, §6.2) runs before its first use and is
 //   remembered on the handle. Every key pair the module generates passes a pairwise
@@ -64,7 +64,7 @@ const int SEACHEST_SHA512 = 512;
 const int SEACHEST_SHA3_256 = 3256;
 const int SEACHEST_SHA3_512 = 3512;
 
-// HMAC (seachest_mac_*), HKDF and PBKDF2 hash choices: the SHA-2 digest sizes above.
+// HMAC (seachest_mac_*) and HKDF hash choices: the SHA-2 digest sizes above.
 
 // Signature key kinds. SEACHEST_SIG_HYBRID is the default: ECDSA P-384 and ML-DSA-87,
 // both of which must verify (design §4).
@@ -119,7 +119,6 @@ const int SEACHEST_MIN_MAC_TAG = 16;
 const int SEACHEST_MAX_KDF_INPUT = 65536;
 const int SEACHEST_MIN_DERIVED = 16;
 const int SEACHEST_MAX_DERIVED = 1024;
-const int SEACHEST_MIN_PBKDF2_ITERATIONS = 1000;
 // The shortest HKDF input key material an approved result may have: 224 bits, the
 // smallest shared secret registered for CAVP testing (KDA HKDF).
 const int SEACHEST_MIN_APPROVED_KDF_INPUT = 28;
@@ -149,14 +148,6 @@ const int SEACHEST_MAX_SECRET_PARTS = 8;
 // Every secret is one of these lengths, a Header secret (an AES-256 key) the first.
 const int SEACHEST_SECRET_BYTES = 32;
 const int SEACHEST_LONG_SECRET_BYTES = 48;
-// PBKDF2's registered iteration counts (PBKDF): up to 600,000 for an output of at most
-// 32 bytes, and up to 37,500 for a longer one (33..512 bytes), for either hash. The work limit
-// (sc_pbkdf2) accepts more than that for SHA-512 outputs of 33..64 bytes and for SHA-256
-// outputs of 33..37 bytes; those results are not approved.
-const int SEACHEST_PBKDF2_REG_SHORT_OUTPUT = 32;
-const int SEACHEST_PBKDF2_REG_SHORT_ITERATIONS = 600000;
-const int SEACHEST_PBKDF2_REG_LONG_ITERATIONS = 37500;
-const int SEACHEST_PBKDF2_REG_MAX_OUTPUT = 512;
 const int SEACHEST_MAX_CONTEXT = 255;
 // Random 96-bit IVs: at most 2^32 invocations per key (SP 800-38D §8.3).
 const int SEACHEST_GCM_MAX_USES = 4294967296;
@@ -180,7 +171,7 @@ const int SEACHEST_CAST_SHA512 = 2;
 const int SEACHEST_CAST_SHA3 = 4;
 const int SEACHEST_CAST_HMAC = 8;
 const int SEACHEST_CAST_HKDF = 16;
-const int SEACHEST_CAST_PBKDF2 = 32;
+const int SEACHEST_CAST_RSA = 32;
 const int SEACHEST_CAST_GCM = 64;
 const int SEACHEST_CAST_DRBG = 128;
 const int SEACHEST_CAST_ECDSA = 256;
@@ -190,9 +181,8 @@ const int SEACHEST_CAST_MLDSA = 2048;
 const int SEACHEST_CAST_KW = 4096;
 const int SEACHEST_CAST_KDA = 8192;
 const int SEACHEST_CAST_CMAC = 16384;
-const int SEACHEST_CAST_RSA = 32768;
-const int SEACHEST_CAST_ALL = 65535;
-const int SEACHEST_CAST_COUNT = 16;
+const int SEACHEST_CAST_ALL = 32767;
+const int SEACHEST_CAST_COUNT = 15;
 
 // Test-only flags for seachest_open_for_failure_test: make every pairwise consistency
 // test fail; feed a stuck noise source into the entropy start-up test.
@@ -208,9 +198,9 @@ const int SEACHEST_FAIL_LOCAL = -1;
 // state; the integrity test has passed in this process.
 const int SEACHEST_PROCESS_FAILED = 1;
 const int SEACHEST_PROCESS_INTEGRITY = 2;
-// A builtin served a request outside the module's CAVP registration (a password length or
-// iteration count, or a hash() input, beyond the ranges registered in
-// tools/seachest/acvp/registration.json). Sticky: the builtins' indicator is false from then on.
+// A builtin served a request outside the module's CAVP registration (a hash() input beyond the
+// range registered in tools/seachest/acvp/registration.json). Sticky: the builtins' indicator
+// is false from then on.
 const int SEACHEST_PROCESS_UNREGISTERED = 4;
 
 const string SEACHEST_INTEGRITY_VERIFIED = "verified";
@@ -547,20 +537,17 @@ SeachestStatus seachest_status(SeachestModule m) {
     return new SeachestStatus{name: SEACHEST_NAME, version: SEACHEST_VERSION, integrity: m.integrity, operational: operational, approved_mode: operational && seachest_approved(m), random_available: operational && sc_drbg_live(m.drbg), reason: why};
 }
 
-// The approved-service indicator for the hash and password builtins (FIPS 140-3 IG 2.4.C;
-// third audit, M-4). hash(), hash_verify(), hash_password(), verify_password() and
-// needs_rehash() take no handle and return plain values, so they cannot carry an `approved`
-// field. Each uses only approved algorithms with the release's scheme parameters, runs those
-// algorithms' self-tests and the integrity test, and stops the program rather than return a
-// result after any failure. A request outside the CAVP registration (a password shorter than 8
-// or longer than 128 bytes, an iteration count above the registered maximum, a hash() input
-// above the registered message length) is still served, so that stored records keep
-// verifying, but sets SEACHEST_PROCESS_UNREGISTERED. So the builtins' results are approved
-// while the process runs the validated configuration (a native build whose integrity test
-// has verified, not in the error state) and no builtin has served outside the registration.
-// Call it after the builtin. Before any
-// builtin or handle has run the integrity test in this process it is false, and in a C build
-// (no sealed image) it is always false.
+// The approved-service indicator for the hash builtins (FIPS 140-3 IG 2.4.C; third audit,
+// M-4). hash() and hash_verify() take no handle and return plain values, so they cannot carry
+// an `approved` field. Each uses only an approved algorithm, runs that algorithm's self-tests
+// and the integrity test, and stops the program rather than return a result after any
+// failure. A request outside the CAVP registration (a hash() input above the registered
+// message length) is still served, so that stored records keep verifying, but sets
+// SEACHEST_PROCESS_UNREGISTERED. So the builtins' results are approved while the process runs
+// the validated configuration (a native build whose integrity test has verified, not in the
+// error state) and no builtin has served outside the registration. Call it after the builtin.
+// Before any builtin or handle has run the integrity test in this process it is false, and in
+// a C build (no sealed image) it is always false.
 // A build compiled with --seachest-tests (Seachest's own tests) is never the validated
 // module, so there it is always false.
 bool seachest_builtins_approved() {
@@ -863,29 +850,6 @@ SeachestBytes seachest_hkdf(SeachestModule m, int alg, List<Tainted int> ikm, Li
     // bits and at most 2,048 bits of output. Outside them HKDF still derives, but the result
     // is not approved.
     bool registered = sc_yes(ikm.len() >= SEACHEST_MIN_APPROVED_KDF_INPUT && ikm.len() <= SEACHEST_MAX_APPROVED_KDF_INPUT && length <= SEACHEST_MAX_APPROVED_KDF_OUTPUT);
-    return SeachestBytes.Ok(out, seachest_approved(m) && registered);
-}
-
-// PBKDF2-HMAC-SHA-256/512 (SP 800-132): password at most 256 bytes, salt 16..1024 bytes,
-// at least 1,000 iterations, output 14..1024 bytes, iterations x blocks at most 600,000.
-SeachestBytes seachest_pbkdf2(SeachestModule m, int alg, List<Tainted int> password, List<Tainted int> salt, int iterations, int length) {
-    if (alg != SEACHEST_SHA256 && alg != SEACHEST_SHA512) { return SeachestBytes.Error("PBKDF2 hash must be SHA-256 or SHA-512"); }
-    if (!seachest_ready(m, SEACHEST_CAST_PBKDF2 | SEACHEST_CAST_HMAC | seachest_sha2_cast(alg))) { return SeachestBytes.Error(m.reason); }
-    if (iterations < SEACHEST_MIN_PBKDF2_ITERATIONS) { return SeachestBytes.Error("PBKDF2 needs at least 1000 iterations"); }
-    if (length < SEACHEST_MIN_MAC_KEY) { return SeachestBytes.Error("PBKDF2 output must be at least 14 bytes"); }
-    if (!seachest_bytes_valid(password) || !seachest_bytes_valid(salt)) { return SeachestBytes.Error("input is not a list of bytes"); }
-    List<Tainted int> out = sc_pbkdf2(alg, password, salt, iterations, length);
-    if (out.len() != length) { return SeachestBytes.Error("PBKDF2 parameters out of range"); }
-    // Approved only within the parameters registered for CAVP testing
-    // (tools/seachest/acvp/registration.json, PBKDF): a password of 8..128 bytes, a salt of
-    // 16..512 bytes, an output of at most 512 bytes, and at most 600,000 iterations for an
-    // output of up to 32 bytes or 37,500 for a longer one. The work limit (sc_pbkdf2) accepts
-    // some combinations beyond those (a SHA-512 output of 33..64 bytes is one block, so up to
-    // 600,000 iterations): the derivation works, but the result is not approved.
-    int registered_iterations = SEACHEST_PBKDF2_REG_LONG_ITERATIONS;
-    if (length <= SEACHEST_PBKDF2_REG_SHORT_OUTPUT) { registered_iterations = SEACHEST_PBKDF2_REG_SHORT_ITERATIONS; }
-    bool registered = sc_yes(password.len() >= 8 && password.len() <= 128 && salt.len() >= 16 && salt.len() <= 512)
-        && length <= SEACHEST_PBKDF2_REG_MAX_OUTPUT && iterations <= registered_iterations;
     return SeachestBytes.Ok(out, seachest_approved(m) && registered);
 }
 
@@ -2115,8 +2079,8 @@ private void seachest_fail(SeachestModule m, string why) {
     seachest_fail_from(m, why, 0);
 }
 
-// The error state is process-wide (design §6.3): every other handle, and every hash and
-// password builtin, refuses to serve from now on. cause names the test that failed (a
+// The error state is process-wide (design §6.3): every other handle, and every hash
+// builtin, refuses to serve from now on. cause names the test that failed (a
 // SEACHEST_CAST_* bit, SEACHEST_FAIL_PCT, SEACHEST_FAIL_ENTROPY), 0 for any other failure,
 // or SEACHEST_FAIL_LOCAL for a test handle refusing its own set-up. Only a failure a test
 // handle caused on purpose (its corrupt flags include cause) stays the handle's own, unless
@@ -2452,7 +2416,6 @@ private string seachest_cast_name(int bit) {
     if (bit == SEACHEST_CAST_SHA3) { return "SHA-3"; }
     if (bit == SEACHEST_CAST_HMAC) { return "HMAC"; }
     if (bit == SEACHEST_CAST_HKDF) { return "HKDF"; }
-    if (bit == SEACHEST_CAST_PBKDF2) { return "PBKDF2"; }
     if (bit == SEACHEST_CAST_GCM) { return "AES-256-GCM"; }
     if (bit == SEACHEST_CAST_DRBG) { return "CTR_DRBG"; }
     if (bit == SEACHEST_CAST_ECDSA) { return "ECDSA"; }
@@ -2471,7 +2434,6 @@ private bool seachest_run_cast(int bit, bool corrupt) {
     if (bit == SEACHEST_CAST_SHA3) { return sc_yes(seachest_cast_sha3(corrupt)); }
     if (bit == SEACHEST_CAST_HMAC) { return sc_yes(sc_cast_hmac(corrupt)); }
     if (bit == SEACHEST_CAST_HKDF) { return sc_yes(sc_cast_hkdf(corrupt)); }
-    if (bit == SEACHEST_CAST_PBKDF2) { return sc_yes(sc_cast_pbkdf2(corrupt)); }
     if (bit == SEACHEST_CAST_GCM) { return sc_yes(seachest_cast_gcm(corrupt)); }
     if (bit == SEACHEST_CAST_DRBG) { return sc_yes(sc_cast_drbg(corrupt)); }
     if (bit == SEACHEST_CAST_ECDSA) { return sc_yes(seachest_cast_ecdsa(corrupt)); }

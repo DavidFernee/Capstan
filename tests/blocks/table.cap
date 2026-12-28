@@ -19,7 +19,7 @@ impl Show<int> for int { string show(int self) { flush(); return int_to_str(self
 
 int pure(int n) { return n * 2 + int_to_str(n).len(); }
 int clocks(MonotonicClock m) { return clock_now_ms(m) + pure(1); }
-string hashes(string s) { if (verify_password(s, hash(s))) { return hash(s); } return ""; }
+string hashes(string s) { if (hash_verify(s, hash(s))) { return hash(s); } return ""; }
 
 Bytes bytes_too(Bytes b) {
     ByteBuffer to = byte_buffer(8);
@@ -37,7 +37,6 @@ int files(Directory d) { if (let t = dir_read(d, "x.txt", 64)) { if (t == "") { 
 bool writes(Directory d) { return dir_write(d, "out.txt", "x") == 0; } // blocks: writes(), which calls dir_write()
 void says() { println("hello"); }                   // blocks: says(), which calls println()
 void runs() { run("true"); }                         // blocks: runs(), which calls run()
-string salts(string pw) { return hash_password(pw); } // blocks: salts(), which calls seachest_builtin_hash_password()
 int even(int n) { if (n > 0) { return odd(n - 1); } return 1; } // blocks: even(), which calls odd(), which calls asks()
 int odd(int n) { if (n > 0) { return even(n - 1); } return asks(); } // blocks: odd(), which calls asks()
 int loops(DisplayConnection c) {                    // blocks: loops(), which calls display_receive()
@@ -94,7 +93,7 @@ int authorises(User u) { if (let _g = authorize Reads(u)) { return 1; } return 0
 
 int main() {                                        // blocks: main(), which calls
     if (let m = host_clock()) { println(int_to_str(clocks(m))); }
-    println(hashes("x") + salts("y") + interface_call());
+    println(hashes("x") + interface_call());
     says();
     runs();
     if (let d = host_start_directory("read,write,create")) {

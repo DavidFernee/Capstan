@@ -18,7 +18,7 @@
 // - it claims Seachest's place: its path, normalised, lies directly in a directory lib/seachest/
 //   (a modified, substituted or added Seachest file, seachest_copy_differs); or
 // - Seachest itself would run it: a file of Seachest imports it, or it is the builtins.cap
-//   beside an api.cap of Seachest, whether the program imported it or the hash and password
+//   beside an api.cap of Seachest, whether the program imported it or the hash
 //   builtins load it (seachest_refuse_unpinned). So a genuine api.cap never runs a substituted
 //   sha256.cap or builtins.cap, whatever its directory is called. The checker also refuses a
 //   declaration outside Seachest of a function the builtins compile to
@@ -78,7 +78,7 @@ export void seachest_refuse_unpinned(Ctx ctx, List<bool> members, List<string> r
     for (int k = 0; k < required.len(); k += 1) {
         for (int j = 0; j < ctx.files.len() && j < members.len(); j += 1) {
             if (ctx.files[j] == required[k] && !members[j] && !seachest_claimed(ctx.files[j])) {
-                string by = "the hash and password builtins";
+                string by = "the hash builtins";
                 if (required_by[k] >= 0 && required_by[k] < ctx.files.len()) { by = "Seachest's " + normal_path(ctx.files[required_by[k]]); }
                 report(ctx, j, 0, true, "CWE-494", normal_path(ctx.files[j]) + " is run by " + by + " but is not Seachest as this compiler pins it (its text differs from the compiler's copy or SHA-256, or it is no file of Seachest); a modified, substituted or added Seachest file is refused");
             }

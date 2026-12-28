@@ -232,7 +232,7 @@ def main():
         with open(mp2) as f:
             for line in f:
                 h, _, name = line.strip().partition(" ")
-                if name == "seachest_builtin_needs_rehash":
+                if name == "seachest_builtin_hash_verify":
                     addr2 = int(h, 16)
         with open(exe2, "rb") as f:
             image = bytearray(f.read())
