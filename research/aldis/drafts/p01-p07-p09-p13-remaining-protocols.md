@@ -112,6 +112,11 @@ are. Here the phone knows beforehand whose key to expect, so it refuses everybod
 *Removing it.* The owner takes it off, or the list does: the conversation ends, and so does an invitation
 still out. It can't write again until the owner chooses it again. The keys of step 1 are erased.
 
+*When the phone's list is past its end date*, after weeks offline for example, the phone can't know who has
+been taken off. So nothing from an organization rings or is shown, and none can be chosen, until a newer
+issue arrives. The conversations are kept, not ended: what came in the meantime is shown if the
+organization is still listed, and a notice whose own end time has passed is not.
+
 *What it does not do.* It doesn't tell the organization which customer this is; the owner says so in the
 conversation, or not at all. Anybody can put an envelope in a letterbox, so an organization must stand being
 flooded with them. The identity of step 1 is in no log (P3), since nobody but the organization has any use
