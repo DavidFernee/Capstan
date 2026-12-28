@@ -98,7 +98,8 @@ soft. Colours are sRGB.
 
 Not there yet: the keyboard (nor has the Linux client one) and more than one window. Command-Q and Command-W close the window. While the
 user drags an edge, the last frame is stretched. On a Mac it has
-been opened, drawn in and closed by the program itself; clicks, the wheel and a new size were tried only in the stand-in.
+been opened and closed, drawn at a Retina screen's full detail (28 December 2026), clicked in, and its slider moved; the
+wheel, a new size and another screen were tried only in the stand-in.
 
 ## Actors
 
