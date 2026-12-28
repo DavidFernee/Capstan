@@ -1,4 +1,5 @@
 import CapstanVerification.Source.DirectTail
+import CapstanVerification.Compiler.Direct.Correct
 
 /-!
 The direct backend's own source, last part: the checks of `ccam_direct_elf_with_record`, and the theorem about the
@@ -381,6 +382,31 @@ theorem direct_ok (P : ProgIs h fl as fs) (hp : Plain fs) (hl : ∀ f ∈ fs, La
   | next => exact Gives.mono (g4.trans C.grows) fin hy
   | brk => trivial
   | cont => trivial
+
+/-- What the bytes of a program file for `P` do when a process starts from them. -/
+structure Works (P : Ccam.Program) (o : Direct.Options) (file : List Byte) : Prop where
+  /-- The program is valid CCAM, so its meaning is defined. -/
+  valid : Valid P
+  /-- Under these limits CCAM gives the program one outcome, after some number of steps. -/
+  outcome : ∃ out k, Direct.Ends P (Direct.limits o) out k
+  /-- The process ends, and shows that outcome and that number of steps. -/
+  ends : ∀ E s, Direct.Started file Direct.room E s → ∀ out k, Direct.Ends P (Direct.limits o) out k →
+    ∃ n st w, Direct.run E n s = some (.exit st w) ∧ Direct.Shows P o E.answer out k st w
+  /-- However it ends, it shows CCAM's outcome; it never faults. -/
+  only : ∀ E s, Direct.Started file Direct.room E s → ∀ n r, Direct.run E n s = some r →
+    ∃ out k st w, r = .exit st w ∧ Direct.Ends P (Direct.limits o) out k ∧ Direct.Shows P o E.answer out k st w
+
+theorem Filed.works {P : Ccam.Program} {o : Direct.Options} {file : List Byte} (F : Filed P o file) : Works P o file := by
+  obtain ⟨V, T, rfl⟩ := F
+  exact ⟨V, Direct.ends_total P o, fun _ _ hs _ _ he => Direct.elf_correct V T hs he, fun _ _ hs _ _ hr => Direct.elf_refines V T hs hr⟩
+
+/-- **The direct backend is correct, from its source to the running process.** Given records that hold a CCAM v0.1 program,
+whenever `ccam_direct_elf_with_record` returns and answers `ok`, a process started from its bytes ends with CCAM's
+outcome and step count, and in no other way. -/
+theorem direct_backend_correct (P : ProgIs h fl as fs) (hp : Plain fs) (hl : ∀ f ∈ fs, Latin f.name) (entry steps : Int) (rec : Bool)
+    (n : Nat) : Ok (callN program n "ccam_direct_elf_with_record" [.ref fl, .int entry, .int steps, .bool rec] h)
+      (Gives h (Works (decode fs entry) ⟨rec, steps.toNat⟩)) :=
+  (direct_ok P hp hl entry steps rec n).mono fun _ => Gives.mono (.refl h) fun _ => Filed.works
 end
 
 end CapstanVerification.Source
