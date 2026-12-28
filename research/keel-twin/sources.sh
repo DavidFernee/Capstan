@@ -20,7 +20,7 @@ VEHICLES="$DRAWING $N/lib/land/ride.cap $N/lib/land/running.cap $N/lib/land/plat
 # Demining machines and search robots: how they work needs only the physics engine, how they look only the vehicles' drawing.
 ROBOT_ENGINE_="$N/lib/science/real.cap"; for f in number solid body contact solve joint world; do ROBOT_ENGINE_="$ROBOT_ENGINE_ research/keel-physics/lib/$f.cap"; done
 ROBOT_WORK="$ROBOT_ENGINE_ $N/robots/register.cap $N/robots/rotor.cap $N/robots/going.cap $N/robots/hectare.cap"
-ROBOTS="$VEHICLES $N/robots/register.cap $N/robots/rotor.cap $N/robots/looks.cap $N/robots/walkers.cap"
+ROBOTS="$VEHICLES $N/robots/register.cap $N/robots/rotor.cap $N/robots/looks.cap $N/robots/walkers.cap $N/robots/inlane.cap"
 # Uniforms, from #1225. Its files find one another by $N, so they are named in full here.
 O=research/keel-cloth/lib
 UNIFORMS="$O/fabric.cap $O/finery.cap $O/weather.cap $O/shape.cap $O/cloth.cap $O/wearer.cap $O/bra.cap $O/lower.cap $O/swim.cap $O/outfit.cap $O/gown.cap $O/great_gowns.cap $O/photo.cap $O/uniform.cap $O/uniform_1917.cap $O/complexion.cap $O/draw.cap"

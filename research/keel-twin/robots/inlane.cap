@@ -1,0 +1,136 @@
+// Digital twins: robots/inlane. Where four machines are on one minefield at each moment, each kept inside its own lane.
+//
+//   Worker k=in_lane(country,FIELD_HUSKY,t);        t: thousandths of a second        k.parts    k.flail, k.axle for the MV-4
+//
+// THE RULE, the robot library's too: a searched lane is 1 m wide. Whatever touches the ground, wheels and feet, stays within it, behind the detector and
+// so on ground already searched, also while it steps aside. The detector goes 10 cm past each edge and no further. The tape lies where the searched
+// ground ends, 60 cm from the middle, and nothing crosses it. A flail's strip is as broad as the machine, with a hand's breadth to spare.
+// programs/robot_lane_checks holds every corner of every machine to this.
+export const int FIELD_FLAIL = 0;
+export const int FIELD_LIBRARY = 1;
+export const int FIELD_HUSKY = 2;
+export const int FIELD_SPOT = 3;
+export const int LANE_HALF = 500;
+export const int LANE_SEARCHED = 600;                  // from the middle to the tape's near edge
+export const int LANE_FLAIL = 1150;                    // the same, for the MV-4
+const int INLANE_RING = 120;                           // from the detector's middle to its outer edge, rounded up
+const int INLANE_ROW = 50;                             // mm from one row to the next
+const int INLANE_AHEAD = -300;                         // where a strip's first row lies, from the robot's front
+const int INLANE_SPEED = 300;                          // mm/s, as the library's arm goes
+const int INLANE_ROLLS = 1000;                         // thousandths of a second to roll on by a strip
+const int INLANE_STEPS = 1400;                         // to step half a metre aside
+const int INLANE_ASIDE = 250;                          // a legged robot stands so far to each side of the middle
+// The middle of each lane.
+export int lane_z(int which) {
+    if (which == FIELD_LIBRARY) { return -4300; }
+    if (which == FIELD_HUSKY) { return -2500; }
+    if (which == FIELD_SPOT) { return -700; }
+    return 2900;
+}
+export int lane_tape(int which) {
+    if (which == FIELD_FLAIL) { return LANE_FLAIL; }
+    return LANE_SEARCHED;
+}
+export int lane_body(int which) {
+    if (which == FIELD_LIBRARY) { return SEARCHERS; }
+    if (which == FIELD_HUSKY) { return SEARCH_HUSKY; }
+    return SEARCH_SPOT;
+}
+int inlane_eased(int t, int long_) {
+    int f = m_clamp(t * 1024 / long_, 0, 1024);
+    return f * f / 1024 * (3072 - f * 2) / 1024;
+}
+// The detector in the third part of a strip that is under way: from side to side, and on by a row at each end. half: how far its middle goes to a side.
+P3 inlane_sweep(int t, int row, int half, bool from_far) {
+    int k = m_min(t / row, 2);
+    int f = m_min(t - k * row, row);
+    int z = half - half * 2 * f / row;
+    if (k % 2 == 1) { z = -z; }
+    if (from_far) { z = -z; }
+    int on = k * INLANE_ROW + INLANE_ROW * m_max(f - row * 9 / 10, 0) * 10 / row;
+    return p3(INLANE_AHEAD - m_min(on, (k + 1) * INLANE_ROW), 45, z);
+}
+export struct Inlane {
+    int x;                                             // of its middle
+    int z;                                             // to a side of the lane's middle
+    Carriage how;
+}
+// Wheels: it stays in the middle, sweeps three rows right across, and rolls on by a strip under a detector that stays where it is.
+Inlane rolls_(int t, int tyre) {
+    int half = LANE_SEARCHED - INLANE_RING;
+    int row = half * 2 * 1000 / INLANE_SPEED;
+    int round_ = row * 3 + INLANE_ROLLS;
+    int n = t / round_;
+    int u = t % round_;
+    Carriage p = stands_by();
+    p.reach = inlane_sweep(m_min(u, row * 3), row, half, n % 2 == 1);
+    int go = INLANE_ROW * 3 * inlane_eased(u - row * 3, INLANE_ROLLS) / 1024;
+    p.reach.x += go;
+    int gone = n * INLANE_ROW * 3 + go;
+    p.turns = gone * 652 / tyre;                                                       // 4096 to a turn
+    return new Inlane{x: -gone, z: 0, how: p};
+}
+// Where a foot is, of the whole way, 1/1024: feet at opposite corners go together, each pair twice.
+int inlane_foot(int f, int pair) {
+    int q = f / 256;
+    int part = (f % 256) * 2;
+    if (f >= 1024) { return 1024; }
+    if (q % 2 == pair) { return q / 2 * 512 + part; }
+    return (q + 1 - pair) / 2 * 512;
+}
+// Legs: it stands a quarter of a metre to one side, sweeps that half of the lane, steps across, sweeps the other, and steps back and on.
+Inlane walks_(int t) {
+    int half = LANE_SEARCHED - INLANE_RING - INLANE_ASIDE;
+    int row = half * 2 * 1000 / INLANE_SPEED;
+    int one = row * 3 + INLANE_STEPS;
+    int n = t / one;
+    int u = t % one;
+    int side = 1 - n % 2 * 2;
+    int strip = n / 2 * INLANE_ROW * 3;
+    Carriage p = stands_by();
+    p.reach = inlane_sweep(m_min(u, row * 3), row, half, false);
+    int x = 0 - strip;
+    int z = INLANE_ASIDE * side;
+    if (u > row * 3) {
+        int v = u - row * 3;
+        int dz = -INLANE_ASIDE * 2 * side;
+        int dx = 0;
+        if (side < 0) { dx = -INLANE_ROW * 3; }
+        // The detector is lifted and goes straight to where the next half begins.
+        P3 last = p_add(p.reach, x, 0, z);
+        P3 next = p3(x + dx + INLANE_AHEAD, 45, z + dz + half);
+        int e = inlane_eased(v, INLANE_STEPS);
+        P3 held = p3(last.x + (next.x - last.x) * e / 1024, 45 + 90 * m_sin(e * 2) / 16384, last.z + (next.z - last.z) * e / 1024);
+        int f = m_clamp((v - 200) * 1024 / 1000, 0, 1024);
+        for (int i = 0; i < 4; i += 1) {
+            int pair = (i / 2 + i) % 2;
+            int to = inlane_foot(f, pair);
+            int up = 0;
+            if (f > 0 && f < 1024 && f / 256 % 2 == pair) { up = 60 * m_sin((f % 256) * 8) / 16384; }
+            p.feet.push(p3(dx * (to - f) / 1024, up, dz * (to - f) / 1024));
+        }
+        x += dx * f / 1024;
+        z += dz * f / 1024;
+        p.reach = p_add(held, -x, 0, -z);
+    }
+    return new Inlane{x: x, z: z, how: p};
+}
+// Each starts part of the way through a strip, so that they do not all do the same at once.
+export Inlane lane_place(int which, int t) {
+    if (which == FIELD_LIBRARY) { return rolls_(t + 2000, 120); }
+    if (which == FIELD_HUSKY) { return rolls_(t + 5200, 166); }
+    return walks_(t + 1500);
+}
+export int lane_flail_x(int past) { return 2600 - past; }
+export Worker in_lane(Country g, int which, int t) {
+    if (which == FIELD_FLAIL) {
+        int past = flails(clearer(CLEAR_MV4), digging(SOIL_LIGHT), 200).speed * t / 1000;
+        Worker m = machine_gone(CLEAR_MV4, WHIRL_APART, past, 255);                    // lowered so that its tips go 200 mm deep
+        m.stands_at(g, lane_flail_x(past), lane_z(which), 0);
+        return m;
+    }
+    Inlane p = lane_place(which, t);
+    Worker k = walker(lane_body(which), p.how);
+    k.stands_at(g, p.x, lane_z(which) + p.z, 0);
+    return k;
+}

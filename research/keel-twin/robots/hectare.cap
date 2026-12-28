@@ -77,12 +77,13 @@ export Shift beats(Clearer m, int soil, int deep) {
         moving: moving / 60,
         working: work / 60, signals: 0, tending: tending / 60, litres: (work + moving) * m.fuel / 36000};
 }
-// Seconds for its body to go half a metre sideways and settle, twice for each strip. Legs step sideways. Wheels that cannot must turn, go, and turn back.
+// Seconds that a body spends moving for each strip. Legs step half a metre aside and back, for the arm to work from two places as it does in the robot
+// library. Wheels cannot: a Husky is 0.67 m broad, and would leave a lane 1 m wide if it turned. It keeps to the middle, its arm reaches both edges
+// from there (robots/inlane checks that it can), and it only rolls on to the next strip.
 export int robot_shifts(Searcher r) {
     int speed = robot_less(r.quickest / 2, 500);                                       // near a tape line nobody hurries: supposed
-    int t = 500 / speed + ROBOT_SETTLES;
-    if (!r.legs) { t += 4; }                                                           // two quarter turns, at 45 degrees a second: supposed
-    return t;
+    if (!r.legs) { return robot_more(ARM_STRIP_MM / speed, 1) + ROBOT_SETTLES; }
+    return (500 / speed + ROBOT_SETTLES) * 2;
 }
 export Shift searches(Searcher r, int signals) {
     int strips = HECTARE_SIDE * 1000 / ARM_STRIP_MM + 1;
@@ -97,7 +98,7 @@ export Shift searches(Searcher r, int signals) {
     for (int lane = 0; lane < HECTARE_SIDE; lane += 1) {
         for (int i = 0; i < strips; i += 1) {
             int t = ARM_STRIP_SECONDS;
-            int go = robot_shifts(r) * 2;
+            int go = robot_shifts(r);
             int dig = 0;
             due += signals;
             while (due >= HECTARE_SIDE * strips) {
@@ -105,7 +106,7 @@ export Shift searches(Searcher r, int signals) {
                 dig += ARM_SIGNAL_SECONDS;
             }
             if (left < t + go + dig) {
-                // back to the start of the lane and out again, over ground it has searched
+                // back out of the lane and in again, over ground it has searched: a Husky backs out, as it has no room to turn
                 int walk = i * ARM_STRIP_MM * 2 / robot_less(r.quickest / 2, 1000);
                 moving += walk;
                 tending += fill;

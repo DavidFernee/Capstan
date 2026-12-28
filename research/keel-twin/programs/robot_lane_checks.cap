@@ -1,0 +1,81 @@
+// Checks that each of the four machines of robot_film stays in its lane, at every tenth of a second of the film: every corner of everything drawn.
+int lane_right(string name, bool ok, string said) {
+    if (ok) {
+        println("PASS: " + name + ": " + said);
+        return 0;
+    }
+    println("FAIL: " + name + ": " + said);
+    return 1;
+}
+struct Wide {
+    int all_;                                          // the furthest that anything is from the lane's middle, mm
+    int ground;                                        // the same, of what touches the ground
+    int front;                                         // the foremost place where it touches
+}
+void lane_corners(Wide w, Soup s, Country g, int middle, bool body) {
+    List<int> t = s.t;
+    for (int k = 3; k < t.len(); k += 18) {
+        for (int j = 0; j < 3; j += 1) {
+            int o = k + j * 5;
+            int off = m_abs(t[o + 2] - middle);
+            w.all_ = m_max(w.all_, off);
+            if (body && t[o + 1] - g.height(t[o], t[o + 2]) < 20) {
+                w.ground = m_max(w.ground, off);
+                w.front = m_min(w.front, t[o]);
+            }
+        }
+    }
+}
+int main() {
+    Country g = land(sea(700, 900), 60000, 330);
+    List<string> names = new List<string>();
+    names.push("MV-4");
+    names.push("the library's robot");
+    names.push("Husky");
+    names.push("Spot");
+    int bad = 0;
+    int n = 0;
+    for (int i = 0; i < 4; i += 1) {
+        Wide w = new Wide{all_: 0, ground: 0, front: MAX_POS};
+        int behind = MAX_POS;
+        int short_ = 0;
+        int swept = 0;
+        int by = 100;
+        if (i == FIELD_FLAIL) { by = 3000; }                                           // it goes straight on: any moment is like any other
+        for (int t = 0; t <= 12000; t += by) {
+            Worker k = in_lane(g, i, t);
+            w.front = MAX_POS;
+            for (int q = 0; q < k.parts.len(); q += 1) { lane_corners(w, k.parts[q], g, lane_z(i), q == 0); }
+            if (i == FIELD_FLAIL) {
+                lane_corners(w, k.flail, g, 0, false);                         // kept about its own axle, which is over the middle
+                continue;
+            }
+            Inlane p = lane_place(i, t);
+            // Ground behind the detector's ring has been searched, all of the lane's breadth, up to where this strip began.
+            int begun = p.x - k.length / 2 + p.how.reach.x;
+            behind = m_min(behind, w.front - begun);
+            short_ = m_max(short_, robot_short(lane_body(i), p.how.reach));
+            swept = m_max(swept, m_abs(p.z + p.how.reach.z) + 105);
+        }
+        bad += lane_right(names[i] + " and the tape", w.all_ <= lane_tape(i),
+            $"nothing of it is further than {w.all_} mm from the lane's middle; the tape is at {lane_tape(i)}");
+        n += 1;
+        if (i == FIELD_FLAIL) {
+            int half = clearer(CLEAR_MV4).width / 2;
+            bad += lane_right(names[i] + " on beaten ground", w.ground > 0 && w.ground <= half,
+                $"its tracks reach {w.ground} mm from the middle, its flail {half}");
+            n += 1;
+            continue;
+        }
+        bad += lane_right(names[i] + " on the ground", w.ground > 0 && w.ground <= LANE_HALF,
+            $"it touches the ground up to {w.ground} mm from the middle; the lane's edge is at {LANE_HALF}");
+        bad += lane_right(names[i] + " on searched ground", behind > 105 + 150,
+            $"its foremost touch is {behind} mm behind the detector's middle");
+        bad += lane_right(names[i] + " searches the whole lane", swept >= LANE_HALF && short_ == 0,
+            $"out to {swept} mm on each side, and its arm falls {short_} mm short");
+        n += 3;
+    }
+    println($"{n - bad} passed, {bad} failed");
+    if (bad > 0) { return 1; }
+    return 0;
+}

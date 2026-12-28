@@ -2,15 +2,10 @@
 //   robot_film WHICH FIRST LAST STEP SAMPLES ACROSS       writes f00000.png ...      FIRST, LAST, STEP: thousandths of a second, to 12000
 //   WHICH 0 the MV-4, 1 the library's robot, 2 Husky, 3 Spot, each from a camera of its own; 4 all of them together
 //
-// In real time, at the speeds the twins work at (robots/rotor, robots/hectare) and the library's arm (0.3 m/s, rows 5 cm apart). Nothing lies in the
+// In real time, at the speeds the twins work at (robots/rotor, robots/hectare) and the library's arm (0.3 m/s, rows 5 cm apart), each inside its lane (robots/inlane). Nothing lies in the
 // ground here and nothing goes off: what is shown is how they go about it. Nobody is in the picture: people keep
 // well away while a flail works, and all four are worked from a distance.
-const int FILM_FLAIL_Z = 2900;
-const int FILM_LIBRARY_Z = -4300;
-const int FILM_HUSKY_Z = -2500;
-const int FILM_SPOT_Z = -700;
 const int FILM_SHUTTER = 40;                           // thousandths of a second
-const int FILM_ROW = 1467;                             // a row of 44 cm at 0.3 m/s, thousandths of a second
 int film_number(Tainted a, int most) {
     for (int i = 0; i <= most; i += 1) { if (a == $"{i}") { return i; } }
     return -1;
@@ -39,25 +34,23 @@ Soup film_tilled(Country g, int z, int half, int x0, int x1) {
     }
     return s;
 }
-// Red-topped pegs and white tape along both sides of a lane.
-void film_lane(Soup s, Country g, int z, int half) {
+// White tape lying on the ground along both sides of a lane, just outside what may be used, with low red-topped pegs through it. Low, so that from
+// above it hides nothing, and nobody has to guess whether a wheel is over it.
+void film_lane(Soup s, Country g, int which) {
     for (int side = -1; side <= 1; side += 2) {
-        int w = z + half * side;
-        P3 last = p3(0, 0, 0);
+        int near = lane_z(which) + (lane_tape(which) + 2) * side;
+        int far = near + 44 * side;
+        for (int i = -40; i < 40; i += 1) {
+            int x = i * 200;
+            int y = x + 200;
+            quad(s, 0, CLOTH, 0xE6E6E0, p3(x, g.height(x, near) + 9, near), p3(y, g.height(y, near) + 9, near),
+                p3(y, g.height(y, far) + 9, far), p3(x, g.height(x, far) + 9, far), 0, 0, 9, 9);
+        }
         for (int i = -4; i <= 4; i += 1) {
-            int x = i * 2000;
-            P3 o = p3(x, g.height(x, w), w);
-            tube(s, PAINT, 0xE8E8E4, p_add(o, 0, -30, 0), p_add(o, 0, 190, 0), 11, 11, 10, true);
-            tube(s, PAINT, 0xC01A14, p_add(o, 0, 190, 0), p_add(o, 0, 270, 0), 12, 12, 10, true);
-            P3 tie = p_add(o, 0, 170, 0);
-            if (i > -4) {
-                P3 low = p_add(p_mix(last, tie, 1, 2), 0, -26, 0);
-                quad(s, 0, CLOTH, 0xE6E6E0, p_add(last, 0, -14, 0), p_add(low, 0, -14, 0), p_add(low, 0, 14, 0), p_add(last, 0, 14, 0),
-                    0, 0, 9, 9);
-                quad(s, 0, CLOTH, 0xE6E6E0, p_add(low, 0, -14, 0), p_add(tie, 0, -14, 0), p_add(tie, 0, 14, 0), p_add(low, 0, 14, 0), 0,
-                    0, 9, 9);
-            }
-            last = tie;
+            int w = near + 22 * side;
+            P3 o = p3(i * 2000, g.height(i * 2000, w), w);
+            tube(s, PAINT, 0xE8E8E4, p_add(o, 0, -30, 0), p_add(o, 0, 70, 0), 12, 12, 10, true);
+            tube(s, PAINT, 0xC01A14, p_add(o, 0, 70, 0), p_add(o, 0, 120, 0), 13, 13, 10, true);
         }
     }
 }
@@ -69,99 +62,25 @@ Soup film_grass(Country g, int from, int to) {
     s.next = all_.next;
     for (int k = 0; k < t.len(); k += 18) {
         int z = t[k + 5];
-        bool lane = m_abs(z - FILM_FLAIL_Z) < 1250 || m_abs(z - FILM_LIBRARY_Z) < 620 || m_abs(z - FILM_HUSKY_Z) < 620
-            || m_abs(z - FILM_SPOT_Z) < 620;
+        bool lane = false;
+        for (int i = 0; i < 4; i += 1) { if (m_abs(z - lane_z(i)) < lane_tape(i) + 90) { lane = true; } }
         if (lane && m_abs(t[k + 3]) < 9000) { continue; }
         for (int j = 0; j < 18; j += 1) { s.t.push(t[k + j]); }
     }
     return s;
 }
-// Where the detector is while it goes over so much of the lane, row after row.
-P3 film_sweep(int t, int half, int row, int first) {
-    int k = t / row;
-    int f = t % row;
-    int z = half - half * 2 * f / row;
-    if (k % 2 == 1) { z = -z; }
-    int on = first - k * 50;
-    if (f > row * 9 / 10) { on -= 50 * (f - row * 9 / 10) * 10 / row; }
-    return p3(on, 45, z);
-}
-int film_eased(int t, int long_) {
-    int f = m_clamp(t * 1024 / long_, 0, 1024);
-    return f * f / 1024 * (3072 - f * 2) / 1024;
-}
-Worker film_robot(Country g, int which, int t) {
-    Carriage p = stands_by();
-    int x = 0;
-    int z = 0;
-    int turned = 0;
-    if (which == 1) {
-        // Its own simulation gives it no body to drive: it stands, and its arm reaches across the whole lane.
-        p.reach = film_sweep(t, 430, 2867, -290);
-        z = FILM_LIBRARY_Z;
-    }
-    if (which == 2) {
-        z = FILM_HUSKY_Z + 250;
-        int sweep = FILM_ROW * 3;
-        if (t < sweep) {
-            p.reach = film_sweep(t, 220, FILM_ROW, -300);
-        } else {
-            int u = t - sweep;
-            turned = film_eased(u, 2000) - film_eased(u - 3000, 2000);
-            int go = 500 * film_eased(u - 2000, 1000) / 1024;
-            z -= go;
-            p.turns = go * 652 / 166;
-            p.reach = p3(-330, 45 + 190 * (film_eased(u, 500) - film_eased(u - 5300, 600)) / 1024, 0);
-            if (u > 6000) { p.reach = film_sweep(u - 6000, 220, FILM_ROW, -300); }
-        }
-    }
-    if (which == 3) {
-        z = FILM_SPOT_Z + 250;
-        int sweep = FILM_ROW * 3;
-        p.reach = film_sweep(t, 220, FILM_ROW, -300);
-        if (t >= sweep) {
-            // two steps to its side
-            int u = t - sweep;
-            int go = m_clamp(u, 0, 1000);
-            z -= go / 2;
-            if (u < 1000) {
-                p.stride = (u * 8192 / 1000) & 4095;
-                p.aside = -250;
-            }
-            p.reach = p3(-330, 45 + 150 * (film_eased(u, 400) - film_eased(u - 1300, 600)) / 1024, 0);
-            if (u > 2000) { p.reach = film_sweep(u - 2000, 220, FILM_ROW, -300); }
-            int v = u - 2000 - sweep;
-            if (v > 0) { p.reach = p3(-330, 45 + 150 * film_eased(v, 400) / 1024, 0); }
-            if (v > 0 && v < 1000) {
-                p.stride = (v * 8192 / 1000) & 4095;
-                p.aside = 250;
-            }
-            if (v > 0) { z += m_clamp(v, 0, 1000) / 2; }
-        }
-    }
-    int body = SEARCH_SPOT;
-    if (which == 1) { body = SEARCHERS; }
-    if (which == 2) { body = SEARCH_HUSKY; }
-    Worker k = walker(body, p);
-    k.stands_at(g, x, z, turned);
-    return k;
-}
 // What moves, at this moment: its own scenes, and some of the places they reach.
 void film_adds(List<Spin> moving, List<P3> places, Country g, int which, int t) {
     if (which > 0) {
-        Worker k = film_robot(g, which, t);
+        Worker k = in_lane(g, which, t);
         for (int i = 0; i < k.parts.len(); i += 1) { places_of(places, k.parts[i], 5); }
         if (let s = scene(k.parts)) { moving.push(spin(s, p3(0, 0, 0), p3(0, 16384, 0), p3(16384, 0, 0), 0, 0)); }
         return;
     }
     Pace p = flails(clearer(CLEAR_MV4), digging(SOIL_LIGHT), 200);
-    int past = p.speed * t / 1000;
-    int x = 2600 - past;
-    int down = 255;                                                                    // so that its tips go 200 mm deep
-    Worker k = machine_gone(CLEAR_MV4, WHIRL_APART, past, down);
-    k.stands_at(g, x, FILM_FLAIL_Z, 0);
+    Worker k = in_lane(g, FIELD_FLAIL, t);
     List<Soup> earth = new List<Soup>();
-    earth.push(film_tilled(g, FILM_FLAIL_Z, 880, k.axle.x + 60, 2600));
+    earth.push(film_tilled(g, lane_z(FIELD_FLAIL), 880, k.axle.x + 60, 2600));
     for (int i = 0; i < k.parts.len(); i += 1) { places_of(places, k.parts[i], 9); }
     places_of(places, earth[0], 9);
     if (let s = scene(k.parts)) {
@@ -186,7 +105,7 @@ void film_dust(List<Puff> dust, Country g, int t) {
         int age = (t + life - born) % life;
         int then = t - age;
         int x = 2600 - 1504 - 750 - p.speed * then / 1000 - 300 + dice(i, then / 100 + 50) * 500 / 1023 + age * 45 / 100;
-        int z = FILM_FLAIL_Z - 900 + dice(i + 90, then / 100 + 50) * 1800 / 1023 + age * 8 / 100;
+        int z = lane_z(FIELD_FLAIL) - 900 + dice(i + 90, then / 100 + 50) * 1800 / 1023 + age * 8 / 100;
         int size = 240 + age * 45 / 100;
         dust.push(new Puff{at_: p3(x, g.height(x, z) + size * 6 / 10 + age * 12 / 100, z), size: size,
             deep: 230 * (life - age) / life * m_min(age, 300) / 300});
@@ -211,29 +130,26 @@ int main() {
             still.push(scrub(g, 1000 + i * 90, 1090 + i * 90));
         }
         Soup lanes = soup();
-        film_lane(lanes, g, FILM_FLAIL_Z, 1200);
-        film_lane(lanes, g, FILM_LIBRARY_Z, 580);
-        film_lane(lanes, g, FILM_HUSKY_Z, 580);
-        film_lane(lanes, g, FILM_SPOT_Z, 580);
+        for (int i = 0; i < 4; i += 1) { film_lane(lanes, g, i); }
         still.push(lanes);
-        still.push(film_tilled(g, FILM_FLAIL_Z, 880, 2600, 9000));
-        P3 e = p3(-5200, 1750, FILM_FLAIL_Z - 5200);
-        P3 to = p3(500, 520, FILM_FLAIL_Z);
+        still.push(film_tilled(g, lane_z(FIELD_FLAIL), 880, 2600, 9000));
+        P3 e = p3(-5600, 2900, lane_z(FIELD_FLAIL) - 4300);
+        P3 to = p3(500, 520, lane_z(FIELD_FLAIL));
         int fov = 560;
         if (which == 1) {
-            e = p3(-1750, 1050, FILM_LIBRARY_Z - 1900);
-            to = p3(-150, 300, FILM_LIBRARY_Z);
+            e = p3(-2600, 1850, lane_z(FIELD_LIBRARY) - 1350);
+            to = p3(-400, 220, lane_z(FIELD_LIBRARY));
         }
         if (which == 2) {
-            e = p3(-1900, 1100, FILM_HUSKY_Z - 2200);
-            to = p3(-120, 260, FILM_HUSKY_Z);
+            e = p3(-2900, 2000, lane_z(FIELD_HUSKY) - 1500);
+            to = p3(-420, 200, lane_z(FIELD_HUSKY));
         }
         if (which == 3) {
-            e = p3(-1900, 1050, FILM_SPOT_Z - 2200);
-            to = p3(-120, 340, FILM_SPOT_Z);
+            e = p3(-2700, 1950, lane_z(FIELD_SPOT) - 1500);
+            to = p3(-330, 260, lane_z(FIELD_SPOT));
         }
         if (which == 4) {
-            e = p3(-6400, 2700, -7400);
+            e = p3(-6000, 4000, -7000);
             to = p3(300, 200, -500);
         }
         e.y = e.y + g.height(e.x, e.z);

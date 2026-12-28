@@ -229,12 +229,15 @@ Six machines that beat the ground ahead of a clearance team (DOK-ING MV-4, Bozen
 | `robots/going` | The same machines in [Keel's engine](../keel-physics/README.md): driving, climbing, turning, chains swinging, a clod being struck |
 | `robots/hectare` | A hundred metres by a hundred, worked by each in turn with its turns, fuel, batteries and worn hammers |
 | `robots/looks`, `robots/walkers` | Their outsides. `worker(i, how)` gives any of them, to be stood in a field |
+| `robots/inlane` | Where four of them are at each moment on one minefield, each inside its own lane |
 
 **What it says.** Sizes: all ten are drawn within a hundredth or 15 mm of what is published. A machine with a grip of 0.7 climbs 34 degrees in the engine, where atan 0.7 is 35.0. Chains stand straight out at 700 turns a minute, their hammers at 29.6 m/s against 30.1 by hand.
 
 **How well the flail model does: moderately.** Nothing in it was fitted. Of 22 rates that makers or the catalogue claim, it comes within 35 per cent of 14. In heavy soil it lets small machines go far too fast (Digger 2 by 278 per cent), and it gives the Bozena 5 less than half of its claim in light soil, which would need a bite of 61 mm a turn. Hand sums against some of the claims were done before it was written.
 
-**The same hectare**, light soil, 200 mm deep: from 6.1 hours (D-250) to 7.7 (Aardvark), or 1,290 to 1,630 m2 an hour over all. The small robots with [the robot library's](../keel-robot/README.md) arm search 9 to 11 m2 an hour where nothing is found, and 8.4 to 9.9 with 900 signals in the hectare, each taking the arm about 7 minutes. The arm sets that pace and not the robot: it alone would do 12.8.
+**The same hectare**, light soil, 200 mm deep: from 6.1 hours (D-250) to 7.7 (Aardvark), or 1,290 to 1,630 m2 an hour over all. The small robots with [the robot library's](../keel-robot/README.md) arm search 10 to 11 m2 an hour where nothing is found, and 9.1 to 10.1 with 900 signals in the hectare, each taking the arm about 7 minutes. The arm sets that pace and not the robot: it alone would do 12.8.
+
+**Nothing leaves its lane.** A searched lane is 1 m wide. Whatever touches the ground stays within it, on ground already searched; the detector goes 10 cm past each edge; the tape lies where the searched ground ends, 60 cm from the middle, and nothing crosses it. `programs/robot_lane_checks` holds every corner of the four machines to that at every tenth of a second of the film (14 pass). A Husky is 0.67 m broad and cannot turn in such a lane. So it keeps to the middle and its arm reaches both edges from there: the arm's lengths allow it, though the robot library's own arm works from two places side by side, as the legged robots do here by stepping across. An earlier film had Husky turning, and its wheels left the lane.
 
 **These two rates are not alike.** Ground a flail has been over is not cleared until another method has been over it too. A flail gets it ready; it does not finish it.
 

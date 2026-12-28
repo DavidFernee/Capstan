@@ -18,9 +18,10 @@ export struct Carriage {
     int aside;                                         // the same, when it steps to its side
     P3 reach;                                          // where the detector's middle is held: x back from the robot's front, y up, z to a side
     int turns;                                         // of its wheels, 1/4096
+    List<P3> feet;                                     // how far each foot is from where it stands at rest, for a step laid foot by foot; none while it stands
 }
 export Carriage stands_by() {
-    return new Carriage{stride: 0, paces: 0, aside: 0, reach: p3(-330, 45, 0), turns: 0};
+    return new Carriage{stride: 0, paces: 0, aside: 0, reach: p3(-330, 45, 0), turns: 0, feet: new List<P3>()};
 }
 // Where a joint lies between two links, a and b long, from one end to the other, bent towards a side.
 export P3 robot_knee(P3 from, P3 to, int a, int b, P3 side) {
@@ -93,6 +94,7 @@ void robot_legs(Soup s, Legs l, Carriage p) {
         int fz = p.aside * part / 2048;
         P3 hip = p3(x, l.high, l.out * side);
         P3 foot = p3(x - fx, l.shin + fy, l.foot * side + fz);
+        if (i < p.feet.len()) { foot = p_add(foot, p.feet[i].x, p.feet[i].y, p.feet[i].z); }
         P3 knee = robot_knee(hip, foot, l.upper, l.lower, p3(knee_way * 16384, 0, 0));
         turned_z(s, METAL, 0x26282B, hip, nums("0 -1000 900 -1000 1000 -850 1000 850 900 1000 500 1100 0 1100"),
             l.motor, l.thick * 12 / 10 * side, 28);
@@ -104,16 +106,9 @@ void robot_legs(Soup s, Legs l, Carriage p) {
         ball(s, TYRE, 0x1A1A1B, foot, l.shin * 11 / 10, l.shin, l.shin);
     }
 }
-// The library's arm on whatever carries it: a turning base, two links, a wrist, the blade, and the detector's ring held over the ground.
-void robot_arm(Soup s, P3 base, P3 aim) {
-    int blue = 0x2D5B8C;
-    int steel = 0x9DA3A8;
-    int ink = 0x1D1F22;
-    P3 shoulder = p_add(base, 0, 70, 0);
-    tube(s, PAINT, ink, base, p_add(base, 0, 34, 0), 72, 66, 28, true);
-    tube(s, METAL, steel, p_add(base, 0, 34, 0), shoulder, 54, 50, 24, true);
+// Where the arm's wrist is when it holds the detector at a place. The tool leans as far as it must for the wrist to be within reach.
+P3 robot_wrist(P3 shoulder, P3 aim) {
     P3 flat = p_unit(p3(aim.x - shoulder.x, 0, aim.z - shoulder.z));
-    // The tool leans as far as it must for the wrist to be within reach.
     P3 wrist = p3(0, 0, 0);
     for (int lean = 60; lean >= 5; lean -= 5) {
         int c = m_cos(lean * 4096 / 360);
@@ -125,6 +120,18 @@ void robot_arm(Soup s, P3 base, P3 aim) {
             break;
         }
     }
+    return wrist;
+}
+// The library's arm on whatever carries it: a turning base, two links, a wrist, the blade, and the detector's ring held over the ground.
+void robot_arm(Soup s, P3 base, P3 aim) {
+    int blue = 0x2D5B8C;
+    int steel = 0x9DA3A8;
+    int ink = 0x1D1F22;
+    P3 shoulder = p_add(base, 0, 70, 0);
+    tube(s, PAINT, ink, base, p_add(base, 0, 34, 0), 72, 66, 28, true);
+    tube(s, METAL, steel, p_add(base, 0, 34, 0), shoulder, 54, 50, 24, true);
+    P3 flat = p_unit(p3(aim.x - shoulder.x, 0, aim.z - shoulder.z));
+    P3 wrist = robot_wrist(shoulder, aim);
     P3 elbow = robot_knee(shoulder, wrist, ROBOT_ARM_UPPER, ROBOT_ARM_FORE, p3(0, 16384, 0));
     P3 across = p3(-flat.z, 0, flat.x);
     tube(s, PAINT, ink, robot_off(shoulder, across, -62), robot_off(shoulder, across, 62), 50, 50, 24, true);
@@ -264,6 +271,21 @@ P3 shape_library(Soup s, Carriage p) {
     tube(s, PAINT, 0x1D1F22, p3(520, 300, 0), p3(520, 620, 0), 18, 16, 14, true);
     robot_mast(s, p3(520, 600, 0), 130, true);
     return p3(140, 302, 0);
+}
+// How far short of the detector's place the arm falls, mm: nought when it reaches.
+export int robot_short(int i, P3 aim) {
+    P3 base = robot_arm_stands(i);
+    P3 shoulder = p_add(base, 0, 70, 0);
+    return m_max(m_len(p_sub(robot_wrist(shoulder, aim), shoulder)) - ROBOT_ARM_UPPER - ROBOT_ARM_FORE, 0);
+}
+P3 robot_arm_stands(int i) {
+    Soup s = soup();
+    Carriage p = stands_by();
+    if (i == SEARCH_SPOT) { return shape_spot(s, p); }
+    if (i == SEARCH_ANYMAL) { return shape_anymal(s, p); }
+    if (i == SEARCH_B2) { return shape_b2(s, p); }
+    if (i == SEARCH_HUSKY) { return shape_husky(s, p); }
+    return shape_library(s, p);
 }
 export Worker walker(int i, Carriage p) {
     Soup s = soup();
