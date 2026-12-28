@@ -41,7 +41,7 @@ struct FaceShaper_ { List<int> was;List<int> at;
     int x(int i){return self.at[i*3];} int y(int i){return self.at[i*3+1];} int z(int i){return self.at[i*3+2];}
     // The marks about mark i move, tenths of a millimetre, half as much some `wide` millimetres off, dying away. On both sides alike: dx is outward.
     // The jaw and all that hangs from it goes in or out to the sides together.
-    void under(int i,int wide,int dx){int cy=self.was[i*3+1];for(int v=0;v<self.was.len();v+=3){int x=self.was[v];int y=self.was[v+1]-cy;int w=m_clamp((wide*MARK_-y)*1000/(wide*MARK_),0,1000);w=w*w/1000*(3000-2*w)/1000;int side=m_clamp(x*1000/(48*MARK_),-1000,1000);self.at[v]=self.at[v]+dx*MARK_/10*w/1000*side/1000;}}
+    void under(int i,int wide,int dx){int cy=self.was[i*3+1];for(int v=0;v<self.was.len();v+=3){int x=self.was[v];int y=self.was[v+1]-cy;int w=m_clamp((wide*MARK_-y)*1000/(wide*MARK_),0,1000);w=w*w/1000*(3000-2*w)/1000;int side=m_clamp((m_abs(x)-14*MARK_)*1000/(34*MARK_),0,1000);if(x<0){side=-side;}self.at[v]=self.at[v]+dx*MARK_/10*w/1000*side/1000;}}
     // The whole mouth up or down, tenths of a millimetre, corners and all: from the base of the nose, which stays, to the hollow over the chin.
     void mouth_(int dy){for(int v=0;v<self.was.len();v+=3){int y=self.was[v+1]*10/MARK_;int x=m_abs(self.was[v])*10/MARK_;int w=m_clamp((-480-y)*1024/90,0,1024);w=m_min(w,m_clamp((y+1080)*1024/280,0,1024));w=m_min(w,m_clamp((480-x)*1024/200,0,1024));w=w*w/1024*(3072-2*w)/1024;int b=v+1;self.at[b]=self.at[b]+dy*MARK_/10*w/1024;}}
     void both(int i,int wide,int dx,int dy,int dz){int cx=m_abs(self.was[i*3]);int cy=self.was[i*3+1];int cz=self.was[i*3+2];int far=wide*wide*MARK_*MARK_*4;int each=far/1024;
@@ -67,7 +67,7 @@ void shaped_(FaceShaper_ s,Shaping q,Shaping m,Shaping w,int fat,bool woman){
     int bn=off_usual_(q.bone,m.bone,w.bone);s.both(117,18,bn/4+q.bone_wide/4,q.bone_high/3,bn/2);s.both(116,18,q.bone_wide/2,q.bone_high/3,0);s.both(205,17,-q.hollow/4,0,-q.hollow/3);
     s.both(205,19,fat*2/10,-fat/14,fat*22/100);s.both(214,20,fat*3/10,-fat/12,fat/10);s.both(149,20,fat/12,-fat/7,fat/16);
     int lu=off_usual_(q.lip_up,m.lip_up,w.lip_up);int ll=off_usual_(q.lip_low,m.lip_low,w.lip_low);int mw=off_usual_(q.mouth_wide,m.mouth_wide,w.mouth_wide);int bow=off_usual_(q.bow,m.bow,w.bow);
-    s.both(37,9,0,lu*3/10,lu/6);s.both(13,7,0,0,(lu+ll)/9);s.both(17,9,0,-ll*3/10,ll/6);s.both(61,10,mw/2,0,-mw/6);s.both(0,4,0,-bow/12,0);s.both(37,5,0,bow/14,0);
+    s.both(37,9,0,lu*3/10,lu/6);s.both(13,7,0,0,(lu+ll)/9);s.both(17,9,0,-ll*3/10,ll/6);int usual_=17;if(woman){usual_=-11;}s.both(61,12,mw/2+usual_,0,-mw/6);s.both(0,4,0,-bow/12,0);s.both(37,5,0,bow/14,0);
     // The red of the lips, row by row from the skin above to the skin below, as high and as full as measured (lib/folk): the line between them sinks a little for a full upper lip.
     int up_=m_clamp(lu,-24,110);int lo_=m_clamp(ll,-24,90);List<int> red=marks_of(LIP_ROWS_);List<int> go=marks_of(LIP_GOES_);
     for(int i=0;i<red.len();i+=1){int r=i/9*4;int v=red[i]*3+1;int by=go[40+i%9]*MARK_/100;s.at[v]=s.at[v]+((go[r]-60)*up_+(go[r+1]-60)*lo_)*by/1000;v+=1;s.at[v]=s.at[v]+(go[r+2]*up_+go[r+3]*lo_)*by/1000;}
