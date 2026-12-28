@@ -1,0 +1,799 @@
+// Lettering: punctuation, signs and accented letters of the sans (sans.cap).
+
+// ---- punctuation and signs -----------------------------------------------------------------
+
+// A comma, also the apostrophe and the single quotes: a slanting tick with a level top.
+void sign_tick(Cut c, Letter g, int left, int top, int height) {
+    int wide = c.v * 112 / 100;
+    g.corner(left, top - height);
+    g.corner(left + wide * 34 / 100, top);
+    g.corner(left + wide * 34 / 100 + wide, top);
+    g.corner(left + wide * 62 / 100, top - height);
+    g.shut();
+}
+
+// The same leaning the other way, for opening quotes: heavy at the foot.
+void sign_tick_open(Cut c, Letter g, int left, int top, int height) {
+    int from = g.ends.len();
+    sign_tick(c, g, 0, 0, height);
+    g.half_turn(from, c.v * 112 / 100 * 134 / 100, -height);
+    for (int i = g.contour_start(from); i < g.xs.len(); i += 1) {
+        g.xs[i] = g.xs[i] + left;
+        g.ys[i] = g.ys[i] + top;
+    }
+}
+
+// Half of a pair of angle brackets, its point at the left.
+void sign_angle(Letter g, int left, int mid, int wide, int half, int pen) {
+    int across = slope_across(pen, wide, half);
+    int back = pen_div(across * half, wide);
+    g.corner(left, mid);
+    g.corner(left + wide, mid + half);
+    g.corner(left + wide, mid + half - back);
+    g.corner(left + across, mid);
+    g.corner(left + wide, mid - half + back);
+    g.corner(left + wide, mid - half);
+    g.shut();
+}
+
+// A steep bracket for quoting, cut level at its ends.
+void sign_chevron(Letter g, int left, int mid, int pen) {
+    int wide = 122;
+    int half = 172;
+    int across = slope_across(pen, wide, half);
+    g.corner(left, mid);
+    g.corner(left + wide, mid + half);
+    g.corner(left + wide + across, mid + half);
+    g.corner(left + across, mid);
+    g.corner(left + wide + across, mid - half);
+    g.corner(left + wide, mid - half);
+    g.shut();
+}
+
+// A smaller figure or letter with strokes that keep their weight, for fractions and the like.
+Letter sign_small(Cut c, int ch, int part) {
+    Cut s = sans_cut_copy(c);
+    s.fixed = 0;
+    s.v = c.v * 84 / part;
+    s.h = c.h * 84 / part;
+    s.cv = c.cv * 84 / part;
+    s.ch = c.ch * 84 / part;
+    Letter g = new_letter(ch);
+    if (ch >= '0' && ch <= '9') { g = sans_figure(s, ch); } else if (ch >= 'a') { g = sans_small(s, ch); } else { g = sans_capital(s, ch); }
+    g.shift(-g.left(), 0);
+    g.shrink(part);
+    return g;
+}
+
+Letter sign_set(Cut c, Letter g, int before, int after) {
+    // A sign wider than the one width of a code font is narrowed to fit.
+    if (c.fixed > 0) {
+        int wide = g.right() - g.left();
+        if (wide > c.fixed - 40) {
+            int from = g.left();
+            for (int i = 0; i < g.xs.len(); i += 1) { g.xs[i] = pen_div((g.xs[i] - from) * (c.fixed - 40), wide); }
+        }
+    }
+    return c.set(g, before, after);
+}
+
+// Set to the width of a figure, so that sums line up.
+Letter sign_figure(Cut c, Letter g) {
+    int width = sans_figure_width(c);
+    int left = g.left();
+    int right = g.right();
+    g.shift((width - (right - left)) / 2 - left, 0);
+    g.advance = width;
+    return g;
+}
+
+export Letter sans_sign(Cut c, int ch) {
+    Letter g = new_letter(ch);
+    int v = c.v;
+    int h = c.h;
+    int k = c.cap;
+    int x = c.x;
+    int o = c.over;
+    int dot = dot_size(c);
+    int gap = 58;                       // white beside small marks
+    int mid = k * 48 / 100;             // the level that signs of arithmetic are centred on
+    int fw = 474;                       // drawn width of arithmetic signs
+    int line = c.ch * 92 / 100;
+    if (ch == ' ' || ch == 0xA0) {
+        g.advance = 232;
+        if (c.fixed > 0) { g.advance = c.fixed; }
+        return g;
+    }
+    if (ch == '.') { part_dot(c, g, 0, -4, dot); return sign_set(c, g, gap, gap); }
+    if (ch == ':') { part_dot(c, g, 0, -4, dot); part_dot(c, g, 0, x - dot + 4, dot); return sign_set(c, g, gap, gap); }
+    if (ch == ',') { sign_tick(c, g, 0, dot - 2, dot + 128); return sign_set(c, g, gap - 14, gap); }
+    if (ch == ';') { sign_tick(c, g, 0, dot - 2, dot + 128); part_dot(c, g, v * 92 / 100, x - dot + 4, dot); return sign_set(c, g, gap - 14, gap); }
+    if (ch == '!' || ch == 0xA1) {
+        part_dot(c, g, 0, -4, dot);
+        int t = v * 58 / 100;
+        g.corner(-t * 74 / 100, 212); g.corner(-t, k); g.corner(t, k); g.corner(t * 74 / 100, 212); g.shut();
+        if (ch == 0xA1) { g.half_turn(0, 0, x); }
+        return sign_set(c, g, gap + 14, gap + 14);
+    }
+    if (ch == '?' || ch == 0xBF) {
+        int w = 408;
+        part_dot(c, g, w * 45 / 100, -4, dot);
+        c.pen().to(24, k * 77 / 100, 44, 90, h).to(w * 48 / 100, k + o - h / 2, 1, 0, h).to(w - v / 2, k * 745 / 1000, 0, -1, v)
+            .to(w * 62 / 100, k * 49 / 100, -72, -70, v * 94 / 100).to(w * 45 / 100, 212, 0, -1, v).ink(g, CUT_SQUARE, CUT_SQUARE);
+        if (ch == 0xBF) { g.half_turn(0, 0, x); }
+        return sign_set(c, g, 30, 30);
+    }
+    if (ch == 0x27) { g.corner(6, k - 236); g.corner(0, k + 20); g.corner(v, k + 20); g.corner(v - 6, k - 236); g.shut(); return sign_set(c, g, gap, gap); }
+    if (ch == '"') {
+        for (int i = 0; i < 2; i += 1) {
+            int at = i * (v + 74);
+            g.corner(at + 6, k - 236); g.corner(at, k + 20); g.corner(at + v, k + 20); g.corner(at + v - 6, k - 236); g.shut();
+        }
+        return sign_set(c, g, gap, gap);
+    }
+    if (ch == 0x2019 || ch == 0x201D) {
+        sign_tick(c, g, 0, k + 20, 226);
+        if (ch == 0x201D) { sign_tick(c, g, v * 112 / 100 + 66, k + 20, 226); }
+        return sign_set(c, g, gap - 16, gap - 16);
+    }
+    if (ch == 0x2018 || ch == 0x201C) {
+        sign_tick_open(c, g, 0, k + 20, 226);
+        if (ch == 0x201C) { sign_tick_open(c, g, v * 112 / 100 + 66, k + 20, 226); }
+        return sign_set(c, g, gap - 16, gap - 16);
+    }
+    if (ch == 0x201A || ch == 0x201E) {
+        sign_tick(c, g, 0, dot - 2, dot + 128);
+        if (ch == 0x201E) { sign_tick(c, g, v * 112 / 100 + 66, dot - 2, dot + 128); }
+        return sign_set(c, g, gap - 16, gap - 16);
+    }
+    if (ch == 0x2026) {
+        int step = 240;
+        if (c.fixed > 0) { step = 200; }
+        part_dot(c, g, 0, -4, dot); part_dot(c, g, step, -4, dot); part_dot(c, g, 2 * step, -4, dot);
+        return sign_set(c, g, gap + 10, gap + 10);
+    }
+    if (ch == 0xB7) { part_dot(c, g, 0, mid - dot / 2, dot); return sign_set(c, g, gap, gap); }
+    if (ch == 0x2022) { part_dot(c, g, 0, mid - 118, 236); return sign_set(c, g, 70, 70); }
+    if (ch == '-' || ch == 0x2010 || ch == 0x2011) { g.box(0, x * 47 / 100 - line / 2, 264, x * 47 / 100 + line / 2); return sign_set(c, g, 46, 46); }
+    if (ch == 0x2013) { g.box(0, x * 47 / 100 - line / 2, 470, x * 47 / 100 + line / 2); return sign_set(c, g, 26, 26); }
+    if (ch == 0x2014) { g.box(0, x * 47 / 100 - line / 2, 860, x * 47 / 100 + line / 2); return sign_set(c, g, 26, 26); }
+    if (ch == '_') { g.box(0, -78 - line, 520, -78); return sign_set(c, g, 0, 0); }
+    if (ch == '(' || ch == ')') {
+        int w = 214;
+        c.pen().to(w - v / 3, k + 72, -58, -80, v * 92 / 100).to(v / 2, 296, 0, -1, v).to(w - v / 3, -148 + 24, 58, -80, v * 92 / 100).ink(g, CUT_LEVEL, CUT_LEVEL);
+        if (ch == ')') { g.mirror(0, w); }
+        return sign_set(c, g, 46, 46);
+    }
+    if (ch == '[' || ch == ']') {
+        g.box(0, -124, v, k + 72); g.box(0, k + 72 - line, 190, k + 72); g.box(0, -124, 190, -124 + line);
+        if (ch == ']') { g.mirror(0, 190); }
+        return sign_set(c, g, 66, 46);
+    }
+    if (ch == '{' || ch == '}') {
+        int s = 104;
+        int w = 256;
+        int m = (k + 72 - 124) / 2;
+        // Each half runs from its tip to the point in the middle.
+        for (int i = 0; i < 2; i += 1) {
+            int from = g.ends.len();
+            c.pen().to(w, k + 72 - line / 2, -1, 0, line).to(w - 24, k + 72 - line / 2, -1, 0, line).to(s + v / 2, k - 58, 0, -1, v)
+                .to(s + v / 2, m + 118, 0, -1, v).to(12, m, -1, 0, line).to(0, m, -1, 0, line).ink(g, CUT_SQUARE, CUT_SQUARE);
+            if (i == 1) {
+                g.half_turn(from, w, 2 * m);
+                g.mirror(from, w);
+            }
+        }
+        if (ch == '}') { g.mirror(0, w); }
+        return sign_set(c, g, 34, 40);
+    }
+    if (ch == '/' || ch == 0x5C) {
+        int across = slope_across(v * 94 / 100, 250, k + 160);
+        g.slant(0, -90, 262, k + 72, across);
+        if (ch == 0x5C) { g.mirror(0, 262 + across); }
+        return sign_set(c, g, 18, 18);
+    }
+    if (ch == '|') { g.box(0, -160, v * 92 / 100, k + 110); return sign_set(c, g, 96, 96); }
+    if (ch == 0xA6) { g.box(0, -160, v * 92 / 100, 220); g.box(0, 370, v * 92 / 100, k + 110); return sign_set(c, g, 96, 96); }
+    if (ch == '#') {
+        int across = slope_across(v * 84 / 100, 90, k);
+        g.slant(92, 0, 182, k, across);
+        g.slant(320, 0, 410, k, across);
+        g.box(16, k * 62 / 100, 574, k * 62 / 100 + line * 9 / 10);
+        g.box(0, k * 28 / 100, 556, k * 28 / 100 + line * 9 / 10);
+        return sign_set(c, g, 28, 28);
+    }
+    if (ch == '*') {
+        // Six points: one upright stroke and two slanting ones.
+        int m = k - 118;
+        int t = v * 74 / 100;
+        c.pen().to(170, m - 172, 0, 1, t).to(170, m + 172, 0, 1, t).ink(g, CUT_SQUARE, CUT_SQUARE);
+        c.pen().to(21, m - 86, 866, 500, t).to(319, m + 86, 866, 500, t).ink(g, CUT_SQUARE, CUT_SQUARE);
+        c.pen().to(21, m + 86, 866, -500, t).to(319, m - 86, 866, -500, t).ink(g, CUT_SQUARE, CUT_SQUARE);
+        return sign_set(c, g, 34, 34);
+    }
+    if (ch == '+' || ch == 0xB1) {
+        int up = mid;
+        if (ch == 0xB1) { up = mid + 60; g.box(0, 0, fw, line); }
+        g.box(0, up - line / 2, fw, up - line / 2 + line);
+        g.box(fw / 2 - line / 2, up - fw / 2, fw / 2 - line / 2 + line, up + fw / 2);
+        return sign_figure(c, g);
+    }
+    if (ch == 0x2212) { g.box(0, mid - line / 2, fw, mid - line / 2 + line); return sign_figure(c, g); }
+    if (ch == '=' || ch == 0x2260) {
+        g.box(0, mid + 60, fw, mid + 60 + line);
+        g.box(0, mid - 60 - line, fw, mid - 60);
+        if (ch == 0x2260) {
+            int across = slope_across(line * 88 / 100, 220, 470);
+            g.slant(fw / 2 - 110 - across / 2, mid - 235, fw / 2 + 110 - across / 2, mid + 235, across);
+        }
+        return sign_figure(c, g);
+    }
+    if (ch == '<' || ch == '>' || ch == 0x2264 || ch == 0x2265) {
+        int up = mid;
+        if (ch >= 0x2264) { up = mid + 58; g.box(0, 0, fw - 20, line); }
+        int from = g.ends.len();
+        sign_angle(g, 0, up, fw - 20, 226, line);
+        if (ch == '>' || ch == 0x2265) { g.mirror(from, fw - 20); }
+        return sign_figure(c, g);
+    }
+    if (ch == 0xD7) {
+        c.pen().to(0, mid - 180, 1, 1, line).to(360, mid + 180, 1, 1, line).ink(g, CUT_SQUARE, CUT_SQUARE);
+        c.pen().to(0, mid + 180, 1, -1, line).to(360, mid - 180, 1, -1, line).ink(g, CUT_SQUARE, CUT_SQUARE);
+        return sign_figure(c, g);
+    }
+    if (ch == 0xF7) {
+        g.box(0, mid - line / 2, fw, mid - line / 2 + line);
+        part_dot(c, g, fw / 2, mid + line / 2 + 78, dot);
+        part_dot(c, g, fw / 2, mid - line / 2 - 78 - dot, dot);
+        return sign_figure(c, g);
+    }
+    if (ch == '~' || ch == 0x2248) {
+        int rows = 1;
+        if (ch == 0x2248) { rows = 2; }
+        for (int i = 0; i < rows; i += 1) {
+            int y = mid;
+            if (rows == 2) { y = mid - 98 + 196 * i; }
+            c.pen().to(line / 2, y - 62, 10, 90, line).to(fw * 27 / 100, y + 46, 1, 0, line).to(fw / 2, y, 80, -46, line).to(fw * 73 / 100, y - 46, 1, 0, line)
+                .to(fw - line / 2, y + 62, 10, 90, line).ink(g, CUT_LEVEL, CUT_LEVEL);
+        }
+        return sign_figure(c, g);
+    }
+    if (ch == 0xAC) { g.box(0, mid, fw, mid + line); g.box(fw - line, mid - 190, fw, mid + line); return sign_figure(c, g); }
+    if (ch == '^') {
+        int across = slope_across(line, 200, 300);
+        g.slant(0, k - 300, 200 - across / 2, k, across);
+        g.slant(400 - across, k - 300, 200 - across / 2, k, across);
+        return sign_figure(c, g);
+    }
+    if (ch == '%' || ch == 0x2030) {
+        int w = 282;
+        int high = k * 47 / 100;
+        part_ring(c, g, 0, w, k + o - high, k + o, v * 88 / 100, h * 88 / 100);
+        part_ring(c, g, 488, 488 + w, -o, high - o, v * 88 / 100, h * 88 / 100);
+        if (ch == 0x2030) { part_ring(c, g, 488 + w + 40, 528 + 2 * w, -o, high - o, v * 88 / 100, h * 88 / 100); }
+        int across = slope_across(v * 80 / 100, 360, k);
+        g.slant(206 - across / 2, 0, 564 - across / 2, k, across);
+        return sign_set(c, g, 40, 40);
+    }
+    if (ch == '&') {
+        int w = 612;
+        int p = c.cv * 96 / 100;
+        c.pen().to(w - p * 46 / 100, 0, w * 23 / 100 - w + p * 46 / 100, k * 60 / 100, p).to(w * 23 / 100, k * 60 / 100, w * 23 / 100 - w + p * 46 / 100, k * 60 / 100, p * 96 / 100).to(w * 135 / 1000 + p / 2, k * 785 / 1000, 0, 1, p * 92 / 100)
+            .to(w * 405 / 1000, k + o - h / 2, 1, 0, h).to(w * 665 / 1000 - p / 2, k * 80 / 100, 0, -1, p * 92 / 100).to(w * 42 / 100, k * 54 / 100, -84, -48, h)
+            .to(p / 2, k * 24 / 100, 0, -1, p).to(w * 40 / 100, h / 2 - o, 1, 0, h).to(w - p * 62 / 100, k * 44 / 100, 14, 97, p * 92 / 100).ink(g, CUT_LEVEL, CUT_LEVEL);
+        return sign_set(c, g, 36, 20);
+    }
+    if (ch == '@') {
+        int w = 860;
+        int low = -150;
+        int high = k + 6;
+        int t = v * 82 / 100;
+        int m = (low + high) / 2;
+        c.pen().to(w * 72 / 100, low + 52, -80, -40, t).to(w * 50 / 100, low + t / 2, -1, 0, t).to(t / 2, m, 0, 1, t).to(w * 51 / 100, high - t / 2, 1, 0, t)
+            .to(w - t / 2, m + 40, 0, -1, t).to(w * 78 / 100, 96, -1, 0, t).to(w * 655 / 1000, 210, 0, 1, t).to(w * 655 / 1000, 466, 0, 1, t).ink(g, CUT_SQUARE, CUT_SQUARE);
+        part_ring(c, g, w * 26 / 100, w * 69 / 100, 62, 474, t, t);
+        return sign_set(c, g, 40, 40);
+    }
+    if (ch == '$' || ch == 0xA2) {
+        if (ch == '$') {
+            Cut n = sans_cut_copy(c);
+            n.fixed = 0;
+            Letter s = sans_capital(n, 'S');
+            s.shift(-s.left(), 0);
+            g.add(s, 0, 0);
+        } else {
+            Letter s = sans_small(c, 'c');
+            s.shift(-s.left(), 0);
+            g.add(s, 0, 0);
+        }
+        int m = (g.left() + g.right()) / 2;
+        int t = v * 80 / 100;
+        int top = k;
+        if (ch == 0xA2) { top = x; }
+        g.box(m - t / 2, top - h / 2, m - t / 2 + t, top + 88);
+        g.box(m - t / 2, -88, m - t / 2 + t, h / 2);
+        return sign_figure(c, g);
+    }
+    if (ch == 0xA3) {
+        int s = 96;
+        c.pen().to(434, k * 80 / 100, -50, 86, h).to(268, k + o - h / 2, -1, 0, h).to(s + v / 2, k * 72 / 100, 0, -1, v).to(s + v / 2, k * 26 / 100, 0, -1, v)
+            .to(s - 40, h * 60 / 100, -58, -70, v * 80 / 100).ink(g, CUT_SQUARE, CUT_LEVEL);
+        g.box(0, 0, 462, h);
+        g.box(6, k * 42 / 100, 366, k * 42 / 100 + h * 92 / 100);
+        return sign_figure(c, g);
+    }
+    if (ch == 0xA5) {
+        Cut n = sans_cut_copy(c);
+        n.fixed = 0;
+        Letter y = sans_capital(n, 'Y');
+        y.shift(-y.left(), 0);
+        g.add(y, 0, 0);
+        int m = (g.left() + g.right()) / 2;
+        g.box(m - 200, k * 32 / 100, m + 200, k * 32 / 100 + h * 80 / 100);
+        g.box(m - 200, k * 13 / 100, m + 200, k * 13 / 100 + h * 80 / 100);
+        return sign_figure(c, g);
+    }
+    if (ch == 0x20AC) {
+        int w = 520;
+        c.pen().to(w - 26, k * 80 / 100, -60, 80, h).to(w * 62 / 100, k + o - h / 2, -1, 0, h).to(68 + v / 2, k / 2, 0, -1, v)
+            .to(w * 62 / 100, h / 2 - o, 1, 0, h).to(w - 26, k * 20 / 100, 60, 80, h).ink(g, CUT_SQUARE, CUT_SQUARE);
+        g.box(0, k * 545 / 1000, w * 72 / 100, k * 545 / 1000 + h * 80 / 100);
+        g.box(0, k * 455 / 1000 - h * 80 / 100, w * 68 / 100, k * 455 / 1000);
+        return sign_figure(c, g);
+    }
+    if (ch == 0xA7) {
+        // Two S curves sharing a middle.
+        int w = 380;
+        for (int i = 0; i < 2; i += 1) {
+            int from = g.ends.len();
+            c.pen().to(w - 36, k * 83 / 100, -50, 86, h * 92 / 100).to(w / 2, k + o - h / 2, -1, 0, h * 92 / 100).to(30 + v / 2, k * 80 / 100, 0, -1, v * 88 / 100)
+                .to(w / 2, k * 61 / 100, 88, -46, h * 98 / 100).to(w - v / 2 + 10, k * 41 / 100, 0, -1, v * 88 / 100).to(w * 58 / 100, k * 27 / 100, -80, -42, h * 80 / 100).ink(g, CUT_SQUARE, CUT_SQUARE);
+            if (i == 1) { g.half_turn(from, w, k - 88); }
+        }
+        return sign_set(c, g, 56, 56);
+    }
+    if (ch == 0xB6) {
+        int w = 470;
+        int t = v * 84 / 100;
+        c.pen().to(w - t, k - 116, -1, 0, 232).to(210, k - 116, -1, 0, 232).ink(g, CUT_SQUARE, CUT_SQUARE);
+        part_dot(c, g, 190, k - 380, 380);
+        g.box(190, k - 380, w - t, k);
+        g.box(w - 2 * t - 70, -90, w - t - 70, k);
+        g.box(w - t, -90, w, k);
+        return sign_set(c, g, 40, 70);
+    }
+    if (ch == 0xB5) {
+        Letter u = sans_small(c, 'u');
+        int left = u.left();
+        g.add(u, 0, 0);
+        g.box(left, c.desc, left + v, x);
+        g.advance = u.advance;
+        return g;
+    }
+    if (ch == 0xB0) { part_ring(c, g, 0, 268, k - 256, k + 12, v * 78 / 100, v * 78 / 100); return sign_set(c, g, 44, 44); }
+    if (ch == 0xB9 || ch == 0xB2 || ch == 0xB3) {
+        int f = '1';
+        if (ch == 0xB2) { f = '2'; }
+        if (ch == 0xB3) { f = '3'; }
+        g.add(sign_small(c, f, 60), 0, k * 40 / 100 + 6);
+        return sign_set(c, g, 34, 34);
+    }
+    if (ch == 0xBC || ch == 0xBD || ch == 0xBE) {
+        int a = '1';
+        int b = '4';
+        if (ch == 0xBD) { b = '2'; }
+        if (ch == 0xBE) { a = '3'; }
+        Letter top = sign_small(c, a, 58);
+        Letter low = sign_small(c, b, 58);
+        g.add(top, 0, k * 42 / 100);
+        int at = top.right();
+        int across = slope_across(v * 74 / 100, 300, k);
+        g.slant(at - 40, 0, at + 260, k, across);
+        g.add(low, at + 190, 0);
+        return sign_set(c, g, 34, 34);
+    }
+    if (ch == 0xAA || ch == 0xBA) {
+        int f = 'a';
+        if (ch == 0xBA) { f = 'o'; }
+        Letter s = sign_small(c, f, 62);
+        g.add(s, 0, k - x * 62 / 100);
+        g.box(0, k - x * 62 / 100 - 120, s.right(), k - x * 62 / 100 - 120 + line * 80 / 100);
+        return sign_set(c, g, 34, 34);
+    }
+    if (ch == 0xA9 || ch == 0xAE) {
+        int f = 'C';
+        if (ch == 0xAE) { f = 'R'; }
+        int t = v * 68 / 100;
+        part_ring(c, g, 0, 736, -16, k + 16, t, t);
+        Letter s = sign_small(c, f, 54);
+        g.add(s, 368 - s.right() / 2 + 4, (k - k * 54 / 100) / 2);
+        return sign_set(c, g, 44, 44);
+    }
+    if (ch == 0x2122) {
+        Letter t = sign_small(c, 'T', 50);
+        Letter m = sign_small(c, 'M', 50);
+        g.add(t, 0, k / 2);
+        g.add(m, t.right() + 40, k / 2);
+        return sign_set(c, g, 40, 40);
+    }
+    if (ch == 0xAB || ch == 0xBB || ch == 0x2039 || ch == 0x203A) {
+        sign_chevron(g, 0, x * 47 / 100, line);
+        if (ch < 0x2000) { sign_chevron(g, 118 + v, x * 47 / 100, line); }
+        if (ch == 0xBB || ch == 0x203A) { g.mirror(0, g.right()); }
+        return sign_set(c, g, 44, 44);
+    }
+    if (ch == 0x2020 || ch == 0x2021) {
+        g.box(170 - v / 2, -90, 170 - v / 2 + v, k);
+        g.box(0, k * 70 / 100 - line, 340, k * 70 / 100);
+        if (ch == 0x2021) { g.box(0, k * 18 / 100 - line, 340, k * 18 / 100); }
+        return sign_set(c, g, 50, 50);
+    }
+    if (ch >= 0x2190 && ch <= 0x2193) {
+        // Arrows: left, up, right, down.
+        int w = 720;
+        if (c.fixed > 0) { w = 520; }
+        int from = g.ends.len();
+        g.box(50, mid - line / 2, w, mid - line / 2 + line);
+        sign_angle(g, 0, mid, 214, 214, line);
+        if (ch == 0x2192) { g.mirror(from, w); }
+        if (ch == 0x2191 || ch == 0x2193) {
+            // A quarter turn, which keeps the way the edges run.
+            for (int i = 0; i < g.xs.len(); i += 1) {
+                int px = g.xs[i];
+                g.xs[i] = g.ys[i] - mid;
+                g.ys[i] = mid + w / 2 - px;
+            }
+            if (ch == 0x2193) { g.half_turn(0, 0, 2 * mid); }
+        }
+        return sign_set(c, g, 50, 50);
+    }
+    if (ch == 0xFFFD) {
+        // The mark for a character that is hidden, damaged or missing: a solid diamond with a
+        // question mark cut out of it. It is meant to be noticed.
+        int r = 430;
+        g.corner(r, mid - r); g.corner(0, mid); g.corner(r, mid + r); g.corner(2 * r, mid); g.shut();
+        Letter q = sans_sign(sans_cut_plain(c), '?');
+        q.shift(-(q.left() + q.right()) / 2, 0);
+        q.shrink(72);
+        int from = g.ends.len();
+        g.add(q, 0, 0);
+        g.mirror(from, 0);
+        for (int i = g.contour_start(from); i < g.xs.len(); i += 1) {
+            g.xs[i] = r - g.xs[i];
+            g.ys[i] = g.ys[i] + mid - k * 36 / 100;
+        }
+        return sign_set(c, g, 30, 30);
+    }
+    if (ch == '`' || ch == 0xB4 || ch == 0xA8 || ch == 0xAF || ch == 0xB8) {
+        int kind = MARK_GRAVE;
+        if (ch == 0xB4) { kind = MARK_ACUTE; }
+        if (ch == 0xA8) { kind = MARK_TWO_DOTS; }
+        if (ch == 0xAF) { kind = MARK_BAR; }
+        if (ch == 0xB8) { kind = MARK_CEDILLA; }
+        sign_mark(c, g, kind, 0, x + 74);
+        return sign_set(c, g, 60, 60);
+    }
+    return g;
+}
+
+Cut sans_cut_plain(Cut c) {
+    Cut p = sans_cut_copy(c);
+    p.fixed = 0;
+    return p;
+}
+
+// ---- accents -------------------------------------------------------------------------------
+
+const int MARK_GRAVE = 1;
+const int MARK_ACUTE = 2;
+const int MARK_HAT = 3;
+const int MARK_WAVE = 4;
+const int MARK_TWO_DOTS = 5;
+const int MARK_CIRCLE = 6;
+const int MARK_BAR = 7;
+const int MARK_CUP = 8;
+const int MARK_HOOK = 9;            // ogonek
+const int MARK_CARON = 10;
+const int MARK_DOT = 11;
+const int MARK_CEDILLA = 12;
+const int MARK_COMMA = 13;          // below, as in Latvian and Romanian
+const int MARK_TWO_ACUTES = 14;
+const int MARK_SIDE = 15;           // the caron of d, l, L and t, drawn as an apostrophe
+const int MARK_SLASH = 16;          // through o and l
+const int MARK_CROSS = 17;          // through d, h and t
+
+void sign_mark(Cut c, Letter g, int kind, int mid, int y) {
+    int t = c.h * 92 / 100;
+    int high = 138;
+    if (kind == MARK_GRAVE || kind == MARK_ACUTE) {
+        int from = g.ends.len();
+        int across = slope_across(t * 112 / 100, 84, high);
+        g.slant(-across / 2 - 34, y, 34, y + high, across);
+        if (kind == MARK_GRAVE) { g.mirror(from, 0); }
+        for (int i = g.contour_start(from); i < g.xs.len(); i += 1) { g.xs[i] = g.xs[i] + mid; }
+    }
+    if (kind == MARK_TWO_ACUTES) {
+        int across = slope_across(t * 104 / 100, 84, high);
+        g.slant(mid - 124, y, mid - 56, y + high, across);
+        g.slant(mid + 34, y, mid + 102, y + high, across);
+    }
+    if (kind == MARK_HAT || kind == MARK_CARON) {
+        int from = g.ends.len();
+        int across = slope_across(t, 120, high);
+        g.slant(mid - 128 - across / 4, y, mid - across / 2, y + high, across);
+        g.slant(mid + 128 - across * 3 / 4, y, mid - across / 2, y + high, across);
+        if (kind == MARK_CARON) { g.half_turn(from, 2 * mid, 2 * y + high); }
+    }
+    if (kind == MARK_WAVE) {
+        c.pen().to(mid - 146, y + 26, 20, 90, t).to(mid - 72, y + 98, 1, 0, t).to(mid, y + 66, 84, -40, t).to(mid + 72, y + 36, 1, 0, t).to(mid + 146, y + 108, 20, 90, t).ink(g, CUT_LEVEL, CUT_LEVEL);
+    }
+    if (kind == MARK_TWO_DOTS) {
+        int d = dot_size(c) * 94 / 100;
+        int apart = 100 + (c.v - 82) / 4;
+        part_dot(c, g, mid - apart, y + 14, d);
+        part_dot(c, g, mid + apart, y + 14, d);
+    }
+    if (kind == MARK_DOT) { part_dot(c, g, mid, y + 14, dot_size(c)); }
+    if (kind == MARK_CIRCLE) { part_ring(c, g, mid - 94 - t / 8, mid + 94 + t / 8, y - 16, y + 172 + t / 4, t * 80 / 100, t * 80 / 100); }
+    if (kind == MARK_BAR) { g.box(mid - 136, y + 34, mid + 136, y + 34 + t * 94 / 100); }
+    if (kind == MARK_CUP) {
+        c.pen().to(mid - 118, y + 136, 6, -90, t).to(mid, y + 18 + t / 2, 1, 0, t).to(mid + 118, y + 136, 6, 90, t).ink(g, CUT_LEVEL, CUT_LEVEL);
+    }
+    if (kind == MARK_CEDILLA) {
+        c.pen().to(mid + 4, 20, -20, -90, t * 84 / 100).to(mid - 8, -52, -10, -90, t * 84 / 100).ink(g, CUT_LEVEL, CUT_LEVEL);
+        c.pen().to(mid - 34, -58, 1, 0, t * 78 / 100).to(mid + 76, -124, 0, -1, t * 96 / 100).to(mid - 14, -190, -1, 0, t * 78 / 100).to(mid - 92, -182, -90, 20, t * 78 / 100).ink(g, CUT_SQUARE, CUT_SQUARE);
+    }
+    if (kind == MARK_COMMA) { sign_tick(c, g, mid - c.v * 72 / 100, -72, 158); }
+    if (kind == MARK_HOOK) {
+        c.pen().to(mid + 2, 14, -60, -80, t * 90 / 100).to(mid - 66, -114, 0, -1, t).to(mid + 14, -188, 1, 0, t * 86 / 100).to(mid + 54, -178, 90, 24, t * 86 / 100).ink(g, CUT_LEVEL, CUT_SQUARE);
+    }
+}
+
+// Accented letters, eight characters each: the code point in hexadecimal, the base letter,
+// the number of its mark (the MARK_ constants) and a space.
+const string ACCENTED =
+    "00C0A01 00C1A02 00C2A03 00C3A04 00C4A05 00C5A06 00C7C12 00C8E01 00C9E02 00CAE03 00CBE05 00CCI01 " +
+    "00CDI02 00CEI03 00CFI05 00D0D17 00D1N04 00D2O01 00D3O02 00D4O03 00D5O04 00D6O05 00D8O16 00D9U01 " +
+    "00DAU02 00DBU03 00DCU05 00DDY02 00E0a01 00E1a02 00E2a03 00E3a04 00E4a05 00E5a06 00E7c12 00E8e01 " +
+    "00E9e02 00EAe03 00EBe05 00ECi01 00EDi02 00EEi03 00EFi05 00F1n04 00F2o01 00F3o02 00F4o03 00F5o04 " +
+    "00F6o05 00F8o16 00F9u01 00FAu02 00FBu03 00FCu05 00FDy02 00FFy05 0100A07 0101a07 0102A08 0103a08 " +
+    "0104A09 0105a09 0106C02 0107c02 0108C03 0109c03 010AC11 010Bc11 010CC10 010Dc10 010ED10 010Fd15 " +
+    "0110D17 0111d17 0112E07 0113e07 0114E08 0115e08 0116E11 0117e11 0118E09 0119e09 011AE10 011Be10 " +
+    "011CG03 011Dg03 011EG08 011Fg08 0120G11 0121g11 0122G13 0124H03 0125h03 0126H17 0127h17 0128I04 " +
+    "0129i04 012AI07 012Bi07 012CI08 012Di08 012EI09 012Fi09 0130I11 0134J03 0135j03 0136K13 0137k13 " +
+    "0139L02 013Al02 013BL13 013Cl13 013DL15 013El15 0141L16 0142l16 0143N02 0144n02 0145N13 0146n13 " +
+    "0147N10 0148n10 014CO07 014Do07 014EO08 014Fo08 0150O14 0151o14 0154R02 0155r02 0156R13 0157r13 " +
+    "0158R10 0159r10 015AS02 015Bs02 015CS03 015Ds03 015ES12 015Fs12 0160S10 0161s10 0162T12 0163t12 " +
+    "0164T10 0165t15 0166T17 0167t17 0168U04 0169u04 016AU07 016Bu07 016CU08 016Du08 016EU06 016Fu06 " +
+    "0170U14 0171u14 0172U09 0173u09 0174W03 0175w03 0176Y03 0177y03 0178Y05 0179Z02 017Az02 017BZ11 " +
+    "017Cz11 017DZ10 017Ez10 0218S13 0219s13 021AT13 021Bt13 ";
+
+int sign_hex(string text, int at) {
+    int value = 0;
+    for (int i = 0; i < 4; i += 1) {
+        int d = text.at(at + i) - '0';
+        if (d > 9) { d = d - 7; }
+        value = value * 16 + d;
+    }
+    return value;
+}
+
+Letter sans_plain_letter(Cut c, int ch) {
+    if (ch < 'a') { return sans_capital(c, ch); }
+    return sans_small(c, ch);
+}
+
+Letter sans_accented(Cut c, int code, int base, int kind) {
+    int from = base;
+    bool above = kind <= MARK_CUP || kind == MARK_CARON || kind == MARK_DOT || kind == MARK_TWO_ACUTES;
+    if (above && base == 'i') { from = 0x131; }
+    if (above && base == 'j') { from = 0x237; }
+    Letter g = sans_plain_letter(c, from);
+    g.code = code;
+    int left = g.left();
+    int right = g.right();
+    int mid = (left + right) / 2;
+    int y = c.x + 74;
+    if (base < 'a') { y = c.cap + 56; }
+    if (base == 'h' || base == 'l') { y = c.asc + 50; }
+    if (base == 'l' && c.fixed == 0) { mid = left + c.v / 2; }
+    if (base == 'j') { mid = right - c.v / 2; }
+    if (base == 'h') { mid = left + c.v / 2 + 60; }
+    if (base == 'L' && above) { mid = left + c.cv / 2 + 24; }
+    if (base == 'J') { mid = right - c.cv / 2; }
+    if (base == 'r') { mid += 14; }
+    if (kind == MARK_HOOK) {
+        mid = right - 40;
+        if (base == 'i' || base == 'I') { mid = (left + right) / 2 + 10; }
+        if (base == 'U') { mid = (left + right) / 2 + 40; }
+        if (base == 'e') { mid = (left + right) / 2 + 80; }
+    }
+    if (kind == MARK_SIDE) {
+        int at = right + 34;
+        if (base == 'L') { at = left + c.cv + 96; }
+        if (base == 't') { at = right - 30; }
+        int top = c.asc + 10;
+        if (c.fixed > 0) { at = min_side(at, c.fixed - 74); }
+        sign_tick(c, g, at, top, 196);
+        if (c.fixed == 0 && base != 'L') { g.advance = g.right() + 20; }
+        return g;
+    }
+    if (kind == MARK_SLASH) {
+        if (base == 'l' || base == 'L') {
+            int s = left + c.v / 2;
+            if (c.fixed > 0 && base == 'l') { s = right - 214; }
+            int level = c.asc * 47 / 100;
+            c.pen().to(s - 118, level - 62, 88, 46, c.h * 88 / 100).to(s + 128, level + 67, 88, 46, c.h * 88 / 100).ink(g, CUT_UPRIGHT, CUT_UPRIGHT);
+            if (base == 'l' && c.fixed == 0) { g.shift(34, 0); g.advance = g.advance + 48; }
+            return g;
+        }
+        int top = c.x;
+        int wide = c.v;
+        if (base == 'O') { top = c.cap; wide = c.cv; }
+        // From outside the ring at the lower left to outside it at the upper right.
+        int across = slope_across(wide * 66 / 100, right - left - 60, top + 60);
+        g.slant(left + 14 - across / 2, -36, right - 14 - across / 2, top + 36, across);
+        return g;
+    }
+    if (kind == MARK_CROSS) {
+        int t = c.h * 88 / 100;
+        if (base == 'D') { g.box(left - 46, c.cap / 2 - t / 2, left + 250, c.cap / 2 - t / 2 + t); }
+        if (base == 'd') { g.box(right - 270, c.asc - 124 - t / 2, right + 52, c.asc - 124 - t / 2 + t); }
+        if (base == 'h') { g.box(left - 52, c.asc - 124 - t / 2, left + 270, c.asc - 124 - t / 2 + t); }
+        if (base == 'H') { g.box(left - 40, c.cap * 77 / 100 - t / 2, right + 40, c.cap * 77 / 100 - t / 2 + t); }
+        if (base == 'T') { g.box(mid - 150, c.cap * 44 / 100 - t / 2, mid + 150, c.cap * 44 / 100 - t / 2 + t); }
+        if (base == 't') { g.box(left + 6, c.x * 52 / 100 - t / 2, right - 24, c.x * 52 / 100 - t / 2 + t); }
+        return g;
+    }
+    sign_mark(c, g, kind, mid, y);
+    // An accent wider than its letter may not reach into the letter beside it.
+    if (c.fixed == 0) {
+        if (g.left() < 6 && base != 'j') { int more = 6 - g.left(); g.shift(more, 0); g.advance = g.advance + more; }
+        if (g.right() > g.advance - 6) { g.advance = g.right() + 6; }
+    }
+    return g;
+}
+
+int min_side(int a, int b) {
+    if (a < b) { return a; }
+    return b;
+}
+
+// Letters that are neither plain nor a letter with a mark.
+Letter sans_special(Cut c, int ch) {
+    Letter g = new_letter(ch);
+    int v = c.v;
+    int h = c.h;
+    int x = c.x;
+    int o = c.over;
+    if (ch == 0xC6 || ch == 0x152) {
+        // The left half of A or O, joined to an E.
+        int k = c.cap;
+        int cv = c.cv;
+        int ch2 = c.ch;
+        int s = 372;
+        int w = 818;
+        if (c.fixed > 0) { s = 268; w = 540; cv = cv * 88 / 100; }
+        if (ch == 0xC6) {
+            int across = slope_across(cv, s - 20, k);
+            g.slant(0, 0, s - across / 2, k, across);
+            g.box(s * 28 / 100 + across / 2, k * 24 / 100, s + cv / 2, k * 24 / 100 + ch2 * 94 / 100);
+        } else {
+            c.pen().to(s + cv, k - ch2 / 2, -1, 0, ch2).to(s, k - ch2 / 2, -1, 0, ch2).to(cv / 2, k / 2, 0, -1, cv).to(s, ch2 / 2, 1, 0, ch2).to(s + cv, ch2 / 2, 1, 0, ch2).ink(g, CUT_SQUARE, CUT_SQUARE);
+        }
+        g.box(s, 0, s + cv, k);
+        g.box(s, k - ch2, w - 6, k);
+        g.box(s, k * 53 / 100 - ch2 / 2, w - 40, k * 53 / 100 + ch2 / 2);
+        g.box(s, 0, w, ch2);
+        if (ch == 0xC6) { return c.set(g, c.slant_gap - 4, c.round_gap - 6); }
+        return c.set(g, c.round_gap, c.round_gap - 6);
+    }
+    if (ch == 0xE6 || ch == 0x153) {
+        Cut n = sans_cut_copy(c);
+        int half = c.fit(484);
+        if (c.fixed > 0) { n.v = v * 80 / 100; half = 296; }
+        Letter e = sans_small(sans_cut_plain(n), 'e');
+        Letter a = sans_small(sans_cut_plain(n), 'a');
+        if (ch == 0x153) { a = sans_small(sans_cut_plain(n), 'o'); }
+        e.shift(-e.left(), 0);
+        a.shift(-a.left(), 0);
+        if (c.fixed > 0) {
+            sign_narrow(e, half);
+            sign_narrow(a, half);
+        }
+        g.add(a, 0, 0);
+        g.add(e, a.right() - n.v, 0);
+        return c.set(g, c.round_gap, c.round_gap - 4);
+    }
+    if (ch == 0xDF) {
+        // Sharp s: a tall arch from the stem, then the two bows of a 3.
+        int w = c.fit(486);
+        c.pen().to(v / 2, 0, 0, 1, v).to(v / 2, c.asc * 72 / 100, 0, 1, v).to(w * 47 / 100, c.asc + o - h / 2, 1, 0, h).to(w - v / 2 - 34, c.asc * 78 / 100, 0, -1, v)
+            .to(w * 52 / 100, c.asc * 56 / 100, -1, 0, h).to(w * 44 / 100, c.asc * 56 / 100, -1, 0, h).ink(g, CUT_SQUARE, CUT_SQUARE);
+        c.pen().to(w * 44 / 100, c.asc * 56 / 100, 1, 0, h).to(w * 52 / 100, c.asc * 56 / 100, 1, 0, h).to(w - v / 2, c.asc * 28 / 100, 0, -1, v).to(w * 50 / 100, h / 2 - o, -1, 0, h)
+            .to(w * 40 / 100, h / 2 - o, -1, 0, h).ink(g, CUT_SQUARE, CUT_SQUARE);
+        return c.set(g, c.stem_gap, c.round_gap);
+    }
+    if (ch == 0xDE) {
+        int k = c.cap;
+        int w = c.fit(506);
+        g.box(0, 0, c.cv, k);
+        int low = k * 20 / 100;
+        int high = k * 80 / 100;
+        int turn = w - c.cv / 2 - (high - low) * 44 / 100;
+        c.pen().to(c.cv / 2, high - c.ch / 2, 1, 0, c.ch).to(turn, high - c.ch / 2, 1, 0, c.ch).to(w - c.cv / 2, k / 2, 0, -1, c.cv)
+            .to(turn, low + c.ch / 2, -1, 0, c.ch).to(c.cv / 2, low + c.ch / 2, -1, 0, c.ch).ink(g, CUT_SQUARE, CUT_SQUARE);
+        return c.set(g, c.stem_gap + 6, c.round_gap);
+    }
+    if (ch == 0xFE) {
+        Letter p = sans_small(c, 'p');
+        g.add(p, 0, 0);
+        g.box(p.left(), c.desc, p.left() + v, c.asc);
+        g.advance = p.advance;
+        return g;
+    }
+    if (ch == 0xF0) {
+        int w = c.fit(502);
+        part_ring(c, g, 0, w, -o, x * 94 / 100, v, h);
+        c.pen().to(w - v / 2, x * 46 / 100, 0, 1, v).to(w * 28 / 100, c.asc - 10, -88, 34, h).ink(g, CUT_SQUARE, CUT_UPRIGHT);
+        c.pen().to(w * 24 / 100, x + 72, 88, 40, h * 86 / 100).to(w * 82 / 100, x + 206, 88, 40, h * 86 / 100).ink(g, CUT_UPRIGHT, CUT_UPRIGHT);
+        return c.set(g, c.round_gap, c.round_gap);
+    }
+    if (ch == 0x14A || ch == 0x14B) {
+        int base = 'N';
+        int pen = c.cv;
+        if (ch == 0x14B) { base = 'n'; pen = v; }
+        Letter n = sans_plain_letter(c, base);
+        g.add(n, 0, 0);
+        int r = n.right();
+        c.pen().to(r - pen / 2, 40, 0, -1, pen).to(r - pen / 2, -30, 0, -1, pen).to(r - pen / 2 - 128, c.desc + h / 2, -1, 0, h).to(r - pen / 2 - 146, c.desc + h / 2, -1, 0, h).ink(g, CUT_SQUARE, CUT_SQUARE);
+        g.advance = n.advance;
+        return g;
+    }
+    if (ch == 0x123) {
+        Letter n = sans_small(c, 'g');
+        g.add(n, 0, 0);
+        sign_tick_open(c, g, (n.left() + n.right()) / 2 - v * 70 / 100, x + 218, 158);
+        g.advance = n.advance;
+        return g;
+    }
+    return g;
+}
+
+void sign_narrow(Letter g, int width) {
+    int wide = g.right();
+    for (int i = 0; i < g.xs.len(); i += 1) { g.xs[i] = pen_div(g.xs[i] * width, wide); }
+}
+
+// ---- the whole typeface ---------------------------------------------------------------------
+
+// Every character the sans covers, in order. It is the one list that the font file, the
+// documentation and the tests are made from.
+export List<int> sans_covers() {
+    List<int> out = new List<int>();
+    for (int a = 0x20; a < 0x7F; a += 1) { out.push(a); }
+    for (int b = 0xA0; b < 0x180; b += 1) {
+        // Left out: the currency placeholder, the soft hyphen (never shown), and letters that
+        // Unicode keeps only for old files.
+        bool skip = b == 0xA4 || b == 0xAD || b == 0x132 || b == 0x133 || b == 0x138 || b == 0x13F || b == 0x140 || b == 0x149 || b == 0x17F;
+        if (!skip) { out.push(b); }
+    }
+    string more = "0218 0219 021A 021B 2010 2011 2013 2014 2018 2019 201A 201C 201D 201E 2020 2021 2022 2026 2030 2039 203A 20AC 2122 2190 2191 2192 2193 2212 2248 2260 2264 2265 FFFD ";
+    for (int i = 0; i < more.len(); i += 5) { out.push(sign_hex(more, i)); }
+    return out;
+}
+
+export Letter sans_letter(Cut c, int ch) {
+    if (ch >= '0' && ch <= '9') { return sans_figure(c, ch); }
+    if (ch >= 'a' && ch <= 'z') { return sans_small(c, ch); }
+    if (ch >= 'A' && ch <= 'Z') { return sans_capital(c, ch); }
+    if (ch == 0x131) { return sans_small(c, ch); }
+    for (int i = 0; i < ACCENTED.len(); i += 8) {
+        if (sign_hex(ACCENTED, i) == ch) {
+            return sans_accented(c, ch, ACCENTED.at(i + 4), (ACCENTED.at(i + 5) - '0') * 10 + ACCENTED.at(i + 6) - '0');
+        }
+    }
+    Letter g = sans_special(c, ch);
+    if (g.ends.len() > 0) { return g; }
+    return sans_sign(c, ch);
+}

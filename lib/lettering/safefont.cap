@@ -1,0 +1,315 @@
+// Lettering: Capstan's font file, and the reader that opens one.
+//
+// Ordinary font files (.ttf, .otf) hold offsets into themselves, tables that must agree with
+// each other, glyphs made of other glyphs, and small programs that run while text is drawn.
+// Those are where the attacks on font readers have lived. This file has none of them, so it
+// has no way to ask for them:
+//
+//   * it is read once, from the first byte to the last, and never says where to go next;
+//   * nothing in it refers to anything but the letter pairs, which name letters already read;
+//   * nothing in it is run;
+//   * every number has a fixed range, checked as it is read;
+//   * a font has exactly one spelling: anything left over, out of order or repeated is refused;
+//   * it is all or nothing: a font with any fault gives none, never part of a font.
+//
+// It also refuses fonts that deceive the reader rather than the program: a letter that draws
+// nothing, a picture for a character that is meant to be hidden, or no mark for a missing one.
+//
+// The layout, with every number stored high byte first:
+//
+//   8   CAPFONT1
+//   1   length of the name, 1 to 40, then the name: letters, digits and single spaces
+//   2   ascent above the line    2  descent below it    2  gap between lines
+//   2   number of letters, then for each, in rising order of character:
+//         3  character    2  width    1  number of contours, then for each:
+//           2  number of points, 3 to 512, then for each point 4 bytes:
+//              top 6 bits 0;  1 bit: 1 on the edge, 0 a control point;  12 bits x + 1024;  13 bits y + 4096
+//   2   number of letter pairs, then for each, in rising order:
+//         2  first letter's place in the list    2  second letter's    1  how much closer, 1 to 200
+//
+// Units are thousandths of an em. docs/lettering/FONT-FILE.md is the full description.
+
+export const int SAFE_MAX_LETTERS = 4096;
+export const int SAFE_MAX_CONTOURS = 64;        // in one letter
+export const int SAFE_MAX_POINTS = 1024;        // in one letter
+export const int SAFE_MAX_TOTAL = 262144;       // points in the whole font
+export const int SAFE_MAX_PAIRS = 8192;
+export const int SAFE_MAX_WIDTH = 3000;
+export const int SAFE_MAX_BYTES = 2097152;
+const string SAFE_MAGIC = "CAPFONT1";
+
+export struct SafeFont {
+    Tainted name;
+    Tainted int ascent;
+    Tainted int descent;
+    Tainted int gap;
+    List<Tainted int> codes;
+    List<Tainted int> widths;
+    List<Tainted int> contours;           // place after each letter's last contour
+    List<Tainted int> points;             // place after each contour's last point
+    List<Tainted int> xs;
+    List<Tainted int> ys;
+    List<Tainted int> on;
+    List<Tainted int> pairs;        // first place * 4096 + second place, rising
+    List<Tainted int> closer;
+}
+
+// Reads forward only. After a fault every answer is 0 and ok stays false.
+struct SafeReader {
+    Tainted bytes;
+    int at;
+    bool ok;
+
+    Tainted int next(int count) {
+        if (!self.ok || count > self.bytes.len() - self.at) {
+            self.ok = false;
+            return 0;
+        }
+        Tainted int value = 0;
+        for (int i = 0; i < count; i += 1) {
+            value = value * 256 + byte_at(self.bytes, self.at);
+            self.at += 1;
+        }
+        return value;
+    }
+}
+
+// Characters that no font may give a picture to, because their whole purpose is to be unseen
+// or to reorder what is seen; also those that are not characters at all.
+export Tainted bool safe_hidden(Tainted int code) {
+    if (code < 0x20 || (code >= 0x7F && code < 0xA0)) { return true; }
+    if (code == 0xAD || code == 0x034F || code == 0x061C || code == 0x180E || code == 0xFEFF) { return true; }
+    if (code == 0x115F || code == 0x1160 || code == 0x3164 || code == 0xFFA0 || code == 0x2800) { return true; }
+    if (code >= 0x200B && code <= 0x200F) { return true; }
+    if (code >= 0x2028 && code <= 0x202E) { return true; }
+    if (code >= 0x2060 && code <= 0x206F) { return true; }
+    if (code >= 0xFE00 && code <= 0xFE0F) { return true; }
+    if (code >= 0xD800 && code <= 0xF8FF) { return true; }              // surrogates and private use
+    if (code >= 0xFFF0 && code <= 0xFFFB) { return true; }
+    if ((code & 0xFFFE) == 0xFFFE || (code >= 0xFDD0 && code <= 0xFDEF)) { return true; }
+    return code >= 0xE0000;
+}
+
+// The spaces are the only characters that may draw nothing.
+export Tainted bool safe_space(Tainted int code) {
+    return code == 0x20 || code == 0xA0 || (code >= 0x2000 && code <= 0x200A) || code == 0x202F || code == 0x205F || code == 0x3000;
+}
+
+Tainted bool safe_name_byte(Tainted int c, Tainted int before) {
+    if (c == ' ') { return before != ' '; }
+    return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
+}
+
+// One contour's points; false if it is not a closed line of corners and curves.
+bool safe_contour(SafeReader r, SafeFont f, Tainted int count) {
+    Tainted int before = 0;
+    Tainted int x0 = 0;
+    Tainted int y0 = 0;
+    bool wide = false;
+    bool tall = false;
+    for (int i = 0; i < count; i += 1) {
+        Tainted int word = r.next(4);
+        if (!r.ok || word >= 0x4000000) { return false; }
+        Tainted int passes = word >> 25;
+        Tainted int x = ((word >> 13) & 4095) - 1024;
+        Tainted int y = (word & 8191) - 4096;
+        if (i == 0) {
+            x0 = x;
+            y0 = y;
+        }
+        if (x != x0) { wide = true; }
+        if (y != y0) { tall = true; }
+        // It starts on the edge, and never has two control points in a row.
+        if (passes == 0 && before == 0) { return false; }
+        before = passes;
+        f.xs.push(x);
+        f.ys.push(y);
+        f.on.push(passes);
+    }
+    f.points.push(f.xs.len());
+    return wide && tall;
+}
+
+export SafeFont? safe_font_read(Tainted data) {
+    if (data.len() > SAFE_MAX_BYTES) { return none; }
+    SafeReader r = new SafeReader{bytes: data, at: 0, ok: true};
+    for (int m = 0; m < 8; m += 1) {
+        if (r.next(1) != SAFE_MAGIC.at(m)) { return none; }
+    }
+    Tainted int name_len = r.next(1);
+    if (name_len < 1 || name_len > 40) { return none; }
+    int name_at = r.at;
+    Tainted int before = ' ';
+    for (int n = 0; n < name_len; n += 1) {
+        Tainted int c = r.next(1);
+        if (!r.ok || !safe_name_byte(c, before)) { return none; }
+        before = c;
+    }
+    if (before == ' ') { return none; }
+    SafeFont f = new SafeFont{name: part_of(data, name_at, name_at + name_len), ascent: r.next(2), descent: r.next(2), gap: r.next(2), codes: new List<Tainted int>(), widths: new List<Tainted int>(), contours: new List<Tainted int>(), points: new List<Tainted int>(), xs: new List<Tainted int>(), ys: new List<Tainted int>(), on: new List<Tainted int>(), pairs: new List<Tainted int>(), closer: new List<Tainted int>()};
+    if (f.ascent < 1 || f.ascent > 2000 || f.descent > 2000 || f.gap > 2000) { return none; }
+
+    Tainted int letters = r.next(2);
+    if (letters < 1 || letters > SAFE_MAX_LETTERS) { return none; }
+    Tainted int last = -1;
+    bool mark = false;
+    for (int i = 0; i < letters; i += 1) {
+        Tainted int code = r.next(3);
+        if (!r.ok || code <= last || safe_hidden(code)) { return none; }
+        last = code;
+        Tainted int width = r.next(2);
+        if (width < 1 || width > SAFE_MAX_WIDTH) { return none; }
+        Tainted int contours = r.next(1);
+        if (contours > SAFE_MAX_CONTOURS || (contours == 0) != safe_space(code)) { return none; }
+        Tainted int first = f.xs.len();
+        for (int k = 0; k < contours; k += 1) {
+            Tainted int count = r.next(2);
+            if (count < 3 || count > 512 || f.xs.len() - first + count > SAFE_MAX_POINTS || f.xs.len() + count > SAFE_MAX_TOTAL) { return none; }
+            if (!safe_contour(r, f, count)) { return none; }
+        }
+        f.codes.push(code);
+        f.widths.push(width);
+        f.contours.push(f.points.len());
+        if (code == REPLACEMENT_CHAR) { mark = true; }
+    }
+    if (!mark) { return none; }
+
+    Tainted int pairs = r.next(2);
+    if (pairs > SAFE_MAX_PAIRS) { return none; }
+    Tainted int pair_before = -1;
+    for (int p = 0; p < pairs; p += 1) {
+        Tainted int a = r.next(2);
+        Tainted int b = r.next(2);
+        Tainted int by = r.next(1);
+        if (!r.ok || a >= letters || b >= letters || by < 1 || by > 200) { return none; }
+        Tainted int key = a * 4096 + b;
+        if (key <= pair_before) { return none; }
+        pair_before = key;
+        f.pairs.push(key);
+        f.closer.push(by);
+    }
+    if (!r.ok || r.at != data.len()) { return none; }
+    return f;
+}
+
+// ---- using a font ---------------------------------------------------------------------------
+
+Tainted int safe_search(List<Tainted int> rising, Tainted int want) {
+    Tainted int low = 0;
+    Tainted int high = rising.len() - 1;
+    while (low <= high) {
+        Tainted int mid = (low + high) / 2;
+        if (rising[mid] == want) { return mid; }
+        if (rising[mid] < want) { low = mid + 1; } else { high = mid - 1; }
+    }
+    return -1;
+}
+
+// The place of a character's letter; for one the font lacks, that of the mark U+FFFD.
+export Tainted int safe_place(SafeFont f, Tainted int code) {
+    Tainted int at = safe_search(f.codes, code);
+    if (at >= 0) { return at; }
+    return safe_search(f.codes, REPLACEMENT_CHAR);
+}
+
+// Width of the letter at a place, with the size of an em given in FX.
+export Tainted int safe_advance(SafeFont f, Tainted int place, Tainted int size) { return mul_div(f.widths[place], size, 1000); }
+
+// How far the pen moves back between two letters, in FX.
+export Tainted int safe_closer(SafeFont f, Tainted int first, Tainted int second, Tainted int size) {
+    Tainted int at = safe_search(f.pairs, first * 4096 + second);
+    if (at < 0) { return 0; }
+    return mul_div(f.closer[at], size, 1000);
+}
+
+// Adds the letter's outline to p with its origin at (ox, oy) in FX, y pointing down. Nothing
+// here can fail: the reader has already checked every point.
+export void safe_outline(SafeFont f, Tainted int place, Path p, Tainted int size, Tainted int ox, Tainted int oy) {
+    Tainted int contour = 0;
+    if (place > 0) { contour = f.contours[place - 1]; }
+    while (contour < f.contours[place]) {
+        Tainted int from = 0;
+        if (contour > 0) { from = f.points[contour - 1]; }
+        Tainted int count = f.points[contour] - from;
+        p.move_to(ox + mul_div(f.xs[from], size, 1000), oy - mul_div(f.ys[from], size, 1000));
+        Tainted int k = 1;
+        while (k <= count) {
+            Tainted int i = from + k % count;
+            Tainted int x = ox + mul_div(f.xs[i], size, 1000);
+            Tainted int y = oy - mul_div(f.ys[i], size, 1000);
+            if (f.on[i] == 1) {
+                p.line_to(x, y);
+            } else {
+                k += 1;
+                Tainted int j = from + k % count;
+                p.quad_to(x, y, ox + mul_div(f.xs[j], size, 1000), oy - mul_div(f.ys[j], size, 1000));
+            }
+            k += 1;
+        }
+        p.close();
+        contour += 1;
+    }
+}
+
+// Draws characters along a line with the pen starting at (x, baseline) in FX, and returns
+// where the pen stops.
+export Tainted int safe_draw(Canvas cv, SafeFont f, List<Tainted int> codes, Tainted int size, Tainted int x, Tainted int baseline, Tainted int color) {
+    Tainted int pen = x;
+    Tainted int before = -1;
+    for (int i = 0; i < codes.len(); i += 1) {
+        Tainted int place = safe_place(f, codes[i]);
+        if (before >= 0) { pen -= safe_closer(f, before, place, size); }
+        Path p = new_path();
+        safe_outline(f, place, p, size, pen, baseline);
+        cv.fill_path(p, solid(color), FILL_NONZERO);
+        pen += safe_advance(f, place, size);
+        before = place;
+    }
+    return pen;
+}
+
+// ---- writing a font file --------------------------------------------------------------------
+
+export struct Typeface {
+    string name;
+    int ascent;
+    int descent;                    // below the line, positive
+    int gap;
+    List<Letter> letters;
+    Kerns kerns;
+}
+
+export void safe_put(List<int> out, int value, int count) {
+    for (int i = count - 1; i >= 0; i -= 1) { out.push((value >> (8 * i)) & 255); }
+}
+
+export List<int> safe_font_write(Typeface t) {
+    List<int> out = new List<int>();
+    for (int m = 0; m < 8; m += 1) { out.push(SAFE_MAGIC.at(m)); }
+    out.push(t.name.len());
+    for (int n = 0; n < t.name.len(); n += 1) { out.push(t.name.at(n)); }
+    safe_put(out, t.ascent, 2);
+    safe_put(out, t.descent, 2);
+    safe_put(out, t.gap, 2);
+    safe_put(out, t.letters.len(), 2);
+    for (int i = 0; i < t.letters.len(); i += 1) {
+        Letter g = t.letters[i];
+        safe_put(out, g.code, 3);
+        safe_put(out, g.advance, 2);
+        out.push(g.ends.len());
+        for (int c = 0; c < g.ends.len(); c += 1) {
+            int from = g.contour_start(c);
+            safe_put(out, g.ends[c] - from, 2);
+            for (int p = from; p < g.ends[c]; p += 1) {
+                safe_put(out, (g.on[p] << 25) | ((g.xs[p] + 1024) << 13) | (g.ys[p] + 4096), 4);
+            }
+        }
+    }
+    safe_put(out, t.kerns.move.len(), 2);
+    for (int k = 0; k < t.kerns.move.len(); k += 1) {
+        safe_put(out, t.kerns.left[k], 2);
+        safe_put(out, t.kerns.right[k], 2);
+        out.push(-t.kerns.move[k]);
+    }
+    return out;
+}

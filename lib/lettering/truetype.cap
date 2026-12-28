@@ -1,0 +1,272 @@
+// Lettering: the same typefaces as ordinary .ttf files, for programs that are not Capstan's.
+//
+// The files hold outlines, widths, names and letter pairs. They hold no hinting programs, no
+// composite glyphs and no variation or layout tables. Shroud's own reader (lib/shroud/ttf.cap)
+// opens them unchanged.
+
+void tt_put(List<int> out, int value, int count) { safe_put(out, value, count); }
+
+// A name as UTF-16, which for these names is a zero before every byte.
+void tt_wide(List<int> out, string text) {
+    for (int i = 0; i < text.len(); i += 1) {
+        out.push(0);
+        out.push(text.at(i));
+    }
+}
+
+int tt_log2(int n) {
+    int e = 0;
+    while ((1 << (e + 1)) <= n) { e += 1; }
+    return e;
+}
+
+// The box round a letter: left, bottom, right, top.
+List<int> tt_box(Letter g) {
+    List<int> b = new List<int>();
+    b.push(100000); b.push(100000); b.push(-100000); b.push(-100000);
+    for (int i = 0; i < g.xs.len(); i += 1) {
+        if (g.xs[i] < b[0]) { b[0] = g.xs[i]; }
+        if (g.ys[i] < b[1]) { b[1] = g.ys[i]; }
+        if (g.xs[i] > b[2]) { b[2] = g.xs[i]; }
+        if (g.ys[i] > b[3]) { b[3] = g.ys[i]; }
+    }
+    if (g.xs.len() == 0) { for (int k = 0; k < 4; k += 1) { b[k] = 0; } }
+    return b;
+}
+
+void tt_glyph(List<int> out, Letter g) {
+    if (g.ends.len() == 0) { return; }
+    tt_put(out, g.ends.len(), 2);
+    List<int> b = tt_box(g);
+    for (int k = 0; k < 4; k += 1) { tt_put(out, b[k], 2); }
+    for (int c = 0; c < g.ends.len(); c += 1) { tt_put(out, g.ends[c] - 1, 2); }
+    tt_put(out, 0, 2);                              // no instructions
+    for (int i = 0; i < g.on.len(); i += 1) {
+        int flag = g.on[i];
+        if (i == 0) { flag = flag | 64; }           // contours may overlap
+        out.push(flag);
+    }
+    int x = 0;
+    for (int i = 0; i < g.xs.len(); i += 1) { tt_put(out, g.xs[i] - x, 2); x = g.xs[i]; }
+    int y = 0;
+    for (int i = 0; i < g.ys.len(); i += 1) { tt_put(out, g.ys[i] - y, 2); y = g.ys[i]; }
+    while (out.len() % 4 != 0) { out.push(0); }
+}
+
+int tt_sum(List<int> data) {
+    int sum = 0;
+    for (int i = 0; i < data.len(); i += 4) {
+        int word = 0;
+        for (int k = 0; k < 4; k += 1) {
+            word = word << 8;
+            if (i + k < data.len()) { word = word | data[i + k]; }
+        }
+        sum = (sum + word) & 0xFFFFFFFF;
+    }
+    return sum;
+}
+
+List<int> tt_cmap(Typeface t) {
+    // Runs of characters whose glyphs follow on from each other. Glyph 0 is the missing mark,
+    // so the letter at place i is glyph i + 1.
+    List<int> first = new List<int>();
+    List<int> last = new List<int>();
+    List<int> glyph = new List<int>();
+    for (int i = 0; i < t.letters.len(); i += 1) {
+        int code = t.letters[i].code;
+        int n = first.len();
+        if (n > 0 && last[n - 1] == code - 1) {
+            last[n - 1] = code;
+        } else {
+            first.push(code);
+            last.push(code);
+            glyph.push(i + 1);
+        }
+    }
+    first.push(0xFFFF); last.push(0xFFFF); glyph.push(0);
+    int n = first.len();
+    List<int> out = new List<int>();
+    tt_put(out, 0, 2); tt_put(out, 1, 2);
+    tt_put(out, 3, 2); tt_put(out, 1, 2); tt_put(out, 12, 4);
+    tt_put(out, 4, 2); tt_put(out, 16 + 8 * n, 2); tt_put(out, 0, 2);
+    tt_put(out, 2 * n, 2);
+    int e = tt_log2(n);
+    tt_put(out, 2 << e, 2); tt_put(out, e, 2); tt_put(out, 2 * n - (2 << e), 2);
+    for (int i = 0; i < n; i += 1) { tt_put(out, last[i], 2); }
+    tt_put(out, 0, 2);
+    for (int i = 0; i < n; i += 1) { tt_put(out, first[i], 2); }
+    for (int i = 0; i < n; i += 1) { tt_put(out, glyph[i] - first[i], 2); }
+    for (int i = 0; i < n; i += 1) { tt_put(out, 0, 2); }
+    return out;
+}
+
+List<int> tt_kern(Typeface t) {
+    int n = t.kerns.move.len();
+    int e = tt_log2(n);
+    List<int> out = new List<int>();
+    tt_put(out, 0, 2); tt_put(out, 1, 2);
+    tt_put(out, 0, 2); tt_put(out, 14 + 6 * n, 2); tt_put(out, 1, 2);
+    tt_put(out, n, 2); tt_put(out, 6 << e, 2); tt_put(out, e, 2); tt_put(out, 6 * n - (6 << e), 2);
+    for (int i = 0; i < n; i += 1) {
+        tt_put(out, t.kerns.left[i] + 1, 2);
+        tt_put(out, t.kerns.right[i] + 1, 2);
+        tt_put(out, t.kerns.move[i], 2);
+    }
+    return out;
+}
+
+// The names other programs show. The last word of a typeface's name is its style.
+List<int> tt_name(Typeface t) {
+    int cut = t.name.len() - 1;
+    while (cut > 0 && t.name.at(cut) != ' ') { cut -= 1; }
+    string family = t.name.slice(0, cut);
+    string style = t.name.slice(cut + 1, t.name.len());
+    string file = "";
+    for (int i = 0; i < t.name.len(); i += 1) {
+        if (i == cut) { file = file + "-"; } else if (t.name.at(i) != ' ') { file = file + char_str(t.name.at(i)); }
+    }
+    // Old programs group only regular and bold, so any other style is given its own family.
+    string group = family;
+    string plain = style;
+    if (style != "Regular" && style != "Bold") { group = t.name; plain = "Regular"; }
+    List<int> ids = new List<int>();
+    List<string> texts = new List<string>();
+    ids.push(1); texts.push(group);
+    ids.push(2); texts.push(plain);
+    ids.push(3); texts.push(t.name + " 0.1");
+    ids.push(4); texts.push(t.name);
+    ids.push(5); texts.push("Version 0.1");
+    ids.push(6); texts.push(file);
+    ids.push(16); texts.push(family);
+    ids.push(17); texts.push(style);
+    List<int> out = new List<int>();
+    tt_put(out, 0, 2); tt_put(out, ids.len(), 2); tt_put(out, 6 + 12 * ids.len(), 2);
+    int at = 0;
+    for (int i = 0; i < ids.len(); i += 1) {
+        tt_put(out, 3, 2); tt_put(out, 1, 2); tt_put(out, 0x409, 2); tt_put(out, ids[i], 2);
+        tt_put(out, 2 * texts[i].len(), 2); tt_put(out, at, 2);
+        at += 2 * texts[i].len();
+    }
+    for (int i = 0; i < texts.len(); i += 1) { tt_wide(out, texts[i]); }
+    return out;
+}
+
+export List<int> truetype_write(Typeface t, int weight) {
+    // Glyph 0 is what is shown for a character the font lacks: the same mark as U+FFFD.
+    List<Letter> glyphs = new List<Letter>();
+    int xh = 0;
+    int caps = 0;
+    int sum_widths = 0;
+    for (int i = 0; i < t.letters.len(); i += 1) {
+        if (t.letters[i].code == 0xFFFD) { glyphs.push(t.letters[i]); }
+    }
+    for (int i = 0; i < t.letters.len(); i += 1) {
+        Letter g = t.letters[i];
+        glyphs.push(g);
+        if (g.code == 'x') { xh = tt_box(g)[3]; }
+        if (g.code == 'H') { caps = tt_box(g)[3]; }
+    }
+    int n = glyphs.len();
+    List<int> glyf = new List<int>();
+    List<int> loca = new List<int>();
+    List<int> hmtx = new List<int>();
+    int points = 0;
+    int contours = 0;
+    int widest = 0;
+    bool fixed = true;
+    List<int> all = new List<int>();
+    all.push(100000); all.push(100000); all.push(-100000); all.push(-100000);
+    for (int i = 0; i < n; i += 1) {
+        Letter g = glyphs[i];
+        tt_put(loca, glyf.len(), 4);
+        tt_glyph(glyf, g);
+        List<int> b = tt_box(g);
+        tt_put(hmtx, g.advance, 2);
+        tt_put(hmtx, b[0], 2);
+        for (int k = 0; k < 2; k += 1) {
+            if (b[k] < all[k]) { all[k] = b[k]; }
+            if (b[k + 2] > all[k + 2]) { all[k + 2] = b[k + 2]; }
+        }
+        if (g.xs.len() > points) { points = g.xs.len(); }
+        if (g.ends.len() > contours) { contours = g.ends.len(); }
+        if (g.advance > widest) { widest = g.advance; }
+        if (g.advance != glyphs[0].advance) { fixed = false; }
+        sum_widths += g.advance;
+    }
+    tt_put(loca, glyf.len(), 4);
+    int pitch = 0;
+    if (fixed) { pitch = 1; }
+
+    List<int> head = new List<int>();
+    tt_put(head, 0x10000, 4); tt_put(head, 0x1999, 4); tt_put(head, 0, 4); tt_put(head, 0x5F0F3CF5, 4);
+    tt_put(head, 3, 2); tt_put(head, LETTER_UNITS, 2);
+    tt_put(head, 0, 8); tt_put(head, 0, 8);         // no dates: the same drawings give the same file
+    for (int k = 0; k < 4; k += 1) { tt_put(head, all[k], 2); }
+    int bold = 0;
+    if (weight >= 700) { bold = 1; }
+    tt_put(head, bold, 2); tt_put(head, 8, 2); tt_put(head, 2, 2); tt_put(head, 1, 2); tt_put(head, 0, 2);
+
+    List<int> hhea = new List<int>();
+    tt_put(hhea, 0x10000, 4); tt_put(hhea, t.ascent, 2); tt_put(hhea, -t.descent, 2); tt_put(hhea, t.gap, 2); tt_put(hhea, widest, 2);
+    tt_put(hhea, all[0], 2); tt_put(hhea, 0, 2); tt_put(hhea, all[2], 2); tt_put(hhea, 1, 2);
+    tt_put(hhea, 0, 8); tt_put(hhea, 0, 6); tt_put(hhea, n, 2);
+
+    List<int> maxp = new List<int>();
+    tt_put(maxp, 0x10000, 4); tt_put(maxp, n, 2); tt_put(maxp, points, 2); tt_put(maxp, contours, 2);
+    tt_put(maxp, 0, 4); tt_put(maxp, 1, 2); tt_put(maxp, 0, 8); tt_put(maxp, 0, 8);
+
+    List<int> os2 = new List<int>();
+    tt_put(os2, 4, 2); tt_put(os2, sum_widths / n, 2); tt_put(os2, weight, 2); tt_put(os2, 5, 2); tt_put(os2, 0, 2);
+    tt_put(os2, 650, 2); tt_put(os2, 600, 2); tt_put(os2, 0, 2); tt_put(os2, 75, 2); tt_put(os2, 650, 2); tt_put(os2, 600, 2); tt_put(os2, 0, 2); tt_put(os2, 350, 2);
+    tt_put(os2, 60, 2); tt_put(os2, 300, 2); tt_put(os2, 0, 2);
+    os2.push(2); os2.push(0); os2.push(5); os2.push(3 + 5 * bold);
+    for (int k = 0; k < 6; k += 1) { os2.push(0); }
+    os2[35] = 9 * pitch;                            // the family kind: 9 is one width for all
+    tt_put(os2, 7, 4); tt_put(os2, 0, 8); tt_put(os2, 0, 4);
+    for (int k = 0; k < 4; k += 1) { os2.push(' '); }
+    int style = 64;
+    if (bold == 1) { style = 32; }
+    tt_put(os2, style | 128, 2);
+    tt_put(os2, 0x20, 2); tt_put(os2, 0xFFFD, 2);
+    tt_put(os2, t.ascent, 2); tt_put(os2, -t.descent, 2); tt_put(os2, t.gap, 2); tt_put(os2, t.ascent, 2); tt_put(os2, t.descent, 2);
+    tt_put(os2, 0x93, 4); tt_put(os2, 0, 4); tt_put(os2, xh, 2); tt_put(os2, caps, 2); tt_put(os2, 0, 2); tt_put(os2, 32, 2); tt_put(os2, 2, 2);
+
+    List<int> post = new List<int>();
+    tt_put(post, 0x30000, 4); tt_put(post, 0, 4); tt_put(post, -100, 2); tt_put(post, 60, 2); tt_put(post, pitch, 4); tt_put(post, 0, 8); tt_put(post, 0, 8);
+
+    // Tables in the order of their tags, as the format wants.
+    List<string> tags = new List<string>();
+    List<List<int>> tables = new List<List<int>>();
+    tags.push("OS/2"); tables.push(os2);
+    tags.push("cmap"); tables.push(tt_cmap(t));
+    tags.push("glyf"); tables.push(glyf);
+    tags.push("head"); tables.push(head);
+    tags.push("hhea"); tables.push(hhea);
+    tags.push("hmtx"); tables.push(hmtx);
+    if (t.kerns.move.len() > 0) { tags.push("kern"); tables.push(tt_kern(t)); }
+    tags.push("loca"); tables.push(loca);
+    tags.push("maxp"); tables.push(maxp);
+    tags.push("name"); tables.push(tt_name(t));
+    tags.push("post"); tables.push(post);
+
+    int m = tags.len();
+    int e = tt_log2(m);
+    List<int> out = new List<int>();
+    tt_put(out, 0x10000, 4); tt_put(out, m, 2); tt_put(out, 16 << e, 2); tt_put(out, e, 2); tt_put(out, 16 * m - (16 << e), 2);
+    int at = 12 + 16 * m;
+    int head_at = 0;
+    for (int i = 0; i < m; i += 1) {
+        for (int k = 0; k < 4; k += 1) { out.push(tags[i].at(k)); }
+        tt_put(out, tt_sum(tables[i]), 4); tt_put(out, at, 4); tt_put(out, tables[i].len(), 4);
+        if (tags[i] == "head") { head_at = at; }
+        at += (tables[i].len() + 3) / 4 * 4;
+    }
+    for (int i = 0; i < m; i += 1) {
+        List<int> table = tables[i];
+        for (int k = 0; k < table.len(); k += 1) { out.push(table[k]); }
+        while (out.len() % 4 != 0) { out.push(0); }
+    }
+    int adjust = (0xB1B0AFBA - tt_sum(out)) & 0xFFFFFFFF;
+    for (int k = 0; k < 4; k += 1) { out[head_at + 8 + k] = (adjust >> (24 - 8 * k)) & 255; }
+    return out;
+}

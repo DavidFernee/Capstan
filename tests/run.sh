@@ -2676,6 +2676,11 @@ if out="$($PY "$ROOT/tests/keel/mesh_check.py" "$C" "$CC" $WFLAGS 2>&1)"; then
   ok "$out"
 else bad "Keel triangle mesh validation" "$out"; fi
 
+section "lettering: Capstan's typefaces, and its font reader against a second reader and damaged fonts"
+if out="$($PY "$ROOT/tests/lettering/check.py" "$C" "$CC" $WFLAGS 2>&1)"; then
+  ok "$(tail -n 1 <<<"$out")"; sed '$d' <<<"$out" | sed 's/^/      /'
+else bad "lettering" "$out"; fi
+
 section "shroud: the GUI library against exact areas, fontTools, Python's UTF-8 decoder, zlib and golden frames"
 if out="$($PY "$ROOT/tests/shroud/check.py" "$C" "$CC" $WFLAGS 2>&1)"; then
   ok "$(head -1 <<<"$out")"; tail -n +2 <<<"$out" | sed 's/^/      /'

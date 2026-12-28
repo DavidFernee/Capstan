@@ -1,0 +1,284 @@
+// Lettering: the pen that draws Capstan's own typefaces.
+//
+// A letter is drawn as strokes, the way a sign writer paints it. A stroke is a list of
+// nodes; each node says where the middle of the stroke is, which way it is heading and how
+// wide it is there. The pen works out the two edges, so one drawing serves every weight.
+// Strokes may overlap: a letter is filled wherever any stroke covers it.
+//
+// Units are thousandths of an em with y pointing up. Everything is whole numbers, so a
+// typeface comes out the same on every machine.
+
+export const int LETTER_UNITS = 1000;
+
+// One letter: closed contours of corners and curves. on[i] is 1 for a point the edge passes
+// through and 0 for the control point of a curve. A control point always has a passed-through
+// point on each side, so a reader never has to work out a missing one.
+export struct Letter {
+    int code;
+    int advance;
+    List<int> xs;
+    List<int> ys;
+    List<int> on;
+    List<int> ends;                 // index after the last point of each contour
+
+    void point(int x, int y, int passes) {
+        self.xs.push(x);
+        self.ys.push(y);
+        self.on.push(passes);
+    }
+
+    void corner(int x, int y) { self.point(x, y, 1); }
+
+    // Cubic curves are drawn as two quadratic ones, the only curve the font file has.
+    void bend(int x0, int y0, int x1, int y1, int x2, int y2, int x3, int y3) {
+        int mx = pen_div(x0 + 3 * x1 + 3 * x2 + x3, 8);
+        int my = pen_div(y0 + 3 * y1 + 3 * y2 + y3, 8);
+        self.point(pen_div(x0 + 3 * x1, 4), pen_div(y0 + 3 * y1, 4), 0);
+        self.corner(mx, my);
+        self.point(pen_div(x3 + 3 * x2, 4), pen_div(y3 + 3 * y2, 4), 0);
+        self.corner(x3, y3);
+    }
+
+    // Ends a contour. A last point that repeats the first is dropped.
+    void shut() {
+        int from = self.contour_start(self.ends.len());
+        int last = self.xs.len() - 1;
+        if (last > from && self.on[last] == 1 && self.xs[last] == self.xs[from] && self.ys[last] == self.ys[from]) {
+            self.xs.pop();
+            self.ys.pop();
+            self.on.pop();
+        }
+        self.ends.push(self.xs.len());
+    }
+
+    int contour_start(int contour) {
+        if (contour == 0) { return 0; }
+        return self.ends[contour - 1];
+    }
+
+    // A box from its edges, running the way every stroke runs.
+    void box(int left, int bottom, int right, int top) {
+        self.corner(left, bottom);
+        self.corner(left, top);
+        self.corner(right, top);
+        self.corner(right, bottom);
+        self.shut();
+    }
+
+    // A straight slanting stroke cut level at both ends: its lower left corner is (x0, y0),
+    // its upper left corner (x1, y1), and it is `across` wide measured level.
+    void slant(int x0, int y0, int x1, int y1, int across) {
+        self.corner(x0, y0);
+        self.corner(x1, y1);
+        self.corner(x1 + across, y1);
+        self.corner(x0 + across, y0);
+        self.shut();
+    }
+
+    void shift(int dx, int dy) {
+        for (int i = 0; i < self.xs.len(); i += 1) {
+            self.xs[i] = self.xs[i] + dx;
+            self.ys[i] = self.ys[i] + dy;
+        }
+    }
+
+    // Makes the whole letter `part` hundredths of its size, about the start of its line.
+    void shrink(int part) {
+        for (int i = 0; i < self.xs.len(); i += 1) {
+            self.xs[i] = pen_div(self.xs[i] * part, 100);
+            self.ys[i] = pen_div(self.ys[i] * part, 100);
+        }
+        self.advance = pen_div(self.advance * part, 100);
+    }
+
+    // Turns the contours from `contour` on through half a turn about (cx2 / 2, cy2 / 2).
+    void half_turn(int contour, int cx2, int cy2) {
+        for (int i = self.contour_start(contour); i < self.xs.len(); i += 1) {
+            self.xs[i] = cx2 - self.xs[i];
+            self.ys[i] = cy2 - self.ys[i];
+        }
+    }
+
+    // Mirrors the contours from `contour` on left to right about x = cx2 / 2. Their points
+    // are put in the opposite order, so that they still run the way every stroke runs.
+    void mirror(int contour, int cx2) {
+        for (int c = contour; c < self.ends.len(); c += 1) {
+            int from = self.contour_start(c);
+            int to = self.ends[c];
+            List<int> x = new List<int>();
+            List<int> y = new List<int>();
+            List<int> o = new List<int>();
+            x.push(self.xs[from]); y.push(self.ys[from]); o.push(self.on[from]);
+            for (int i = to - 1; i > from; i -= 1) {
+                x.push(self.xs[i]); y.push(self.ys[i]); o.push(self.on[i]);
+            }
+            for (int k = 0; k < x.len(); k += 1) {
+                self.xs[from + k] = cx2 - x[k];
+                self.ys[from + k] = y[k];
+                self.on[from + k] = o[k];
+            }
+        }
+    }
+
+    // Draws another letter's contours into this one, moved by (dx, dy).
+    void add(Letter other, int dx, int dy) {
+        int base = self.xs.len();
+        for (int i = 0; i < other.xs.len(); i += 1) {
+            self.point(other.xs[i] + dx, other.ys[i] + dy, other.on[i]);
+        }
+        for (int c = 0; c < other.ends.len(); c += 1) { self.ends.push(base + other.ends[c]); }
+    }
+
+    int left() {
+        int best = 100000;
+        for (int i = 0; i < self.xs.len(); i += 1) { if (self.xs[i] < best) { best = self.xs[i]; } }
+        return best;
+    }
+
+    int right() {
+        int best = -100000;
+        for (int i = 0; i < self.xs.len(); i += 1) { if (self.xs[i] > best) { best = self.xs[i]; } }
+        return best;
+    }
+}
+
+export Letter new_letter(int code) {
+    return new Letter{code: code, advance: 0, xs: new List<int>(), ys: new List<int>(), on: new List<int>(), ends: new List<int>()};
+}
+
+// Division rounded to the nearest whole number, halves away from zero.
+export int pen_div(int a, int b) {
+    if (b < 0) { return pen_div(-a, -b); }
+    if (a < 0) { return -((-a + b / 2) / b); }
+    return (a + b / 2) / b;
+}
+
+int pen_root(int n) {
+    if (n < 2) { return n; }
+    int x = n;
+    int y = (x + 1) / 2;
+    while (y < x) {
+        x = y;
+        y = (x + n / x) / 2;
+    }
+    return x;
+}
+
+// How a stroke ends: square across its own direction, or cut level or upright.
+export const int CUT_SQUARE = 0;
+export const int CUT_LEVEL = 1;
+export const int CUT_UPRIGHT = 2;
+
+export struct Stroke {
+    List<int> x;
+    List<int> y;
+    List<int> dx;                   // direction, 4096 long
+    List<int> dy;
+    List<int> w;
+    int full;                       // how far curves push into their corners, in thousandths; 552 is a circle
+
+    Stroke to(int x, int y, int dx, int dy, int w) {
+        int len = pen_root((dx * dx + dy * dy) * 1048576);
+        self.x.push(x);
+        self.y.push(y);
+        self.dx.push(pen_div(dx * 4096 * 1024, len));
+        self.dy.push(pen_div(dy * 4096 * 1024, len));
+        self.w.push(w);
+        return self;
+    }
+
+    // The point of the edge on the given side (1 left, -1 right) at node i, cut as asked.
+    int edge_x(int i, int side, int cut) {
+        int px = self.x[i] - pen_div(side * self.dy[i] * self.w[i], 8192);
+        int py = self.y[i] + pen_div(side * self.dx[i] * self.w[i], 8192);
+        if (cut == CUT_LEVEL && self.dy[i] != 0) { return px + pen_div((self.y[i] - py) * self.dx[i], self.dy[i]); }
+        if (cut == CUT_UPRIGHT) { return self.x[i]; }
+        return px;
+    }
+
+    int edge_y(int i, int side, int cut) {
+        int px = self.x[i] - pen_div(side * self.dy[i] * self.w[i], 8192);
+        int py = self.y[i] + pen_div(side * self.dx[i] * self.w[i], 8192);
+        if (cut == CUT_LEVEL) { return self.y[i]; }
+        if (cut == CUT_UPRIGHT && self.dx[i] != 0) { return py + pen_div((self.x[i] - px) * self.dy[i], self.dx[i]); }
+        return py;
+    }
+
+    // The edge from (x0, y0) at node i to (x1, y1) at node j: a curve that leaves along i's
+    // direction and arrives along j's, or a straight line where they never meet.
+    void run(Letter g, bool forward, int i, int j, int x0, int y0, int x1, int y1) {
+        int cross = self.dx[i] * self.dy[j] - self.dy[i] * self.dx[j];
+        int t = 0;
+        int u = 0;
+        if (cross != 0) {
+            t = pen_div(((x1 - x0) * self.dy[j] - (y1 - y0) * self.dx[j]) * 4096, cross);
+            u = pen_div(((x1 - x0) * self.dy[i] - (y1 - y0) * self.dx[i]) * 4096, cross);
+        }
+        // A curve must leave forwards and arrive forwards. Along the right edge the stroke is
+        // walked backwards.
+        if (cross != 0 && (t > 0) == forward && (u < 0) == forward) {
+            int kx = x0 + pen_div(t * self.dx[i], 4096);
+            int ky = y0 + pen_div(t * self.dy[i], 4096);
+            g.bend(x0, y0, x0 + pen_div((kx - x0) * self.full, 1000), y0 + pen_div((ky - y0) * self.full, 1000),
+                x1 + pen_div((kx - x1) * self.full, 1000), y1 + pen_div((ky - y1) * self.full, 1000), x1, y1);
+        } else {
+            g.corner(x1, y1);
+        }
+    }
+
+    // Draws the stroke into g as one closed contour.
+    void ink(Letter g, int cut_start, int cut_end) {
+        int n = self.x.len();
+        int px = self.edge_x(0, 1, cut_start);
+        int py = self.edge_y(0, 1, cut_start);
+        g.corner(px, py);
+        for (int i = 1; i < n; i += 1) {
+            int cut = CUT_SQUARE;
+            if (i == n - 1) { cut = cut_end; }
+            int qx = self.edge_x(i, 1, cut);
+            int qy = self.edge_y(i, 1, cut);
+            self.run(g, true, i - 1, i, px, py, qx, qy);
+            px = qx;
+            py = qy;
+        }
+        px = self.edge_x(n - 1, -1, cut_end);
+        py = self.edge_y(n - 1, -1, cut_end);
+        g.corner(px, py);
+        for (int j = n - 2; j >= 0; j -= 1) {
+            int cut2 = CUT_SQUARE;
+            if (j == 0) { cut2 = cut_start; }
+            int rx = self.edge_x(j, -1, cut2);
+            int ry = self.edge_y(j, -1, cut2);
+            self.run(g, false, j + 1, j, px, py, rx, ry);
+            px = rx;
+            py = ry;
+        }
+        g.shut();
+    }
+
+    // Draws a stroke that joins up with itself, as two contours: the edge and the hole.
+    void ring(Letter g) {
+        int n = self.x.len();
+        for (int s = 0; s < 2; s += 1) {
+            int side = 1 - 2 * s;
+            int at = 0;
+            int px = self.edge_x(0, side, CUT_SQUARE);
+            int py = self.edge_y(0, side, CUT_SQUARE);
+            g.corner(px, py);
+            for (int k = 1; k <= n; k += 1) {
+                int next = (at + side + n) % n;
+                int qx = self.edge_x(next, side, CUT_SQUARE);
+                int qy = self.edge_y(next, side, CUT_SQUARE);
+                self.run(g, side == 1, at, next, px, py, qx, qy);
+                at = next;
+                px = qx;
+                py = qy;
+            }
+            g.shut();
+        }
+    }
+}
+
+export Stroke new_stroke(int full) {
+    return new Stroke{x: new List<int>(), y: new List<int>(), dx: new List<int>(), dy: new List<int>(), w: new List<int>(), full: full};
+}
