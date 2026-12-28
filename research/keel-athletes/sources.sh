@@ -24,8 +24,8 @@ leaving() {
     case "$gone_" in *" visage "*|*" head "*|*" person "*) gone_="$gone_ face_table own_face whiskers no_whiskers ";; esac      # faces go with those who wear them
     case "$gone_" in *" plays "*) gone_="$gone_ moments ";; esac; case "$gone_" in *" holding "*) gone_="$gone_ ready ";; esac      # which are made from them
     kept_=""; for f in "$@"; do
-        case "$gone_ $f" in *" borne "*) ;; *" cloth_moving "*/lib/cloth_moving.cap) f="$HERE_/lib/no_cloth.cap";; *" creases "*/lib/creases.cap) f="$HERE_/lib/no_creases.cap";; *" whiskers "*/lib/whiskers.cap) f="$HERE_/lib/no_whiskers.cap";; esac
-        case "$gone_ $f" in *" balls "*/lib/balls.cap) f="$HERE_/lib/no_balls.cap";; esac
+        case "$gone_ $f" in *" borne "*) ;; *" cloth_moving "*/lib/cloth_moving.cap) f="$HERE_/lib/no_cloth.cap";; *" creases "*/lib/creases.cap) f="$HERE_/lib/no_creases.cap";; esac
+        case "$gone_ $f" in *" balls "*/lib/balls.cap) f="$HERE_/lib/no_balls.cap";; *" whiskers "*/lib/whiskers.cap) f="$HERE_/lib/no_whiskers.cap";; esac
         case "$gone_" in *" $(basename "$f" .cap) "*) continue;; esac
         case "$f$gone_" in */swings.cap*" borne "*) f="research/keel-hair/onto/still.cap";; */keel-hair/lib/moving.cap*" borne "*) f="research/keel-hair/lib/unmoving.cap";; esac
         kept_="$kept_ $f"
