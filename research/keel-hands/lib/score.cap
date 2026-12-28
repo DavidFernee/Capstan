@@ -5,21 +5,23 @@
 // Times are in TICKS, 960 to a crotchet, from the start. Notes sounding together share a time. A note tied to the last is one longer note. Pitches are as they sound, not as a clarinet's
 // or a horn's part has them written. A file is somebody else's, so nothing in it is taken on trust: names must be names and numbers numbers, or they are left out.
 //
-// Not read: repeats and endings (what is written is played once), unpitched drums, words sung.
+// What stands between repeat signs is written once; `played_out` writes the piece out as it is played, with its first and second endings.
+//
+// Not read: da capo and dal segno, unpitched drums, words sung.
 export const int TICKS=960;
 export struct Written { int part;int staff;int voice;int at_;int long_;int midi;          // staff: 1 the upper; at_, long_: in ticks
-    bool tied;bool opens;bool closes;bool short_;bool leans;bool broad;bool waits;bool shakes;bool rolled;bool grace;int finger; }          // tied to the note before; a slur opens, closes on it; staccato, accent, tenuto, fermata, trill, arpeggio
+    bool tied;bool opens;bool closes;bool short_;bool leans;bool broad;bool waits;bool shakes;bool rolled;bool grace;int finger;bool turns; }          // tied to the note before; a slur opens, closes on it; staccato, accent, tenuto, fermata, trill or mordent, arpeggio; turns: a turn
 export struct Said_so { int part;int staff;int at_;int what;int much; }          // a word or sign over the notes, and how much of it
-export const int SAYS_LOUD=0;export const int SAYS_GROWS=1;export const int SAYS_FADES=2;export const int SAYS_STOPS=3;export const int SAYS_TEMPO=4;export const int SAYS_PEDAL=5;export const int SAYS_SLOWS=6;          // much: 0 to 1000; tempo: crotchets a minute x 1000; pedal: 1 down, 0 up
-export struct Bar { int at_;int long_;int beats;int kind; }          // kind: 4 for crotchet beats, 8 for quavers
+export const int SAYS_LOUD=0;export const int SAYS_GROWS=1;export const int SAYS_FADES=2;export const int SAYS_STOPS=3;export const int SAYS_TEMPO=4;export const int SAYS_PEDAL=5;export const int SAYS_SLOWS=6;export const int SAYS_PLUCK=7;          // much: 0 to 1000; tempo: crotchets a minute x 1000; pedal: 1 down, 0 up; pluck: 1 with the finger, 0 with the bow again
+export struct Bar { int at_;int long_;int beats;int kind;bool opens;int turns;int ending; }          // kind: 4 for crotchet beats, 8 for quavers; a repeat opens here; how many times in all it is played where a repeat turns back at its end, or 0; under which endings it stands, 1 for the first, 2 for the second, 4 for the third, added up
 export struct Voice_of { string id;int up;int staves;bool slurred; }          // up: semitones it sounds above what is written, already allowed for; slurred: whether the file marks any slur at all in it
 export struct Score { List<Written> n;List<Said_so> said;List<Bar> bars;List<Voice_of> parts;int ends;
     // The notes of one part, in order; staff 0: of both staves.
     List<Written> of(int part,int staff){List<Written> l=new List<Written>();for(int i=0;i<self.n.len();i+=1){Written o=self.n[i];if(o.part==part&&(staff==0||o.staff==staff)){l.push(o);}}return l;}
     // Which bar a moment is in, and where the beat before it is.
     int bar_of(int t){int lo=0;int hi=self.bars.len()-1;while(lo<hi){int m=(lo+hi+1)/2;if(self.bars[m].at_<=t){lo=m;}else{hi=m-1;}}return lo;}
-    // The word of one kind in force at a moment, or `other`.
-    int said_at(int part,int what,int t,int other){int v=other;for(int i=0;i<self.said.len();i+=1){Said_so o=self.said[i];if(o.at_>t){break;}if(o.part==part&&o.what==what){v=o.much;}}return v;}
+    // The word of one kind in force at a moment, or `other`. The words come part after part, each part's in order.
+    int said_at(int part,int what,int t,int other){int v=other;for(int i=0;i<self.said.len();i+=1){Said_so o=self.said[i];if(o.at_<=t&&o.part==part&&o.what==what){v=o.much;}}return v;}
 }
 // A name out of the file, with `_` for `-`; nothing if it is not one.
 string name_in(Tainted t){string s="";if(let l=text_split(t,45,8)){for(int i=0;i<l.len();i+=1){if(let v=validate_ident(l[i])){if(i>0){s=s+"_";}s=s+v;}else{return "";}}}return s;}
@@ -41,18 +43,18 @@ Tag_ tag_in(Tainted piece){Tag_ g=new Tag_{name:"",shuts:false,whole:false,key:n
 int step_of(string s){if(s=="C"){return 0;}if(s=="D"){return 2;}if(s=="E"){return 4;}if(s=="F"){return 5;}if(s=="G"){return 7;}if(s=="A"){return 9;}if(s=="B"){return 11;}return -1;}
 // How loud each marking is taken to be, thousandths of all there is.
 int loud_mark(string s){if(s=="pppp"||s=="ppp"){return 130;}if(s=="pp"){return 230;}if(s=="p"){return 350;}if(s=="mp"){return 460;}if(s=="mf"){return 580;}if(s=="f"){return 730;}if(s=="ff"){return 880;}if(s=="fff"||s=="ffff"){return 1000;}if(s=="fp"){return 400;}if(s=="sf"||s=="sfz"||s=="fz"||s=="rfz"||s=="rf"){return -1;}return -2;}
-int said_word(string s){if(s=="cresc"||s=="crescendo"){return SAYS_GROWS;}if(s=="dim"||s=="diminuendo"||s=="decresc"||s=="decrescendo"||s=="calando"||s=="morendo"){return SAYS_FADES;}if(s=="rit"||s=="ritard"||s=="ritardando"||s=="rall"||s=="rallentando"||s=="poco_rit"||s=="allargando"||s=="ritenuto"){return SAYS_SLOWS;}return -1;}
+int said_word(string s){if(s=="cresc"||s=="crescendo"){return SAYS_GROWS;}if(s=="dim"||s=="diminuendo"||s=="decresc"||s=="decrescendo"||s=="calando"||s=="morendo"){return SAYS_FADES;}if(s=="rit"||s=="ritard"||s=="ritardando"||s=="rall"||s=="rallentando"||s=="poco_rit"||s=="allargando"||s=="ritenuto"){return SAYS_SLOWS;}if(s=="pizz"||s=="pizzicato"||s=="arco"){return SAYS_PLUCK;}return -1;}
 export Score? score_read(Tainted text){
     List<Tainted> l=new List<Tainted>();if(let k=text_split(text,60,1048576)){l=k;}else{return none;}
     Score s=new Score{n:new List<Written>(),said:new List<Said_so>(),bars:new List<Bar>(),parts:new List<Voice_of>(),ends:0};
     int part=-1;int unit=1;int t=0;int from=0;int most=0;int last=0;int bar=0;int beats=4;int kind=4;int up=0;bool in_note=false;bool in_time=false;bool in_said=false;bool in_marks=false;bool in_backup=false;bool on_=false;bool in_unit=false;
-    Written w=nothing_written();int step=-1;int octave=0;int alter=0;int long_=0;bool rest=false;bool with_last=false;bool cue=false;int wait=0;int staff=1;int say_from=0;
+    Written w=nothing_written();int step=-1;int octave=0;int alter=0;int long_=0;bool rest=false;bool with_last=false;bool cue=false;int wait=0;int staff=1;int say_from=0;bool opens_=false;int turns=0;int ending=0;bool ended=false;
     for(int i=0;i<l.len();i+=1){Tag_ g=tag_in(l[i]);string n=g.name;if(n==""){continue;}
         if(g.shuts){
             if(n=="note"){in_note=false;in_marks=false;int long2=long_*TICKS/m_max(unit,1);int at_=t;if(with_last){at_=last;}
                 if(!rest&&!cue&&step>=0&&part>=0){w.part=part;w.at_=at_;w.long_=long2;w.midi=12*(octave+1)+step+alter+up;if(w.opens||w.closes){s.parts[part].slurred=true;}if(w.midi>=0&&w.midi<128){s.n.push(w);}}
                 if(!with_last&&!w.grace&&!cue){last=t;t+=long2;}most=m_max(most,t);}
-            else if(n=="measure"){int whole=beats*4*TICKS/m_max(kind,1);int long2=most-from;if(long2<=0){long2=whole;}if(part==0){s.bars.push(new Bar{at_:from,long_:long2,beats:beats,kind:kind});}bar+=1;from+=long2;if(part>0&&bar-1<s.bars.len()){from=s.bars[bar-1].at_+s.bars[bar-1].long_;}t=from;most=from;}
+            else if(n=="measure"){int whole=beats*4*TICKS/m_max(kind,1);int long2=most-from;if(long2<=0){long2=whole;}if(part==0){s.bars.push(new Bar{at_:from,long_:long2,beats:beats,kind:kind,opens:opens_,turns:turns,ending:ending});}opens_=false;turns=0;if(ended){ending=0;ended=false;}bar+=1;from+=long2;if(part>0&&bar-1<s.bars.len()){from=s.bars[bar-1].at_+s.bars[bar-1].long_;}t=from;most=from;}
             else if(n=="direction"){for(int k=say_from;k<s.said.len();k+=1){s.said[k].staff=staff;s.said[k].at_=s.said[k].at_+wait;}in_said=false;}else if(n=="time"){in_time=false;}else if(n=="articulations"||n=="ornaments"||n=="technical"){in_marks=false;}else if(n=="dynamics"){on_=false;}
             else if(n=="backup"){t-=long_*TICKS/m_max(unit,1);in_backup=false;}else if(n=="forward"){t+=long_*TICKS/m_max(unit,1);most=m_max(most,t);in_backup=false;}
             else if(n=="metronome"){in_unit=false;}
@@ -65,6 +67,8 @@ export Score? score_read(Tainted text){
         else if(n=="time"){in_time=true;}else if(n=="beats"&&in_time){beats=m_clamp(number_in(g.after,4000)/1000,1,64);}else if(n=="beat_type"){kind=m_clamp(number_in(g.after,4000)/1000,1,64);}
         else if(n=="chromatic"){up+=number_in(g.after,0)/1000;s.parts[part].up=up;}else if(n=="octave_change"){up+=12*(number_in(g.after,0)/1000);s.parts[part].up=up;}
         else if(n=="transpose"){up=0;}else if(n=="staves"){s.parts[part].staves=m_clamp(number_in(g.after,1000)/1000,1,4);}
+        else if(n=="repeat"){string k=g.word("direction");if(k=="forward"){opens_=true;}if(k=="backward"){turns=2;if(let v=g.given("times")){turns=m_clamp(number_in(v,2000)/1000,1,8);}}}
+        else if(n=="ending"){if(g.word("type")=="start"){ending=0;ended=false;if(let v=g.given("number")){ending=endings_in(v);}}else{ended=true;}}
         else if(n=="direction"){in_said=true;say_from=s.said.len();wait=0;staff=1;}
         else if(n=="offset"&&in_said){wait=number_in(g.after,0)/1000*TICKS/unit;}
         else if(n=="duration"){long_=m_clamp(number_in(g.after,0)/1000,0,1000000);}
@@ -73,20 +77,42 @@ export Score? score_read(Tainted text){
             if(n=="step"){step=step_of(name_in(g.after));}else if(n=="octave"){octave=number_in(g.after,4000)/1000;}else if(n=="alter"){alter=number_in(g.after,0)/1000;}else if(n=="rest"){rest=true;}else if(n=="chord"){with_last=true;}else if(n=="grace"){w.grace=true;}else if(n=="cue"){cue=true;}
             else if(n=="voice"){w.voice=m_clamp(number_in(g.after,1000)/1000,0,64);}else if(n=="tie"){if(g.word("type")=="stop"){w.tied=true;}}
             else if(n=="slur"){string k=g.word("type");if(k=="start"){w.opens=true;}if(k=="stop"){w.closes=true;}}
-            else if(n=="staccato"||n=="staccatissimo"){w.short_=true;}else if(n=="accent"||n=="strong_accent"){w.leans=true;}else if(n=="tenuto"){w.broad=true;}else if(n=="fermata"){w.waits=true;}else if(n=="trill_mark"||n=="mordent"||n=="turn"){w.shakes=true;}else if(n=="arpeggiate"){w.rolled=true;}
+            else if(n=="staccato"||n=="staccatissimo"){w.short_=true;}else if(n=="accent"||n=="strong_accent"){w.leans=true;}else if(n=="tenuto"){w.broad=true;}else if(n=="fermata"){w.waits=true;}else if(n=="trill_mark"||n=="mordent"){w.shakes=true;}else if(n=="turn"||n=="inverted_turn"){w.turns=true;}else if(n=="arpeggiate"){w.rolled=true;}
             else if(n=="fingering"){w.finger=m_clamp(number_in(g.after,0)/1000,0,5);}}
         else if(n=="dynamics"){on_=true;}
         else if(on_&&loud_mark(n)>=0){s.said.push(new Said_so{part:part,staff:staff,at_:t,what:SAYS_LOUD,much:loud_mark(n)});}
         else if(n=="wedge"){string k=g.word("type");int what=SAYS_STOPS;if(k=="crescendo"){what=SAYS_GROWS;}if(k=="diminuendo"){what=SAYS_FADES;}s.said.push(new Said_so{part:part,staff:staff,at_:t,what:what,much:0});}
         else if(n=="pedal"){int d=1;if(g.word("type")=="stop"){d=0;}s.said.push(new Said_so{part:part,staff:staff,at_:t,what:SAYS_PEDAL,much:d});}
         else if(n=="sound"){if(let v=g.given("tempo")){int b=number_in(v,0);if(b>=10000&&b<=400000){s.said.push(new Said_so{part:part,staff:0,at_:t,what:SAYS_TEMPO,much:b});}}}
-        else if(n=="words"){if(let k=text_split(g.after,32,64)){for(int j=0;j<k.len();j+=1){if(let q=text_split(k[j],46,8)){int what=said_word(name_in(text_ascii_lower(q[0])));if(what>=0){s.said.push(new Said_so{part:part,staff:staff,at_:t,what:what,much:1});}}}}}
+        else if(n=="words"){if(let k=text_split(g.after,32,64)){for(int j=0;j<k.len();j+=1){if(let q=text_split(k[j],46,8)){string word_=name_in(text_ascii_lower(q[0]));int what=said_word(word_);if(what>=0){int much=1;if(word_=="arco"){much=0;}s.said.push(new Said_so{part:part,staff:staff,at_:t,what:what,much:much});}}}}}
     }
     if(s.parts.len()==0||s.n.len()==0){return none;}if(s.bars.len()>0){Bar b=s.bars[s.bars.len()-1];s.ends=b.at_+b.long_;}
     // Which hand: a part on two staves whose voices run past four has the right hand's in 1 to 4 and the left's in 5 to 8, whichever staff they are drawn on.
     for(int q=0;q<s.parts.len();q+=1){if(s.parts[q].staves!=2){continue;}bool two=false;for(int i=0;i<s.n.len();i+=1){if(s.n[i].part==q&&s.n[i].voice>4){two=true;break;}}if(two){for(int i=0;i<s.n.len();i+=1){Written o=s.n[i];if(o.part==q){o.staff=1;if(o.voice>4){o.staff=2;}}}}}
     s.n=in_order(joined_up(s.n));return s;}
-Written nothing_written(){return new Written{part:0,staff:1,voice:1,at_:0,long_:0,midi:0,tied:false,opens:false,closes:false,short_:false,leans:false,broad:false,waits:false,shakes:false,rolled:false,grace:false,finger:0};}
+// "1", "2" or "1, 2": which endings, a power of two for each.
+int endings_in(Tainted t){int v=0;if(let l=text_split(t,44,8)){for(int i=0;i<l.len();i+=1){if(let w=text_split(l[i],32,8)){for(int j=0;j<w.len();j+=1){int k=number_in(w[j],0)/1000;if(k>0&&k<=8){int bit=1<<(k-1);if(v/bit%2==0){v+=bit;}}}}}}return v;}
+bool ending_for(Bar b,int time_){return time_<=8&&b.ending/(1<<(time_-1))%2==1;}
+// The bars in the order they are played.
+const int BARS_MOST=16384;
+export List<int> order_played(List<Bar> b){List<int> l=new List<int>();int from=0;int time_=1;int i=0;while(i<b.len()&&l.len()<BARS_MOST){
+        if(i>0&&(b[i].opens||(b[i-1].ending>0&&b[i].ending==0))&&i!=from){from=i;time_=1;}
+        if(b[i].ending>0&&!ending_for(b[i],time_)){i+=1;continue;}
+        l.push(i);if(b[i].turns>0&&(b[i].turns>time_||ending_for(b[i],time_+1)||(i+1<b.len()&&ending_for(b[i+1],time_+1)))){time_+=1;i=from;}else{if(b[i].turns>0&&b[i].ending==0){from=i+1;time_=1;}i+=1;}}
+    return l;}
+// The piece as it is played, every repeat written out. Where it turns back, each part takes up again the loudness, the speed and the plucking it had there.
+export Score played_out(Score s){List<int> go=order_played(s.bars);bool plain=go.len()==s.bars.len();for(int i=0;i<go.len();i+=1){if(go[i]!=i){plain=false;}}if(plain){return s;}
+    List<List<int>> notes=new List<List<int>>();List<List<int>> words=new List<List<int>>();for(int i=0;i<s.bars.len();i+=1){notes.push(new List<int>());words.push(new List<int>());}
+    for(int i=0;i<s.n.len();i+=1){notes[s.bar_of(s.n[i].at_)].push(i);}for(int i=0;i<s.said.len();i+=1){words[s.bar_of(s.said[i].at_)].push(i);}
+    Score o=new Score{n:new List<Written>(),said:new List<Said_so>(),bars:new List<Bar>(),parts:s.parts,ends:0};List<List<Said_so>> by=new List<List<Said_so>>();for(int q=0;q<s.parts.len();q+=1){by.push(new List<Said_so>());}
+    int t=0;for(int k=0;k<go.len();k+=1){Bar b=s.bars[go[k]];int on=t-b.at_;o.bars.push(new Bar{at_:t,long_:b.long_,beats:b.beats,kind:b.kind,opens:false,turns:0,ending:0});
+        if(k>0&&go[k]!=go[k-1]+1){for(int q=0;q<s.parts.len();q+=1){for(int j=0;j<3;j+=1){int what=listed_what(j);int v=s.said_at(q,what,b.at_,-9999);if(v!=-9999){by[q].push(new Said_so{part:q,staff:1,at_:t,what:what,much:v});}}}}
+        for(int j=0;j<notes[go[k]].len();j+=1){Written w=copy_of(s.n[notes[go[k]][j]]);w.at_+=on;o.n.push(w);}
+        for(int j=0;j<words[go[k]].len();j+=1){Said_so w=s.said[words[go[k]][j]];by[w.part].push(new Said_so{part:w.part,staff:w.staff,at_:w.at_+on,what:w.what,much:w.much});}t+=b.long_;}
+    for(int q=0;q<by.len();q+=1){for(int i=0;i<by[q].len();i+=1){o.said.push(by[q][i]);}}o.ends=t;o.n=in_order(o.n);return o;}
+int listed_what(int j){if(j==0){return SAYS_LOUD;}if(j==1){return SAYS_TEMPO;}return SAYS_PLUCK;}
+Written copy_of(Written o){return new Written{part:o.part,staff:o.staff,voice:o.voice,at_:o.at_,long_:o.long_,midi:o.midi,tied:o.tied,opens:o.opens,closes:o.closes,short_:o.short_,leans:o.leans,broad:o.broad,waits:o.waits,shakes:o.shakes,rolled:o.rolled,grace:o.grace,finger:o.finger,turns:o.turns};}
+Written nothing_written(){return new Written{part:0,staff:1,voice:1,at_:0,long_:0,midi:0,tied:false,opens:false,closes:false,short_:false,leans:false,broad:false,waits:false,shakes:false,rolled:false,grace:false,finger:0,turns:false};}
 // By part, then time, then staff, then from low to high: sorted by merging, since a score may hold a hundred thousand notes.
 int order_of(Written o){int main_=256;if(o.grace){main_=0;}return ((o.part*(1<<34)+o.at_)*4+o.staff-1)*512+main_+o.midi;}
 List<Written> in_order(List<Written> l){List<Written> a=l;int n=l.len();for(int wide=1;wide<n;wide=wide*2){List<Written> b=new List<Written>();for(int i=0;i<n;i+=2*wide){int x=i;int y=m_min(i+wide,n);int mid=y;int end=m_min(i+2*wide,n);while(x<mid||y<end){if(y>=end||(x<mid&&order_of(a[x])<=order_of(a[y]))){b.push(a[x]);x+=1;}else{b.push(a[y]);y+=1;}}}a=b;}return a;}

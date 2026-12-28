@@ -23,7 +23,7 @@ PIANO="$FURNITURE research/keel-furniture/lib/glade.cap research/keel-furniture/
 PLAYED="$MOVING $N/lib/scales.cap $SQUEEZED research/keel-furniture/lib/carved.cap $N/lib/strings.cap $N/lib/room.cap $N/lib/reed.cap $N/lib/wire.cap $N/lib/whistle.cap $N/lib/piper.cap $N/lib/line.cap $N/lib/heave.cap $N/lib/line_table.cap $N/lib/belay.cap $N/lib/clip.cap $N/lib/knife.cap"
 SOUND="$MOVING research/keel-furniture/lib/carved.cap $N/lib/strings.cap $N/lib/room.cap $N/lib/wire.cap lib/halyard/wave_write.cap"          # the last is in #1247, whose compiler this needs
 PIPED="$SEEN $N/lib/whistle.cap $N/lib/piper.cap $N/lib/piped.cap"
-BOWED="$N/lib/whistle.cap $N/lib/piper.cap $N/lib/fiddler.cap $N/lib/bow.cap $N/lib/phrasing.cap $N/lib/bowed.cap $N/lib/nutcracker.cap"
+BOWED="$N/lib/whistle.cap $N/lib/piper.cap $N/lib/fiddler.cap $N/lib/bow.cap $N/lib/phrasing.cap $N/lib/bowed.cap $N/lib/nutcracker.cap $N/lib/bow_rows.cap"
 WINDED="$BOWED $N/lib/woodwind.cap $N/lib/blown.cap $N/lib/breath.cap $N/lib/slide.cap"
 DRUMMED="$BOWED $N/lib/sticks.cap"
 ORCHESTRA="$MOVING $WINDED $N/lib/sticks.cap $N/lib/keyed.cap $N/lib/pedals.cap"
@@ -33,3 +33,4 @@ PIPE_SOUND="$SOUND $N/lib/whistle.cap $N/lib/piper.cap"
 BACH="research/keel-movement/lib/movement.cap research/keel-movement/lib/bach.cap $N/lib/as_written.cap $N/lib/piece.cap"          # add to $PIANO or $SOUND
 # Reading a score and playing it, whatever it is.
 SIGHT="$ORCHESTRA lib/std/text.cap $(for f in score fingers sight reads; do echo research/keel-hands/lib/$f.cap; done)"
+STRUNG="$SIGHT $N/lib/adorned.cap $N/lib/strung.cap"

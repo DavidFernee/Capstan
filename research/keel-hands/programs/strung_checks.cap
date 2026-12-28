@@ -1,0 +1,44 @@
+// Whether string players do what a sheet says.     strung_checks SCORE.xml theme|opening|plucked|strummed|repeats|prelude|bourree|sarabande
+//
+// theme, opening: scores/haydn-op76-3-theme.xml and scores/haydn-op76-1-opening.xml, all four parts as they are to be said; plucked: scores/plucked.xml, which is practised and played as well; strummed: scores/strummed.xml, a cello's chords swept over with one hand; repeats: scores/repeats.xml, two parts with first and second endings; prelude, bourree: scores/bach-bwv1007-prelude.xml and scores/bach-bwv1009-bourree.xml, a cello alone; sarabande: scores/bach-bwv1007-sarabande.xml, whose first bar is practised and played, two notes at a time.
+bool says_(bool good,string what){if(good){println($"PASS: {what}");}else{println($"FAIL: {what}");}return good;}
+// A player can play one note at a time, each after the last, and none of no length.
+bool in_line(Phrasing p){for(int i=0;i<p.l.len();i+=1){if(p.l[i].long_<=0||(i>0&&p.l[i].at_<p.l[i-1].at_+p.l[i-1].long_-1)){return false;}}return p.l.len()>0;}
+int main(){List<Tainted> a=args(2,4096,8192);if(a.len()<2){return 2;}Tainted? file=none;if(let d=host_arg_parent(0,"read")){if(let n=arg_name(0)){file=dir_read(d,n,16777216);}}
+    if(let t=file){if(let s=score_read(t)){bool good=true;
+        if(a[1]=="theme"||a[1]=="opening"){List<int> many=listed_in("104 78 76 61");if(a[1]=="opening"){many=listed_in("97 79 95 63");}
+            for(int part=0;part<4;part+=1){int which=m_max(part-1,0);Phrasing p=read_strung(s,part,-1,0,0,under(which),0);Bowed4_ w=bowed_one(which);Air_ air=laid_on(w.n,p);int off=0;for(int i=0;i<air.l.len();i+=1){int up=air.l[i].midi-w.n.opens[air.l[i].string_];if(up<0||up>12||(up==0)!=(air.l[i].finger==0)){off+=1;}}
+                if(!says_(in_line(p)&&p.l.len()==many[part]&&off==0,$"part {part+1}: {p.l.len()} of {many[part]} notes, one after another, {off} out of a hand's reach")){good=false;}}
+            if(a[1]=="opening"){string who="";for(int b=3;b<16;b+=4){who=who+$"{tune_in(s,b)+1} ";}if(!says_(who=="4 3 2 1 ",$"the tune goes round from the cello up: {who}")){good=false;}}
+            return m_max(0,1-truth_(good));}
+        if(a[1]=="prelude"||a[1]=="bourree"){Score o=played_out(s);int many=656;int still=50;if(a[1]=="bourree"){many=382;still=2;}Phrasing p=read_strung(o,0,0,0,0,0,0);Bowed4_ w=bowed_one(2);Air_ air=laid_on(w.n,p);int off=0;for(int i=0;i<air.l.len();i+=1){int up=air.l[i].midi-w.n.opens[air.l[i].string_];if(up<0||up>12||(up==0)!=(air.l[i].finger==0)){off+=1;}}
+            Fiddler f=fiddler_on(w.n,air,1000,new List<int>(air.l.len(),0));int held=0;for(int i=0;i<air.l.len();i+=1){int j=f.holds[i];if(j>=0){held+=1;for(int k=i+1;k<j;k+=1){Bowed_ q=air.l[k];if(q.finger==air.l[i].finger||(q.string_==air.l[i].string_&&q.midi<air.l[i].midi)){off+=1;}}}}
+            // Nothing in the sheet says how loud, and it runs on without a rest: the player finds the phrases, and makes something of them.
+            int soft=1000;int loud=0;int turns_=0;int way=0;int was=-1;for(int i=0;i+16<=p.l.len();i+=16){int sum=0;for(int k=i;k<i+16;k+=1){sum+=p.l[k].level;}int now_=sum/16;soft=m_min(soft,now_);loud=m_max(loud,now_);if(was>=0&&m_abs(now_-was)>25){int to=1;if(now_<was){to=-1;}if(way!=0&&to!=way){turns_+=1;}way=to;}was=now_;}
+            if(!says_(loud-soft>=250&&turns_>=5,$"alone, it is played from {soft} to {loud} thousandths of all the loudness, and turns {turns_} times between growing and fading")){good=false;}
+            if(!says_(in_line(p)&&p.l.len()==many&&off==0,$"{p.l.len()} of {many} notes, chords broken and repeats played, {off} out of a hand's reach or under a finger that lies still")){good=false;}if(!says_(held>=still,$"a finger lies still for {held} notes until it is wanted again")){good=false;}return m_max(0,1-truth_(good));}
+        // Quick notes: a finger that goes before the next is down, or before the bow has turned, lets the open string be heard.
+        if(a[1]=="fingers"){Phrasing p=read_strung(s,0,0,12,0,0,0);Bowed4_ w=bowed_one(2);Air_ air=laid_on(w.n,p);Violinist v=quartet_player(w,air,p,2);int moves=0;int blips=0;int open_=0;for(int i=0;i+1<air.l.len();i+=1){Bowed_ o=air.l[i];Bowed_ q=air.l[i+1];if(o.finger==0||q.finger==0||q.string_!=o.string_||q.midi==o.midi||air.paired(i)){continue;}moves+=1;int run_=0;v.run(q.at_-60-v.now());
+                for(int ms=0;ms<120;ms+=1){v.run(1);Drawn_ d=v.bow();if(d.force>0&&d.string_==o.string_&&v.left.stop_of(o.string_)==0){run_+=1;}}open_+=run_;if(run_>15){blips+=1;}}
+            if(!says_(moves>=20&&blips*10<=moves,$"{moves} times one finger follows another on a string, and {blips} times the open string is heard between them, {open_} ms in all")){good=false;}return m_max(0,1-truth_(good));}
+        if(a[1]=="sarabande"){Phrasing p=read_strung(s,0,0,1,0,0,0);Bowed4_ w=bowed_one(2);Air_ air=laid_on(w.n,p);Violinist v=quartet_player(w,air,p,7);int both=0;int out=0;string far="";for(int i=0;i+1<air.l.len();i+=1){if(!air.paired(i)){continue;}Bowed_ q=air.l[i+1];v.run(q.at_+q.long_/2-v.now());
+                Drawn_ d=v.bow();if(d.lean==q.string_*1024-512&&d.force>0){both+=1;}for(int k=i;k<i+2;k+=1){Bowed_ o=air.l[k];if(o.finger==0){continue;}int place=w.n.in_tune(o.midi-w.n.opens[o.string_],o.string_);int got=v.left.stop_of(o.string_);int cents=9999;if(got>0){cents=(got-place)*173/m_max((w.n.whole-place)/10,1);}if(m_abs(cents)>40){out+=1;}far=far+$"{o.midi} {cents} ";}}
+            if(!says_(both==2&&out==0,$"{both} of 2 chords have the bow on two strings at once, and half way through them each stopped note is this many cents from its place: {far}")){good=false;}return m_max(0,1-truth_(good));}
+        if(a[1]=="strummed"){Phrasing p=read_strung(s,0,0,0,0,0,0);Bowed4_ w=bowed_one(2);Air_ air=laid_on(w.n,p);Violinist v=quartet_player(w,air,p,9);int plucks=0;int sweeps=0;int last=-1000;int widest=0;int began=0;int out=0;string far="";
+            while(v.now()<p.ends){int at_=v.now();if(v.said.plucks[at_]>0){plucks+=1;if(at_-last>100){sweeps+=1;began=at_;}last=at_;widest=m_max(widest,at_-began);}
+                for(int k=0;k<air.l.len();k+=1){Bowed_ o=air.l[k];if(o.finger>0&&at_==o.at_+100){int place=w.n.in_tune(o.midi-w.n.opens[o.string_],o.string_);int got=v.left.stop_of(o.string_);int cents=9999;if(got>0){cents=(got-place)*173/m_max((w.n.whole-place)/10,1);}if(m_abs(cents)>40){out+=1;}far=far+$"{cents} ";}}v.run(1);}
+            if(!says_(plucks==43&&sweeps==12&&widest<70,$"{plucks} of 43 strings plucked in {sweeps} of 12 sweeps, the slowest over them all in {widest} ms")){good=false;}
+            if(!says_(out==0,$"a tenth of a second into each chord, every finger is down on its string, this many cents from its place: {far}")){good=false;}return m_max(0,1-truth_(good));}
+        if(a[1]=="repeats"){Score o=played_out(s);string went="";for(int q=0;q<2;q+=1){List<Written> l=o.of(q,0);for(int i=0;i<l.len();i+=1){went=went+$"{l[i].midi} ";}}
+            if(!says_(went=="60 62 60 64 65 67 67 48 50 48 52 53 55 55 ",$"both parts go back, and take the second ending: {went}")){good=false;}string loud="";for(int i=0;i<o.bars.len();i+=1){loud=loud+$"{o.said_at(1,SAYS_LOUD,o.bars[i].at_,0)} ";}
+            if(!says_(loud=="350 730 350 730 730 730 730 ",$"the second part's own loudness, taken up again at the repeat: {loud}")){good=false;}return m_max(0,1-truth_(good));}
+        Phrasing p=read_strung(s,0,0,0,0,0,0);string said="";for(int i=0;i<p.l.len();i+=1){said=said+$"{p.l[i].midi} ";}
+        int trilled=0;for(int i=8;i+3<p.l.len();i+=1){if(p.l[i].midi==72||p.l[i].midi==71){trilled+=1;}}
+        if(!says_(in_line(p)&&p.l[7].midi==71&&p.l[7].long_<130&&p.l[8].midi==69&&p.l[9].midi==72&&trilled>=6&&p.l[p.l.len()-1].midi==72,$"a grace note, a trill from above and the upper of two notes: {said}")){good=false;}
+        Bowed4_ w=bowed_one(0);Air_ air=laid_on(w.n,p);Violinist v=quartet_player(w,air,p,9);int plucks=0;int bowed=0;int out=0;string far="";int i=0;int mid=0;
+        while(v.now()<p.ends){while(i+1<p.l.len()&&p.l[i+1].at_<=v.now()){i+=1;}Said_ o=p.l[i];if(v.said.plucks[v.now()]>0){plucks+=1;}if(o.plucked&&v.bow().force>0){bowed+=1;}
+            if(v.now()==o.at_+o.long_/2&&o.long_>250){mid+=1;Bowed_ q=air.l[i];int place=w.n.in_tune(q.midi-w.n.opens[q.string_],q.string_);int got=v.left.stop_of(q.string_);int cents=0;if(q.finger>0){cents=(got-place)*173/m_max((w.n.whole-place)/10,1)/1;if(got==0){cents=9999;}}if(m_abs(cents)>40){out+=1;}far=far+$"{cents} ";}v.run(1);}
+        if(!says_(plucks==4&&bowed==0,$"{plucks} of 4 strings plucked, with the bow away")){good=false;}
+        if(!says_(out==0,$"half way through each of {mid} notes, one of them ten semitones up the top string, the finger is this many cents from its place: {far}")){good=false;}
+        return 1-truth_(good);}}return 2;}
+int truth_(bool b){if(b){return 1;}return 0;}

@@ -10,7 +10,7 @@ export List<int> meant_for(Reading r,int hand){List<int> l=new List<int>();List<
 // What going over it has taught: for each note how hard to go for it, how far to one side to aim, how much deeper to press, how much sooner to be told, and how clear of the keys to keep.
 export struct Learnt { List<int> how;List<int> aim;List<int> deep;List<int> soon;List<int> clear_;List<int> cost;List<int> kept; }
 export Learnt nothing_learnt(Reading r,int hand){int n=hand_of_it(r,hand).len();return new Learnt{how:meant_for(r,hand),aim:new List<int>(n,0),deep:new List<int>(n,0),soon:new List<int>(n,0),clear_:new List<int>(n,0),cost:new List<int>(n,1<<30),kept:new List<int>(n*5,0)};}
-export Pianist with_learnt(Reading r,int hand,Learnt l,int into){Pianist p=at_keys(r,hand,l.how,into);List<Note_> n=p.parts[0].n;for(int i=0;i<n.len();i+=1){Note_ o=n[i];o.aim=l.aim[i];o.deep+=l.deep[i];o.ahead=m_clamp(o.ahead+l.soon[i],40,260);o.hover=l.clear_[i];}return p;}
+export Pianist with_learnt(Reading r,int hand,Learnt l,int into){Pianist p=at_keys(r,hand,l.how,into);List<Note_> n=p.parts[0].n;for(int i=0;i<n.len();i+=1){Note_ o=n[i];o.aim=l.aim[i];o.deep+=l.deep[i];o.ahead=m_clamp(o.ahead+l.soon[i]-SETS_OFF_EARLY,40,260);o.hover=l.clear_[i];}return p;}
 // What each note cost, counting its neighbours, since a finger put wrong upsets the next; what worked is kept, and the rest is put right by what was heard and felt: louder by as much as it was
 // too soft, sooner by as much as it was late, aimed to the side by as far as it was off.
 export void went_over(Pianist p,Learnt l){List<Note_> n=p.parts[0].n;int c=n.len();List<int> bad=new List<int>(c,0);List<int> brushed=new List<int>(c,0);
@@ -25,10 +25,13 @@ export void went_over(Pianist p,Learnt l){List<Note_> n=p.parts[0].n;int c=n.len
 // Back to what worked best for each note.
 export void settled_on(Learnt l){for(int i=0;i<l.how.len();i+=1){int k=i*5;l.how[i]=l.kept[k];l.aim[i]=l.kept[k+1];l.deep[i]=l.kept[k+2];l.soon[i]=l.kept[k+3];l.clear_[i]=l.kept[k+4];}}
 export Pianist at_keys(Reading r,int hand,List<int> how,int into){List<Key_> k=hand_of_it(r,hand);List<Note_> n=new List<Note_>();for(int i=0;i<k.len();i+=1){Key_ o=k[i];play_note(n,READS_FROM+o.at_,o.midi,o.finger,o.long_);n[i].place=o.place;}
-    List<Note_> nothing=new List<Note_>();Pianist p=new_pianist_(n,nothing,hand,into);n=p.parts[0].n;for(int i=0;i<n.len();i+=1){n[i].want=key_speed(k[i].level);strikes_at(n[i],how[i]);}
+    List<Note_> nothing=new List<Note_>();Pianist p=new_pianist_(n,nothing,hand,into);n=p.parts[0].n;for(int i=0;i<n.len();i+=1){n[i].want=key_speed(k[i].level);strikes_at(n[i],how[i]*evens_(n,i)/100);if(n[i].finger==1){n[i].ahead+=THUMB_SOONER;}}
     // While a finger holds on, the arm may not go up to come down behind the next: that would lift the held key and strike it again. The next finger does it alone, going deeper.
     for(int i=0;i<n.len();i+=1){Note_ o=n[i];bool held=false;for(int j=m_max(i-8,0);j<i;j+=1){if(n[j].at_<o.at_-25&&n[j].at_+n[j].long_>o.at_-120){held=true;}}if(held&&o.drop>ARM_HELD){o.deep+=(o.drop-ARM_HELD)*DEEPER;o.drop=ARM_HELD;}}return p;}
-const int ARM_HELD=30;const int DEEPER=5;
+// Left alone, this hand's third and fourth fingers strike a tenth harder than they are asked, and its thumb a tenth softer, more so on a black key or coming from under the hand: it is asked for the difference, in hundredths.
+int evens_(List<Note_> n,int i){int f=n[i].finger;int by=100;if(f==1){by=108;if(is_black(n[i].midi)){by=130;}else if(i>0&&(n[i-1].finger==3||n[i-1].finger==4)&&n[i].at_-n[i-1].at_>25){by=122;}}else if(f==3){by=90;}else if(f==4){by=92;}else if(f==5){by=102;}return 100+(by-100)*EVENED/100;}
+const int EVENED=100;const int THUMB_SOONER=10;          // ms: and it is that much slower about it
+const int ARM_HELD=70;const int DEEPER=8;
 Pianist new_pianist_(List<Note_> n,List<Note_> nothing,int hand,int into){if(hand==1){return one_hand(nothing,n,400,into);}return one_hand(n,nothing,400,into);}
 // How it went: what was struck, brushed and let go, in one line.
 export string went(Pianist p){List<Note_> n=p.parts[0].n;int late=0;int off=0;int many=0;int held=0;int due=0;for(int i=0;i<n.len();i+=1){Note_ o=n[i];if(!o.done){continue;}many+=1;late+=m_abs(o.heard-o.at_);off+=m_abs(o.hit-o.want)*100/m_max(o.want,1);for(int k=0;k<p.presses.len();k+=1){Press_ q=p.presses[k];if(q.midi==o.midi&&m_abs(q.from-o.heard)<60){int to=q.to;if(to<0){to=p.t;}if(to<o.at_+o.written-60){held+=1;}due+=1;break;}}}
@@ -39,15 +42,15 @@ export string went(Pianist p){List<Note_> n=p.parts[0].n;int late=0;int off=0;in
 export struct Rehearsal { Pianist p;int again_;int mended;int left; }          // the performance; how often it went back; how many places that put right; how many still go wrong
 struct Mark_ { Pianist p;int t; }
 // What went wrong with the notes due between two moments, and what was brushed: nothing is a perfect 0.
-int fault_(Pianist p,int from,int to){int bad=0;List<Note_> n=p.parts[0].n;for(int i=0;i<n.len();i+=1){Note_ o=n[i];if(o.at_<from){continue;}if(o.at_>=to){break;}if(!o.done){bad+=1000;continue;}int late=m_abs(o.heard-o.at_);if(late>8){bad+=(late-8)*6;}int out=m_abs(o.hit-o.want)*100/m_max(o.want,150);if(out>12){bad+=(out-12)*4;}}
-    for(int b=p.blows.len()-1;b>=0;b-=1){Blow w=p.blows[b];if(w.at_<from-120){break;}if(!w.meant&&w.at_<to+60){bad+=250+w.hard;}}
+int fault_(Pianist p,int since,int from,int to){int bad=0;List<Note_> n=p.parts[0].n;for(int i=0;i<n.len();i+=1){Note_ o=n[i];if(o.at_<from){continue;}if(o.at_>=to){break;}if(!o.done){bad+=1000;continue;}int late=m_abs(o.heard-o.at_);if(late>8){bad+=(late-8)*6;}int out=m_abs(o.hit-o.want)*100/m_max(o.want,150);if(out>12){bad+=(out-12)*4;}}
+    for(int b=p.blows.len()-1;b>=0;b-=1){Blow w=p.blows[b];if(w.at_<since){break;}if(!w.meant&&w.at_<to+60){bad+=250+w.hard;}}
     // A key let go long before it should be is a fault too, though the pedal hides it.
     return bad;}
 export Rehearsal rehearsed(Pianist p,int ms,int tries){Rehearsal r=new Rehearsal{p:p,again_:0,mended:0,left:0};List<Mark_> marks=new List<Mark_>();List<int> at_=new List<int>();List<Note_> n=p.parts[0].n;for(int i=0;i<n.len();i+=1){if(at_.len()==0||n[i].at_-at_[at_.len()-1]>25){at_.push(m_min(n[i].at_,n[m_min(i+1,n.len()-1)].at_));}}
     int e=0;int seed=7;while(p.t<ms){if(p.t%GOES_BACK_BY==0){marks.push(new Mark_{p:p.twin(),t:p.t});if(marks.len()>8){marks=last_few_(marks,6);}}p.tick();if(e>=at_.len()||p.t<at_[e]+HEARD_BY){continue;}
-        int from=at_[e]-12;int to=from+40;e+=1;int bad=fault_(p,from,to);if(bad<=CLEAN_ENOUGH||tries==0){continue;}
+        int from=at_[e]-12;int to=from+40;int since=from-120;if(e>0){since=m_clamp(at_[e-1]+88,from-420,since);}e+=1;int bad=fault_(p,since,from,to);if(bad<=CLEAN_ENOUGH||tries==0){continue;}
         int k=marks.len()-1;while(k>0&&marks[k].t>from-GOES_BACK){k-=1;}Pianist best=p;int first=bad;Pianist was=p;int now=p.t;
-        for(int a=0;a<tries&&bad>CLEAN_ENOUGH;a+=1){Pianist q=marks[k].p.twin();if(a%3==0||a==1){was=best;}differently_(q,best,from,to,a,seed);seed=(seed*1103+12345)%65537;while(q.t<now){q.tick();}r.again_+=1;int f=fault_(q,marks[k].t+100,to);int f0=fault_(best,marks[k].t+100,to);if(f<f0){best=q;bad=fault_(q,from,to);}}
+        for(int a=0;a<tries*2&&bad>CLEAN_ENOUGH;a+=1){if(a>=tries&&bad<1000){break;}Pianist q=marks[k].p.twin();if(a%3==0||a==1){was=best;}differently_(q,best,since,from,to,a,seed);seed=(seed*1103+12345)%65537;while(q.t<now){q.tick();}r.again_+=1;int f=fault_(q,marks[k].t-20,marks[k].t+100,to);int f0=fault_(best,marks[k].t-20,marks[k].t+100,to);if(f<f0){best=q;bad=fault_(q,since,from,to);}}
         if(bad<first){r.mended+=1;}if(bad>=1000){r.left+=1;}
         // On from the best of them; the marks made since belong to a performance that has been given up.
         p=best;while(marks.len()>1&&marks[marks.len()-1].t>marks[k].t){marks=last_few_but_(marks,k);}}
@@ -55,10 +58,17 @@ export Rehearsal rehearsed(Pianist p,int ms,int tries){Rehearsal r=new Rehearsal
 List<Mark_> last_few_(List<Mark_> l,int n){List<Mark_> m=new List<Mark_>();for(int i=l.len()-n;i<l.len();i+=1){m.push(l[i]);}return m;}
 List<Mark_> last_few_but_(List<Mark_> l,int upto){List<Mark_> m=new List<Mark_>();for(int i=0;i<=upto;i+=1){m.push(l[i]);}return m;}
 // The next try: put right what was heard and felt in the best so far, and beyond that a guess.
-void differently_(Pianist q,Pianist best,int from,int to,int a,int seed){List<Note_> n=q.parts[0].n;List<Note_> was=best.parts[0].n;int guess=seed;for(int i=0;i<n.len();i+=1){Note_ o=n[i];if(o.at_<from-420){continue;}if(o.at_>=to){break;}Note_ w=was[i];
-        o.aim=w.aim;o.deep=w.deep;o.hover=w.hover;o.ahead=w.ahead;o.touch=w.touch;o.drop=w.drop;q.parts[0].where[i]=best.parts[0].where[i];if(o.at_<from){continue;}
+void differently_(Pianist q,Pianist best,int since,int from,int to,int a,int seed){List<Note_> n=q.parts[0].n;
+    // A key brushed by a finger on its way past: that finger is held up there, higher at each try.
+    q.parts[0].held_up=lifts_of(best.parts[0].held_up);for(int b=best.blows.len()-1;b>=0;b-=1){Blow w=best.blows[b];if(w.at_<since){break;}if(!w.meant&&w.at_<to+60&&w.finger>1){q.parts[0].held_up.push(new Lifted_{finger:w.finger,from:w.at_-HELD_UP_BEFORE,to:w.at_+90,by:140+a*50});}}
+    List<Note_> was=best.parts[0].n;int guess=seed;for(int i=0;i<n.len();i+=1){Note_ o=n[i];if(o.at_<from-GOES_BACK-400){continue;}if(o.at_>=to){break;}Note_ w=was[i];
+        o.aim=w.aim;o.long_=w.long_;o.deep=w.deep;o.hover=w.hover;o.ahead=w.ahead;o.touch=w.touch;o.drop=w.drop;q.parts[0].where[i]=best.parts[0].where[i];if(o.at_<from){continue;}
         int off=m_clamp(w.off_,-200,200);guess=(guess*75+74)%65537;int d1=guess%7-3;int d2=guess/7%5-2;int d3=guess/35%5;
         if(w.done){o.ahead=m_clamp(o.ahead+(w.heard-w.at_)*8/10,40,280);int more=(w.want-w.hit);o.deep=m_clamp(o.deep+more*2/3,-300,1100);if(m_abs(off)>25){o.aim=m_clamp(o.aim-off/4,-160,160);}if(more>40&&o.touch>30){o.touch=m_max(o.touch*9/10,28);}if(more< -40){o.touch=m_min(o.touch*11/10+2,300);}}
         else{o.aim=m_clamp(o.aim-off*4/10,-200,200);o.ahead=m_min(o.ahead+14,280);if(m_abs(off)<70){o.deep=m_min(o.deep+140,1100);}}
+        // A note that will not come: the finger is lifted well clear first, by turns, and the keys before it are let go sooner.
+        if(!w.done&&a%2==1){if(o.finger>1){q.parts[0].held_up.push(new Lifted_{finger:o.finger,from:o.at_-LIFTS_FROM,to:o.at_-LIFTS_TILL,by:120+d3*50});}}
+        if(!w.done&&a%4>1){for(int j=0;j<i;j+=1){if(n[j].at_+n[j].long_>o.at_-260&&n[j].at_<o.at_-60){n[j].long_=m_max(n[j].long_*(80-a%3*12)/100,60);}}}
         if(a>0){o.aim=m_clamp(o.aim+d1*12,-200,200);o.hover=m_clamp(o.hover+d2*70,0,600);}if(a>1){int s=(a%2*2-1)*(20+a*10);for(int j=0;j<n.len();j+=1){if(m_abs(n[j].at_-o.at_)<25){q.parts[0].where[j]=best.parts[0].where[j]+s;}}}if(a>2){o.ahead=m_clamp(o.ahead+(d3-2)*10,40,280);}}}
-const int GOES_BACK_BY=100;const int GOES_BACK=560;const int HEARD_BY=110;const int CLEAN_ENOUGH=140;
+const int HELD_UP_BEFORE=200;const int LIFTS_FROM=380;const int LIFTS_TILL=110;const int GOES_BACK_BY=100;const int GOES_BACK=560;const int HEARD_BY=110;const int SETS_OFF_EARLY=12;          // ms sooner than it need be that a finger sets off in a joined line
+const int CLEAN_ENOUGH=140;
