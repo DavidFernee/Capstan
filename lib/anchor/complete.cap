@@ -1,0 +1,339 @@
+// Anchor's engine, part three: what could be typed next, and how the function being called is called.
+//
+// It offers the project's own names, Capstan's functions (known.cap) and the standard library's
+// (library.cap). After a dot it works out what stands before the dot, so that only what belongs to it
+// is offered. Where it can't tell, it offers whatever might fit; the compiler has the last word.
+
+export struct Next {
+    Tainted word;
+    Tainted said;                               // how it is called, or the line that makes it
+    Tainted what;                               // what it is for, if anybody wrote that down
+    string from;                                // the library file it is in, if any
+    int file;                                   // the project file it is in, or -1
+    int call;                                   // CALL_NOT, CALL_BARE or CALL_WITH
+}
+export const int CALL_NOT = 0;                  // no function
+export const int CALL_BARE = 1;                 // takes nothing
+export const int CALL_WITH = 2;                 // takes something
+export const int NEXTS = 40;                    // the most that are offered
+
+export List<Known> all_known() { List<Known> l = new List<Known>(); built_in(l); library(l); return l; }
+
+int lower(Tainted int c) { for (int k = 32; k < 127; k += 1) { if (c == k) { if (k >= 65 && k <= 90) { return k + 32; } return k; } } return 0; }
+// Whether `low`, which is in small letters, is in a word at `at`. Capitals don't matter.
+bool fits(Tainted word, int at, List<int> low) {
+    for (int i = 0; i < low.len(); i += 1) { Tainted int c = text_byte(word, at + i); if (c == low[i]) { continue; } if (c < 65 || c > 90) { return false; } if (c + 32 != low[i]) { return false; } }
+    return true;
+}
+// 0 for a word that starts so, 1 where a later part of it does (split in text_split), and 2 for neither.
+int fit_of(Tainted word, List<int> low) {
+    if (fits(word, 0, low)) { return 0; }
+    if (low.len() < 2) { return 2; }
+    for (int i = 1; i < 60; i += 1) { Tainted int c = text_byte(word, i); if (c < 0) { return 2; } if (c == 95) { if (fits(word, i + 1, low)) { return 1; } } }
+    return 2;
+}
+
+// ---- what a line says about a name --------------------------------------------------------------
+
+int past_marks(List<Tainted int> b) {
+    int i = 0; while (i < b.len()) { if (b[i] != 32) { break; } i += 1; }
+    for (int k = 0; k < 4; k += 1) { if (begins(b, i, "export ")) { i += 7; } if (begins(b, i, "public ")) { i += 7; } if (begins(b, i, "private ")) { i += 8; } }
+    return i;
+}
+// The line that makes a thing, without what it does: int until(int now), struct High, const int TIDE = 745.
+export Tainted head_of(Tainted line) {
+    List<Tainted int> b = letters_of(line); int i = past_marks(b); int deep = 0;
+    for (int j = i; j < b.len(); j += 1) {
+        if (b[j] == 40) { deep += 1; } if (b[j] == 41) { deep -= 1; if (deep == 0) { return piece(line, i, j + 1); } }
+        if (deep == 0) { if (b[j] == 59) { return piece(line, i, j); } if (b[j] == 123) { return text_trim_ascii(piece(line, i, j)); } }
+    }
+    return piece(line, i, DOC_LONG);
+}
+// The comment just above the line that makes a thing.
+export Tainted note_on(List<Doc> docs, Sign g) {
+    if (g.line < 1 || g.file >= docs.len()) { return taint(""); }
+    if (g.line >= docs[g.file].by.len()) { return taint(""); }
+    Tainted above = text_trim_ascii(docs[g.file].lines[g.line - 1]);
+    if (text_starts_with(above, taint("//"))) { return text_trim_ascii(text_part(above, 2, above.len())); }
+    return taint("");
+}
+int call_of(Tainted said) {
+    List<Tainted int> b = letters_of(said);
+    for (int i = 0; i + 1 < b.len(); i += 1) { if (b[i] == 40) { if (b[i + 1] == 41) { return CALL_BARE; } return CALL_WITH; } }
+    return CALL_NOT;
+}
+
+// ---- the type of what stands before a dot ----------------------------------------------------------
+
+// A type's own name, without what it holds or whether it may be missing: List for List<int>?.
+Tainted bare_type(Tainted type) {
+    List<Tainted int> b = letters_of(type); int i = past_marks(b); if (begins(b, i, "const ")) { i += 6; }
+    if (begins(b, i, "Tainted ")) { i += 8; }
+    return piece(type, i, word_end(b, i));
+}
+// What a List or a Map holds: int for List<int>.
+Tainted held_in(Tainted type) {
+    List<Tainted int> b = letters_of(type); int from = -1; int to = 0;
+    for (int i = 0; i < b.len(); i += 1) { if (b[i] == 60 && from < 0) { from = i + 1; } if (b[i] == 62) { to = i; } }
+    if (from < 0) { return taint(""); }
+    return piece(type, from, to);
+}
+// The bracket that goes with the one at `at`, on the same line and before it, or -1.
+int opener_at(List<Tainted int> b, List<int> shade, int at) {
+    int deep = 0; int i = at;
+    while (i >= 0) {
+        if (shade[i] != SHADE_TEXT) { if (b[i] == 41 || b[i] == 93 || b[i] == 125) { deep += 1; } if (b[i] == 40 || b[i] == 91 || b[i] == 123) { deep -= 1; if (deep == 0) { return i; } } }
+        i -= 1;
+    }
+    return -1;
+}
+// Where a type and a space end just before `at`, the type.
+Tainted type_before(Tainted t, List<Tainted int> b, int at) {
+    if (at < 2) { return taint(""); } if (b[at - 1] != 32) { return taint(""); }
+    int i = at - 1; int deep = 0;
+    while (i > 0) {
+        Tainted int c = b[i - 1];
+        if (c == 62) { deep += 1; } else if (c == 60) { deep -= 1; } else if (deep == 0 && c != 63) { if (letter_kind(c) != 2) { break; } }
+        i -= 1;
+    }
+    if (i >= at - 1) { return taint(""); }
+    if (a_word(b, i, at - 1, KEY_WORDS)) { if (!begins(b, i, "let ")) { return taint(""); } }
+    // A type starts with a letter, and what comes before it isn't part of a sum.
+    if (b[i] >= 48 && b[i] <= 57) { return taint(""); }
+    return piece(t, i, at - 1);
+}
+
+// Everything that is asked together, so that it needn't be handed on piece by piece.
+export struct Look { List<Doc> docs; int file; List<Sign> signs; List<Known> known; }
+
+// What a field or a method of a type gives.
+Tainted member_type(Look k, Tainted type, Tainted name) {
+    Tainted own = bare_type(type);
+    for (int i = 0; i < k.signs.len(); i += 1) { Sign g = k.signs[i]; if (g.of == own && g.name == name) { if (own.len() > 0) { return made_type(g); } } }
+    for (int i = 0; i < k.known.len(); i += 1) {
+        Known g = k.known[i]; if (g.of == "") { continue; }
+        if (own == g.of && name == g.name) { if (g.gives == "T" || g.gives == "T?") { return held_in(type); } if (g.gives == "List<T>") { return taint("List<") + held_in(type) + ">"; } return taint(g.gives); }
+    }
+    return taint("");
+}
+// The type on the line that makes a name.
+Tainted made_type(Sign g) { List<Tainted int> b = letters_of(g.said); return piece(g.said, past_marks(b), g.col - 1); }
+
+// What a variable was made as, going up from where it is used as far as the function it is in.
+Tainted declared(Look k, int line, int col, Tainted name, int deep) {
+    Doc d = k.docs[k.file]; int n = long_of(name);
+    for (int y = line; y >= 0; y -= 1) {
+        Tainted t = d.lines[y];
+        if (text_contains(t, name)) {
+            List<Tainted int> b = letters_of(t); List<Tainted int> w = letters_of(name); int x = shades_of(t).len() - n; if (y == line) { x = least(x, col - 1); }
+            while (x > 0) {
+                int j = 0; while (j < n) { if (b[x + j] != w[j]) { break; } j += 1; }
+                if (j == n && word_end(b, x) == x + n) {
+                    Tainted type = type_before(t, b, x);
+                    if (type == "let") { int e = value_end(t, b, x + n + 3); return type_ends(k, y, e, deep + 1); }
+                    if (type.len() > 0) { return type; }
+                }
+                x -= 1;
+            }
+        }
+        // A line at the edge is where the function starts, or where the one before it ended.
+        if (y < line && space_before(t) == 0 && t.len() > 0) { break; }
+    }
+    for (int i = 0; i < k.signs.len(); i += 1) { if (k.signs[i].kind == SIGN_CONST && k.signs[i].name == name) { return made_type(k.signs[i]); } }
+    return taint("");
+}
+// Where what is given to a name ends: at the bracket or the mark that isn't part of it.
+int value_end(Tainted t, List<Tainted int> b, int from) {
+    List<int> shade = shades_of(t); int deep = 0;
+    for (int i = from; i < b.len(); i += 1) {
+        if (shade[i] == SHADE_TEXT) { continue; }
+        if (b[i] == 40 || b[i] == 91 || b[i] == 123) { deep += 1; } if (b[i] == 41 || b[i] == 93 || b[i] == 125) { if (deep == 0) { return i; } deep -= 1; }
+        if (b[i] == 59 && deep == 0) { return i; }
+    }
+    return shade.len();
+}
+// The struct that a line is inside.
+Tainted struct_around(Look k, int line) {
+    Tainted name = taint("");
+    for (int i = 0; i < k.signs.len(); i += 1) { Sign g = k.signs[i]; if (g.file == k.file && g.line <= line && g.kind != SIGN_FIELD && g.kind != SIGN_METHOD) { if (g.kind == SIGN_STRUCT) { name = g.name; } else { name = taint(""); } } }
+    return name;
+}
+// The type of whatever ends just before `col`, or nothing where that can't be told.
+export Tainted type_ends(Look k, int line, int col, int deep) {
+    Tainted t = k.docs[k.file].lines[line]; List<Tainted int> b = letters_of(t); Tainted none_ = taint(""); if (col < 1 || col > b.len() || deep > 6) { return none_; }
+    List<int> shade = shades_of(t); Tainted int last = b[col - 1];
+    if (shade[col - 1] == SHADE_TEXT) { return taint("string"); }
+    if (last == 93) { int o = opener_at(b, shade, col - 1); if (o < 1) { return none_; } return held_in(type_ends(k, line, o, deep + 1)); }
+    if (last == 125) { int o = opener_at(b, shade, col - 1); if (o < 1) { return none_; } List<int> w = word_at(t, o); return piece(t, w[0], w[1]); }
+    int end = col; bool call = false;
+    if (last == 41) { end = opener_at(b, shade, col - 1); call = true; if (end < 0) { return none_; } }
+    List<int> w = word_at(t, end); int from = w[0]; if (end == 0 || from == end) { if (call) { return type_ends(k, line, col - 1, deep + 1); } return none_; }
+    Tainted name = piece(t, from, end); if (b[from] >= 48 && b[from] <= 57) { return none_; }
+    if (from > 1) { if (b[from - 1] == 46) { return member_type(k, type_ends(k, line, from - 1, deep + 1), name); } }
+    if (call) {
+        for (int i = 0; i < k.signs.len(); i += 1) { if (k.signs[i].kind == SIGN_FUNCTION && k.signs[i].name == name) { return made_type(k.signs[i]); } }
+        for (int i = 0; i < k.known.len(); i += 1) { if (k.known[i].of == "") { if (name == k.known[i].name) { return taint(k.known[i].gives); } } }
+        return none_;
+    }
+    if (name == "self") { return struct_around(k, line); }
+    return declared(k, line, from, name, deep);
+}
+
+// ---- what could come next -----------------------------------------------------------------------
+
+Next next_sign(Look k, Sign g) { Tainted said = head_of(g.said); int call = CALL_NOT; if (g.kind == SIGN_FUNCTION || g.kind == SIGN_METHOD) { call = call_of(said); } return new Next{word: g.name, said: said, what: note_on(k.docs, g), from: "", file: g.file, call: call}; }
+Next next_known(Known g) { return new Next{word: taint(g.name), said: taint(g.said), what: taint(g.what), from: g.from, file: -1, call: call_of(taint(g.said))}; }
+bool has_next(List<Next> l, Tainted word) { for (int i = 0; i < l.len(); i += 1) { if (l[i].word == word) { return true; } } return false; }
+
+// What starts as the word before the caret does, the nearest first, and then what has it further in.
+// After a dot, only what belongs to the thing before it. `asked` is when a person wants to see the list
+// before a letter is typed.
+export List<Next> nexts(Look k, List<Tainted> near, bool asked) {
+    List<Next> l = new List<Next>(); Doc d = k.docs[k.file]; Tainted t = d.lines[d.line]; List<int> w = word_at(t, d.col);
+    if (d.selecting() || d.col != w[1]) { return l; }
+    List<Tainted int> b = letters_of(t); List<int> shade = shades_of(t); int n = d.col - w[0]; bool dot = false;
+    if (w[0] > 0) { if (b[w[0] - 1] == 46) { dot = true; } }
+    if (n == 0 && !dot && !asked) { return l; }
+    if (n > 0) { if (b[w[0]] >= 48 && b[w[0]] <= 57) { return l; } }
+    if (d.col > 0) { if (shade[d.col - 1] == SHADE_NOTE || shade[d.col - 1] == SHADE_TEXT) { return l; } }
+    Tainted start = piece(t, w[0], d.col); List<int> low = new List<int>(); for (int i = w[0]; i < d.col; i += 1) { low.push(lower(b[i])); }
+    if (dot) { after_dot(k, l, low, start, type_ends(k, d.line, w[0] - 1, 0)); return l; }
+    // A name that is being made isn't one that is there already.
+    if (naming(t, b, w[0])) { return l; }
+    for (int turn = 0; turn < 2; turn += 1) {
+        for (int own = 0; own < 2; own += 1) {
+            for (int i = 0; i < k.signs.len() && l.len() < NEXTS; i += 1) {
+                Sign g = k.signs[i]; if ((g.file == k.file) != (own == 0) || g.kind == SIGN_TEST || g.kind == SIGN_FIELD || g.kind == SIGN_METHOD) { continue; }
+                // Nobody calls main.
+                if (fit_of(g.name, low) == turn && g.name != start && g.name != "main") { if (!has_next(l, g.name)) { l.push(next_sign(k, g)); } }
+            }
+            // The words of this file come before other files' names, unless they are the names of functions.
+            if (own == 0) {
+                for (int i = 0; i < near.len() && l.len() < NEXTS; i += 1) {
+                    if (fit_of(near[i], low) != turn || near[i] == start || (n == 1 && near[i].len() < 3)) { continue; }
+                    if (!has_next(l, near[i]) && !made_elsewhere(k, near[i])) { l.push(new Next{word: near[i], said: taint(""), what: taint(""), from: "", file: k.file, call: CALL_NOT}); }
+                }
+            }
+        }
+        for (int i = 0; i < k.known.len() && l.len() < NEXTS; i += 1) { Known g = k.known[i]; if (g.of != "") { continue; } Tainted name = taint(g.name); if (fit_of(name, low) == turn && name != start) { if (!has_next(l, name)) { l.push(next_known(g)); } } }
+        if (turn == 0) { if (let words = text_split_text(PLAIN_WORDS, 32, 100)) { for (int i = 0; i < words.len() && l.len() < NEXTS; i += 1) { Tainted word = taint(words[i]); if (fit_of(word, low) == 0 && word != start) { if (!has_next(l, word)) { l.push(new Next{word: word, said: taint(""), what: taint(""), from: "", file: -1, call: CALL_NOT}); } } } } }
+    }
+    return l;
+}
+const string PLAIN_WORDS = "return if else for while break continue const struct enum match case import export private test string int bool void Tainted List Map true false none new let";
+bool made_elsewhere(Look k, Tainted name) {
+    for (int i = 0; i < k.signs.len(); i += 1) { if (k.signs[i].name == name) { return true; } }
+    for (int i = 0; i < k.known.len(); i += 1) { if (name == k.known[i].name) { return true; } }
+    if (text_contains(taint(" " + PLAIN_WORDS + " "), taint(" ") + name + " ")) { return true; }
+    return false;
+}
+// Whether a word comes after a type, and so is a new name: int un.
+bool naming(Tainted t, List<Tainted int> b, int at) {
+    Tainted type = type_before(t, b, at); if (type.len() == 0) { return false; }
+    if (type == "let") { return true; }
+    if (type == "Tainted") { return false; }
+    List<Tainted int> c = letters_of(type); if (a_word(c, 0, word_end(c, 0), TYPE_WORDS)) { return true; }
+    return false;
+}
+void after_dot(Look k, List<Next> l, List<int> low, Tainted start, Tainted type) {
+    Tainted own = bare_type(type); bool sure = false; if (own.len() > 0) { sure = true; }
+    for (int i = 0; i < k.signs.len() && l.len() < NEXTS; i += 1) {
+        Sign g = k.signs[i]; if (g.kind != SIGN_FIELD && g.kind != SIGN_METHOD) { continue; } if (sure && g.of != own) { continue; }
+        if (fit_of(g.name, low) < 2 && g.name != start) { if (!has_next(l, g.name)) { l.push(next_sign(k, g)); } }
+    }
+    for (int i = 0; i < k.known.len() && l.len() < NEXTS; i += 1) {
+        Known g = k.known[i]; if (g.of == "") { continue; }
+        // Where it can't be told, the ones that lists and words have.
+        if (sure) { if (own != g.of) { continue; } } else if (g.of != "List" && g.of != "string") { continue; }
+        Tainted name = taint(g.name); if (fit_of(name, low) < 2 && name != start) { if (!has_next(l, name)) { l.push(next_known(g)); } }
+    }
+}
+
+// ---- the import that goes with it ------------------------------------------------------------------
+
+// The line that brings a file in: import "tides.cap"; or import std "text";
+Tainted bringing(Next e, List<Doc> docs) { if (e.from != "") { return taint("import std \"" + e.from + "\";"); } if (e.file < 0) { return taint(""); } return taint("import \"") + docs[e.file].name + "\";"; }
+// What has to be written at the top of a file before something can be used there. Nothing where the file
+// has it already, by itself or through the project's files that it brings in.
+export Tainted import_for(List<Doc> docs, int file, Next e) {
+    if (e.file == file) { return taint(""); }
+    Tainted line = bringing(e, docs); if (line.len() == 0) { return line; }
+    List<int> seen = new List<int>(); seen.push(file);
+    for (int i = 0; i < seen.len(); i += 1) {
+        Doc d = docs[seen[i]];
+        for (int y = 0; y < d.by.len(); y += 1) {
+            if (!text_starts_with(d.lines[y], taint("import "))) { continue; }
+            if (text_trim_ascii(d.lines[y]) == line) { return taint(""); }
+            for (int f = 0; f < docs.len(); f += 1) { bool had = false; for (int j = 0; j < seen.len(); j += 1) { if (seen[j] == f) { had = true; } } if (!had) { if (text_trim_ascii(d.lines[y]) == taint("import \"") + docs[f].name + "\";") { seen.push(f); } } }
+        }
+    }
+    return line;
+}
+// Writes it below the imports that are there, or else below the comment that starts the file.
+export bool put_import(Doc d, Tainted line) {
+    int at = -1; for (int y = 0; y < d.by.len(); y += 1) { if (text_starts_with(d.lines[y], taint("import "))) { at = y + 1; } }
+    List<Tainted> l = new List<Tainted>(); l.push(line);
+    if (at < 0) { at = 0; while (at < d.by.len()) { if (!text_starts_with(d.lines[at], taint("//"))) { break; } at += 1; } if (at < d.by.len()) { if (text_trim_ascii(d.lines[at]).len() > 0) { l.push(taint("")); } } }
+    return d.put(at, 0, l, BY_PERSON, d.line + how_many(l), d.col, false);
+}
+// Puts what was chosen where the word before the caret is. A function comes with its brackets, and the
+// caret between them where something goes there.
+export bool take(List<Doc> docs, int file, Next e) {
+    Doc d = docs[file]; Tainted bring = import_for(docs, file, e); if (bring.len() > 0) { if (!put_import(d, bring)) { return false; } }
+    List<int> w = word_at(d.lines[d.line], d.col); bool open = letter_at(d.lines[d.line], w[1]) == 40; Tainted word = e.word;
+    if (e.call != CALL_NOT && !open) { word = word + "()"; }
+    d.select(d.line, w[0], d.line, d.col); if (!d.type_in(word, false)) { return false; }
+    if (e.call == CALL_WITH && !open) { d.go(d.line, d.col - 1, false); }
+    return true;
+}
+
+// ---- the function being called ----------------------------------------------------------------------
+
+// How it is called, which part the caret is at (`from` to `to` in `said`), and what it is for.
+export struct Call { Tainted said; Tainted what; int from; int to; int line; int col; }
+const int CALL_LINES = 12;                      // how far up its first bracket may be
+
+export Call? call_here(Look k) {
+    Doc d = k.docs[k.file]; int deep = 0; int part = 0; int x = d.col;
+    for (int y = d.line; y >= 0 && y > d.line - CALL_LINES; y -= 1) {
+        Tainted t = d.lines[y]; List<Tainted int> b = letters_of(t); List<int> shade = shades_of(t); if (y < d.line) { x = shade.len(); }
+        if (y == d.line && x > 0) { if (shade[x - 1] == SHADE_NOTE) { return none; } }
+        while (x > 0) {
+            x -= 1; if (shade[x] == SHADE_TEXT || shade[x] == SHADE_NOTE) { continue; } Tainted int c = b[x];
+            if (c == 41 || c == 93 || c == 125) { deep += 1; }
+            else if (deep > 0) { if (c == 40 || c == 91 || c == 123) { deep -= 1; } }
+            else if (c == 44) { part += 1; } else if (c == 59) { return none; } else if (c == 91) { part = 0; }
+            else if (c == 123) { List<int> w = word_at(t, x); if (w[1] != x || w[0] < 4) { return none; } if (!begins(b, w[0] - 4, "new ")) { return none; } part = 0; }
+            else if (c == 40) { return call_at(k, y, x, part); }
+        }
+    }
+    return none;
+}
+Call? call_at(Look k, int y, int x, int part) {
+    Tainted t = k.docs[k.file].lines[y]; List<Tainted int> b = letters_of(t); List<int> w = word_at(t, x); if (w[1] != x || w[0] == x) { return none; }
+    if (a_word(b, w[0], x, KEY_WORDS)) { if (!begins(b, w[0], "assert(")) { return none; } }
+    Tainted name = piece(t, w[0], x); bool dot = false; if (w[0] > 1) { if (b[w[0] - 1] == 46) { dot = true; } }
+    Tainted own = taint(""); if (dot) { own = bare_type(type_ends(k, y, w[0] - 1, 0)); }
+    for (int i = 0; i < k.signs.len(); i += 1) {
+        Sign g = k.signs[i]; if (g.name != name) { continue; } if (g.file == k.file && g.line == y && g.col == w[0]) { return none; }
+        if (dot) { if (g.kind != SIGN_METHOD) { continue; } if (own.len() > 0 && g.of != own) { continue; } } else if (g.kind != SIGN_FUNCTION) { continue; }
+        return the_call(head_of(g.said), note_on(k.docs, g), part, y, w[0]);
+    }
+    for (int i = 0; i < k.known.len(); i += 1) {
+        Known g = k.known[i]; if (name != g.name || (g.of != "") != dot) { continue; } if (dot) { if (own != g.of) { continue; } }
+        return the_call(taint(g.said), taint(g.what), part, y, w[0]);
+    }
+    return none;
+}
+Call the_call(Tainted said, Tainted what, int part, int line, int col) {
+    List<Tainted int> b = letters_of(said); int i = 0; while (i < b.len()) { if (b[i] == 40) { break; } i += 1; }
+    int from = i + 1; int deep = 0; int n = 0; int to = from;
+    for (int j = from; j < b.len(); j += 1) {
+        if (b[j] == 60 || b[j] == 40) { deep += 1; } if (b[j] == 62) { deep -= 1; }
+        if (b[j] == 41) { if (deep == 0) { to = j; break; } deep -= 1; }
+        if (b[j] == 44 && deep == 0 && n < part) { n += 1; from = j + 2; } else if (b[j] == 44 && deep == 0) { to = j; break; }
+    }
+    // Past the last there is no part, unless the last takes any number.
+    if (n < part) { bool any = false; if (to > 1) { if (b[to - 1] == 46) { any = true; } } if (!any) { from = to; } }
+    return new Call{said: said, what: what, from: from, to: to, line: line, col: col};
+}

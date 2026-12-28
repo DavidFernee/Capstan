@@ -1,0 +1,373 @@
+// Anchor's engine, part two: what a project says about itself. Where each name is made and used, what
+// the compiler answered, and which powers a piece of code reaches for.
+//
+// It goes by words and layout, as Capstan's formatter leaves them, so it can be wrong about a name that
+// means two things. That is why a change to many places is put to the compiler before it is made.
+
+export const int SIGN_FUNCTION = 0;
+export const int SIGN_STRUCT = 1;
+export const int SIGN_CONST = 2;
+export const int SIGN_TEST = 3;
+export const int SIGN_FIELD = 4;
+export const int SIGN_METHOD = 5;
+export const int SIGNS = 2000;
+
+// Something that has a name: where it is made, and the line that makes it.
+// `of` is the struct that a field or a method belongs to.
+export struct Sign { int file; int line; int col; int kind; Tainted name; Tainted said; Tainted of; }
+export struct Place { int file; int line; int col; int long; }
+
+// The end of the word that starts at `from`.
+export int word_end(List<Tainted int> b, int from) { int j = from; while (j < b.len()) { if (letter_kind(b[j]) != 2) { break; } j += 1; } return j; }
+export bool begins(List<Tainted int> b, int at, string s) {
+    for (int i = 0; i < s.len(); i += 1) { if (at + i >= b.len()) { return false; } if (b[at + i] != s.at(i)) { return false; } }
+    return true;
+}
+
+// The names made in one file, in order.
+export List<Sign> signs_in(Doc d, int file) {
+    List<Sign> l = new List<Sign>(); bool inside = false; Tainted of = taint("");
+    for (int n = 0; n < d.by.len() && l.len() < SIGNS; n += 1) {
+        Tainted t = d.lines[n]; int in_ = space_before(t); if (in_ != 0 && in_ != 4) { continue; }
+        List<Tainted int> b = letters_of(t); int i = in_;
+        if (in_ == 0 && begins(b, 0, "}")) { inside = false; continue; }
+        if (in_ == 4 && !inside) { continue; }
+        for (int k = 0; k < 3; k += 1) {
+            if (begins(b, i, "export ")) { i += 7; } if (begins(b, i, "public ")) { i += 7; } if (begins(b, i, "private ")) { i += 8; } if (begins(b, i, "opaque ")) { i += 7; }
+        }
+        if (in_ == 0 && begins(b, i, "test \"")) {
+            int j = i + 6; while (j < b.len()) { if (b[j] == 34) { break; } j += 1; }
+            l.push(new Sign{file: file, line: n, col: i + 6, kind: SIGN_TEST, name: piece(t, i + 6, j), said: t, of: taint("")}); continue;
+        }
+        int kind = SIGN_FUNCTION; if (in_ == 4) { kind = SIGN_FIELD; }
+        if (in_ == 0 && begins(b, i, "import")) { continue; }
+        if (in_ == 0 && (begins(b, i, "struct ") || begins(b, i, "enum "))) {
+            int j = i + 7; if (begins(b, i, "enum ")) { j = i + 5; }
+            of = piece(t, j, word_end(b, j)); l.push(new Sign{file: file, line: n, col: j, kind: SIGN_STRUCT, name: of, said: t, of: taint("")});
+            inside = !begins(b, long_of(t) - 1, "}"); continue;
+        }
+        if (begins(b, i, "const ")) { i += 6; if (in_ == 0) { kind = SIGN_CONST; } }
+        // A type and then a name: words, with what stands in < and > as part of the type.
+        int e = word_end(b, i); if (e == i) { continue; }
+        bool more = true; int deep = 0;
+        while (more) {
+            more = false;
+            if (e < b.len()) {
+                if (b[e] == 60) { deep += 1; e += 1; more = true; } else if (b[e] == 62) { deep -= 1; e += 1; more = true; } else if (b[e] == 63) { e += 1; more = true; }
+                else if (deep > 0) { e += 1; more = true; }
+            }
+        }
+        if (!begins(b, e, " ")) { continue; }
+        int f = e + 1; int g = word_end(b, f);
+        // Tainted goes before another type.
+        if (begins(b, g, " ")) { int h = word_end(b, g + 1); if (h > g + 1) { f = g + 1; g = h; } }
+        if (g == f) { continue; }
+        if (begins(b, g, "(")) { if (in_ == 4) { kind = SIGN_METHOD; } }
+        else if (kind == SIGN_FUNCTION) { continue; }
+        else if (kind == SIGN_FIELD && !begins(b, g, ";")) { continue; }
+        Tainted whose = taint(""); if (in_ == 4) { whose = of; }
+        l.push(new Sign{file: file, line: n, col: f, kind: kind, name: piece(t, f, g), said: t, of: whose});
+    }
+    return l;
+}
+
+// The word at a place: where it starts and ends, the same when there is none.
+export List<int> word_at(Tainted t, int col) {
+    List<Tainted int> b = letters_of(t); int a = col; List<int> l = new List<int>();
+    while (a > 0) { if (a - 1 >= b.len()) { a -= 1; continue; } if (letter_kind(b[a - 1]) != 2) { break; } a -= 1; }
+    l.push(a); l.push(most(a, word_end(b, a)));
+    return l;
+}
+export Tainted word_here(Doc d) { List<int> w = word_at(d.lines[d.line], d.col); return piece(d.lines[d.line], w[0], w[1]); }
+export Tainted bool can_name(Tainted t) {
+    List<Tainted int> b = letters_of(t); if (b.len() == 0 || b.len() > 60) { return false; }
+    for (int i = 0; i < b.len(); i += 1) { if (letter_kind(b[i]) != 2 || b[i] > 127) { return false; } }
+    if (b[0] >= 48 && b[0] <= 57) { return false; }
+    int n = 0; while (n < b.len()) { n += 1; }
+    if (a_word(b, 0, n, KEY_WORDS) || a_word(b, 0, n, TYPE_WORDS)) { return false; }
+    return true;
+}
+
+export const int PLACES = 500;
+// Everywhere `what` is. As a name: whole words, outside comments and quoted text. Otherwise anywhere,
+// and capitals don't matter.
+export List<Place> places_of(List<Doc> docs, Tainted what, bool as_name) {
+    List<Place> l = new List<Place>(); int n = long_of(what); if (n == 0) { return l; }
+    Tainted low = text_ascii_lower(what); List<Tainted int> w = letters_of(low); if (as_name) { w = letters_of(what); }
+    for (int f = 0; f < docs.len(); f += 1) { for (int y = 0; y < docs[f].by.len(); y += 1) {
+        Tainted t = docs[f].lines[y]; if (!as_name) { t = text_ascii_lower(t); }
+        if (!text_contains(t, what) && (as_name || !text_contains(t, low))) { continue; }
+        List<Tainted int> b = letters_of(t); List<int> s = new List<int>(); if (as_name) { s = shades_of(t); }
+        for (int x = 0; x + n <= b.len(); x += 1) {
+            int j = 0; while (j < n) { if (b[x + j] != w[j]) { break; } j += 1; }
+            if (j < n) { continue; }
+            if (as_name) {
+                if (s[x] == SHADE_NOTE || s[x] == SHADE_TEXT) { continue; }
+                if (x > 0) { if (letter_kind(b[x - 1]) == 2) { continue; } }
+                if (x + n < b.len()) { if (letter_kind(b[x + n]) == 2) { continue; } }
+            }
+            if (l.len() >= PLACES) { return l; }
+            l.push(new Place{file: f, line: y, col: x, long: n}); x += n - 1;
+        }
+    } }
+    return l;
+}
+// The lines of one file with every one of those places changed.
+export List<Tainted> put_places(Doc d, List<Place> l, int file, Tainted to) {
+    List<Tainted> out = new List<Tainted>(); int p = 0;
+    for (int y = 0; y < d.by.len(); y += 1) {
+        Tainted t = d.lines[y]; Tainted made = taint(""); int from = 0; bool any = false;
+        while (p < l.len() && (l[p].file < file || (l[p].file == file && l[p].line < y))) { p += 1; }
+        while (p < l.len() && l[p].file == file && l[p].line == y) { made = made + piece(t, from, l[p].col) + to; from = l[p].col + l[p].long; any = true; p += 1; }
+        if (any) { out.push(made + piece(t, from, DOC_LONG)); } else { out.push(t); }
+    }
+    return out;
+}
+
+// Every word a file uses in its code, once each. They are gathered now and then, not for every letter typed.
+export List<Tainted> words_used(Doc d) {
+    List<Tainted> l = new List<Tainted>();
+    for (int y = 0; y < d.by.len(); y += 1) {
+        Tainted t = d.lines[y]; List<Tainted int> b = letters_of(t); List<int> shade = shades_of(t); int x = 0;
+        while (x < shade.len()) {
+            if (letter_kind(b[x]) != 2) { x += 1; continue; }
+            int e = word_end(b, x);
+            if (shade[x] == SHADE_CODE && e - x > 2) { Tainted w = piece(t, x, e); bool had = false; for (int i = 0; i < l.len(); i += 1) { if (l[i] == w) { had = true; break; } } if (!had) { if (l.len() >= 500) { return l; } l.push(w); } }
+            x = e;
+        }
+    }
+    return l;
+}
+
+// ---- what the compiler says is untrusted -------------------------------------------------------
+
+// A name or a call that holds something untrusted. `escaped` is where the compiler itself puts in
+// escape_log(), so that the text can't forge a line.
+export struct Mark { int file; int line; int col; int long; bool escaped; List<Tainted int> word; }
+// And how many lines each file had when it was marked.
+export struct Marks { List<Mark> all; List<int> rows; }
+export struct Marked { int col; int long; bool escaped; }
+export const int MARKS = 4000;
+export Marks no_marks() { return new Marks{all: new List<Mark>(), rows: new List<int>()}; }
+
+// The marks after a check. A line with only a file's number says that the compiler got as far as its
+// types; its marks follow, one line each: file, line, column, length and 1, or 3 where it is escaped.
+// A file that isn't named keeps the marks it had, so they stay while a line is half written. Whatever
+// is not in that form is read as no answer, and then nothing is marked: a wrong mark is worse.
+export Marks read_marks(Tainted report, List<List<Tainted>> files, Marks before) {
+    Marks out = no_marks(); List<bool> named = new List<bool>(files.len(), false);
+    for (int i = 0; i < files.len(); i += 1) { if (i < before.rows.len()) { out.rows.push(before.rows[i]); } else { out.rows.push(how_many(files[i])); } }
+    if (report.len() > 0) {
+        bool good = false;
+        if (let rows = text_split(report, 10, MARKS + MOST_NAMED)) {
+            good = true;
+            for (int i = 0; i < rows.len() && good; i += 1) {
+                good = false;
+                if (let p = text_split(rows[i], 9, 5)) { if (files.len() > 0) { if (let file = validate_range(p[0], 0, files.len() - 1)) {
+                    if (p.len() == 1) { named[file] = true; out.rows[file] = how_many(files[file]); good = true; }
+                    else if (p.len() == 5 && named[file]) { if (let m = a_mark(p, file, files[file])) { out.all.push(m); good = true; } }
+                } } }
+            }
+        }
+        if (!good) { return no_marks(); }
+    }
+    for (int i = 0; i < before.all.len(); i += 1) { Mark m = before.all[i]; if (m.file < files.len()) { if (!named[m.file]) { out.all.push(m); } } }
+    return out;
+}
+const int MOST_NAMED = 100;
+Mark? a_mark(List<Tainted> p, int file, List<Tainted> lines) {
+    if (let line = validate_range(p[1], 0, DOC_LINES)) { if (let col = validate_range(p[2], 0, 100000)) { if (let long = validate_range(p[3], 1, 1000)) { if (let how = validate_range(p[4], 1, 3)) {
+        if (line >= how_many(lines) || how == 2) { return none; }
+        if (col + long > long_of(lines[line])) { return none; }
+        List<Tainted int> b = letters_of(lines[line]); List<Tainted int> w = new List<Tainted int>(); for (int i = 0; i < long; i += 1) { w.push(b[col + i]); }
+        return new Mark{file: file, line: line, col: col, long: long, escaped: how == 3, word: w};
+    } } } }
+    return none;
+}
+// Those on one line as it is now: `b` its `n` letters, in a file of `rows` lines. One counts only while
+// its word is still there, on the line where it was or as many further down as the file has grown.
+export List<Marked> marked_on(Marks k, int file, int line, List<Tainted int> b, int n, int rows) {
+    List<Marked> l = new List<Marked>(); if (file >= k.rows.len()) { return l; } int grown = rows - k.rows[file];
+    for (int i = 0; i < k.all.len(); i += 1) {
+        Mark m = k.all[i]; if (m.file != file || (m.line != line && m.line + grown != line) || m.col + m.long > n) { continue; }
+        int j = 0; while (j < m.long) { if (b[m.col + j] != m.word[j]) { break; } j += 1; } if (j < m.long) { continue; }
+        if (m.col > 0) { if (letter_kind(b[m.col - 1]) == 2) { continue; } } if (m.col + m.long < n) { if (letter_kind(b[m.col + m.long]) == 2) { continue; } }
+        bool had = false; for (int q = 0; q < l.len(); q += 1) { if (l[q].col == m.col) { had = true; } } if (!had) { l.push(new Marked{col: m.col, long: m.long, escaped: m.escaped}); }
+    }
+    return l;
+}
+export bool same_marks(Marks a, Marks b) {
+    if (a.all.len() != b.all.len()) { return false; }
+    for (int i = 0; i < a.all.len(); i += 1) { Mark m = a.all[i]; Mark o = b.all[i]; if (m.file != o.file || m.line != o.line || m.col != o.col || m.long != o.long || m.escaped != o.escaped) { return false; } }
+    return true;
+}
+
+// ---- what the compiler said ------------------------------------------------------------------
+
+export struct Trouble {
+    int file;
+    int line;
+    int col;
+    int end;                                    // on the same line
+    Tainted code;                               // CWE-117, or nothing
+    Tainted said;
+    Tainted source;                             // the line itself, as it was
+}
+export const int TROUBLES = 200;
+
+// One line for each: file, line, column, end, code and words, with a tab between. Whatever is not in
+// that form, or points outside the files, is left out and the report counts as broken: none.
+export List<Trouble>? read_report(Tainted report, List<List<Tainted>> files) {
+    List<Trouble> l = new List<Trouble>(); if (report.len() == 0) { return l; }
+    if (let rows = text_split(report, 10, TROUBLES + 1)) {
+        for (int i = 0; i < rows.len(); i += 1) {
+            if (rows[i].len() == 0) { continue; }
+            if (let p = text_split(rows[i], 9, 6)) {
+                if (p.len() != 6 || files.len() == 0) { return none; }
+                if (let file = validate_range(p[0], 0, files.len() - 1)) { if (let line = validate_range(p[1], 0, DOC_LINES)) { if (let col = validate_range(p[2], 0, 100000)) { if (let end = validate_range(p[3], 0, 100000)) {
+                    int at = least(line, how_many(files[file]) - 1); if (at < 0) { return none; }
+                    int long = long_of(files[file][at]); int a = least(col, long);
+                    l.push(new Trouble{file: file, line: at, col: a, end: least(most(end, a + 1), most(long, a + 1)), code: p[4], said: p[5], source: text_trim_ascii(files[file][at])});
+                    continue;
+                } } } }
+            }
+            return none;
+        }
+        return l;
+    }
+    return none;
+}
+// How many of `after` are not in `before`: the same words about the same line of code count as the same trouble,
+// wherever the line has moved to.
+export List<Trouble> new_troubles(List<Trouble> before, List<Trouble> after) {
+    List<bool> used = new List<bool>(before.len(), false); List<Trouble> l = new List<Trouble>();
+    for (int i = 0; i < after.len(); i += 1) {
+        bool old = false;
+        for (int j = 0; j < before.len() && !old; j += 1) {
+            if (!used[j] && before[j].file == after[i].file) { if (before[j].said == after[i].said && before[j].code == after[i].code && before[j].source == after[i].source) { used[j] = true; old = true; } }
+        }
+        if (!old) { l.push(after[i]); }
+    }
+    return l;
+}
+
+// The change a finding itself names: put this round what it points at. The words are ours, never the report's.
+export string wrap_for(Trouble t) {
+    if (text_contains(t.said, taint("wrap it in escape_log()"))) { return "escape_log"; }
+    if (text_contains(t.said, taint("wrap it in escape_html()"))) { return "escape_html"; }
+    if (text_contains(t.said, taint("wrap it in escape_json()"))) { return "escape_json"; }
+    return "";
+}
+// Where the name begins that a plus joins on, or -1 where it isn't a plus and one plain name.
+export int joined_name(Tainted t, int col) {
+    List<Tainted int> b = letters_of(t); List<int> s = shades_of(t); int n = s.len(); if (col < 0 || col >= n) { return -1; } if (b[col] != 43) { return -1; }
+    int x = col + 1; while (x < n) { if (b[x] != 32) { break; } x += 1; } if (x >= n) { return -1; } if (letter_kind(b[x]) != 2 || s[x] != SHADE_CODE) { return -1; } return x;
+}
+// The line with the untrusted part wrapped, or as it was if it isn't plain which part that is: the
+// last name inside the call's own brackets, after a comma, a plus or the bracket, or the name after the plus that is pointed at.
+export Tainted wrapped(Tainted t, int col, string with) {
+    List<Tainted int> b = letters_of(t); List<int> s = shades_of(t); int n = s.len(); int open = -1; int i = 0;
+    while (i < n && i <= col) { if (s[i] != SHADE_TEXT && s[i] != SHADE_NOTE) { if (b[i] == 40) { open = i; } } i += 1; }
+    int from = joined_name(t, col); if (from >= 0) { int e = word_end(b, from); while (e + 1 < n) { if (b[e] != 46 || letter_kind(b[e + 1]) != 2) { break; } e = word_end(b, e + 1); } if (e < n) { if (b[e] == 40 || b[e] == 91) { return t; } } return piece(t, 0, from) + with + "(" + piece(t, from, e) + ")" + piece(t, e, DOC_LONG); }
+    if (open < 0) { return t; }
+    int deep = 0; int end = -1; int j = open;
+    while (j < n) { if (s[j] != SHADE_TEXT && s[j] != SHADE_NOTE) { if (b[j] == 40) { deep += 1; } if (b[j] == 41) { deep -= 1; if (deep == 0) { end = j; break; } } } j += 1; }
+    if (end < 0) { return t; }
+    int found = -1; int stop = -1; int many = 0; int x = open + 1;
+    while (x < end) {
+        if (letter_kind(b[x]) != 2) { x += 1; continue; }
+        int e = word_end(b, x);
+        if (s[x] == SHADE_CODE) {
+            // name.name[...] and so on go together
+            bool on = true;
+            while (on && e < end) {
+                on = false;
+                if (b[e] == 46) { e = word_end(b, e + 1); on = true; } else if (b[e] == 91) { while (e < end) { if (b[e] == 93) { break; } e += 1; } e += 1; on = true; }
+            }
+            found = x; stop = e; many += 1;
+        }
+        x = e;
+    }
+    if (many != 1) { return t; }
+    return piece(t, 0, found) + with + "(" + piece(t, found, stop) + ")" + piece(t, stop, DOC_LONG);
+}
+
+// ---- which powers a piece of code reaches for -----------------------------------------------
+
+export const int POWER_FILES = 0;
+export const int POWER_NET = 1;
+export const int POWER_RUN = 2;
+export const int POWER_TRUST = 3;
+export const int POWER_ENV = 4;
+export const int POWER_SCREEN = 5;
+export const int POWERS = 6;
+export string power_name(int k) {
+    if (k == POWER_FILES) { return "files on this computer"; }
+    if (k == POWER_NET) { return "the network"; }
+    if (k == POWER_RUN) { return "starting other programs"; }
+    if (k == POWER_TRUST) { return "calling untrusted words safe"; }
+    if (k == POWER_ENV) { return "the computer’s settings"; }
+    return "the screen or memory of other programs";
+}
+string power_words(int k) {
+    if (k == POWER_FILES) { return "dir_ read_file host_directory host_start_directory host_temp_directory host_arg_directory host_arg_parent Directory"; }
+    if (k == POWER_NET) { return "tcp_ udp_ host_tcp host_udp TcpAuthority TcpStream UdpAuthority UdpChannel NetAddress host_arg_address"; }
+    if (k == POWER_RUN) { return "run"; }
+    if (k == POWER_TRUST) { return "trust"; }
+    if (k == POWER_ENV) { return "host_env Environment"; }
+    return "host_display host_shm DisplayConnection SharedMemory ShmAuthority";
+}
+// How often each power is named in code. A word that ends in _ in the lists stands for all that start so.
+export List<int> powers_of(List<Tainted> lines) {
+    List<int> n = new List<int>(POWERS, 0);
+    for (int y = 0; y < lines.len(); y += 1) {
+        List<Tainted int> b = letters_of(lines[y]); List<int> s = shades_of(lines[y]); int x = 0;
+        while (x < s.len()) {
+            if (letter_kind(b[x]) != 2 || s[x] == SHADE_NOTE || s[x] == SHADE_TEXT) { x += 1; continue; }
+            int e = word_end(b, x);
+            for (int k = 0; k < POWERS; k += 1) { if (let l = text_split_text(power_words(k), 32, 20)) { for (int i = 0; i < l.len(); i += 1) {
+                string w = l[i]; bool all = w.at(w.len() - 1) != 95;
+                if (begins(b, x, w) && (!all || x + w.len() == e)) { if (w == "run" || w == "trust") { if (!begins(b, e, "(")) { continue; } } n[k] += 1; break; }
+            } } }
+            x = e;
+        }
+    }
+    return n;
+}
+// The powers `after` names more often than `before`.
+export List<int> new_powers(List<List<Tainted>> before, List<List<Tainted>> after) {
+    List<int> a = new List<int>(POWERS, 0); List<int> l = new List<int>();
+    for (int i = 0; i < before.len(); i += 1) { List<int> p = powers_of(before[i]); for (int k = 0; k < POWERS; k += 1) { a[k] -= p[k]; } }
+    for (int i = 0; i < after.len(); i += 1) { List<int> p = powers_of(after[i]); for (int k = 0; k < POWERS; k += 1) { a[k] += p[k]; } }
+    for (int k = 0; k < POWERS; k += 1) { if (a[k] > 0) { l.push(k); } }
+    return l;
+}
+
+// ---- what is different -----------------------------------------------------------------------
+
+export const int DIFF_SAME = 0;
+export const int DIFF_OUT = 1;
+export const int DIFF_IN = 2;
+export struct Diff { int how; Tainted line; }
+// Two lists of lines, keeping the most that are the same in both.
+export List<Diff> differ(List<Tainted> a, List<Tainted> b) {
+    List<Diff> l = new List<Diff>(); int m = how_many(a); int n = how_many(b); int wide = n + 1;
+    if (m * n > 10000) {
+        for (int i = 0; i < m; i += 1) { l.push(new Diff{how: DIFF_OUT, line: a[i]}); }
+        for (int i = 0; i < n; i += 1) { l.push(new Diff{how: DIFF_IN, line: b[i]}); }
+        return l;
+    }
+    List<int> best = new List<int>((m + 1) * wide, 0);
+    for (int i = m - 1; i >= 0; i -= 1) { for (int j = n - 1; j >= 0; j -= 1) {
+        int top = most(best[(i + 1) * wide + j], best[i * wide + j + 1]);
+        if (a[i] == b[j]) { top = best[(i + 1) * wide + j + 1] + 1; }
+        best[i * wide + j] = top;
+    } }
+    int i = 0; int j = 0;
+    while (i < m || j < n) {
+        if (i < m && j < n) { if (a[i] == b[j]) { l.push(new Diff{how: DIFF_SAME, line: a[i]}); i += 1; j += 1; continue; } }
+        if (j >= n || (i < m && best[(i + 1) * wide + j] >= best[i * wide + j + 1])) { l.push(new Diff{how: DIFF_OUT, line: a[i]}); i += 1; }
+        else { l.push(new Diff{how: DIFF_IN, line: b[j]}); j += 1; }
+    }
+    return l;
+}

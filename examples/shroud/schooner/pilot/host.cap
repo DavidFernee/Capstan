@@ -95,7 +95,10 @@ export List<Layer> layers(Screen s) {
     for (int i = 0; i < d.order.len(); i += 1) {
         Win v = d.wins[d.order[i]];
         bool band = v.band_front != (d.front() == d.order[i]);
-        if (v.up && !v.hidden) { l.push(new Layer{id: d.order[i], x: v.x, y: v.y, w: v.w, h: v.h, changed: v.dirty || band, band: band && !v.dirty, from: 0, to: all}); }
+        // Of Anchor's window sometimes only a few rows have changed, such as the line that is typed on.
+        int from = 0; int to = all; bool rows = d.order[i] == AT_ANCHOR && d.work.row_to > d.work.row_from;
+        if (rows && !v.dirty) { from = d.work.row_from; to = d.work.row_to; if (band) { from = 0; to = int_max(to, BAND); } }
+        if (v.up && !v.hidden) { l.push(new Layer{id: d.order[i], x: v.x, y: v.y, w: v.w, h: v.h, changed: v.dirty || band || rows, band: band && !v.dirty && !rows, from: from, to: to}); }
     }
     l.push(new Layer{id: LAYER_SHELF, x: (d.w - shelf_w(d)) / 2, y: d.h - SHELF_H, w: shelf_w(d), h: SHELF_H, changed: d.due[3], band: false, from: 0, to: all});
     // The menu hangs under its own button; the other sheets, in the middle.
@@ -134,7 +137,7 @@ void draw_only(Screen s, int id) {
 // Says that a layer no longer counts as changed. draw() does by itself. Whoever draws one in parts, with draw_part(), can
 // say it as soon as the first is drawn: if anything changes before the last one is, the layer counts as changed again.
 export void drawn(Screen s, int id) {
-    if (id >= 0 && id < PROGRAMS) { s.d.wins[id].dirty = false; s.d.wins[id].band_front = s.d.front() == id; }
+    if (id >= 0 && id < PROGRAMS) { s.d.wins[id].dirty = false; s.d.wins[id].band_front = s.d.front() == id; if (id == AT_ANCHOR) { s.d.work.row_from = 0; s.d.work.row_to = 0; } }
     if (id >= LAYER_CLOCK) { s.d.due[id - LAYER_CLOCK] = false; }
 }
 // A window or a sheet before there is anything in it, to show at once while the rest is drawn. It still counts as changed.
@@ -203,6 +206,38 @@ export void move(Screen s, int prog, int x, int y) { if (prog >= 0 && prog < PRO
 export void roll(Screen s, int prog, int x, int by) { if (prog == LAYER_SHEET && s.d.sheet == SHEET_MENU) { menu_roll(s.d, by); return; } s.d.roll(prog, x, by); }
 // Call every tenth of a second or so while it answers true: something is being sent or asked.
 export bool later(Screen s) { bool more = talk_later(s.d); return anchor_later(s.d) || more; }
+
+// Anchor's code, where a display does the typing itself. `where` 10 to 13 in type() are its boxes; what follows is for the
+// code. A key is one of anchor_rules.cap's CODE_, with WITH_ added up; the answer says whether it was wanted.
+// Above the usual level there is no Anchor: nothing typed or pressed there reaches it, and what the compiler or Claude was still
+// working out goes to the desk that asked.
+bool codes(Screen s) { return s.d.has(AT_ANCHOR); }
+Desk coder(Screen s) { if (!codes(s) && s.below.len() > 0) { return s.below[0]; } return s.d; }
+export void code_typed(Screen s, Tainted words, bool letters) { if (codes(s) && words.len() <= 60000) { anchor_typed(s.d, words, letters); } }
+export bool code_key(Screen s, int key, int with) { return codes(s) && anchor_key(s.d, key, with); }
+// Where the pointer pressed or rests, in points from the window's corner. `how` is a POINT_, or -1 when it only rests there.
+export void code_point(Screen s, int x, int y, int how) {
+    if (!codes(s)) { return; }
+    if (how >= POINT_PULL) { studio_point(s.d, x, y, how); return; }
+    List<int> at = place_at(s, x, y);
+    if (how < 0) { anchor_hover(s.d, at[0], at[1]); } else if (at[0] >= 0) { anchor_pointed(s.d, at[0], at[1], how); }
+}
+export Tainted code_copied(Screen s, bool cut) { if (!codes(s)) { return taint(""); } return anchor_copied(s.d, cut); }
+export void code_roll(Screen s, int x, int y, int by, int side) { if (codes(s)) { anchor_roll(s.d, x, y, by, side); } }
+// The compiler is the display's to run, if it has one. code_job() says what to do next, a JOB_; code_text() gives the files, and code_serial()
+// a number to hand back with what came of it: read_report() in lib/anchor/insight.cap says in what form. What is untrusted may follow a byte 2,
+// as read_marks() says.
+export int code_job(Screen s) { return anchor_job(coder(s)); }
+export int code_serial(Screen s) { return coder(s).work.serial; }
+export Tainted code_text(Screen s, int job) { return job_text(coder(s), job); }
+export void code_done(Screen s, int job, int serial, Tainted answer) { job_done(coder(s), job, serial, answer); }
+// Whether the display can really pass words to Claude; what the person pressed Send on, or nothing; and what came back.
+export void code_keys(Screen s, bool mac) { coder(s).work.mac = mac; }
+export void claude_here(Screen s, bool real) { Desk d = coder(s); d.work.real = real; d.wins[AT_ANCHOR].dirty = true; }
+export Tainted claude_asked(Screen s) { return anchor_posted(coder(s)); }
+export void claude_answered(Screen s, Tainted words) { anchor_answer(coder(s), words); }
+// Which Anchor shows: OVER_ if a box is open over the code, for whoever moves the keyboard to it.
+export int code_over(Screen s) { if (!codes(s)) { return OVER_NONE; } return s.d.work.over; }
 export void put_time(Screen s, int minutes, int weekday, int date, int month) {
     if (date != s.d.date) { s.d.fact_dirty = true; }
     s.d.minutes = clamp(minutes, 0, 1439);
@@ -220,6 +255,8 @@ export void type(Screen s, int where, Tainted words, int caret) {
     if (where == 7) { menu_typed(s.d, words, caret); }
     if (where == 3) { s.d.talk.words = words; s.d.talk.caret = caret; s.d.wins[AT_ALDIS].dirty = true; }
     if (where == 8 || where == 9) { if (words != s.d.talk.typed) { s.d.talk.refused = false; } s.d.talk.typed = words; s.d.talk.typed_caret = caret; s.d.wins[AT_ALDIS].dirty = true; }
+    if (where == BOX_OVER || where == BOX_SWAP) { anchor_box(s.d, where, words, caret); }
+    if (where == BOX_PART) { studio_typed(s.d, words, caret); }
     if (where == 4) { s.d.work.words = words; s.d.work.caret = caret; s.d.wins[AT_ANCHOR].dirty = true; }
 }
 // What each holds now, for a screen that keeps its own copy while someone types.
@@ -227,6 +264,10 @@ export Tainted words_in(Screen s, int where) {
     if (where == 1) { return s.d.find; }
     if (where == 2) { return s.d.letter; }
     if (where == 4) { return s.d.work.words; }
+    if (where == BOX_OVER) { return s.d.work.typed; }
+    if (where == BOX_SWAP) { return s.d.work.swap; }
+    if (where == BOX_PART) { return studio_words(s.d.work); }
+    if (where == BOX_CODE) { return taint(""); }
     if (where == 5) { return s.d.asked; }
     if (where == 7) { return s.d.line.find; }
     if (where == 8 || where == 9) { return s.d.talk.typed; }

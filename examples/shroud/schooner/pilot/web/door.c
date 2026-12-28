@@ -12,7 +12,7 @@ static CapStr *font[5]; static cv_St_Screen *the; static uint8_t *out; static si
 static cv_St_Screen *it(void) { if (!the) cap_stop(-6); return the; }
 API(begin) void begin(void) { cap_top = ((uintptr_t)&__heap_base + 15) & ~(uintptr_t)15; cap_init_globals(); }
 API(room) char *room(int k, int n) { if (k < 0 || k > 4 || n < 0) cap_stop(-8); font[k] = cap_alloc(sizeof(CapStr) + (size_t)n + 1); font[k]->len = n; return font[k]->data; }
-API(open) int open_(int w, int h) { the = cv_fn_open_screen(w, h, 1120 * 760, font[0], font[1], font[2], font[3]); if (!the) return 0; cv_fn_add_code_font(the, font[4]); room_ = (size_t)the->cv_f_dots->len * 4; out = cap_alloc(room_); return 1; }
+API(open) int open_(int w, int h) { the = cv_fn_open_screen(w, h, 1360 * 820, font[0], font[1], font[2], font[3]); if (!the) return 0; cv_fn_add_code_font(the, font[4]); room_ = (size_t)the->cv_f_dots->len * 4; out = cap_alloc(room_); return 1; }
 /* Colour comes back to what a page wants: red, green, blue, alpha, not multiplied. */
 static void bytes_of(cv_St_Pixmap *m, uint8_t *o, size_t from, size_t n) {
     if (n > (size_t)m->cv_f_px->len) cap_stop(-7);
@@ -31,8 +31,8 @@ API(layers) int32_t *layers(void) {
     for (int64_t i = 0; i < l->len; i++) { cv_St_Layer *a = l->items[i].p; *o++ = (int32_t)a->cv_f_id; *o++ = (int32_t)a->cv_f_x; *o++ = (int32_t)a->cv_f_y; *o++ = (int32_t)a->cv_f_w; *o++ = (int32_t)a->cv_f_h; *o++ = a->cv_f_changed; *o++ = a->cv_f_band; *o++ = (int32_t)a->cv_f_from; *o++ = (int32_t)a->cv_f_to; }
     cap_top = mark; return s;
 }
-/* What a drawing makes is dropped as soon as it is read, unless a letter was drawn for the first time: the fonts keep those. */
-static int64_t kept(void) { int64_t n = 0; CapList *f = the->cv_f_fonts; for (int64_t i = 0; i < f->len; i++) { cv_St_Font *a = f->items[i].p; n = n * 100003 + a->cv_f_cached + (int64_t)(uintptr_t)a->cv_f_cache; } return n; }
+/* What a drawing makes is dropped as soon as it is read, unless a letter was drawn for the first time, which the fonts keep, or Anchor's designer read a screen. */
+static int64_t kept(void) { int64_t n = the->cv_f_d->cv_f_work->cv_f_studio->cv_f_made; CapList *f = the->cv_f_fonts; for (int64_t i = 0; i < f->len; i++) { cv_St_Font *a = f->items[i].p; n = n * 100003 + a->cv_f_cached + (int64_t)(uintptr_t)a->cv_f_cache; } return n; }
 /* Lines y0 up to y1 of a layer, in points, in their place in `out`; and all that can be pressed on it. */
 API(draw) int32_t *draw(int id, int y0, int y1) {
     it(); uintptr_t mark = cap_top; int64_t was = kept();
@@ -65,6 +65,26 @@ API(holds) int holds(int where) { return leave(cv_fn_words_in(it(), where)); }
 API(time) void time_(int minutes, int weekday, int date, int month) { cv_fn_put_time(it(), minutes, weekday, date, month); }
 API(words) char *words(void) { return said; }
 API(type) void type_(int where, int n, int caret) { if (n < 0 || n > (int)sizeof said) cap_stop(-8); cv_fn_type(it(), where, cap_str_new(said, n), caret); }
+/* Anchor's code: what is typed or pasted comes in through code_in(), and what is copied or checked goes out by code_out(), whose length is the answer. */
+static CapStr *code_words, *code_gave;
+API(code_in) char *code_in(int n) { it(); if (n < 0 || n > 1 << 21) cap_stop(-8); code_words = cap_alloc(sizeof(CapStr) + (size_t)n + 1); code_words->len = n; return code_words->data; }
+static CapStr *code_took(void) { if (!code_words) cap_stop(-6); CapStr *w = code_words; code_words = 0; return w; }
+API(code_out) char *code_out(void) { if (!code_gave) cap_stop(-6); return code_gave->data; }
+API(code_typed) void code_typed(int letters) { cv_fn_code_typed(it(), code_took(), letters != 0); }
+API(code_key) int code_key(int key, int with) { return cv_fn_code_key(it(), key, with); }
+API(code_point) void code_point(int x, int y, int how) { cv_fn_code_point(it(), x, y, how); }
+API(code_copied) int code_copied(int cut) { code_gave = cv_fn_code_copied(it(), cut != 0); return (int)code_gave->len; }
+API(code_roll) void code_roll(int x, int y, int by, int side) { cv_fn_code_roll(it(), x, y, by, side); }
+API(code_job) int code_job(void) { return (int)cv_fn_code_job(it()); }
+API(code_serial) int code_serial(void) { return (int)cv_fn_code_serial(it()); }
+/* The files are read at once and dropped. */
+API(code_text) int code_text(int job) { it(); uintptr_t mark = cap_top; code_gave = cv_fn_code_text(the, job); cap_top = mark; return (int)code_gave->len; }
+API(code_done) void code_done(int job, int serial) { cv_fn_code_done(it(), job, serial, code_took()); }
+API(code_over) int code_over(void) { return (int)cv_fn_code_over(it()); }
+API(code_keys) void code_keys(int mac) { cv_fn_code_keys(it(), mac != 0); }
+API(claude_here) void claude_here(int real) { cv_fn_claude_here(it(), real != 0); }
+API(claude_asked) int claude_asked(void) { code_gave = cv_fn_claude_asked(it()); return (int)code_gave->len; }
+API(claude_answered) void claude_answered(void) { cv_fn_claude_answered(it(), code_took()); }
 API(scene) int scene(void) { return (int)cv_fn_Desk__scene(it()->cv_f_d); }
 API(chosen) int chosen(void) { return (int)it()->cv_f_d->cv_f_picture; }
 API(sitting) int sitting(void) { return (int)cv_fn_sitting(it()); }

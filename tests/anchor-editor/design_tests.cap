@@ -1,0 +1,68 @@
+// The designer's engine: a screen read from its code, and changed in its code.
+
+Doc page(string s) { return new_doc(taint("s.cap"), taint(s)); }
+Draft first_of(Doc c) { List<int> l = screens_in(c); if (l.len() == 0) { return read_draft(c, -1); } return read_draft(c, l[0]); }
+Draft draft(string s) { return first_of(page(s)); }
+// The parts and how they are held: column(text button row(text)), with ? for code.
+string tree(Draft d, int i) { if (i < 0) { return "none"; } Part p = d.parts[i]; string s = "?"; if (p.make >= 0) { s = make_name(p.make); } if (p.kids.len() > 0) { s = s + "("; for (int k = 0; k < p.kids.len(); k += 1) { if (k > 0) { s = s + " "; } s = s + tree(d, p.kids[k]); } s = s + ")"; } return s; }
+bool gives(Change c, string s) { if (c.why != WHY_NONE) { println($"{c.why}"); return false; } Tainted t = text_in(c.lines); if (t == s) { return true; } println(escape_log(t)); return false; }
+// And what is chosen after it.
+bool chooses(Change c, string s) { Doc e = new_doc(taint("s.cap"), text_in(c.lines)); Draft d = first_of(e); int k = part_at(d, c.line, c.col); if (k < 0) { println("nothing is chosen"); return false; } Tainted t = cut(d, new Span{from: d.parts[k].from, to: d.parts[k].to}); if (t == s) { return true; } println(escape_log(t)); return false; }
+
+const string CHAIN = "View home(Tainted n) {\n    return column().spacing(12)\n        .add(text(\"Hi, \\\"you\\\"\").bold())   // hello\n        .add(row().spacing(8)\n            .add(spacer())\n            .add(button(\"Go\", \"go\").accent()));\n}";
+const string LINES = "export View home(Model m) {\n    View form = column().spacing(12);\n    form.add(text(\"Name\"));\n    if (m.late) { form.add(text(\"Late\")); }\n    form.add(user_text(m.name));\n    return form;\n}";
+
+test "a screen written as one chain" {
+    Draft d = draft(CHAIN); assert(tree(d, d.root) == "column(text row(spacer button))");
+    Part t = d.parts[d.parts[d.root].kids[0]]; Says s = span_says(d, t.args[0]); assert(s.kind == SAYS_TEXT); if (s.text == "Hi, \"you\"") { return; } assert(false);
+}
+test "a screen written line by line, with code it can't show" {
+    Draft d = draft(LINES); assert(tree(d, d.root) == "column(text ? user_text)"); Part p = d.parts[d.root];
+    assert(d.parts[p.kids[0]].how == HOW_LINE && d.parts[p.kids[1]].how == HOW_CODE); assert(span_says(d, d.parts[p.kids[2]].args[0]).kind == SAYS_CODE);
+}
+test "a view made under a name goes where the name is put" {
+    Draft d = draft("View a() {\n    View b = row().add(text(\"x\"));\n    return column().add(b).add(mine(3)).add(text(\"y\"));\n}"); assert(tree(d, d.root) == "column(row(text) ? text)");
+    assert(drop_part(d, d.parts[d.root].kids[0]).why != WHY_NONE);
+}
+test "with a maker's name in front, and text and comments that look like code" {
+    Draft d = draft("View a() {\n    // }) .add(\n    return make.column()/* .add(text(\"no\")) */.add(make.button(\"a) .add( b\", Act.Go)).add(make.text($\"{f(\"}\")} \\\" x\"));\n}"); assert(tree(d, d.root) == "column(button text)");
+}
+test "what isn't a screen, or can't be read, isn't shown" {
+    assert(draft("int f() {\n    return 1;\n}").root < 0); assert(draft("View f() {\n    return mine();\n}").root < 0); assert(draft("View f() {\n    return column(\n}").root < 0); assert(draft("View f() {\n    return column().add(text(\"x)\n}").root < 0); assert(draft("View f() {").root < 0); assert(draft("View f(").root < 0);
+    assert(draft("View f() {\n    if (x) { return row(); }\n    return column();\n}").root >= 0);
+}
+test "setting what a part says" {
+    Draft d = draft(CHAIN); int t = d.parts[d.root].kids[0]; int row_ = d.parts[d.root].kids[1]; int b = d.parts[row_].kids[1];
+    assert(gives(set_arg(d, t, 0, quoted(taint("A \"b\" \\"))), "View home(Tainted n) {\n    return column().spacing(12)\n        .add(text(\"A \\\"b\\\" \\\\\").bold())   // hello\n        .add(row().spacing(8)\n            .add(spacer())\n            .add(button(\"Go\", \"go\").accent()));\n}"));
+    assert(chooses(set_arg(d, b, 0, quoted(taint("Stop"))), "button(\"Stop\", \"go\").accent()"));
+    assert(chooses(set_turn(d, d.root, "spacing", taint("4")), "column().spacing(4)\n        .add(text(\"Hi, \\\"you\\\"\").bold())   // hello\n        .add(row().spacing(8)\n            .add(spacer())\n            .add(button(\"Go\", \"go\").accent()))"));
+    assert(chooses(set_turn(d, row_, "padding", taint("4")), "row().spacing(8).padding(4)\n            .add(spacer())\n            .add(button(\"Go\", \"go\").accent())"));
+    assert(chooses(turn_to(d, b, " accent subtle danger ", "danger"), "button(\"Go\", \"go\").danger()")); assert(chooses(turn_to(d, b, " accent subtle danger ", ""), "button(\"Go\", \"go\")"));
+    assert(chooses(turn_to(d, t, " accent subtle danger ", "subtle"), "text(\"Hi, \\\"you\\\"\").bold().subtle()"));
+}
+test "putting a part in, and the comments stay where they are" {
+    Draft d = draft(CHAIN); int row_ = d.parts[d.root].kids[1]; Tainted t = taint("text(\"x\")");
+    Change c = put_part(d, d.root, 1, t); assert(chooses(c, "text(\"x\")")); assert(gives(c, "View home(Tainted n) {\n    return column().spacing(12)\n        .add(text(\"Hi, \\\"you\\\"\").bold())   // hello\n        .add(text(\"x\"))\n        .add(row().spacing(8)\n            .add(spacer())\n            .add(button(\"Go\", \"go\").accent()));\n}"));
+    Change e = put_part(d, row_, 2, t); assert(chooses(e, "text(\"x\")")); assert(gives(e, "View home(Tainted n) {\n    return column().spacing(12)\n        .add(text(\"Hi, \\\"you\\\"\").bold())   // hello\n        .add(row().spacing(8)\n            .add(spacer())\n            .add(button(\"Go\", \"go\").accent())\n            .add(text(\"x\")));\n}"));
+    assert(put_part(d, d.parts[d.root].kids[0], 0, t).why != WHY_NONE);
+    Draft l = draft(LINES); assert(gives(put_part(l, l.root, 0, t), "export View home(Model m) {\n    View form = column().spacing(12);\n    form.add(text(\"x\"));\n    form.add(text(\"Name\"));\n    if (m.late) { form.add(text(\"Late\")); }\n    form.add(user_text(m.name));\n    return form;\n}"));
+    assert(gives(put_part(l, l.root, 2, t), "export View home(Model m) {\n    View form = column().spacing(12);\n    form.add(text(\"Name\"));\n    if (m.late) { form.add(text(\"Late\")); }\n    form.add(text(\"x\"));\n    form.add(user_text(m.name));\n    return form;\n}"));
+    Draft one = draft("View f() {\n    return column();\n}"); assert(gives(put_part(one, one.root, 0, t), "View f() {\n    return column()\n        .add(text(\"x\"));\n}"));
+}
+test "taking a part away, and moving one" {
+    Draft d = draft(CHAIN); int row_ = d.parts[d.root].kids[1]; int b = d.parts[row_].kids[1]; int s = d.parts[row_].kids[0]; int t = d.parts[d.root].kids[0];
+    assert(gives(drop_part(d, s), "View home(Tainted n) {\n    return column().spacing(12)\n        .add(text(\"Hi, \\\"you\\\"\").bold())   // hello\n        .add(row().spacing(8)\n            .add(button(\"Go\", \"go\").accent()));\n}"));
+    Change c = move_part(d, b, row_, 0); assert(chooses(c, "button(\"Go\", \"go\").accent()")); assert(gives(c, "View home(Tainted n) {\n    return column().spacing(12)\n        .add(text(\"Hi, \\\"you\\\"\").bold())   // hello\n        .add(row().spacing(8)\n            .add(button(\"Go\", \"go\").accent())\n            .add(spacer()));\n}"));
+    Change e = move_part(d, b, d.root, 0); assert(gives(e, "View home(Tainted n) {\n    return column().spacing(12)\n        .add(button(\"Go\", \"go\").accent())\n        .add(text(\"Hi, \\\"you\\\"\").bold())   // hello\n        .add(row().spacing(8)\n            .add(spacer()));\n}"));
+    Change r = move_part(d, row_, d.root, 0); assert(gives(r, "View home(Tainted n) {\n    return column().spacing(12)\n        .add(row().spacing(8)\n            .add(spacer())\n            .add(button(\"Go\", \"go\").accent()))\n        .add(text(\"Hi, \\\"you\\\"\").bold())   // hello\n        ;\n}"));
+    assert(move_part(d, row_, row_, 0).why != WHY_NONE && move_part(d, d.root, row_, 0).why != WHY_NONE && move_part(d, t, d.root, 0).why == WHY_NONE && move_part(d, t, d.root, 0).lines.len() == 0 && drop_part(d, d.root).why != WHY_NONE);
+    Draft l = draft(LINES); assert(gives(move_part(l, l.parts[l.root].kids[2], l.root, 0), "export View home(Model m) {\n    View form = column().spacing(12);\n    form.add(user_text(m.name));\n    form.add(text(\"Name\"));\n    if (m.late) { form.add(text(\"Late\")); }\n    return form;\n}"));
+    Draft f = draft("View f() {\n    return column().add(user_text(next())).add(text(\"a(b)\"));\n}"); assert(move_part(f, f.parts[f.root].kids[0], f.root, 2).why != WHY_NONE && move_part(f, f.parts[f.root].kids[1], f.root, 0).why == WHY_NONE);
+}
+test "what is said in numbers, colours and names" {
+    Draft d = draft("View f() {\n    return box().align(ALIGN_BETWEEN, ALIGN_STRETCH).background(hex_rgb(0x1b2C3d)).width(-5).disabled(true).grow(w);\n}"); Part p = d.parts[d.root];
+    assert(span_says(d, p.turns[0].args[0]).n == 4 && span_says(d, p.turns[0].args[1]).n == 3 && span_says(d, p.turns[1].args[0]).n == 0xFF1B2C3D && span_says(d, p.turns[2].args[0]).n == -5 && span_says(d, p.turns[3].args[0]).n == 1 && span_says(d, p.turns[4].args[0]).kind == SAYS_CODE);
+}
+test "every new part can be read back, and each has a name of its own" {
+    for (int m = 0; m < MAKE_ALL; m += 1) { if (m == MAKE_USER_TEXT) { continue; } Doc c = page("View f() {\n    return column().add(button(\"a\", \"press\"));\n}"); Draft d = first_of(c); Change e = put_part(d, d.root, 1, taint(new_code(d, m))); assert(e.why == WHY_NONE); assert(chooses(e, new_code(d, m))); }
+}

@@ -1,0 +1,60 @@
+// A screen that was read from its code, as Shroud's own views, so that Shroud itself lays it out and draws it.
+// Nothing of the program is run: what only the program knows shows as its code, in braces, or as Shroud's own
+// default. Every number is held to a sensible size, whatever somebody typed.
+
+const int SHOWN_MOST = 4000;
+Tainted shown_words(Draft d, Part p, int arg) {
+    if (arg >= p.args.len()) { return taint(""); } Says s = span_says(d, p.args[arg]); if (s.kind == SAYS_TEXT || s.kind == SAYS_FILLED) { return s.text; }
+    Tainted t = "{" + s.text + "}"; if (long_of(t) > 40) { t = piece(t, 0, 38) + "…}"; } return t;
+}
+Tainted int shown_number(Draft d, List<Span> args, int arg, Tainted int other) { if (arg >= args.len()) { return other; } Says s = span_says(d, args[arg]); if (s.kind != SAYS_NUMBER) { return other; } return clamp_in(s.n, -SHOWN_MOST, SHOWN_MOST); }
+Tainted int shown_color(Draft d, List<Span> args, int arg) { if (arg >= args.len()) { return NO_COLOR; } Says s = span_says(d, args[arg]); if (s.kind != SAYS_NUMBER) { return NO_COLOR; } if (s.n < 0) { return NO_COLOR; } return s.n & 0xFFFFFFFF; }
+
+// What a field with nothing in it says. Shroud takes that only as words of a program's own, and these come from a file, so the
+// picture draws them itself, as Shroud would.
+export Tainted hint_shown(Draft d, int i) {
+    Part p = d.parts[i]; if (p.make != MAKE_FIELD && p.make != MAKE_PASSWORD) { return taint(""); }
+    if (p.args.len() > 1) { Says s = span_says(d, p.args[1]); if (s.kind == SAYS_TEXT || s.kind == SAYS_FILLED) { if (s.text.len() > 0) { return taint(""); } } }
+    return piece(shown_words(d, p, 2), 0, 400);
+}
+
+// Part `i` and all that is in it. View number k in it is part number k in the draft's part.
+export View view_of_part(Draft d, int i) {
+    Part p = d.parts[i]; View v = column(); int m = p.make;
+    if (m == MAKE_CODE) { v = user_text(first_words(cut(d, new Span{from: p.from, to: p.to}))).font_size(11).padding(5).border(1, NO_COLOR).max_lines(1); return v; }
+    if (m == MAKE_TEXT || m == MAKE_USER_TEXT) { v = user_text(shown_words(d, p, 0)); }
+    if (m == MAKE_BUTTON) { v = button("", ""); } if (m == MAKE_ROW) { v = row(); } if (m == MAKE_STACK) { v = stack(); } if (m == MAKE_SPACER) { v = spacer(); }
+    if (m == MAKE_CHECKBOX) { v = checkbox("", shown_number(d, p.args, 1, 0) == 1, ""); } if (m == MAKE_RADIO) { v = radio("", shown_number(d, p.args, 1, 0) == 1, "", 0); } if (m == MAKE_SWITCH) { v = toggle_switch("", shown_number(d, p.args, 1, 0) == 1, ""); }
+    // The words on a control come from the file, so Shroud gets them as it gets anybody's.
+    if (m == MAKE_BUTTON || m == MAKE_CHECKBOX || m == MAKE_RADIO || m == MAKE_SWITCH) { v.value = shown_words(d, p, 0); v.has_value = true; if (v.value.len() > 0) { v.label = "words"; } }
+    if (m == MAKE_FIELD || m == MAKE_PASSWORD) {
+        Tainted now = taint(""); if (p.args.len() > 1) { Says s = span_says(d, p.args[1]); if (s.kind == SAYS_TEXT || s.kind == SAYS_FILLED) { now = piece(s.text, 0, 1000); } }
+        v = text_field("", now, ""); v.secure = m == MAKE_PASSWORD;
+    }
+    if (m == MAKE_SLIDER || m == MAKE_PROGRESS) {
+        Tainted int lo = shown_number(d, p.args, 1, 0); Tainted int hi = max_in(lo, shown_number(d, p.args, 2, 100)); Tainted int now = shown_number(d, p.args, 0, (lo + hi) / 2);
+        if (m == MAKE_SLIDER) { v = slider(now, lo, hi, ""); } else { v = progress_bar(now, lo, hi); }
+    }
+    if (m == MAKE_DIVIDER) { v = divider(); } if (m == MAKE_BOX) { v = box(); }
+    for (int k = 0; k < p.turns.len(); k += 1) { turned(d, v, p.turns[k]); }
+    if (m == MAKE_SCROLL) { if (p.kids.len() == 0) { return v; } View w = scroll(view_of_part(d, p.kids[0])); for (int k = 0; k < p.turns.len(); k += 1) { turned(d, w, p.turns[k]); } return w; }
+    // Something with nothing in it yet would have no size, and couldn't be pointed at.
+    if (holds_parts(m) && p.kids.len() == 0) { v.min_w = max_in(v.min_w, 64); v.min_h = max_in(v.min_h, 28); }
+    for (int k = 0; k < p.kids.len(); k += 1) { v.add(view_of_part(d, p.kids[k])); }
+    return v;
+}
+Tainted first_words(Tainted t) { List<Tainted> l = lines_of(t); Tainted s = taint(""); if (l.len() > 0) { s = l[0]; if (l.len() > 1) { s = s + " …"; } } if (long_of(s) > 60) { s = piece(s, 0, 58) + "…"; } return s; }
+void turned(Draft d, View v, Turn t) {
+    string n = t.name; List<Span> a = t.args; Tainted int x = max_in(-1, shown_number(d, a, 0, AUTO)); Tainted int none_ = max_in(0, shown_number(d, a, 0, 0));
+    if (n == "label") { if (a.len() > 0) { if (span_says(d, a[0]).text.len() > 0) { v.label = "label"; } } }
+    if (n == "disabled") { v.disabled(shown_number(d, a, 0, 0) == 1); }
+    if (n == "padding") { v.padding(none_); } if (n == "padding_xy") { v.padding_xy(none_, max_in(0, shown_number(d, a, 1, 0))); }
+    if (n == "padding_each") { v.padding_each(none_, max_in(0, shown_number(d, a, 1, 0)), max_in(0, shown_number(d, a, 2, 0)), max_in(0, shown_number(d, a, 3, 0))); }
+    if (n == "spacing") { v.spacing(none_); } if (n == "align") { v.align(clamp_in(shown_number(d, a, 0, 0), 0, 4), clamp_in(shown_number(d, a, 1, 0), 0, 3)); } if (n == "align_self") { v.align_self(min_in(x, 3)); }
+    if (n == "frame") { v.frame(x, max_in(-1, shown_number(d, a, 1, AUTO))); } if (n == "width") { v.width(x); } if (n == "height") { v.height(x); }
+    if (n == "min_width") { v.min_width(x); } if (n == "max_width") { v.max_width(x); } if (n == "min_height") { v.min_height(x); } if (n == "max_height") { v.max_height(x); }
+    if (n == "grow") { v.grow(min_in(none_, 1000)); } if (n == "background") { v.background(shown_color(d, a, 0)); } if (n == "foreground") { v.foreground(shown_color(d, a, 0)); }
+    if (n == "corner_radius") { v.corner_radius(min_in(x, 400)); } if (n == "border") { v.border(min_in(none_, 100), shown_color(d, a, 1)); }
+    if (n == "font_size") { v.font_size(clamp_in(shown_number(d, a, 0, 14), 4, 120)); } if (n == "bold") { v.bold(); } if (n == "text_align") { v.text_align(clamp_in(shown_number(d, a, 0, 0), 0, 2)); } if (n == "max_lines") { v.max_lines(max_in(1, x)); }
+    if (n == "accent") { v.accent(); } if (n == "subtle") { v.subtle(); } if (n == "danger") { v.danger(); }
+}

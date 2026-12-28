@@ -2,7 +2,7 @@
 // answer alike, before anybody signs in higher, after somebody has, and at every press between. And that what lies below is only
 // read from above.   sh levels_test.sh
 
-Tainted? letters_of(Directory d, string name) { if (let p = validate_name(name + "-Latin.ttf")) { return dir_read(d, p, 262144); } return none; }
+Tainted? latin_face(Directory d, string name) { if (let p = validate_name(name + "-Latin.ttf")) { return dir_read(d, p, 262144); } return none; }
 
 Tainted int layer_sum(Screen s, Layer l) {
     draw(s, l.id); Tainted int a = l.id * 7 + l.x * 11 + l.y * 13 + l.w * 17 + l.h; List<Tainted int> px = s.p.cv.pm.px;
@@ -50,6 +50,10 @@ int both(Screen a, Screen b, int seed) {
     bad += wrong(names_it(a, "Tax return") && names_it(a, "Boat costs"), "from above, both levels should be seen");
     press(a, ACT_CARRY, 1); press(a, ACT_OPEN, AT_ALDIS); press(a, ACT_CALL, 0);
     bad += wrong(!a.d.wins[AT_ALDIS].up && !a.d.wins[AT_LETTERS].up && !a.d.mic, "nothing that sends should open up here");
+    // Nor does Anchor, and what the compiler was asked below is answered below.
+    press(a, ACT_OPEN, AT_ANCHOR); code_typed(a, taint("x"), true); Tainted none_ = code_copied(a, false);
+    bool deaf = false; if (none_.len() == 0) { deaf = true; }
+    bad += wrong(!a.d.wins[AT_ANCHOR].up && !code_key(a, 1, 0) && deaf && code_serial(a) == a.below[0].work.serial, "Anchor should be neither open nor typed in up here");
     a.d.give(0, AT_DRAFTING, MAY_CHANGE, ""); a.d.give(35, AT_DRAFTING, MAY_CHANGE, "");
     bad += wrong(a.d.holds(AT_DRAFTING, 0) && !a.d.may_change(AT_DRAFTING, 0) && a.d.may_change(AT_DRAFTING, 35), "a lower thing can only be read, and one of this level can be changed");
     press(a, ACT_SINK, 80); int was = a.sitting;
@@ -69,10 +73,10 @@ int both(Screen a, Screen b, int seed) {
 }
 
 int main() {
-    if (let d = host_arg_directory(0, "read")) { if (let sans = letters_of(d, "Figtree-Medium")) { if (let bold = letters_of(d, "Figtree-Bold")) { if (let prose = letters_of(d, "Newsreader-Text")) {
+    if (let d = host_arg_directory(0, "read")) { if (let sans = latin_face(d, "Figtree-Medium")) { if (let bold = latin_face(d, "Figtree-Bold")) { if (let prose = latin_face(d, "Newsreader-Text")) {
         int bad = 0;
-        if (let a = open_screen(1280, 800, 1120 * 760, sans, bold, prose, taint(""))) { if (let b = open_screen(1280, 800, 1120 * 760, sans, bold, prose, taint(""))) { bad += both(a, b, 21); } }
-        if (let a = open_screen(390, 760, 1120 * 760, sans, bold, prose, taint(""))) { if (let b = open_screen(390, 760, 1120 * 760, sans, bold, prose, taint(""))) { bad += both(a, b, 4); } }
+        if (let a = open_screen(1280, 800, 1360 * 820, sans, bold, prose, taint(""))) { if (let b = open_screen(1280, 800, 1360 * 820, sans, bold, prose, taint(""))) { bad += both(a, b, 21); } }
+        if (let a = open_screen(390, 760, 1360 * 820, sans, bold, prose, taint(""))) { if (let b = open_screen(390, 760, 1360 * 820, sans, bold, prose, taint(""))) { bad += both(a, b, 4); } }
         if (bad == 0) { println("levels: every check passed"); return 0; }
         return 1;
     } } } }

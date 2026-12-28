@@ -82,10 +82,11 @@ const shout=s=>{const p=document.createElement('p');p.textContent=s;p.style.cssT
 // ---- the layers
 const live=new Map(),hovers=matchMedia('(hover:hover)');let dragging=null,back=null,wasMoving=m.moving(),wasCards=m.cards(),wasFact=m.fact();
 const tell=(where,el)=>{const b=pen.encode(el.value);if(b.length>4000)return;bytes().set(b,m.words());const on=document.activeElement===el;m.type(where,b.length,on?[...el.value.slice(0,el.selectionStart)].length:-1)};
-const field=(L,n,label)=>{const el=document.createElement(n===2?'textarea':'input');el.setAttribute('aria-label',label);el.spellcheck=false;el.autocomplete='off';el.maxLength=n===1?60:n===3?500:n===4?240:n===5?120:n===8?40:n===9?120:1200;if(n!==2)el.type='text';el.box=n;if(n>2)el.addEventListener('keydown',e=>{if(e.isComposing)return;if(e.key==='Enter'){e.preventDefault();n===3?did(SPEAK,0):n===4?did(ASKING,0):n===LINE?did(FIRST,0):n===8?did(INVITE,2):n===9?did(INVITE,4):did(TRY,0)}else if(n===LINE&&e.key==='Backspace'&&!el.value){e.preventDefault();did(LOWER,0)}});
+const field=(L,n,label)=>{if(n===10)return codeField(L,label);const el=document.createElement(n===2?'textarea':'input');el.setAttribute('aria-label',label);el.spellcheck=false;el.autocomplete='off';el.maxLength=n===1?60:n===3?500:n===4?240:n===5?120:n===8?40:n===9||n===11||n===12?120:n===13?240:1200;if(n!==2)el.type='text';el.box=n;if(n>2)el.addEventListener('keydown',e=>{if(e.isComposing)return;if(n>10)return;if(e.key==='Enter'){e.preventDefault();n===3?did(SPEAK,0):n===4?did(ASKING,0):n===LINE?did(FIRST,0):n===8?did(INVITE,2):n===9?did(INVITE,4):did(TRY,0)}else if(n===LINE&&e.key==='Backspace'&&!el.value){e.preventDefault();did(LOWER,0)}});
  for(const e of['input','focus','blur','keyup','pointerup','select'])el.addEventListener(e,()=>{if(e==='input')tell(n,el);requestAnimationFrame(()=>{if(el.isConnected){tell(n,el);see()}})});return el};
+/*ANCHOR*/
 const did=(act,n)=>{if(act===PICTURE&&n===OWN&&(!mine||m.chosen()===OWN)){$('file').click();return}
- m.press(act,n);if(act===PICTURE)keep.put('picture',n);if(act===TRY)keep.put('picture',m.chosen());if(act===MOVING)keep.put('moving',n);if(act===LANGUAGE)keep.put('language',spoken());see();wait();
+ m.press(act,n);if(act===PICTURE)keep.put('picture',n);if(act===TRY)keep.put('picture',m.chosen());if(act===MOVING)keep.put('moving',n);if(act===LANGUAGE)keep.put('language',spoken());see();wait();if(BACK.has(act))toCode();
  if(act===FOUND&&n===0){const f=live.get(FILES)?.els.get('26:1:0');f?.focus()}};
 // What a press shows first is there at once, and the rest follows in strips, between which the next press is looked for.
 // `L.y` is the line to draw next and `L.left` how many are still to do.
@@ -100,9 +101,11 @@ const some=(L,from,to)=>{if(L.left>0){if(L.y+L.left>L.h||from===0&&to===L.h){aga
 const paint=(L,y0,y1)=>{const w=L.w*DOTS,h=L.h*DOTS;if(L.see.width!==w||L.see.height!==h){L.see.width=w;L.see.height=h}
  const o=m.draw(L.id,y0,y1),v=ints(),b=o>>2,p=v[b];
  L.see.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(m.memory.buffer,p,w*h*4),w,h),0,0,0,y0*DOTS,w,(y1-y0)*DOTS);if(!L.fresh)return;
- const old=L.els,now=new Map(),many={};let q=b+2,after=L.see;
- for(let i=0;i<v[b+1];i++,q+=9){const[x,y,sw,sh,act,n,on,at,len]=v.subarray(q,q+9),k0=act+':'+n,k=k0+':'+(many[k0]=(many[k0]??-1)+1),label=text.decode(bytes().subarray(at,at+len));let el=old.get(k);
-  if(!el){el=act===FOUND&&n>0?field(L,n,label):act===SOURCE?Object.assign(document.createElement('a'),{target:'_blank',rel:'noopener noreferrer'}):Object.assign(document.createElement('button'),{type:'button'});if(el.tagName==='BUTTON'){el.addEventListener('click',()=>{if(!L.slid)did(act,n)});
+ const old=L.els,now=new Map(),count=many=>(act,n)=>{const k=act+':'+n;return k+':'+(many[k]=(many[k]??-1)+1)},key=count({});let q=b+2,after=L.see;
+ // What has gone goes first. Otherwise what comes after it would be moved in the page, and a box that is moved loses the person's typing.
+ {const stays=new Set(),next=count({});for(let i=0,j=q;i<v[b+1];i++,j+=9)stays.add(next(v[j+4],v[j+5]));for(const[k,el]of old)if(!stays.has(k)){el.remove();old.delete(k)}}
+ for(let i=0;i<v[b+1];i++,q+=9){const[x,y,sw,sh,act,n,on,at,len]=v.subarray(q,q+9),k=key(act,n),label=text.decode(bytes().subarray(at,at+len));let el=old.get(k);
+  if(!el){el=act===FOUND&&n>0?field(L,n,label):act===SOURCE?Object.assign(document.createElement('a'),{target:'_blank',rel:'noopener noreferrer'}):Object.assign(document.createElement('button'),{type:'button'});if(el.tagName==='BUTTON'){el.act=act;el.n=n;el.addEventListener('click',()=>{if(!L.slid)did(act,n)});
    // A right press, or a long one, brings the menu up with that thing or program already on the line.
    if(act===7||act===1)el.addEventListener('contextmenu',e=>{e.preventDefault();if(act===7)did(MENU_FOR,n);else{if(m.sheet()!==9)did(MENU,0);did(HANG,1000+n)}})}}
   if(act===CARD||act===PUT_BY)el.dataset.card=n;if(act===CARDS)el.dataset.card=4;if(act===FACT||act===SOURCE)el.dataset.card=5;if(act===PUT_BY||act===CARDS||act===FACT)el.className='away';
@@ -110,7 +113,7 @@ const paint=(L,y0,y1)=>{const w=L.w*DOTS,h=L.h*DOTS;if(L.see.width!==w||L.see.he
   if(act===SOURCE)el.href=heard(m.source());
   el.style.cssText=`left:${x}px;top:${y}px;width:${sw}px;height:${sh}px`;el.setAttribute('aria-label',label);if(el.tagName==='BUTTON'){if(on)el.setAttribute('aria-pressed','true');else el.removeAttribute('aria-pressed')}
   if(after.nextSibling!==el)after.after(el);after=el;now.set(k,el)}
- for(const[k,el]of old)if(!now.has(k))el.remove();L.els=now};
+ L.els=now};
 const make=id=>{const box=document.createElement('div');box.className='layer'+(id<10?' win':id===SHEET?' sheet':'');const L={id,box,see:document.createElement('canvas'),els:new Map(),left:0};L.see.setAttribute('aria-hidden','true');box.append(L.see);if(id<10||id===SHEET)box.setAttribute('role',id===SHEET?'dialog':'group');hands(L);return L};
 // While nothing else happens, the windows nobody has opened yet are drawn, so that each is there when it is asked for.
 // So are the letters of the menu and of the pictures' sheet.
@@ -139,21 +142,21 @@ const see=()=>{forget();let opened=false;const o=m.layers(),v=ints().slice(o>>2,
 const after=(seen=null,sheet=m.sheet()>0)=>{
  if(entering&&live.get(SHEET)?.els.size){entering=false;[...live.get(SHEET).els.values()].at(-1).focus({preventScroll:true})}
  // Capstan has the words; a box only holds them while they are typed.
- for(const L of live.values())for(const el of L.els.values())if(el.box){const k=m.holds(el.box),a=m.words(),t=text.decode(bytes().slice(a,a+k));if(el.value!==t)el.value=t}
+ for(const L of live.values())for(const el of L.els.values())if(el.box&&el.box!==10){const k=m.holds(el.box),a=m.words(),t=text.decode(bytes().slice(a,a+k));if(el.value!==t)el.value=t}
  if(seen)for(const[id,L]of live)if(!seen.has(id)){L.box.remove();live.delete(id);if(id<10)kept.set(id,L);if(id===SHEET&&back?.isConnected)back.focus({preventScroll:true})}
  // In the menu the keyboard goes to the box, and once the sentence is whole, to the button that does it.
  if(m.sheet()===9){const L=live.get(SHEET),at=document.activeElement;if(L&&!L.box.contains(at)){const box=L.els.get('26:7:0'),go=L.els.get(DO+':0:0');(go||(hovers.matches?box:null)||L.els.values().next().value)?.focus({preventScroll:true})}}
  if(m.fact()!==wasFact){wasFact=m.fact();keep.put('fact',wasFact)}
  if(m.cards()!==wasCards){wasCards=m.cards();keep.put('cards',wasCards)}
  if(m.moving()!==wasMoving){wasMoving=m.moving();keep.put('moving',wasMoving)}
- $('dim').hidden=!sheet;$('dim').style.zIndex=45;const rail=live.get(RAIL);const mic=rail?.els.get('5:0:0');const t=mic?mic.getAttribute('aria-label').split('.')[0]:'';if($('hear').textContent!==t)$('hear').textContent=t;paper()};
+ $('dim').hidden=!sheet;$('dim').style.zIndex=45;const rail=live.get(RAIL);const mic=rail?.els.get('5:0:0');const t=mic?mic.getAttribute('aria-label').split('.')[0]:'';if($('hear').textContent!==t)$('hear').textContent=t;paper();if(!waits.has(live.get(ANCHOR)))anchorSeen()};
 const hands=L=>{const box=L.box;
  box.addEventListener('pointerdown',e=>{L.slid=false;if(e.button)return;const r=box.getBoundingClientRect(),x=(e.clientX-r.left)/scale,y=(e.clientY-r.top)/scale;if(L.id<10){m.press(25,L.id);see();const btn=e.target.tagName==='BUTTON';
    if(y<40&&!btn&&W>=700){dragging={L,dx:e.clientX/scale-L.px,dy:e.clientY/scale-L.py};box.setPointerCapture(e.pointerId)}
-   else if(e.pointerType!=='mouse'&&(L.id<=ALDIS||L.id===ANCHOR)&&y>=40)dragging={L,roll:true,x,at:e.clientY,from:e.clientY}}else if(e.pointerType!=='mouse'&&L.id===SHEET&&m.sheet()===9)dragging={L,roll:true,x,at:e.clientY,from:e.clientY}});
- box.addEventListener('pointermove',e=>{const d=dragging;if(!d||d.L!==L)return;if(d.roll){if(Math.abs(e.clientY-d.from)>8)L.slid=true;if(L.slid){m.roll(L.id,Math.round(d.x),Math.round((d.at-e.clientY)/scale));d.at=e.clientY;soon()}}else{m.move(L.id,Math.round(e.clientX/scale-d.dx),Math.round(e.clientY/scale-d.dy));soon()}});
+   else if(e.pointerType!=='mouse'&&(L.id<=ALDIS||L.id===ANCHOR)&&y>=40)dragging={L,roll:true,x,y:Math.round(y),at:e.clientY,from:e.clientY}}else if(e.pointerType!=='mouse'&&L.id===SHEET&&m.sheet()===9)dragging={L,roll:true,x,at:e.clientY,from:e.clientY}});
+ box.addEventListener('pointermove',e=>{const d=dragging;if(!d||d.L!==L)return;if(d.roll){if(Math.abs(e.clientY-d.from)>8)L.slid=true;if(L.slid){const by=Math.round((d.at-e.clientY)/scale);L.id===ANCHOR?m.code_roll(Math.round(d.x),d.y,by,0):m.roll(L.id,Math.round(d.x),by);d.at=e.clientY;soon()}}else{m.move(L.id,Math.round(e.clientX/scale-d.dx),Math.round(e.clientY/scale-d.dy));soon()}});
  for(const n of['pointerup','pointercancel'])box.addEventListener(n,()=>{dragging=null});
- if(L.id<=ALDIS||L.id===ANCHOR||L.id===SHEET)box.addEventListener('wheel',e=>{e.preventDefault();const r=box.getBoundingClientRect();m.roll(L.id,Math.round((e.clientX-r.left)/scale),Math.round(e.deltaMode?e.deltaY*20:e.deltaY));soon()},{passive:false})};
+ if(L.id===ANCHOR)pulls(L);if(L.id<=ALDIS||L.id===ANCHOR||L.id===SHEET)box.addEventListener('wheel',e=>{e.preventDefault();const r=box.getBoundingClientRect();const x=Math.round((e.clientX-r.left)/scale),step=v=>Math.round(e.deltaMode?v*20:v);L.id===ANCHOR?m.code_roll(x,Math.round((e.clientY-r.top)/scale),step(e.shiftKey?0:e.deltaY),step(e.shiftKey?e.deltaY||e.deltaX:e.deltaX)):m.roll(L.id,x,step(e.deltaY));soon()},{passive:false})};
 let waiting=0;const wait=()=>{if(!waiting)waiting=setInterval(()=>{const more=m.later();see();if(!more){clearInterval(waiting);waiting=0}},110)};
 let due=false;
 // A card on the home screen shows its x while the mouse or the keyboard is on it; where nothing points, always.
@@ -164,7 +167,7 @@ stage.addEventListener('focusin',e=>{if(hovers.matches&&e.target.matches(':focus
 const pointing=()=>over(hovers.matches?-1:3);hovers.addEventListener('change',pointing);
 const soon=()=>{if(!due){due=true;requestAnimationFrame(()=>{due=false;see()})}};
 // Escape closes what the system has raised; with nothing raised it opens the menu. Arrows go to the nearest thing that way.
-addEventListener('keydown',e=>{if(e.isComposing)return;if(e.key==='Escape'){e.preventDefault();m.sheet()>0?did(17,0):did(MENU,0);return}
+addEventListener('keydown',e=>{if(e.isComposing||anchorKeys(e))return;if(e.key==='Escape'){e.preventDefault();m.sheet()>0?did(17,0):did(MENU,0);return}
  const L=m.sheet()>0&&live.get(SHEET),at=document.activeElement,way={ArrowRight:[1,0],ArrowLeft:[-1,0],ArrowDown:[0,1],ArrowUp:[0,-1]}[e.key];if(!L||!way||!L.box.contains(at)||(at.box&&(way[0]||at.box!==LINE)))return;
  if(at.box){[...L.els].find(([k])=>/^6[234]:/.test(k))?.[1].focus({preventScroll:true});e.preventDefault();return}
  const mid=x=>{const r=x.getBoundingClientRect();return[r.x+r.width/2,r.y+r.height/2]},a=mid(at);let best=null,least=1/0;for(const x of L.els.values()){if(x===at)continue;const b=mid(x),dx=b[0]-a[0],dy=b[1]-a[1],on=dx*way[0]+dy*way[1],off=Math.abs(dx*way[1]+dy*way[0]);if(on<4||(way[0]&&off>20))continue;const far=on+off*.4;if(far<least){least=far;best=x}}
@@ -181,5 +184,5 @@ if(still==='0'||(still===null&&calmly.matches))set(MOVING,0);
 if(own)try{const i=new Image;i.src=own;await i.decode();take(i);set(PICTURE,was===null?0:+was)}catch{}
 else if(was!==null&&+was!==OWN)set(PICTURE,+was);
 else if(was==OWN){const f=await store(false);if(f)try{await film(f);set(PICTURE,OWN)}catch{set(PICTURE,0)}}
-pointing();see();$('wait').hidden=true;setTimeout(ahead,1500);window.pilot={m,see,live,did,waits,kept,scene:()=>now};
+pointing();see();$('wait').hidden=true;setTimeout(ahead,1500);if(location.hash==='#anchor'||window.OPENS==='anchor')did(1,ANCHOR);window.pilot={m,see,live,did,waits,kept,scene:()=>now};
 })().catch(e=>{const w=document.getElementById('wait');w.hidden=false;w.textContent='The pilot stopped: '+e.message});

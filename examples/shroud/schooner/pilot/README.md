@@ -45,12 +45,25 @@ Everything on the invented computer is made up, and nothing is really sent, hear
   outside its left corner, and stays 1.2 seconds after the pointer has gone; on a phone it is always there, inside the card. It takes the card off the home screen and touches nothing else, and
   opening the thing again brings it back. The row is a widget: "Turn cards off", above its right end, or the same line
   in the menu, takes all of it away until it is turned on in the menu. A phone has only the menu's line.
-- **Anchor**, Capstan's own editor, with one small program in it. Press some lines, say what should
-  change and ask. Capstan AI is on from the start. Claude and ChatGPT are off, and only the person can
-  turn one on, on Schooner's own sheet. What would go to either is shown on another sheet, every word,
-  and goes only when the person presses Send. An answer is a suggested change, shown in the code, to
-  accept or discard; Undo puts it back. **No assistant is connected:** the answers are samples, the
-  same whatever is asked, nothing is sent and no key is asked for.
+- **Anchor**, Capstan's own editor, with a small project of five files in it. Type, and Capstan's own compiler
+  checks every file after each pause and marks what is wrong in the code. "Mend" makes the change the compiler names. There
+  are tabs, an outline, completion with what each function takes and is for, find and replace, find in every file, go to where a name is made or used, rename, tidy,
+  undo, a box that finds any file, name, line or command (Ctrl K), and a layout for a phone.
+  **What is untrusted** is marked where the compiler says a name or a call holds something from outside the program: broken
+  lines under it, or a whole line, a shield and "Made safe by Capstan" where the compiler puts in `escape_log()` itself.
+  This needs a `tools/lsp.cap` that answers `textDocument/semanticTokens/full`; with an older one nothing is marked.
+  **The designer** (Design, at the end of the tabs, or F4) shows a screen as it will look, beside its code. Shroud draws it, from what
+  `lib/anchor/design.cap` reads in the code: a function that answers a `View`, made from Shroud's constructors, chained or line by
+  line. Parts are added, pulled to another place, set, and taken out there, on a phone or a window, light or dark. Each of those
+  is a small change to the code, which is the only copy there is, so it can be undone, and typing in the code changes the picture. Nothing
+  of the program is run. What only the program knows shows as its code, and stays as it is. A part that calls a function
+  can't be moved there, as that could change what the program does. Shroud's own check for screen readers runs on it all the while.
+  **Its assistants:** Capstan AI is on from the start; Claude and ChatGPT are off, and only the person can turn one on, on
+  Schooner's own sheet. What would go to either is shown on another sheet, every word, and goes only when the person
+  presses Send. A suggestion is put to the compiler with all the files before it can be accepted, and one the compiler
+  finds a new problem in can't be. What is accepted stays marked as an assistant's until somebody changes it or says they
+  have read it. **Capstan AI and ChatGPT are not connected:** their answers are samples and say so. Claude really answers
+  only on a page that its host lets ask Claude (`claude.use('sample')`); anywhere else it is a sample too.
 - **Change picture**, in the menu: four harbours that move, a lighthouse keeper in the rain, one that follows the hour, or your own picture,
   GIF or video. "Keep it still" stops the movement, and it starts still for anyone whose computer is
   set to show less motion. The clock turns dark over a light picture.
@@ -103,9 +116,12 @@ sorting by name, since nothing here is sorted by name.
 | `screen.cap` | Colours, photographs, buttons, and the band the system draws over a window |
 | `home.cap`, `lockers.cap`, `programs.cap`, `aldis.cap`, `sheets.cap` | The screens |
 | `talk.cap` | What Aldis knows and does: people, messages, the call and the thing being sent |
-| `anchor_rules.cap` | What Anchor knows and does. Which assistants may be asked, and what may be sent, is in `lib/mate/helpers.cap`, which has tests |
+| `anchor_rules.cap` | What Anchor knows and does. Which assistants may be asked, and what may be sent, is in `lib/mate/helpers.cap`, which has tests. The editing itself is in `lib/anchor/`, tested in `tests/anchor-editor/` |
+| `anchor_sample.cap` | The sample project and the sample answers |
+| `studio.cap` | Anchor's designer: what a press or a pull does to the code, and the picture. The reading and changing of code is `lib/anchor/design.cap`, tested in `tests/anchor-editor/` |
 | `anchor.cap` | Anchor's window, and Schooner's three sheets about assistants |
 | `host.cap` | Everything whoever shows the screens may call |
+| `web/anchor.js`, `web/compiler.c`, `web/compiler_rt.h` | Keys and presses for the code, and Capstan's language server and formatter, unchanged, built for a page |
 | `web/` | The page, and nothing else: no `.cap` file outside it knows there is one |
 
 ## Quick on poor hardware
@@ -130,7 +146,9 @@ drawn within 250, on one core about six times slower than a cloud machine's and 
 Measured in Chromium at 1440 by 860, slowed six times: on a plain screen windows open in 40 to 80 milliseconds and close
 in 40 to 50, and the menu shows its frame in about 70 and is full in 120. The frame is a little over the limit. On a
 fine screen with no graphics chip, windows open in about 190 and close in 110 to 140, and the menu takes about 600: over it. A letter typed in the
-menu shows in 40 to 130 on a plain screen and 100 to 290 on a fine one, a little over there.
+menu shows in 40 to 130 on a plain screen and 100 to 290 on a fine one, a little over there. Anchor opens in 160 the first
+time and about 85 after that, and a letter typed in its code shows in 30 to 80; on a fine screen 270, 160 and 70 to 90.
+With the designer open a press or a letter shows in 90 to 125 and all of the window in 95 to 205; on a fine screen 160 to 250 and 400 to 690: over it.
 
 ## Running it somewhere else
 
@@ -186,5 +204,9 @@ draws everything at one dot to a point. `pack.py … coarse` makes smaller pictu
 - Windows can be moved but not resized. There is no sign-in, settings or notices.
 - Without its picture, a program flies the first letter of its name that no program already there has:
   Aldis has A, so Anchor has N. What happens when every letter is taken is not designed yet.
-- Anchor can't be typed in, and can't check or run anything: Schooner has no compiler yet.
+- Anchor's compiler runs on the page, in a worker, not in Schooner, which has none yet. Nothing is saved, and a program
+  or a test can't be run. It finds names by how they are spelled, not by what the compiler knows of them, so a rename is
+  put to the compiler before it is made. The designer reads Shroud's constructors by their names too, because there is no
+  syntax contract of the compiler's yet; it can't preview states, copy a part or show a component of a program's own. One caret, no folding, no debugger, no history of versions.
+- `web/compiler_rt.h` stands in for the runtime under the compiler on the page, like `web/capstan_rt.h`.
 - Not in the test suite.

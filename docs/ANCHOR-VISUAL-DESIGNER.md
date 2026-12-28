@@ -1,6 +1,6 @@
 # Anchor: source-authoritative visual designer
 
-**Status:** proposed design specification; not implemented
+**Status:** proposed design specification. A first version is in Schooner's pilot (`examples/shroud/schooner/pilot/studio.cap`, `lib/anchor/design.cap`). It keeps the invariants below, but reads the code with its own small reader, because the compiler-owned syntax contract doesn't exist yet; the compiler checks every edit afterwards, as it does anything typed.
 **Parent:** docs/ANCHOR.md
 
 ## Objective
