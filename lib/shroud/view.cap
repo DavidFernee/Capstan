@@ -68,7 +68,6 @@ export struct View<M> {
     string key;             // identity across rebuilds; "" means its position
     string label;           // accessible name, if different from `text`
     string hint;            // placeholder in a text field; accessible description
-    bool secure;            // a password field: shown as dots, never copied, never read aloud
     Tainted bool disabled;
     bool guard;             // ignore activation just after appearing or moving (CWE-1021)
     int style;
@@ -284,7 +283,7 @@ export struct View<M> {
 }
 
 View<M> make_view<M>(int kind) {
-    return new View<M>{kind: kind, text: "", value: taint(""), has_value: false, kids: new List<View<M>>(), row_maker: new List<fn(int) -> View<M>>(), row_count: 0, row_height: 0, action: none, action_name: "", num: 0, lo: 0, hi: 100, step: 1, key: "", label: "", hint: "", secure: false, disabled: false, guard: false, style: STYLE_STANDARD, pad: insets_all(0), spacing: 0, main_align: ALIGN_START, cross_align: ALIGN_START, self_align: AUTO, width: AUTO, height: AUTO, min_w: AUTO, max_w: AUTO, min_h: AUTO, max_h: AUTO, grow: 0, bg: NO_COLOR, fg: NO_COLOR, radius: AUTO, border: AUTO, border_color: NO_COLOR, font_size: AUTO, bold: false, text_align: ALIGN_START, lines: AUTO};
+    return new View<M>{kind: kind, text: "", value: taint(""), has_value: false, kids: new List<View<M>>(), row_maker: new List<fn(int) -> View<M>>(), row_count: 0, row_height: 0, action: none, action_name: "", num: 0, lo: 0, hi: 100, step: 1, key: "", label: "", hint: "", disabled: false, guard: false, style: STYLE_STANDARD, pad: insets_all(0), spacing: 0, main_align: ALIGN_START, cross_align: ALIGN_START, self_align: AUTO, width: AUTO, height: AUTO, min_w: AUTO, max_w: AUTO, min_h: AUTO, max_h: AUTO, grow: 0, bg: NO_COLOR, fg: NO_COLOR, radius: AUTO, border: AUTO, border_color: NO_COLOR, font_size: AUTO, bold: false, text_align: ALIGN_START, lines: AUTO};
 }
 
 // ---- views -----------------------------------------------------------------------------
@@ -395,13 +394,6 @@ export struct Views<M: ActionName<M>> {
         v.has_value = true;
         v.hint = placeholder;
         v.pad = insets_xy(10, 0);
-        return v;
-    }
-
-    // A password field: dots on screen, no copying, and screen readers announce only its length.
-    View<M> password_field(M action, Tainted current, string placeholder) {
-        View<M> v = self.text_field(action, current, placeholder);
-        v.secure = true;
         return v;
     }
 

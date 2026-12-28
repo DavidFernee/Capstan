@@ -159,7 +159,7 @@ export struct Ui<M> {
             if (n.v.kind == K_TEXT_FIELD) { live_caret_ids.set(n.id, 1); }
             if (n.id == self.focus && n.v.focusable()) { focus_alive = true; }
             if (n.v.guard) {
-                Tainted where = $"{n.frame.x},{n.frame.y},{n.frame.w},{n.frame.h}|{n.v.kind}|{n.v.style}|{n.v.action_name}|{n.v.text}|{n.v.label}|{n.v.hint}|{n.v.disabled}|{self.scale}|{n.v.num}|{n.v.font_size}|{n.v.bold}|{n.v.secure}";
+                Tainted where = $"{n.frame.x},{n.frame.y},{n.frame.w},{n.frame.h}|{n.v.kind}|{n.v.style}|{n.v.action_name}|{n.v.text}|{n.v.label}|{n.v.hint}|{n.v.disabled}|{self.scale}|{n.v.num}|{n.v.font_size}|{n.v.bold}";
                 int last_generation = 0;
                 if (let g = self.guard_generation.get(n.id)) { last_generation = g; }
                 Tainted bool same = false;
@@ -519,11 +519,7 @@ Tainted int prev_boundary(Tainted s, Tainted int at) {
 }
 
 List<Tainted int> codepoints_of_slice<M>(View<M> v, Tainted int bytes) {
-    List<Tainted int> cps = untrusted_codepoints(part_of(v.value, 0, bytes));
-    if (v.secure) {
-        for (int i = 0; i < cps.len(); i += 1) { cps[i] = 0x2022; }
-    }
-    return cps;
+    return untrusted_codepoints(part_of(v.value, 0, bytes));
 }
 
 Tainted bool is_single_line_control(Tainted int cp) {

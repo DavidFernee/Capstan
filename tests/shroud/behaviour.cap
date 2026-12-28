@@ -489,22 +489,6 @@ void test_caret_byte_positions(Tally t, Ui<Act> ui) {
     } else {
         expect(t, false, "caret: malformed text field is laid out", "none");
     }
-
-    Tainted secret = taint("A" + rlo + "B");
-    ui.render(make.password_field(Act.P, secret, "Secret").key("caret-secret"), 2);
-    if (let n3 = ui.root) {
-        Tainted int left3 = n3.frame.x + dp(ui, n3.v.pad.left);
-        Tainted int size3 = text_size_of(ui, n3.v);
-        Tainted int bullet = glyph_advance(ui.font, glyph_for(ui.font, 0x2022), size3);
-        ui.place_caret(n3, left3 + bullet * 2);
-        if (let c4 = ui.caret.get(n3.id)) {
-            expect_int(t, c4, 4, "caret: secure bullet positions map to original UTF-8 byte offsets");
-        } else {
-            expect(t, false, "caret: secure boundary is recorded", "missing");
-        }
-    } else {
-        expect(t, false, "caret: secure text field is laid out", "none");
-    }
 }
 
 void test_text_field(Tally t, Ui<Act> ui) {
@@ -619,7 +603,7 @@ List<Tainted int> text_bytes_of(string s) { return string_bytes(s); }
 
 void test_a11y(Tally t, Ui<Act> ui) {
     Views<Act> make = views<Act>();
-    View<Act> v = make.column().add(make.text_field(Act.P, taint("hunter2"), "Password").key("pw").label("Password")).add(make.password_field(Act.Q, taint("hunter2"), "Secret").key("pw2").label("Secret")).add(make.text_field(Act.Search, taint(""), "Search").key("placeholder-only")).add(make.button("", Act.X).key("nameless")).add(make.button("", Act.Y).label("Close").key("named"));
+    View<Act> v = make.column().add(make.text_field(Act.P, taint("Ada Lovelace"), "Display name").key("who").label("Display name")).add(make.text_field(Act.Search, taint(""), "Search").key("placeholder-only")).add(make.button("", Act.X).key("nameless")).add(make.button("", Act.Y).label("Close").key("named"));
     ui.render(v, 0);
     List<Tainted> problems = a11y_problems(ui);
     bool nameless = false;
@@ -635,11 +619,8 @@ void test_a11y(Tally t, Ui<Act> ui) {
     expect_seen(t, placeholder_is_not_name, "a11y: placeholder text does not substitute for a textbox label", join(problems, "; "));
     if (let tree = a11y_tree(ui)) {
         string j = a11y_json(tree);
-        expect(t, contains(taint(j), "\"role\":\"password\""), "a11y: password fields have their own role", j);
         expect(t, contains(taint(j), "\"id\":\"placeholder-only\",\"role\":\"textbox\",\"name\":\"\""), "a11y: placeholder-only field has an empty accessible name", j);
-        expect(t, contains(taint(j), "7 characters"), "a11y: password length is announced", j);
-        // The plain field exposes its value; the password field must not.
-        expect_int(t, count_of(j, "hunter2"), 1, "a11y: a password is never exposed");
+        expect_int(t, count_of(j, "Ada Lovelace"), 1, "a11y: a text field's value is exposed once");
     } else {
         expect(t, false, "a11y: tree exists", "none");
     }

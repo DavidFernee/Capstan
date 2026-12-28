@@ -46,16 +46,7 @@ export Font font_of<M>(Ui<M> ui, View<M> v) {
 export Tainted int text_size_of<M>(Ui<M> ui, View<M> v) { return dp_or(ui, v.font_size, ui.theme.font_size); }
 
 List<Tainted int> codepoints_of<M>(View<M> v) {
-    if (v.has_value) {
-        if (v.secure) {
-            // A dot for each character typed; the text itself is never laid out.
-            List<Tainted int> dots = new List<Tainted int>();
-            List<Tainted int> real = untrusted_codepoints(v.value);
-            for (int i = 0; i < real.len(); i += 1) { dots.push(0x2022); }
-            return dots;
-        }
-        return untrusted_codepoints(v.value);
-    }
+    if (v.has_value) { return untrusted_codepoints(v.value); }
     return text_codepoints(v.text);
 }
 

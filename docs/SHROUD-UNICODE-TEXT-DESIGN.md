@@ -61,7 +61,7 @@ UTF-8 decoding or mutate the logical text in order to simplify rendering.
   scalars record the malformed byte span they represent.
 - Enforce byte and scalar-count budgets before large allocations.
 - Do not perform implicit NFC/NFKC normalisation on user text. Normalisation
-  changes identity and can be inappropriate for passwords, source text,
+  changes identity and can be inappropriate for source text,
   filenames and user-authored content. Any normalisation belongs to a
   separately named, domain-specific validation operation.
 - Keep the original logical value available to application code as
@@ -177,7 +177,7 @@ Accessibility output must not be a second, inconsistent sanitisation path.
   content, while exposing security annotations through a deliberate mechanism.
 - Keep the visual and accessibility representations consistent about the
   actual order and content.
-- Password fields must never expose secret values through annotations,
+- Secret values must never be exposed through annotations,
   diagnostics, inspector output or accessibility metadata.
 - Test JSON serialization, native bridge output and screen-reader behaviour
   independently. A JSON tree alone does not prove accessible behaviour.
@@ -326,12 +326,10 @@ It must not truncate, normalise, drop controls, reorder by an ad-hoc algorithm,
 or silently omit source spans. If the fallback itself cannot satisfy the
 resource budget, it must return the explicit layout error.
 
-Password and other secret-bearing values are excluded from security annotation
+Secret-bearing values are excluded from security annotation
 generation by default, not merely hidden at the final rendering layer. No
 secret value, substring, scalar, byte span, control name derived from the
 secret, confusable skeleton, source mapping, or annotation may be copied into
 diagnostics, logs, inspectors, debug views, telemetry or accessibility output.
-Password widgets expose only policy-approved non-content metadata (for example,
-length buckets if explicitly approved); the default is no value-derived
-metadata. This exclusion applies to intermediate caches and error paths as
+Shroud has no password widget. This exclusion applies to intermediate caches and error paths as
 well as successful rendering.

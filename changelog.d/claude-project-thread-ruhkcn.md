@@ -13,3 +13,6 @@
   `lib/shroud/fonts/Figtree-Medium-Latin.ttf` and `Figtree-Bold-Latin.ttf`; the DejaVu files are gone.
   Figtree has no check mark (U+2713), which now shows as an empty box. The field being typed in has an
   accent outline instead of a line below it.
+- **Shroud has no password field.** `password_field()` is gone, with its dots and its accessibility
+  role, because nobody signs in to a Capstan program with a password. A program that asks for one
+  does not compile. The gallery's form offers a fingerprint, a face or a security key instead.

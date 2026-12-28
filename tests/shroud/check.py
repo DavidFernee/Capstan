@@ -154,6 +154,7 @@ WRONG_ACTIONS = [
     ("an action left out of update()", 'case Cancel { m.status = ""; }', "", "does not handle Cancel"),
     ("an action left without a name", 'case Cancel { return "cancel"; }', "", "does not handle Cancel"),
     ("a text where an action belongs", "Act.Cancel)", '"cancel")', "expected Act, found "),
+    ("a password field, which Shroud does not have", "make.text_field(Act.Name", "make.password_field(Act.Name", "password_field"),
     ("an action of another program", "Act.Cancel)", "NoAction.Nothing)", "expected Act, found "),
 ]
 

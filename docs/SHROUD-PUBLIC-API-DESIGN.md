@@ -18,7 +18,7 @@ The first fifteen minutes should be: create a window/surface, write a small mode
 - `View.key()` gives explicit identity for stateful nodes. Duplicate identities are detected and reported.
 - Layout is constraint-driven and single-pass. Text and view-tree admission have per-frame limits.
 - Accessibility roles, names, values, states and bounds are exported separately; keyboard navigation and diagnostics are part of the library rather than optional application callbacks.
-- `examples/shroud/gallery.cap` is a runnable, scripted example of text input, password input, toggles, radio selection, a slider, destructive-action guarding, PNG output and accessibility JSON.
+- `examples/shroud/gallery.cap` is a runnable, scripted example of text input, toggles, radio selection, a slider, destructive-action guarding, PNG output and accessibility JSON.
 
 ### Friction and semantic gaps
 

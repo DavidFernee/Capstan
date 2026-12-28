@@ -69,7 +69,7 @@ def main():
                 yield from nodes(child)
 
         rendered_nodes = list(nodes(tree))
-        interactive_roles = {"button", "checkbox", "radio", "switch", "textbox", "password", "slider"}
+        interactive_roles = {"button", "checkbox", "radio", "switch", "textbox", "slider"}
         actual_roles = {node.get("role") for node in rendered_nodes}
         if actual_roles & interactive_roles:
             raise AssertionError(
