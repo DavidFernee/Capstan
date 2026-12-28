@@ -19,7 +19,7 @@ export void skin_look(Look_ k,Stock_ s,int red,int lip,int shadow,int px,int py,
     if(shadow>0){int w=m_min(shadow,1000);tint_to(k,k.r*45/100,k.g*48/100,k.b*56/100,w);}
     k.rough=490-m_max(lip,0)*120/1000+(soft3(px,py,pz,300)-512)*50/512;k.shine=480;k.through=-1;if(near&&foot<30){k.bump=430;}}
 export void eye_look(Look_ k,Stock_ s,int x,int y,int z){
-    k.rough=70;k.shine=560;int r=whole_root_(x*x+y*y);if(z<0){r=1000;}int iris=198;int pupil=56;
+    k.rough=70;k.shine=410;int r=whole_root_(x*x+y*y);if(z<0){r=1000;}int iris=198;int pupil=56;
     if(r>iris){k.r=1040;k.g=950;k.b=880;int w=m_clamp((r-iris-165)*2,0,220);          // white for 5 mm outside the iris; nearer, the red of the corners made eyes look sore
         tint_to(k,1080,680,580,w);int v=soft(x*3+y,y*2,60);if(v>700){tint_to(k,1080,470,410,(v-700)*w/900);}int l=m_clamp((iris+26-r)*30,0,700);tint_to(k,700,650,650,l);tint_to(k,960,520,470,m_clamp((m_abs(x)-338)*22,0,640));}         // the pink flesh in the corners
     else if(r>pupil){int a=0;if(r>0){a=(x*1000/r+1000)*40+(y*1000/r+1000)*7;}int in_=m_clamp((pupil+62+dice(a/5200,s.seed+9)*22/1024-r)*22,0,1000);int v=dice(a/2600,s.seed)/4+dice(a/900+((r-pupil)/34)*7919,s.seed+5)/5+470+(r-pupil)*2;          // threads that run out from the pupil, broken by a ruffle about 2 mm from it
@@ -105,9 +105,12 @@ export void kit_look(Paints p,Look_ k,Strip_ c,Stock_ s,int gx,int gy,int gz,int
 // The sky, and what stands round the ground. The first look from the camera sees trees, a fence and a few people, all far out of focus.
 // Where a picture is taken: `c.backdrop=IN_A_ROOM` is a pale room with one tall window where c.sun is said to be; otherwise the open air.
 export const int IN_A_ROOM=1;
+const int GLASSY=120;          // smoother than this, and it mirrors
 export void heaven_(Camera_ c,int dx,int dy,int dz,int ox,int oy,int oz,bool first){
     int up=dy>>10;int toward=((dx>>10)*(c.sun.x>>10)+(dy>>10)*(c.sun.y>>10)+(dz>>10)*(c.sun.z>>10))>>10;
-    if(c.backdrop==IN_A_ROOM){int day=m_clamp((toward-420)*1024/420,0,1024);day=(day*day)>>10;int tall=m_clamp(up+1024,0,2048);c.r=300+tall*190/2048+day*720/1024;c.g=287+tall*190/2048+day*712/1024;c.b=268+tall*190/2048+day*720/1024;return;}
+    if(c.backdrop==IN_A_ROOM&&!first&&c.gloss0<GLASSY){ // what an eye shows is the window itself, with its bars, and the dim side of the room about it
+        int sx=c.sun.x>>10;int sy=c.sun.y>>10;int sz=c.sun.z>>10;int level=m_max(whole_root_(sx*sx+sz*sz),200);int u=((dx>>10)*sz-(dz>>10)*sx)/level;int v=(up*1024-sy*toward)/level;int lit=130;if(toward>600&&m_abs(u)<240&&m_abs(v)<370){lit=1900;if(m_abs(u)<16||m_abs(v+110)<14){lit=300;}}c.r=lit;c.g=lit*98/100;c.b=lit*96/100;return;}
+    if(c.backdrop==IN_A_ROOM){int day=m_clamp((toward-420)*1024/420,0,1024);day=(day*day)>>10;int tall=m_clamp(up+1024,0,2048);c.r=176+tall*120/2048+day*1500/1024;c.g=168+tall*119/2048+day*1484/1024;c.b=157+tall*118/2048+day*1500/1024;return;}
     if(up<0&&!first){c.r=105;c.g=165;c.b=62;return;}
     int h=m_clamp(1024-up,0,1024);int h2=(h*h)>>10;h2=(h2*h2)>>10;c.r=128+h2*430/1024;c.g=235+h2*400/1024;c.b=500+h2*220/1024;
     // What lights people is no bluer than a clear sky is: 12,000 to 15,000 kelvin overhead (half as much red as blue, two thirds as much green), as bright as before.
