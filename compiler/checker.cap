@@ -4854,6 +4854,8 @@ void log_encode(Checker c, Node e, int depth) {
 bool password_text(Checker c, Node e, int depth) {
     if (depth > 64 || !(is_texty(ty_of(e)))) { return false; }
     if (e.k == N_VAR || e.k == N_GETF) { return looks_password(e.s); }
+    // An element of a collection named for the passwords it holds: passwords[0].
+    if (e.k == N_INDEX) { return (e.kids[0].k == N_VAR || e.kids[0].k == N_GETF) && looks_password(e.kids[0].s); }
     bool carries = e.k == N_BIN || (e.k == N_METHOD && e.s == "slice") || (e.k == N_CALL && !c.fns.has(e.s)
         && (e.s == "escape_log" || e.s == "escape_html" || e.s == "escape_csv" || e.s == "escape_json" || e.s == "escape_c"
         || e.s == "to_text" || e.s == "taint"));
@@ -4862,6 +4864,17 @@ bool password_text(Checker c, Node e, int depth) {
         if (password_text(c, e.kids[i], depth + 1)) { return true; }
     }
     return false;
+}
+
+// The same for text that is LogText already, which log_encode leaves as it is: a variable, field or
+// element of that type named as a password, alone or in a join.
+void refuse_password_log(Checker c, Node e, int depth) {
+    if (depth > 64 || ty_of(e).k != TY_LOG) { return; }
+    if (e.k == N_BIN) {
+        for (int i = 0; i < e.kids.len(); i += 1) { refuse_password_log(c, e.kids[i], depth + 1); }
+    } else if (e.k == N_VAR || e.k == N_GETF || e.k == N_INDEX) {
+        refuse_password_text(c, e);
+    }
 }
 
 // A password is never made into text for a terminal or a log (CWE-532). The compiler encodes by
@@ -5617,6 +5630,7 @@ Type check_call(Checker c, Node e) {
             // compiler does the encoding: every computed part of the argument is passed
             // through escape_log() here, untrusted input included (CWE-117), so the program does
             // not have to say so.
+            refuse_password_log(c, e.kids[0], 0);
             log_encode(c, e.kids[0], 0);
         }
         return mk_type(TY_VOID);
