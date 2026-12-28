@@ -71,7 +71,10 @@ passive and active attackers, ECDH P-384 as a KEM, and a first proof of every co
 theorem in the register, most of them for the step the protocol performs (see
 [THEOREMS.md](THEOREMS.md)). Proof M1's computational part is begun: P4.1 to P4.3 are proved against
 an active attacker over many sessions. Proof M6 has started: the aldis-core lane's P4 and P5
-implementation is in #934 and #935.
+implementation is in #934 and #935. Since 25 December 2026 it runs on real key agreement, and P8's
+calls between two people are implemented beside it ([lib/aldis/](../../lib/aldis/README.md)); their
+refinement proofs have not started, except the call state machine's
+([ALDIS-CALL-E2E.md](../../docs/architecture/ALDIS-CALL-E2E.md)).
 
 Proof M0 to Proof M2 are for this lane now. Proof M5 and Proof M6 depend on other lanes' progress, and will be raised on
 issue #25 when they start.
