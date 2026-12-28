@@ -46,8 +46,8 @@ const int OUTSIDE_=3072;                                                   // ho
 // Which way an elbow or a knee points; for a straight limb, `else_`.
 export P3 out_of_line_(P3 a,P3 mid_,P3 c,P3 else_){P3 v=less(mid_,partly_to(a,c,512));if(far_apart(v,p3(0,0,0))<PER_MM*8){return one_long(else_);}return one_long(v);}
 // How high the hips are, resting: on the trunk, or a little higher if a shoulder or the top of a thigh is under it. Flesh gives the rest.
-const int GIVES_UNDER_=18;                                                       // mm
-int rests_at_(Physique b,Stance p){int y=trunk_down_(b,p,0,0).y;Rig r=boned(b,p);List<BodyRod> l=body_rods_of(b,r);int low=1<<40;for(int s=0;s<2;s+=1){low=m_min(low,m_min(r.upper[s].o.y-l[5+s*6].rad,r.thigh[s].o.y-l[8+s*6].rad));}return m_clamp(r.pelvis.o.y-low,y,y+GIVES_UNDER_*PER_MM);}
+const int GIVES_UNDER_=24;                                                       // mm
+export int rests_at_(Physique b,Stance p){int y=trunk_down_(b,p,0,0).y;Rig r=boned(b,p);List<BodyRod> l=body_rods_of(b,r);int low=1<<40;for(int s=0;s<2;s+=1){low=m_min(low,m_min(r.upper[s].o.y-l[5+s*6].rad,r.thigh[s].o.y-l[8+s*6].rad));}return m_clamp(r.pelvis.o.y-low,y,y+GIVES_UNDER_*PER_MM);}
 // An upper arm, or a forearm, turned about its own length as far as is even between what joint `j` was and what it will be.
 void evenly_round_(Physique b,Stance p,int s,int part,int j,List<int> was,List<int> will,int e){int k=j+s*10;int wants=was[k]+(will[k]-was[k])*e/1024;P3 about=one_long(p.w(s,part));int far=1<<20;int sign=1-2*s;
     for(int go=0;go<6;go+=1){int now=joint_angles_of(boned(b,p))[k];int past=one_turn((now-wants)*10)/10;if(now==0||m_abs(past)<3){break;}if(m_abs(past)>far){sign=-sign;}far=m_abs(past);int by=past*WHOLE_TURN/360*sign;for(int i=part+1;i<4;i+=1){set_way_(p,s,i,about_line_(one_long(p.w(s,i)),about,by));}}}
