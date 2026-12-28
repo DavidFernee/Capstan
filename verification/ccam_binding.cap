@@ -1,0 +1,289 @@
+// Binds a compiled program by digest to what it was compiled from: the source files, the import
+// manifest, the options, the checker's own source, the target profile, the validated CCAM program
+// and the budget (G1 item X12; contracts I01 section 3 and I07 sections 3.4 and 4).
+//
+// Every digest is a SHA-256 over framed bytes. The bytes hashed are, in this order: the frame of
+// BINDING_VERSION, the frame of the kind of thing hashed, the number of fields as eight bytes,
+// and the frame of each field. A frame is a length as eight bytes, most significant first, then
+// that many bytes. So the same bytes are never a digest of two kinds of thing, and moving a byte
+// from one field to the next changes the digest. docs/architecture/CCAM-BINDING.md lists the kinds
+// and their fields; tools/ccam_binding.py computes every digest again from the files.
+//
+// The record is one line of JSON in one spelling only: the keys in the order written here, no
+// white space, and no escape, because every string in it is refused unless it needs none.
+import "ccam_core.cap";
+import "ccam_calls.cap";
+
+export const string BINDING_VERSION = "capstan-binding/0.1.0";
+
+// The target contract (interface I06) and the exact text of it this driver was written against.
+// The digest is the file's plain SHA-256; tools/ccam_binding.py refuses to publish when the file
+// differs. The direct image has a fixed load address, which I06 v0.1.0 does not accept as
+// conforming (G1-C6), so the profile says so and is never taken for the conforming one.
+export const string BINDING_CONTRACT = "I06/0.1.0";
+export const string BINDING_CONTRACT_SHA256 = "66d8f25ec50a10630878832d64d240e636d9090cdb11fad87eb4dc3296e85036";
+export const string BINDING_LAYOUT = "S";
+export const string BINDING_ADDRESS = "fixed";
+// The direct image's call depth, CCAM_DIRECT_CALL_DEPTH in ccam_direct_elf.cap.
+export const int BINDING_CALL_DEPTH = 16;
+
+// What the driver knows about one compilation.
+export struct BindingInputs {
+    List<string> paths;           // the files read, in the order they were read
+    List<string> hashes;          // the plain SHA-256 of each file's text, as the checker used it
+    List<string> roots;           // the files named on the command line
+    List<int> import_from;        // each import declaration: the index of its file in `paths`
+    List<string> import_path;     // and the file it names
+    bool strict;
+    bool release;
+    bool keep_checks;
+    string checker_pins;          // build_source_pins(): the SHA-256 of each file of the driver
+    int max_steps;
+    bool reports_record;
+}
+
+export struct BindingRecord {
+    bool ok;
+    string text;
+    string error;
+}
+
+void binding_length(List<Tainted int> out, int n) {
+    for (int shift = 56; shift >= 0; shift -= 8) { out.push((n >>> shift) & 255); }
+}
+
+void binding_frame(List<Tainted int> out, string text) {
+    binding_length(out, text.len());
+    for (int i = 0; i < text.len(); i += 1) { out.push(text.at(i)); }
+}
+
+List<Tainted int> binding_start(string kind, int fields) {
+    List<Tainted int> out = new List<Tainted int>();
+    binding_frame(out, BINDING_VERSION);
+    binding_frame(out, kind);
+    binding_length(out, fields);
+    return out;
+}
+
+export string binding_digest(string kind, List<string> fields) {
+    List<Tainted int> out = binding_start(kind, fields.len());
+    for (int i = 0; i < fields.len(); i += 1) { binding_frame(out, fields[i]); }
+    return bytes_sha256(out);
+}
+
+export string binding_image_digest(string kind, List<int> image) {
+    List<Tainted int> out = binding_start(kind, 1);
+    binding_length(out, image.len());
+    for (int i = 0; i < image.len(); i += 1) { out.push(image[i]); }
+    return bytes_sha256(out);
+}
+
+// Printable ASCII without '"' and '\', which JSON writes as it is.
+bool binding_plain(string text) {
+    for (int i = 0; i < text.len(); i += 1) {
+        int c = text.at(i);
+        if (c < 32 || c > 126 || c == '"' || c == '\\') { return false; }
+    }
+    return true;
+}
+
+string binding_quote(string text) { return "\"" + text + "\""; }
+
+string binding_strings(List<string> items) {
+    List<string> out = new List<string>();
+    for (int i = 0; i < items.len(); i += 1) { out.push(binding_quote(items[i])); }
+    return "[" + join(out, ",") + "]";
+}
+
+string binding_bool(bool value) {
+    if (value) { return "true"; }
+    return "false";
+}
+
+string binding_type(int type) {
+    if (type == CCAM_TYPE_INT) { return "\"int\""; }
+    if (type == CCAM_TYPE_BOOL) { return "\"bool\""; }
+    return "";
+}
+
+string binding_arithmetic(int op) {
+    if (op == CCAM_OP_ADD_I) { return "add_i"; }
+    if (op == CCAM_OP_SUB_I) { return "sub_i"; }
+    if (op == CCAM_OP_MUL_I) { return "mul_i"; }
+    if (op == CCAM_OP_DIV_I) { return "div_i"; }
+    if (op == CCAM_OP_REM_I) { return "rem_i"; }
+    if (op == CCAM_OP_EQ_I) { return "eq_i"; }
+    if (op == CCAM_OP_LT_I) { return "lt_i"; }
+    return "";
+}
+
+// One instruction as CCAM v0.1 JSON (interface I02), or "" if v0.1 has no such instruction.
+string binding_instruction(List<CCAMFunction> functions, CCAMFunction fn, int at, int call) {
+    CCAMInstruction n = fn.instructions[at];
+    string dst = ",\"dst\":" + int_to_str(n.dst);
+    if (n.op == CCAM_OP_CONST_I) { return "{\"op\":\"const_i\"" + dst + ",\"value\":" + int_to_str(n.int_value) + "}"; }
+    if (n.op == CCAM_OP_CONST_B) { return "{\"op\":\"const_b\"" + dst + ",\"value\":" + binding_bool(n.bool_value) + "}"; }
+    if (n.op == CCAM_OP_MOVE) { return "{\"op\":\"move\"" + dst + ",\"src\":" + int_to_str(n.src) + "}"; }
+    if (n.op == CCAM_OP_NOT_B) { return "{\"op\":\"not_b\"" + dst + ",\"src\":" + int_to_str(n.lhs) + "}"; }
+    if (n.op == CCAM_OP_JUMP) { return "{\"op\":\"jump\",\"target\":" + int_to_str(n.target) + "}"; }
+    if (n.op == CCAM_OP_BRANCH) {
+        return "{\"op\":\"branch\",\"cond\":" + int_to_str(n.lhs) + ",\"if_true\":" + int_to_str(n.if_true) +
+            ",\"if_false\":" + int_to_str(n.if_false) + "}";
+    }
+    if (n.op == CCAM_OP_RET) { return "{\"op\":\"ret\",\"src\":" + int_to_str(n.lhs) + "}"; }
+    if (n.op == CCAM_OP_RET_VOID) { return "{\"op\":\"ret_void\"}"; }
+    if (n.op == CCAM_OP_TRAP) {
+        if (!binding_plain(n.reason)) { return ""; }
+        return "{\"op\":\"trap\",\"reason\":" + binding_quote(n.reason) + "}";
+    }
+    if (n.op == CCAM_OP_CALL) {
+        if (call < 0 || call >= fn.call_sites.len()) { return ""; }
+        CCAMCallSite site = fn.call_sites[call];
+        if (site.instruction_index != at || site.callee_index < 0 || site.callee_index >= functions.len()) { return ""; }
+        string to = "null";
+        if (site.has_destination) { to = int_to_str(site.destination_register); }
+        List<string> arguments = new List<string>();
+        for (int i = 0; i < site.argument_registers.len(); i += 1) {
+            arguments.push(int_to_str(site.argument_registers[i]));
+        }
+        return "{\"op\":\"call\",\"dst\":" + to + ",\"function\":" + binding_quote(functions[site.callee_index].name) +
+            ",\"args\":[" + join(arguments, ",") + "]}";
+    }
+    string name = binding_arithmetic(n.op);
+    if (name == "") { return ""; }
+    return "{\"op\":\"" + name + "\"" + dst + ",\"lhs\":" + int_to_str(n.lhs) + ",\"rhs\":" + int_to_str(n.rhs) + "}";
+}
+
+// The program as a CCAM v0.1 JSON document in the record's one spelling, or "" if it has none.
+// Decoding it (ccam_decode.cap) gives the program back.
+export string binding_program(List<CCAMFunction> functions, int entry) {
+    if (entry < 0 || entry >= functions.len()) { return ""; }
+    List<string> parts = new List<string>();
+    for (int f = 0; f < functions.len(); f += 1) {
+        CCAMFunction fn = functions[f];
+        if (fn.name == "" || !binding_plain(fn.name)) { return ""; }
+        List<string> types = new List<string>();
+        for (int r = 0; r < fn.register_types.len(); r += 1) {
+            string type = binding_type(fn.register_types[r]);
+            if (type == "") { return ""; }
+            types.push(type);
+        }
+        string returns = "";
+        if (fn.return_type == CCAM_RETURN_INT) { returns = "int"; }
+        if (fn.return_type == CCAM_RETURN_BOOL) { returns = "bool"; }
+        if (fn.return_type == CCAM_RETURN_VOID) { returns = "void"; }
+        if (returns == "") { return ""; }
+        List<string> code = new List<string>();
+        int call = 0;
+        for (int i = 0; i < fn.instructions.len(); i += 1) {
+            string one = binding_instruction(functions, fn, i, call);
+            if (one == "") { return ""; }
+            code.push(one);
+            if (fn.instructions[i].op == CCAM_OP_CALL) { call += 1; }
+        }
+        if (call != fn.call_sites.len()) { return ""; }
+        parts.push("{\"name\":" + binding_quote(fn.name) + ",\"register_types\":[" + join(types, ",") +
+            "],\"parameter_count\":" + int_to_str(fn.parameter_count) + ",\"return_type\":\"" + returns +
+            "\",\"instructions\":[" + join(code, ",") + "]}");
+    }
+    return "{\"entry\":" + binding_quote(functions[entry].name) + ",\"functions\":[" + join(parts, ",") + "]}";
+}
+
+BindingRecord binding_refused(string error) {
+    return new BindingRecord{ok: false, text: "", error: error};
+}
+
+// The record of one compilation, up to the emitter's image. tools/ccam_binding.py checks it against
+// the files and adds the published image.
+export BindingRecord binding_record(BindingInputs inputs, List<CCAMFunction> functions, int entry, List<int> image) {
+    if (inputs.paths.len() == 0 || inputs.paths.len() != inputs.hashes.len() ||
+        inputs.import_from.len() != inputs.import_path.len()) {
+        return binding_refused("the lists of files do not match");
+    }
+    List<string> sources = new List<string>();
+    List<string> files = new List<string>();
+    for (int i = 0; i < inputs.paths.len(); i += 1) {
+        if (!binding_plain(inputs.paths[i])) { return binding_refused("a path the record cannot hold"); }
+        List<string> one = new List<string>();
+        one.push(inputs.paths[i]);
+        one.push(inputs.hashes[i]);
+        string digest = binding_digest("source-file", one);
+        sources.push(digest);
+        files.push("{\"path\":" + binding_quote(inputs.paths[i]) + ",\"sha256\":\"" + digest + "\"}");
+    }
+    string sources_digest = binding_digest("sources", sources);
+
+    List<string> manifest = new List<string>();
+    List<string> edges = new List<string>();
+    manifest.push(int_to_str(inputs.roots.len()));
+    for (int i = 0; i < inputs.roots.len(); i += 1) {
+        if (!binding_plain(inputs.roots[i])) { return binding_refused("a path the record cannot hold"); }
+        manifest.push(inputs.roots[i]);
+    }
+    for (int i = 0; i < inputs.import_from.len(); i += 1) {
+        if (!binding_plain(inputs.import_path[i])) { return binding_refused("a path the record cannot hold"); }
+        manifest.push(int_to_str(inputs.import_from[i]));
+        manifest.push(inputs.import_path[i]);
+        edges.push("[" + int_to_str(inputs.import_from[i]) + "," + binding_quote(inputs.import_path[i]) + "]");
+    }
+    string imports_digest = binding_digest("imports", manifest);
+
+    List<string> options = new List<string>();
+    options.push(binding_bool(inputs.strict));
+    options.push(binding_bool(inputs.release));
+    options.push(binding_bool(inputs.keep_checks));
+    string options_digest = binding_digest("options", options);
+
+    if (inputs.checker_pins == "" || !binding_plain(inputs.checker_pins)) {
+        return binding_refused("this driver does not know its own source");
+    }
+    List<string> checker = new List<string>();
+    checker.push(inputs.checker_pins);
+    string checker_digest = binding_digest("checker", checker);
+
+    List<string> profile = new List<string>();
+    profile.push(BINDING_CONTRACT);
+    profile.push(BINDING_LAYOUT);
+    profile.push(BINDING_ADDRESS);
+    profile.push(BINDING_CONTRACT_SHA256);
+    string profile_digest = binding_digest("profile", profile);
+
+    // The checked program: the same files, imports, options and profile, checked by the same
+    // checker, are the same checked program.
+    List<string> checked = new List<string>();
+    checked.push(sources_digest);
+    checked.push(imports_digest);
+    checked.push(options_digest);
+    checked.push(checker_digest);
+    checked.push(profile_digest);
+    string checked_digest = binding_digest("checked-program", checked);
+
+    string program = binding_program(functions, entry);
+    if (program == "") { return binding_refused("the program has no CCAM v0.1 document"); }
+    List<string> document = new List<string>();
+    document.push(program);
+    string program_digest = binding_digest("ccam-program", document);
+
+    List<string> budget = new List<string>();
+    budget.push(int_to_str(inputs.max_steps));
+    budget.push(int_to_str(BINDING_CALL_DEPTH));
+    budget.push(binding_bool(inputs.reports_record));
+    string budget_digest = binding_digest("budget", budget);
+
+    string text = "{\"schema\":" + binding_quote(BINDING_VERSION) +
+        ",\"sources\":[" + join(files, ",") + "],\"sources_sha256\":\"" + sources_digest +
+        "\",\"imports\":{\"roots\":" + binding_strings(inputs.roots) + ",\"declared\":[" + join(edges, ",") +
+        "]},\"imports_sha256\":\"" + imports_digest +
+        "\",\"options\":{\"strict\":" + options[0] + ",\"release\":" + options[1] + ",\"keep_checks\":" + options[2] +
+        "},\"options_sha256\":\"" + options_digest +
+        "\",\"checker\":" + binding_quote(inputs.checker_pins) + ",\"checker_sha256\":\"" + checker_digest +
+        "\",\"profile\":{\"contract\":" + binding_quote(BINDING_CONTRACT) + ",\"layout\":" + binding_quote(BINDING_LAYOUT) +
+        ",\"address\":" + binding_quote(BINDING_ADDRESS) + ",\"contract_file_sha256\":" + binding_quote(BINDING_CONTRACT_SHA256) +
+        "},\"profile_sha256\":\"" + profile_digest +
+        "\",\"checked_program_sha256\":\"" + checked_digest +
+        "\",\"ccam\":" + program + ",\"ccam_sha256\":\"" + program_digest +
+        "\",\"budget\":{\"max_steps\":" + budget[0] + ",\"max_call_depth\":" + budget[1] + ",\"reports_record\":" + budget[2] +
+        "},\"budget_sha256\":\"" + budget_digest +
+        "\",\"emitted\":{\"size\":" + int_to_str(image.len()) + ",\"sha256\":\"" + binding_image_digest("emitted-image", image) + "\"}}\n";
+    return new BindingRecord{ok: true, text: text, error: ""};
+}

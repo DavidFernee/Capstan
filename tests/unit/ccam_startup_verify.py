@@ -5,7 +5,8 @@ of #1208, H01), and an image is never wrapped twice (I06 vector N16).
 A minimal image of the CCAM direct profile is built here (one read+execute PT_LOAD over the file at
 0x400000, a non-executable stack, entry at the first code byte), wrapped, and verified; then the
 jump's displacement is changed to land in the check itself, in the padding, after the image and
-before the segment, and each is refused, as is wrapping the wrapped image again.
+before the segment, and each is refused, as is wrapping the wrapped image again. Then every other
+part of the published form is changed (N27), and the one size ceiling is tried at its exact value (N15).
 """
 import os
 import struct
@@ -36,9 +37,9 @@ def image(code):
     return bytes(h) + load + stack + code
 
 
-def refused(data):
+def refused(data, emitted=None):
     try:
-        cs.verify(data)
+        cs.verify(data, emitted)
     except cs.Refused:
         return True
     return False
@@ -75,9 +76,72 @@ def main():
             twice = True
         expect("a wrapped image is not wrapped again (N16)", twice)
         expect("the refused second wrap leaves the image unchanged", open(path, "rb").read() == bytes(data))
+
+        # N27: the published form is the emitter's image, int3 to a multiple of 16, the check, no more.
+        size = 176 + 3
+        expect("a wrapped image verifies against the emitter's length", not refused(bytes(data), size))
+        accepted = [k for k in range(len(code)) if not jump <= k < jump + 4
+                    and not refused(bytes(data[:at + k]) + bytes([data[at + k] ^ 1]) + bytes(data[at + k + 1:]))]
+        expect("a changed byte anywhere in the check is refused (N27)", accepted == [])
+        expect("a jump to the program's second byte is refused (N27)", refused(with_target(cs.BASE + 177)))
+        accepted = []
+        for k in range(size, at):
+            d = bytearray(data)
+            d[k] = 0x90
+            if not refused(bytes(d), size):
+                accepted.append(k)
+        expect("a padding byte that is not int3 is refused (N27)", accepted == [])
+        expect("another length for the emitter's image is refused (N27)",
+               refused(bytes(data), size - 1) and refused(bytes(data), at + 1) and refused(bytes(data), size - 16))
+
+        def resized(d):
+            struct.pack_into("<QQ", d, 64 + 32, len(d), len(d))
+            return bytes(d)
+
+        expect("a byte after the check is refused (N27)", refused(resized(data + b"\0")) and refused(bytes(data) + b"\0"))
+        one_late = bytearray(data[:at]) + b"\xCC" + data[at:]
+        struct.pack_into("<Q", one_late, 24, entry + 1)
+        struct.pack_into("<i", one_late, at + 1 + jump, base_disp - 1)
+        expect("a check that is not on a multiple of 16 is refused (N27)", refused(resized(one_late)))
+
+        # The aggregate route's images have the code on the second page, with zeros before it.
+        for filler, name in ((b"\0", "accepted"), (b"\x90", "refused when the bytes before are not zeros")):
+            paged = bytearray(image(filler * (4096 - 176) + b"\x31\xc0\xc3"))
+            struct.pack_into("<Q", paged, 24, cs.BASE + 4096)
+            with open(path, "wb") as f:
+                f.write(paged)
+            cs.wrap(path)
+            expect("a program on the second page is " + name,
+                   refused(open(path, "rb").read()) == (filler != b"\0"))
+
+        # N15: one ceiling, for wrap and verify alike.
+        for length, name in ((1048576, "the largest"), (1048577, "one byte more")):
+            with open(path, "wb") as f:
+                f.write(image(b"\x90" * length))
+            before = open(path, "rb").read()
+            try:
+                cs.wrap(path)
+                wrapped = True
+            except cs.Refused:
+                wrapped = False
+            after = open(path, "rb").read()
+            if length == 1048576:
+                expect("the largest emitter's image is wrapped, at 1,052,678 bytes, and verifies (N15)",
+                       wrapped and len(before) == 1048752 and len(after) == 1052678 and not refused(after, len(before)))
+            else:
+                expect("one byte more is refused by wrap and left as it was (N15)", not wrapped and after == before)
+        # The same check put by hand on an image one byte too long, as wrap would have.
+        big = bytearray(before)
+        while len(big) % 16:
+            big.append(0xCC)
+        at = len(big)
+        big += code
+        struct.pack_into("<i", big, at + jump, 176 - (at + jump + 4))
+        struct.pack_into("<Q", big, 24, cs.BASE + at)
+        expect("one byte more is refused by verify too (N15)", refused(resized(big)))
     if failures:
         sys.exit(1)
-    print("ccam_startup verify: the start-up check's jump target and single wrapping are checked")
+    print("ccam_startup verify: the start-up check's jump target, single wrapping, exact place and size are checked")
 
 
 if __name__ == "__main__":

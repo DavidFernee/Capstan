@@ -23,6 +23,10 @@ SOURCE = os.path.join(ROOT, "runtime", "capstan_startup_x64.s")
 HEX = os.path.join(ROOT, "tools", "ccam_startup_x64.hex")
 BASE = 0x400000
 PT_LOAD, PT_GNU_STACK = 1, 0x6474E551
+# The largest image the direct backend writes (176 bytes of headers and 1 MiB of code), and the
+# largest one with the check added: one ceiling for wrap and verify (I06 section 3.1, vector N15).
+EMITTED_LIMIT = 1048752
+PUBLISHED_LIMIT = 1052678
 
 
 class Refused(Exception):
@@ -91,7 +95,18 @@ def entry_offset(data):
     raise Refused("the entry point is not in an executable PT_LOAD")
 
 
-def verify(data):
+def direct_profile(data, heads):
+    """Whether this is an image of the CCAM direct profile, and not one that ld linked."""
+    e_type, = struct.unpack_from("<H", data, 16)
+    if e_type != 2 or len(heads) != 2:
+        return False
+    load_, stack = heads
+    return (load_[0], load_[1], load_[2], load_[3]) == (PT_LOAD, 5, 0, BASE) and stack[0] == PT_GNU_STACK
+
+
+def verify(data, emitted=None):
+    """Refuses DATA unless it starts with the check. `emitted` is the length of the emitter's image
+    where the caller knows it (from the binding record)."""
     code, jump = load()
     at = entry_offset(data)
     got = data[at:at + len(code)]
@@ -111,6 +126,20 @@ def verify(data):
     dest_off = seg[0][2] + (dest - seg[0][3])
     if data[dest_off] == 0xCC:
         raise Refused("the start-up check jumps into padding, not to the program")
+    # The direct profile's published form is fixed (I06 rule PIE07): the emitter's image, int3 up to
+    # a multiple of 16, the check, and nothing else, with the program at the first byte of the code:
+    # right after the headers, or on the next page with zeros between (the aggregate route).
+    if direct_profile(data, heads):
+        if len(data) > PUBLISHED_LIMIT:
+            raise Refused("the image is larger than %d bytes" % PUBLISHED_LIMIT)
+        if at % 16 or at + len(code) != len(data) or heads[0][5:7] != (len(data), len(data)):
+            raise Refused("the start-up check is not the last thing in the image")
+        if dest_off != 176 and (dest_off != 4096 or any(data[176:4096])):
+            raise Refused("the start-up check does not jump to the first byte of the program")
+    if emitted is not None:
+        padding = data[emitted:at]
+        if not 0 <= at - emitted < 16 or padding != b"\xCC" * len(padding):
+            raise Refused("there is more than int3 between the program and the start-up check")
 
 
 def wrap(path):
@@ -132,6 +161,8 @@ def wrap(path):
         pass
     else:
         raise Refused("it already starts with the start-up check (wrapping it twice would run the check twice)")
+    if len(data) > EMITTED_LIMIT:
+        raise Refused("the image is larger than the %d bytes the direct backend may write" % EMITTED_LIMIT)
     code, jump = load()
     while len(data) % 16:
         data.append(0xCC)                 # int3 between the program and the check

@@ -121,6 +121,7 @@ exhausted budget exits before the next instruction's effects. The default is
 10,000,000. Image size is separately limited by the static instruction count.
 
 Run the executable with a fresh writable regular file on descriptor 3.
+`bin/capstan-record` does this, with a deadline, and checks the record.
 
 ```sh
 ./program 3>result.bin

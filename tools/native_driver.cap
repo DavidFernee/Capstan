@@ -33,7 +33,7 @@ export string native_dir_of(string path) {
 }
 
 export void native_usage() {
-    println("usage: capstan-native --root /workspace -o output [--direct [--direct-steps N] [--direct-record]] [--strict] [--release] [--keep-checks] file.cap...");
+    println("usage: capstan-native --root /workspace -o output [--direct [--direct-steps N] [--direct-record] [--binding FILE]] [--strict] [--release] [--keep-checks] file.cap...");
 }
 
 int main() {
@@ -54,6 +54,7 @@ int main() {
     string workspace_root = "";
     int root_at = -1;
     int out_at = -1;
+    int binding_at = -1;
     List<string> source_paths = new List<string>();
     for (int i = 0; i < arguments.len(); i += 1) {
         Tainted arg = arguments[i];
@@ -102,11 +103,18 @@ int main() {
             output_path = escape_c(arguments[i + 1]);
             out_at = i + 1;
             i += 1;
+        } else if (arg == "--binding") {
+            if (i + 1 >= arguments.len()) {
+                native_usage();
+                return 2;
+            }
+            binding_at = i + 1;
+            i += 1;
         } else {
             source_paths.push(escape_c(arg));
         }
     }
-    if ((step_override || direct_record) && !direct) { native_usage(); return 2; }
+    if ((step_override || direct_record || binding_at >= 0) && !direct) { native_usage(); return 2; }
     if (source_paths.len() > MAX_IMPORT_FILES) {
         println("capstan native: source file count exceeds import graph limit");
         return 2;
@@ -135,6 +143,9 @@ int main() {
     List<string> queue = new List<string>();
     List<int> from_file = new List<int>();
     List<int> from_line = new List<int>();
+    // Every import declaration, also one that names a file already read (verification/ccam_binding.cap).
+    List<int> declared_from = new List<int>();
+    List<string> declared_path = new List<string>();
     for (int q = 0; q < source_paths.len(); q += 1) {
         string path = source_paths[q];
         if (scheduled.has(path)) { continue; }
@@ -200,6 +211,8 @@ int main() {
                                 required.push(imported_path);
                                 required_by.push(file_index);
                             }
+                            declared_from.push(file_index);
+                            declared_path.push(imported_path);
                             if (scheduled.has(imported_path)) { continue; }
                             scheduled.set(imported_path, 1);
                             queue.push(imported_path);
@@ -270,6 +283,22 @@ int main() {
         if (!image.ok) {
             println("capstan native: direct backend rejected program: " + image.error);
             return 1;
+        }
+        if (binding_at >= 0) {
+            BindingRecord binding = binding_record(new BindingInputs{
+                paths: context.files, hashes: hashes, roots: source_paths,
+                import_from: declared_from, import_path: declared_path,
+                strict: context.strict, release: context.release, keep_checks: context.keep_checks,
+                checker_pins: build_source_pins(), max_steps: max_steps, reports_record: direct_record
+                }, lowered.functions, lowered.entry_function, image.bytes);
+            if (!binding.ok) {
+                println("capstan native: cannot bind the program to its source: " + binding.error);
+                return 1;
+            }
+            if (arg_write(binding_at, file_bytes(binding.text)) != 0) {
+                println("capstan native: cannot write the binding record");
+                return 1;
+            }
         }
         List<string> bytes = new List<string>();
         for (int i = 0; i < image.bytes.len(); i += 1) {

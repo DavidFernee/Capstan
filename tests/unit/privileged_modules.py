@@ -470,7 +470,8 @@ def check_closure(root, capstanc, src, table, work):
     front = [os.path.join(root, f) for f in ("compiler/ast.cap", "compiler/lexer.cap", "compiler/parser.cap", "compiler/checker.cap",
                                              "compiler/seachest_embed.cap", "lib/seachest/sha256.cap", "compiler/seachest_pin.cap",
                                              "compiler/privileged_pin.cap", table)]
-    backend = [os.path.join(ver, f) for f in ("ccam_core.cap", "ccam_calls.cap", "ccam_lowering.cap", "ccam_native_x64.cap", "ccam_direct_elf.cap")]
+    backend = [os.path.join(ver, f) for f in ("ccam_core.cap", "ccam_calls.cap", "ccam_lowering.cap", "ccam_native_x64.cap", "ccam_direct_elf.cap",
+                                              "ccam_binding.cap")]
     code, out = run([capstanc, "check"] + front + backend + [driver], proj)
     if code != 0:
         fail("%s: the unchanged native driver and its backend, copied elsewhere, lost a privilege (exit %d): %s" % (name, code, out[:900]))

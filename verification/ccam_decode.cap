@@ -1,0 +1,1476 @@
+// The CCAM v0.1 JSON decoder: interface I02 (programme/native-compiler/G1-WP1-I02-CONTRACT.md) and
+// docs/architecture/CCAM-JSON-DECODER.md. It turns a byte string nobody has checked into the typed
+// program that ccam_calls.cap runs, or into one refusal: a category of I02's closed list and the
+// byte offset of the first offending byte (-1 where the contract gives none).
+//
+//   ccam_decode(document)                 the decoder, under I02's admission ceilings
+//   ccam_decode_within(document, limits)  the same under ceilings that may only be lower (tests)
+//   ccam_decode_category(code)            the contract's name for a category
+//
+// How it works. One pass over the bytes checks UTF-8 and the JSON grammar, with an explicit stack
+// of at most 64 containers and no recursion, and writes a tape: one entry for each key and value,
+// with its source span. Duplicate keys are compared as decoded bytes while the tape grows. The
+// later steps read only the tape. Each step runs to its end and reports its first offending byte,
+// and a step starts only when every earlier one found nothing, which is I02 section 5's order.
+// Nothing of the program exists before the last step has passed.
+//
+// Trust. The document is Tainted, and so is all that is read from it. A number becomes a plain int
+// in one place, ccam_decode_plain(), through validate_range(). Function names stay Tainted: the
+// program's functions are called "f" and their position, and `names` keeps what the document calls
+// them, so no byte of the document becomes a trusted string. A trap reason passes
+// validate_ident(), whose grammar includes CCAM's.
+//
+// What the contract leaves open, and how it is read here:
+//   - a token is any JSON token: a bracket, a brace, a comma, a colon, a string, a number or a word;
+//   - input that ends too early offends at its length, a missing field at the object's closing
+//     brace, ill-formed UTF-8 at the first byte of the sequence, a lone surrogate escape at its
+//     backslash (as invalid_utf8), a duplicate key at the second key;
+//   - faults of an instruction's fields belong to step 5 (CCAM-JSON-DECODER.md section 5), under the
+//     names that I02 gives them;
+//   - a parameter count above the register count is invalid_signature; one that is no index at all
+//     waits for step 6; no functions is invalid_entry, and no instructions is fall_through;
+//   - a number that is both too large and fractional is number_out_of_range when its integer part has
+//     more than 19 digits, and nonintegral_number otherwise (I02 section 3, step 3);
+//   - the evaluator's tighter limits, 4,096 registers in a function and 65,536 instructions in a
+//     program, are aggregate limits (step 10).
+import std "text";
+import "ccam_core.cap";
+import "ccam_calls.cap";
+
+// The categories of I02 section 5, in its order. 0 is acceptance.
+export const int CCAM_DECODE_OK = 0;
+export const int CCAM_DOCUMENT_LIMIT = 1;
+export const int CCAM_INVALID_UTF8 = 2;
+export const int CCAM_JSON_GRAMMAR = 3;
+export const int CCAM_NESTING_LIMIT = 4;
+export const int CCAM_STRING_LIMIT = 5;
+export const int CCAM_TOKEN_LIMIT = 6;
+export const int CCAM_MEMBER_LIMIT = 7;
+export const int CCAM_ARRAY_LIMIT = 8;
+export const int CCAM_DUPLICATE_KEY = 9;
+export const int CCAM_UNKNOWN_FIELD = 10;
+export const int CCAM_MISSING_FIELD = 11;
+export const int CCAM_WRONG_TYPE = 12;
+export const int CCAM_INVALID_NAME = 13;
+export const int CCAM_DUPLICATE_FUNCTION = 14;
+export const int CCAM_UNKNOWN_TYPE_TAG = 15;
+export const int CCAM_INVALID_SIGNATURE = 16;
+export const int CCAM_UNKNOWN_OP = 17;
+export const int CCAM_NONINTEGRAL_NUMBER = 18;
+export const int CCAM_NUMBER_RANGE = 19;
+export const int CCAM_INVALID_ENTRY = 20;
+export const int CCAM_INVALID_REGISTER = 21;
+export const int CCAM_OPERAND_TYPE = 22;
+export const int CCAM_INVALID_TARGET = 23;
+export const int CCAM_UNKNOWN_CALLEE = 24;
+export const int CCAM_CALL_ARITY = 25;
+export const int CCAM_CALL_TYPE = 26;
+export const int CCAM_RETURN_TYPE = 27;
+export const int CCAM_INVALID_DESTINATION = 28;
+export const int CCAM_INVALID_TRAP_REASON = 29;
+export const int CCAM_FALL_THROUGH = 30;
+export const int CCAM_FUNCTION_LIMIT = 31;
+export const int CCAM_NAME_LIMIT = 32;
+export const int CCAM_REGISTER_LIMIT = 33;
+export const int CCAM_ARGUMENT_LIMIT = 34;
+export const int CCAM_INSTRUCTION_LIMIT = 35;
+
+export string ccam_decode_category(int code) {
+    if (code == CCAM_DECODE_OK) { return "accept"; }
+    if (code == CCAM_DOCUMENT_LIMIT) { return "document_limit_exceeded"; }
+    if (code == CCAM_INVALID_UTF8) { return "invalid_utf8"; }
+    if (code == CCAM_JSON_GRAMMAR) { return "json_grammar"; }
+    if (code == CCAM_NESTING_LIMIT) { return "nesting_limit_exceeded"; }
+    if (code == CCAM_STRING_LIMIT) { return "string_limit_exceeded"; }
+    if (code == CCAM_TOKEN_LIMIT) { return "token_limit_exceeded"; }
+    if (code == CCAM_MEMBER_LIMIT) { return "member_limit_exceeded"; }
+    if (code == CCAM_ARRAY_LIMIT) { return "array_limit_exceeded"; }
+    if (code == CCAM_DUPLICATE_KEY) { return "duplicate_key"; }
+    if (code == CCAM_UNKNOWN_FIELD) { return "unknown_field"; }
+    if (code == CCAM_MISSING_FIELD) { return "missing_field"; }
+    if (code == CCAM_WRONG_TYPE) { return "wrong_type"; }
+    if (code == CCAM_INVALID_NAME) { return "invalid_name"; }
+    if (code == CCAM_DUPLICATE_FUNCTION) { return "duplicate_function"; }
+    if (code == CCAM_UNKNOWN_TYPE_TAG) { return "unknown_type_tag"; }
+    if (code == CCAM_INVALID_SIGNATURE) { return "invalid_signature"; }
+    if (code == CCAM_UNKNOWN_OP) { return "unknown_op"; }
+    if (code == CCAM_NONINTEGRAL_NUMBER) { return "nonintegral_number"; }
+    if (code == CCAM_NUMBER_RANGE) { return "number_out_of_range"; }
+    if (code == CCAM_INVALID_ENTRY) { return "invalid_entry"; }
+    if (code == CCAM_INVALID_REGISTER) { return "invalid_register"; }
+    if (code == CCAM_OPERAND_TYPE) { return "operand_type"; }
+    if (code == CCAM_INVALID_TARGET) { return "invalid_target"; }
+    if (code == CCAM_UNKNOWN_CALLEE) { return "unknown_callee"; }
+    if (code == CCAM_CALL_ARITY) { return "call_arity"; }
+    if (code == CCAM_CALL_TYPE) { return "call_type"; }
+    if (code == CCAM_RETURN_TYPE) { return "return_type"; }
+    if (code == CCAM_INVALID_DESTINATION) { return "invalid_destination"; }
+    if (code == CCAM_INVALID_TRAP_REASON) { return "invalid_trap_reason"; }
+    if (code == CCAM_FALL_THROUGH) { return "fall_through"; }
+    if (code == CCAM_FUNCTION_LIMIT) { return "aggregate_function_limit_exceeded"; }
+    if (code == CCAM_NAME_LIMIT) { return "aggregate_name_limit_exceeded"; }
+    if (code == CCAM_REGISTER_LIMIT) { return "aggregate_register_limit_exceeded"; }
+    if (code == CCAM_ARGUMENT_LIMIT) { return "aggregate_argument_limit_exceeded"; }
+    if (code == CCAM_INSTRUCTION_LIMIT) { return "aggregate_instruction_limit_exceeded"; }
+    return "unknown_category";
+}
+
+// The admission ceilings (I02 section 4).
+export struct CCAMDecodeLimits {
+    int document_bytes;
+    int depth;
+    int string_bytes;
+    int members;
+    int elements;
+    int tokens;
+    int number_bytes;
+    int functions;
+    int name_bytes;
+    int total_name_bytes;
+    int function_registers;
+    int registers;
+    int arguments;
+    int instructions;
+}
+
+export CCAMDecodeLimits ccam_decode_limits() {
+    return new CCAMDecodeLimits{
+        document_bytes: 16777216,
+        depth: 64,
+        string_bytes: 1048576,
+        members: 16,
+        elements: 1048576,
+        tokens: 1048576,
+        number_bytes: 4096,
+        functions: CCAM_MAX_FUNCTIONS,
+        name_bytes: CCAM_MAX_FUNCTION_NAME_BYTES,
+        total_name_bytes: CCAM_MAX_TOTAL_FUNCTION_NAME_BYTES,
+        function_registers: CCAM_MAX_REGISTERS,
+        registers: CCAM_MAX_TOTAL_REGISTERS,
+        arguments: CCAM_MAX_CALL_ARGUMENTS,
+        instructions: CCAM_MAX_INSTRUCTIONS
+    };
+}
+
+private int ccam_lower_limit(int asked, int ceiling) {
+    if (asked < 0) { return 0; }
+    if (asked < ceiling) { return asked; }
+    return ceiling;
+}
+
+// Exactly one of the two answers: category 0 with the program, or a category with its offset and
+// no functions.
+export struct CCAMDecodeResult {
+    int category;
+    Tainted int offset;
+    List<CCAMFunction> functions;
+    List<Tainted> names;
+    int entry;
+}
+
+// Kinds of tape entries.
+const int CCAM_J_OBJECT = 1;
+const int CCAM_J_ARRAY = 2;
+const int CCAM_J_STRING = 3;
+const int CCAM_J_NUMBER = 4;
+const int CCAM_J_TRUE = 5;
+const int CCAM_J_FALSE = 6;
+const int CCAM_J_NULL = 7;
+
+// The document, its tape, and the first error of the step being run. Entry k of the tape is a key
+// or a value. An object's entry is followed by its keys and values in turn, an array's by its
+// elements; next[k] is the entry after k and everything inside it. A string's bytes are
+// text[start+1 .. end-1], or, where it has an escape, decoded[from[k] .. from[k]+size[k]].
+struct CCAMTape {
+    Tainted text;
+    Tainted int length;
+    Tainted int pos;
+    CCAMDecodeLimits limits;
+    List<Tainted int> kind;
+    List<Tainted int> start;
+    List<Tainted int> end;
+    List<Tainted int> next;
+    List<Tainted int> size;
+    List<Tainted int> from;
+    List<Tainted int> number;
+    List<Tainted int> decoded;
+    Tainted int entries;
+    Tainted int tokens;
+    Tainted int error;
+    Tainted int error_at;
+}
+
+// Records an error unless an earlier byte has offended already.
+private void ccam_note(CCAMTape t, Tainted int code, Tainted int offset) {
+    if (t.error == 0 || offset < t.error_at) {
+        t.error = code;
+        t.error_at = offset;
+    }
+}
+
+private Tainted int ccam_peek(CCAMTape t, Tainted int at) {
+    return text_byte(t.text, at);
+}
+
+// ---- step 2: UTF-8, grammar, limits and duplicate keys --------------------------------------
+
+private Tainted int ccam_add_entry(CCAMTape t, int kind) {
+    t.kind.push(kind);
+    t.start.push(t.pos);
+    t.end.push(t.pos);
+    t.next.push(t.entries + 1);
+    t.size.push(0);
+    t.from.push(-1);
+    t.number.push(0);
+    t.entries += 1;
+    return t.entries - 1;
+}
+
+// Whether one more token may start at the current byte.
+private Tainted bool ccam_take_token(CCAMTape t) {
+    if (t.tokens >= t.limits.tokens) {
+        ccam_note(t, CCAM_TOKEN_LIMIT, t.pos);
+        return false;
+    }
+    t.tokens += 1;
+    return true;
+}
+
+private Tainted bool ccam_continues(Tainted int byte) {
+    return byte >= 128 && byte <= 191;
+}
+
+// The length of the well-formed UTF-8 sequence that starts at `at` (Unicode table 3-7), or 0.
+private Tainted int ccam_utf8_length(CCAMTape t, Tainted int at) {
+    Tainted int a = ccam_peek(t, at);
+    if (a >= 0 && a < 128) { return 1; }
+    Tainted int b = ccam_peek(t, at + 1);
+    if (a >= 194 && a <= 223) {
+        if (ccam_continues(b)) { return 2; }
+        return 0;
+    }
+    if (!ccam_continues(b) || !ccam_continues(ccam_peek(t, at + 2))) { return 0; }
+    if (a >= 224 && a <= 239) {
+        if (a == 224 && b < 160) { return 0; }
+        if (a == 237 && b > 159) { return 0; }
+        return 3;
+    }
+    if (a >= 240 && a <= 244) {
+        if (a == 240 && b < 144) { return 0; }
+        if (a == 244 && b > 143) { return 0; }
+        if (ccam_continues(ccam_peek(t, at + 3))) { return 4; }
+    }
+    return 0;
+}
+
+// A byte that no token starts with, or that cannot follow the one before it.
+private void ccam_bad_byte(CCAMTape t, Tainted int at) {
+    if (at < t.length && ccam_utf8_length(t, at) == 0) {
+        ccam_note(t, CCAM_INVALID_UTF8, at);
+    } else {
+        ccam_note(t, CCAM_JSON_GRAMMAR, at);
+    }
+}
+
+private Tainted int ccam_hex_digit(Tainted int byte) {
+    if (byte >= 48 && byte <= 57) { return byte - 48; }
+    if (byte >= 65 && byte <= 70) { return byte - 55; }
+    if (byte >= 97 && byte <= 102) { return byte - 87; }
+    return -1;
+}
+
+// The value of the four hexadecimal digits at `at`, or -1 with the error noted.
+private Tainted int ccam_hex4(CCAMTape t, Tainted int at) {
+    Tainted int value = 0;
+    for (int i = 0; i < 4; i += 1) {
+        Tainted int digit = ccam_hex_digit(ccam_peek(t, at + i));
+        if (digit < 0) {
+            ccam_bad_byte(t, at + i);
+            return -1;
+        }
+        value = value * 16 + digit;
+    }
+    return value;
+}
+
+// Adds the UTF-8 bytes of a scalar value to the decoded bytes.
+private void ccam_put_scalar(CCAMTape t, Tainted int v) {
+    if (v < 128) {
+        t.decoded.push(v);
+    } else if (v < 2048) {
+        t.decoded.push(192 + v / 64);
+        t.decoded.push(128 + v % 64);
+    } else if (v < 65536) {
+        t.decoded.push(224 + v / 4096);
+        t.decoded.push(128 + v / 64 % 64);
+        t.decoded.push(128 + v % 64);
+    } else {
+        t.decoded.push(240 + v / 262144);
+        t.decoded.push(128 + v / 4096 % 64);
+        t.decoded.push(128 + v / 64 % 64);
+        t.decoded.push(128 + v % 64);
+    }
+}
+
+private Tainted int ccam_scalar_width(Tainted int v) {
+    if (v < 128) { return 1; }
+    if (v < 2048) { return 2; }
+    if (v < 65536) { return 3; }
+    return 4;
+}
+
+// The scalar value of the escape at `at` (a backslash), or -1 with the error noted. The number of
+// source bytes it takes is 2, 6 for \uXXXX, and 12 for a surrogate pair (a value above U+FFFF).
+private Tainted int ccam_escape(CCAMTape t, Tainted int at) {
+    Tainted int c = ccam_peek(t, at + 1);
+    if (c == 34 || c == 92 || c == 47) { return c; }
+    if (c == 98) { return 8; }
+    if (c == 102) { return 12; }
+    if (c == 110) { return 10; }
+    if (c == 114) { return 13; }
+    if (c == 116) { return 9; }
+    if (c != 117) {
+        ccam_bad_byte(t, at + 1);
+        return -1;
+    }
+    Tainted int high = ccam_hex4(t, at + 2);
+    if (high < 0) { return -1; }
+    if (high < 55296 || high > 57343) { return high; }
+    if (high > 56319 || ccam_peek(t, at + 6) != 92 || ccam_peek(t, at + 7) != 117) {
+        ccam_note(t, CCAM_INVALID_UTF8, at);
+        return -1;
+    }
+    Tainted int low = ccam_hex4(t, at + 8);
+    if (low < 0) { return -1; }
+    if (low < 56320 || low > 57343) {
+        ccam_note(t, CCAM_INVALID_UTF8, at);
+        return -1;
+    }
+    return 65536 + (high - 55296) * 1024 + (low - 56320);
+}
+
+private Tainted int ccam_escape_length(CCAMTape t, Tainted int at, Tainted int value) {
+    if (ccam_peek(t, at + 1) != 117) { return 2; }
+    if (value > 65535) { return 12; }
+    return 6;
+}
+
+// Scans the string at the current byte (a quote) into a new entry.
+private Tainted int ccam_scan_string(CCAMTape t) {
+    Tainted int entry = ccam_add_entry(t, CCAM_J_STRING);
+    Tainted int at = t.pos + 1;
+    Tainted int size = 0;
+    Tainted bool escaped = false;
+    Tainted bool open = true;
+    while (open && at < t.length) {
+        Tainted int c = ccam_peek(t, at);
+        if (c == 34) {
+            open = false;
+        } else {
+            Tainted int width = 0;
+            Tainted int value = -1;
+            Tainted int taken = 0;
+            if (c == 92) {
+                value = ccam_escape(t, at);
+                if (value < 0) { return entry; }
+                width = ccam_scalar_width(value);
+                taken = ccam_escape_length(t, at, value);
+            } else if (c < 32) {
+                ccam_note(t, CCAM_JSON_GRAMMAR, at);
+                return entry;
+            } else {
+                width = ccam_utf8_length(t, at);
+                taken = width;
+                if (width == 0) {
+                    ccam_note(t, CCAM_INVALID_UTF8, at);
+                    return entry;
+                }
+            }
+            if (width > t.limits.string_bytes - size) {
+                ccam_note(t, CCAM_STRING_LIMIT, at);
+                return entry;
+            }
+            if (value >= 0 && !escaped) {
+                // The first escape: from here on the string's bytes are kept decoded.
+                escaped = true;
+                t.from[entry] = t.decoded.len();
+                for (int i = 0; i < size; i += 1) {
+                    t.decoded.push(ccam_peek(t, t.pos + 1 + i));
+                }
+            }
+            if (value >= 0) {
+                ccam_put_scalar(t, value);
+            } else if (escaped) {
+                for (int i = 0; i < width; i += 1) {
+                    t.decoded.push(ccam_peek(t, at + i));
+                }
+            }
+            size += width;
+            at += taken;
+        }
+    }
+    if (open) {
+        ccam_note(t, CCAM_JSON_GRAMMAR, t.length);
+        return entry;
+    }
+    t.size[entry] = size;
+    t.pos = at + 1;
+    t.end[entry] = t.pos;
+    return entry;
+}
+
+private Tainted bool ccam_is_digit(Tainted int byte) {
+    return byte >= 48 && byte <= 57;
+}
+
+// Moves over digits from the current byte; at least one must be there.
+private void ccam_scan_digits(CCAMTape t) {
+    if (!ccam_is_digit(ccam_peek(t, t.pos))) {
+        ccam_bad_byte(t, t.pos);
+        return;
+    }
+    while (ccam_is_digit(ccam_peek(t, t.pos))) { t.pos += 1; }
+}
+
+private void ccam_scan_number_parts(CCAMTape t) {
+    if (ccam_peek(t, t.pos) == 45) { t.pos += 1; }
+    if (ccam_peek(t, t.pos) == 48) {
+        t.pos += 1;
+    } else {
+        ccam_scan_digits(t);
+        if (t.error != 0) { return; }
+    }
+    if (ccam_peek(t, t.pos) == 46) {
+        t.pos += 1;
+        ccam_scan_digits(t);
+        if (t.error != 0) { return; }
+    }
+    Tainted int c = ccam_peek(t, t.pos);
+    if (c == 101 || c == 69) {
+        t.pos += 1;
+        Tainted int sign = ccam_peek(t, t.pos);
+        if (sign == 43 || sign == 45) { t.pos += 1; }
+        ccam_scan_digits(t);
+    }
+}
+
+// Scans the number at the current byte. The first byte past the longest number allowed offends.
+private void ccam_scan_number(CCAMTape t) {
+    Tainted int entry = ccam_add_entry(t, CCAM_J_NUMBER);
+    Tainted int stop = t.pos + t.limits.number_bytes;
+    ccam_scan_number_parts(t);
+    if (t.pos > stop) { ccam_note(t, CCAM_TOKEN_LIMIT, stop); }
+    t.end[entry] = t.pos;
+}
+
+// Scans one of the words true, false and null.
+private void ccam_scan_word(CCAMTape t, string word, int kind) {
+    Tainted int entry = ccam_add_entry(t, kind);
+    for (int i = 0; i < word.len(); i += 1) {
+        if (ccam_peek(t, t.pos + i) != word.at(i)) {
+            ccam_bad_byte(t, t.pos + i);
+            return;
+        }
+    }
+    t.pos += word.len();
+    t.end[entry] = t.pos;
+}
+
+// Byte i of the decoded string at an entry.
+private Tainted int ccam_string_byte(CCAMTape t, Tainted int entry, Tainted int i) {
+    if (t.from[entry] >= 0) { return t.decoded[t.from[entry] + i]; }
+    return ccam_peek(t, t.start[entry] + 1 + i);
+}
+
+// The order of two decoded strings by their bytes: negative, 0 or positive.
+private Tainted int ccam_compare_strings(CCAMTape t, Tainted int a, Tainted int b) {
+    Tainted int shorter = t.size[a];
+    if (t.size[b] < shorter) { shorter = t.size[b]; }
+    for (int i = 0; i < shorter; i += 1) {
+        Tainted int difference = ccam_string_byte(t, a, i) - ccam_string_byte(t, b, i);
+        if (difference != 0) { return difference; }
+    }
+    return t.size[a] - t.size[b];
+}
+
+private Tainted bool ccam_string_is(CCAMTape t, Tainted int entry, string word) {
+    if (t.kind[entry] != CCAM_J_STRING || t.size[entry] != word.len()) { return false; }
+    for (int i = 0; i < word.len(); i += 1) {
+        if (ccam_string_byte(t, entry, i) != word.at(i)) { return false; }
+    }
+    return true;
+}
+
+private Tainted bool ccam_is_space(Tainted int byte) {
+    return byte == 32 || byte == 9 || byte == 10 || byte == 13;
+}
+
+// What the scanner may meet next.
+const int CCAM_WANT_VALUE = 0;
+const int CCAM_WANT_VALUE_OR_END = 1;
+const int CCAM_WANT_KEY = 2;
+const int CCAM_WANT_KEY_OR_END = 3;
+const int CCAM_WANT_COLON = 4;
+const int CCAM_WANT_SEPARATOR = 5;
+const int CCAM_WANT_NOTHING = 6;
+
+private void ccam_scan(CCAMTape t) {
+    List<Tainted int> open = new List<Tainted int>(64, 0);    // the containers around this byte
+    Tainted int depth = 0;
+    Tainted int want = CCAM_WANT_VALUE;
+    // Every turn takes at least one byte or notes an error.
+    while (t.error == 0) {
+        while (t.pos < t.length && ccam_is_space(ccam_peek(t, t.pos))) { t.pos += 1; }
+        if (t.pos >= t.length) {
+            if (want != CCAM_WANT_NOTHING) { ccam_note(t, CCAM_JSON_GRAMMAR, t.length); }
+            return;
+        }
+        Tainted int c = ccam_peek(t, t.pos);
+        Tainted int inside = -1;
+        if (depth > 0) { inside = open[depth - 1]; }
+        Tainted bool ends_array = c == 93 && inside >= 0 && t.kind[inside] == CCAM_J_ARRAY &&
+            (want == CCAM_WANT_VALUE_OR_END || want == CCAM_WANT_SEPARATOR);
+        Tainted bool ends_object = c == 125 && inside >= 0 && t.kind[inside] == CCAM_J_OBJECT &&
+            (want == CCAM_WANT_KEY_OR_END || want == CCAM_WANT_SEPARATOR);
+        if (ends_array || ends_object) {
+            if (!ccam_take_token(t)) { return; }
+            t.pos += 1;
+            t.end[inside] = t.pos;
+            t.next[inside] = t.entries;
+            depth -= 1;
+            want = CCAM_WANT_SEPARATOR;
+            if (depth == 0) { want = CCAM_WANT_NOTHING; }
+        } else if (want == CCAM_WANT_SEPARATOR && c == 44) {
+            if (!ccam_take_token(t)) { return; }
+            t.pos += 1;
+            want = CCAM_WANT_VALUE;
+            if (t.kind[inside] == CCAM_J_OBJECT) { want = CCAM_WANT_KEY; }
+        } else if (want == CCAM_WANT_COLON && c == 58) {
+            if (!ccam_take_token(t)) { return; }
+            t.pos += 1;
+            want = CCAM_WANT_VALUE;
+        } else if ((want == CCAM_WANT_KEY || want == CCAM_WANT_KEY_OR_END) && c == 34) {
+            if (!ccam_take_token(t)) { return; }
+            if (t.size[inside] >= t.limits.members) {
+                ccam_note(t, CCAM_MEMBER_LIMIT, t.pos);
+                return;
+            }
+            Tainted int key = ccam_scan_string(t);
+            if (t.error != 0) { return; }
+            Tainted int other = inside + 1;
+            while (other < key) {
+                if (ccam_compare_strings(t, other, key) == 0) {
+                    ccam_note(t, CCAM_DUPLICATE_KEY, t.start[key]);
+                    return;
+                }
+                other = t.next[other + 1];
+            }
+            t.size[inside] = t.size[inside] + 1;
+            want = CCAM_WANT_COLON;
+        } else if ((want == CCAM_WANT_VALUE || want == CCAM_WANT_VALUE_OR_END) &&
+            (c == 123 || c == 91 || c == 34 || c == 45 || ccam_is_digit(c) ||
+            c == 116 || c == 102 || c == 110)) {
+            if ((c == 123 || c == 91) && depth >= t.limits.depth) {
+                ccam_note(t, CCAM_NESTING_LIMIT, t.pos);
+                return;
+            }
+            if (!ccam_take_token(t)) { return; }
+            if (depth > 0 && t.kind[inside] == CCAM_J_ARRAY) {
+                if (t.size[inside] >= t.limits.elements) {
+                    ccam_note(t, CCAM_ARRAY_LIMIT, t.pos);
+                    return;
+                }
+                t.size[inside] = t.size[inside] + 1;
+            }
+            want = CCAM_WANT_SEPARATOR;
+            if (depth == 0) { want = CCAM_WANT_NOTHING; }
+            if (c == 123) {
+                open[depth] = ccam_add_entry(t, CCAM_J_OBJECT);
+                depth += 1;
+                t.pos += 1;
+                want = CCAM_WANT_KEY_OR_END;
+            } else if (c == 91) {
+                open[depth] = ccam_add_entry(t, CCAM_J_ARRAY);
+                depth += 1;
+                t.pos += 1;
+                want = CCAM_WANT_VALUE_OR_END;
+            } else if (c == 34) {
+                ccam_scan_string(t);
+            } else if (c == 116) {
+                ccam_scan_word(t, "true", CCAM_J_TRUE);
+            } else if (c == 102) {
+                ccam_scan_word(t, "false", CCAM_J_FALSE);
+            } else if (c == 110) {
+                ccam_scan_word(t, "null", CCAM_J_NULL);
+            } else {
+                ccam_scan_number(t);
+            }
+        } else {
+            ccam_bad_byte(t, t.pos);
+        }
+    }
+}
+
+// ---- steps 3 and 4: the fields of the program and of each function ---------------------------
+
+// Where each part of the program is on the tape. The f_ lists have one element for each function,
+// the i_ lists one for each instruction of the program, in order.
+struct CCAMLayout {
+    Tainted int entry;
+    Tainted int functions;
+    List<Tainted int> f_name;
+    List<Tainted int> f_registers;
+    List<Tainted int> f_parameters;
+    List<Tainted int> f_return;
+    List<Tainted int> f_code;
+    List<Tainted int> f_first;          // its first instruction in the i_ lists
+    List<Tainted int> f_return_type;    // CCAM_RETURN_INT, _BOOL or _VOID
+    List<Tainted int> i_op;
+    List<Tainted int> i_object;
+    List<Tainted int> i_op_token;
+    List<Tainted int> i_a;              // its operands, in the order of CCAM.md section 3.1
+    List<Tainted int> i_b;
+    List<Tainted int> i_c;
+    List<Tainted int> order;            // the functions, sorted by name
+    List<Tainted int> r_tag;            // for each tape entry that is a register's type, the type
+}
+
+private void ccam_missing(CCAMTape t, Tainted int object) {
+    ccam_note(t, CCAM_MISSING_FIELD, t.end[object] - 1);
+}
+
+private void ccam_want_kind(CCAMTape t, Tainted int entry, int kind) {
+    if (t.kind[entry] != kind) { ccam_note(t, CCAM_WRONG_TYPE, t.start[entry]); }
+}
+
+private void ccam_step_program(CCAMTape t, CCAMLayout p) {
+    if (t.kind[0] != CCAM_J_OBJECT) {
+        ccam_note(t, CCAM_WRONG_TYPE, t.start[0]);
+        return;
+    }
+    Tainted int key = 1;
+    while (key < t.next[0]) {
+        if (ccam_string_is(t, key, "entry")) {
+            p.entry = key + 1;
+            ccam_want_kind(t, key + 1, CCAM_J_STRING);
+        } else if (ccam_string_is(t, key, "functions")) {
+            p.functions = key + 1;
+            ccam_want_kind(t, key + 1, CCAM_J_ARRAY);
+        } else {
+            ccam_note(t, CCAM_UNKNOWN_FIELD, t.start[key]);
+        }
+        key = t.next[key + 1];
+    }
+    if (p.entry < 0 || p.functions < 0) { ccam_missing(t, 0); }
+}
+
+// Checks that every element of an array has one kind.
+private void ccam_want_elements(CCAMTape t, Tainted int array, int kind) {
+    if (t.kind[array] != CCAM_J_ARRAY) { return; }
+    Tainted int element = array + 1;
+    while (element < t.next[array]) {
+        ccam_want_kind(t, element, kind);
+        element = t.next[element];
+    }
+}
+
+private void ccam_step_functions(CCAMTape t, CCAMLayout p) {
+    Tainted int object = p.functions + 1;
+    while (object < t.next[p.functions]) {
+        Tainted int name = -1;
+        Tainted int registers = -1;
+        Tainted int parameters = -1;
+        Tainted int result = -1;
+        Tainted int code = -1;
+        if (t.kind[object] != CCAM_J_OBJECT) {
+            ccam_note(t, CCAM_WRONG_TYPE, t.start[object]);
+        } else {
+            Tainted int key = object + 1;
+            while (key < t.next[object]) {
+                Tainted int value = key + 1;
+                if (ccam_string_is(t, key, "name")) {
+                    name = value;
+                    ccam_want_kind(t, value, CCAM_J_STRING);
+                } else if (ccam_string_is(t, key, "register_types")) {
+                    registers = value;
+                    ccam_want_kind(t, value, CCAM_J_ARRAY);
+                    ccam_want_elements(t, value, CCAM_J_STRING);
+                } else if (ccam_string_is(t, key, "parameter_count")) {
+                    parameters = value;
+                    ccam_want_kind(t, value, CCAM_J_NUMBER);
+                } else if (ccam_string_is(t, key, "return_type")) {
+                    result = value;
+                    ccam_want_kind(t, value, CCAM_J_STRING);
+                } else if (ccam_string_is(t, key, "instructions")) {
+                    code = value;
+                    ccam_want_kind(t, value, CCAM_J_ARRAY);
+                    ccam_want_elements(t, value, CCAM_J_OBJECT);
+                } else {
+                    ccam_note(t, CCAM_UNKNOWN_FIELD, t.start[key]);
+                }
+                key = t.next[value];
+            }
+            if (name < 0 || registers < 0 || parameters < 0 || result < 0 || code < 0) {
+                ccam_missing(t, object);
+            }
+        }
+        p.f_name.push(name);
+        p.f_registers.push(registers);
+        p.f_parameters.push(parameters);
+        p.f_return.push(result);
+        p.f_code.push(code);
+        object = t.next[object];
+    }
+}
+
+// ---- numbers (I02 section 3) ------------------------------------------------------------------
+
+struct CCAMNumber {
+    Tainted int error;    // 0, CCAM_NONINTEGRAL_NUMBER or CCAM_NUMBER_RANGE
+    Tainted int value;
+}
+
+// The exact value of the number at an entry. Its digits, without the point, are d0 d1 ...; `point`
+// is how many of them stand before the decimal point once the exponent is applied, so the value is
+// an integer exactly when the last digit that is not 0 stands before the point. The exponent is
+// capped far above the longest token, which changes no answer.
+private CCAMNumber ccam_number(CCAMTape t, Tainted int entry) {
+    Tainted int at = t.start[entry];
+    Tainted int stop = t.end[entry];
+    Tainted bool negative = false;
+    if (ccam_peek(t, at) == 45) {
+        negative = true;
+        at += 1;
+    }
+    Tainted int digits = at;
+    Tainted int point = -1;
+    Tainted int first = -1;
+    Tainted int last = -1;
+    Tainted int count = 0;
+    Tainted bool significand = true;
+    while (at < stop && significand) {
+        Tainted int c = ccam_peek(t, at);
+        if (c == 46) {
+            point = count;
+        } else if (c == 101 || c == 69) {
+            significand = false;
+        } else {
+            if (c != 48) {
+                last = count;
+                if (first < 0) { first = count; }
+            }
+            count += 1;
+        }
+        at += 1;
+    }
+    if (first < 0) { return new CCAMNumber{error: 0, value: 0}; }
+    Tainted int written_point = count;
+    if (point >= 0) { written_point = point; }
+    Tainted int exponent = 0;
+    Tainted bool exponent_negative = false;
+    while (at < stop) {
+        Tainted int c = ccam_peek(t, at);
+        if (c == 45) {
+            exponent_negative = true;
+        } else if (c != 43 && exponent < 1000000) {
+            exponent = exponent * 10 + (c - 48);
+        }
+        at += 1;
+    }
+    point = written_point + exponent;
+    if (exponent_negative) { point = written_point - exponent; }
+    if (point - first > 19) { return new CCAMNumber{error: CCAM_NUMBER_RANGE, value: 0}; }
+    if (point <= last) { return new CCAMNumber{error: CCAM_NONINTEGRAL_NUMBER, value: 0}; }
+    // At most 19 digits, added up below zero so that the least value needs no special case.
+    Tainted int value = 0;
+    for (int k = 0; k < point - first; k += 1) {
+        Tainted int digit = 0;
+        Tainted int index = first + k;
+        if (index < count) {
+            Tainted int place = digits + index;
+            if (index >= written_point) { place += 1; }
+            digit = ccam_peek(t, place) - 48;
+        }
+        if (value < (CCAM_I64_MIN + digit) / 10) { return new CCAMNumber{error: CCAM_NUMBER_RANGE, value: 0}; }
+        value = value * 10 - digit;
+    }
+    if (negative) { return new CCAMNumber{error: 0, value: value}; }
+    if (value == CCAM_I64_MIN) { return new CCAMNumber{error: CCAM_NUMBER_RANGE, value: 0}; }
+    return new CCAMNumber{error: 0, value: -value};
+}
+
+// Reads the number at an entry into the tape (step 6), as an index (0..2^63-1) or any int.
+private void ccam_read_number(CCAMTape t, Tainted int entry, bool index) {
+    CCAMNumber n = ccam_number(t, entry);
+    if (n.error != 0) {
+        ccam_note(t, n.error, t.start[entry]);
+    } else if (index && n.value < 0) {
+        ccam_note(t, CCAM_NUMBER_RANGE, t.start[entry]);
+    } else {
+        t.number[entry] = n.value;
+    }
+}
+
+// ---- step 5: names, types, signatures and the shape of each instruction ------------------------
+
+private Tainted int ccam_type_tag(CCAMTape t, Tainted int entry) {
+    if (ccam_string_is(t, entry, "int")) { return CCAM_TYPE_INT; }
+    if (ccam_string_is(t, entry, "bool")) { return CCAM_TYPE_BOOL; }
+    return 0;
+}
+
+private Tainted int ccam_return_tag(CCAMTape t, Tainted int entry) {
+    if (ccam_string_is(t, entry, "int")) { return CCAM_RETURN_INT; }
+    if (ccam_string_is(t, entry, "bool")) { return CCAM_RETURN_BOOL; }
+    if (ccam_string_is(t, entry, "void")) { return CCAM_RETURN_VOID; }
+    return 0;
+}
+
+// The operation a string names, or 0. EMIT_BYTES is not in CCAM v0.1, so no document names it.
+private Tainted int ccam_operation(CCAMTape t, Tainted int entry) {
+    if (ccam_string_is(t, entry, "const_i")) { return CCAM_OP_CONST_I; }
+    if (ccam_string_is(t, entry, "const_b")) { return CCAM_OP_CONST_B; }
+    if (ccam_string_is(t, entry, "move")) { return CCAM_OP_MOVE; }
+    if (ccam_string_is(t, entry, "add_i")) { return CCAM_OP_ADD_I; }
+    if (ccam_string_is(t, entry, "sub_i")) { return CCAM_OP_SUB_I; }
+    if (ccam_string_is(t, entry, "mul_i")) { return CCAM_OP_MUL_I; }
+    if (ccam_string_is(t, entry, "div_i")) { return CCAM_OP_DIV_I; }
+    if (ccam_string_is(t, entry, "rem_i")) { return CCAM_OP_REM_I; }
+    if (ccam_string_is(t, entry, "eq_i")) { return CCAM_OP_EQ_I; }
+    if (ccam_string_is(t, entry, "lt_i")) { return CCAM_OP_LT_I; }
+    if (ccam_string_is(t, entry, "not_b")) { return CCAM_OP_NOT_B; }
+    if (ccam_string_is(t, entry, "jump")) { return CCAM_OP_JUMP; }
+    if (ccam_string_is(t, entry, "branch")) { return CCAM_OP_BRANCH; }
+    if (ccam_string_is(t, entry, "call")) { return CCAM_OP_CALL; }
+    if (ccam_string_is(t, entry, "ret")) { return CCAM_OP_RET; }
+    if (ccam_string_is(t, entry, "ret_void")) { return CCAM_OP_RET_VOID; }
+    if (ccam_string_is(t, entry, "trap")) { return CCAM_OP_TRAP; }
+    return 0;
+}
+
+private Tainted bool ccam_is_arithmetic(Tainted int op) {
+    return op >= CCAM_OP_ADD_I && op <= CCAM_OP_REM_I;
+}
+
+private Tainted bool ccam_is_comparison(Tainted int op) {
+    return op == CCAM_OP_EQ_I || op == CCAM_OP_LT_I;
+}
+
+// Which operand of an operation a key names: 1, 2 or 3, or 0 for none.
+private Tainted int ccam_slot(CCAMTape t, Tainted int key, Tainted int op) {
+    if (op == CCAM_OP_JUMP) {
+        if (ccam_string_is(t, key, "target")) { return 1; }
+        return 0;
+    }
+    if (op == CCAM_OP_BRANCH) {
+        if (ccam_string_is(t, key, "cond")) { return 1; }
+        if (ccam_string_is(t, key, "if_true")) { return 2; }
+        if (ccam_string_is(t, key, "if_false")) { return 3; }
+        return 0;
+    }
+    if (op == CCAM_OP_RET) {
+        if (ccam_string_is(t, key, "src")) { return 1; }
+        return 0;
+    }
+    if (op == CCAM_OP_RET_VOID) { return 0; }
+    if (op == CCAM_OP_TRAP) {
+        if (ccam_string_is(t, key, "reason")) { return 1; }
+        return 0;
+    }
+    if (ccam_string_is(t, key, "dst")) { return 1; }
+    if (op == CCAM_OP_CONST_I || op == CCAM_OP_CONST_B) {
+        if (ccam_string_is(t, key, "value")) { return 2; }
+        return 0;
+    }
+    if (op == CCAM_OP_MOVE || op == CCAM_OP_NOT_B) {
+        if (ccam_string_is(t, key, "src")) { return 2; }
+        return 0;
+    }
+    if (op == CCAM_OP_CALL) {
+        if (ccam_string_is(t, key, "function")) { return 2; }
+        if (ccam_string_is(t, key, "args")) { return 3; }
+        return 0;
+    }
+    if (ccam_string_is(t, key, "lhs")) { return 2; }
+    if (ccam_string_is(t, key, "rhs")) { return 3; }
+    return 0;
+}
+
+private Tainted int ccam_slot_count(Tainted int op) {
+    if (op == CCAM_OP_RET_VOID) { return 0; }
+    if (op == CCAM_OP_JUMP || op == CCAM_OP_RET || op == CCAM_OP_TRAP) { return 1; }
+    if (op == CCAM_OP_CONST_I || op == CCAM_OP_CONST_B || op == CCAM_OP_MOVE || op == CCAM_OP_NOT_B) { return 2; }
+    return 3;
+}
+
+// Checks the JSON type of one operand. Every operand is a number except these.
+private void ccam_check_operand_kind(CCAMTape t, Tainted int entry, Tainted int op, Tainted int slot) {
+    if (op == CCAM_OP_CONST_B && slot == 2) {
+        if (t.kind[entry] != CCAM_J_TRUE) { ccam_want_kind(t, entry, CCAM_J_FALSE); }
+    } else if (op == CCAM_OP_TRAP || (op == CCAM_OP_CALL && slot == 2)) {
+        ccam_want_kind(t, entry, CCAM_J_STRING);
+    } else if (op == CCAM_OP_CALL && slot == 3) {
+        ccam_want_kind(t, entry, CCAM_J_ARRAY);
+        ccam_want_elements(t, entry, CCAM_J_NUMBER);
+    } else if (op != CCAM_OP_CALL || slot != 1 || t.kind[entry] != CCAM_J_NULL) {
+        ccam_want_kind(t, entry, CCAM_J_NUMBER);
+    }
+}
+
+private void ccam_step_instruction(CCAMTape t, CCAMLayout p, Tainted int object) {
+    Tainted int op = 0;
+    Tainted int op_token = -1;
+    Tainted int key = object + 1;
+    while (key < t.next[object]) {
+        if (ccam_string_is(t, key, "op")) { op_token = key + 1; }
+        key = t.next[key + 1];
+    }
+    Tainted int a = -1;
+    Tainted int b = -1;
+    Tainted int c = -1;
+    if (op_token < 0) {
+        ccam_missing(t, object);
+    } else if (t.kind[op_token] != CCAM_J_STRING) {
+        ccam_note(t, CCAM_WRONG_TYPE, t.start[op_token]);
+    } else {
+        op = ccam_operation(t, op_token);
+        if (op == 0) { ccam_note(t, CCAM_UNKNOWN_OP, t.start[op_token]); }
+    }
+    if (op != 0) {
+        key = object + 1;
+        while (key < t.next[object]) {
+            if (key + 1 != op_token) {
+                Tainted int slot = ccam_slot(t, key, op);
+                if (slot == 0) {
+                    ccam_note(t, CCAM_UNKNOWN_FIELD, t.start[key]);
+                } else {
+                    ccam_check_operand_kind(t, key + 1, op, slot);
+                    if (slot == 1) { a = key + 1; }
+                    if (slot == 2) { b = key + 1; }
+                    if (slot == 3) { c = key + 1; }
+                }
+            }
+            key = t.next[key + 1];
+        }
+        Tainted int slots = ccam_slot_count(op);
+        if ((slots >= 1 && a < 0) || (slots >= 2 && b < 0) || (slots >= 3 && c < 0)) { ccam_missing(t, object); }
+    }
+    p.i_op.push(op);
+    p.i_object.push(object);
+    p.i_op_token.push(op_token);
+    p.i_a.push(a);
+    p.i_b.push(b);
+    p.i_c.push(c);
+}
+
+private void ccam_step_name(CCAMTape t, Tainted int name) {
+    if (t.size[name] == 0 || t.size[name] > t.limits.name_bytes) {
+        ccam_note(t, CCAM_INVALID_NAME, t.start[name]);
+        return;
+    }
+    for (int i = 0; i < t.size[name]; i += 1) {
+        if (ccam_string_byte(t, name, i) == 0) {
+            ccam_note(t, CCAM_INVALID_NAME, t.start[name]);
+            return;
+        }
+    }
+}
+
+// Whether function a comes before function b: by name, then by position.
+private Tainted bool ccam_name_before(CCAMTape t, CCAMLayout p, Tainted int a, Tainted int b) {
+    Tainted int order = ccam_compare_strings(t, p.f_name[a], p.f_name[b]);
+    if (order == 0) { return a < b; }
+    return order < 0;
+}
+
+// Sorts the functions by name into p.order with a merge sort, so that no choice of names makes
+// finding duplicates or callees slow.
+private void ccam_sort_names(CCAMTape t, CCAMLayout p) {
+    Tainted int n = p.f_name.len();
+    List<Tainted int> spare = new List<Tainted int>();
+    for (int i = 0; i < n; i += 1) {
+        p.order.push(i);
+        spare.push(i);
+    }
+    Tainted int width = 1;
+    while (width < n) {
+        Tainted int low = 0;
+        while (low < n) {
+            Tainted int middle = low + width;
+            if (middle > n) { middle = n; }
+            Tainted int high = middle + width;
+            if (high > n) { high = n; }
+            Tainted int left = low;
+            Tainted int right = middle;
+            Tainted int out = low;
+            while (out < high) {
+                Tainted bool take_left = left < middle;
+                if (left < middle && right < high) {
+                    take_left = ccam_name_before(t, p, p.order[left], p.order[right]);
+                }
+                if (take_left) {
+                    spare[out] = p.order[left];
+                    left += 1;
+                } else {
+                    spare[out] = p.order[right];
+                    right += 1;
+                }
+                out += 1;
+            }
+            low = high;
+        }
+        for (int i = 0; i < n; i += 1) { p.order[i] = spare[i]; }
+        width = width + width;
+    }
+}
+
+// The function with the name at an entry, or -1.
+private Tainted int ccam_find_function(CCAMTape t, CCAMLayout p, Tainted int name) {
+    Tainted int low = 0;
+    Tainted int high = p.order.len();
+    while (low < high) {
+        Tainted int middle = (low + high) / 2;
+        Tainted int order = ccam_compare_strings(t, p.f_name[p.order[middle]], name);
+        if (order == 0) { return p.order[middle]; }
+        if (order < 0) { low = middle + 1; } else { high = middle; }
+    }
+    return -1;
+}
+
+private void ccam_step_types(CCAMTape t, CCAMLayout p) {
+    for (int i = 0; i < t.entries; i += 1) { p.r_tag.push(0); }
+    for (int f = 0; f < p.f_name.len(); f += 1) {
+        ccam_step_name(t, p.f_name[f]);
+        Tainted int array = p.f_registers[f];
+        Tainted int element = array + 1;
+        while (element < t.next[array]) {
+            Tainted int tag = ccam_type_tag(t, element);
+            if (tag == 0) { ccam_note(t, CCAM_UNKNOWN_TYPE_TAG, t.start[element]); }
+            p.r_tag[element] = tag;
+            element += 1;
+        }
+        CCAMNumber parameters = ccam_number(t, p.f_parameters[f]);
+        if (parameters.error == 0 && parameters.value > t.size[array]) {
+            ccam_note(t, CCAM_INVALID_SIGNATURE, t.start[p.f_parameters[f]]);
+        }
+        Tainted int result = ccam_return_tag(t, p.f_return[f]);
+        if (result == 0) { ccam_note(t, CCAM_UNKNOWN_TYPE_TAG, t.start[p.f_return[f]]); }
+        p.f_return_type.push(result);
+        p.f_first.push(p.i_op.len());
+        Tainted int object = p.f_code[f] + 1;
+        while (object < t.next[p.f_code[f]]) {
+            ccam_step_instruction(t, p, object);
+            object = t.next[object];
+        }
+    }
+    ccam_sort_names(t, p);
+    for (int i = 1; i < p.order.len(); i += 1) {
+        Tainted int name = p.f_name[p.order[i]];
+        if (ccam_compare_strings(t, p.f_name[p.order[i - 1]], name) == 0) {
+            ccam_note(t, CCAM_DUPLICATE_FUNCTION, t.start[name]);
+        }
+    }
+}
+
+// ---- step 6: every number ---------------------------------------------------------------------
+
+private void ccam_step_numbers(CCAMTape t, CCAMLayout p) {
+    for (int f = 0; f < p.f_name.len(); f += 1) { ccam_read_number(t, p.f_parameters[f], true); }
+    for (int i = 0; i < p.i_op.len(); i += 1) {
+        Tainted int op = p.i_op[i];
+        if (op != CCAM_OP_RET_VOID && t.kind[p.i_a[i]] == CCAM_J_NUMBER) { ccam_read_number(t, p.i_a[i], true); }
+        if (ccam_slot_count(op) >= 2 && t.kind[p.i_b[i]] == CCAM_J_NUMBER) {
+            if (op == CCAM_OP_CONST_I) {
+                ccam_read_number(t, p.i_b[i], false);
+            } else {
+                ccam_read_number(t, p.i_b[i], true);
+            }
+        }
+        if (op == CCAM_OP_CALL) {
+            Tainted int argument = p.i_c[i] + 1;
+            while (argument < t.next[p.i_c[i]]) {
+                ccam_read_number(t, argument, true);
+                argument += 1;
+            }
+        } else if (ccam_slot_count(op) >= 3) {
+            ccam_read_number(t, p.i_c[i], true);
+        }
+    }
+}
+
+// ---- step 7: the entry function ---------------------------------------------------------------
+
+private Tainted int ccam_step_entry(CCAMTape t, CCAMLayout p) {
+    Tainted int entry = ccam_find_function(t, p, p.entry);
+    if (entry < 0 || t.number[p.f_parameters[entry]] != 0 || p.f_return_type[entry] == CCAM_RETURN_BOOL) {
+        ccam_note(t, CCAM_INVALID_ENTRY, t.start[p.entry]);
+    }
+    return entry;
+}
+
+// ---- step 8: registers, targets, calls and returns ----------------------------------------------
+
+// The type of the register an operand names, or 0 with invalid_register noted.
+private Tainted int ccam_operand(CCAMTape t, CCAMLayout p, Tainted int f, Tainted int entry) {
+    if (t.number[entry] >= t.size[p.f_registers[f]]) {
+        ccam_note(t, CCAM_INVALID_REGISTER, t.start[entry]);
+        return 0;
+    }
+    return p.r_tag[p.f_registers[f] + 1 + t.number[entry]];
+}
+
+private void ccam_want_operand(CCAMTape t, CCAMLayout p, Tainted int f, Tainted int entry, int type) {
+    Tainted int found = ccam_operand(t, p, f, entry);
+    if (found != 0 && found != type) { ccam_note(t, CCAM_OPERAND_TYPE, t.start[entry]); }
+}
+
+private void ccam_want_target(CCAMTape t, CCAMLayout p, Tainted int f, Tainted int entry) {
+    if (t.number[entry] >= t.size[p.f_code[f]]) { ccam_note(t, CCAM_INVALID_TARGET, t.start[entry]); }
+}
+
+private void ccam_step_call(CCAMTape t, CCAMLayout p, Tainted int f, Tainted int i) {
+    Tainted int args = p.i_c[i];
+    Tainted int destination = p.i_a[i];
+    Tainted int written = -1;
+    if (t.kind[destination] != CCAM_J_NULL) { written = ccam_operand(t, p, f, destination); }
+    Tainted int callee = ccam_find_function(t, p, p.i_b[i]);
+    if (callee < 0) { ccam_note(t, CCAM_UNKNOWN_CALLEE, t.start[p.i_b[i]]); }
+    if (callee >= 0) {
+        if (t.size[args] != t.number[p.f_parameters[callee]]) { ccam_note(t, CCAM_CALL_ARITY, t.start[args]); }
+        // A return tag of int or bool is the register tag of the same type.
+        Tainted int result = p.f_return_type[callee];
+        if (result == CCAM_RETURN_VOID) { result = -1; }
+        if (written != 0 && written != result) { ccam_note(t, CCAM_INVALID_DESTINATION, t.start[destination]); }
+    }
+    for (int k = 0; k < t.size[args]; k += 1) {
+        Tainted int type = ccam_operand(t, p, f, args + 1 + k);
+        if (callee >= 0 && k < t.number[p.f_parameters[callee]] && type != 0 &&
+            type != p.r_tag[p.f_registers[callee] + 1 + k]) {
+            ccam_note(t, CCAM_CALL_TYPE, t.start[args + 1 + k]);
+        }
+    }
+}
+
+// Whether a trap reason matches [a-z][a-z0-9_]{0,63}.
+private Tainted bool ccam_reason_ok(CCAMTape t, Tainted int entry) {
+    if (t.size[entry] == 0 || t.size[entry] > 64) { return false; }
+    for (int i = 0; i < t.size[entry]; i += 1) {
+        Tainted int c = ccam_string_byte(t, entry, i);
+        if (!((c >= 97 && c <= 122) || (i > 0 && (ccam_is_digit(c) || c == 95)))) { return false; }
+    }
+    return true;
+}
+
+private void ccam_step_operands(CCAMTape t, CCAMLayout p, Tainted int f, Tainted int i) {
+    Tainted int op = p.i_op[i];
+    Tainted int a = p.i_a[i];
+    Tainted int b = p.i_b[i];
+    Tainted int c = p.i_c[i];
+    if (op == CCAM_OP_CONST_I) {
+        ccam_want_operand(t, p, f, a, CCAM_TYPE_INT);
+    } else if (op == CCAM_OP_CONST_B) {
+        ccam_want_operand(t, p, f, a, CCAM_TYPE_BOOL);
+    } else if (op == CCAM_OP_MOVE) {
+        Tainted int to = ccam_operand(t, p, f, a);
+        Tainted int moved = ccam_operand(t, p, f, b);
+        if (to != 0 && moved != 0 && to != moved) { ccam_note(t, CCAM_OPERAND_TYPE, t.start[b]); }
+    } else if (ccam_is_arithmetic(op) || ccam_is_comparison(op)) {
+        if (ccam_is_comparison(op)) {
+            ccam_want_operand(t, p, f, a, CCAM_TYPE_BOOL);
+        } else {
+            ccam_want_operand(t, p, f, a, CCAM_TYPE_INT);
+        }
+        ccam_want_operand(t, p, f, b, CCAM_TYPE_INT);
+        ccam_want_operand(t, p, f, c, CCAM_TYPE_INT);
+    } else if (op == CCAM_OP_NOT_B) {
+        ccam_want_operand(t, p, f, a, CCAM_TYPE_BOOL);
+        ccam_want_operand(t, p, f, b, CCAM_TYPE_BOOL);
+    } else if (op == CCAM_OP_JUMP) {
+        ccam_want_target(t, p, f, a);
+    } else if (op == CCAM_OP_BRANCH) {
+        ccam_want_operand(t, p, f, a, CCAM_TYPE_BOOL);
+        ccam_want_target(t, p, f, b);
+        ccam_want_target(t, p, f, c);
+    } else if (op == CCAM_OP_CALL) {
+        ccam_step_call(t, p, f, i);
+    } else if (op == CCAM_OP_RET) {
+        Tainted int returned = ccam_operand(t, p, f, a);
+        if (returned != 0 && returned != p.f_return_type[f]) { ccam_note(t, CCAM_RETURN_TYPE, t.start[a]); }
+    } else if (op == CCAM_OP_RET_VOID) {
+        if (p.f_return_type[f] != CCAM_RETURN_VOID) { ccam_note(t, CCAM_RETURN_TYPE, t.start[p.i_op_token[i]]); }
+    } else if (!ccam_reason_ok(t, a)) {
+        ccam_note(t, CCAM_INVALID_TRAP_REASON, t.start[a]);
+    }
+}
+
+private Tainted int ccam_code_length(CCAMTape t, CCAMLayout p, Tainted int f) {
+    return t.size[p.f_code[f]];
+}
+
+private void ccam_step_references(CCAMTape t, CCAMLayout p) {
+    for (int f = 0; f < p.f_name.len(); f += 1) {
+        for (int k = 0; k < ccam_code_length(t, p, f); k += 1) {
+            ccam_step_operands(t, p, f, p.f_first[f] + k);
+        }
+    }
+}
+
+// ---- step 9: no function runs off its end ---------------------------------------------------------
+
+private void ccam_step_flow(CCAMTape t, CCAMLayout p) {
+    List<Tainted bool> reached = new List<Tainted bool>();
+    List<Tainted int> work = new List<Tainted int>();
+    for (int i = 0; i < p.i_op.len(); i += 1) { reached.push(false); }
+    Tainted int done = 0;
+    for (int f = 0; f < p.f_name.len(); f += 1) {
+        Tainted int first = p.f_first[f];
+        Tainted int stop = first + ccam_code_length(t, p, f);
+        if (first == stop) {
+            ccam_note(t, CCAM_FALL_THROUGH, t.start[p.f_code[f]]);
+        } else {
+            reached[first] = true;
+            work.push(first);
+        }
+        // Each instruction is added at most once.
+        while (done < work.len()) {
+            Tainted int i = work[done];
+            done += 1;
+            Tainted int op = p.i_op[i];
+            Tainted int one = -1;
+            Tainted int two = -1;
+            if (op == CCAM_OP_JUMP) {
+                one = first + t.number[p.i_a[i]];
+            } else if (op == CCAM_OP_BRANCH) {
+                one = first + t.number[p.i_b[i]];
+                two = first + t.number[p.i_c[i]];
+            } else if (op != CCAM_OP_RET && op != CCAM_OP_RET_VOID && op != CCAM_OP_TRAP) {
+                one = i + 1;
+                if (one == stop) {
+                    ccam_note(t, CCAM_FALL_THROUGH, t.start[p.i_object[i]]);
+                    one = -1;
+                }
+            }
+            if (one >= 0 && !reached[one]) {
+                reached[one] = true;
+                work.push(one);
+            }
+            if (two >= 0 && !reached[two]) {
+                reached[two] = true;
+                work.push(two);
+            }
+        }
+    }
+}
+
+// ---- step 10: the whole program's limits, then the program -----------------------------------------
+
+private void ccam_step_limits(CCAMTape t, CCAMLayout p) {
+    // Each total is at most the number of bytes in the document, so none can overflow.
+    Tainted int names = 0;
+    Tainted int registers = 0;
+    Tainted int arguments = 0;
+    Tainted bool wide = false;
+    for (int f = 0; f < p.f_name.len(); f += 1) {
+        names += t.size[p.f_name[f]];
+        registers += t.size[p.f_registers[f]];
+        if (t.size[p.f_registers[f]] > t.limits.function_registers) { wide = true; }
+    }
+    for (int i = 0; i < p.i_op.len(); i += 1) {
+        if (p.i_op[i] == CCAM_OP_CALL) { arguments += t.size[p.i_c[i]]; }
+    }
+    if (p.f_name.len() > t.limits.functions) {
+        ccam_note(t, CCAM_FUNCTION_LIMIT, -1);
+    } else if (names > t.limits.total_name_bytes) {
+        ccam_note(t, CCAM_NAME_LIMIT, -1);
+    } else if (wide || registers > t.limits.registers) {
+        ccam_note(t, CCAM_REGISTER_LIMIT, -1);
+    } else if (arguments > t.limits.arguments) {
+        ccam_note(t, CCAM_ARGUMENT_LIMIT, -1);
+    } else if (p.i_op.len() > t.limits.instructions) {
+        ccam_note(t, CCAM_INSTRUCTION_LIMIT, -1);
+    }
+}
+
+// The one place where a number from the document becomes a plain int: through a validator, after
+// every step has checked it.
+private int ccam_decode_plain(Tainted int n) {
+    if (let v = validate_range(int_to_str(n), CCAM_I64_MIN, CCAM_I64_MAX)) { return v; }
+    assert(false);
+    return 0;
+}
+
+private Tainted ccam_decoded_text(CCAMTape t, Tainted int entry) {
+    if (t.from[entry] < 0) { return text_part(t.text, t.start[entry] + 1, t.end[entry] - 1); }
+    Tainted out = taint("");
+    for (int i = 0; i < t.size[entry]; i += 1) { out = out + taint_char(ccam_string_byte(t, entry, i)); }
+    return out;
+}
+
+private string ccam_decode_reason(CCAMTape t, Tainted int entry) {
+    if (let reason = validate_ident(ccam_decoded_text(t, entry))) { return reason; }
+    assert(false);
+    return "";
+}
+
+private int ccam_plain_number(CCAMTape t, Tainted int entry) {
+    return ccam_decode_plain(t.number[entry]);
+}
+
+private CCAMInstruction ccam_build_instruction(CCAMTape t, CCAMLayout p, Tainted int i) {
+    int op = ccam_decode_plain(p.i_op[i]);
+    CCAMInstruction out = ccam_instruction(op);
+    Tainted int a = p.i_a[i];
+    Tainted int b = p.i_b[i];
+    Tainted int c = p.i_c[i];
+    if (op == CCAM_OP_CONST_I) {
+        out.dst = ccam_plain_number(t, a);
+        out.int_value = ccam_plain_number(t, b);
+    } else if (op == CCAM_OP_CONST_B) {
+        out.dst = ccam_plain_number(t, a);
+        out.bool_value = ccam_decode_plain(t.kind[b]) == CCAM_J_TRUE;
+    } else if (op == CCAM_OP_MOVE) {
+        out.dst = ccam_plain_number(t, a);
+        out.src = ccam_plain_number(t, b);
+    } else if (op == CCAM_OP_NOT_B) {
+        out.dst = ccam_plain_number(t, a);
+        out.lhs = ccam_plain_number(t, b);
+    } else if (op == CCAM_OP_JUMP) {
+        out.target = ccam_plain_number(t, a);
+    } else if (op == CCAM_OP_BRANCH) {
+        out.lhs = ccam_plain_number(t, a);
+        out.if_true = ccam_plain_number(t, b);
+        out.if_false = ccam_plain_number(t, c);
+    } else if (op == CCAM_OP_RET) {
+        out.lhs = ccam_plain_number(t, a);
+    } else if (op == CCAM_OP_TRAP) {
+        out.reason = ccam_decode_reason(t, a);
+    } else if (op != CCAM_OP_CALL && op != CCAM_OP_RET_VOID) {
+        out.dst = ccam_plain_number(t, a);
+        out.lhs = ccam_plain_number(t, b);
+        out.rhs = ccam_plain_number(t, c);
+    }
+    return out;
+}
+
+private CCAMCallSite ccam_build_call(CCAMTape t, CCAMLayout p, Tainted int i, int position) {
+    List<int> arguments = new List<int>();
+    int count = ccam_decode_plain(t.size[p.i_c[i]]);
+    for (int k = 0; k < count; k += 1) { arguments.push(ccam_plain_number(t, p.i_c[i] + 1 + k)); }
+    int callee = ccam_decode_plain(ccam_find_function(t, p, p.i_b[i]));
+    bool written = ccam_decode_plain(t.kind[p.i_a[i]]) == CCAM_J_NUMBER;
+    int destination = -1;
+    if (written) { destination = ccam_plain_number(t, p.i_a[i]); }
+    return new CCAMCallSite{
+        instruction_index: position,
+        callee_index: callee,
+        argument_registers: arguments,
+        destination_register: destination,
+        has_destination: written
+    };
+}
+
+private CCAMFunction ccam_build_function(CCAMTape t, CCAMLayout p, int f) {
+    List<int> types = new List<int>();
+    int registers = ccam_decode_plain(t.size[p.f_registers[f]]);
+    for (int r = 0; r < registers; r += 1) { types.push(ccam_decode_plain(p.r_tag[p.f_registers[f] + 1 + r])); }
+    List<CCAMInstruction> code = new List<CCAMInstruction>();
+    List<CCAMCallSite> calls = new List<CCAMCallSite>();
+    int length = ccam_decode_plain(ccam_code_length(t, p, f));
+    for (int k = 0; k < length; k += 1) {
+        CCAMInstruction instruction = ccam_build_instruction(t, p, p.f_first[f] + k);
+        code.push(instruction);
+        if (instruction.op == CCAM_OP_CALL) { calls.push(ccam_build_call(t, p, p.f_first[f] + k, k)); }
+    }
+    return new CCAMFunction{
+        name: "f" + int_to_str(f),
+        register_types: types,
+        parameter_count: ccam_plain_number(t, p.f_parameters[f]),
+        return_type: ccam_decode_plain(p.f_return_type[f]),
+        instructions: code,
+        call_sites: calls
+    };
+}
+
+private CCAMDecodeResult ccam_refuse(CCAMTape t) {
+    return new CCAMDecodeResult{
+        category: ccam_decode_plain(t.error),
+        offset: t.error_at,
+        functions: new List<CCAMFunction>(),
+        names: new List<Tainted>(),
+        entry: -1
+    };
+}
+
+export CCAMDecodeResult ccam_decode_within(Tainted document, CCAMDecodeLimits asked) {
+    CCAMDecodeLimits most = ccam_decode_limits();
+    CCAMDecodeLimits limits = new CCAMDecodeLimits{
+        document_bytes: ccam_lower_limit(asked.document_bytes, most.document_bytes),
+        depth: ccam_lower_limit(asked.depth, most.depth),
+        string_bytes: ccam_lower_limit(asked.string_bytes, most.string_bytes),
+        members: ccam_lower_limit(asked.members, most.members),
+        elements: ccam_lower_limit(asked.elements, most.elements),
+        tokens: ccam_lower_limit(asked.tokens, most.tokens),
+        number_bytes: ccam_lower_limit(asked.number_bytes, most.number_bytes),
+        functions: ccam_lower_limit(asked.functions, most.functions),
+        name_bytes: ccam_lower_limit(asked.name_bytes, most.name_bytes),
+        total_name_bytes: ccam_lower_limit(asked.total_name_bytes, most.total_name_bytes),
+        function_registers: ccam_lower_limit(asked.function_registers, most.function_registers),
+        registers: ccam_lower_limit(asked.registers, most.registers),
+        arguments: ccam_lower_limit(asked.arguments, most.arguments),
+        instructions: ccam_lower_limit(asked.instructions, most.instructions)
+    };
+    CCAMTape t = new CCAMTape{
+        text: document, length: document.len(), pos: 0, limits: limits,
+        kind: new List<Tainted int>(), start: new List<Tainted int>(), end: new List<Tainted int>(),
+        next: new List<Tainted int>(), size: new List<Tainted int>(), from: new List<Tainted int>(),
+        number: new List<Tainted int>(), decoded: new List<Tainted int>(),
+        entries: 0, tokens: 0, error: 0, error_at: 0
+    };
+    CCAMLayout p = new CCAMLayout{
+        entry: -1, functions: -1,
+        f_name: new List<Tainted int>(), f_registers: new List<Tainted int>(),
+        f_parameters: new List<Tainted int>(), f_return: new List<Tainted int>(),
+        f_code: new List<Tainted int>(), f_first: new List<Tainted int>(),
+        f_return_type: new List<Tainted int>(),
+        i_op: new List<Tainted int>(), i_object: new List<Tainted int>(), i_op_token: new List<Tainted int>(),
+        i_a: new List<Tainted int>(), i_b: new List<Tainted int>(), i_c: new List<Tainted int>(),
+        order: new List<Tainted int>(), r_tag: new List<Tainted int>()
+    };
+    if (t.length > limits.document_bytes) {
+        ccam_note(t, CCAM_DOCUMENT_LIMIT, -1);
+        return ccam_refuse(t);
+    }
+    ccam_scan(t);
+    if (t.error != 0) { return ccam_refuse(t); }
+    ccam_step_program(t, p);
+    if (t.error != 0) { return ccam_refuse(t); }
+    ccam_step_functions(t, p);
+    if (t.error != 0) { return ccam_refuse(t); }
+    ccam_step_types(t, p);
+    if (t.error != 0) { return ccam_refuse(t); }
+    ccam_step_numbers(t, p);
+    if (t.error != 0) { return ccam_refuse(t); }
+    Tainted int entry = ccam_step_entry(t, p);
+    if (t.error != 0) { return ccam_refuse(t); }
+    ccam_step_references(t, p);
+    if (t.error != 0) { return ccam_refuse(t); }
+    ccam_step_flow(t, p);
+    if (t.error != 0) { return ccam_refuse(t); }
+    ccam_step_limits(t, p);
+    if (t.error != 0) { return ccam_refuse(t); }
+    List<CCAMFunction> functions = new List<CCAMFunction>();
+    List<Tainted> names = new List<Tainted>();
+    int count = ccam_decode_plain(p.f_name.len());
+    for (int f = 0; f < count; f += 1) {
+        functions.push(ccam_build_function(t, p, f));
+        names.push(ccam_decoded_text(t, p.f_name[f]));
+    }
+    return new CCAMDecodeResult{
+        category: CCAM_DECODE_OK, offset: -1, functions: functions, names: names,
+        entry: ccam_decode_plain(entry)
+    };
+}
+
+export CCAMDecodeResult ccam_decode(Tainted document) {
+    return ccam_decode_within(document, ccam_decode_limits());
+}

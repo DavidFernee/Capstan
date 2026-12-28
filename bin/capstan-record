@@ -1,0 +1,289 @@
+#!/usr/bin/env python3
+# capstan-record: run a native image that reports its result as a record on descriptor 3, and give
+# that result, or say that there is none (interface I03, programme/native-compiler/G1-WP3-I03-CONTRACT.md).
+#
+#   capstan-record --binding RECORD [--deadline MS] IMAGE
+#   capstan-record --functions FILE --max-steps N [--deadline MS] IMAGE
+#
+# RECORD is the image's binding record (bin/capstan-test native --direct --direct-record --binding,
+# docs/architecture/CCAM-BINDING.md). It names the image by digest, so another image is refused, and
+# it gives the function table and the step limit. Without one:
+# FILE is the function table of the program the image was built from, one line per function in
+# order: its number of instructions, a space, and its name's bytes in hexadecimal. N is the step
+# limit the image was built with. MS is the wall-clock deadline, 5000 unless given, 1 to 3600000.
+#
+# One line on standard output, and the exit status:
+#   0  {"result": "return", "steps": S, "value": V, ...}, "return_void" without a value, or
+#      {"result": "trap", "code": C, "function": F, "pc": P, "detail": D, "steps": S, ...}
+#   1  {"no_result": CATEGORY, ...}, the first of I03 section 6's checks to fail
+#   2  nothing: the launcher itself could not do its work, with the reason on standard error
+# Every line on standard output has the image's sha256: the digest of the bytes that were run,
+# which are read once into sealed memory and executed from there.
+#
+# What the image is given (I03 section 5.1): an empty file of its own on descriptor 3, in memory
+# and without a name, which the kernel stops at 1,136 bytes; /dev/null on descriptors 0 to 2; no
+# other descriptor, no argument and no environment. So the descriptors of bin/capstan-launch, which
+# passes a program directories from descriptor 4 up, never meet the record's: a record image is
+# given no directory, and capstan-launch leaves descriptor 3 alone.
+#
+# The deadline is set before the process starts. At the deadline the process group is killed and
+# the record is not read. The record is read only after the process ended by itself with status 0
+# and the kernel has sealed the file against every later write. The deadline is wall time, not
+# fuel: running out of steps is a trap in a record, never "no result", and the other way round.
+#
+# Limit: a process that the image starts and moves to another session is not found and killed. It
+# cannot change the record, and an image of the native backend's direct profile starts none.
+#
+# Linux only, as the images are.
+import os
+import sys
+
+if not (sys.flags.isolated and sys.flags.no_site):
+    # As bin/capstan-launch: run again isolated, before anything else is done.
+    os.execv(sys.executable, [sys.executable, "-I", "-S", os.path.abspath(__file__)] + sys.argv[1:])
+
+import fcntl
+import hashlib
+import importlib.util
+import json
+import re
+import resource
+import select
+import signal
+import struct
+import time
+
+HEADER = struct.Struct("<8sHHIqQIIII")
+MAX_NAME, MAX_DETAIL = 1024, 64
+MAX_RECORD = HEADER.size + MAX_NAME + MAX_DETAIL
+MAX_IMAGE = 256 << 20
+MAX_TABLE = 16 << 20
+MAX_FUNCTIONS = 4096
+MAX_STEPS = 10_000_000
+NONE = 0xFFFFFFFF
+TRAPS = {1: "integer_overflow", 2: "division_by_zero", 6: "step_limit_exceeded",
+         7: "call_depth_exceeded", 8: "explicit_trap"}
+
+
+class NoResult(Exception):
+    """No result exists; the argument is I03's category."""
+
+
+def fail(msg):
+    sys.stderr.write("capstan-record: %s\n" % msg)
+    sys.exit(2)
+
+
+def decode(record, functions, max_steps):
+    """The result a record states, checked in I03 section 6's order (steps 2 to 6)."""
+    if not HEADER.size <= len(record) <= MAX_RECORD:
+        raise NoResult("record_size")
+    magic, version, kind, code, value, steps, function, pc, name_len, detail_len = HEADER.unpack_from(record)
+    if (magic != b"CCAMRES\0" or version != 1 or name_len > MAX_NAME or detail_len > MAX_DETAIL
+            or len(record) != HEADER.size + name_len + detail_len):
+        raise NoResult("record_framing")
+    name = record[HEADER.size:HEADER.size + name_len]
+    detail = record[HEADER.size + name_len:]
+    if kind not in (0, 1, 2):
+        raise NoResult("unsupported_kind")
+    if kind != 2:
+        if (code, function, pc, name_len, detail_len) != (0, NONE, NONE, 0, 0) or (kind == 1 and value != 0):
+            raise NoResult("return_fields")
+        if not 1 <= steps <= max_steps:
+            raise NoResult("step_count")
+        return {"result": "return", "value": value, "steps": steps} if kind == 0 else {"result": "return_void", "steps": steps}
+    if code not in TRAPS or value != 0 or not name or (code != 8 and detail):
+        raise NoResult("trap_fields")
+    if (function >= len(functions) or name != functions[function][1] or pc >= functions[function][0]
+            or (code == 8 and not re.fullmatch(rb"[a-z][a-z0-9_]{0,63}", detail))):
+        raise NoResult("trap_binding")
+    if steps > max_steps:
+        raise NoResult("step_count")
+    return {"result": "trap", "code": TRAPS[code], "function": function, "pc": pc,
+            "detail": detail.decode("ascii"), "steps": steps}
+
+
+def read_whole(path, most, what):
+    try:
+        with open(path, "rb") as f:
+            data = f.read(most + 1)
+    except OSError as e:
+        fail("cannot read %s (%s)" % (what, e.strerror))
+    if len(data) > most:
+        fail("%s is over %d bytes" % (what, most))
+    return data
+
+
+def read_functions(path):
+    lines = read_whole(path, MAX_TABLE, "the function table").split(b"\n")
+    if lines[-1] == b"":
+        lines.pop()
+    table = []
+    for line in lines:
+        found = re.fullmatch(rb"([1-9][0-9]{0,6}) ((?:[0-9a-f]{2}){1,1024})", line)
+        if not found:
+            fail("line %d of the function table is malformed" % (len(table) + 1))
+        table.append((int(found[1]), bytes.fromhex(found[2].decode())))
+    if not 1 <= len(table) <= MAX_FUNCTIONS:
+        fail("the function table must have 1 to %d functions" % MAX_FUNCTIONS)
+    return table
+
+
+def read_binding(path):
+    """(record, function table, step limit) of a binding record whose own digests agree."""
+    tool = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools", "ccam_binding.py")
+    spec = importlib.util.spec_from_file_location("ccam_binding", tool)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    try:
+        record = module.read_published(path)
+    except (module.Refused, OSError) as e:
+        fail("the binding record is refused: %s" % e)
+    if not record["budget"]["reports_record"]:
+        fail("the binding record is of an image that reports no record (build it with --direct-record)")
+    table = [(len(f["instructions"]), f["name"].encode("ascii")) for f in record["ccam"]["functions"]]
+    return module, record, table, record["budget"]["max_steps"]
+
+
+def memory_file(name):
+    flags = os.MFD_CLOEXEC | os.MFD_ALLOW_SEALING
+    try:
+        return os.memfd_create(name, flags | 0x10)    # MFD_EXEC, wanted by some systems since Linux 6.3
+    except OSError:
+        return os.memfd_create(name, flags)
+
+
+def seal(fd):
+    """Makes the file's bytes final. Refused while anything can still write through a mapping."""
+    # F_ADD_SEALS with F_SEAL_SEAL, _SHRINK, _GROW and _WRITE, which some builds of Python do not name.
+    fcntl.fcntl(fd, 1033, 1 | 2 | 4 | 8)
+
+
+def child(image, sink, report):
+    """After fork: becomes the image, or writes the reason to `report` and ends."""
+    try:
+        os.setsid()
+        null = os.open(os.devnull, os.O_RDWR)
+        # Copies above everything first, so that no number is overwritten while it is still needed.
+        high = [fcntl.fcntl(fd, fcntl.F_DUPFD, 64) for fd in (null, null, null, sink, report, image)]
+        for number, fd in enumerate(high):
+            os.dup2(fd, number, inheritable=number < 4)
+        os.closerange(6, resource.getrlimit(resource.RLIMIT_NOFILE)[1] if
+                      resource.getrlimit(resource.RLIMIT_NOFILE)[1] != resource.RLIM_INFINITY else 1 << 20)
+        resource.setrlimit(resource.RLIMIT_FSIZE, (MAX_RECORD, MAX_RECORD))
+        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+        resource.setrlimit(resource.RLIMIT_NPROC, (0, 0))
+        for number in (signal.SIGPIPE, signal.SIGXFSZ, signal.SIGINT):
+            signal.signal(number, signal.SIG_DFL)
+        os.execve(5, ["capstan-record-image"], {})
+    except OSError as e:
+        try:
+            os.write(4, (e.strerror or "error").encode())
+        except OSError:
+            pass
+    finally:
+        os._exit(127)
+
+
+def run(image_bytes, deadline_ms):
+    """Runs the image. Gives the sink's bytes if the process ended by itself in time with status 0."""
+    image = memory_file("capstan-image")
+    view = memoryview(image_bytes)
+    while view:
+        view = view[os.write(image, view):]
+    os.fchmod(image, 0o500)
+    seal(image)
+    sink = memory_file("capstan-record")
+    failure, report = os.pipe2(os.O_CLOEXEC)
+    deadline = time.monotonic() + deadline_ms / 1000
+    pid = os.fork()
+    if pid == 0:
+        child(image, sink, report)
+    status, sealed = None, False
+    try:
+        os.close(report)
+        process = os.pidfd_open(pid)
+        wait = select.poll()
+        wait.register(process, select.POLLIN)
+        while True:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                break
+            if wait.poll(left * 1000) and time.monotonic() < deadline:
+                _, status = os.waitpid(pid, 0)
+                # Before anything it left behind is killed: whoever still has the file mapped for
+                # writing makes this fail, each time, and not only when the kill is slow.
+                try:
+                    seal(sink)
+                    sealed = True
+                except OSError:
+                    pass
+                break
+    finally:
+        # The group goes with its leader, whichever way the leader ended.
+        try:
+            os.killpg(pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+        if status is None:
+            try:
+                os.kill(pid, signal.SIGKILL)
+                os.waitpid(pid, 0)
+            except (ProcessLookupError, ChildProcessError):
+                pass
+    if status is None:
+        raise NoResult("abnormal_termination")
+    reason = os.read(failure, 200)
+    if reason:
+        fail("cannot run the image (%s)" % reason.decode("utf-8", "replace"))
+    if not os.WIFEXITED(status) or os.WEXITSTATUS(status) != 0:
+        raise NoResult("abnormal_termination")
+    if not sealed:
+        raise NoResult("abnormal_termination")
+    return os.pread(sink, MAX_RECORD + 1, 0)
+
+
+def main(argv):
+    options = {}
+    while argv and argv[0] in ("--binding", "--functions", "--max-steps", "--deadline"):
+        if len(argv) < 2 or argv[0] in options:
+            fail("%s needs one value, once" % argv[0])
+        options[argv[0]] = argv[1]
+        argv = argv[2:]
+    given = set(options) - {"--deadline"}
+    if len(argv) != 1 or argv[0].startswith("-") or given not in ({"--binding"}, {"--functions", "--max-steps"}):
+        fail("usage: capstan-record (--binding RECORD | --functions FILE --max-steps N) [--deadline MS] IMAGE")
+
+    def number(option, normal, low, high):
+        text = options.get(option, normal)
+        if not re.fullmatch(r"[0-9]{1,8}", text) or not low <= int(text) <= high:
+            fail("%s must be %d to %d" % (option, low, high))
+        return int(text)
+
+    deadline_ms = number("--deadline", "5000", 1, 3600000)
+    image = read_whole(argv[0], MAX_IMAGE, "the image")
+    if "--binding" in options:
+        module, bound, functions, max_steps = read_binding(options["--binding"])
+        if module.image_entry("published-image", image) != bound["published"]:
+            fail("the image is not the one the binding record names")
+    else:
+        max_steps = number("--max-steps", "", 0, MAX_STEPS)
+        functions = read_functions(options["--functions"])
+    answer = {}
+    try:
+        answer = decode(run(image, deadline_ms), functions, max_steps)
+        code = 0
+    except NoResult as e:
+        answer = {"no_result": str(e)}
+        code = 1
+    except OSError as e:
+        fail("cannot run the image (%s)" % e.strerror)
+    answer["image_sha256"] = hashlib.sha256(image).hexdigest()
+    if "--binding" in options:
+        answer["binding_sha256"] = bound["binding_sha256"]
+    print(json.dumps(answer, sort_keys=True))
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

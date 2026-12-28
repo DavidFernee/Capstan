@@ -107,6 +107,7 @@ PRIV_DEPENDENCIES = lib/std/core.cap \
                   verification/ccam_aggregate_u16.cap \
                   verification/ccam_aggregate_u32.cap \
                   verification/ccam_aggregate_u64.cap \
+                  verification/ccam_binding.cap \
                   verification/ccam_calls.cap \
                   verification/ccam_core.cap \
                   verification/ccam_direct_elf.cap \

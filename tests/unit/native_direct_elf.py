@@ -282,6 +282,7 @@ def compare_ccam_vectors(capstan, directory):
         "loop-at-branch": ("step_limit_exceeded", 6, 2, ""),
         "fuel-before-explicit-trap": ("step_limit_exceeded", 3, 4, ""),
         "explicit-trap": ("explicit_trap", 4, 4, "chosen_stop"),
+        "one-byte-reason": ("explicit_trap", 4, 4, "x"),
         "max-record": ("explicit_trap", 4, 4, "t" * 64),
     }
     expected_value = {"min-remainder": 0, "full-width-return": -(1 << 63)}

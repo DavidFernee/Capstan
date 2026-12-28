@@ -781,6 +781,13 @@ else
   bad "CCAM multi-function evaluator" "$out"
 fi
 
+section "Capstan-native verification: CCAM v0.1 JSON decoder (interface I02)"
+if out="$($PY "$ROOT/tests/test_ccam_decode.py" 2>&1)"; then
+  ok "$out"
+else
+  bad "CCAM JSON decoder" "$out"
+fi
+
 section "Capstan-native verification: CCAM v0.2-M validator (managed profile)"
 if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m.cap" "$ROOT/verification/ccam_m_validate_tests.cap" 2>&1)"; then
   ok "v0.2-M descriptors, register types, closed instructions, entry and manifest, undecided constructs rejected"
@@ -1270,6 +1277,22 @@ if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
     ok "direct CCAM ELF executes and preserves full-width results and arithmetic traps"
   else
     bad "direct CCAM ELF execution" "$out"
+  fi
+  if out="$($PY "$ROOT/tests/unit/ccam_scalar_vectors.py" "$ROOT" 2>&1)"; then
+    ok "$out"
+  else
+    bad "source vectors of the scalar profile (I01)" "$out"
+  fi
+  if out="$($PY "$ROOT/tests/tools/record_launcher.py" "$ROOT" "$ROOT/bin/capstan-test" 2>&1)"; then
+    ok "$out"
+  else
+    bad "launcher of result records (I03)" "$out"
+  fi
+  # A direct image is published only with a record of what it was made from, every digest computed twice (X12).
+  if out="$($PY "$ROOT/tests/tools/ccam_binding.py" "$ROOT" "$ROOT/bin/capstan-test" 2>&1)"; then
+    ok "$out"
+  else
+    bad "binding records of direct images (I07)" "$out"
   fi
 fi
 
@@ -2551,6 +2574,11 @@ open(p, "wb").write(b)
 PYEOF
         if "$tmp/nchk" "$tmp/capnm.bad" >/dev/null 2>&1; then bad "native_check" "accepted a tampered executable ($patch)"; vfail=1; fi
       done
+      # The work one image can ask for is bounded (I06 G11), and the data minimum is the emitter's.
+      if work="$($PY "$ROOT/tests/native/check_work.py" "$tmp/nchk" 2>&1)"; then ok "$work"; else bad "native_check work limit" "$work"; fi
+      # Each field, table and map line changed in turn (I06 N07 to N14).
+      if images="$($PY "$ROOT/tests/native/check_image.py" "$tmp/nchk" "$tmp/capnm" "$tmp/capnm.sym" 2>&1)"; then ok "$images"; else bad "native_check image vectors" "$images"; fi
+      if jumps="$($PY "$ROOT/tests/native/rel32_boundaries.py" "$tmp/capnm" 2>&1)"; then ok "$jumps"; else bad "native calls and jumps" "$jumps"; fi
       (( vfail )) || ok "native_check independently validates the native executables (${out#ok: }); tampered images are rejected"
     else bad "native_check" "build failed"; fi
     # N4: the native compiler compiles itself natively, and that reproduces itself exactly.

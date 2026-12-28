@@ -74,7 +74,7 @@ if [[ "$cmd" == lsp ]]; then
   [[ -x "$LSP" ]] || make -s -C "$ROOT" "$LSP_TARGET" >&2
   exec "$LSP" --stdlib "$ROOT/lib/std" "$@"
 fi
-files=(); flags=(); out=""; workspace_root=""; direct=0; x64=0; direct_steps=(); direct_record=(); direct_aggregate=0; progargs=()
+files=(); flags=(); out=""; workspace_root=""; direct=0; x64=0; direct_steps=(); direct_record=(); direct_aggregate=0; binding_out=""; progargs=()
 batch=0; dry_run=0; debugger=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -95,6 +95,9 @@ while [[ $# -gt 0 ]]; do
     --direct-steps)
       [[ $# -ge 2 ]] || { echo "capstan native: --direct-steps requires a budget" >&2; exit 2; }
       direct_steps=("$1" "$2"); shift 2 ;;
+    --binding)
+      [[ $# -ge 2 ]] || { echo "capstan native: --binding requires a file name" >&2; exit 2; }
+      binding_out="$2"; shift 2 ;;
     --release|--strict|--keep-checks) flags+=("$1"); shift ;;
     --seachest-tests|--privileged-tests)
       if [[ "$TEST_TOOLCHAIN" != 1 ]]; then
@@ -136,6 +139,11 @@ fi
 
 if [[ -n "${direct_record[0]-}" && ( "$cmd" != "native" || "$direct" -eq 0 ) ]]; then
   echo "capstan: --direct-record requires native --direct" >&2
+  exit 2
+fi
+
+if [[ -n "$binding_out" && ( "$cmd" != "native" || "$direct" -eq 0 || "$direct_aggregate" -gt 0 ) ]]; then
+  echo "capstan: --binding is supported only by native --direct without --direct-aggregate" >&2
   exit 2
 fi
 
@@ -366,6 +374,7 @@ GDB
       "$ROOT/verification/ccam_lowering.cap" \
       "$ROOT/verification/ccam_native_x64.cap" \
       "$ROOT/verification/ccam_direct_elf.cap" \
+      "$ROOT/verification/ccam_binding.cap" \
       "$ROOT/tools/native_driver.cap"
     fi
     "${LINK[@]}" $CFLAGS "$tmp/native-driver.c" -o "$tmp/native-driver"
@@ -394,17 +403,26 @@ GDB
     done
     if [[ "$direct" -gt 0 ]]; then
       output_tmp="$(mktemp -d -- "$out.XXXXXXXX")"
+      binding=(--binding "$output_tmp/binding.json")
+      if [[ "$direct_aggregate" -gt 0 ]]; then binding=(); fi    # its machine has no CCAM v0.1 program to bind
       "${LAUNCH[@]}" "$tmp/native-driver" --root "$workspace_root" -o "$output_tmp/program" --direct \
+        ${binding[@]+"${binding[@]}"} \
         ${direct_steps[@]+"${direct_steps[@]}"} ${direct_record[@]+"${direct_record[@]}"} \
         ${flags[@]+"${flags[@]}"} ${native_files[@]+"${native_files[@]}"}
       chmod 700 -- "$output_tmp/program"
-      # The ASLR and DEP start-up check (decision 17): the image gets
+      # The binding record ties the image to its source, imports, options, checker, profile, CCAM
+      # program and budget. Every digest in it is computed again here, and nothing is published if one
+      # differs. The same step adds the ASLR and DEP start-up check (decision 17): the image gets
       # runtime/capstan_startup_x64.s's code as its entry point, and is kept only if it has it.
-      if ! python3 -I -S "$ROOT/tools/ccam_startup.py" wrap "$output_tmp/program"; then
+      publish=("$ROOT/tools/ccam_binding.py" publish "$output_tmp/binding.json" --root "$workspace_root"
+               --compiler "$ROOT/build/capstanc.bin" "$output_tmp/program")
+      if [[ "$direct_aggregate" -gt 0 ]]; then publish=("$ROOT/tools/ccam_startup.py" wrap "$output_tmp/program"); fi
+      if ! python3 -I -S "${publish[@]}"; then
         echo "capstan: no executable was produced" >&2
         exit 1
       fi
       check_output --ccam "$output_tmp/program"
+      if [[ -n "$binding_out" ]]; then mv -fT -- "$output_tmp/binding.json" "$binding_out"; fi
       mv -fT -- "$output_tmp/program" "$out"
       exit 0
     fi
