@@ -1,15 +1,17 @@
 // The small project that Anchor opens in the pilot, and sample answers about it. No assistant wrote
 // these answers: they show what happens to a good one and to a bad one.
 
-export const int SAMPLE_FILES = 4;
+export const int SAMPLE_FILES = 5;
 export string sample_name(int n) {
     if (n == 0) { return "main.cap"; } if (n == 1) { return "tides.cap"; } if (n == 2) { return "clock.cap"; }
-    return "visitors.cap";
+    if (n == 3) { return "visitors.cap"; }
+    return "settings.cap";
 }
 export string sample_text(int n) {
     if (n == 0) { return "// Prints the tide clock.\nimport \"tides.cap\";\nimport \"clock.cap\";\nimport \"visitors.cap\";\n\nint main() {\n    High last = new High{at: 540, deep: 295};\n    println($\"High tide in {face(700, last)}\");\n    greet(taint(\"a friend\"));\n    return 0;\n}"; }
     if (n == 1) { return "// Minutes from one high tide to the next, near enough.\nexport const int TIDE = 745;\n\n// A high tide, in minutes since midnight, and how deep it was, in centimetres.\nexport struct High {\n    int at;\n    int deep;\n}\n\n// Minutes until the next high tide.\nexport int until_high(int now, High last) {\n    int gone = now - last.at;\n    return TIDE - gone;\n}\n\ntest \"just after high tide\" {\n    High noon = new High{at: 720, deep: 310};\n    assert(until_high(725, noon) == 740);\n}"; }
     if (n == 2) { return "import \"tides.cap\";\n\n// The words on the clock’s face, such as 1 h 5 min.\nexport string face(int now, High last) {\n    int left = until_high(now, last);\n    return $\"{left / 60} h {left % 60} min\";\n}\n\ntest \"an hour and a bit\" {\n    High noon = new High{at: 720, deep: 310};\n    assert(face(1400, noon) == \"1 h 5 min\");\n}"; }
+    if (n == 4) { return SAMPLE_SCREEN; }
     return "// Somebody typed this name, so it is untrusted until it is made safe.\nexport void greet(Tainted name) {\n    println(\"Welcome aboard, \" + name);\n}";
 }
 
@@ -36,3 +38,6 @@ export string sample_answer(int kind, Tainted lines, bool again) {
     if (words) { return "Leaves the hours out when there are none.\n// The words on the clock’s face, such as 1 h 5 min.\nexport string face(int now, High last) {\n    int left = until_high(now, last);\n    if (left < 60) { return $\"{left} min\"; }\n    return $\"{left / 60} h {left % 60} min\";\n}"; }
     return "";
 }
+
+// A screen, for the designer.
+const string SAMPLE_SCREEN = "import \"shroud.cap\";\n\n// The tide clock’s settings. Press Design to see them, and to change them there.\nexport View settings(Tainted harbour, bool dark, Tainted int brightness) {\n    return column().spacing(14).padding(20).align(ALIGN_START, ALIGN_STRETCH)\n        .add(text(\"Tide clock\").font_size(22).bold())\n        .add(text(\"Your harbour\"))\n        .add(text_field(\"harbour\", harbour, \"Such as Queenscliff\").label(\"Your harbour\"))\n        .add(divider())\n        .add(toggle_switch(\"Dark at night\", dark, \"dark\"))\n        .add(text(\"Brightness\"))\n        .add(slider(brightness, 0, 100, \"brightness\").label(\"Brightness\"))\n        .add(checkbox(\"Ring a bell at high tide\", true, \"bell\"))\n        .add(row().spacing(8)\n            .add(spacer())\n            .add(button(\"Cancel\", \"cancel\"))\n            .add(button(\"Save\", \"save\").accent()));\n}";

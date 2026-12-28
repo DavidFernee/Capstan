@@ -1,0 +1,437 @@
+// Anchor's designer: a screen of a program as it will look, beside its code. Shroud itself draws it, from what
+// lib/anchor/design.cap reads in the code, and whatever is done here is done to the code: there is no other copy.
+// Which part is chosen is where the caret is, so the two always point at the same thing.
+
+export const int ACT_DESIGN = 126;             // DESIGN_
+export const int ACT_PART = 127;               // choose this part
+export const int ACT_NEW_PART = 128;           // MAKE_: put a new one in, by what is chosen
+export const int ACT_PART_DO = 129;            // PART_
+export const int ACT_SET = 130;                // property * 10 + SET_
+export const int BOX_PART = 13;                // a property that is typed
+
+export const int DESIGN_TURN = 0;              // show it, or not
+export const int DESIGN_DARK = 1;
+export const int DESIGN_SIZE = 2;
+export const int DESIGN_NEXT = 3;              // the next screen of this file
+export const int DESIGN_ASK = 4;               // the assistant beside it
+export const int DESIGN_SET = 5;               // or what can be set
+
+export const int PART_UP = 0;
+export const int PART_DOWN = 1;
+export const int PART_DROP = 2;
+export const int PART_HOLDER = 3;              // choose what it is in
+
+const int SET_OPEN = 0;
+const int SET_LESS = 1;
+const int SET_MORE = 2;
+const int SET_NEXT = 3;
+const int SET_SHOW = 4;                        // where it is in the code
+
+export const int POINT_PULL = 5;               // pressed, and may be pulled away
+export const int POINT_PULLING = 6;
+export const int POINT_PUT = 7;
+export const int POINT_LEAVE = 8;              // let go of without a place
+
+struct Frame { int part; int x; int y; int w; int h; }
+// Frames are kept as five numbers each, so that drawing them again makes nothing new.
+void put_frame(Studio u, List<int> l, int part, int x, int y, int w, int h) { l.push(part); l.push(x); l.push(y); l.push(w); l.push(h); if (l.len() > u.most) { u.most = l.len(); u.made += 1; } }
+Frame frame_in(List<int> l, int i) { return new Frame{part: l[i], x: l[i + 1], y: l[i + 2], w: l[i + 3], h: l[i + 4]}; }
+export struct Studio {
+    bool on;
+    bool dark;
+    bool asking;                               // the assistant shows where the chosen part does
+    bool wide;                                 // as on a computer, or as on a phone
+    int file;                                  // what the draft was read from
+    int version;
+    List<Draft> drafts;                        // the one that shows, or none
+    List<int> frames;                        // where its parts were drawn, in the window's points, the outer before the inner
+    List<int> chips;                         // the new parts that can be pulled in
+    int made;                                  // one more each time a drawing made something that stays, for a display that drops what a drawing makes
+    int most;                                  // the longest these two lists have been
+    int pull;                                  // a part, or -2 - MAKE_, or -1
+    bool pulled;
+    int px;
+    int py;
+    int into;                                  // where it would go
+    int at;
+    int row;                                   // the property that is open, or -1
+    Tainted typed;
+    int typed_caret;
+    int pic_top;
+    int pic_deep;
+    int seen;                                  // the part the picture was last rolled to
+    int parts_top;
+    int parts_deep;
+    int props_top;
+    int props_deep;
+    int shown;                                 // the part whose properties were shown last
+}
+export Studio new_studio() { return new Studio{on: false, dark: false, asking: false, wide: false, file: -1, version: 0, drafts: new List<Draft>(), frames: new List<int>(), chips: new List<int>(), made: 0, most: 0, pull: -1, pulled: false, px: 0, py: 0, into: -1, at: 0, row: -1, typed: taint(""), typed_caret: -1, pic_top: 0, pic_deep: 0, seen: -1, parts_top: 0, parts_deep: 0, props_top: 0, props_deep: 0, shown: -1}; }
+
+// ---- what shows ------------------------------------------------------------------------------
+
+// Asked for with each change, so that drawing seldom has to.
+export void studio_moved(Desk d) { if (d.work.studio.on) { read_studio(d.work); all_rows(d); } }
+// Reads the screen that the caret is in, or the one that showed before, if anything has changed since.
+void read_studio(Work k) {
+    Studio t = k.studio; Doc c = k.doc(); int first = -1;
+    if (t.file == k.file && t.drafts.len() > 0) { first = t.drafts[0].first; if (t.version == c.version && c.line >= first && c.line < first + t.drafts[0].starts.len()) { return; } }
+    List<int> l = screens_in(c); int best = -1; for (int i = 0; i < l.len(); i += 1) { if (l[i] <= c.line || best < 0) { best = l[i]; } }
+    if (t.file == k.file && t.version == c.version && best == first) { return; }
+    t.file = k.file; t.version = c.version; t.drafts.clear(); t.made += 1; if (best >= 0) { t.drafts.push(read_draft(c, best)); }
+}
+Draft? the_draft(Work k) { if (!k.studio.on) { return none; } read_studio(k); if (k.studio.drafts.len() == 0) { return none; } return k.studio.drafts[0]; }
+export int chosen_part(Work k, Draft d) { Doc c = k.doc(); int p = part_at(d, c.line, c.col); if (p < 0) { return d.root; } return p; }
+export bool designing(Work k) { return k.studio.on; }
+
+string part_title(int make) {
+    if (make == MAKE_TEXT) { return "Text"; } if (make == MAKE_USER_TEXT) { return "Untrusted text"; } if (make == MAKE_BUTTON) { return "Button"; } if (make == MAKE_ROW) { return "Row"; } if (make == MAKE_COLUMN) { return "Column"; } if (make == MAKE_STACK) { return "Stack"; }
+    if (make == MAKE_SPACER) { return "Space"; } if (make == MAKE_CHECKBOX) { return "Tick box"; } if (make == MAKE_RADIO) { return "Option"; } if (make == MAKE_SWITCH) { return "Switch"; } if (make == MAKE_FIELD) { return "Text field"; } if (make == MAKE_PASSWORD) { return "Password field"; }
+    if (make == MAKE_SLIDER) { return "Slider"; } if (make == MAKE_PROGRESS) { return "Progress bar"; } if (make == MAKE_DIVIDER) { return "Dividing line"; } if (make == MAKE_BOX) { return "Box"; } if (make == MAKE_SCROLL) { return "Scrolling area"; }
+    return "Code";
+}
+string why_said(int why) {
+    if (why == WHY_LONG) { return "That is more than one file or line may hold. Nothing was changed."; } if (why == WHY_WHERE) { return "Choose where it goes first."; } if (why == WHY_HOLDER) { return "Only a row, a column or a stack holds other parts."; }
+    if (why == WHY_ROOT) { return "This holds the whole screen, so it stays."; } if (why == WHY_SCROLL) { return "A scrolling area needs what is in it. Change it in the code."; } if (why == WHY_NAMED) { return "It is made in a line of its own, under a name. Change it in the code."; }
+    if (why == WHY_INSIDE) { return "It can’t go inside itself."; } if (why == WHY_CALLS) { return "It calls a function, and moving it could change what the program does. Move it in the code."; }
+    return "The picture can’t change this code. Do it in the code.";
+}
+// What a part is called in the list of them: what it is, and its words if it has any.
+Tainted part_words(Draft d, int i) {
+    Part p = d.parts[i]; int a = 0; if (p.make == MAKE_FIELD || p.make == MAKE_PASSWORD) { a = 2; }
+    if (p.make == MAKE_CODE) { return cut(d, new Span{from: p.from, to: least(p.to, p.from + 40)}); }
+    if (a >= p.args.len() || p.make == MAKE_SLIDER || p.make == MAKE_PROGRESS || p.make == MAKE_SCROLL) { return taint(""); }
+    return span_says(d, p.args[a]).text;
+}
+
+// ---- properties ------------------------------------------------------------------------------
+
+const int PROP_TEXT = 0;
+const int PROP_NUMBER = 1;
+const int PROP_YES = 2;                        // true or false
+const int PROP_FLAG = 3;                       // said, as .bold(), or not
+const int PROP_PICK = 4;                       // one of a few
+// Where in the code it is said: argument `arg` of the view itself, or of what follows it under the name `turn`.
+struct Prop { string name; int kind; int arg; string turn; string picks; }
+Prop prop(string name, int kind, int arg, string turn, string picks) { return new Prop{name: name, kind: kind, arg: arg, turn: turn, picks: picks}; }
+const string PICK_MAIN = " ALIGN_START ALIGN_CENTER ALIGN_END ALIGN_BETWEEN ";
+const string PICK_CROSS = " ALIGN_START ALIGN_CENTER ALIGN_END ALIGN_STRETCH ";
+const string PICK_STYLE = " accent subtle danger ";
+const string PICK_COLOR = " hex_rgb(0x12303B) hex_rgb(0xA23B1E) hex_rgb(0x1C7550) hex_rgb(0x1B4F9C) hex_rgb(0x6A7F86) hex_rgb(0xFFFFFF) hex_rgb(0xDCE8E4) hex_rgb(0xFBE3A6) ";
+string color_name(int k) { if (k == 0) { return "Navy"; } if (k == 1) { return "Rust"; } if (k == 2) { return "Green"; } if (k == 3) { return "Blue"; } if (k == 4) { return "Grey"; } if (k == 5) { return "White"; } if (k == 6) { return "Pale green"; } if (k == 7) { return "Sand"; } return "From the theme"; }
+List<Prop> props_of(int make) {
+    List<Prop> l = new List<Prop>(); if (make == MAKE_CODE) { return l; }
+    bool control = make == MAKE_BUTTON || make == MAKE_CHECKBOX || make == MAKE_RADIO || make == MAKE_SWITCH; bool field_ = make == MAKE_FIELD || make == MAKE_PASSWORD; bool slides = make == MAKE_SLIDER || make == MAKE_PROGRESS; bool words = make == MAKE_TEXT || make == MAKE_USER_TEXT;
+    if (words || control) { l.push(prop("Words", PROP_TEXT, 0, "", "")); }
+    if (field_) { l.push(prop("Hint in it", PROP_TEXT, 2, "", "")); }
+    if (field_ || slides) { l.push(prop("Label", PROP_TEXT, 0, "label", "")); }
+    if (words) { l.push(prop("Size", PROP_NUMBER, 0, "font_size", "")); l.push(prop("Bold", PROP_FLAG, 0, "bold", "")); l.push(prop("Colour", PROP_PICK, 0, "foreground", PICK_COLOR)); }
+    if (make == MAKE_BUTTON) { l.push(prop("Look", PROP_PICK, -1, "", PICK_STYLE)); }
+    if (make == MAKE_CHECKBOX || make == MAKE_RADIO || make == MAKE_SWITCH) { l.push(prop("On", PROP_YES, 1, "", "")); }
+    if (slides) { l.push(prop("Value", PROP_NUMBER, 0, "", "")); l.push(prop("Least", PROP_NUMBER, 1, "", "")); l.push(prop("Most", PROP_NUMBER, 2, "", "")); }
+    if (make == MAKE_BUTTON) { l.push(prop("Sends", PROP_TEXT, 1, "", "")); } if (make == MAKE_CHECKBOX || make == MAKE_RADIO || make == MAKE_SWITCH) { l.push(prop("Sends", PROP_TEXT, 2, "", "")); } if (field_) { l.push(prop("Sends", PROP_TEXT, 0, "", "")); } if (make == MAKE_SLIDER) { l.push(prop("Sends", PROP_TEXT, 3, "", "")); }
+    if (make == MAKE_ROW || make == MAKE_COLUMN) { l.push(prop("Space between", PROP_NUMBER, 0, "spacing", "")); }
+    if (holds_parts(make) || make == MAKE_BOX) { l.push(prop("Space inside", PROP_NUMBER, 0, "padding", "")); }
+    if (make == MAKE_ROW || make == MAKE_COLUMN) { l.push(prop("Along", PROP_PICK, 0, "align", PICK_MAIN)); l.push(prop("Across", PROP_PICK, 1, "align", PICK_CROSS)); }
+    if (holds_parts(make) || make == MAKE_BOX) { l.push(prop("Background", PROP_PICK, 0, "background", PICK_COLOR)); l.push(prop("Round corners", PROP_NUMBER, 0, "corner_radius", "")); }
+    if (make != MAKE_DIVIDER && make != MAKE_SPACER) { l.push(prop("Width", PROP_NUMBER, 0, "width", "")); l.push(prop("Height", PROP_NUMBER, 0, "height", "")); }
+    l.push(prop("Share of spare room", PROP_NUMBER, 0, "grow", ""));
+    if (control || field_ || make == MAKE_SLIDER) { l.push(prop("Can’t be used", PROP_YES, 0, "disabled", "")); }
+    return l;
+}
+string pick_name(Prop q, int k) {
+    if (q.picks == PICK_COLOR) { return color_name(k); } if (q.picks == PICK_STYLE) { if (k == 0) { return "The main one"; } if (k == 1) { return "Quiet"; } if (k == 2) { return "Dangerous"; } return "Plain"; }
+    if (k == 0) { return "At the start"; } if (k == 1) { return "In the middle"; } if (k == 2) { return "At the end"; } if (k == 3) { if (q.picks == PICK_MAIN) { return "Spread out"; } return "Full width"; } return "As usual";
+}
+// Where the code says it, or none.
+Span? prop_span(Part p, Prop q) {
+    if (q.turn == "") { if (q.arg >= 0 && q.arg < p.args.len()) { return p.args[q.arg]; } return none; }
+    int k = turn_named(p, q.turn); if (k < 0) { return none; } if (q.arg >= p.turns[k].args.len()) { return none; } return p.turns[k].args[q.arg];
+}
+// Which of the few it is, or -1; -2 where only the program knows.
+int prop_pick(Draft d, Part p, Prop q) {
+    if (q.picks == PICK_STYLE) { int best = -1; int last = -1; for (int k = 0; k < 3; k += 1) { int t = turn_named(p, word_number(PICK_STYLE, k)); if (t > last) { last = t; best = k; } } return best; }
+    if (let s = prop_span(p, q)) { Says v = span_says(d, s); if (v.kind != SAYS_NUMBER) { return -2; }
+        for (int k = 0; word_number(q.picks, k) != ""; k += 1) { string w = word_number(q.picks, k); Tainted int n = k; if (k == 3 && q.picks == PICK_MAIN) { n = 4; } if (q.picks == PICK_COLOR) { n = pick_color(w); } if (v.n == n) { return k; } }
+        if (v.n < 0) { return -1; } return -2;
+    }
+    return -1;
+}
+int pick_color(string w) { int v = 0; for (int i = 10; i < 16; i += 1) { int c = w.at(i); if (c < 58) { v = v * 16 + c - 48; } else { v = v * 16 + c - 55; } } return hex_rgb(v); }
+
+// ---- changing the code -----------------------------------------------------------------------
+
+// Puts a change into the file, in as few lines as differ. Says whether anything was changed.
+bool put_change(Desk d, Draft t, Change e, bool typing) {
+    Work k = d.work; all_rows(d); if (!can_edit(d)) { return false; }
+    k.told = ""; if (e.why != WHY_NONE) { k.told = why_said(e.why); return false; }
+    int n = how_many(e.lines); if (n == 0) { return false; }
+    Doc c = k.doc(); int gone = t.starts.len(); int a = 0; while (a < gone && a < n) { if (t.lines[a] != e.lines[a]) { break; } a += 1; }
+    if (a == n && a == gone) { return false; }
+    int z = 0; while (z < gone - a && z < n - a) { if (t.lines[gone - 1 - z] != e.lines[n - 1 - z]) { break; } z += 1; }
+    List<Tainted> came = new List<Tainted>(); for (int i = a; i < n - z; i += 1) { came.push(e.lines[i]); }
+    if (!c.put(t.first + a, gone - a - z, came, BY_PERSON, e.line, e.col, typing)) { k.told = why_said(WHY_LONG); return false; }
+    quiet(k); changed(d); keep_seen(d); read_studio(k); return true;
+}
+// The part that Shroud’s check names, by its place among the views: r, then the number of the child at each step.
+int part_at_fault(Draft t, int part, string id, Tainted fault) {
+    if (text_contains(fault, taint(" " + id + " "))) { return part; }
+    for (int i = 0; i < t.parts[part].kids.len(); i += 1) { int p = part_at_fault(t, t.parts[part].kids[i], $"{id}.{i}", fault); if (p >= 0) { return p; } }
+    return -1;
+}
+void choose_part(Desk d, Draft t, int i) { Work k = d.work; if (i < 0 || i >= t.parts.len()) { return; } int from = t.parts[i].from; k.doc().go(t.first + line_of(t, from), col_of(t, from), false); quiet(k); keep_seen(d); all_rows(d); }
+export void close_prop(Work k) { k.studio.row = -1; k.studio.typed = taint(""); k.studio.typed_caret = -1; }
+
+Change say_prop(Draft t, int part, Prop q, string code) { return say_prop_in(t, part, q, taint(code)); }
+Change say_prop_in(Draft t, int part, Prop q, Tainted code) {
+    Part p = t.parts[part]; if (q.turn == "") { return set_arg(t, part, q.arg, code); }
+    if (let _s = prop_span(p, q)) { return set_turn_arg(t, part, q.turn, q.arg, code); }
+    if (q.turn == "align") { string cross = "ALIGN_START"; if (p.make == MAKE_ROW) { cross = "ALIGN_CENTER"; } if (q.arg == 0) { return set_turn(t, part, "align", code + ", " + cross); } return set_turn(t, part, "align", "ALIGN_START, " + code); }
+    return set_turn(t, part, q.turn, code);
+}
+Change take_back(Draft t, int part, Prop q) { return turn_to(t, part, " " + q.turn + " ", ""); }
+int step_of(Prop q) { if (q.turn == "width" || q.turn == "height") { return 20; } if (q.turn == "spacing" || q.turn == "padding" || q.turn == "font_size" || q.turn == "corner_radius") { return 2; } if (q.turn == "grow") { return 1; } return 5; }
+int first_of_prop(Prop q) { if (q.turn == "width") { return 120; } if (q.turn == "height") { return 40; } if (q.turn == "font_size") { return 14; } return 0; }
+int whole_number(Tainted t, int other) { if (let v = validate_range(text_trim_ascii(t), -1000000, 1000000)) { return v; } return other; }
+
+void set_prop(Desk d, Draft t, int n) {
+    Work k = d.work; Studio u = k.studio; int part = chosen_part(k, t); if (part < 0) { return; } Part p = t.parts[part]; List<Prop> l = props_of(p.make); int i = n / 10; int how = n % 10; if (n < 0 || i >= l.len()) { return; }
+    Prop q = l[i]; Tainted now = taint(""); bool said = false; if (let s = prop_span(p, q)) { now = span_says(t, s).text; said = true; if (how == SET_SHOW) { close_prop(k); k.doc().select(t.first + line_of(t, s.from), col_of(t, s.from), t.first + line_of(t, s.to), col_of(t, s.to)); keep_seen(d); all_rows(d); return; } }
+    if (how == SET_OPEN && (q.kind == PROP_TEXT || q.kind == PROP_NUMBER)) { u.row = i; u.typed = now; u.typed_caret = long_of(now); all_rows(d); return; }
+    close_prop(k);
+    if (q.kind == PROP_NUMBER && (how == SET_LESS || how == SET_MORE)) {
+        int by = step_of(q); int v = whole_number(now, first_of_prop(q)); if (how == SET_LESS) { v -= by; } else if (said || first_of_prop(q) == 0 || q.turn == "font_size") { v += by; }
+        int low = 0; if (q.turn == "font_size") { low = 8; } if (q.turn == "") { low = -1000000; }
+        if (v < low || (v == 0 && q.turn != "" && how == SET_LESS)) { if (said && q.turn != "") { put_change(d, t, take_back(t, part, q), false); } return; }
+        put_change(d, t, say_prop(t, part, q, $"{int_min(v, 1000000)}"), false); return;
+    }
+    if (how != SET_NEXT) { return; }
+    if (q.kind == PROP_YES) { bool on = false; if (now == "true") { on = true; } if (on && q.turn != "") { put_change(d, t, take_back(t, part, q), false); } else if (on) { put_change(d, t, say_prop(t, part, q, "false"), false); } else { put_change(d, t, say_prop(t, part, q, "true"), false); } }
+    if (q.kind == PROP_FLAG) { if (turn_named(p, q.turn) >= 0) { put_change(d, t, take_back(t, part, q), false); } else { put_change(d, t, turn_to(t, part, " " + q.turn + " ", q.turn), false); } }
+    if (q.kind == PROP_PICK) {
+        int v = prop_pick(t, p, q) + 1; if (v < 0) { return; } string w = word_number(q.picks, v);
+        if (q.picks == PICK_STYLE) { put_change(d, t, turn_to(t, part, PICK_STYLE, w), false); return; }
+        if (w == "") { put_change(d, t, take_back(t, part, q), false); } else { put_change(d, t, say_prop(t, part, q, w), false); }
+    }
+}
+// What is typed for a property is in the code with every letter, and in the picture.
+export void studio_typed(Desk d, Tainted words, int caret) {
+    Work k = d.work; Studio u = k.studio; if (u.row < 0) { return; } bool other = false; if (u.typed != words) { other = true; } u.typed = words; u.typed_caret = caret; all_rows(d); if (!other) { return; }
+    if (let t = the_draft(k)) {
+        int part = chosen_part(k, t); if (part < 0) { return; } List<Prop> l = props_of(t.parts[part].make); if (u.row >= l.len()) { close_prop(k); return; } Prop q = l[u.row];
+        if (q.kind == PROP_TEXT) { put_change(d, t, say_prop_in(t, part, q, quoted(words)), true); return; }
+        // Half a number changes nothing yet.
+        if (let v = validate_range(text_trim_ascii(words), -1000000, 1000000)) { put_change(d, t, say_prop(t, part, q, $"{v}"), true); }
+    }
+}
+export Tainted studio_words(Work k) { return k.studio.typed; }
+
+// Puts a new part in what is chosen, at its end, or after what is chosen.
+void add_part(Desk d, Draft t, int make) {
+    Work k = d.work; int part = chosen_part(k, t); if (part < 0) { return; } int into = part; int at = 0;
+    if (holds_parts(t.parts[part].make)) { at = t.parts[part].kids.len(); } else { into = t.parts[part].up; if (into >= 0) { at = kid_number(t, part) + 1; } }
+    put_change(d, t, put_part(t, into, at, taint(new_code(t, make))), false);
+}
+int kid_number(Draft t, int part) { int up = t.parts[part].up; if (up < 0) { return 0; } for (int i = 0; i < t.parts[up].kids.len(); i += 1) { if (t.parts[up].kids[i] == part) { return i; } } return 0; }
+void do_part(Desk d, Draft t, int n) {
+    Work k = d.work; int part = chosen_part(k, t); if (part < 0) { return; } int up = t.parts[part].up; int at = kid_number(t, part);
+    if (n == PART_HOLDER) { if (up >= 0) { choose_part(d, t, up); } return; }
+    if (n == PART_DROP) { put_change(d, t, drop_part(t, part), false); return; }
+    if (up < 0) { k.told = why_said(WHY_ROOT); return; }
+    if (n == PART_UP && at > 0) { put_change(d, t, move_part(t, part, up, at - 1), false); }
+    if (n == PART_DOWN && at + 1 < t.parts[up].kids.len()) { put_change(d, t, move_part(t, part, up, at + 2), false); }
+}
+
+// ---- presses and pulling ---------------------------------------------------------------------
+
+export void studio_act(Desk d, int what, int n) {
+    Work k = d.work; Studio u = k.studio; all_rows(d);
+    if (what == ACT_DESIGN) {
+        close_prop(k); let_pull(u);
+        if (n == DESIGN_TURN) { turn_studio(d); } if (n == DESIGN_DARK) { u.dark = !u.dark; } if (n == DESIGN_SIZE) { u.wide = !u.wide; }
+        if (n == DESIGN_ASK || n == DESIGN_SET) { u.asking = n == DESIGN_ASK; }
+        if (n == DESIGN_NEXT) { if (let t = the_draft(k)) { List<int> l = screens_in(k.doc()); int to = l[0]; for (int i = l.len() - 1; i >= 0; i -= 1) { if (l[i] > t.first) { to = l[i]; } } k.doc().go(to, 0, false); keep_seen(d); } }
+        return;
+    }
+    if (let t = the_draft(k)) {
+        if (t.root < 0) { return; }
+        if (what == ACT_SET) { set_prop(d, t, n); return; }
+        close_prop(k); u.asking = false;
+        if (what == ACT_PART) { choose_part(d, t, n); } if (what == ACT_NEW_PART && n >= 0 && n < MAKE_ALL) { add_part(d, t, n); } if (what == ACT_PART_DO) { do_part(d, t, n); }
+    }
+}
+// In a file with no screen, it goes to the first one there is.
+void turn_studio(Desk d) {
+    Work k = d.work; Studio u = k.studio; u.on = !u.on; k.side = SIDE_CODE; quiet(k); if (!u.on || screens_in(k.doc()).len() > 0) { return; }
+    for (int i = 0; i < k.docs.len(); i += 1) { List<int> l = screens_in(k.docs[i]); if (l.len() > 0) { jump(d, i, l[0], 0, 0); return; } }
+    k.told = "No file here has a screen in it: a function that answers a View.";
+}
+void let_pull(Studio u) { u.pull = -1; u.pulled = false; u.into = -1; }
+int frame_at(List<int> l, int x, int y) { int best = -1; for (int i = 0; i + 4 < l.len(); i += 5) { Frame f = frame_in(l, i); if (x >= f.x && y >= f.y && x < f.x + f.w && y < f.y + f.h) { best = f.part; } } return best; }
+Frame? frame_of(Studio u, int part) { for (int i = 0; i + 4 < u.frames.len(); i += 5) { if (u.frames[i] == part) { return frame_in(u.frames, i); } } return none; }
+export void studio_point(Desk d, int x, int y, int how) {
+    Work k = d.work; Studio u = k.studio; if (!anchor_sees(d) || !u.on) { return; }
+    if (how == POINT_PULL) { if (u.pulled) { all_rows(d); } let_pull(u); int c = frame_at(u.chips, x, y); if (c >= 0) { u.pull = -2 - c; } else { u.pull = frame_at(u.frames, x, y); } return; }
+    if (u.pull == -1) { return; }
+    if (how == POINT_LEAVE) { let_pull(u); all_rows(d); return; }
+    if (let t = the_draft(k)) {
+        if (t.root < 0 || u.pull >= t.parts.len()) { let_pull(u); return; }
+        if (how == POINT_PULLING) { u.pulled = true; u.px = x; u.py = y; place_pull(u, t); all_rows(d); return; }
+        int pull = u.pull; int into = u.into; int at = u.at; bool pulled = u.pulled; let_pull(u); all_rows(d); if (!pulled || into < 0) { return; } close_prop(k);
+        if (pull >= 0) { put_change(d, t, move_part(t, pull, into, at), false); } else { put_change(d, t, put_part(t, into, at, taint(new_code(t, -2 - pull))), false); }
+    }
+}
+// The place nearest the pointer, in the smallest row, column or stack it is over.
+void place_pull(Studio u, Draft t) {
+    u.into = -1; int p = frame_at(u.frames, u.px, u.py); int n = 0;
+    while (p >= 0 && n < 100) { bool own = false; int q = p; int m = 0; while (q >= 0 && m < 100) { if (q == u.pull) { own = true; } q = t.parts[q].up; m += 1; } if (holds_parts(t.parts[p].make) && !own) { break; } p = t.parts[p].up; n += 1; }
+    if (p < 0) { return; } u.into = p; u.at = 0; List<int> kids = t.parts[p].kids;
+    for (int i = 0; i < kids.len(); i += 1) { if (let f = frame_of(u, kids[i])) { if (t.parts[p].make == MAKE_ROW) { if (u.px > f.x + f.w / 2) { u.at = i + 1; } } else if (u.py > f.y + f.h / 2) { u.at = i + 1; } } }
+}
+export bool studio_roll(Desk d, Room r, int x, int y, int by) {
+    Studio u = d.work.studio; if (!u.on) { return false; }
+    if (r.narrow) { if (d.work.side != SIDE_CODE) { return false; } if (y > r.pic_y + r.pic_h) { u.props_top = clamp(u.props_top + by, 0, u.props_deep); } else { u.pic_top = clamp(u.pic_top + by, 0, u.pic_deep); } return true; }
+    if (x < r.left) { u.parts_top = clamp(u.parts_top + by, 0, u.parts_deep); return true; }
+    if (x > r.x + r.w) { if (u.asking) { return false; } u.props_top = clamp(u.props_top + by, 0, u.props_deep); return true; }
+    if (x < r.x) { u.pic_top = clamp(u.pic_top + by, 0, u.pic_deep); return true; }
+    return false;
+}
+
+// ---- drawing ---------------------------------------------------------------------------------
+
+const int PIC_BAR = 32;
+const int FIT = 14;
+// A number of Shroud's as one of ours, inside limits.
+int held(Tainted int v, int lo, int hi) { int a = lo; int b = hi; while (a < b) { int m = (a + b + 1) / 2; if (a < 0 && a + b + 1 < 0) { m = (a + b) / 2; } if (v >= m) { a = m; } else { b = m - 1; } if (m == a && b == a) { return a; } } return a; }
+void shift(Laid l, Tainted int x, Tainted int y) { l.frame = rect(l.frame.x + x, l.frame.y + y, l.frame.w, l.frame.h); for (int i = 0; i < l.kids.len(); i += 1) { shift(l.kids[i], x, y); } }
+Laid? laid_as(Draft t, int part, Laid l, int want) {
+    if (part == want) { return l; } List<int> kids = t.parts[part].kids;
+    for (int i = 0; i < kids.len() && i < l.kids.len(); i += 1) { if (let f = laid_as(t, kids[i], l.kids[i], want)) { return f; } }
+    return none;
+}
+void note_frames(Studio u, Draft t, int part, Laid l, Rect clip) {
+    Rect f = l.frame.intersect(clip); int one = DOTS * FX; int x = held(f.x / one, 0, 8000); int y = held(f.y / one, 0, 8000); int w = held(f.w / one, 0, 8000); int h = held(f.h / one, 0, 8000);
+    if (w > 0 && h > 0) { put_frame(u, u.frames, part, x, y, w, h); }
+    List<int> kids = t.parts[part].kids; for (int i = 0; i < kids.len() && i < l.kids.len(); i += 1) { note_frames(u, t, kids[i], l.kids[i], clip); }
+}
+
+// The picture: a phone or a window, as large as fits, with Shroud's own controls in it.
+export void studio_picture(Screen s, Room r) {
+    Desk d = s.d; Work k = d.work; Studio u = k.studio; int x = r.pic_x; int y = r.pic_y; int w = r.pic_w; int h = r.pic_h; u.frames.clear(); if (w < 60 || h < 80) { return; }
+    s.flood(x, y, w, h, 0xFFD5DFDC); s.flood(x, y, w, PIC_BAR, LINEN);
+    if (let t = the_draft(k)) {
+        s.fitting(t.name, x + 12, y + 21, w - 214, SANS_BOLD, 132, NAVY); int bx = x + w - 200; if (r.narrow) { bx -= 80; design_pill(s, x + w - 80, y + 4, 72, 24); }
+        if (screens_in(k.doc()).len() > 1) { s.ring_button("Next", "The next screen in this file", bx, y + 4, 52, 24, NAVY, ACT_DESIGN, DESIGN_NEXT); }
+        string size = "Phone"; if (u.wide) { size = "Window"; } s.ring_button(size, "Show it as on a phone or in a window", bx + 58, y + 4, 68, 24, NAVY, ACT_DESIGN, DESIGN_SIZE);
+        string look = "Light"; if (u.dark) { look = "Dark"; } s.ring_button(look, "Show it light or dark", bx + 132, y + 4, 60, 24, NAVY, ACT_DESIGN, DESIGN_DARK);
+        if (t.root < 0) { s.p.prose("Anchor can’t show this screen. It shows one that is made from Shroud’s views and handed back with return.", x + 24, y + PIC_BAR + 36, w - 48, 20, SANS, 142, GREY); return; }
+        draw_screen(s, r, t); return;
+    }
+    s.p.prose("There is no screen in this file: a function that answers a View.", x + 24, y + PIC_BAR + 36, w - 48, 20, SANS, 142, GREY);
+}
+void draw_screen(Screen s, Room r, Draft t) {
+    Work k = s.d.work; Studio u = k.studio; int x = r.pic_x; int y = r.pic_y + PIC_BAR; int w = r.pic_w; int h = r.pic_h - PIC_BAR - 26;
+    int ow = 390; int oh = 700; if (u.wide) { ow = 760; oh = 560; }
+    // All of it, unless that would be too small to read or to press: then it rolls.
+    int least_ = 60; if (r.narrow) { least_ = 80; } int across = (w - 2 * FIT) * 100 / ow; int pc = clamp(int_min(across, (h - 2 * FIT) * 100 / oh), int_min(least_, across), 100);
+    Theme th = light_theme(); int ground = 0xFFF3F3F3; if (u.dark) { th = dark_theme(); ground = 0xFF202020; } int scale = int_max(64, DOTS * FX * pc / 100);
+    Ui ui = new_ui(s.fonts[SANS], s.fonts[SANS_BOLD], th, 1, 1, scale); Laid l = layout_root(ui, view_of_part(t, t.root), ow * scale, oh * scale);
+    int pw = ow * pc / 100; int ph = oh * pc / 100; int px = x + (w - pw) / 2; u.pic_deep = int_max(0, ph + 2 * FIT - h); u.pic_top = int_min(u.pic_top, u.pic_deep); int now = chosen_part(k, t);
+    if (now != u.seen) { u.seen = now; if (let f = laid_as(t, t.root, l, now)) { int a = held(f.frame.y / (DOTS * FX), 0, 8000); int b = a + held(f.frame.h / (DOTS * FX), 0, 8000); if (b + 2 * FIT > u.pic_top + h) { u.pic_top = int_min(u.pic_deep, b + 2 * FIT - h); } if (a < u.pic_top) { u.pic_top = a; } } }
+    int py = y + int_max(FIT, (h - ph) / 2) - u.pic_top;
+    // What Shroud's own check says about it for people who can't see it well.
+    ui.pixmap = new Pixmap{w: ow * scale / FX, h: oh * scale / FX, px: ui.pixmap.px}; ui.root = l; List<Tainted> faults = a11y_problems(ui); shift(l, pts(px), pts(py));
+    int from = int_max(y, py); int to = int_min(y + h, py + ph); s.within(x, y, w, h); s.p.rounded(px - 3, py - 3, pw + 6, ph + 6, 6, 0xFF8FA5A8); s.without(); s.within(px, from, pw, to - from); s.flood(px, py, pw, ph, ground); ui.problems = new List<Tainted>(); paint_tree(ui, s.p.cv, l); draw_hints(s, ui, t, t.root, l);
+    for (int i = 0; i < ui.problems.len(); i += 1) { faults.push(ui.problems[i]); }
+    note_frames(u, t, t.root, l, rect(pts(px), pts(from), pts(pw), pts(to - from)));
+    for (int i = 0; i + 4 < u.frames.len(); i += 5) {
+        Frame f = frame_in(u.frames, i); Part p = t.parts[f.part]; if (holds_parts(p.make) && p.kids.len() == 0) { dotted(s, f.x, f.y, f.w, f.h, 0xFF6A7F86); }
+        // A thin one is given some room for the finger.
+        int more = int_max(0, 10 - f.h) / 2; s.spotting(f.x, f.y - more, f.w, f.h + 2 * more, ACT_PART, f.part, s.of(part_title(p.make)) + " " + part_words(t, f.part), f.part == now);
+    }
+    s.whole(); if (let f = frame_of(u, now)) { int a = int_max(f.x - 2, px + 1); int b = int_max(f.y - 2, py + 1); s.p.outline(a, b, int_min(f.x + f.w + 2, px + pw - 1) - a, int_min(f.y + f.h + 2, py + ph - 1) - b, 3, 20, 0xFF1F6FD0); }
+    if (u.pulled) { draw_pull(s, t); }
+    s.without(); int foot = r.pic_y + r.pic_h - 26; s.flood(x, foot, w, 26, LINEN); int n = 0; if (faults.len() > 0) { n = 1; } Tainted said = s.of("Shroud’s check for screen readers finds nothing wrong"); int ink = N_GREEN;
+    if (n > 0) { said = s.one("Shroud’s check: {0}", faults[0]); ink = RUST; } s.fitting(said, x + 12, foot + 17, w - 64, SANS, 124, ink); if (n > 0) { int bad = part_at_fault(t, t.root, "r", faults[0]); if (bad >= 0) { s.spotting(x + 6, foot, w - 60, 26, ACT_PART, bad, said, false); } } s.p.saying(counted(pc) + " %", x + w - 12, foot + 17, SANS, 124, GREY, AT_RIGHT);
+}
+void draw_hints(Screen s, Ui ui, Draft t, int part, Laid l) {
+    Tainted hint = hint_shown(t, part);
+    if (hint.len() > 0) {
+        Tainted int size = 14 * ui.scale; if (l.v.font_size != AUTO) { size = l.v.font_size * ui.scale; } Font f = ui.font; Rect box = l.frame.inset(new Insets{left: l.v.pad.left * ui.scale, top: l.v.pad.top * ui.scale, right: l.v.pad.right * ui.scale, bottom: l.v.pad.bottom * ui.scale}); Tainted int high = font_ascent(f, size) + font_descent(f, size); List<Tainted int> cps = utf8_decode(tainted_bytes(hint));
+        s.p.cv.push_clip(box); Tainted int _end = draw_glyphs(s.p.cv, f, size, cps, 0, cps.len(), box.x, box.y + (box.h - high) / 2 + font_ascent(f, size), ui.theme.text_secondary); s.p.cv.pop_clip();
+    }
+    List<int> kids = t.parts[part].kids; for (int i = 0; i < kids.len() && i < l.kids.len(); i += 1) { draw_hints(s, ui, t, kids[i], l.kids[i]); }
+}
+void dotted(Screen s, int x, int y, int w, int h, int ink) { for (int i = 0; i < w; i += 6) { s.p.area(x + i, y, int_min(3, w - i), 1, ink); s.p.area(x + i, y + h - 1, int_min(3, w - i), 1, ink); } for (int i = 0; i < h; i += 6) { s.p.area(x, y + i, 1, int_min(3, h - i), ink); s.p.area(x + w - 1, y + i, 1, int_min(3, h - i), ink); } }
+// Where it would go, as a line between two parts.
+void draw_pull(Screen s, Draft t) {
+    Studio u = s.d.work.studio; if (u.into < 0) { return; }
+    if (let f = frame_of(u, u.into)) {
+        s.p.outline(f.x, f.y, f.w, f.h, 3, 12, RUST); List<int> kids = t.parts[u.into].kids; bool row_ = t.parts[u.into].make == MAKE_ROW; int at = f.y + 2; if (row_) { at = f.x + 2; }
+        if (kids.len() > 0) { int near = int_max(0, u.at - 1); if (let g = frame_of(u, kids[near])) { if (row_) { at = g.x - 3; if (u.at > 0) { at = g.x + g.w + 1; } } else { at = g.y - 3; if (u.at > 0) { at = g.y + g.h + 1; } } } }
+        if (row_) { s.p.area(at, f.y, 3, f.h, RUST); } else { s.p.area(f.x, at, f.w, 3, RUST); }
+    }
+}
+export void studio_tag(Screen s) {
+    Studio u = s.d.work.studio; if (!u.pulled || u.pull == -1 || u.drafts.len() == 0) { return; } int make = -2 - u.pull; if (u.pull >= 0) { if (u.pull >= u.drafts[0].parts.len()) { return; } make = u.drafts[0].parts[u.pull].make; }
+    s.p.rounded(u.px + 10, u.py + 8, 112, 26, 6, NAVY); s.squeeze(s.of(part_title(make)), u.px + 66, u.py + 26, 100, SANS_BOLD, 130, WHITE);
+}
+
+// What can be put in, and the parts there are.
+export void studio_parts(Screen s, int x, int y, int w, int h) {
+    Work k = s.d.work; Studio u = k.studio; s.flood(x, y, w, h, N_SIDE); u.chips.clear(); int at = new_parts(s, x, y, w, 2);
+    s.p.say("Parts", x + 16, at + 18, SANS_BOLD, 132, GREY, AT_LEFT); at += 28; int top = at; s.within(x, top, w, y + h - top); at -= u.parts_top;
+    if (let t = the_draft(k)) { if (t.root >= 0) { at = list_parts(s, t, t.root, chosen_part(k, t), x, at, w, 0); } }
+    s.without(); u.parts_deep = int_max(0, at + u.parts_top + 10 - (y + h));
+}
+int new_parts(Screen s, int x, int y, int w, int across) {
+    Studio u = s.d.work.studio; s.p.say("Add", x + 16, y + 22, SANS_BOLD, 132, GREY, AT_LEFT); int n = 0; int cw = (w - 20) / across; int high = 24; if (s.d.narrow()) { high = 36; } int top = y + 32;
+    for (int m = 0; m < MAKE_ALL; m += 1) {
+        if (m == MAKE_USER_TEXT) { continue; } int cx = x + 10 + n % across * cw; int cy = top + n / across * (high + 3); n += 1;
+        s.p.rounded(cx, cy, cw - 4, high, 5, WHITE); s.p.outline(cx, cy, cw - 4, high, 5, 9, 0xFFA9BBBC); s.squeeze(s.of(part_title(m)), cx + cw / 2 - 2, cy + high / 2 + 5, cw - 12, SANS, 126, NAVY);
+        s.spotting(cx, cy, cw - 4, high, ACT_NEW_PART, m, s.one("Add: {0}", s.of(part_title(m))), false); put_frame(u, u.chips, m, cx, cy, cw - 4, high);
+    }
+    return top + (n + across - 1) / across * (high + 3) + 6;
+}
+int list_parts(Screen s, Draft t, int part, int now, int x, int y, int w, int deep) {
+    int at = y; Part p = t.parts[part]; int in_ = 14 + int_min(deep, 8) * 11;
+    if (at + 22 > 0 && at < 4000) {
+        if (part == now) { s.p.rounded(x + 6, at, w - 12, 21, 5, CHOSEN); }
+        Tainted words = part_words(t, part); Tainted title = s.of(part_title(p.make)); Tainted said = title; if (words.len() > 0) { said = title + "  " + words; } int ink = NAVY; if (p.make == MAKE_CODE) { ink = GREY; }
+        s.fitting(said, x + in_, at + 15, w - in_ - 12, SANS, 128, ink); s.spotting(x + 6, at, w - 12, 21, ACT_PART, part, said, part == now);
+    }
+    at += 22; for (int i = 0; i < p.kids.len(); i += 1) { at = list_parts(s, t, p.kids[i], now, x, at, w, deep + 1); } return at;
+}
+
+// What the chosen part is, and what can be set about it.
+export void studio_props(Screen s, int x, int y, int w, int h) {
+    Work k = s.d.work; Studio u = k.studio; s.flood(x, y, w, h, LINEN);
+    if (let t = the_draft(k)) {
+        int part = chosen_part(k, t); if (part < 0) { return; } if (part != u.shown) { u.shown = part; u.props_top = 0; close_prop(k); }
+        Part p = t.parts[part]; s.fit(part_title(p.make), x + 14, y + 24, w - 28, SANS_BOLD, 156, NAVY); int at = y + 36; int bw = (w - 28) / 4;
+        s.ring_button("Up", "Move it one place up", x + 14, at, bw - 5, 28, NAVY, ACT_PART_DO, PART_UP); s.ring_button("Down", "Move it one place down", x + 14 + bw, at, bw - 5, 28, NAVY, ACT_PART_DO, PART_DOWN); s.ring_button("Holder", "Choose what it is in", x + 14 + 2 * bw, at, bw - 5, 28, NAVY, ACT_PART_DO, PART_HOLDER); s.ring_button("Delete", "Take it out", x + 14 + 3 * bw, at, bw - 2, 28, RUST, ACT_PART_DO, PART_DROP);
+        at += 40; int top = at; s.within(x, top, w, y + h - top); at -= u.props_top;
+        if (p.make == MAKE_CODE) { at = s.p.prose("Only the program knows what this shows, so the picture leaves it as it is. Change it in the code.", x + 14, at + 16, w - 28, 19, SANS, 138, GREY); }
+        List<Prop> l = props_of(p.make); int high = 32; if (s.d.narrow()) { high = 42; }
+        for (int i = 0; i < l.len(); i += 1) { draw_prop(s, t, p, l[i], i, x, at, w, high); at += high; }
+        if (s.d.narrow()) { at = new_parts(s, x, at + 6, w, 3); }
+        s.without(); u.props_deep = int_max(0, at + u.props_top + 10 - (y + h));
+    }
+}
+void draw_prop(Screen s, Draft t, Part p, Prop q, int i, int x, int y, int w, int high) {
+    Studio u = s.d.work.studio; int cx = x + w * 42 / 100; int cw = x + w - 14 - cx; int ch = high - 5; int base = y + ch / 2 + 5; s.fit(q.name, x + 14, base, cx - x - 20, SANS, 130, NAVY);
+    Tainted now = taint(""); bool said = false; int kind = SAYS_TEXT; if (let v = prop_span(p, q)) { Says e = span_says(t, v); now = e.text; kind = e.kind; said = true; } if (q.kind == PROP_PICK && q.arg >= 0 && prop_pick(t, p, q) == -2) { kind = SAYS_CODE; }
+    // What only the program knows can be looked at in the code, and isn't changed here.
+    if (said && (kind == SAYS_CODE || kind == SAYS_FILLED)) { s.fitting(now, cx + 6, base, cw - 8, code_face(s), 122, GREY); s.spotting(cx, y, cw, ch, ACT_SET, i * 10 + SET_SHOW, s.two("{0}: {1}. Only the program knows it. Show it in the code", s.of(q.name), now), false); return; }
+    if (q.kind == PROP_TEXT || q.kind == PROP_NUMBER) {
+        int bx = cx; int bw = cw; if (q.kind == PROP_NUMBER) { bx = cx + 30; bw = cw - 60; s.ringing(taint("–"), s.one("Less: {0}", s.of(q.name)), cx, y, 27, ch, NAVY, ACT_SET, i * 10 + SET_LESS); s.ringing(taint("+"), s.one("More: {0}", s.of(q.name)), cx + cw - 27, y, 27, ch, NAVY, ACT_SET, i * 10 + SET_MORE); }
+        if (u.row == i) { box_line(s, bx, y - 1, bw, BOX_PART, u.typed, u.typed_caret, q.name); return; }
+        s.p.rounded(bx, y, bw, ch, 6, WHITE); s.p.outline(bx, y, bw, ch, 6, 9, 0xFFB9C7C6); int ink = NAVY; if (!said) { now = s.of("As usual"); if (q.kind == PROP_TEXT) { now = s.of("Nothing yet"); } ink = 0xFF6A7F86; } s.fitting(now, bx + 8, base, bw - 14, SANS, 130, ink); s.spotting(bx, y, bw, ch, ACT_SET, i * 10 + SET_OPEN, s.two("{0}: {1}. Change it", s.of(q.name), now), false); return;
+    }
+    if (q.kind == PROP_PICK) {
+        int k = prop_pick(t, p, q); Tainted name = s.of(pick_name(q, k)); s.p.rounded(cx, y, cw, ch, 6, WHITE); s.p.outline(cx, y, cw, ch, 6, 9, 0xFFB9C7C6); int in_ = 8; if (q.picks == PICK_COLOR && k >= 0) { s.p.rounded(cx + 7, y + ch / 2 - 7, 14, 14, 4, pick_color(word_number(PICK_COLOR, k))); s.p.outline(cx + 7, y + ch / 2 - 7, 14, 14, 4, 9, 0xFF6A7F86); in_ = 28; }
+        s.fitting(name, cx + in_, base, cw - in_ - 18, SANS, 130, NAVY); s.p.fill(shape("M -4 -2 L 0 3 L 4 -2 Z", (cx + cw - 12) * 10, (y + ch / 2) * 10, 1000), NAVY); s.spotting(cx, y, cw, ch, ACT_SET, i * 10 + SET_NEXT, s.two("{0}: {1}. Change it", s.of(q.name), name), false); return;
+    }
+    bool on = turn_named(p, q.turn) >= 0; if (q.kind == PROP_YES) { on = false; if (now == "true") { on = true; } }
+    int fill = 0xFFB9C7C6; int kx = cx + 10; if (on) { fill = N_GREEN; kx = cx + 26; } s.p.rounded(cx, y + ch / 2 - 10, 36, 20, 10, fill); s.p.disc(kx * 10, (y + ch / 2) * 10, 75, WHITE); s.spotting(cx, y, 60, ch, ACT_SET, i * 10 + SET_NEXT, s.of(q.name), on);
+}

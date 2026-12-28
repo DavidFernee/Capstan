@@ -167,6 +167,34 @@ Tainted int coding(Screen s) {
     return bad;
 }
 
+// Anchor's designer: every kind of part put in, chosen, moved, set, pulled about and taken out, with the picture and the code drawn each time.
+// Whatever is done, the compiler's reading of the code has to find the same screen, and undoing it all has to give back the code there was.
+Tainted int designing_all(Screen s) {
+    List<Seen> seen = new List<Seen>(); List<Spot> all = new List<Spot>(); Tainted int bad = 0; int step = 0; Work k = s.d.work; Dice r = dice(9);
+    s.d.open(AT_ANCHOR); press(s, ACT_FILE, 1); k.docs[4] = new_doc(taint(sample_name(4)), taint(sample_text(4))); compile(s, ""); if (designing(k)) { press(s, ACT_DESIGN, DESIGN_TURN); } press(s, ACT_DESIGN, DESIGN_TURN); bad += look(s, seen, all, step, "the screen beside its code", false, -1); step += 1;
+    if (k.file != 4 || !designing(k)) { println("WRONG: it doesn't go to the file with a screen"); bad += 1; }
+    Tainted first = text_in(k.doc().lines);
+    for (int m = 0; m < MAKE_ALL; m += 1) {
+        press(s, ACT_NEW_PART, m); bad += look(s, seen, all, step, $"part {m}", false, -1); step += 1;
+        for (int i = 0; i < 6; i += 1) { press(s, ACT_SET, i * 10 + 2 + r.below(2)); if (r.below(3) == 0) { press(s, ACT_SET, i * 10); type(s, BOX_PART, taint("4 \"{x}\\"), 3); type(s, BOX_PART, taint("44"), 1); } bad += look(s, seen, all, step, $"part {m}, set {i}", false, -1); step += 1; }
+        press(s, ACT_PART_DO, PART_UP); bad += look(s, seen, all, step, "up", false, -1); step += 1;
+    }
+    if (k.studio.drafts[0].root < 0) { println("WRONG: it can't read what it wrote"); bad += 1; }
+    for (int i = 0; i < 120; i += 1) {
+        int n = r.below(12); string after = $"design {n}"; int x = 200 + r.below(500); int y = 100 + r.below(500);
+        if (n < 3) { press(s, ACT_PART, r.below(60)); } else if (n == 3) { press(s, ACT_PART_DO, r.below(4)); } else if (n == 4) { press(s, ACT_SET, r.below(130)); }
+        else if (n == 5) { press(s, ACT_DESIGN, 1 + r.below(5)); } else if (n == 6) { code_roll(s, x, y, r.below(200) - 80, 0); } else if (n == 7) { code_point(s, 40 + r.below(120), 180 + r.below(200), POINT_PULL); } else if (n == 8) { code_point(s, x, y, POINT_PULL); }
+        else if (n == 9) { code_point(s, x, y, POINT_PULLING); } else if (n == 10) { code_point(s, x, y, POINT_PUT); } else { code_key(s, 1 + r.below(8), 0); }
+        bad += look(s, seen, all, step, after, false, -1); step += 1;
+    }
+    for (int i = 0; i < 400; i += 1) { press(s, ACT_COMMAND, CMD_UNDO); } bad += look(s, seen, all, step, "undoing it all", false, -1); step += 1;
+    if (text_in(k.doc().lines) != first) { println("WRONG: undoing it all doesn't give back the code"); bad += 1; }
+    // While Anchor may only read, or a suggestion waits, nothing here changes the code.
+    int serial = k.serial; k.offer_by = 0; press(s, ACT_PART_DO, PART_DROP); press(s, ACT_NEW_PART, MAKE_TEXT); press(s, ACT_SET, 2); k.offer_by = -1; if (k.serial != serial) { println("WRONG: changed under a suggestion"); bad += 1; }
+    press(s, ACT_DESIGN, DESIGN_TURN); bad += look(s, seen, all, step, "only the code again", false, -1);
+    return bad;
+}
+
 // The menu, typed in a letter at a time, sometimes two before it is drawn: each must mark only some of its rows, and enough.
 Tainted int menu_typing(Screen s) {
     List<Seen> seen = new List<Seen>(); List<Spot> all = new List<Spot>(); Tainted int bad = 0; int step = 0;
@@ -195,9 +223,9 @@ int main() {
         if (first) { if (let s = open_screen(1280, 800, 1360 * 820, sans, bold, prose, taint(""))) { bad += menu_typing(s); } }
         if (first) { if (let s = open_screen(390, 760, 1360 * 820, sans, bold, prose, taint(""))) { bad += menu_typing(s); } }
         // Anchor by itself.
-        if (second) { if (let s = open_screen(1280, 800, 1360 * 820, sans, bold, prose, taint(""))) { add_code_font(s, code); bad += asking(s); bad += coding(s); bad += walk(s, 3, 80, sums, AT_ANCHOR); } }
+        if (second) { if (let s = open_screen(1280, 800, 1360 * 820, sans, bold, prose, taint(""))) { add_code_font(s, code); bad += asking(s); bad += coding(s); bad += designing_all(s); bad += walk(s, 3, 80, sums, AT_ANCHOR); } }
         if (second) { if (let s = open_screen(1280, 800, 1360 * 820, sans, bold, prose, taint(""))) { add_code_font(s, code); bad += choosing(s); } }
-        if (second) { if (let s = open_screen(390, 760, 1360 * 820, sans, bold, prose, taint(""))) { add_code_font(s, code); bad += asking(s); bad += coding(s); bad += walk(s, 8, 80, sums, AT_ANCHOR); } }
+        if (second) { if (let s = open_screen(390, 760, 1360 * 820, sans, bold, prose, taint(""))) { add_code_font(s, code); bad += asking(s); bad += coding(s); bad += designing_all(s); bad += walk(s, 8, 80, sums, AT_ANCHOR); } }
         if (second) { if (let s = open_screen(390, 760, 1360 * 820, sans, bold, prose, taint(""))) { add_code_font(s, code); bad += choosing(s); } }
         if (bad == 0) { println("What isn't marked as changed is as it was"); return 0; }
         println($"{bad} wrong"); return 1;

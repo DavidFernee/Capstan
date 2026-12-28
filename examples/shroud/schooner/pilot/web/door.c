@@ -31,8 +31,8 @@ API(layers) int32_t *layers(void) {
     for (int64_t i = 0; i < l->len; i++) { cv_St_Layer *a = l->items[i].p; *o++ = (int32_t)a->cv_f_id; *o++ = (int32_t)a->cv_f_x; *o++ = (int32_t)a->cv_f_y; *o++ = (int32_t)a->cv_f_w; *o++ = (int32_t)a->cv_f_h; *o++ = a->cv_f_changed; *o++ = a->cv_f_band; *o++ = (int32_t)a->cv_f_from; *o++ = (int32_t)a->cv_f_to; }
     cap_top = mark; return s;
 }
-/* What a drawing makes is dropped as soon as it is read, unless a letter was drawn for the first time: the fonts keep those. */
-static int64_t kept(void) { int64_t n = 0; CapList *f = the->cv_f_fonts; for (int64_t i = 0; i < f->len; i++) { cv_St_Font *a = f->items[i].p; n = n * 100003 + a->cv_f_cached + (int64_t)(uintptr_t)a->cv_f_cache; } return n; }
+/* What a drawing makes is dropped as soon as it is read, unless a letter was drawn for the first time, which the fonts keep, or Anchor's designer read a screen. */
+static int64_t kept(void) { int64_t n = the->cv_f_d->cv_f_work->cv_f_studio->cv_f_made; CapList *f = the->cv_f_fonts; for (int64_t i = 0; i < f->len; i++) { cv_St_Font *a = f->items[i].p; n = n * 100003 + a->cv_f_cached + (int64_t)(uintptr_t)a->cv_f_cache; } return n; }
 /* Lines y0 up to y1 of a layer, in points, in their place in `out`; and all that can be pressed on it. */
 API(draw) int32_t *draw(int id, int y0, int y1) {
     it(); uintptr_t mark = cap_top; int64_t was = kept();

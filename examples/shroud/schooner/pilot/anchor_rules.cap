@@ -147,6 +147,7 @@ export struct Work {
     int deep;                                  // how far things can be rolled, found when they are drawn
     int dock_deep;
     int ask_deep;
+    Studio studio;                             // the picture of a screen, beside its code
     int row_from;                              // of the window, in points: only these have changed
     int row_to;
 
@@ -161,7 +162,7 @@ export Work new_work(Helpers h) {
     Work k = new Work{end: ask_end(h), docs: docs, tabs: tabs, file: 3, signs: new List<Sign>(), troubles: new List<Trouble>(), marks: no_marks(), broken: false, serial: 1, looked: 0, tidy: 0, dock: DOCK_TROUBLE, dock_top: 0, found: new List<Place>(), found_name: false, found_what: taint(""), found_now: -1,
         over: OVER_NONE, typed: taint(""), typed_caret: -1, swap: taint(""), swap_caret: -1, row: 0, rows: new List<Row>(), near: new List<List<Tainted>>(), nexts: new List<Next>(), known: all_known(), calls: new List<Call>(), next: 0, back: new List<int>(), card: new List<Tainted>(), card_line: 0, card_col: 0, size: 132, left: true, right: true, side: SIDE_CODE, ask_top: 0, late_line: 0, late_col: 0, copied: taint(""),
         who: HELP_CAPSTAN, words: taint(""), caret: -1, kind: ASK_CHANGE, asked: taint(""), again: false, part_file: 0, part_from: 0, part_to: 0, part: new List<Tainted>(), offer_by: -1, offer: new List<Tainted>(), why: taint(""), answer: taint(""), answer_by: -1, trial: new List<List<Tainted>>(), trying: TRY_NONE, renaming: false, worse: new List<Trouble>(), powers: new List<int>(), mended: 0,
-        mac: false, real: false, waited: 0, told: "", deep: 0, dock_deep: 0, ask_deep: 0, row_from: 0, row_to: 0};
+        mac: false, real: false, waited: 0, told: "", deep: 0, dock_deep: 0, ask_deep: 0, studio: new_studio(), row_from: 0, row_to: 0};
     index(k);
     return k;
 }
@@ -174,13 +175,18 @@ void index(Work k) {
 // ---- where things are ------------------------------------------------------------------------
 
 // The parts of the window, in points: what draws it and what is pressed both go by this.
-export struct Room { bool narrow; int left; int right; int x; int y; int w; int h; int gut; int lead; int tabs; int crumbs; int dock; int dock_h; int foot; }
+export struct Room { bool narrow; int left; int right; int x; int y; int w; int h; int gut; int lead; int tabs; int crumbs; int dock; int dock_h; int foot; int pic_x; int pic_y; int pic_w; int pic_h; int tab_x; int tab_w; }
 export const int FOOT_H = 24;
 export Room room_in(Desk d) {
-    Win v = d.wins[AT_ANCHOR]; Work k = d.work; Room r = new Room{narrow: d.narrow(), left: 0, right: 0, x: 0, y: 0, w: v.w, h: 0, gut: 58, lead: k.size * 152 / 1000, tabs: BAND + 40, crumbs: BAND + 72, dock: 0, dock_h: 0, foot: v.h - FOOT_H};
+    Win v = d.wins[AT_ANCHOR]; Work k = d.work; Room r = new Room{narrow: d.narrow(), left: 0, right: 0, x: 0, y: 0, w: v.w, h: 0, gut: 58, lead: k.size * 152 / 1000, tabs: BAND + 40, crumbs: BAND + 72, dock: 0, dock_h: 0, foot: v.h - FOOT_H, pic_x: 0, pic_y: 0, pic_w: 0, pic_h: 0, tab_x: 0, tab_w: 0};
     if (r.narrow) { r.gut = 38; r.tabs = 0; r.crumbs = BAND + 48; }
     else { if (k.left && v.w >= 900) { r.left = 196; } if (k.right) { r.right = 320; } }
-    r.x = r.left; r.w = v.w - r.left - r.right; r.y = r.crumbs + 24;
+    r.x = r.left; r.w = v.w - r.left - r.right; r.tab_x = r.x; r.tab_w = r.w; r.y = r.crumbs + 24;
+    if (k.studio.on) {
+        // The picture stands between the parts and the code; on a phone it stands over what can be set, and the code has the screen to itself.
+        r.pic_x = r.x; r.pic_y = r.crumbs; r.pic_h = r.foot - r.crumbs; r.pic_w = r.w;
+        if (r.narrow) { r.pic_h = r.pic_h * 56 / 100; } else { r.pic_w = int_min(r.w * 53 / 100, 470); if (k.studio.wide) { r.pic_w = r.w * 58 / 100; } r.x += r.pic_w; r.w -= r.pic_w; }
+    }
     if (k.over == OVER_FIND) { r.y += 40; }
     if (!r.narrow && k.dock >= 0) { r.dock_h = clamp(v.h / 5, 118, 170); }
     r.dock = r.foot - r.dock_h; r.h = int_max(40, r.dock - r.y);
@@ -192,7 +198,7 @@ void some_rows(Desk d, int from, int to) {
     if (k.row_to <= k.row_from) { k.row_from = from; k.row_to = to; return; }
     k.row_from = int_min(k.row_from, from); k.row_to = int_max(k.row_to, to);
 }
-void all_rows(Desk d) { d.wins[AT_ANCHOR].dirty = true; }
+export void all_rows(Desk d) { d.wins[AT_ANCHOR].dirty = true; }
 void line_rows(Desk d, int a, int b) {
     Room r = room_in(d); int y = r.y + 4 - d.work.doc().top;
     int from = clamp(y + int_min(a, b) * r.lead - 2, r.y, r.y + r.h); int to = clamp(y + (int_max(a, b) + 1) * r.lead + 3, r.y, r.y + r.h);
@@ -202,7 +208,7 @@ void line_rows(Desk d, int a, int b) {
 // ---- moving about ----------------------------------------------------------------------------
 
 // Rolls the code until the caret can be seen. Says whether it had to.
-bool keep_seen(Desk d) {
+export bool keep_seen(Desk d) {
     Work k = d.work; Room r = room_in(d); Doc c = k.doc(); int y = c.line * r.lead; int was = c.top; int side = c.side; int over_ = r.lead * 2;
     if (r.h < r.lead * 6) { over_ = 0; }
     if (y - over_ < c.top) { c.top = int_max(0, y - over_); }
@@ -224,12 +230,12 @@ void show_file(Desk d, int n) {
     if (!there) { k.tabs.push(n); }
     k.file = n; k.side = SIDE_CODE; quiet(k); all_rows(d);
 }
-void jump(Desk d, int file, int line, int col, int end) {
+export void jump(Desk d, int file, int line, int col, int end) {
     Work k = d.work; if (file < 0 || file >= k.docs.len()) { return; }
     remember(k); show_file(d, file); k.doc().select(line, col, line, end); keep_seen(d); all_rows(d);
 }
 // What was only there for the caret goes away when it does.
-void quiet(Work k) { k.nexts = new List<Next>(); k.next = 0; k.card = new List<Tainted>(); k.calls = new List<Call>(); }
+export void quiet(Work k) { k.nexts = new List<Next>(); k.next = 0; k.card = new List<Tainted>(); k.calls = new List<Call>(); }
 Look look_in(Work k) { return new Look{docs: k.docs, file: k.file, signs: k.signs, known: k.known}; }
 void offer_words(Work k, bool asked) { List<Tainted> near = new List<Tainted>(); if (k.file < k.near.len()) { near = k.near[k.file]; } k.nexts = nexts(look_in(k), near, asked); k.next = 0; }
 void show_call(Work k) { k.calls = new List<Call>(); if (let c = call_here(look_in(k))) { k.calls.push(c); } }
@@ -237,13 +243,13 @@ void show_call(Work k) { k.calls = new List<Call>(); if (let c = call_here(look_
 export bool anchor_sees(Desk d) { return d.holds(AT_ANCHOR, TIDE_CLOCK); }
 export bool anchor_may(Desk d) { return d.may_change(AT_ANCHOR, TIDE_CLOCK); }
 // While a suggestion is showing the files stand still, so that what is accepted is what was checked.
-bool can_edit(Desk d) {
+export bool can_edit(Desk d) {
     Work k = d.work;
     if (!anchor_may(d)) { k.told = "Anchor may only read these files."; return false; }
     if (k.offer_by >= 0 || k.trying == TRY_WAITING) { k.told = "Accept or discard the suggestion first."; return false; }
     return true;
 }
-void changed(Desk d) { Work k = d.work; k.serial += 1; k.card = new List<Tainted>(); d.wins[AT_FILES].dirty = true; }
+export void changed(Desk d) { Work k = d.work; k.serial += 1; k.card = new List<Tainted>(); d.wins[AT_FILES].dirty = true; }
 
 // ---- what is typed ---------------------------------------------------------------------------
 
@@ -253,7 +259,9 @@ void after_edit(Desk d, int line, int lines, bool had, bool letters) {
     if (letters) { offer_words(k, false); } else { k.nexts = new List<Next>(); k.next = 0; }
     if (k.calls.len() > 0 || (letters && (key == 40 || key == 44 || key == 32))) { show_call(k); }
     k.told = "";
-    if (keep_seen(d) || had || c.selecting() || c.by.len() != lines) { all_rows(d); return; }
+    // What was found is shown with its line, which may be this one.
+    bool shown_low = k.dock == DOCK_FOUND && k.found.len() > 0;
+    if (keep_seen(d) || had || c.selecting() || c.by.len() != lines || shown_low || k.studio.on) { all_rows(d); studio_moved(d); return; }
     int low = c.line; int more = int_max(boxes, k.nexts.len() + k.calls.len()); if (more > 0) { low += more + 2; }
     if (low >= c.by.len() || more > 0) { Room r = room_in(d); some_rows(d, r.y, r.y + r.h); }
     line_rows(d, int_min(line, c.line), low);
@@ -330,7 +338,7 @@ export bool anchor_key(Desk d, int key, int with) {
 // The caret was somewhere else.
 void moved(Desk d, int line, bool had) {
     Work k = d.work; Doc c = k.doc(); bool call = k.calls.len() > 0; bool boxes = k.nexts.len() > 0 || call; quiet(k); if (call) { show_call(k); } k.told = "";
-    if (keep_seen(d) || had || boxes || c.selecting() || marked_far(c)) { all_rows(d); return; }
+    if (keep_seen(d) || had || boxes || c.selecting() || marked_far(c) || k.studio.on) { all_rows(d); studio_moved(d); return; }
     line_rows(d, line, c.line);
 }
 export const int POINT_AT = 0;
@@ -418,7 +426,8 @@ export const int CMD_DOCK = 26;
 export const int CMD_LARGER = 27;
 export const int CMD_SMALLER = 28;
 export const int CMD_OFFER = 29;
-export const int COMMANDS = 30;
+export const int CMD_DESIGN = 30;
+export const int COMMANDS = 31;
 export string command_name(int n) {
     if (n == CMD_GO) { return "Go to anything"; } if (n == CMD_FIND) { return "Find in this file"; } if (n == CMD_FIND_ALL) { return "Find in every file"; }
     if (n == CMD_MADE) { return "Go to where it is made"; } if (n == CMD_USED) { return "Show where it is used"; } if (n == CMD_RENAME) { return "Rename it everywhere"; }
@@ -427,13 +436,14 @@ export string command_name(int n) {
     if (n == CMD_ALL) { return "Select everything"; } if (n == CMD_TIDY) { return "Tidy this file"; } if (n == CMD_NEW) { return "New file"; } if (n == CMD_BACK) { return "Go back"; }
     if (n == CMD_ASK) { return "Ask an assistant to change it"; } if (n == CMD_EXPLAIN) { return "Ask an assistant to explain it"; } if (n == CMD_TEST) { return "Ask an assistant for a test"; } if (n == CMD_ASK_MEND) { return "Ask an assistant about the problem here"; }
     if (n == CMD_WROTE) { return "Show what assistants wrote"; } if (n == CMD_LEFT) { return "Show or hide the files"; } if (n == CMD_RIGHT) { return "Show or hide the assistant"; } if (n == CMD_DOCK) { return "Show or hide the problems"; } if (n == CMD_LARGER) { return "Larger code"; } if (n == CMD_OFFER) { return "Show what could go here"; }
+    if (n == CMD_DESIGN) { return "Show the screen beside its code, or not"; }
     return "Smaller code";
 }
 // The keys for it, with + for Command on a Mac and Ctrl elsewhere.
 export string command_keys(int n) {
     if (n == CMD_GO) { return "+K"; } if (n == CMD_FIND) { return "+F"; } if (n == CMD_FIND_ALL) { return "Shift +F"; } if (n == CMD_MADE) { return "F12"; } if (n == CMD_USED) { return "Shift F12"; } if (n == CMD_RENAME) { return "F2"; } if (n == CMD_NEXT_TROUBLE) { return "F8"; }
     if (n == CMD_MEND) { return "+."; } if (n == CMD_UNDO) { return "+Z"; } if (n == CMD_REDO) { return "Shift +Z"; } if (n == CMD_COMMENT) { return "+/"; } if (n == CMD_UP) { return "Alt Up"; } if (n == CMD_DOWN) { return "Alt Down"; } if (n == CMD_COPY) { return "Shift Alt Down"; } if (n == CMD_DROP) { return "Shift +K"; }
-    if (n == CMD_ALL) { return "+A"; } if (n == CMD_TIDY) { return "Shift Alt F"; } if (n == CMD_BACK) { return "+["; } if (n == CMD_ASK) { return "+I"; } if (n == CMD_OFFER) { return "Alt /"; }
+    if (n == CMD_ALL) { return "+A"; } if (n == CMD_TIDY) { return "Shift Alt F"; } if (n == CMD_BACK) { return "+["; } if (n == CMD_ASK) { return "+I"; } if (n == CMD_OFFER) { return "Alt /"; } if (n == CMD_DESIGN) { return "F4"; }
     return "";
 }
 
@@ -445,7 +455,8 @@ export Tainted keys_said(Work k, string s) {
 void command(Desk d, int n) {
     Work k = d.work; Doc c = k.doc(); if (n < 0 || n >= COMMANDS) { return; }
     if (k.over == OVER_GO) { shut_over(d); }
-    k.told = ""; all_rows(d);
+    k.told = ""; close_prop(k); all_rows(d);
+    if (n == CMD_DESIGN) { studio_act(d, ACT_DESIGN, DESIGN_TURN); return; }
     if (n == CMD_GO) { open_over(d, OVER_GO); list_rows(d); return; }
     if (n == CMD_FIND || n == CMD_FIND_ALL) {
         Tainted had = k.typed; if (k.over != OVER_FIND) { had = k.found_what; open_over(d, OVER_FIND); }
@@ -482,7 +493,7 @@ void command(Desk d, int n) {
     if (n == CMD_TIDY && can_edit(d)) { k.tidy = k.serial; }
     if (n == CMD_NEW && can_edit(d)) { if (k.docs.len() >= MOST_FILES) { k.told = "That is as many files as this pilot holds."; } else { open_over(d, OVER_NEW); } }
     if (n == CMD_BACK && k.back.len() > 0) { int at = k.back[k.back.len() - 1]; k.back.pop(); show_file(d, at / 10000); k.doc().go(at % 10000, 0, false); keep_seen(d); }
-    if (n == CMD_ASK) { k.right = true; if (d.narrow()) { k.side = SIDE_ASK; } }
+    if (n == CMD_ASK) { k.right = true; k.studio.asking = true; if (d.narrow()) { k.side = SIDE_ASK; } }
     if (n == CMD_EXPLAIN) { ask_about(d, ASK_EXPLAIN, -1); } if (n == CMD_TEST) { ask_about(d, ASK_TEST, -1); }
     if (n == CMD_ASK_MEND) { int t = trouble_here(k); if (t < 0) { k.told = "There is no problem on this line."; } else { ask_about(d, ASK_MEND, t); } }
     if (n == CMD_WROTE) { k.dock = DOCK_WROTE; k.dock_top = 0; if (d.narrow()) { k.side = SIDE_DOCK; } }
@@ -693,6 +704,7 @@ const string TELL_WORDS = "Answer in at most 80 words, with no code.";
 const string TELL_CAPSTAN = "This is Capstan. It looks like C with structs, List<T> and string. Words from outside are Tainted, and must go through escape_log() before println(). Nothing can be marked as trusted. A test is written: test \"name\" { assert(...); }. A comment is //.";
 
 void ask_about(Desk d, int kind, int trouble) {
+    d.work.studio.asking = true;
     Work k = d.work; bool idle = reply_state(k.end) != REPLY_WAITING && k.offer_by < 0 && !k.renaming; if (!idle) { return; }
     Tainted words = text_trim_ascii(k.words); if (k.docs.len() == 0) { return; }
     if (trouble >= 0 && trouble < k.troubles.len()) { Trouble t = k.troubles[trouble]; if (t.file != k.file || t.line != k.doc().line) { jump(d, t.file, t.line, t.col, t.end); } k.doc().go(t.line, t.col, false); words = "The compiler says: " + t.said; if (t.code.len() > 0) { words = words + " (" + t.code + ")"; } }
@@ -792,7 +804,7 @@ export void anchor_act(Desk d, int what, int n) {
         }
         d.sheet = SHEET_NONE; d.stale_all();
     }
-    if ((what < ACT_HELPER || what > ACT_STOP_ASK) && (what < ACT_FILE || what > ACT_OVER_ALL)) { return; }
+    if ((what < ACT_HELPER || what > ACT_STOP_ASK) && (what < ACT_FILE || what > ACT_SET)) { return; }
     all_rows(d);
     if (what == ACT_HELPERS) { d.raise_sheet(SHEET_HELPERS, 0); }
     if (what == ACT_HELPER && n >= 0 && n < HELPERS && reply_state(k.end) != REPLY_WAITING) {
@@ -805,6 +817,7 @@ export void anchor_act(Desk d, int what, int n) {
 
 void work_act(Desk d, int what, int n) {
     Work k = d.work; bool idle = reply_state(k.end) != REPLY_WAITING && k.offer_by < 0;
+    if (what >= ACT_DESIGN) { studio_act(d, what, n); return; }
     if (what == ACT_BLOCK && idle && n >= 0 && n < k.doc().by.len()) { List<int> p = part_round(k.doc(), n); k.doc().select(p[0], 0, p[1] - 1, DOC_LONG); }
     if (what == ACT_ASKING) { ask_about(d, ASK_CHANGE, -1); }
     if (what == ACT_ASK_KIND && n >= ASK_CHANGE && n <= ASK_TEST) { ask_about(d, n, -1); }
@@ -864,6 +877,7 @@ export void anchor_lost(Desk d) { d.work.drop_offer(); let_go(d.work.end); shut_
 
 export void anchor_roll(Desk d, int x, int y, int by, int side) {
     Work k = d.work; Room r = room_in(d); Doc c = k.doc(); all_rows(d);
+    if (studio_roll(d, r, x, y, by)) { return; }
     if ((!r.narrow && r.right > 0 && x > r.x + r.w) || (r.narrow && k.side == SIDE_ASK)) { k.ask_top = clamp(k.ask_top + by, 0, k.ask_deep); return; }
     if ((!r.narrow && r.dock_h > 0 && y > r.dock) || (r.narrow && k.side == SIDE_DOCK)) { k.dock_top = clamp(k.dock_top + by, 0, k.dock_deep); return; }
     c.top = clamp(c.top + by, 0, k.deep); c.side = clamp(c.side + side, 0, 6000);

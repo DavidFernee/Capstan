@@ -1,0 +1,490 @@
+// Anchor's engine, part three: a screen made with Shroud, read from its code and changed in its code.
+//
+// The code is the only thing that is kept. What the designer shows is read from it again after every
+// change, and whatever is moved, added or set in the picture is a change to the smallest piece of the
+// code that says it. What can't be read (a loop, a condition, somebody's own function) stays in the code
+// untouched, is shown as a piece of code in its place, and can't be changed from the picture.
+//
+// It reads the calls that Shroud's views are made with and nothing more (docs/ANCHOR-VISUAL-DESIGNER.md).
+// It runs nothing. What it makes goes to the compiler like anything typed.
+
+// The functions that make a view, and what can be said about one after a dot. A space on both sides.
+export const string MAKES = " text user_text button row column stack spacer checkbox radio toggle_switch text_field password_field slider progress_bar divider box scroll ";
+export const int MAKE_CODE = -1;               // a piece of code that can't be shown
+export const int MAKE_TEXT = 0;
+export const int MAKE_USER_TEXT = 1;
+export const int MAKE_BUTTON = 2;
+export const int MAKE_ROW = 3;
+export const int MAKE_COLUMN = 4;
+export const int MAKE_STACK = 5;
+export const int MAKE_SPACER = 6;
+export const int MAKE_CHECKBOX = 7;
+export const int MAKE_RADIO = 8;
+export const int MAKE_SWITCH = 9;
+export const int MAKE_FIELD = 10;
+export const int MAKE_PASSWORD = 11;
+export const int MAKE_SLIDER = 12;
+export const int MAKE_PROGRESS = 13;
+export const int MAKE_DIVIDER = 14;
+export const int MAKE_BOX = 15;
+export const int MAKE_SCROLL = 16;
+export const int MAKE_ALL = 17;
+export const string TURNS = " key label hint disabled guarded padding padding_xy padding_each spacing align align_self frame width height min_width max_width min_height max_height grow background foreground corner_radius border font_size bold text_align max_lines accent subtle danger range ";
+
+// How a part got into the one it is in.
+export const int HOW_ROOT = 0;
+export const int HOW_CHAIN = 1;                // .add(this) after a dot
+export const int HOW_LINE = 2;                 // name.add(this); as a line of its own
+export const int HOW_INSIDE = 3;               // what scroll() was given
+export const int HOW_CODE = 4;                 // somewhere in a statement that isn't read
+
+export struct Span { int from; int to; }       // characters of the draft
+export struct Turn { string name; int from; int to; List<Span> args; }
+export struct Part {
+    int make;                                  // MAKE_
+    int up;                                    // the part it is in, or -1
+    int from;                                  // of the call and all that follows it
+    int to;
+    int head;                                  // the end of what is said about it before the first part goes in
+    int how;
+    Span put;                                  // what put it there: .add(...) or the whole statement
+    bool named;                                // made in a statement of its own, under a name
+    List<Span> args;
+    List<Turn> turns;
+    List<int> kids;
+}
+// One screen: a function that answers a View, as it is in the file now.
+export struct Draft {
+    List<Tainted> lines;
+    int first;                                 // the line of the file it starts at
+    Tainted name;
+    List<Tainted int> b;                       // its characters, with 10 between lines
+    int n;
+    List<int> starts;
+    List<Part> parts;
+    int root;                                  // -1 where it can't be shown
+    List<Span> names;                          // of views made in statements of their own
+    List<int> named;
+    List<Span> statements;
+}
+const int MOST_PARTS = 300;
+const int MOST_DEEP = 40;
+
+// Which of the words in `all` stands from `from` to `to`, or -1.
+int which_word(List<Tainted int> b, int from, int to, string all) {
+    int i = 0; int k = 0; int n = to - from; if (n <= 0) { return -1; }
+    while (i + n + 1 < all.len()) {
+        int j = 0; while (j < n) { if (b[from + j] != all.at(i + 1 + j)) { break; } j += 1; }
+        if (j == n && all.at(i + 1 + n) == 32) { return k; }
+        i += 1; while (i < all.len() && all.at(i) != 32) { i += 1; } k += 1;
+    }
+    return -1;
+}
+export string word_number(string all, int k) {
+    int i = 0; int at = 0;
+    while (i + 1 < all.len()) { int e = i + 1; while (e < all.len() && all.at(e) != 32) { e += 1; } if (at == k) { return all.slice(i + 1, e); } i = e; at += 1; }
+    return "";
+}
+export string make_name(int make) { return word_number(MAKES, make); }
+
+bool is_at(Draft d, int i, int c) { if (i < 0 || i >= d.n) { return false; } if (d.b[i] == c) { return true; } return false; }
+bool same_words(Draft d, Span x, Span y) { if (x.to - x.from != y.to - y.from) { return false; } for (int i = 0; i < x.to - x.from; i += 1) { if (d.b[x.from + i] != d.b[y.from + i]) { return false; } } return true; }
+// Past spaces, new lines and comments.
+int past_space(Draft d, int at) {
+    int i = at; bool more = true;
+    while (more && i < d.n) {
+        more = false; while (is_at(d, i, 32) || is_at(d, i, 10)) { i += 1; more = true; }
+        if (is_at(d, i, 47) && is_at(d, i + 1, 47)) { while (i < d.n && !is_at(d, i, 10)) { i += 1; } more = true; }
+        if (is_at(d, i, 47) && is_at(d, i + 1, 42)) { i += 2; while (i < d.n && !(is_at(d, i, 42) && is_at(d, i + 1, 47))) { i += 1; } i = least(d.n, i + 2); more = true; }
+    }
+    return i;
+}
+// Past a piece of text that starts at `at`, with the braces of $"..." in it.
+int past_text(Draft d, int at, int deep) {
+    int i = at; bool filled = false; if (is_at(d, i, 36)) { filled = true; i += 1; } i += 1;
+    while (i < d.n) {
+        if (is_at(d, i, 92)) { i += 2; continue; }
+        if (is_at(d, i, 34)) { return i + 1; }
+        if (is_at(d, i, 10)) { return -1; }
+        if (filled && is_at(d, i, 123)) { i = past_closer(d, i, deep + 1); if (i < 0) { return -1; } continue; }
+        i += 1;
+    }
+    return -1;
+}
+// Past the bracket that closes the one at `at`; -1 where there is none.
+int past_closer(Draft d, int at, int deep) {
+    if (deep > MOST_DEEP) { return -1; }
+    int end = 41; if (is_at(d, at, 91)) { end = 93; } if (is_at(d, at, 123)) { end = 125; }
+    int i = at + 1;
+    while (i < d.n) {
+        i = past_space(d, i); if (is_at(d, i, end)) { return i + 1; }
+        i = past_one(d, i, deep); if (i < 0) { return -1; }
+    }
+    return -1;
+}
+// Past one thing: a word, a piece of text, a pair of brackets with what is in them, or a mark.
+int past_one(Draft d, int at, int deep) {
+    if (at >= d.n) { return -1; }
+    if (is_at(d, at, 40) || is_at(d, at, 91) || is_at(d, at, 123)) { return past_closer(d, at, deep + 1); }
+    if (is_at(d, at, 41) || is_at(d, at, 93) || is_at(d, at, 125)) { return -1; }
+    if (is_at(d, at, 34) || (is_at(d, at, 36) && is_at(d, at + 1, 34))) { return past_text(d, at, deep); }
+    if (is_at(d, at, 39)) { int i = at + 1; if (is_at(d, i, 92)) { i += 1; } i += 1; if (is_at(d, i, 39)) { return i + 1; } return -1; }
+    int e = word_end(d.b, at); if (e > at) { return e; }
+    return at + 1;
+}
+// What stands between the brackets from `open` to `shut`, a comma between.
+List<Span> split_args(Draft d, int open, int shut) {
+    List<Span> l = new List<Span>(); int i = past_space(d, open + 1); int from = i; int last = i; if (i >= shut - 1) { return l; }
+    while (i < shut - 1) {
+        if (is_at(d, i, 44)) { l.push(new Span{from: from, to: last}); i = past_space(d, i + 1); from = i; last = i; continue; }
+        int e = past_one(d, i, 0); if (e < 0) { return l; }
+        last = e; i = past_space(d, e);
+    }
+    l.push(new Span{from: from, to: last});
+    return l;
+}
+
+Part new_part(int make, int up, int from, int to) { return new Part{make: make, up: up, from: from, to: to, head: to, how: HOW_ROOT, put: new Span{from: from, to: to}, named: false, args: new List<Span>(), turns: new List<Turn>(), kids: new List<int>()}; }
+
+// Reads the view that starts at `at`. Answers its number, or -1 where that isn't one.
+int read_part(Draft d, int at, int up, int deep) {
+    if (deep > MOST_DEEP || d.parts.len() >= MOST_PARTS) { return -1; }
+    int s = past_space(d, at); int a = s; int e = word_end(d.b, s); if (e == s) { return -1; }
+    // Shroud's newer way of making them has a maker's name in front: make.text("...").
+    if (is_at(d, e, 46)) { a = e + 1; e = word_end(d.b, a); }
+    int make = which_word(d.b, a, e, MAKES); if (make < 0 || !is_at(d, e, 40)) { return -1; }
+    int shut = past_closer(d, e, 0); if (shut < 0) { return -1; }
+    int me = d.parts.len(); Part p = new_part(make, up, s, shut); p.args = split_args(d, e, shut); d.parts.push(p);
+    if (make == MAKE_SCROLL && p.args.len() == 1) { put_kid(d, me, p.args[0], HOW_INSIDE, p.args[0], deep); }
+    p.to = read_turns(d, me, shut, deep, true);
+    return me;
+}
+// Whatever was given as a part: a view, the name of one made before, or code.
+void put_kid(Draft d, int me, Span what, int how, Span put, int deep) {
+    int had = d.parts.len(); int k = -1; int e = word_end(d.b, what.from);
+    if (e == what.to) { for (int i = 0; i < d.names.len(); i += 1) { if (same_words(d, d.names[i], what)) { k = d.named[i]; } } if (k >= 0) { if (d.parts[k].up >= 0 || k == me) { k = -1; } } }
+    else { k = read_part(d, what.from, me, deep + 1); if (k >= 0) { if (d.parts[k].to != what.to) { k = -1; } } if (k < 0) { while (d.parts.len() > had) { d.parts.pop(); } } }
+    if (k < 0) { if (d.parts.len() >= MOST_PARTS) { return; } k = d.parts.len(); d.parts.push(new_part(MAKE_CODE, me, what.from, what.to)); }
+    Part p = d.parts[k]; p.up = me; p.how = how; p.put = put; d.parts[me].kids.push(k);
+}
+// What follows a view after dots, from `at`. Answers where it ends.
+int read_turns(Draft d, int me, int at, int deep, bool head) {
+    int end = at; bool more = true;
+    while (more) {
+        more = false; int dot = past_space(d, end); if (!is_at(d, dot, 46)) { continue; }
+        int a = past_space(d, dot + 1); int e = word_end(d.b, a); if (e == a || !is_at(d, e, 40)) { continue; }
+        int shut = past_closer(d, e, 0); if (shut < 0) { continue; }
+        List<Span> args = split_args(d, e, shut); Part p = d.parts[me]; more = true; end = shut;
+        if (which_word(d.b, a, e, " add ") == 0 && args.len() == 1) { put_kid(d, me, args[0], HOW_CHAIN, new Span{from: dot, to: shut}, deep); continue; }
+        int t = which_word(d.b, a, e, TURNS);
+        if (t < 0) { put_kid(d, me, new Span{from: a, to: shut}, HOW_CODE, new Span{from: dot, to: shut}, deep); continue; }
+        p.turns.push(new Turn{name: word_number(TURNS, t), from: dot, to: shut, args: args}); if (head && p.kids.len() == 0) { p.head = shut; }
+    }
+    return end;
+}
+
+// The functions of a file that answer a View: the lines they start at.
+export List<int> screens_in(Doc c) {
+    List<int> l = new List<int>();
+    for (int i = 0; i < c.by.len(); i += 1) { List<Tainted int> b = letters_of(c.lines[i]); if (view_name(b).to > 0) { l.push(i); } }
+    return l;
+}
+// Where its name is on the line that starts such a function; 0 to 0 where it isn't one.
+Span view_name(List<Tainted int> b) {
+    Span no = new Span{from: 0, to: 0}; int i = 0; if (begins(b, 0, "export ")) { i = 7; } if (!begins(b, i, "View ")) { return no; }
+    int e = word_end(b, i + 5); if (e == i + 5 || !begins(b, e, "(")) { return no; }
+    return new Span{from: i + 5, to: e};
+}
+// Reads the one that starts at line `first`.
+export Draft read_draft(Doc c, int first) {
+    Draft d = new Draft{lines: new List<Tainted>(), first: first, name: taint(""), b: new List<Tainted int>(), n: 0, starts: new List<int>(), parts: new List<Part>(), root: -1, names: new List<Span>(), named: new List<int>(), statements: new List<Span>()};
+    if (first < 0 || first >= c.by.len()) { return d; }
+    // As far as the line that closes it, where the layout is Capstan's own.
+    int last = first; bool more = true; while (more) { List<Tainted int> b = letters_of(c.lines[last]); if (last > first && begins(b, 0, "}")) { more = false; } else if (last + 1 >= c.by.len()) { more = false; } else { if (last == first && begins(b, long_of(c.lines[last]) - 1, "}")) { more = false; } else { last += 1; } } }
+    for (int y = first; y <= last; y += 1) { d.lines.push(c.lines[y]); d.starts.push(d.n); List<Tainted int> b = letters_of(c.lines[y]); int n = long_of(c.lines[y]); for (int x = 0; x < n; x += 1) { d.b.push(b[x]); } d.b.push(10); d.n += n + 1; }
+    Span name = view_name(d.b); d.name = cut(d, name); int i = name.to; if (i == 0) { return d; }
+    i = past_closer(d, i, 0); if (i < 0) { return d; } i = past_space(d, i); if (!is_at(d, i, 123)) { return d; } i = past_space(d, i + 1);
+    while (i < d.n && !is_at(d, i, 125)) {
+        int e = read_statement(d, i); if (e < 0) { d.root = -1; return d; }
+        i = past_space(d, e);
+    }
+    if (i >= d.n) { d.root = -1; }
+    return d;
+}
+// Reads one statement. Answers where it ends, or -1 where that can't be told.
+int read_statement(Draft d, int at) {
+    int end = at; bool more = true;
+    while (more) {
+        if (is_at(d, end, 59)) { end += 1; more = false; continue; }
+        bool block = is_at(d, end, 123); end = past_one(d, end, 0); if (end < 0) { return -1; }
+        int next = past_space(d, end); if (next >= d.n) { return -1; }
+        if (block) { int e = word_end(d.b, next); if (which_word(d.b, next, e, " else ") != 0 && !is_at(d, next, 59) && !is_at(d, next, 46) && !is_at(d, next, 41)) { more = false; continue; } }
+        end = next;
+    }
+    Span all = new Span{from: at, to: end}; d.statements.push(all); int e = word_end(d.b, at);
+    if (which_word(d.b, at, e, " return ") == 0) {
+        int s = past_space(d, e); int w = word_end(d.b, s); int k = -1;
+        if (is_at(d, past_space(d, w), 59)) { Span what = new Span{from: s, to: w}; for (int i = 0; i < d.names.len(); i += 1) { if (same_words(d, d.names[i], what)) { k = d.named[i]; } } }
+        else { k = read_part(d, s, -1, 0); if (k >= 0) { if (!is_at(d, past_space(d, d.parts[k].to), 59)) { k = -1; } } }
+        d.root = k; return end;
+    }
+    if (which_word(d.b, at, e, " View ") == 0) {
+        int s = past_space(d, e); int w = word_end(d.b, s); int eq = past_space(d, w); if (w == s || !is_at(d, eq, 61)) { return end; }
+        int had = d.parts.len(); int k = read_part(d, eq + 1, -1, 0); if (k >= 0) { if (!is_at(d, past_space(d, d.parts[k].to), 59)) { k = -1; } }
+        if (k < 0) { while (d.parts.len() > had) { d.parts.pop(); } k = had; if (had >= MOST_PARTS) { return end; } int from = past_space(d, eq + 1); d.parts.push(new_part(MAKE_CODE, -1, from, end - 1)); }
+        d.parts[k].named = true; d.parts[k].put = all; d.names.push(new Span{from: s, to: w}); d.named.push(k);
+        return end;
+    }
+    Span first = new Span{from: at, to: e};
+    for (int i = 0; i < d.names.len(); i += 1) {
+        int me = d.named[i]; if (d.parts[me].make == MAKE_CODE) { continue; }
+        if (same_words(d, d.names[i], first) && is_at(d, past_space(d, e), 46)) {
+            int had = d.parts[me].kids.len(); read_turns(d, me, e, 0, false);
+            // One part, put in by a line of its own.
+            if (d.parts[me].kids.len() == had + 1) { Part p = d.parts[d.parts[me].kids[had]]; int dot = past_space(d, e); if (p.how == HOW_CHAIN && p.put.from == dot && past_space(d, p.put.to) == end - 1) { p.how = HOW_LINE; p.put = all; } }
+            return end;
+        }
+        if (!same_words(d, d.names[i], first)) { for (int j = at; j < end; j += 1) { int w = word_end(d.b, j); if (w > j) { if (same_words(d, d.names[i], new Span{from: j, to: w}) && is_at(d, w, 46)) { put_kid_code(d, me, all); return end; } j = w; } } }
+    }
+    return end;
+}
+void put_kid_code(Draft d, int me, Span all) { if (d.parts.len() >= MOST_PARTS) { return; } Part p = new_part(MAKE_CODE, me, all.from, all.to); p.how = HOW_CODE; p.put = all; d.parts[me].kids.push(d.parts.len()); d.parts.push(p); }
+
+// ---- between the draft and the file ------------------------------------------------------------
+
+export int line_of(Draft d, int at) { int y = 0; while (y + 1 < d.starts.len() && d.starts[y + 1] <= at) { y += 1; } return y; }
+export int col_of(Draft d, int at) { return at - d.starts[line_of(d, at)]; }
+export Tainted cut(Draft d, Span s) {
+    if (d.starts.len() == 0 || s.to <= s.from) { return taint(""); }
+    int a = line_of(d, s.from); int z = line_of(d, s.to); int x = s.from - d.starts[a]; int y = s.to - d.starts[z];
+    if (a == z) { return piece(d.lines[a], x, y); }
+    List<Tainted> l = new List<Tainted>(); l.push(piece(d.lines[a], x, DOC_LONG)); for (int i = a + 1; i < z; i += 1) { l.push(d.lines[i]); } l.push(piece(d.lines[z], 0, y));
+    return join(l, "\n");
+}
+// The smallest part that the place is in, or -1.
+export int part_at(Draft d, int line, int col) {
+    int best = -1; if (d.root < 0 || line < d.first || line - d.first >= d.starts.len()) { return -1; } int at = d.starts[line - d.first] + col;
+    for (int i = 0; i < d.parts.len(); i += 1) {
+        Part p = d.parts[i]; if (!in_tree(d, i)) { continue; } int a = p.from; int z = p.to; if (p.how == HOW_LINE || p.named) { a = p.put.from; z = p.put.to; }
+        if (at < a || at > z) { continue; } if (best >= 0) { Part q = d.parts[best]; int qa = q.from; int qz = q.to; if (q.how == HOW_LINE || q.named) { qa = q.put.from; qz = q.put.to; } if (z - a >= qz - qa) { continue; } }
+        best = i;
+    }
+    return best;
+}
+// Whether it is part of what the function answers.
+export bool in_tree(Draft d, int i) { int k = i; int n = 0; while (k >= 0 && n < MOST_DEEP * 2) { if (k == d.root) { return true; } k = d.parts[k].up; n += 1; } return false; }
+export bool holds_parts(int make) { return make == MAKE_ROW || make == MAKE_COLUMN || make == MAKE_STACK; }
+
+// ---- what a piece of it says -------------------------------------------------------------------
+
+export const int SAYS_CODE = 0;                // only the program knows
+export const int SAYS_TEXT = 1;
+export const int SAYS_NUMBER = 2;
+export const int SAYS_FILLED = 3;              // $"...", with something in it that only the program knows
+export struct Says { int kind; Tainted text; Tainted int n; }
+export Says span_says(Draft d, Span s) {
+    Tainted t = cut(d, s); Says no = new Says{kind: SAYS_CODE, text: t, n: 0}; Span in_ = s; int e = word_end(d.b, s.from);
+    if (which_word(d.b, s.from, e, " taint ") == 0 && is_at(d, e, 40) && is_at(d, s.to - 1, 41)) { in_ = new Span{from: past_space(d, e + 1), to: s.to - 1}; }
+    bool filled = is_at(d, in_.from, 36); int q = in_.from; if (filled) { q += 1; }
+    if (is_at(d, q, 34)) {
+        if (past_text(d, in_.from, 0) != in_.to) { return no; }
+        Tainted out = words_only(cut(d, new Span{from: q + 1, to: in_.to - 1})); if (filled) { return new Says{kind: SAYS_FILLED, text: out, n: 0}; }
+        return new Says{kind: SAYS_TEXT, text: out, n: 0};
+    }
+    int k = which_word(d.b, s.from, s.to, " false true ALIGN_CENTER ALIGN_END ALIGN_STRETCH ALIGN_BETWEEN ALIGN_START NO_COLOR AUTO ");
+    if (k >= 0) { int v = k; if (k == 6) { v = 0; } if (k == 2) { v = 1; } if (k == 3) { v = 2; } if (k == 4) { v = 3; } if (k == 5) { v = 4; } if (k > 6) { v = -1; } return new Says{kind: SAYS_NUMBER, text: t, n: v}; }
+    if (let v = validate_range(t, -1000000, 1000000)) { return new Says{kind: SAYS_NUMBER, text: t, n: v}; }
+    int h = s.from; if (which_word(d.b, s.from, e, " hex_rgb ") == 0 && is_at(d, e, 40) && is_at(d, s.to - 1, 41)) { h = past_space(d, e + 1); }
+    if (is_at(d, h, 48) && is_at(d, h + 1, 120)) {
+        int z = word_end(d.b, h); if (z != s.to && z != s.to - 1) { return no; } if (z - h > 10) { return no; } Tainted int v = 0;
+        for (int i = h + 2; i < z; i += 1) { Tainted int c = d.b[i]; if (c >= 48 && c <= 57) { v = v * 16 + c - 48; } else if (c >= 97 && c <= 102) { v = v * 16 + c - 87; } else if (c >= 65 && c <= 70) { v = v * 16 + c - 55; } else { return no; } }
+        if (h != s.from) { v = 0xFF000000 | (v & 0xFFFFFF); } return new Says{kind: SAYS_NUMBER, text: t, n: v};
+    }
+    return no;
+}
+// Text as it is seen, from text as it is written, and the other way round.
+Tainted words_only(Tainted t) {
+    if (!text_contains(t, taint("\\"))) { return t; }
+    List<Tainted int> b = letters_of(t); int n = long_of(t); List<Tainted> l = new List<Tainted>(); int from = 0; int i = 0;
+    while (i < n) { if (b[i] == 92 && i + 1 < n) { l.push(piece(t, from, i)); if (b[i + 1] == 110) { l.push(taint("\n")); from = i + 2; } else if (b[i + 1] == 116) { l.push(taint(" ")); from = i + 2; } else { from = i + 1; } i += 2; } else { i += 1; } }
+    l.push(piece(t, from, n)); return join(l, "");
+}
+export Tainted quoted(Tainted t) {
+    List<Tainted int> b = letters_of(t); int n = long_of(t); List<Tainted> l = new List<Tainted>(); l.push(taint("\"")); int from = 0;
+    for (int i = 0; i < n; i += 1) { if (b[i] == 10) { l.push(piece(t, from, i)); l.push(taint("\\n")); from = i + 1; } else if (b[i] < 32) { l.push(piece(t, from, i)); from = i + 1; } else if (b[i] == 34 || b[i] == 92) { l.push(piece(t, from, i)); l.push(taint("\\")); from = i; } }
+    l.push(piece(t, from, n)); l.push(taint("\"")); return join(l, "");
+}
+export int turn_named(Part p, string name) { int k = -1; for (int i = 0; i < p.turns.len(); i += 1) { if (p.turns[i].name == name) { k = i; } } return k; }
+
+// ---- changing it -------------------------------------------------------------------------------
+
+// Why something wasn't changed. WHY_NONE with no lines: it is so already.
+export const int WHY_NONE = 0;
+export const int WHY_CODE = 1;                 // it can only be changed in the code
+export const int WHY_LONG = 2;                 // too much for a file or a line
+export const int WHY_WHERE = 3;                // nothing is chosen to put it in
+export const int WHY_HOLDER = 4;               // only a row, a column or a stack holds parts
+export const int WHY_ROOT = 5;                 // it holds the whole screen
+export const int WHY_SCROLL = 6;               // scroll() can't be without what is in it
+export const int WHY_NAMED = 7;                // made in a line of its own, under a name
+export const int WHY_INSIDE = 8;               // it can't go inside itself
+export const int WHY_CALLS = 9;                // it calls a function, so its order has to stay
+// The function's lines after a change, and where in them the caret goes; or why there is none.
+export struct Change { List<Tainted> lines; int line; int col; int why; }
+struct Edit { Span out; Tainted come; }
+Change no_change(int why) { return new Change{lines: new List<Tainted>(), line: 0, col: 0, why: why}; }
+// Makes changes that don't overlap, in order. The caret goes to `caret` characters into what the change `which` brings.
+Change edited(Draft d, List<Edit> l, int which, int caret) {
+    List<Tainted> out = new List<Tainted>(); int from = 0; int at = 0; int len = 0;
+    for (int i = 0; i < l.len(); i += 1) {
+        if (l[i].out.from < from) { return no_change(WHY_CODE); }
+        out.push(cut(d, new Span{from: from, to: l[i].out.from})); len += l[i].out.from - from; if (i == which) { at = len + caret; }
+        out.push(l[i].come); len += long_of(l[i].come); from = l[i].out.to;
+    }
+    out.push(cut(d, new Span{from: from, to: d.n - 1}));
+    List<Tainted> lines = lines_of(join(out, "")); int n = how_many(lines); if (n == 0) { return no_change(WHY_LONG); }
+    int y = 0; int left = at; while (y < n - 1 && left > long_of(lines[y])) { left -= long_of(lines[y]) + 1; y += 1; }
+    return new Change{lines: lines, line: d.first + y, col: left, why: WHY_NONE};
+}
+Change one_edit(Draft d, Span out, Tainted come, int caret) { List<Edit> l = new List<Edit>(); l.push(new Edit{out: out, come: come}); return edited(d, l, 0, caret); }
+
+export Change set_arg(Draft d, int part, int arg, Tainted code) {
+    Part p = d.parts[part]; if (arg < 0 || arg >= p.args.len()) { return no_change(WHY_CODE); }
+    Change c = one_edit(d, p.args[arg], code, 0); if (p.args[arg].from >= p.from) { c = caret_on(d, p, c); } return c;
+}
+// The caret stays at the start of the part, which chooses it.
+Change caret_on(Draft d, Part p, Change c) { c.line = d.first + line_of(d, p.from); c.col = col_of(d, p.from); return c; }
+// Says something about a part after a dot: .name(code). It takes the place of what was said last under that name.
+export Change set_turn(Draft d, int part, string name, Tainted code) {
+    Part p = d.parts[part]; if (p.make == MAKE_CODE) { return no_change(WHY_CODE); }
+    int k = turn_named(p, name); Tainted say = "." + name + "(" + code + ")";
+    if (k >= 0) { return caret_on(d, p, one_edit(d, new Span{from: p.turns[k].from, to: p.turns[k].to}, say, 0)); }
+    return caret_on(d, p, one_edit(d, new Span{from: p.head, to: p.head}, say, 0));
+}
+export Change set_turn_arg(Draft d, int part, string name, int arg, Tainted code) {
+    Part p = d.parts[part]; int k = turn_named(p, name); if (k < 0) { return no_change(WHY_NONE); } if (arg >= p.turns[k].args.len()) { return no_change(WHY_NONE); }
+    return caret_on(d, p, one_edit(d, p.turns[k].args[arg], code, 0));
+}
+// Takes back everything said under these names, and says one of them instead, or none.
+export Change turn_to(Draft d, int part, string among, string name) {
+    Part p = d.parts[part]; if (p.make == MAKE_CODE) { return no_change(WHY_CODE); } List<Edit> l = new List<Edit>(); bool said = name == "";
+    for (int i = 0; i < p.turns.len(); i += 1) {
+        Turn t = p.turns[i]; bool one = false; int k = 0; string w = word_number(among, k); while (w != "") { if (w == t.name) { one = true; } k += 1; w = word_number(among, k); }
+        if (!one) { continue; }
+        Tainted come = taint(""); int from = t.from; if (!said) { come = taint($".{name}()"); said = true; } else { from = line_start(d, t.from, t.to); }
+        l.push(new Edit{out: new Span{from: from, to: t.to}, come: come});
+    }
+    if (!said) { l.push(new Edit{out: new Span{from: p.head, to: p.head}, come: taint($".{name}()")}); int at = l.len() - 1; while (at > 0) { if (l[at - 1].out.from <= l[at].out.from) { break; } Edit e = l[at]; l[at] = l[at - 1]; l[at - 1] = e; at -= 1; } }
+    if (l.len() == 0) { return no_change(WHY_NONE); }
+    return caret_on(d, p, edited(d, l, 0, 0));
+}
+// Back over the space before `at`, and over the new line before that where nothing else is on its line. Not where
+// what follows `end` would then stand in a comment.
+int line_start(Draft d, int at, int end) {
+    int i = at; while (is_at(d, i - 1, 32)) { i -= 1; } if (i < 2 || !is_at(d, i - 1, 10)) { return at; }
+    int e = end; while (is_at(d, e, 32)) { e += 1; } if (is_at(d, e, 10)) { return i - 1; }
+    List<int> shade = shades_of(d.lines[line_of(d, i - 1)]); if (shade.len() > 0) { if (shade[shade.len() - 1] == SHADE_NOTE) { return at; } }
+    return i - 1;
+}
+// A comment at the end of the line stays with what it is beside.
+int past_note(Draft d, int at) { int i = at; while (is_at(d, i, 32)) { i += 1; } if (is_at(d, i, 47) && is_at(d, i + 1, 47)) { while (i < d.n && !is_at(d, i, 10)) { i += 1; } return i; } return at; }
+
+// Whether it calls anything that Shroud's views aren't made with. Such a call may do something, so its order has to stay.
+export bool calls_out(Draft d, Span s) {
+    int i = s.from;
+    while (i < s.to) {
+        if (is_at(d, i, 34)) { int e = past_text(d, i, 0); if (e < 0) { return true; } i = e; continue; }
+        if (is_at(d, i, 36)) { if (past_text(d, i, 0) < 0) { return true; } for (int j = i; j < past_text(d, i, 0); j += 1) { if (is_at(d, j, 40)) { return true; } } i = past_text(d, i, 0); continue; }
+        int w = word_end(d.b, i); if (w == i) { i += 1; continue; }
+        if (is_at(d, w, 40) && which_word(d.b, i, w, MAKES) < 0 && which_word(d.b, i, w, TURNS) < 0 && which_word(d.b, i, w, " add taint hex_rgb ") < 0) { return true; }
+        i = w;
+    }
+    return false;
+}
+bool inside_of(Draft d, int part, int of) { int k = part; int n = 0; while (k >= 0 && n < MOST_DEEP * 2) { if (k == of) { return true; } k = d.parts[k].up; n += 1; } return false; }
+
+// What puts code in as part number `at` of `into`: where, and with what round it.
+Edit? put_edit(Draft d, int into, int at, Tainted code) {
+    Part p = d.parts[into]; int how = HOW_CHAIN; int where = p.head; int y = line_of(d, p.from); int in_ = space_before(d.lines[y]) + 4; Tainted name = taint("");
+    if (p.named) { for (int i = 0; i < d.named.len(); i += 1) { if (d.named[i] == into) { name = cut(d, d.names[i]); } } }
+    if (at > 0) {
+        Part q = d.parts[p.kids[at - 1]]; where = q.put.to; how = q.how; y = line_of(d, q.put.from); int s = space_before(d.lines[y]);
+        if (how == HOW_CODE) { if (is_at(d, q.put.to - 1, 41)) { how = HOW_CHAIN; } else { how = HOW_LINE; } }
+        if (how == HOW_LINE || (how == HOW_CHAIN && col_of(d, q.put.from) == s)) { in_ = s; } else { in_ = s + 4; }
+    } else if (p.named) {
+        // Before the first line of its own, or straight after it was made.
+        how = HOW_LINE; where = p.put.to; in_ = space_before(d.lines[line_of(d, p.put.from)]);
+        if (p.kids.len() > 0) { if (d.parts[p.kids[0]].how == HOW_CHAIN) { how = HOW_CHAIN; where = p.head; in_ += 4; } }
+    }
+    if (how == HOW_LINE && name.len() == 0) { return none; }
+    if (how == HOW_INSIDE || how == HOW_ROOT) { return none; }
+    Tainted come = "\n" + blank_of(in_) + ".add(" + set_in(code, in_ + 4) + ")"; if (how == HOW_LINE) { come = "\n" + blank_of(in_) + name + ".add(" + set_in(code, in_ + 4) + ");"; }
+    int after = past_note(d, where); return new Edit{out: new Span{from: after, to: after}, come: come};
+}
+// Lines after the first, moved so that the least of them has `in_` spaces before it.
+Tainted set_in(Tainted code, int in_) {
+    if (!text_contains(code, taint("\n"))) { return code; }
+    List<Tainted> l = lines_of(code); int n = how_many(l); int low = 1000; for (int i = 1; i < n; i += 1) { if (long_of(l[i]) > 0) { low = least(low, space_before(l[i])); } }
+    for (int i = 1; i < n; i += 1) { if (long_of(l[i]) > 0) { l[i] = blank_of(in_ + space_before(l[i]) - low) + text_trim_ascii(l[i]); } }
+    return join(l, "\n");
+}
+int caret_in(Tainted come) { Tainted w = text_trim_ascii(come); int n = long_of(come) - long_of(w); List<Tainted int> b = letters_of(come); int all = long_of(come); for (int i = n; i < all; i += 1) { if (b[i] == 40) { return i + 1; } } return 0; }
+// Puts new code in as part number `at` of `into`.
+export Change put_part(Draft d, int into, int at, Tainted code) {
+    if (into < 0 || into >= d.parts.len()) { return no_change(WHY_WHERE); } Part p = d.parts[into];
+    if (!holds_parts(p.make) || at < 0 || at > p.kids.len()) { return no_change(WHY_HOLDER); }
+    if (let e = put_edit(d, into, at, code)) { return one_edit(d, e.out, e.come, caret_in(e.come)); }
+    return no_change(WHY_CODE);
+}
+Span whole_put(Draft d, Part p) {
+    int from = line_start(d, p.put.from, p.put.to); return new Span{from: from, to: p.put.to};
+}
+int fixed_why(Draft d, int part) {
+    Part p = d.parts[part];
+    if (part == d.root || p.up < 0) { return WHY_ROOT; }
+    if (p.how == HOW_INSIDE) { return WHY_SCROLL; }
+    if (p.named) { return WHY_NAMED; }
+    if (p.make == MAKE_CODE && p.how == HOW_CODE) { return WHY_CODE; }
+    return WHY_NONE;
+}
+export Change drop_part(Draft d, int part) {
+    int why = fixed_why(d, part); if (why != WHY_NONE) { return no_change(why); }
+    Part p = d.parts[part]; Change c = one_edit(d, whole_put(d, p), taint(""), 0); return caret_on(d, d.parts[p.up], c);
+}
+// Moves a part to be number `at` of `into`, counted with the part still where it was.
+export Change move_part(Draft d, int part, int into, int at) {
+    int why = fixed_why(d, part); if (why != WHY_NONE) { return no_change(why); }
+    if (into < 0 || into >= d.parts.len() || inside_of(d, into, part)) { return no_change(WHY_INSIDE); }
+    Part p = d.parts[part]; Part to = d.parts[into]; if (!holds_parts(to.make) || at < 0 || at > to.kids.len()) { return no_change(WHY_HOLDER); }
+    if (p.up == into) { int now = 0; while (to.kids[now] != part) { now += 1; } if (at == now || at == now + 1) { return no_change(WHY_NONE); } }
+    Span me = new Span{from: p.from, to: p.to}; if (calls_out(d, me)) { return no_change(WHY_CALLS); }
+    if (let e = put_edit(d, into, at, cut(d, me))) {
+        // A new place right after the part itself is in the space that goes with it.
+        Edit gone = new Edit{out: whole_put(d, p), come: taint("")}; List<Edit> l = new List<Edit>();
+        if (e.out.from <= gone.out.from) { l.push(e); l.push(gone); return edited(d, l, 0, caret_in(e.come)); }
+        l.push(gone); l.push(e); return edited(d, l, 1, caret_in(e.come));
+    }
+    return no_change(WHY_CODE);
+}
+// A name that no text in the function has yet: word, word_2, word_3.
+export string free_name(Draft d, string word) {
+    Tainted all = cut(d, new Span{from: 0, to: d.n - 1}); string w = word; int k = 2;
+    while (k < 100) { if (!text_contains(all, taint("\"" + w + "\""))) { return w; } w = $"{word}_{k}"; k += 1; }
+    return w;
+}
+// What a new part of each kind is, in code.
+export string new_code(Draft d, int make) {
+    if (make == MAKE_TEXT) { return "text(\"New text\")"; }
+    if (make == MAKE_BUTTON) { string a = free_name(d, "press"); return $"button(\"New button\", \"{a}\")"; }
+    if (make == MAKE_ROW) { return "row().spacing(8)"; } if (make == MAKE_COLUMN) { return "column().spacing(8)"; } if (make == MAKE_STACK) { return "stack()"; }
+    if (make == MAKE_SPACER) { return "spacer()"; } if (make == MAKE_DIVIDER) { return "divider()"; } if (make == MAKE_BOX) { return "box().frame(80, 40).background(hex_rgb(0xB9C7C6))"; }
+    if (make == MAKE_CHECKBOX) { string a = free_name(d, "tick"); return $"checkbox(\"New choice\", false, \"{a}\")"; }
+    if (make == MAKE_SWITCH) { string a = free_name(d, "turn"); return $"toggle_switch(\"New switch\", false, \"{a}\")"; }
+    if (make == MAKE_RADIO) { string a = free_name(d, "pick"); return $"radio(\"New option\", false, \"{a}\", 0)"; }
+    if (make == MAKE_FIELD) { string a = free_name(d, "words"); return $"text_field(\"{a}\", taint(\"\"), \"Type here\").label(\"New field\")"; }
+    if (make == MAKE_PASSWORD) { string a = free_name(d, "secret"); return $"password_field(\"{a}\", taint(\"\"), \"Password\").label(\"Password\")"; }
+    if (make == MAKE_SLIDER) { string a = free_name(d, "slide"); return $"slider(50, 0, 100, \"{a}\").label(\"New slider\")"; }
+    if (make == MAKE_PROGRESS) { return "progress_bar(50, 0, 100).label(\"Progress\")"; }
+    if (make == MAKE_SCROLL) { return "scroll(column().spacing(8))"; }
+    return "";
+}

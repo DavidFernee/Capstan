@@ -9,6 +9,8 @@ keep = web.parent / 'keepsakes'; parts |= {f'photo{k}': b64(keep / f'photo-{k}.w
 # The compiler, the formatter and the standard library, for Anchor, each made small.
 small = lambda b: base64.b64encode(gzip.compress(b, 9, mtime=0)).decode()
 parts |= {'check': small(check.read_bytes()), 'tidy': small(tidy.read_bytes()), 'std': small(json.dumps({p.name: p.read_text(encoding='utf-8') for p in sorted(std.glob('*.cap'))}).encode())}
+# What a screen's file needs of Shroud: how views are made, and nothing that draws them.
+shroud = std.parent / 'shroud'; views = ('geom', 'color', 'view'); parts['shroud'] = small(json.dumps({f'{n}.cap': (shroud / f'{n}.cap').read_text(encoding='utf-8') for n in views} | {'shroud.cap': ''.join(f'import "{n}.cap";\n' for n in views)}).encode())
 # The languages that come with it, in the order they are offered.
 packs = web.parent / 'packs'; parts |= {'pack-' + p.stem: b64(p) for p in sorted(packs.glob('??.txt'))}
 page = (web / 'page.html').read_text(encoding='utf-8')

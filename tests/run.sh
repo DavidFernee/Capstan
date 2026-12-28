@@ -2698,6 +2698,7 @@ if out="$($PY "$ROOT/tests/aldis/check.py" "$ROOT/bin/capstan-test" 2>&1)"; then
 
 section "anchor's editor: editing, names, and what the compiler says (lib/anchor/)"
 if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/lib/std/text.cap" "$ROOT/lib/std/utf8.cap" "$ROOT/lib/anchor/document.cap" "$ROOT/lib/anchor/insight.cap" "$ROOT/lib/anchor/known.cap" "$ROOT/lib/anchor/library.cap" "$ROOT/lib/anchor/complete.cap" "$ROOT/tests/anchor-editor/editor_tests.cap" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "anchor's editor" "$out"; fi
+if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/lib/std/text.cap" "$ROOT/lib/std/utf8.cap" "$ROOT/lib/anchor/document.cap" "$ROOT/lib/anchor/insight.cap" "$ROOT/lib/anchor/design.cap" "$ROOT/tests/anchor-editor/design_tests.cap" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "anchor's designer" "$out"; fi
 if out="$(python3 -I "$ROOT/tests/anchor-editor/known_test.py" "$ROOT/bin/capstan" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "the functions Anchor offers" "$out"; fi
 if out="$(python3 -I "$ROOT/tools/anchor/library.py" --check 2>&1)"; then ok "$out"; else bad "the library functions Anchor offers" "$out"; fi
 

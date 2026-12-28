@@ -12,3 +12,6 @@
 - Anchor marks what is untrusted in the code, as the compiler's own checker sees it, and shows apart from
   the rest where the compiler makes such a value safe by itself. It needs a language server that answers
   `textDocument/semanticTokens/full` with the modifiers `untrusted` and `escaped`; until then nothing is marked.
+- Anchor has a visual designer: a Shroud screen shows as it will look beside its code, and parts can be
+  added, moved, set and deleted there. Every such change is a small edit to the code, which stays the only
+  copy. No project code is run to draw it.

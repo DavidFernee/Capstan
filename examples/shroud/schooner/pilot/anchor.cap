@@ -4,13 +4,13 @@
 
 const int CODE_FONT = 3;                    // after the three every screen has, when whoever shows it gives one
 const int N_PAPER = 0xFFFAFBF8;
-const int N_SIDE = 0xFFEDF2EE;
+export const int N_SIDE = 0xFFEDF2EE;
 const int N_WORDS = 0xFF1B2F38;
 const int N_OUT = 0xFFF8DCD5;
 const int N_IN = 0xFFD5EEDC;
 const int N_WROTE = 0xFFEAE4F6;             // behind what an assistant wrote and nobody has read
 const int N_WROTE_INK = 0xFF6A3FA0;
-const int N_GREEN = 0xFF1C7550;
+export const int N_GREEN = 0xFF1C7550;
 const int N_PICKED = 0xFFC3DCF2;
 const int N_FOUND = 0xFFFBE3A6;
 const int N_LOOSE = 0xFFFCEFD9;             // behind what is untrusted, and the broken line under it
@@ -21,7 +21,7 @@ const int SHEET_LEAD = 19;
 export void code_font(Screen s, Tainted font) {
     if (s.fonts.len() == CODE_FONT) { if (let f = font_load(font)) { s.fonts.push(f); } }
 }
-int code_face(Screen s) { if (s.fonts.len() > CODE_FONT) { return CODE_FONT; } return SANS; }
+export int code_face(Screen s) { if (s.fonts.len() > CODE_FONT) { return CODE_FONT; } return SANS; }
 
 // ---- code ----------------------------------------------------------------------------------------
 
@@ -100,6 +100,9 @@ export void draw_anchor(Screen s) {
         int top = BAND + 48;
         if (k.side == SIDE_FILES) { files_side(s, 0, top, v.w, v.h - top); } else if (k.side == SIDE_DOCK) { dock_pane(s, 0, top, v.w, v.h - top); }
         else if (k.side == SIDE_ASK) { ask_pane(s, 0, top, v.w, v.h - top); }
+        else if (k.studio.on) {
+            studio_picture(s, r); int low = r.pic_y + r.pic_h; studio_props(s, 0, low, v.w, r.foot - low); s.p.area(0, low, v.w, 1, RULE); foot_line(s, r, v.w); over_box(s, r);
+        }
         else { code_side(s, r); foot_line(s, r, v.w); over_box(s, r); }
         return;
     }
@@ -116,11 +119,20 @@ export void draw_anchor(Screen s) {
         s.p.rounded(bx, by, bw, bh, 2, ink); s.spot(x, BAND + 4, 32, 32, ACT_COMMAND, c, command_name(c), on);
     }
     s.p.area(0, BAND + 39, v.w, 1, RULE);
-    if (r.left > 0) { files_side(s, 0, BAND + 40, r.left, r.foot - BAND - 40); s.p.area(r.left - 1, BAND + 40, 1, r.foot - BAND - 40, RULE); }
+    int beside = r.x + r.w; if (k.studio.on) { studio_picture(s, r); s.p.area(r.x, r.crumbs, 1, r.foot - r.crumbs, RULE); }
+    if (r.left > 0) { if (k.studio.on) { studio_parts(s, 0, BAND + 40, r.left, r.foot - BAND - 40); } else { files_side(s, 0, BAND + 40, r.left, r.foot - BAND - 40); } s.p.area(r.left - 1, BAND + 40, 1, r.foot - BAND - 40, RULE); }
     code_side(s, r);
     if (r.dock_h > 0) { dock_pane(s, r.x, r.dock, r.w, r.dock_h); }
-    if (r.right > 0) { s.p.area(r.x + r.w, BAND + 40, 1, r.foot - BAND - 40, RULE); ask_pane(s, r.x + r.w + 1, BAND + 40, r.right - 1, r.foot - BAND - 40); }
-    foot_line(s, r, v.w);
+    if (r.right > 0) { s.p.area(r.x + r.w, BAND + 40, 1, r.foot - BAND - 40, RULE); int y = BAND + 40;
+        if (k.studio.on) {
+            // The chosen part, or the assistant, which can be asked to change the screen as it can any other code.
+            s.flood(beside + 1, y, r.right - 1, 34, LINEN_DIM); int half = r.right / 2;
+            for (int i = 0; i < 2; i += 1) { string name = "Chosen part"; if (i == 1) { name = "Assistant"; } bool on = k.studio.asking == (i == 1); int x = beside + 1 + i * half; int ink = GREY; if (on) { ink = NAVY; s.flood(x, y, half, 34, LINEN); s.p.area(x, y, half, 2, NAVY); } s.squeeze(s.of(name), x + half / 2, y + 22, half - 12, SANS_BOLD, 134, ink); s.spot(x, y, half, 34, ACT_DESIGN, DESIGN_SET - i, name, on); }
+            y += 34;
+        }
+        if (k.studio.on && !k.studio.asking) { studio_props(s, beside + 1, y, r.right - 1, r.foot - y); } else { ask_pane(s, beside + 1, y, r.right - 1, r.foot - y); }
+    }
+    studio_tag(s); foot_line(s, r, v.w);
     over_box(s, r);
     s.round_foot(v.w, v.h, 11);
 }
@@ -153,24 +165,29 @@ void files_side(Screen s, int x, int y, int w, int h) {
 // The name of the part a line is in, for the row above the code.
 Tainted part_name(Work k, int line) { Tainted t = taint(""); for (int i = 0; i < k.signs.len(); i += 1) { Sign g = k.signs[i]; if (g.file == k.file && g.line <= line) { t = g.name; } } return t; }
 
+// Turns the picture of a screen on and off.
+export void design_pill(Screen s, int x, int y, int w, int h) {
+    bool on = s.d.work.studio.on; int fill = WHITE; int ink = NAVY; if (on) { fill = NAVY; ink = WHITE; } s.p.rounded(x, y, w, h, h / 2, fill); s.p.outline(x, y, w, h, h / 2, 10, NAVY); s.squeeze(s.of("Design"), x + w / 2, y + h / 2 + 5, w - 12, SANS_BOLD, 130, ink); s.spot(x, y, w, h, ACT_DESIGN, DESIGN_TURN, "Show the screen beside its code, or not", on);
+}
 void code_side(Screen s, Room r) {
     Work k = s.d.work;
     if (!r.narrow) {
         // A tab for each file that was opened.
-        s.flood(r.x, r.tabs, r.w, 32, LINEN_DIM); int n = k.tabs.len(); int tw = int_min(148, r.w / int_max(1, n));
+        s.flood(r.tab_x, r.tabs, r.tab_w, 32, LINEN_DIM); int n = k.tabs.len(); int tw = int_min(148, (r.tab_w - 92) / int_max(1, n)); design_pill(s, r.tab_x + r.tab_w - 86, r.tabs + 3, 78, 26);
         for (int i = 0; i < n; i += 1) {
-            int f = k.tabs[i]; int x = r.x + i * tw; bool on = f == k.file; if (on) { s.flood(x, r.tabs, tw, 32, N_PAPER); s.p.area(x, r.tabs, tw, 2, NAVY); }
+            int f = k.tabs[i]; int x = r.tab_x + i * tw; bool on = f == k.file; if (on) { s.flood(x, r.tabs, tw, 32, N_PAPER); s.p.area(x, r.tabs, tw, 2, NAVY); }
             int ink = GREY; if (on) { ink = NAVY; } if (troubles_in(k, f) > 0) { ink = RUST; }
             s.fitting(k.docs[f].name, x + 14, r.tabs + 21, tw - 42, SANS_BOLD, 136, ink); s.spotting(x, r.tabs, tw - 26, 32, ACT_FILE, f, k.docs[f].name, on);
             if (n > 1) { int cx = (x + tw - 16) * 10; int cy = (r.tabs + 16) * 10; s.p.line(cx - 34, cy - 34, cx + 34, cy + 34, 13, GREY); s.p.line(cx + 34, cy - 34, cx - 34, cy + 34, 13, GREY); s.spotting(x + tw - 26, r.tabs + 4, 24, 24, ACT_FILE_SHUT, f, s.one("Close {0}", k.docs[f].name), false); }
         }
     }
     s.flood(r.x, r.crumbs, r.w, 24, N_PAPER);
-    s.p.saying(s.two("Line {0}, column {1}", counted(k.late_line + 1), counted(k.late_col + 1)), r.x + r.w - 14, r.crumbs + 16, SANS, 124, GREY, AT_RIGHT);
-    Tainted part = part_name(k, k.late_line); Tainted where = k.docs[k.file].name; if (part.len() > 0) { where = where + "  ·  " + part; } int room = r.w - 170;
+    int end = r.x + r.w - 14; if (r.narrow) { design_pill(s, r.w - 80, r.crumbs, 72, 23); end -= 80; }
+    s.p.saying(s.two("Line {0}, column {1}", counted(k.late_line + 1), counted(k.late_col + 1)), end, r.crumbs + 16, SANS, 124, GREY, AT_RIGHT);
+    Tainted part = part_name(k, k.late_line); Tainted where = k.docs[k.file].name; if (part.len() > 0) { where = where + "  ·  " + part; } int room = end - r.x - 140;
     // What the lines under the code mean, while there are any.
     bool loose = false; bool safe = false; for (int i = 0; i < k.marks.all.len(); i += 1) { if (k.marks.all[i].file == k.file) { loose = true; if (k.marks.all[i].escaped) { safe = true; } } }
-    if (loose && !r.narrow) {
+    if (loose && r.w >= 560) {
         int x = r.x + r.w - 250; if (safe) { x -= 100; } room = x - r.x - 30; int at = r.crumbs + 4;
         under_mark(s, pts(x), pts(x + 16), at, 16, false, true); s.p.say("Untrusted", x + 22, r.crumbs + 16, SANS, 124, GREY, AT_LEFT);
         if (safe) { under_mark(s, pts(x + 100), pts(x + 116), at, 16, true, true); s.p.say("Made safe", x + 122, r.crumbs + 16, SANS, 124, GREY, AT_LEFT); }
@@ -330,7 +347,7 @@ void seek_bar(Screen s, Room r) {
     if (bw > 0) { s.ring_button("Replace", "Replace this one", x, y + 6, 62, 28, NAVY, ACT_OVER_ALL, 0); x += 66; }
     s.ring_button("All", "Replace all in this file", x, y + 6, 32, 28, NAVY, ACT_OVER_ALL, 1); int cx = (r.x + r.w - 18) * 10; int cy = (y + 20) * 10; s.p.line(cx - 40, cy - 40, cx + 40, cy + 40, 15, NAVY); s.p.line(cx + 40, cy - 40, cx - 40, cy + 40, 15, NAVY); s.spot(r.x + r.w - 32, y + 6, 28, 28, ACT_OVER_GO, -1, "Close", false);
 }
-void box_line(Screen s, int x, int y, int w, int box, Tainted words, int caret, string hint) {
+export void box_line(Screen s, int x, int y, int w, int box, Tainted words, int caret, string hint) {
     s.p.rounded(x, y, w, 30, 6, WHITE); s.p.outline(x, y, w, 30, 6, 11, 0xFF8FA5A8);
     if (words.len() == 0 && caret < 0) { s.fit(hint, x + 10, y + 20, w - 16, SANS, 134, 0xFF6A7F86); } else { s.field_text(utf8_decode(tainted_bytes(words)), caret, x + 10, y + 20, w - 18, NAVY); }
     s.spot(x, y, w, 30, ACT_FOUND, box, hint, false);
@@ -385,7 +402,7 @@ void dock_pane(Screen s, int x, int y, int w, int h) {
         Tainted t = s.of(name) + "  " + counted(n); int tw = 0; Tainted int wide = s.p.wide_of(t, SANS_BOLD, 130); while (tw < wide && tw < 260) { tw += 1; } tw += 20;
         int ink = GREY; if (k.dock == i) { ink = NAVY; s.p.area(px + 6, y + 26, tw - 12, 2, NAVY); } s.p.saying(t, px + 10, y + 19, SANS_BOLD, 130, ink, AT_LEFT); s.spotting(px, y + 2, tw, 26, ACT_DOCK, i, t, k.dock == i); px += tw;
     }
-    int top = y + 30; int lead = 26; int narrow = 0; if (d.narrow()) { narrow = 1; } s.within(x, top, w, h - 30); int at = top + 2 - k.dock_top; int from = at;
+    int top = y + 30; int lead = 26; int narrow = 0; if (d.narrow() || w < 560) { narrow = 1; } s.within(x, top, w, h - 30); int at = top + 2 - k.dock_top; int from = at;
     if (k.dock == DOCK_TROUBLE) {
         for (int i = 0; i < k.troubles.len(); i += 1) {
             Trouble e = k.troubles[i]; Tainted say = e.said; if (e.code.len() > 0) { say = e.code + "  " + say; } int bw = 0; bool can = wrap_for(e) != "" && anchor_may(d);
