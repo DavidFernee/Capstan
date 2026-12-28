@@ -176,12 +176,16 @@ $PY "$ROOT/tests/helm/seachest.py" "$ROOT" "$C" x86 "$QEMU" >"$tmp/seachest.out"
 seachest=$!
 $PY "$ROOT/tests/helm/front.py" "$ROOT" "$C" x86 "$QEMU" >"$tmp/front.out" 2>&1 &
 front=$!
+$PY "$ROOT/tests/helm/windows.py" "$ROOT" "$C" x86 "$QEMU" >"$tmp/windows.out" 2>&1 &
+windows=$!
 $PY "$ROOT/tests/helm/screen.py" "$ROOT" "$C" x86 "$QEMU" >"$tmp/screen.out" 2>&1 &
 screen=$!
 $PY "$ROOT/tests/helm/gone.py" "$ROOT" "$C" x86 "$QEMU" >"$tmp/gone.out" 2>&1 &
 gone=$!
 $PY "$ROOT/tests/helm/again.py" "$ROOT" "$C" x86 "$QEMU" >"$tmp/again.out" 2>&1 &
 again=$!
+$PY "$ROOT/tests/helm/late.py" "$ROOT" "$C" x86 "$QEMU" >"$tmp/late.out" 2>&1 &
+late=$!
 $PY "$ROOT/tests/helm/visit.py" "$ROOT" "$C" x86 "$QEMU" >"$tmp/visit.out" 2>&1 &
 visit=$!
 # And (16) a program whose work is there after the power was cut, sealed, and that nobody else can reach.
@@ -189,10 +193,12 @@ $PY "$ROOT/tests/helm/storage.py" "$ROOT" "$C" x86 "$QEMU" >"$tmp/storage.out" 2
 storage=$!
 if wait "$robot"; then pass; else fail "the robot: $(tail -25 "$tmp/robot.out")"; fi
 if wait "$screen"; then pass; else fail "a program with a screen: $(tail -25 "$tmp/screen.out")"; fi
+if wait "$late"; then pass; else fail "a service that does not answer: $(tail -25 "$tmp/late.out")"; fi
 if wait "$again"; then pass; else fail "programs that are started again: $(tail -25 "$tmp/again.out")"; fi
 if wait "$visit"; then pass; else fail "a program started afresh for each approval: $(tail -25 "$tmp/visit.out")"; fi
 if wait "$gone"; then pass; else fail "services that stop while others wait: $(tail -25 "$tmp/gone.out")"; fi
 if wait "$front"; then pass; else fail "more time for the app in front: $(tail -25 "$tmp/front.out")"; fi
+if wait "$windows"; then pass; else fail "windows: $(tail -40 "$tmp/windows.out")"; fi
 if wait "$mine"; then pass; else fail "Mine Clearance: $(tail -25 "$tmp/mine.out")"; fi
 if wait "$seachest"; then pass; else fail "Seachest in a program: $(tail -25 "$tmp/seachest.out")"; fi
 if wait "$isolation"; then pass; else fail "isolation: $(tail -25 "$tmp/isolation.out")"; fi
@@ -221,9 +227,12 @@ if "$ROOT/bin/capstan" run "$ROOT/kernel/helm/space_trace.cap" >"$tmp/space.trac
         if $PY "$ROOT/tests/helm/seachest.py" "$ROOT" "$C" arm >"$tmp/seachest.out" 2>&1; then pass; else fail "Seachest in a program on ARM: $(tail -25 "$tmp/seachest.out")"; fi
         if $PY "$ROOT/tests/helm/screen.py" "$ROOT" "$C" arm >"$tmp/screen.out" 2>&1; then pass; else fail "a program with a screen on ARM: $(tail -25 "$tmp/screen.out")"; fi
         if $PY "$ROOT/tests/helm/front.py" "$ROOT" "$C" arm >"$tmp/front.out" 2>&1; then pass; else fail "more time for the app in front on ARM: $(tail -25 "$tmp/front.out")"; fi
+        if $PY "$ROOT/tests/helm/windows.py" "$ROOT" "$C" arm >"$tmp/windows.out" 2>&1; then pass; else fail "windows on ARM: $(tail -40 "$tmp/windows.out")"; fi
         if $PY "$ROOT/tests/helm/cores.py" "$ROOT" "$C" >"$tmp/cores.out" 2>&1; then pass; else fail "two cores on ARM: $(tail -25 "$tmp/cores.out")"; fi
         if $PY "$ROOT/tests/helm/across.py" "$ROOT" "$C" >"$tmp/across.out" 2>&1; then pass; else fail "programs on two cores that ask each other: $(tail -25 "$tmp/across.out")"; fi
+        if $PY "$ROOT/tests/helm/windows_cores.py" "$ROOT" "$C" >"$tmp/windows_cores.out" 2>&1; then pass; else fail "windows of programs on another core: $(tail -40 "$tmp/windows_cores.out")"; fi
         if $PY "$ROOT/tests/helm/again.py" "$ROOT" "$C" arm >"$tmp/again.out" 2>&1; then pass; else fail "programs that are started again, on ARM: $(tail -25 "$tmp/again.out")"; fi
+        if $PY "$ROOT/tests/helm/late.py" "$ROOT" "$C" arm >"$tmp/late.out" 2>&1; then pass; else fail "a service that does not answer, on ARM: $(tail -25 "$tmp/late.out")"; fi
         if $PY "$ROOT/tests/helm/visit.py" "$ROOT" "$C" arm >"$tmp/visit.out" 2>&1; then pass; else fail "a program started afresh for each approval, on ARM: $(tail -25 "$tmp/visit.out")"; fi
         if $PY "$ROOT/tests/helm/gone.py" "$ROOT" "$C" arm >"$tmp/gone.out" 2>&1; then pass; else fail "services that stop while others wait, on ARM: $(tail -25 "$tmp/gone.out")"; fi
         if $PY "$ROOT/tests/helm/network.py" "$ROOT" "$C" >"$tmp/network.out" 2>&1; then pass; else fail "the network card on ARM: $(tail -25 "$tmp/network.out")"; fi
@@ -245,4 +254,4 @@ if [[ -n "$missing" ]]; then
     echo "Schooner on ARM was not tried ($missing); the other $passed checks pass"
     exit 3
 fi
-echo "Helm H0-C: image $digest... boots in QEMU, runs Capstan in kernel mode and halts; $passed checks pass (reproducible image, PVH layout, clean boot, CWE-190 and CWE-674 stops, no-NX, no-RDRAND and too-little-memory refusals, a heap sized from the memory map, exception handler, a kernel at random places with no writable executable page, a robot whose programs each run in memory of their own, Mine Clearance's rules kept through a find, a program that draws on its own screen only, an app in front that gets more time and takes none from the other, hostile programs kept in, a program that uses Seachest and spoiled copies that may not, saved work that survives a power cut and that nobody else can read, page tables that keep programs apart on x86-64 and on 64-bit ARM; the same kernel, robots and hostile programs on 64-bit ARM, and there a kernel on each of two cores, programs on both that ask each other, and one program alone with the network card, and sound that comes out as it was given)"
+echo "Helm H0-C: image $digest... boots in QEMU, runs Capstan in kernel mode and halts; $passed checks pass (reproducible image, PVH layout, clean boot, CWE-190 and CWE-674 stops, no-NX, no-RDRAND and too-little-memory refusals, a heap sized from the memory map, exception handler, a kernel at random places with no writable executable page, a robot whose programs each run in memory of their own, Mine Clearance's rules kept through a find, a program that draws on its own screen only, an app in front that gets more time and takes none from the other, windows that only their app can write and only the desktop can read, hostile programs kept in, a program that uses Seachest and spoiled copies that may not, saved work that survives a power cut and that nobody else can read, page tables that keep programs apart on x86-64 and on 64-bit ARM; the same kernel, robots and hostile programs on 64-bit ARM, and there a kernel on each of two cores, programs on both that ask each other, and one program alone with the network card, and sound that comes out as it was given)"

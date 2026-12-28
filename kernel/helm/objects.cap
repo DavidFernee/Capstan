@@ -479,6 +479,16 @@ export KResult k_anew(Kernel k, int me, int starts) {
     return KResult.Done;
 }
 
+// This thread has waited long enough for its message to be taken, or for its answer: it learns that none will come. An answer that
+// comes later goes to nobody, not even to the same thread if it asks again: see `k_reply`. A thread that waits to be asked may wait
+// for ever, and none can end a wait by itself, since it does not run.
+export KResult k_late(Kernel k, int me) {
+    if (me < 0 || me >= k.pages.len() || k.pages[me].kind != ObjKind.Thread || !alive(k, me)) { return KResult.NotRunning; }
+    if (k.pages[me].status != ThreadStatus.Sending && k.pages[me].status != ThreadStatus.AwaitingReply) { return KResult.BadArgument; }
+    finish(k, me, KResult.Cancelled);
+    return KResult.Done;
+}
+
 // ---- Threads ----
 
 // Give a thread its capability table, which it can use from now on, and let it run. Only once.

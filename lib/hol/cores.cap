@@ -1,0 +1,195 @@
+// The programs of two processor cores share no memory but what one of them only looks at (docs/schooner/RFC-schooner-cores.md, CR-1).
+//
+// Each core has a kernel of its own, which hands out the maps of its own programs, after the check that space.cap here is about. This
+// takes two such systems: the names of the second end in 2. What they have in common is the processor, and where the memory of all cores begins
+// and ends (ms, mz). In the statements W is the first system and W2 the second, and
+//
+//     BEHIND kf pe me kf2 pe2 me2 ms mz
+//                     the second core's part of the memory lies behind the first's, and both in the machine's. tools/hol_space_check.py
+//                     holds the source to that: a part begins where memory_first says and is as long as every other
+//
+//     |- BITS ==> SPACES_SAFE W ==> SPACES_SAFE W2 ==> BEHIND ... ==> if a program of each reaches the same page, then the
+//        first one's has it in a part for looking at windows, or it is a device's page for both     (between)
+//     |- the same ==> if it is no device's page, the first one's program can neither write nor run it     (looks)
+//
+// So of two cores only the one in front can look into the other's memory, and what it sees there it can only read. That the page is a
+// window's, and that who looks is the desktop, is what kernel/helm/windows.cap checks on both cores: tested, not proved. That
+// no two cores have one device is for the plan.
+//
+// Untrusted, like the other libraries: every theorem is built by the kernel's rules.
+import "arith_dp.cap";
+import "authority_kernel.cap";
+import "space.cap";
+import "space_check.cap";
+
+export struct CoresProof {
+    SpaceProof s;
+    Thm? lies;              // where a page that a program reaches lies
+    Thm? between;
+    Thm? looks;
+}
+
+// The names of the second core's, in the order of of_a_core().
+const string OF_THE_OTHER = "en2 lk2 ni2 np2 us2 fi2 sz2 nr2 rt2 tf2 tn2 tk2 kf2 ke2 ft2 tp2 pe2 me2";
+const string BEHIND = "BEHIND kf pe me kf2 pe2 me2 ms mz";
+const string TWO_REACH = "SUC i <= ni /\\ SUC j <= ni2 /\\ REACHES en pg rt es tb i e /\\ REACHES en2 pg rt2 es tb j f /\\ pg e = pg f";
+
+string other_safe() { return "SPACES_SAFE en2 pg lt lk2 mk ni2 np2 us2 fi2 sz2 nr2 rt2 tf2 tn2 tk2 kf2 ke2 ft2 tp2 pe2 me2 ms mz es hf mp mq mx"; }
+
+string use_of(string which, string use, string e) {
+    if (which == "2") { return "PART_FOR pg mk np2 us2 fi2 sz2 j " + use + " " + e; }
+    return "PART_FOR pg mk np us fi sz i " + use + " " + e;
+}
+
+// The page of e is a device's; or it is seen, and lies behind this core's part; or it lies in the memory for this core's programs.
+string co_where(string which, string e) {
+    string device = use_of(which, "USE_Registers", e) + " /\\ (mz <= pg " + e + " \\/ SUC (pg " + e + ") <= ms)";
+    string seen = use_of(which, "USE_View", e) + " /\\ me" + which + " <= pg " + e + " /\\ SUC (pg " + e + ") <= mz";
+    return "(" + device + ") \\/ (" + seen + ") \\/ (kf" + which + " <= pg " + e + " /\\ SUC (pg " + e + ") <= pe" + which + ")";
+}
+
+export CoresProof cores_proof() { return cores_from(space_own_from(authority_kernel_words())); }
+
+// From what space.cap says of each program's pages.
+export CoresProof cores_from(SpaceProof s) {
+    AuthorityKernel a = s.a;
+    ctx_vars(a.ctx, "en2 us2 fi2 sz2", "num -> num -> num");
+    ctx_vars(a.ctx, "np2 rt2", "num -> num");
+    ctx_vars(a.ctx, "lk2 ni2 nr2 tf2 tn2 tk2 kf2 ke2 ft2 tp2 pe2 me2", "num");
+    define(a, "BEHIND", "\\kf pe me kf2 pe2 me2 ms mz. ms <= kf /\\ kf <= pe /\\ pe <= me /\\ me <= kf2 /\\ kf2 <= pe2 /\\ pe2 <= me2 /\\ me2 <= mz");
+    CoresProof c = new CoresProof{s: s, lies: none, between: none, looks: none};
+    co_lies(c);
+    co_between(c);
+    co_looks(c);
+    return c;
+}
+
+// |- from ==> to, by arithmetic from facts
+Thm? co_so(SpaceProof s, string from, string to, List<Thm> facts) {
+    List<Thm> all = thms(given(s.a, from), none, none, none);
+    add_all(all, facts);
+    return disch(ak(s.a, from), sum(s, to, all));
+}
+
+// |- what co_where says of e, from its case `which`
+Thm? co_one_of(SpaceProof s, string e, int which, Thm? th) {
+    HolTerm all = ak(s.a, co_where("", e));
+    if (let first = dest_binop(or_const(), all)) {
+        if (which == 0) { return disj1(th, first.body); }
+        if (let rest = dest_binop(or_const(), first.body)) {
+            if (which == 1) { return disj2(first.var, disj1(th, rest.body)); }
+            return disj2(first.var, disj2(rest.var, th));
+        }
+    }
+    return none;
+}
+
+// |- ~(two bounds of a page), which follows from the order of these two numbers, and that from how the parts lie
+Thm? co_never(SpaceProof s, string goal, string because, List<Thm> order) { return sum(s, goal, thms(sum(s, because, order), none, none, none)); }
+
+// |- goal, from facts that are against what can be
+Thm? co_against(SpaceProof s, string goal, List<Thm> facts, List<Thm> never) {
+    List<Thm> all = new List<Thm>();
+    add_all(all, facts);
+    add_all(all, never);
+    return contr(ak(s.a, goal), sp_so(s, "F", all));
+}
+
+void co_lies(CoresProof c) {
+    SpaceProof s = c.s;
+    AuthorityKernel a = s.a;
+    Thm? mine = own_of(s, "i", "e");
+    List<Thm> n = parts_of(sp_named(s, mine, "n"));
+    List<Thm> part = parts_of(mp(disch(ak(a, "SUC n <= np i"), s.part), n[0]));
+    List<Thm> low = thms(n[1], none, none, none);
+    List<Thm> high = thms(n[2], none, none, none);
+    string first = "fi i n";
+    string end = "fi i n + sz i n";
+    Thm? device = disch(ak(a, "us i n = USE_Registers"), has_part(s, "i", "n", "USE_Registers", "e", n));
+    Thm? seen = disch(ak(a, "us i n = USE_View"), has_part(s, "i", "n", "USE_View", "e", n));
+    string out = "mz <= pg e \\/ SUC (pg e) <= ms";
+    Thm? is = none;
+    if (let use = or_sides(part[5])) {
+        // a device
+        Thm? outside = sp_so(s, out, thms(part[4], hol_assume(use.var), co_so(s, "mz <= " + first, "mz <= pg e", low), co_so(s, end + " <= ms", "SUC (pg e) <= ms", high)));
+        Thm? one = co_one_of(s, "e", 0, conj(mp(device, hol_assume(use.var)), outside));
+        // no device: the ends of what is seen, and which of the two it is
+        List<Thm> both = thms(conjunct1(hol_assume(use.body)), conjunct2(hol_assume(use.body)), none, none);
+        if (let which = or_sides(both[1])) {
+            Thm? view = conjunct1(hol_assume(which.var));
+            Thm? from = conjunct2(hol_assume(which.var));
+            Thm? to = sp_so(s, end + " <= mz", thms(both[0], view, sum(s, "~(SUC (" + first + ") <= me)", thms(from, none, none, none)), none));
+            Thm? two = co_one_of(s, "e", 1, conj(mp(seen, view), conj(mp(co_so(s, "me <= " + first, "me <= pg e", low), from), mp(co_so(s, end + " <= mz", "SUC (pg e) <= mz", high), to))));
+            Thm? begins = mp(co_so(s, "kf <= " + first, "kf <= pg e", low), conjunct1(hol_assume(which.body)));
+            Thm? ends = mp(co_so(s, end + " <= pe", "SUC (pg e) <= pe", high), conjunct2(hol_assume(which.body)));
+            is = disj_cases(part[5], one, disj_cases(both[1], two, co_one_of(s, "e", 2, conj(begins, ends))));
+        }
+    }
+    is = sp_chosen(s, mine, "n", is);
+    c.lies = rule(a, "i e", texts("BITS mk lt mx mp wr rn tb", "SPACES_SAFE " + SPACE_WORLD, "SUC i <= ni", "REACHES en pg rt es tb i e"), is);
+}
+
+// What each program's page is, on each core, and how the cores' parts lie.
+void co_between(CoresProof c) {
+    SpaceProof s = c.s;
+    AuthorityKernel a = s.a;
+    List<Thm> two = parts_of(given(a, TWO_REACH));
+    Thm? bits = given(a, "BITS mk lt mx mp wr rn tb");
+    Thm? one = mp(mp(mp(mp(at(a, "i e", c.lies), bits), given(a, "SPACES_SAFE " + SPACE_WORLD)), two[0]), two[2]);
+    Thm? other = at(a, "j f", at(a, OF_THE_OTHER, rule(a, of_a_core(), new List<string>(), c.lies)));
+    other = mp(mp(mp(mp(other, bits), given(a, other_safe())), two[1]), two[3]);
+    other = rewrite_rule(thms(sym(two[4]), none, none, none), other);
+    List<Thm> order = parts_of(unfolded(a, "BEHIND", BEHIND));
+    // no page is outside the machine's memory and in it, and none is in both parts
+    string p = "pg e";
+    string mz = "~(mz <= pg e /\\ SUC (pg e) <= ";
+    string ms = "~(SUC (pg e) <= ms /\\ ";
+    string pe = "~(SUC (pg e) <= pe /\\ ";
+    List<Thm> own = thms(co_never(s, mz + "pe2)", "pe2 <= mz", order), co_never(s, ms + "kf2 <= " + p + ")", "ms <= kf2", order), none, none);
+    List<Thm> behind = thms(co_never(s, mz + "mz)", "mz <= mz", order), co_never(s, ms + "me2 <= " + p + ")", "ms <= me2", order), none, none);
+    string device = use_of("", "USE_Registers", "e");
+    string goal = use_of("", "USE_View", "e") + " \\/ (" + device + " /\\ PART_FOR pg mk np2 us2 fi2 sz2 j USE_Registers f)";
+    Thm? is = none;
+    if (let first = or_sides(one)) {
+        if (let rest = or_sides(hol_assume(first.body))) {
+            if (let second = or_sides(other)) {
+                if (let more = or_sides(hol_assume(second.body))) {
+                    Thm? here = hol_assume(first.var);
+                    Thm? a_device = sp_so(s, goal, thms(conjunct1(here), conjunct1(hol_assume(second.var)), none, none));
+                    Thm? not_behind = co_against(s, goal, thms(conjunct2(here), conjunct2(hol_assume(more.var)), none, none), behind);
+                    Thm? not_own = co_against(s, goal, thms(conjunct2(here), hol_assume(more.body), none, none), own);
+                    Thm? case_device = disj_cases(other, a_device, disj_cases(hol_assume(second.body), not_behind, not_own));
+                    Thm? case_seen = sp_so(s, goal, thms(conjunct1(hol_assume(rest.var)), none, none, none));
+                    Thm? inside = hol_assume(rest.body);
+                    List<Thm> outside = thms(co_never(s, mz + "pe)", "pe <= mz", order), co_never(s, ms + "kf <= " + p + ")", "ms <= kf", order), none, none);
+                    Thm? out = co_against(s, goal, thms(conjunct2(hol_assume(second.var)), inside, none, none), outside);
+                    Thm? past = co_against(s, goal, thms(conjunct2(hol_assume(more.var)), inside, none, none), thms(co_never(s, pe + "me2 <= " + p + ")", "pe <= me2", order), none, none, none));
+                    Thm? both = co_against(s, goal, thms(hol_assume(more.body), inside, none, none), thms(co_never(s, pe + "kf2 <= " + p + ")", "pe <= kf2", order), none, none, none));
+                    Thm? case_own = disj_cases(other, out, disj_cases(hol_assume(second.body), past, both));
+                    is = disj_cases(one, case_device, disj_cases(hol_assume(first.body), case_seen, case_own));
+                }
+            }
+        }
+    }
+    c.between = rule(a, "i j e f", two_cores(), is);
+}
+
+List<string> two_cores() {
+    List<string> from = texts("BITS mk lt mx mp wr rn tb", "SPACES_SAFE " + SPACE_WORLD, other_safe(), BEHIND);
+    from.push(TWO_REACH);
+    return from;
+}
+
+void co_looks(CoresProof c) {
+    SpaceProof s = c.s;
+    AuthorityKernel a = s.a;
+    Thm? is = at(a, "i j e f", c.between);
+    List<string> from = two_cores();
+    for (int i = 0; i < from.len(); i += 1) { is = mp(is, given(a, from[i])); }
+    string no_device = "~(" + use_of("", "USE_Registers", "e") + ")";
+    Thm? seen = sp_so(s, use_of("", "USE_View", "e"), thms(is, given(a, no_device), none, none));
+    Thm? never = conj(cannot(s, "i", "USE_View", "e", "wr", "WRITES"), cannot(s, "i", "USE_View", "e", "rn", "RUNS"));
+    never = met(s, parts_of(given(a, TWO_REACH))[0], met(s, seen, never));
+    from.push(no_device);
+    c.looks = rule(a, "i j e f", from, never);
+}

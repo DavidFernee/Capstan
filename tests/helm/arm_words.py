@@ -16,6 +16,7 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolation  # noqa: E402
 import kernel_places  # noqa: E402
+import windows  # noqa: E402
 
 SOURCES = ("native_arm.cap", "native_schooner_arm.cap", "native_schooner.cap")
 CALL = re.compile(r'\barm_code\(g, "([^"]*)"\);(?:.*?// (.*))?')
@@ -34,7 +35,7 @@ def written(root):
                         raise ValueError("%s:%d: an instruction without its text: %s" % (name, n, line.strip()))
                     found.append((m.group(1), m.group(2).split(";")[0], "%s:%d" % (name, n)))
     at = {part: 0x123456789000 + 0x111111111000 * i for i, part in enumerate(isolation.PARTS + (isolation.ARM_DEVICES,))}
-    for name, code, *_ in isolation.hostile_arm(at):
+    for name, code, *_ in isolation.hostile_arm(at) + windows.HOSTILE_ARM:
         found += [tuple(one.split(None, 1)) + ("the program that " + name,) for one in code.split("; ")]
     return found + [tuple(one.split(None, 1)) + ("kernel_places.py",) for one in kernel_places.ARM_DIRT.split("; ")]
 

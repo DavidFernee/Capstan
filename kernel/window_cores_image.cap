@@ -1,0 +1,159 @@
+// Windows between processor cores (docs/schooner/RFC-schooner-windows.md, W-4): tests/helm/windows_cores.py builds this twice, once for each
+// core, and boots both as one image. The desktop runs on the first core, and all apps but one on the second. Each kernel looks at what lies in
+// its own core's memory: the first at the screen, the second at the windows. Last, a program that no compiler wrote
+// stands in the desktop's place, and tries to write a window of the other core, or to run it.
+import "helm/ask.cap";
+import "helm/boxes.cap";
+import "helm/live.cap";
+import "helm/machine.cap";
+import "helm/plan.cap";
+import "helm/program.cap";
+import "helm/sched.cap";
+import "helm/start.cap";
+import "helm/windows.cap";
+import "window_test_words.cap";
+
+const int END = 4000000;                // microseconds
+const int MEASURED = 3000000;           // from here on: which app is in front has long been told
+const int ROUND = 10000;
+const int APPS = 5;
+const int SCREEN_PAGES = 15;
+const int HOSTILES = 2;
+
+Plan plan() {
+    Plan p = new Plan{
+        edition: Edition.Devices, balances: false, programs: new List<PlanProgram>(), links: new List<PlanLink>(), areas: new List<PlanArea>(), sites: new List<PlanSite>(), network: none, chip: 0,
+        safety_time: 100, control_time: 100, planning_time: 6700, network_time: 100, front_time: 3000
+    };
+    p.programs.push(new PlanProgram{role: Role.Screen, budget: 3000, period: ROUND, memory: 512, screen: SCREEN_PAGES, window: 0, core: 0, spares: 0});
+    for (int i = 1; i <= APPS; i += 1) {
+        int core = 1;
+        if (i + 1 == FLOODS) { core = 0; }
+        p.programs.push(new PlanProgram{role: Role.App, budget: 1000, period: ROUND, memory: 512, screen: 0, window: WINDOW_PAGES, core: core, spares: 0});
+        p.links.push(new PlanLink{program: i, door: Door.Window});
+    }
+    return p;
+}
+
+bool holds(int word, int first, int second) { return (word & 0xFFFFFFFF) == first && (word >>> 32) == second; }
+
+// How many words of the screen are not an app's picture as it drew it, where its window is shown.
+int not_shown(Running desktop, int badge, int picture) {
+    int wrong = 0;
+    for (int i = 0; i < WINDOW_WORDS; i += 1) {
+        int at = (badge - PAINTER) * WINDOW_WORDS + i;
+        if (!holds(machine_read(desktop.loaded.screen_first + at / MACHINE_PAGE_WORDS, at % MACHINE_PAGE_WORDS), seen(badge, picture, 2 * i), seen(badge, picture, 2 * i + 1))) { wrong += 1; }
+    }
+    return wrong;
+}
+
+// The same of an app's own window.
+int not_drawn(Running app, int badge, int picture) {
+    int wrong = 0;
+    for (int i = 0; i < WINDOW_WORDS; i += 1) {
+        if (!holds(machine_read(app.loaded.window_first + i / MACHINE_PAGE_WORDS, i % MACHINE_PAGE_WORDS), painted(badge, picture, 2 * i), painted(badge, picture, 2 * i + 1))) { wrong += 1; }
+    }
+    return wrong;
+}
+
+string three(int a, int b, int c) { return int_to_str(a) + " " + int_to_str(b) + " " + int_to_str(c); }
+
+void until(Live l, int end, List<string> heard) {
+    while (live_time(l) < end) {
+        int i = live_until(l, end);
+        if (i < 0) { continue; }
+        Running r = live_program(l, i);
+        int what = register_of(r, REG_RAX);
+        int a = register_of(r, REG_RDI);
+        if (what == ASK_WRITE) { heard.push(program_text(r.loaded, a).slice(0, a - 1)); }
+        set_register(r, REG_RAX, 0);
+        if (what == ASK_WHICH && i > 0) { set_register(r, REG_RAX, i + 1); }
+    }
+}
+
+// Run this core's part of the system, and return what its programs said and what came of it.
+List<string> watch(Live l) {
+    List<string> heard = new List<string>();
+    if (machine_core() == 0) { live_pressed(l); }
+    until(l, MEASURED, heard);
+    int before = 0;
+    if (machine_core() == 1) { before = live_program(l, NEVER_ASKS - 1).ran; }
+    until(l, END, heard);
+    if (machine_core() == 0) {
+        Running desktop = live_program(l, 0);
+        heard.push("shown wrongly: " + three(not_shown(desktop, PAINTER, PICTURES), not_shown(desktop, WRITES_PAST, 1), not_shown(desktop, READS_ANOTHER, 1)));
+        heard.push("stopped on the first core: " + int_to_str(l.ended[0]) + " " + int_to_str(l.ended[FLOODS - 1]));
+    } else {
+        heard.push("in front: " + int_to_str((live_program(l, NEVER_ASKS - 1).ran - before) * 10 / (l.rate / 1000) * ROUND / (END - MEASURED)));
+        Scheduler s = l.system.schedule;
+        if (s.front_domain == l.domains[NEVER_ASKS - 1] && s.front_thread == l.threads[NEVER_ASKS - 1]) { heard.push("the front slots are its own"); }
+        heard.push("stopped on the second core: " + int_to_str(l.ended[PAINTER - 1]) + " " + three(l.ended[WRITES_PAST - 1], l.ended[READS_ANOTHER - 1], l.ended[NEVER_ASKS - 1]));
+    }
+    return heard;
+}
+
+// Try with one instruction what the desktop's map must stop: the program is told in a register where the painter's window is in it.
+void run_hostile(Plan p) {
+    Core here = new Core{core: 0, begins: all_memory_first(), share: machine_share()};
+    for (int i = 0; i < HOSTILES; i += 1) {
+        List<string> images = new List<string>(1, hostile_image(i));
+        Room room = new Room{heap: 512, screen: 1, chip: 0, card: false, keys: false, again: false, sound: false, window: 0, badge: 0, looks: true};
+        Windows w = windows_here(1);
+        w.others.push(new View{badge: PAINTER, first: window_place(p, here, PAINTER - 1), pages: WINDOW_PAGES});
+        match (start_with_windows(images, new List<Room>(1, room), w)) {
+            case Not(why) { println("not started: " + why); }
+            case Programs(programs) {
+                Running r = programs[0];
+                set_register(r, REG_R8, r.maps.places[0][PROGRAM_PARTS + 1] * MACHINE_PAGE_WORDS * 8);
+                int why = STOPPED_BY_TIMER;
+                while (why == STOPPED_BY_TIMER) { why = run(r, MACHINE_LONGEST); }
+                println(hostile_names()[i] + ": " + int_to_str(why) + " " + int_to_str(register_of(r, REG_FAULT_CODE)) + ", words written: 0");
+            }
+        }
+    }
+}
+
+// Wait until the other core has said what it had to: they have one serial line.
+void wait_for(int core) { while (machine_box(core, BOX_SPOKEN) == 0) { machine_rest(1000); } }
+
+void say_all(List<string> heard) { for (int i = 0; i < heard.len(); i += 1) { println(heard[i]); } }
+
+int count(Started system) { return system.threads.len(); }
+
+int main() {
+    Plan p = plan();
+    List<string> images = new List<string>();
+    images.push(window_test_desktop_image());
+    images.push(window_test_painter_image());
+    for (int i = 2; i <= APPS; i += 1) { images.push(window_test_hostile_image()); }
+    match (plan_start(p, machine_core())) {
+        case Refused(why) { println("refused: " + why); }
+        case Running(system) {
+            match (start_planned(p, images)) {
+                case Not(why) { println(int_to_str(count(system)) + " programs did not start: " + why); }
+                case Programs(programs) {
+                    Live l = live_new(system, p, programs);
+                    List<string> heard = watch(l);
+                    if (machine_core() == 0) {
+                        say_all(heard);
+                        run_hostile(p);
+                        flush();
+                        machine_set_box(BOX_SPOKEN, 1);
+                        wait_for(1);
+                        println("window cores image: done");
+                        return 0;
+                    }
+                    wait_for(0);
+                    say_all(heard);
+                    // after the first core has tried to write there
+                    println("drawn wrongly: " + three(not_drawn(live_program(l, 1), PAINTER, PICTURES), not_drawn(live_program(l, 2), WRITES_PAST, 1), not_drawn(live_program(l, 3), READS_ANOTHER, 1)));
+                    flush();
+                    machine_set_box(BOX_SPOKEN, 1);
+                    while (true) { machine_rest(1000); }
+                }
+            }
+        }
+    }
+    flush();
+    return 1;
+}

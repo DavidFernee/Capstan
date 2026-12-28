@@ -17,7 +17,11 @@ const int APPROVER = 4;
 const int SECRET = 770000000;           // what the visitor leaves in its memory, with its site added
 const int SITE = 100;                   // the site before the first
 
-PlanProgram program(Role role) { return new PlanProgram{role: role, budget: 1000, period: 10000, memory: 256, screen: 0, window: 0, core: 0, spares: 0}; }
+// The visitor's window must be wiped too.
+PlanProgram program(Role role) {
+    int window = 0;
+    if (role == Role.Visitor) { window = 2; }
+    return new PlanProgram{role: role, budget: 1000, period: 10000, memory: 256, screen: 0, window: window, core: 0, spares: 0}; }
 
 Plan plan() {
     Plan p = new Plan{
@@ -32,6 +36,7 @@ Plan plan() {
     p.links.push(new PlanLink{program: 0, door: Door.Consent});
     p.links.push(new PlanLink{program: APPROVER, door: Door.Approve});
     p.links.push(new PlanLink{program: 2, door: Door.Internet});
+    p.links.push(new PlanLink{program: 2, door: Door.Window});
     p.network = new PlanNetwork{own_high: 0x2a00100000000000, own_low: 0x10, router: 0xfeffffffffff, directory: "directory.example", directory_high: 0x2a00200000000000, directory_low: 0x53};
     return p;
 }
@@ -39,6 +44,13 @@ Plan plan() {
 bool is_new(List<int> seen, int n) {
     for (int i = 0; i < seen.len(); i += 1) { if (seen[i] == n) { return false; } }
     return true;
+}
+
+// How many words of the visitor's window hold what this start of it drew there.
+int drawn(Running v, int start) {
+    int found = 0;
+    for (int i = 0; i < v.loaded.room.window * 512; i += 1) { if (machine_read(v.loaded.window_first + i / 512, i % 512) == SECRET + SITE + start) { found += 1; } }
+    return found;
 }
 
 // How often the visitor's memory holds what this start of it left there, or, not `own`, what another did. A word in sixteen is looked at.
@@ -83,7 +95,7 @@ void watch(Started system, Plan p, List<Running> programs) {
         if (asked == PRESS && i == APPROVER) {
             Running v = live_program(l, VISITOR);
             int at = v.maps.places[v.number][0];
-            if (left_there(v, starts, true) > 0) { kept += 1; }
+            if (left_there(v, starts, true) > 0 && drawn(v, starts) > 0) { kept += 1; }
             found += left_there(v, starts, false);
             starts += 1;
             if (!is_new(places, at)) { twice += 1; }

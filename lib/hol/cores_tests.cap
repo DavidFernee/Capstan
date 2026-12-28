@@ -1,0 +1,18 @@
+// The theorems about the programs of two processor cores, pinned as the kernel prints them, with the number of hypotheses first.
+import "cores.cap";
+
+string show(Thm? th) {
+    if (let t = th) { return int_to_str(hol_hyp_count(t)) + hol_thm_string(t); }
+    return "none";
+}
+
+test "programs on two cores share no memory but what one of them only looks at" {
+    CoresProof c = cores_proof();
+    // what replay_cores_tests.cap assumes is this theorem of space.cap, which replay_space_tests.cap re-derives
+    Thm? own = rule(c.s.a, of_a_core(), new List<string>(), c.s.own);
+    assert(show(mp(disch(ak(c.s.a, own_says()), given(c.s.a, own_says())), own)) == show(own) && show(own) != "none");
+    assert(show(definition(c.s.a, "BEHIND")) == "0 |- (BEHIND = (\\kf. (\\pe. (\\me. (\\kf2. (\\pe2. (\\me2. (\\ms. (\\mz. ((/\\ ((<= ms) kf)) ((/\\ ((<= kf) pe)) ((/\\ ((<= pe) me)) ((/\\ ((<= me) kf2)) ((/\\ ((<= kf2) pe2)) ((/\\ ((<= pe2) me2)) ((<= me2) mz))))))))))))))))");
+    assert(show(c.lies) == "0 |- (! (\\i. (! (\\e. ((==> (((((((BITS mk) lt) mx) mp) wr) rn) tb)) ((==> ((((((((((((((((((((((((((((SPACES_SAFE en) pg) lt) lk) mk) ni) np) us) fi) sz) nr) rt) tf) tn) tk) kf) ke) ft) tp) pe) me) ms) mz) es) hf) mp) mq) mx)) ((==> ((<= (SUC i)) ni)) ((==> (((((((REACHES en) pg) rt) es) tb) i) e)) ((\\/ ((/\\ (((((((((PART_FOR pg) mk) np) us) fi) sz) i) USE_Registers) e)) ((\\/ ((<= mz) (pg e))) ((<= (SUC (pg e))) ms)))) ((\\/ ((/\\ (((((((((PART_FOR pg) mk) np) us) fi) sz) i) USE_View) e)) ((/\\ ((<= me) (pg e))) ((<= (SUC (pg e))) mz)))) ((/\\ ((<= kf) (pg e))) ((<= (SUC (pg e))) pe))))))))))))");
+    assert(show(c.between) == "0 |- (! (\\i. (! (\\j. (! (\\e. (! (\\f. ((==> (((((((BITS mk) lt) mx) mp) wr) rn) tb)) ((==> ((((((((((((((((((((((((((((SPACES_SAFE en) pg) lt) lk) mk) ni) np) us) fi) sz) nr) rt) tf) tn) tk) kf) ke) ft) tp) pe) me) ms) mz) es) hf) mp) mq) mx)) ((==> ((((((((((((((((((((((((((((SPACES_SAFE en2) pg) lt) lk2) mk) ni2) np2) us2) fi2) sz2) nr2) rt2) tf2) tn2) tk2) kf2) ke2) ft2) tp2) pe2) me2) ms) mz) es) hf) mp) mq) mx)) ((==> ((((((((BEHIND kf) pe) me) kf2) pe2) me2) ms) mz)) ((==> ((/\\ ((<= (SUC i)) ni)) ((/\\ ((<= (SUC j)) ni2)) ((/\\ (((((((REACHES en) pg) rt) es) tb) i) e)) ((/\\ (((((((REACHES en2) pg) rt2) es) tb) j) f)) ((pg e) = (pg f))))))) ((\\/ (((((((((PART_FOR pg) mk) np) us) fi) sz) i) USE_View) e)) ((/\\ (((((((((PART_FOR pg) mk) np) us) fi) sz) i) USE_Registers) e)) (((((((((PART_FOR pg) mk) np2) us2) fi2) sz2) j) USE_Registers) f))))))))))))))))");
+    assert(show(c.looks) == "0 |- (! (\\i. (! (\\j. (! (\\e. (! (\\f. ((==> (((((((BITS mk) lt) mx) mp) wr) rn) tb)) ((==> ((((((((((((((((((((((((((((SPACES_SAFE en) pg) lt) lk) mk) ni) np) us) fi) sz) nr) rt) tf) tn) tk) kf) ke) ft) tp) pe) me) ms) mz) es) hf) mp) mq) mx)) ((==> ((((((((((((((((((((((((((((SPACES_SAFE en2) pg) lt) lk2) mk) ni2) np2) us2) fi2) sz2) nr2) rt2) tf2) tn2) tk2) kf2) ke2) ft2) tp2) pe2) me2) ms) mz) es) hf) mp) mq) mx)) ((==> ((((((((BEHIND kf) pe) me) kf2) pe2) me2) ms) mz)) ((==> ((/\\ ((<= (SUC i)) ni)) ((/\\ ((<= (SUC j)) ni2)) ((/\\ (((((((REACHES en) pg) rt) es) tb) i) e)) ((/\\ (((((((REACHES en2) pg) rt2) es) tb) j) f)) ((pg e) = (pg f))))))) ((==> (~ (((((((((PART_FOR pg) mk) np) us) fi) sz) i) USE_Registers) e))) ((/\\ (~ (wr e))) (~ (rn e)))))))))))))))))");
+}

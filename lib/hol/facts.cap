@@ -53,6 +53,9 @@ struct Skeleton {
 HolTerm? connect(HolTerm? op, OpenedAbs sides, Skeleton s) { return mk_comb(mk_comb(op, skeleton(sides.var, s)), skeleton(sides.body, s)); }
 
 HolTerm? skeleton(HolTerm p, Skeleton s) {
+    for (int i = 0; i < s.parts.len(); i += 1) {
+        if (hol_tm_eq(s.parts[i], p)) { return s.vars[i]; }
+    }
     if (same(truth_tm(), p) || same(false_tm(), p)) { return p; }
     if (let c = dest_binop(and_const(), p)) { return connect(and_const(), c, s); }
     if (let d = dest_binop(or_const(), p)) { return connect(or_const(), d, s); }
@@ -62,9 +65,10 @@ HolTerm? skeleton(HolTerm p, Skeleton s) {
             if (let q = hol_rand(p)) { return mk_comb(op, skeleton(q, s)); }
         }
     }
-    for (int i = 0; i < s.parts.len(); i += 1) {
-        if (hol_tm_eq(s.parts[i], p)) { return s.vars[i]; }
-    }
+    return one_part(p, s);
+}
+
+HolTerm one_part(HolTerm p, Skeleton s) {
     HolTerm v = hol_mk_var("part" + int_to_str(s.parts.len()), hol_ty_bool());
     s.parts.push(p);
     s.vars.push(v);
@@ -72,8 +76,12 @@ HolTerm? skeleton(HolTerm p, Skeleton s) {
 }
 
 // The cost doubles with each distinct part, so give it only the facts it needs.
-export Thm? follows(List<Thm> facts, HolTerm goal) {
+export Thm? follows(List<Thm> facts, HolTerm goal) { return follows_over(new List<HolTerm>(), facts, goal); }
+
+// The same with each of these taken as one part, whatever it is made of, where what is inside it does not matter.
+export Thm? follows_over(List<HolTerm> whole_parts, List<Thm> facts, HolTerm goal) {
     Skeleton s = new Skeleton{parts: new List<HolTerm>(), vars: new List<HolTerm>()};
+    for (int i = 0; i < whole_parts.len(); i += 1) { one_part(whole_parts[i], s); }
     HolTerm? whole = skeleton(goal, s);
     for (int i = facts.len() - 1; i >= 0; i -= 1) { whole = mk_comb(mk_comb(imp_const(), skeleton(hol_concl(facts[i]), s)), whole); }
     Thm? th = none;

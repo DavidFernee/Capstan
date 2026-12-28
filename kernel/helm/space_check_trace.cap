@@ -10,7 +10,8 @@
 // WHAT is a number: 0 to 5 are the machine's kernel_first, kernel_end, first_table, table_pages,
 // programs_end and memory_end; 6 to 8 the tables' first, pages and taken; 9 how many images there are and
 // 10 how many parts image A has (set only); 11 to 13 the use, first page and pages of part B of image A;
-// 14 how many maps there are (set only), 15 the root of map A; 16 entry B of the table in page A.
+// 14 how many maps there are (set only), 15 the root of map A; 16 entry B of the table in page A;
+// 17 and 18 are the machine's machine_first and machine_end.
 
 import "space.cap";
 
@@ -71,6 +72,8 @@ int get(System y, int what, int a, int b) {
     if (what == 13) { return y.images[a].parts[b].pages; }
     if (what == 14) { return y.s.roots.len(); }
     if (what == 15) { return y.s.roots[a]; }
+    if (what == 17) { return y.on.machine_first; }
+    if (what == 18) { return y.on.machine_end; }
     return entry_at(y.s.tables, a, b);
 }
 
@@ -91,6 +94,8 @@ void put(System y, int what, int a, int b, int value) {
         y.images[a].parts[b] = new Part{use: was.use, first: was.first, pages: value};
     }
     if (what == 15) { y.s.roots[a] = value; }
+    if (what == 17) { y.on.machine_first = value; }
+    if (what == 18) { y.on.machine_end = value; }
     if (what == 16) { y.s.tables.words[(a - y.on.first_table) * SPACE_ENTRIES + b] = value; }
 }
 
@@ -100,6 +105,7 @@ void print_all(System y, bool arm) {
     println("system " + int_to_str(number_if(arm)) + " " + int_to_str(y.on.kernel_table));
     for (int what = 0; what < 10; what += 1) { println("set" + said(what, 0, 0, get(y, what, 0, 0))); }
     println("set" + said(14, 0, 0, y.s.roots.len()));
+    for (int what = 17; what < 19; what += 1) { println("set" + said(what, 0, 0, get(y, what, 0, 0))); }
     for (int i = 0; i < y.images.len(); i += 1) {
         println("set" + said(10, i, 0, get(y, 10, i, 0)));
         println("set" + said(15, i, 0, get(y, 15, i, 0)));
@@ -113,7 +119,7 @@ void print_all(System y, bool arm) {
 }
 
 // Programs one after another behind the tables, some with a device each. The last looks at the windows of the others,
-// and has none itself, though a program may.
+// and has none itself, though a program may. If other cores have memory behind this one's, it looks at a window there too.
 System? made(Random r, bool arm) {
     Processor processor = Processor.X86;
     int from = 0;
@@ -121,7 +127,7 @@ System? made(Random r, bool arm) {
         processor = Processor.Arm;
         from = 262144;
     }
-    Machine on = new Machine{processor: processor, kernel_first: from, kernel_end: from + 2048, kernel_table: from + 768, first_table: from + 2048 + below(r, 3), table_pages: 40, programs_end: from + 16384, memory_end: from + 16384 + below(r, 2) * 100};
+    Machine on = new Machine{processor: processor, kernel_first: from, kernel_end: from + 2048, kernel_table: from + 768, first_table: from + 2048 + below(r, 3), table_pages: 48, programs_end: from + 16384, memory_end: from + 16384 + below(r, 2) * 100, machine_first: from, machine_end: from + 16384 + 100 + below(r, 2) * 300};
     List<Image> images = new List<Image>();
     int next = on.first_table + on.table_pages;
     int device = 20000;
@@ -152,6 +158,10 @@ System? made(Random r, bool arm) {
         next += pages;
         for (int k = 0; k < 2 * SPACE_CHANCE; k += 1) { chance.push(below(r, 30000)); }
     }
+    if (on.machine_end >= on.memory_end + 10) {
+        images[programs - 1].parts.push(new Part{use: Use.View, first: on.machine_end - 2 - below(r, 5), pages: 2});
+        for (int k = 0; k < SPACE_CHANCE; k += 1) { chance.push(below(r, 30000)); }
+    }
     match (spaces_build(images, on, chance)) {
         case Refused(why) {
             println("not built: " + why);
@@ -165,7 +175,7 @@ System? made(Random r, bool arm) {
 struct Change { int what; int a; int b; int value; }
 
 Change change(System y, Random r) {
-    int what = below(r, 16);
+    int what = below(r, 19);
     if (what == 9 || what == 10 || what == 14) { what = 16; }
     int a = 0;
     int b = 0;
@@ -186,6 +196,8 @@ Change change(System y, Random r) {
     }
     int was = get(y, what, a, b);
     int value = was + below(r, 5) - 2;
+    if (what == 18) { value = was - below(r, 6); }
+    if (what == 17 && below(r, 2) == 0) { value = 20000 + below(r, 3); }
     if (what == 11) { value = below(r, 6); }
     if (what == 13 && below(r, 3) == 0) { value = 250 + below(r, 10); }
     if (what == 15) { value = y.s.roots[below(r, y.s.roots.len())]; }

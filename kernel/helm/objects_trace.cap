@@ -155,7 +155,7 @@ string request(Random r, Kernel k, List<int> threads) {
     int act = below(r, 30);
     // Often enough, what the request is for: messages on the endpoint, new objects from memory.
     bool aimed = below(r, 4) != 0;
-    if (aimed && act >= 16 && act < 25) {
+    if (aimed && ((act >= 16 && act < 25) || act == 28)) {
         slot = 0;
         if (me == ROOT) { slot = 3; }
     }
@@ -217,6 +217,12 @@ string request(Random r, Kernel k, List<int> threads) {
     }
     if (act == 27) {
         return said(k_wait(k, me, slot, below(r, 2) == 0), "k_wait" + by);
+    }
+    if (act == 29 && below(r, 2) == 0) { return said(k_late(k, me), "k_late" + arg("me", me)); }
+    if (act == 28 && below(r, 3) != 0) {
+        if (me != ROOT && below(r, 6) == 0) { return said(k_end(k, me), "k_end" + arg("me", me)); }        // for good, so seldom
+        if (below(r, 4) == 0) { return said(k_anew(k, me, k.pages[me].starts + 1), "k_anew" + arg("me", me)); }
+        return said(k_close(k, me, slot), "k_close" + by);
     }
     if (act == 28 && can_run(k, me)) { return "op can_run" + arg("me", me); }
     bool _woken = runnable(k, me);

@@ -630,15 +630,17 @@ test "on several cores nothing shares a robot's moving programs' core, and devic
     assert(plan_fault(p) == "a core has no program");
 }
 
-test "an app with a window is on the desktop's core" {
+test "an app with a window may run on another core than the desktop, which stays on the first" {
     Plan p = desktop();
     assert(started_on(p, 0) == "");
     for (int i = 0; i < p.programs.len(); i += 1) {
         if (p.programs[i].role != Role.App) { continue; }
         p.programs[i].core = 1;
-        assert(plan_fault(p) == "an app with a window is not on the desktop's core");
+        assert(plan_fault(p) == "");
         p.programs[i].core = 0;
     }
+    for (int i = 0; i < p.programs.len(); i += 1) { if (p.programs[i].role == Role.Screen) { p.programs[i].core = 1; } }
+    assert(plan_fault(p) == "a program with a device is not on the first core");
 }
 
 test "each core has the time of a whole one, and one that is late stops all" {
