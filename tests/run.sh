@@ -2741,6 +2741,13 @@ fi
 section "aldis: the messenger's P4 handshake, P5 ratchet and P8 calls (lib/aldis/)"
 if out="$($PY "$ROOT/tests/aldis/check.py" "$ROOT/bin/capstan-test" 2>&1)"; then ok "$out"; else bad "aldis" "$out"; fi
 
+section "mate: which assistants may be asked, and what may leave the computer (lib/mate/)"
+if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/lib/mate/helpers.cap" "$ROOT/tests/mate/helpers_tests.cap" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "mate" "$out"; fi
+for mate_case in "reach:CAP-PRIVATE" "end:expected Helpers, found AskEnd"; do
+  if out="$( "$ROOT/bin/capstan" check "$ROOT/lib/mate/helpers.cap" "$ROOT/tests/mate/refused_${mate_case%%:*}.cap" 2>&1)"; then bad "mate" "refused_${mate_case%%:*}.cap compiled"
+  elif [[ "$out" == *"${mate_case#*:}"* ]]; then ok "a program's end cannot turn on or send (${mate_case%%:*})"; else bad "mate" "$out"; fi
+done
+
 section "halyard: Capstan-native Media Core, Shanty and Deadeye"
 for media_file in "$ROOT/lib/halyard/core.cap" "$ROOT/lib/halyard/shanty.cap" "$ROOT/lib/halyard/deadeye.cap" "$ROOT/lib/halyard/mp4.cap" "$ROOT/lib/halyard/mp4_tables.cap" "$ROOT/lib/halyard/mp4_sample_entries.cap" "$ROOT/lib/halyard/mp4_tracks.cap"; do
   media_name="${media_file#$ROOT/}"

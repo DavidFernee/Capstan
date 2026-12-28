@@ -1,0 +1,289 @@
+// Direction one, Horizon: a harbour at dusk. The nearest of the three to what people
+// already know: a shelf of programs, lockers of things, one window at a time in front.
+//
+// The dark rail along the top is the system's own. No program can draw on it, cover it
+// or copy it, and every question about trust is asked from it.
+
+const int RAIL = 0xFF0A1A22;
+const int RAIL_INK = 0xFFC9D8D6;
+const int LAMP = 0xFFF0C87A;
+const int CLOTH = 0xFFF3F6F2;
+const int CLOTH_DIM = 0xFFE3EAE6;
+const int DEEP = 0xFF12303B;
+const int SLATE = 0xFF4A626B;
+const int HAIR = 0xFFCBD6D3;
+const int SEA_LINE = 560;
+
+void rail(Pen p, string middle, bool clock) {
+    p.area(0, 0, 1440, 36, RAIL);
+    p.area_t(0, 360, 14400, 15, LAMP);
+    p.fill(shape("M 0 0 L 0 -13 L -9 0 Z M 2 0 L 2 -16 L 13 0 Z M -10 2 L 14 2 L 10 6 L -7 6 Z", 260, 230, 1000), LAMP);
+    p.say("Schooner", 48, 23, SANS_BOLD, 130, 0xFFFFFFFF, AT_LEFT);
+    p.say(middle, 720, 23, SANS, 125, RAIL_INK, AT_MIDDLE);
+    if (clock) { p.say("7:32 PM", 1420, 23, SANS_BOLD, 130, 0xFFFFFFFF, AT_RIGHT); }
+    p.outline(1322, 13, 24, 11, 3, 12, RAIL_INK);
+    p.area(1324, 15, 16, 7, RAIL_INK);
+    p.area(1347, 16, 2, 5, RAIL_INK);
+}
+
+void dusk(Pen p) {
+    List<int> sky = new List<int>();
+    sky.push(0xFF143642); sky.push(0xFF1C4753); sky.push(0xFF295B65); sky.push(0xFF3E7277); sky.push(0xFF5E8B87);
+    sky.push(0xFF8AA592); sky.push(0xFFB9BB95); sky.push(0xFFDEC48D); sky.push(0xFFEFC27F);
+    int y = 36;
+    for (int i = 0; i < sky.len(); i += 1) {
+        int h = 92 - i * 8;
+        if (i == sky.len() - 1) { h = SEA_LINE - y; }
+        p.area(0, y, 1440, h, sky[i]);
+        y += h;
+    }
+    p.cv.push_clip(rect(0, 0, pts(1440), pts(SEA_LINE)));
+    p.disc(10900, 5600, 980, 0xFFF9DFA0);
+    // Low hills across the water.
+    p.fill(shape("M 0 0 L 0 -26 Q 60 -44 130 -38 Q 200 -60 270 -34 Q 330 -40 390 -22 Q 480 -20 560 -8 L 640 0 Z", 0, 5600, 1000), 0xFF567F7C);
+    p.fill(shape("M 0 0 Q 80 -10 150 -24 Q 210 -40 280 -30 Q 340 -44 420 -40 L 420 0 Z", 12500, 5600, 1000), 0xFF6D9086);
+    p.cv.pop_clip();
+    List<int> sea = new List<int>();
+    sea.push(0xFF4D7F80); sea.push(0xFF356A70); sea.push(0xFF27555F); sea.push(0xFF1D454F); sea.push(0xFF163842); sea.push(0xFF112D37);
+    y = SEA_LINE;
+    for (int i = 0; i < sea.len(); i += 1) {
+        int h = 14 + i * 17;
+        if (i == sea.len() - 1) { h = 900 - y; }
+        p.area(0, y, 1440, h, sea[i]);
+        y += h;
+    }
+    // The sun on the water: strokes that shorten and part as they come nearer.
+    Dice d = dice(5);
+    for (int i = 0; i < 46; i += 1) {
+        int gy = 5630 + i * 34 + i * i / 2;
+        int reach = 900 - i * 9;
+        for (int k = 0; k < 3; k += 1) {
+            int len = 120 + d.below(int_max(60, 700 - i * 11));
+            int gx = 10900 - reach + d.below(2 * reach) - len / 2;
+            p.area_t(gx, gy, len, 12 + i / 3, 0xFFF2CF8E - 0x01000000 * (40 + i * 4));
+        }
+    }
+}
+
+// Two masts, gaff sails, headsails: at anchor light, seen from abeam. Origin amidships at the water.
+void schooner(Pen p, int x, int y, int unit) {
+    int hull = 0xFF0C222B; int lit = 0xFFF6E6C2; int shade = 0xFFE3C893; int spar = 0xFF2A2019;
+    // Reflection.
+    for (int i = 0; i < 9; i += 1) { p.area_t(x - (205 - i * 13) * unit / 100, y + (4 + i * 9) * unit / 100, (400 - i * 30) * unit / 100, 4 * unit / 100, 0x70081A22 - 0x08000000 * i); }
+    p.fill(shape("M -53 -330 L -48 -330 L -44 -40 L -52 -40 Z M 65 -312 L 69 -312 L 74 -40 L 67 -40 Z", x, y, unit), spar);
+    p.fill(shape("M 190 -50 L 296 -74 L 296 -71 L 190 -42 Z", x, y, unit), spar);
+    p.fill(shape("M -57 -66 Q -140 -52 -226 -62 Q -214 -170 -176 -288 Q -116 -262 -57 -216 Z", x, y, unit), lit);
+    p.fill(shape("M -57 -66 Q -100 -58 -140 -57 Q -112 -160 -116 -258 Q -84 -240 -57 -216 Z", x, y, unit), shade);
+    p.fill(shape("M -57 -224 Q -110 -262 -168 -290 Q -110 -300 -54 -326 Z", x, y, unit), lit);
+    p.fill(shape("M 63 -66 Q 10 -54 -40 -64 Q -32 -170 -12 -274 Q 26 -246 63 -206 Z", x, y, unit), lit);
+    p.fill(shape("M 63 -66 Q 40 -58 16 -57 Q 30 -150 26 -242 Q 46 -226 63 -206 Z", x, y, unit), shade);
+    p.fill(shape("M 63 -214 Q 28 -250 -8 -278 Q 30 -284 65 -308 Z", x, y, unit), lit);
+    p.fill(shape("M 80 -236 Q 122 -160 184 -62 Q 130 -54 86 -72 Q 94 -150 80 -236 Z", x, y, unit), lit);
+    p.fill(shape("M 76 -292 Q 170 -190 288 -76 Q 214 -76 164 -96 Q 134 -190 76 -292 Z", x, y, unit), shade);
+    p.fill(shape("M -228 -61 L -40 -62 L -40 -59 L -228 -57 Z M -40 -63 L 66 -65 L 66 -62 L -40 -60 Z M -180 -291 L -54 -215 L -54 -211 L -181 -287 Z M -16 -278 L 66 -205 L 66 -201 L -17 -274 Z", x, y, unit), spar);
+    p.fill(shape("M -212 -44 Q -100 -26 20 -28 Q 120 -30 206 -52 Q 186 -16 150 0 L -178 0 Q -200 -14 -212 -44 Z", x, y, unit), hull);
+    p.fill(shape("M -208 -37 Q -100 -20 20 -22 Q 120 -24 199 -44 L 197 -41 Q 120 -20 20 -18 Q -100 -16 -206 -33 Z", x, y, unit), LAMP);
+    p.fill(shape("M -53 -330 L -53 -346 L -84 -340 Z", x, y, unit), 0xFFC8322B);
+}
+
+void shelf_flag(Pen p, string name, int x, bool running) {
+    flag(p, name.slice(0, 1), x - 23, 802, 46);
+    p.say(name, x, 868, SANS, 125, 0xFFE4ECE9, AT_MIDDLE);
+    if (running) { p.area(x - 9, 878, 18, 3, LAMP); }
+}
+
+void carry_on(Pen p, Thing t, int which, string line, int x) {
+    p.rounded(x, 612, 250, 128, 6, CLOTH);
+    preview(p, t.kind, which, x + 12, 624, 104, 104);
+    p.outline(x + 12, 624, 104, 104, 0, 7, HAIR);
+    int y = p.prose(t.name, x + 130, 642, 110, 20, SANS_BOLD, 160, DEEP);
+    p.prose(line, x + 130, y + 4, 112, 17, SANS, 125, SLATE);
+}
+
+export void horizon_home(Pen p) {
+    dusk(p);
+    schooner(p, 10700, 5930, 1080);
+    rail(p, "Nothing is watching or listening", false);
+    p.say("7:32", 60, 214, SANS_BOLD, 1240, CLOTH, AT_LEFT);
+    p.say("Sunday 27 December", 68, 256, SANS, 230, CLOTH, AT_LEFT);
+    p.say("Carry on", 68, 594, SANS_BOLD, 190, 0xFFFFFFFF, AT_LEFT);
+    List<Thing> l = house_things();
+    carry_on(p, l[0], 0, "You were moving the sink, in Drafting", 64);
+    carry_on(p, l[3], 1, "Sam’s letter, second page", 330);
+    carry_on(p, l[6], 2, "In Photographs", 596);
+    p.area(0, 780, 1440, 120, 0xFF0D252E);
+    p.area_t(0, 7800, 14400, 8, 0xFF2B4C56);
+    // The lockers come first: a drawer front, not a flag, since they are the system's own.
+    preview(p, KIND_LOCKER, 0, 197, 802, 46, 46);
+    p.say("My things", 220, 868, SANS_BOLD, 125, 0xFFFFFFFF, AT_MIDDLE);
+    p.area(283, 806, 1, 62, 0xFF35555F);
+    shelf_flag(p, "Aldis", 346, true);
+    shelf_flag(p, "Mainmast", 456, true);
+    shelf_flag(p, "Drafting", 566, true);
+    shelf_flag(p, "Letters", 676, false);
+    shelf_flag(p, "Photographs", 786, false);
+    shelf_flag(p, "Halyard", 896, false);
+    shelf_flag(p, "Keel", 1006, false);
+    shelf_flag(p, "Bosun’s Locker", 1116, false);
+    p.outline(1190, 802, 46, 46, 0, 10, 0xFF5E7C85);
+    p.line(12130, 8130, 12130, 8370, 16, 0xFFC9D8D6);
+    p.line(12010, 8250, 12250, 8250, 16, 0xFFC9D8D6);
+    p.say("Find", 1213, 868, SANS, 125, 0xFFE4ECE9, AT_MIDDLE);
+}
+
+// The band over a window is drawn by the system: whose window it is, and how what it
+// shows is marked.
+void framed(Pen p, int x, int y, int w, int h, string marking) {
+    p.rounded(x - 2, y + 4, w + 4, h + 2, 9, 0x50000000);
+    p.rounded(x, y, w, h, 8, CLOTH);
+    p.rounded(x, y, w, 40, 8, RAIL);
+    p.area(x, y + 20, w, 20, RAIL);
+    p.say(marking, x + w - 18, y + 25, SANS, 125, LAMP, AT_RIGHT);
+}
+
+void side_item(Pen p, string s, string n, int y, bool on) {
+    if (on) { p.rounded(134, y - 22, 188, 32, 5, 0xFFCFE0DE); }
+    int f = SANS; int c = DEEP;
+    if (on) { f = SANS_BOLD; }
+    p.say(s, 146, y, f, 140, c, AT_LEFT);
+    p.say(n, 312, y, SANS, 125, SLATE, AT_RIGHT);
+}
+
+export void origin_mark(Pen p, int from, int x, int y) {
+    // A shape as well as a colour, so it can be told without either alone.
+    if (from == FROM_HERE) { p.disc(x, y, 38, 0xFF2F7D5B); }
+    if (from == FROM_PERSON) { p.fill(shape("M 0 -4 L 4 0 L 0 4 L -4 0 Z", x, y, 1150), 0xFF1B4F9C); }
+    if (from == FROM_NET) { p.fill(shape("M 0 -4 L 5 4 L -5 4 Z", x, y, 1000), 0xFFB3541E); }
+    if (from == FROM_STICK) { p.area_t(x - 36, y - 36, 72, 72, 0xFF7A5291); }
+}
+
+void backdrop(Pen p) {
+    dusk(p);
+    p.area(0, 36, 1440, 864, 0x8C0A1A22);
+}
+
+void files_window(Pen p) {
+    framed(p, 120, 58, 1200, 812, "Holds up to OFFICIAL: Sensitive");
+    preview(p, KIND_LOCKER, 0, 136, 68, 20, 20);
+    p.say("My things", 166, 84, SANS_BOLD, 140, 0xFFFFFFFF, AT_LEFT);
+    // Lockers.
+    p.area(120, 98, 214, 764, CLOTH_DIM);
+    p.rounded(120, 840, 40, 30, 8, CLOTH_DIM);
+    p.area(140, 850, 194, 20, CLOTH_DIM);
+    p.say("Lockers", 146, 136, SANS, 125, SLATE, AT_LEFT);
+    side_item(p, "House", "14", 164, true);
+    side_item(p, "Boat", "31", 198, false);
+    side_item(p, "Letters", "208", 232, false);
+    side_item(p, "Money", "46", 266, false);
+    side_item(p, "Photographs", "3,120", 300, false);
+    p.say("By where it came from", 146, 354, SANS, 115, SLATE, AT_LEFT);
+    side_item(p, "     Made here", "2,310", 382, false); origin_mark(p, FROM_HERE, 1510, 3775);
+    side_item(p, "     From people", "864", 416, false); origin_mark(p, FROM_PERSON, 1510, 4115);
+    side_item(p, "     Downloaded", "153", 450, false); origin_mark(p, FROM_NET, 1510, 4455);
+    side_item(p, "     Off a stick or disk", "92", 484, false); origin_mark(p, FROM_STICK, 1510, 4795);
+    p.say("Plugged in", 146, 538, SANS, 125, SLATE, AT_LEFT);
+    side_item(p, "USB stick", "Read only", 566, false);
+    p.area(146, 806, 162, 6, 0xFFC2D0CD); p.area(146, 806, 72, 6, 0xFF2F6F7E);
+    p.say("212 of 480 GB used", 146, 832, SANS, 125, SLATE, AT_LEFT);
+    p.say("House", 362, 148, SANS_BOLD, 320, DEEP, AT_LEFT);
+    p.say("14 things, latest first", 364, 172, SANS, 140, SLATE, AT_LEFT);
+    p.outline(866, 124, 132, 32, 5, 10, 0xFF9DB0B5);
+    p.say("Find in House", 878, 145, SANS, 135, SLATE, AT_LEFT);
+    List<Thing> l = house_things();
+    for (int i = 0; i < l.len(); i += 1) {
+        Thing t = l[i];
+        int x = 362 + (i % 5) * 132;
+        int y = 200 + (i / 5) * 206;
+        if (i == 0) { p.rounded(x - 8, y - 8, 124, 166, 6, 0xFFCFE0DE); }
+        preview(p, t.kind, i, x, y, 108, 108);
+        if (t.kind != KIND_LOCKER) { p.outline(x, y, 108, 108, 0, 7, 0xFFB4C3C2); }
+        int e = p.prose(t.name, x, y + 130, 110, 18, SANS_BOLD, 138, DEEP);
+        origin_mark(p, t.from, x * 10 + 40, e * 10 - 15);
+        string src = "Made here";
+        if (t.from != FROM_HERE) { src = t.source; }
+        p.say(src, x + 12, e + 2, SANS, 122, SLATE, AT_LEFT);
+    }
+}
+
+void fact(Pen p, string head, string body, int y) {
+    p.say(head, 1046, y, SANS, 122, SLATE, AT_LEFT);
+    p.say(body, 1046, y + 19, SANS_BOLD, 142, DEEP, AT_LEFT);
+}
+
+void holder(Pen p, string name, string how, int y) {
+    flag(p, name.slice(0, 1), 1046, y, 26);
+    p.say(name, 1082, y + 11, SANS_BOLD, 138, DEEP, AT_LEFT);
+    p.say(how, 1082, y + 27, SANS, 122, SLATE, AT_LEFT);
+    p.outline(1218, y - 1, 82, 28, 5, 10, 0xFFB3541E);
+    p.say("Take back", 1259, y + 17, SANS_BOLD, 122, 0xFF9A4212, AT_MIDDLE);
+}
+
+export void horizon_files(Pen p) {
+    backdrop(p);
+    // A program in use of the microphone cannot hide it: the rail says so until it stops.
+    rail(p, "Aldis can hear you", true);
+    p.disc(6480, 184, 45, LAMP);
+    p.outline(786, 8, 48, 21, 4, 10, LAMP);
+    p.say("Stop", 810, 23, SANS_BOLD, 120, LAMP, AT_MIDDLE);
+    files_window(p);
+    p.area(1026, 98, 294, 764, 0xFFFFFFFF);
+    p.area(1026, 840, 270, 30, 0xFFFFFFFF); p.rounded(1280, 830, 40, 40, 8, 0xFFFFFFFF);
+    p.area_t(10260, 980, 8, 7720, HAIR);
+    preview(p, KIND_PLAN, 0, 1046, 118, 254, 170);
+    p.outline(1046, 118, 254, 170, 0, 8, 0xFFB4C3C2);
+    p.say("Kitchen plan", 1046, 322, SANS_BOLD, 220, DEEP, AT_LEFT);
+    fact(p, "Came from", "Marie Tran, by Aldis, 14 December", 352);
+    fact(p, "Kind", "Drawing, checked when it arrived", 402);
+    fact(p, "Marking", "OFFICIAL: Sensitive", 452);
+    p.area(1046, 492, 254, 1, HAIR);
+    p.say("Who can open it", 1046, 522, SANS_BOLD, 160, DEEP, AT_LEFT);
+    p.disc(10590, 5470, 50, DEEP); p.fill(shape("M -10 12 Q -10 1 0 1 Q 10 1 10 12 Z", 10590, 5530, 1000), DEEP);
+    p.say("You", 1082, 558, SANS_BOLD, 138, DEEP, AT_LEFT);
+    holder(p, "Drafting", "Read and change", 582);
+    holder(p, "Aldis", "Read, to send it", 626);
+    p.prose("Nothing else on this computer can open it, or knows it is here.", 1046, 690, 250, 20, SANS, 138, DEEP);
+    p.rounded(1046, 748, 254, 40, 6, DEEP);
+    p.say("Let a program open it", 1173, 773, SANS_BOLD, 142, 0xFFFFFFFF, AT_MIDDLE);
+    p.rounded(1046, 798, 254, 40, 6, CLOTH_DIM);
+    p.say("Send a copy", 1173, 823, SANS_BOLD, 142, DEEP, AT_MIDDLE);
+}
+
+// Choosing a file is how a program is given one. The system asks, joined to its own rail.
+export void horizon_give(Pen p) {
+    backdrop(p);
+    // Letters' window, waiting underneath.
+    framed(p, 210, 150, 1020, 700, "OFFICIAL: Sensitive");
+    flag(p, "L", 226, 160, 20);
+    p.say("Letters", 256, 176, SANS_BOLD, 140, 0xFFFFFFFF, AT_LEFT);
+    p.say("Dear Sam,", 300, 686, PROSE, 230, DEEP, AT_LEFT);
+    p.prose("Thank you for coming on Tuesday. I have marked up your quote and attached it here. The sink can stay under the window if that saves moving the drain.", 300, 726, 840, 32, PROSE, 210, DEEP);
+    p.area(0, 36, 1440, 864, 0x8C0A1A22);
+    // The system's sheet, one piece with the rail.
+    p.area(280, 34, 880, 600, RAIL);
+    p.area_t(2800, 6340, 8800, 15, LAMP);
+    p.area_t(2785, 360, 15, 5995, LAMP); p.area_t(11600, 360, 15, 5995, LAMP);
+    rail(p, "Schooner is asking", true);
+    p.area(281, 36, 878, 2, RAIL);
+    flag(p, "L", 312, 74, 52);
+    p.say("Letters wants one thing to attach", 384, 98, SANS_BOLD, 250, 0xFFFFFFFF, AT_LEFT);
+    p.say("It can’t see this list. It gets only what you pick, to read, until you close the letter.", 384, 122, SANS, 142, RAIL_INK, AT_LEFT);
+    List<Thing> l = house_things();
+    p.say("House", 312, 172, SANS_BOLD, 150, 0xFFFFFFFF, AT_LEFT);
+    p.say("Boat", 374, 172, SANS, 150, RAIL_INK, AT_LEFT);
+    p.say("Letters", 424, 172, SANS, 150, RAIL_INK, AT_LEFT);
+    p.say("Money", 492, 172, SANS, 150, RAIL_INK, AT_LEFT);
+    p.say("Photographs", 554, 172, SANS, 150, RAIL_INK, AT_LEFT);
+    p.area(312, 180, 44, 3, LAMP);
+    for (int i = 0; i < 10; i += 1) {
+        int x = 312 + (i % 5) * 166;
+        int y = 204 + (i / 5) * 176;
+        if (i == 3) { p.outline(x - 6, y - 6, 164, 158, 6, 25, LAMP); }
+        preview(p, l[i].kind, i, x, y, 152, 116);
+        p.say(l[i].name, x, y + 138, SANS_BOLD, 138, 0xFFFFFFFF, AT_LEFT);
+    }
+    p.rounded(912, 574, 216, 42, 6, LAMP);
+    p.say("Let Letters read it", 1020, 600, SANS_BOLD, 148, RAIL, AT_MIDDLE);
+    p.outline(780, 574, 116, 42, 6, 10, 0xFF6F8890);
+    p.say("Not now", 838, 600, SANS_BOLD, 148, 0xFFFFFFFF, AT_MIDDLE);
+    p.say("Builder’s quote, from Sam Okafor", 312, 600, SANS, 142, RAIL_INK, AT_LEFT);
+}

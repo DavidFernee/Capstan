@@ -1,0 +1,732 @@
+// Aldis, encrypted messages and calls, as it was drawn in demos/aldis/Aldis.cap: a navy side
+// with the lighthouse, then conversations, contacts, calls, files, identity and settings.
+// The portraits are the sample pictures from assets/branding/Aldis-Tableau.png.
+
+const int A_NAVY = 0xFF11263B;
+const int A_ROW = 0xFF20566E;
+const int A_MINT = 0xFF8FE0D0;
+const int A_INK = 0xFF142538;
+const int A_FAINT = 0xFF536679;
+const int A_BORDER = 0xFFDCE4EA;
+const int A_TEAL = 0xFF125467;
+const int A_LIGHT = 0xFFF3F6F9;
+const int A_CHOSEN = 0xFFDFEEF7;
+const int A_THEIRS = 0xFFEAF0F5;
+const int A_MINE = 0xFFD9F3E2;
+const int A_RED = 0xFFB33940;
+const int A_GREEN = 0xFF1C7550;
+const int A_DARK = 0xFF0C1722;
+
+// ---- signs, 18 points square ----------------------------------------------------------
+
+export void sign(Pen p, int k, int x, int y, int c) {
+    int X = x * 10; int Y = y * 10;
+    if (k == IN_TALK) { p.outline(x + 1, y + 2, 16, 12, 5, 15, c); p.fill(shape("M 40 134 L 36 180 L 84 138 Z", X, Y, 100), c); }
+    if (k == IN_CONTACTS) { p.hoop(X + 90, Y + 52, 38, 15, c); bust(p, X + 90, Y + 104, 66, c); }
+    if (k == IN_CALLS) { p.fill(shape("M 38 14 Q 54 6 62 24 L 76 58 Q 80 70 62 80 Q 76 108 102 120 Q 112 102 124 106 L 158 120 Q 174 128 164 146 Q 150 172 122 164 Q 34 140 16 58 Q 12 26 38 14 Z", X, Y, 100), c); }
+    if (k == IN_FILES) {
+        p.line(X + 12, Y + 32, X + 70, Y + 32, 15, c); p.line(X + 70, Y + 32, X + 88, Y + 54, 15, c); p.line(X + 88, Y + 54, X + 168, Y + 54, 15, c);
+        p.line(X + 168, Y + 48, X + 168, Y + 152, 15, c); p.line(X + 175, Y + 152, X + 5, Y + 152, 15, c); p.line(X + 12, Y + 152, X + 12, Y + 25, 15, c);
+    }
+    if (k == IN_IDENTITY) { p.outline(x + 2, y + 2, 14, 15, 3, 15, c); p.hoop(X + 90, Y + 72, 20, 13, c); bust(p, X + 90, Y + 104, 36, c); p.line(X + 65, Y + 12, X + 115, Y + 12, 26, c); }
+    if (k == IN_SETTINGS) {
+        for (int i = 0; i < 8; i += 1) { p.line(X + 90 + cos_deg(i * 45) * 54 / 4096, Y + 90 + sin_deg(i * 45) * 54 / 4096, X + 90 + cos_deg(i * 45) * 80 / 4096, Y + 90 + sin_deg(i * 45) * 80 / 4096, 28, c); }
+        p.hoop(X + 90, Y + 90, 54, 15, c); p.hoop(X + 90, Y + 90, 22, 13, c);
+    }
+}
+// Head and shoulders' lower half: `r` across from the middle, tenths.
+void bust(Pen p, int x, int y, int r, int c) {
+    p.fill(shape("M -100 90 Q -100 0 0 0 Q 100 0 100 90 L 78 90 Q 78 24 0 24 Q -78 24 -78 90 Z", x, y, r), c);
+}
+void sign_mic(Pen p, int x, int y, bool on, int c) {
+    p.rounded(x + 6, y, 6, 11, 3, c);
+    p.fill(shape("M 26 70 Q 26 142 90 142 Q 154 142 154 70 L 140 70 Q 140 128 90 128 Q 40 128 40 70 Z", x * 10, y * 10, 100), c);
+    p.area_t(x * 10 + 83, y * 10 + 135, 14, 35, c);
+    if (!on) { p.line(x * 10 + 14, y * 10 + 10, x * 10 + 166, y * 10 + 166, 36, A_DARK); p.line(x * 10 + 14, y * 10 + 10, x * 10 + 166, y * 10 + 166, 16, c); }
+}
+void sign_camera(Pen p, int x, int y, bool on, int c) {
+    p.rounded(x, y + 3, 12, 12, 3, c);
+    p.fill(shape("M 128 82 L 178 48 L 178 132 L 128 98 Z", x * 10, y * 10, 100), c);
+    if (!on) { p.line(x * 10 + 10, y * 10 + 10, x * 10 + 166, y * 10 + 166, 36, A_DARK); p.line(x * 10 + 10, y * 10 + 10, x * 10 + 166, y * 10 + 166, 16, c); }
+}
+void tick(Pen p, int x, int y, int c) {     // its middle, in points
+    p.line(x * 10 - 46, y * 10 + 2, x * 10 - 12, y * 10 + 36, 20, c); p.line(x * 10 - 18, y * 10 + 36, x * 10 + 52, y * 10 - 38, 20, c);
+}
+// The sign of the rule that only people you have let in can reach you: 20 points across.
+export void shield(Pen p, int x, int y, int c) {
+    p.fill(shape("M 90 0 Q 130 26 170 26 L 170 96 Q 166 158 90 196 Q 14 158 10 96 L 10 26 Q 50 26 90 0 Z", x * 10, y * 10, 100), c);
+    p.line(x * 10 + 54, y * 10 + 96, x * 10 + 80, y * 10 + 124, 20, WHITE); p.line(x * 10 + 80, y * 10 + 124, x * 10 + 126, y * 10 + 68, 20, WHITE);
+}
+void lighthouse(Pen p, int x, int y, int unit) {     // a hundred across at `unit` thousandths
+    int X = x * 10; int Y = y * 10;
+    p.fill(shape("M 64 24 L 100 14 L 100 48 L 64 38 Z", X, Y, unit), 0xFF38657A);
+    p.fill(shape("M 12 20 Q 26 18 30 10 Q 36 2 43 1 L 43 -4 L 47 -4 L 47 1 Q 54 2 60 10 Q 64 18 78 20 L 78 23 L 12 23 Z", X, Y, unit), WHITE);
+    p.fill(shape("M 31 24 L 59 24 L 59 42 L 31 42 Z", X, Y, unit), 0xFFFFBE48);
+    p.fill(shape("M 40 28 L 50 28 L 50 38 L 40 38 Z", X, Y, unit), 0xFFFFF0B8);
+    p.fill(shape("M 23 43 L 67 43 L 67 50 L 23 50 Z", X, Y, unit), WHITE);
+    p.fill(shape("M 28 50 L 37 50 L 27 100 L 17 100 Z M 53 50 L 62 50 L 73 100 L 63 100 Z M 31 72 L 59 72 L 60 79 L 30 79 Z", X, Y, unit), WHITE);
+    p.fill(shape("M 8 100 L 82 100 L 90 112 L 0 112 Z", X, Y, unit), 0xFFEDE8DC);
+}
+
+// ---- people ---------------------------------------------------------------------------
+
+string initials(int n) { if (n == 0) { return "EH"; } if (n == 2) { return "JW"; } if (n == 4) { return "SO"; } if (n == NEWCOMER) { return "CR"; } return "PN"; }
+
+export void avatar(Screen s, int n, int x, int y, int size) {
+    int mid = x * 10 + size * 5; int cy = y * 10 + size * 5;
+    if (n == 0 && s.has_faces()) { s.still(90, 6, 150, 150, x, y, size, size, size / 2); return; }
+    if (n == 2 && s.has_faces()) { s.still(124, 209, 42, 42, x, y, size, size, size / 2); return; }
+    if (is_group(n)) {
+        s.p.disc(mid, cy, size * 5, 0xFFD3DEE6);
+        int u = size * 10;
+        for (int i = 0; i < 3; i += 1) {
+            int dx = 0; int dy = 6; int r = 90; if (i < 2) { dx = (i * 2 - 1) * 20; dy = -4; r = 76; }
+            int hx = mid + dx * size / 10; int hy = cy + (dy - 12) * size / 10;
+            if (i == 2) { s.p.disc(hx, hy, (r + 26) * size / 100, 0xFFD3DEE6); }
+            s.p.disc(hx, hy, r * size / 100, A_NAVY);
+            s.p.fill(shape("M -17 24 Q -17 11 0 11 Q 17 11 17 24 Z", hx, hy, u * r / 90), A_NAVY);
+        }
+        return;
+    }
+    int c = 0xFF7A4B8C; if (n == 4) { c = 0xFF2C6E63; } if (n == NEWCOMER) { c = 0xFF8A5A1E; } if (n == 0) { c = 0xFF9C4A3A; } if (n == 2) { c = 0xFF35587C; }
+    s.p.disc(mid, cy, size * 5, c);
+    s.p.say(initials(n), x + size / 2, y + size / 2 + size * 13 / 100, SANS_BOLD, size * 36 / 10, WHITE, AT_MIDDLE);
+}
+
+Tainted standing(Screen s, int n) {
+    Talk t = s.d.talk;
+    if (is_group(n)) { return s.of("Group of three"); }
+    if (t.checked[n]) { return s.one("You checked it’s {0}", taint(first_name(n))); }
+    return s.of("Not checked yet");
+}
+// A name, and a tick once the person has checked who it is.
+void named(Screen s, int n, int x, int y, int room, int size, int c) {
+    s.fitting(taint(contact_name(n)), x, y, room, SANS_BOLD, size, c);
+    if (!is_group(n) && s.d.talk.checked[n]) {
+        Tainted int w = s.p.wide_of(taint(contact_name(n)), SANS_BOLD, size);
+        for (int i = 0; i < room; i += 1) { if (w == i) { tick(s.p, x + i + 12, y - size / 30, A_GREEN); } }
+    }
+}
+
+// ---- the parts of the window ------------------------------------------------------------
+
+string section_name(int k) {
+    if (k == IN_TALK) { return "Conversations"; }
+    if (k == IN_CONTACTS) { return "Contacts"; }
+    if (k == IN_CALLS) { return "Calls"; }
+    if (k == IN_FILES) { return "Files"; }
+    if (k == IN_IDENTITY) { return "Identity"; }
+    return "Settings";
+}
+
+Tainted since(Desk d) {
+    int gone = (d.minutes - d.call_from + 1440) % 1440;
+    if (gone == 0) { return d.words.of("Just started"); }
+    return d.words.one("{0} min", counted(gone));
+}
+
+Tainted said_at(Desk d, Said q) { if (q.at < 0) { return d.words.of(day_name(-1 - q.at)); } return d.words.time(q.at, false); }
+
+// Answers how wide it is.
+int side(Screen s, Win v) {
+    Desk d = s.d; Talk t = d.talk; Pen p = s.p;
+    bool slim = v.w < 860;
+    int w = 200; if (slim) { w = 62; }
+    s.flood(0, BAND, w, v.h - BAND - 11, A_NAVY);
+    p.rounded(0, v.h - 30, w, 30, 11, A_NAVY); s.flood(w - 12, v.h - 14, 12, 14, A_NAVY);
+    if (slim) { lighthouse(p, 17, BAND + 18, 300); }
+    else { lighthouse(p, 22, BAND + 20, 420); p.say("Aldis", 74, BAND + 55, PROSE, 340, WHITE, AT_LEFT); }
+    int y = BAND + 92;
+    for (int i = 0; i < SECTIONS; i += 1) {
+        bool on = t.section == i;
+        int c = 0xFFC9D8E2; int f = SANS; if (on) { c = WHITE; f = SANS_BOLD; }
+        if (on) { p.rounded(8, y, w - 16, 40, 7, A_ROW); p.rounded(8, y + 8, 3, 24, 1, A_MINT); }
+        sign(p, i, 22, y + 11, c);
+        if (!slim) { p.say(section_name(i), 54, y + 25, f, 146, c, AT_LEFT); }
+        s.spot(8, y, w - 16, 40, ACT_SECTION, i, section_name(i), on);
+        y += 45;
+    }
+    if (t.call >= 0 && t.section != IN_CALLS) {
+        p.rounded(8, y + 14, w - 16, 48, 8, 0xFF7E2B33);
+        if (slim) { sign(p, IN_CALLS, 22, y + 29, WHITE); }
+        else { s.fitting(taint(contact_name(t.call)), 22, y + 34, w - 44, SANS_BOLD, 138, WHITE); p.saying(s.one("On a call. {0}", since(d)), 22, y + 52, SANS, 122, 0xFFF6D9D6, AT_LEFT); }
+        s.spotting(8, y + 14, w - 16, 48, ACT_SECTION, IN_CALLS, s.one("Go back to the call with {0}", taint(contact_name(t.call))), false);
+    }
+    if (!slim && v.h > 560) {
+        shield(p, 22, v.h - 84, 0xFF2E9A6A); s.fitting(s.of("Trusted people only"), 48, v.h - 69, w - 56, SANS_BOLD, 128, WHITE);
+        p.say("Sample people only", 22, v.h - 38, SANS_BOLD, 120, 0xFFA9BECC, AT_LEFT);
+        p.say("Nothing is really sent", 22, v.h - 21, SANS, 120, 0xFFA9BECC, AT_LEFT);
+    }
+    return w;
+}
+// On a phone the sections go along the bottom.
+int tabs_along(Screen s, Win v) {
+    int h = 52; int y = v.h - h; int cell = v.w / SECTIONS;
+    s.flood(0, y, v.w, h, A_NAVY);
+    for (int i = 0; i < SECTIONS; i += 1) {
+        bool on = s.d.talk.section == i;
+        int c = 0xFFB4C7D4; if (on) { c = WHITE; s.p.area(cell * i + 8, y, cell - 16, 3, A_MINT); }
+        string name = section_name(i); if (i == 0) { name = "Chats"; }
+        sign(s.p, i, cell * i + cell / 2 - 9, y + 9, c);
+        s.squeeze(s.of(name), cell * i + cell / 2, y + 42, cell - 2, SANS_BOLD, 108, c);
+        s.spot(cell * i, y, cell, h, ACT_SECTION, i, section_name(i), on);
+    }
+    return h;
+}
+
+void heading(Screen s, string head, string line, int x, int y) {
+    s.p.say(head, x, y + 38, SANS_BOLD, 230, A_INK, AT_LEFT);
+    s.p.say(line, x, y + 60, SANS, 138, A_FAINT, AT_LEFT);
+}
+void card(Screen s, int x, int y, int w, int h) { s.p.rounded(x, y, w, h, 9, WHITE); s.p.outline(x, y, w, h, 9, 8, A_BORDER); }
+
+// ---- conversations ----------------------------------------------------------------------
+
+void threads(Screen s, int x, int y, int w, int h) {
+    Talk t = s.d.talk; Pen p = s.p;
+    s.flood(x, y, w, h, WHITE);
+    p.say("Conversations", x + 18, y + 34, SANS_BOLD, 196, A_INK, AT_LEFT);
+    int at = y + 52;
+    // Whoever spoke last is first.
+    List<bool> done = new List<bool>(CONTACTS, false);
+    for (int k = 0; k < CONTACTS; k += 1) {
+        int best = -1; int who = -1;
+        for (int i = 0; i < CONTACTS; i += 1) { if (!done[i] && t.last(i) > best) { best = t.last(i); who = i; } }
+        if (who < 0) { break; }
+        done[who] = true;
+        bool on = who == t.who && !s.d.narrow();
+        if (on) { s.flood(x, at, w, 72, A_CHOSEN); s.flood(x, at, 3, 72, A_TEAL); }
+        avatar(s, who, x + 16, at + 13, 46);
+        named(s, who, x + 74, at + 31, w - 160, 152, A_INK);
+        Said q = t.said[best];
+        Tainted when = said_at(s.d, q); if (who == 2 && q.at == 624) { when = s.of("Yesterday"); }
+        p.saying(when, x + w - 14, at + 30, SANS, 122, A_FAINT, AT_RIGHT);
+        if (q.item >= 0 && q.words.len() == 0) { s.fitting(s.one("You sent {0}", taint(s.d.items[q.item].t.name)), x + 74, at + 52, w - 92, SANS, 136, A_FAINT); }
+        else {
+            List<Tainted int> cps = utf8_decode(tainted_bytes(q.words));
+            s.fit_typed(cps, x + 74, at + 52, w - 92, SANS, 136, A_FAINT);
+        }
+        s.flood(x, at + 72, w, 1, 0xFFEDF1F4);
+        s.spotting(x, at, w, 72, ACT_TALK, who, s.two("{0}, {1}", taint(contact_name(who)), standing(s, who)), on);
+        at += 73;
+    }
+}
+
+// One thing said, with its foot at y. Answers how tall it is; draws only if asked.
+int one_said(Screen s, Said q, int x, int y, int w, bool ink) {
+    Desk d = s.d; Pen p = s.p;
+    int most = int_min(400, w - 60); int h = 0;
+    int cards = 0;
+    if (q.item >= 0) { cards = 158; h += cards + 8; }
+    if (q.words.len() == 0) { if (!ink) { return h + 8; } }
+    List<Tainted int> cps = utf8_decode(tainted_bytes(q.words));
+    List<Tainted int> lines = wrap_lines(s.fonts[SANS], tenths(150), cps, pts(most - 32));
+    int rows = 0; Tainted int wide = 0;
+    for (int i = 0; i + 1 < lines.len(); i += 2) { rows += 1; wide = max_in(wide, text_width(s.fonts[SANS], tenths(150), cps, lines[i], lines[i + 1])); }
+    int bh = rows * 21 + 34; if (q.words.len() == 0) { bh = 0; }
+    h += bh + 8;
+    if (!ink) { return h; }
+    int top = y - h;
+    int c = A_THEIRS; if (q.mine) { c = A_MINE; }
+    if (bh > 0) {
+        Tainted int bw = clamp_in(wide / pts(1) + 34, 110, most);
+        Tainted int bx = x; if (q.mine) { bx = x + w - bw; }
+        p.rounded(bx, top, bw, bh, 11, c);
+        for (int i = 0; i < rows; i += 1) { quick_glyphs(p.cv, s.fonts[SANS], tenths(150), cps, lines[i * 2], lines[i * 2 + 1], (bx + 16) * pts(1), pts(top + 24 + i * 21), A_INK); }
+        p.saying(said_at(s.d, q), bx + bw - 14, top + bh - 9, SANS, 116, A_FAINT, AT_RIGHT);
+        top += bh + 8;
+    }
+    if (q.item >= 0) {
+        int bx = x; int cw = 230; if (q.mine) { bx = x + w - cw; }
+        if (d.holds(AT_ALDIS, q.item)) {
+            p.rounded(bx, top, cw, cards, 11, c);
+            s.likeness(q.item, bx + 8, top + 8, cw - 16, 104);
+            s.fitting(taint(d.items[q.item].t.name), bx + 14, top + 132, cw - 80, SANS_BOLD, 142, A_INK);
+            s.fitting(d.words.amount(d.items[q.item].size), bx + 14, top + 149, 100, SANS, 122, A_FAINT);
+            p.saying(said_at(s.d, q), bx + cw - 14, top + cards - 9, SANS, 116, A_FAINT, AT_RIGHT);
+        } else {
+            p.outline(bx, top, cw, cards, 11, 10, 0xFFB9C8D2);
+            string gone = "You took {0} back. Aldis can’t show it now."; if (q.mine) { gone = "You took {0} back. Aldis can’t show it now. The copy already sent stays sent."; }
+            p.prosing(s.one(gone, taint(d.items[q.item].t.name)), bx + 18, top + 50, cw - 36, 20, SANS, 142, A_FAINT);
+        }
+    }
+    return h;
+}
+
+void conversation(Screen s, int x, int y, int w, int h) {
+    Desk d = s.d; Talk t = d.talk; Pen p = s.p;
+    s.flood(x, y, w, h, WHITE);
+    int hx = x + 20;
+    if (d.narrow()) {
+        p.line(x * 10 + 220, y * 10 + 240, x * 10 + 140, y * 10 + 320, 20, A_INK); p.line(x * 10 + 140, y * 10 + 320, x * 10 + 220, y * 10 + 400, 20, A_INK);
+        s.spot(x, y + 12, 38, 42, ACT_SECTION, IN_TALK, "Back to conversations", false); hx = x + 40;
+    }
+    avatar(s, t.who, hx, y + 12, 42);
+    named(s, t.who, hx + 54, y + 30, w - 274, 168, A_INK);
+    int soft = A_FAINT; if (!is_group(t.who) && !t.checked[t.who]) { soft = RUST; }
+    s.fitting(standing(s, t.who), hx + 54, y + 49, w - (hx - x) - 174, SANS, 130, soft);
+    int bx = x + w - 116;
+    if (t.call == t.who) { s.button("On call", bx, y + 15, 100, 36, A_RED, WHITE, ACT_SECTION, IN_CALLS); }
+    else if (t.call < 0) { p.rounded(bx, y + 15, 100, 36, 7, A_TEAL); sign(p, IN_CALLS, bx + 10, y + 24, WHITE); s.squeeze(s.of("Call"), bx + 62, y + 38, 64, SANS_BOLD, 142, WHITE); s.spotting(bx, y + 15, 100, 36, ACT_CALL, t.who, s.one("Call {0}", taint(contact_name(t.who))), false); }
+    s.flood(x, y + 66, w, 1, A_BORDER);
+    int foot = y + h - 64;
+    s.within(x, y + 67, w, foot - y - 67);
+    int pad = 20; if (d.narrow()) { pad = 14; }
+    int all = 0;
+    for (int i = 0; i < t.said.len(); i += 1) { if (t.said[i].who == t.who) { all += one_said(s, t.said[i], 0, 0, w - 2 * pad, false); } }
+    int room = foot - y - 67 - 20;
+    t.deep = int_max(0, all - room); t.scroll = int_min(t.scroll, t.deep);
+    int at = foot - 6 + t.scroll; if (all < room) { at = y + 81 + all; }
+    for (int i = t.said.len() - 1; i >= 0; i -= 1) {
+        if (t.said[i].who != t.who) { continue; }
+        int high = one_said(s, t.said[i], 0, 0, w - 2 * pad, false);
+        if (at > y + 60 && at - high < foot) { one_said(s, t.said[i], x + pad, at, w - 2 * pad, true); }
+        at -= high;
+    }
+    if (all == 0) { p.saying(s.one("Nothing said to {0} yet", taint(first_name(t.who))), x + w / 2, y + 150, SANS, 146, A_FAINT, AT_MIDDLE); }
+    s.without();
+    // The foot: one thing to send, the words, and Send.
+    s.flood(x, foot, w, 1, A_BORDER);
+    int fx_ = x + pad - 4;
+    p.outline(fx_, foot + 12, 42, 40, 7, 11, 0xFF9DB1BE); sign(p, IN_FILES, fx_ + 12, foot + 23, A_TEAL);
+    s.spotting(fx_, foot + 12, 42, 40, ACT_ASK, AT_ALDIS, s.one("Send {0} something from your lockers", taint(first_name(t.who))), false);
+    int tx = fx_ + 52; int tw = x + w - pad - 72 - tx;
+    p.rounded(tx, foot + 12, tw, 40, 7, A_LIGHT);
+    int edge = 0xFF9DB1BE; if (t.caret >= 0) { edge = A_TEAL; }
+    p.outline(tx, foot + 12, tw, 40, 7, 11, edge);
+    List<Tainted int> cps = utf8_decode(tainted_bytes(t.words));
+    p.cv.push_clip(rect(pts(tx + 8), pts(foot + 14), pts(tw - 16), pts(36)));
+    Tainted int before = text_width(s.fonts[SANS], tenths(150), cps, 0, clamp_in(t.caret, 0, cps.len()));
+    Tainted int slide = max_in(0, before - pts(tw - 30));
+    quick_glyphs(p.cv, s.fonts[SANS], tenths(150), cps, 0, cps.len(), pts(tx + 12) - slide, pts(foot + 37), A_INK);
+    if (t.caret >= 0) { quick_rect(p.cv, rect(pts(tx + 12) - slide + before, pts(foot + 22), 3 * FX, pts(20)), 0xFFC2541E); }
+    else if (cps.len() == 0) { p.saying(s.one("Message {0}", taint(first_name(t.who))), tx + 12, foot + 37, SANS, 146, A_FAINT, AT_LEFT); }
+    p.cv.pop_clip();
+    s.spotting(tx, foot + 12, tw, 40, ACT_FOUND, 3, s.one("Message {0}", taint(contact_name(t.who))), false);
+    s.button("Send", x + w - pad - 62, foot + 12, 66, 40, A_TEAL, WHITE, ACT_SPEAK, 0);
+}
+
+// ---- contacts, and calls when there is none -----------------------------------------------
+
+void people(Screen s, int x, int y, int w, int h, bool calls) {
+    Talk t = s.d.talk; int pad = 24; if (s.d.narrow()) { pad = 14; }
+    if (calls) { heading(s, "Calls", "Sound only, until you turn the camera on", x + pad, y); }
+    else { heading(s, "Contacts", "A tick means you checked who it is", x + pad, y); }
+    int at = y + 80;
+    if (!calls) {
+        int aw = 126; int up = 20; int ah = 38; if (s.d.narrow()) { up = 8; ah = 34; }      // clear of the line under the heading
+        s.button("Add someone", x + w - pad - aw, y + up, aw, ah, A_TEAL, WHITE, ACT_INVITE, ADD_ASK);
+        reach(s, x + pad, at, w - 2 * pad); at += 46;
+    }
+    int all = CONTACTS; if (!t.joined) { all -= 1; }
+    int rise = int_min(74, (y + h - 8 - at) / all);
+    for (int i = 0; i < CONTACTS; i += 1) {
+        if (!t.knows(i)) { continue; }
+        card(s, x + pad, at, w - 2 * pad, rise - 8);
+        int mid = at + (rise - 8) / 2; int a = int_min(44, rise - 16);
+        avatar(s, i, x + pad + 12, mid - a / 2, a);
+        named(s, i, x + pad + 70, mid - 3, w - 2 * pad - 210, 152, A_INK);
+        Tainted line = standing(s, i); int soft = A_FAINT;
+        if (!is_group(i) && !t.checked[i]) { soft = RUST; }
+        s.fitting(line, x + pad + 70, mid + 17, w - 2 * pad - 190, SANS, 130, soft);
+        int bx = x + w - pad - 112;
+        if (calls) { s.p.rounded(bx + 16, mid - 17, 84, 34, 7, A_TEAL); s.p.say("Call", bx + 58, mid + 5, SANS_BOLD, 142, WHITE, AT_MIDDLE); s.spotting(bx + 16, mid - 17, 84, 34, ACT_CALL, i, s.one("Call {0}", taint(contact_name(i))), false); }
+        else {
+            s.ringing(s.of("Open chat"), s.one("Open chat with {0}", taint(contact_name(i))), bx, mid - 17, 100, 34, A_TEAL, ACT_TALK, i);
+            if (!is_group(i) && !t.checked[i] && w > 560) { s.ringing(s.of("Check"), s.one("Check it’s {0}", taint(contact_name(i))), bx - 84, mid - 17, 74, 34, RUST, ACT_CHECK, i); }
+        }
+        at += rise;
+    }
+}
+
+// The rule, wherever somebody might wonder who can write or call.
+void reach(Screen s, int x, int y, int w) {
+    s.p.rounded(x, y, w, 38, 8, A_MINE); shield(s.p, x + 12, y + 9, A_GREEN);
+    s.fitting(s.of("Trusted people only. Nobody else can reach you."), x + 40, y + 25, w - 50, SANS_BOLD, 136, 0xFF12452F);
+}
+
+// ---- letting somebody in ------------------------------------------------------------------
+
+string invite_word(int k) {
+    int n = k % 16;
+    if (n == 0) { return "copper"; } if (n == 1) { return "maple"; } if (n == 2) { return "lantern"; } if (n == 3) { return "seven"; }
+    if (n == 4) { return "harbour"; } if (n == 5) { return "wren"; } if (n == 6) { return "tide"; } if (n == 7) { return "quilt"; }
+    if (n == 8) { return "marble"; } if (n == 9) { return "ginger"; } if (n == 10) { return "north"; } if (n == 11) { return "velvet"; }
+    if (n == 12) { return "acorn"; } if (n == 13) { return "ribbon"; } if (n == 14) { return "stone"; }
+    return "meadow";
+}
+int stir(int n) { int a = (n * 1103515245 + 12345) & 0x7FFFFFFF; return (a ^ (a >> 11)) & 0x7FFFFFFF; }
+
+// A square code as it would look. It says nothing: there is no invitation behind it here.
+void square_code(Screen s, int mark, int x, int y, int unit) {
+    s.p.area(x - unit * 2, y - unit * 2, unit * 25, unit * 25, WHITE);
+    int a = stir(mark * 7919);
+    for (int r = 0; r < 21; r += 1) { for (int c = 0; c < 21; c += 1) {
+        a = stir(a + r * 21 + c);
+        bool corner = (r < 8 && (c < 8 || c > 12)) || (r > 12 && c < 8);
+        if (!corner && (a >> 7) % 2 == 0) { s.p.area(x + c * unit, y + r * unit, unit, unit, A_INK); }
+    } }
+    for (int k = 0; k < 3; k += 1) {
+        int cx = x; int cy = y; if (k == 1) { cx = x + 14 * unit; } if (k == 2) { cy = y + 14 * unit; }
+        s.p.area(cx, cy, 7 * unit, 7 * unit, A_INK); s.p.area(cx + unit, cy + unit, 5 * unit, 5 * unit, WHITE); s.p.area(cx + 2 * unit, cy + 2 * unit, 3 * unit, 3 * unit, A_INK);
+    }
+}
+
+// Six words in two rows of three. They are never put into another language: two people may have to compare them.
+int six_words(Screen s, int from, int x, int y, int w) {
+    int cell = w / 3;
+    for (int i = 0; i < 6; i += 1) {
+        int bx = x + i % 3 * cell; int by = y + i / 3 * 44;
+        s.p.rounded(bx, by, cell - 8, 36, 7, A_LIGHT); s.p.outline(bx, by, cell - 8, 36, 7, 8, A_BORDER);
+        s.squeeze(taint(invite_word(from + i * 3)), bx + (cell - 8) / 2, by + 24, cell - 20, SANS_BOLD, 156, A_INK);
+    }
+    return y + 88;
+}
+
+// One line to type in, with what is typed kept in sight.
+void line_box(Screen s, int box, Tainted words, int caret, Tainted hint, string label, int x, int y, int w) {
+    Pen p = s.p; p.rounded(x, y, w, 40, 7, WHITE);
+    int edge = 0xFF9DB1BE; if (caret >= 0) { edge = A_TEAL; }
+    p.outline(x, y, w, 40, 7, 11, edge);
+    List<Tainted int> cps = utf8_decode(tainted_bytes(words));
+    p.cv.push_clip(rect(pts(x + 8), pts(y + 2), pts(w - 16), pts(36)));
+    Tainted int before = text_width(s.fonts[SANS], tenths(150), cps, 0, clamp_in(caret, 0, cps.len()));
+    Tainted int slide = max_in(0, before - pts(w - 30));
+    quick_glyphs(p.cv, s.fonts[SANS], tenths(150), cps, 0, cps.len(), pts(x + 12) - slide, pts(y + 25), A_INK);
+    if (caret >= 0) { quick_rect(p.cv, rect(pts(x + 12) - slide + before, pts(y + 10), 3 * FX, pts(20)), 0xFFC2541E); }
+    else if (cps.len() == 0) { p.saying(hint, x + 12, y + 25, SANS, 146, A_FAINT, AT_LEFT); }
+    p.cv.pop_clip();
+    s.spot(x, y, w, 40, ACT_FOUND, box, label, false);
+}
+
+void adding(Screen s, int x, int y, int w, int h) {
+    Talk t = s.d.talk; Pen p = s.p; int pad = 24; if (s.d.narrow()) { pad = 14; }
+    int ix = x + pad; int iw = w - 2 * pad; int tw = iw - 44;
+    string head = "Add someone"; string line = "An invitation from you is the only way in";
+    if (t.adding == ADD_THEIRS) { head = "I have an invitation"; line = "From somebody who wants to hear from you"; }
+    if (t.adding == ADD_USED) { head = "Carol used your invitation"; line = "Make sure it was Carol"; }
+    heading(s, head, line, ix, y);
+    int at = y + 82;
+    if (t.adding == ADD_USED) {
+        card(s, ix, at, iw, 280);
+        p.prose("Ask Carol to read these words to you, in person or on a number you already had. Theirs should be the same.", ix + 22, at + 32, tw, 20, SANS, 142, A_INK);
+        int e = six_words(s, 3, ix + 22, at + 84, int_min(tw, 440) + 8);
+        s.button("They match", ix + 22, e + 12, 124, 40, A_TEAL, WHITE, ACT_CHECKED, 1);
+        s.ring_button("They don’t", "They don’t match", ix + 158, e + 12, 116, 40, A_RED, ACT_CHECKED, 0);
+        p.prose("If they don’t match, somebody else used it, and they are taken off again.", ix + 22, e + 78, tw, 18, SANS, 132, A_FAINT);
+        s.ring_button("Later", "Check later", ix, at + 292, 110, 36, A_TEAL, ACT_INVITE, ADD_NOBODY);
+        return;
+    }
+    if (t.adding == ADD_THEIRS) {
+        card(s, ix, at, iw, 188);
+        p.say("Type its words", ix + 22, at + 30, SANS_BOLD, 146, A_INK, AT_LEFT);
+        line_box(s, 9, t.typed, t.typed_caret, s.of("Six words"), "The invitation’s words", ix + 22, at + 42, tw);
+        s.button("Use it", ix + 22, at + 94, 110, 38, A_TEAL, WHITE, ACT_INVITE, ADD_TRY);
+        string say = "They only learn that you used it."; int c = A_FAINT;
+        if (t.refused) { say = "That one doesn’t work. Each works once, and ends after 7 days."; c = RUST; }
+        p.prose(say, ix + 22, at + 154, tw, 17, SANS, 132, c);
+        at += 200;
+    }
+    if (t.adding == ADD_ASK) {
+        card(s, ix, at, iw, 150);
+        p.say("Who is it for?", ix + 22, at + 30, SANS_BOLD, 146, A_INK, AT_LEFT);
+        string say = "For one person. Works once. Ends in 7 days.";
+        if (t.invites.len() >= INVITES) { say = "Four are open. Take one back to make another."; }
+        else {
+            int bw = 138; if (s.d.narrow()) { bw = 88; }
+            line_box(s, 8, t.typed, t.typed_caret, s.of("A name, only for you"), "Who the invitation is for", ix + 22, at + 42, tw - bw - 12);
+            s.button("Make it", ix + 22 + tw - bw, at + 42, bw, 40, A_TEAL, WHITE, ACT_INVITE, ADD_MADE);
+        }
+        p.prose(say, ix + 22, at + 108, tw, 18, SANS, 136, A_FAINT);
+        at += 162;
+    }
+    if (t.adding == ADD_MADE && t.invites.len() > 0) {
+        Invite v = t.invites[t.invites.len() - 1]; int cw = 122; int tall = 190; if (s.d.narrow()) { tall = 206; }
+        card(s, ix, at, iw, tall);
+        square_code(s, v.mark, ix + 26, at + 26, 5);
+        int tx = ix + 26 + cw + 4; int room = ix + iw - 16 - tx;
+        s.fitting(s.one("For {0}", v.who), tx, at + 34, room, SANS_BOLD, 164, A_INK);
+        p.say("Show the code, or read out:", tx, at + 56, SANS, 134, A_FAINT, AT_LEFT);
+        six_words(s, v.mark * 5, tx, at + 68, int_min(room, 360) + 8);
+        p.prose("For one person. Works once. Ends in 7 days.", tx, at + 172, room, 16, SANS, 130, A_FAINT);
+        at += tall + 12;
+    }
+    if (t.adding == ADD_ASK || t.adding == ADD_MADE) {
+        if (t.invites.len() > 0) { p.say("Open invitations", ix, at + 16, SANS_BOLD, 146, A_INK, AT_LEFT); at += 28; }
+        for (int i = 0; i < t.invites.len(); i += 1) {
+            Invite v = t.invites[i]; if (at + 50 > y + h - 60) { break; }
+            card(s, ix, at, iw, 50);
+            int room = iw - 124; if (v.hers) { room -= 120; }
+            s.fitting(s.one("For {0}", v.who), ix + 16, at + 22, room, SANS_BOLD, 144, A_INK);
+            s.fitting(s.one("Ends in {0} days", counted(v.left)), ix + 16, at + 40, room, SANS, 126, A_FAINT);
+            s.ringing(s.of("Take back"), s.one("Take back the invitation for {0}", v.who), ix + iw - 100, at + 9, 88, 32, RUST, ACT_INVITE_BACK, i);
+            // Nobody here is real, so the person trying it plays Carol's part.
+            if (v.hers) { s.ringing(s.of("Try: use it"), s.of("Sample: be Carol, and use it"), ix + iw - 216, at + 9, 108, 32, A_FAINT, ACT_INVITE_USED, i); }
+            at += 58;
+        }
+    }
+    at = int_min(at + 4, y + h - 48);
+    s.ring_button("Back", "Back to contacts", ix, at, 84, 36, A_TEAL, ACT_INVITE, ADD_NOBODY);
+    if (t.adding != ADD_THEIRS) { s.ring_button("I have an invitation", "I have an invitation", ix + 94, at, 180, 36, A_TEAL, ACT_INVITE, ADD_THEIRS); }
+}
+
+// ---- a call -----------------------------------------------------------------------------
+
+void call_key(Screen s, int k, string name, int x, int y, int w, int act, bool on) {
+    Pen p = s.p; int c = 0xFF1C2E3D; if (k == 3) { c = A_RED; }
+    p.rounded(x, y, w, 54, 8, c);
+    if (k == 0) { sign_mic(p, x + w / 2 - 9, y + 9, on, WHITE); }
+    if (k == 1) { sign_camera(p, x + w / 2 - 9, y + 8, on, WHITE); }
+    if (k == 2) { sign(p, IN_FILES, x + w / 2 - 9, y + 8, WHITE); }
+    if (k == 3) { p.fill(shape("M 4 104 Q 90 34 176 104 L 164 132 L 126 120 L 124 96 Q 90 86 56 96 L 54 120 L 16 132 Z", (x + w / 2) * 10 - 90, y * 10 + 80, 100), WHITE); }
+    p.say(name, x + w / 2, y + 44, SANS_BOLD, 124, WHITE, AT_MIDDLE);
+    int n = 0; if (act == ACT_ASK) { n = AT_ALDIS; }
+    s.spot(x, y, w, 54, act, n, name, false);
+}
+
+void pill(Screen s, Tainted words, Tainted int x, int y, bool ticked) {
+    Tainted int w = s.p.wide_of(words, SANS_BOLD, 140) + 22; if (ticked) { w += 18; }
+    s.p.rounded(x, y, w, 28, 8, 0xC00C1722);
+    s.p.saying(words, x + 11, y + 19, SANS_BOLD, 140, WHITE, AT_LEFT);
+}
+
+void calling(Screen s, int x, int y, int w, int h) {
+    Desk d = s.d; Talk t = d.talk; Pen p = s.p; int who = t.call;
+    s.flood(x, y, w, h, A_DARK);
+    int bar = 74; int ph = h - bar;
+    if (who == 0 && s.has_faces()) { s.still(0, 0, 334, 209, x, y, w, ph, 0); }
+    else {
+        s.flood(x, y, w, ph, 0xFF1A2F40);
+        avatar(s, who, x + w / 2 - 52, y + ph / 2 - 74, 104);
+        p.saying(taint(contact_name(who)), x + w / 2, y + ph / 2 + 62, SANS_BOLD, 200, WHITE, AT_MIDDLE);
+        Tainted off = s.one("{0}’s camera is off", taint(first_name(who))); if (is_group(who)) { off = s.of("No cameras are on"); }
+        p.saying(off, x + w / 2, y + ph / 2 + 86, SANS, 142, 0xFFC4D3DC, AT_MIDDLE);
+    }
+    // You, only once you have turned the camera on.
+    int sw = 168; int sh = 118; if (d.narrow()) { sw = 112; sh = 80; }
+    int sx = x + w - sw - 16; int sy = y + 16;
+    p.rounded(sx - 2, sy - 2, sw + 4, sh + 4, 10, WHITE);
+    if (d.cam && s.has_faces()) { s.still(0, 209, 122, 86, sx, sy, sw, sh, 9); }
+    else {
+        p.rounded(sx, sy, sw, sh, 9, 0xFF1C2E3D);
+        string mine = "Your camera is off"; if (d.cam) { mine = "Your camera is on"; }
+        int size = 134; if (d.narrow()) { size = 112; }
+        p.say(mine, sx + sw / 2, sy + sh / 2 + 5, SANS_BOLD, size, WHITE, AT_MIDDLE);
+    }
+    Tainted who_line = taint(contact_name(who));
+    if (!is_group(who)) { if (t.checked[who]) { who_line = s.one("{0}, checked by you", who_line); } else { who_line = s.one("{0}, not checked", who_line); } }
+    pill(s, who_line, x + 14, y + ph - 42, false);
+    Tainted note = since(d); if (!d.mic) { note = s.of("They can’t hear you"); }
+    Tainted int nw = p.wide_of(note, SANS_BOLD, 140) + 22;
+    if (d.narrow()) { pill(s, note, x + 14, y + 16, false); } else { pill(s, note, x + w - 14 - nw, y + ph - 42, false); }
+    // Mute and Camera ask; the rail shows what is really on.
+    int kw = int_min(112, (w - 20) / 4 - 8); int kx = x + (w - 4 * kw - 24) / 2; int ky = y + ph + 10;
+    string mute = "Mute"; if (!d.mic) { mute = "Unmute"; }
+    string cam = "Stop camera"; if (!d.cam) { cam = "Start camera"; }
+    call_key(s, 0, mute, kx, ky, kw, ACT_MUTE, d.mic);
+    call_key(s, 1, cam, kx + kw + 8, ky, kw, ACT_CAMERA, d.cam);
+    call_key(s, 2, "Send", kx + 2 * (kw + 8), ky, kw, ACT_ASK, true);
+    call_key(s, 3, "End call", kx + 3 * (kw + 8), ky, kw, ACT_END, true);
+}
+
+// ---- files --------------------------------------------------------------------------------
+
+void transfer(Screen s, int x, int y, int w) {
+    Desk d = s.d; Talk t = d.talk; Pen p = s.p; Item it = d.items[t.send_item];
+    card(s, x, y, w, 196);
+    bool has = d.holds(AT_ALDIS, t.send_item);
+    if (has) { s.likeness(t.send_item, x + 18, y + 18, 72, 56); } else { p.rounded(x + 18, y + 18, 72, 56, 6, 0xFFE3EAEF); }
+    s.fitting(taint(it.t.name), x + 106, y + 40, w - 126, SANS_BOLD, 174, A_INK);
+    s.fitting(s.two("{0}. To {1}", d.words.amount(it.size), taint(contact_name(t.send_who))), x + 106, y + 61, w - 126, SANS, 138, A_FAINT);
+    p.say("Provenance", x + 18, y + 102, SANS_BOLD, 134, A_INK, AT_LEFT);
+    s.fitting(arrived(d.words, it.t), x + 106, y + 102, w - 126, SANS, 138, A_INK);
+    int part = t.send_part;
+    Tainted line = s.one("Sending to {0}", taint(first_name(t.send_who))); int c = A_GREEN;
+    if (t.send == SEND_DONE) { line = s.one("{0} has a copy", taint(first_name(t.send_who))); }
+    if (t.send == SEND_STOPPED) { line = s.of("Stopped. No copy was sent"); c = 0xFF8FA0AC; }
+    s.p.saying(line, x + 18, y + 134, SANS_BOLD, 142, A_INK, AT_LEFT);
+    int bw = w - 36; if (!d.narrow()) { bw = w - 150; }
+    p.rounded(x + 18, y + 148, bw, 12, 6, 0xFFDDE5EA);
+    if (part > 2) { p.rounded(x + 18, y + 148, bw * part / 100, 12, 6, c); }
+    if (t.send == SEND_GOING) {
+        int cy = y + 137; if (d.narrow()) { cy = y + 110; }
+        s.ring_button("Stop", "Stop sending", x + w - 112, cy, 94, 34, A_RED, ACT_STOP_SEND, 0);
+    } else if (!d.narrow()) { s.ringing(s.of("See chat"), s.one("Open chat with {0}", taint(contact_name(t.send_who))), x + w - 112, y + 137, 94, 34, A_TEAL, ACT_TALK, t.send_who); }
+    if (t.send == SEND_DONE) { p.say("A copy, once sent, can’t be taken back.", x + 18, y + 182, SANS, 128, A_FAINT, AT_LEFT); }
+    if (t.send == SEND_GOING) { p.say("Stopping takes it back from Aldis too.", x + 18, y + 182, SANS, 128, A_FAINT, AT_LEFT); }
+    if (t.send == SEND_STOPPED) { p.say("Aldis can’t read it any more.", x + 18, y + 182, SANS, 128, A_FAINT, AT_LEFT); }
+}
+
+void files_part(Screen s, int x, int top, int w, int h) {
+    Desk d = s.d; Talk t = d.talk; int pad = 24; if (d.narrow()) { pad = 14; }
+    int ix = x + pad; int iw = w - 2 * pad;
+    int held = 0;
+    for (int i = 0; i < d.grants.len(); i += 1) { if (d.grants[i].prog == AT_ALDIS) { held += 1; } }
+    int all = 120 + int_max(1, held) * 68; if (t.send != SEND_NONE) { all += 214; }
+    t.deep = int_max(0, all - h); t.scroll = int_min(t.scroll, t.deep);
+    int y = top - t.scroll;
+    s.within(x, top, w, h);
+    heading(s, "Files", "Aldis sees only what you give it", ix, y);
+    if (t.send != SEND_GOING) {
+        int bw = 150; if (d.narrow()) { bw = 110; }
+        string send = "Send something"; if (d.narrow()) { send = "Send"; }
+        s.button(send, x + w - pad - bw, y + 20, bw, 38, A_TEAL, WHITE, ACT_ASK, AT_ALDIS);
+    }
+    int at = y + 82;
+    if (t.send != SEND_NONE) { transfer(s, ix, at, iw); at += 214; }
+    s.p.say("Aldis can read", ix, at + 16, SANS_BOLD, 146, A_INK, AT_LEFT);
+    at += 30;
+    for (int i = d.grants.len() - 1; i >= 0; i -= 1) {
+        if (d.grants[i].prog != AT_ALDIS) { continue; }
+        int item = d.grants[i].item;
+        card(s, ix, at, iw, 60);
+        s.likeness(item, ix + 10, at + 9, 54, 42);
+        int room = iw - 330; if (iw < 520) { room = iw - 170; }
+        s.fitting(taint(d.items[item].t.name), ix + 78, at + 27, room, SANS_BOLD, 148, A_INK);
+        s.fitting(arrived(d.words, d.items[item].t), ix + 78, at + 46, room, SANS, 128, A_FAINT);
+        s.ringing(s.of("Take back"), s.one("Take {0} back from Aldis", taint(d.items[item].t.name)), ix + iw - 98, at + 13, 88, 34, RUST, ACT_TAKE, item * 100 + AT_ALDIS);
+        if (iw >= 520 && t.send != SEND_GOING) { s.ringing(s.one("Send to {0}", taint(first_name(t.who))), s.two("Send {0} to {1}", taint(d.items[item].t.name), taint(contact_name(t.who))), ix + iw - 248, at + 13, 142, 34, A_TEAL, ACT_SEND_HELD, item); }
+        at += 68;
+    }
+    if (held == 0) { s.p.say("Nothing of yours.", ix, at + 20, SANS, 146, A_FAINT, AT_LEFT); }
+    s.without();
+}
+
+// ---- identity ----------------------------------------------------------------------------
+
+string number(int n, bool low) {
+    if (n < 0) { if (low) { return "3E90  4DFA  1C2B  9E47"; } return "7A3F  9D21  6C4E  8B77"; }
+    if (n == 2) { if (low) { return "88D0  2F6A  B413  70CE"; } return "51E9  0B7C  D26F  A834"; }
+    if (n == 5) { if (low) { return "4C19  E7A2  06DB  953F"; } return "C60D  713A  9FE8  2B54"; }
+    if (n == 4) { if (low) { return "1D77  60BF  E3C8  5A02"; } return "09F4  B8E1  37AC  D65D"; }
+    if (low) { return "F28C  5E13  A07B  C4D9"; }
+    return "9F4E  D2B1  7C3A  6E91";
+}
+void number_box(Screen s, int n, int x, int y, int w) {
+    s.p.rounded(x, y, w, 72, 8, A_LIGHT); s.p.outline(x, y, w, 72, 8, 8, A_BORDER);
+    int size = 200; int track = 6; if (w < 300) { size = 170; track = 0; }
+    s.p.spaced(number(n, false), x + w / 2, y + 30, SANS_BOLD, size, A_INK, AT_MIDDLE, track);
+    s.p.spaced(number(n, true), x + w / 2, y + 57, SANS_BOLD, size, A_INK, AT_MIDDLE, track);
+}
+
+void identity(Screen s, int x, int y, int w, int h) {
+    Desk d = s.d; Talk t = d.talk; Pen p = s.p; int pad = 24; if (d.narrow()) { pad = 14; }
+    int ix = x + pad; int iw = w - 2 * pad;
+    int tw = int_min(150, iw / 3);
+    for (int i = 0; i < 3; i += 1) {
+        string name = "My identity"; if (i == 1) { name = "Contacts"; } if (i == 2) { name = "My devices"; }
+        bool on = t.tab == i; int c = A_FAINT;
+        if (on) { p.rounded(ix + i * tw, y + 16, tw - 8, 36, 7, A_TEAL); c = WHITE; }
+        p.say(name, ix + i * tw + (tw - 8) / 2, y + 39, SANS_BOLD, 138, c, AT_MIDDLE);
+        s.spot(ix + i * tw, y + 16, tw - 8, 36, ACT_TAB, i, name, on);
+    }
+    int at = y + 68;
+    if (t.tab == 0) {
+        card(s, ix, at, iw, int_min(h - 84, 314));
+        int fs = 92;
+        if (s.has_faces()) { s.still(168, 209, 96, 92, ix + 22, at + 20, fs, fs, fs / 2); } else { p.disc((ix + 68) * 10, (at + 66) * 10, 460, A_MINE); }
+        p.say("You", ix + 134, at + 56, SANS_BOLD, 230, A_INK, AT_LEFT);
+        p.prose("This number is yours alone.", ix + 134, at + 80, iw - 150, 19, SANS, 140, A_FAINT);
+        p.say("Your number", ix + 22, at + 146, SANS_BOLD, 138, A_INK, AT_LEFT);
+        number_box(s, -1, ix + 22, at + 156, int_min(iw - 44, 440));
+        p.prose("Read it aloud to someone who knows your voice. If theirs shows the same, nobody is in between.", ix + 22, at + 254, iw - 44, 20, SANS, 140, A_FAINT);
+    }
+    if (t.tab == 1 && t.checking >= 0) {
+        int who = t.checking;
+        card(s, ix, at, iw, int_min(h - 84, 330));
+        avatar(s, who, ix + 22, at + 20, 58);
+        p.saying(s.one("Is it really {0}?", taint(first_name(who))), ix + 96, at + 46, SANS_BOLD, 196, A_INK, AT_LEFT);
+        p.prosing(s.one("Ask {0} to read their number to you.", taint(first_name(who))), ix + 96, at + 68, iw - 110, 18, SANS, 138, A_FAINT);
+        p.say("It should be", ix + 22, at + 118, SANS_BOLD, 138, A_INK, AT_LEFT);
+        number_box(s, who, ix + 22, at + 128, int_min(iw - 44, 440));
+        s.button("It matches", ix + 22, at + 220, 124, 40, A_TEAL, WHITE, ACT_CHECKED, 1);
+        s.ring_button("It doesn’t", "It doesn’t match", ix + 158, at + 220, 116, 40, A_RED, ACT_CHECKED, 0);
+        p.prose("Meet, or call on a number you already had.", ix + 22, at + 290, iw - 44, 19, SANS, 136, A_FAINT);
+    }
+    if (t.tab == 1 && t.checking < 0) {
+        for (int i = 0; i < CONTACTS; i += 1) {
+            if (is_group(i) || !t.knows(i)) { continue; }
+            card(s, ix, at, iw, 64);
+            avatar(s, i, ix + 12, at + 11, 42);
+            named(s, i, ix + 68, at + 29, iw - 200, 150, A_INK);
+            int soft = A_FAINT; if (!t.checked[i]) { soft = RUST; }
+            s.fitting(standing(s, i), ix + 68, at + 48, iw - 190, SANS, 130, soft);
+            string go = "Check"; string say = "Check it’s {0}"; if (t.checked[i]) { go = "Check again"; say = "Check {0} again"; }
+            s.ringing(s.of(go), s.one(say, taint(contact_name(i))), ix + iw - 120, at + 15, 108, 34, A_TEAL, ACT_CHECK, i);
+            at += 72;
+        }
+    }
+    if (t.tab == 2) {
+        for (int i = 0; i < 2; i += 1) {
+            string name = "This computer"; string line = "You are using it now";
+            if (i == 1) { name = "Phone"; line = "Not linked"; }
+            card(s, ix, at, iw, 64);
+            if (i == 0) { p.outline(ix + 18, at + 18, 28, 19, 2, 16, A_INK); p.line((ix + 13) * 10, (at + 43) * 10, (ix + 51) * 10, (at + 43) * 10, 20, A_INK); }
+            else { p.outline(ix + 24, at + 15, 18, 32, 3, 16, A_INK); p.disc((ix + 33) * 10, (at + 42) * 10, 12, A_INK); }
+            p.say(name, ix + 68, at + 29, SANS_BOLD, 150, A_INK, AT_LEFT);
+            p.say(line, ix + 68, at + 48, SANS, 130, A_FAINT, AT_LEFT);
+            if (i == 0) { tick(p, ix + iw - 26, at + 32, A_GREEN); }
+            at += 72;
+        }
+    }
+}
+
+// ---- settings ----------------------------------------------------------------------------
+
+void settings(Screen s, int x, int y, int w) {
+    Desk d = s.d; Talk t = d.talk; Pen p = s.p; int pad = 24; if (d.narrow()) { pad = 14; }
+    int ix = x + pad; int iw = w - 2 * pad;
+    heading(s, "Settings", "The private choice comes first", ix, y);
+    int at = y + 82;
+    card(s, ix, at, iw, 78);
+    p.say("Delivery receipts", ix + 18, at + 31, SANS_BOLD, 152, A_INK, AT_LEFT);
+    string line = "Nobody is told it arrived"; if (t.receipts) { line = "People see that it arrived"; }
+    s.fit(line, ix + 18, at + 53, iw - 160, SANS, 132, A_FAINT);
+    for (int i = 0; i < 2; i += 1) {
+        bool on = t.receipts == (i == 1); string name = "Off"; if (i == 1) { name = "On"; }
+        int bx = ix + iw - 126 + i * 56; int c = A_FAINT;
+        if (on) { p.rounded(bx, at + 21, 54, 36, 7, A_TEAL); c = WHITE; } else { p.outline(bx, at + 21, 54, 36, 7, 9, 0xFFB4C4CE); }
+        s.squeeze(s.of(name), bx + 27, at + 44, 48, SANS_BOLD, 142, c);
+        s.spotting(bx, at + 21, 54, 36, ACT_RECEIPTS, i, s.one("Delivery receipts {0}", s.of(name)), on);
+    }
+    at += 88;
+    card(s, ix, at, iw, 66);
+    p.say("Notices", ix + 18, at + 28, SANS_BOLD, 152, A_INK, AT_LEFT);
+    s.fit("Say who wrote, never what they wrote", ix + 18, at + 49, iw - 36, SANS, 132, A_FAINT);
+    at += 76;
+    card(s, ix, at, iw, 66);
+    p.say("Camera", ix + 18, at + 28, SANS_BOLD, 152, A_INK, AT_LEFT);
+    s.fit("Off at the start of every call", ix + 18, at + 49, iw - 36, SANS, 132, A_FAINT);
+    at += 76;
+    card(s, ix, at, iw, 66); shield(p, ix + iw - 40, at + 23, A_GREEN);
+    p.say("Who can reach you", ix + 18, at + 28, SANS_BOLD, 152, A_INK, AT_LEFT);
+    s.fit("Only people you added. This is always on.", ix + 18, at + 49, iw - 72, SANS, 132, A_FAINT);
+    at += 76;
+    s.ring_button("See your identity", "See your identity", ix, at + 4, 170, 38, A_TEAL, ACT_TAB, 0);
+}
+
+export void draw_aldis(Screen s) {
+    Desk d = s.d; Talk t = d.talk; Win v = d.wins[AT_ALDIS];
+    s.start(v.w, v.h);
+    s.band(AT_ALDIS, level_name(s.d.level));
+    int x = 0; int foot = 0;
+    if (d.narrow()) { foot = tabs_along(s, v); } else { x = side(s, v); }
+    int y = BAND; int w = v.w - x; int h = v.h - BAND - foot;
+    int cut = 0; if (!d.narrow()) { cut = 11; }
+    if (t.section != IN_TALK && t.section != IN_FILES) { t.scroll = 0; }
+    if (t.section != IN_TALK) { s.flood(x, y, w, h - cut, A_LIGHT); if (cut > 0) { s.p.rounded(x + 12, v.h - 30, w - 12, 30, 11, A_LIGHT); s.flood(x, v.h - 14, 30, 14, A_LIGHT); } }
+    if (t.section == IN_TALK) {
+        if (d.narrow()) { if (t.inside) { conversation(s, x, y, w, h); } else { threads(s, x, y, w, h); } }
+        else {
+            int lw = 284; if (w < 680) { lw = 236; }
+            threads(s, x, y, lw, h); s.flood(x + lw, y, 1, h, A_BORDER);
+            conversation(s, x + lw + 1, y, w - lw - 1, h - 4);
+        }
+    }
+    if (t.section == IN_CONTACTS) { if (t.adding != ADD_NOBODY) { adding(s, x, y, w, h); } else { people(s, x, y, w, h, false); } }
+    if (t.section == IN_CALLS) { if (t.call >= 0) { calling(s, x, y, w, h); } else { people(s, x, y, w, h, true); } }
+    if (t.section == IN_FILES) { files_part(s, x, y, w, h); }
+    if (t.section == IN_IDENTITY) { identity(s, x, y, w, h); }
+    if (t.section == IN_SETTINGS) { settings(s, x, y, w); }
+    if (cut > 0) { s.round_foot(v.w, v.h, 11); }
+}

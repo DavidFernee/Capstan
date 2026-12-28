@@ -1,0 +1,269 @@
+// Shroud's own fills and letters, drawn quicker for what nearly every screen is made of: one plain colour, straight on
+// to pixels. Shroud works out each pixel by itself, with its clip and its colour; here a colour is worked out once for
+// each run of pixels that are covered alike. The pixels are the same: fresh_test.sh draws every screen
+// and prints a sum of each, to compare with those of a build before a change. Shroud itself isn't changed, because the compiler has its text
+// pinned; this belongs in it once David agrees to that.
+
+const int ROWS_IN = 16;                     // sub-scanlines in a row of pixels, as raster.cap has them
+const int ROW_STEP = 16;
+const int COVERED = 4096;
+
+// over(), for a src that premultiply() or scale_px() made, two channels at a time. None of them is more than src's
+// alpha, so no sum passes 255 and none reaches the next channel.
+export Tainted int over_shaded(Tainted int src, Tainted int dst) {
+    Tainted int ia = 255 - ch_a(src);
+    if (ia == 0) { return src; }
+    if (ia == 255) { return dst; }
+    Tainted int rb = (dst & 0xFF00FF) * ia + 0x800080;
+    Tainted int ag = ((dst >> 8) & 0xFF00FF) * ia + 0x800080;
+    return src + ((((rb + ((rb >> 8) & 0xFF00FF)) >> 8) & 0xFF00FF) | ((ag + ((ag >> 8) & 0xFF00FF)) & 0xFF00FF00));
+}
+
+// What one pixel of a colour lays down when `coverage` of 255 of it is covered.
+Tainted int shaded(Canvas cv, Tainted int color, Tainted int coverage) {
+    return scale_px(premultiply(color), div255(clamp_in(coverage, 0, 255) * clamp_in(cv.opacity, 0, 255)));
+}
+
+// Pixels x0 up to x1 of a line, all covered alike. They must be inside the clip.
+void quick_run(Pixmap pm, Tainted int x0, Tainted int x1, Tainted int y, Tainted int src) {
+    Tainted int from = y * pm.w + x0; Tainted int to = y * pm.w + x1;
+    List<Tainted int> px = pm.px;
+    if (ch_a(src) == 255) {
+        while (from + 4 <= to) { px[from] = src; px[from + 1] = src; px[from + 2] = src; px[from + 3] = src; from += 4; }
+        while (from < to) { px[from] = src; from += 1; }
+        return;
+    }
+    for (Tainted int i = from; i < to; i += 1) { px[i] = over_shaded(src, px[i]); }
+}
+
+export void quick_rect(Canvas cv, Rect r, int color) {
+    Rect c = cv.clip();
+    Tainted int px0 = max_in(fx_floor(r.x), c.x); Tainted int px1 = min_in(fx_ceil(r.right()), c.right());
+    Tainted int py0 = max_in(fx_floor(r.y), c.y); Tainted int py1 = min_in(fx_ceil(r.bottom()), c.bottom());
+    // The pixels it covers from side to side.
+    Tainted int in0 = max_in(px0, fx_ceil(r.x)); Tainted int in1 = min_in(px1, fx_floor(r.right()));
+    for (Tainted int y = py0; y < py1; y += 1) {
+        Tainted int tall = overlap(r.y, r.bottom(), y * FX);
+        // The lines that are covered from top to bottom are all alike, and are laid down together.
+        Tainted int down = y + 1; if (tall == FX) { down = max_in(down, min_in(py1, fx_floor(r.bottom()))); }
+        for (Tainted int x = px0; x < px1; x += 1) {
+            Tainted int to = x + 1;
+            if (x == in0 && x < in1) { to = in1; }
+            Tainted int src = shaded(cv, color, (tall * overlap(r.x, r.right(), x * FX) * 255 + 32768) >> 16);
+            for (Tainted int yy = y; yy < down; yy += 1) { quick_run(cv.pm, x, to, yy, src); }
+            x = to - 1;
+        }
+        y = down - 1;
+    }
+}
+
+export void quick_round(Canvas cv, Rect r, Tainted int radius, int color) {
+    if (radius <= 0) { quick_rect(cv, r, color); } else { quick_fill(cv, path_round_rect(r, radius), color); }
+}
+
+bool apart(Rect c, Tainted int top, Tainted int foot) {
+    if (c.w <= 0 || c.h <= 0 || foot <= c.y || top >= c.bottom()) { return true; }
+    return false;
+}
+
+// Whether a path lies outside altogether. A curve never leaves the box round its own points, so its lines needn't be worked out.
+bool beyond(Rect c, Path p) {
+    int n = 0; Tainted int x0 = UNBOUNDED; Tainted int x1 = -UNBOUNDED; Tainted int y0 = UNBOUNDED; Tainted int y1 = -UNBOUNDED;
+    for (int i = 0; i + 1 < p.pts.len(); i += 2) { Tainted int x = p.pts[i]; Tainted int y = p.pts[i + 1]; x0 = min_in(x0, x); x1 = max_in(x1, x); y0 = min_in(y0, y); y1 = max_in(y1, y); n += 1; }
+    if (n > 0 && (y1 <= c.y * FX || y0 >= c.bottom() * FX || x1 <= c.x * FX || x0 >= c.right() * FX)) { return true; }
+    return false;
+}
+
+// draw_glyphs(), for one colour.
+export Tainted int quick_glyphs(Canvas cv, Font f, Tainted int size, List<Tainted int> cps, Tainted int from, Tainted int to, Tainted int x, Tainted int baseline, int color) {
+    Tainted int pen = x; Tainted int by = fx_round(baseline); Rect c = cv.clip(); Pixmap pm = cv.pm;
+    Tainted int last = -1; Tainted int src = 0;
+    // A line that lies outside what is being drawn is only measured: making its letters is what costs time.
+    bool unseen = apart(c, by - 2 * fx_ceil(size), by + fx_ceil(size));
+    for (Tainted int i = from; i < to; i += 1) {
+        Tainted int g = glyph_for(f, cps[i]);
+        if (unseen) { pen += glyph_advance(f, g, size); continue; }
+        GlyphMask m = glyph_mask(f, g, size, (pen & 255) >> 6);
+        Tainted int gx = (pen >> 8) + m.left; Tainted int gy = by + m.top;
+        Tainted int x0 = max_in(gx, c.x); Tainted int x1 = min_in(gx + m.w, c.right());
+        Tainted int y1 = min_in(gy + m.h, c.bottom());
+        for (Tainted int y = max_in(gy, c.y); y < y1; y += 1) {
+            Tainted int row = (y - gy) * m.w - gx; Tainted int line = y * pm.w;
+            for (Tainted int xx = x0; xx < x1; xx += 1) {
+                Tainted int a = m.alpha[row + xx];
+                if (a == 0) { continue; }
+                if (a != last) { last = a; src = shaded(cv, color, a); }
+                pm.px[line + xx] = over_shaded(src, pm.px[line + xx]);
+            }
+        }
+        pen += glyph_advance(f, g, size);
+    }
+    return pen;
+}
+
+// A path, with what winds round more than nothing filled. Shroud's fill_segments() for one colour.
+export void quick_fill(Canvas cv, Path p, int color) { quick_shade(cv, p, color, color, 0, FX); }
+
+// The same in a colour that goes from `high`, at y0, to `low`, at y1: linear_gradient() straight down.
+export void quick_shade(Canvas cv, Path p, int high, int low, int y0, int y1) {
+    if (beyond(cv.clip(), p)) { return; }
+    Segments s = flatten(p); Tainted int shade = high; int long = y1 - y0; Tainted int full = fx_mul(long, long);
+    Tainted int n = s.x0.len();
+    if (n == 0) { return; }
+    // Orient every segment downwards, remembering its winding direction.
+    List<Tainted int> ex0 = new List<Tainted int>(n, 0);
+    List<Tainted int> ey0 = new List<Tainted int>(n, 0);
+    List<Tainted int> ex1 = new List<Tainted int>(n, 0);
+    List<Tainted int> ey1 = new List<Tainted int>(n, 0);
+    List<Tainted int> dir = new List<Tainted int>(n, 1);
+    Tainted int minx = UNBOUNDED;
+    Tainted int miny = UNBOUNDED;
+    Tainted int maxx = -UNBOUNDED;
+    Tainted int maxy = -UNBOUNDED;
+    for (int i = 0; i < n; i += 1) {
+        if (s.y0[i] < s.y1[i]) {
+            ex0[i] = s.x0[i]; ey0[i] = s.y0[i]; ex1[i] = s.x1[i]; ey1[i] = s.y1[i];
+        } else {
+            ex0[i] = s.x1[i]; ey0[i] = s.y1[i]; ex1[i] = s.x0[i]; ey1[i] = s.y0[i]; dir[i] = -1;
+        }
+        minx = min_in(minx, min_in(s.x0[i], s.x1[i]));
+        maxx = max_in(maxx, max_in(s.x0[i], s.x1[i]));
+        miny = min_in(miny, min_in(s.y0[i], s.y1[i]));
+        maxy = max_in(maxy, max_in(s.y0[i], s.y1[i]));
+    }
+    Rect c = cv.clip();
+    Tainted int px0 = max_in(fx_floor(minx), c.x);
+    Tainted int px1 = min_in(fx_ceil(maxx), c.right());
+    Tainted int py0 = max_in(fx_floor(miny), c.y);
+    Tainted int py1 = min_in(fx_ceil(maxy), c.bottom());
+    if (px0 >= px1 || py0 >= py1) { return; }
+    Tainted int width = px1 - px0;
+    List<Tainted int> cov = new List<Tainted int>(width + 1, 0);
+    List<Tainted int> diff = new List<Tainted int>(width + 1, 0);
+    List<Tainted int> row = new List<Tainted int>(n, 0);     // the first `rows` of it: segments that touch the current row
+    List<Tainted int> keys = new List<Tainted int>(n, 0);    // the first `found`: crossings of one sub-scanline
+    Tainted int lo_x = px0 * FX;
+    Tainted int hi_x = px1 * FX;
+    Tainted int last = -1;                                   // neighbours are often covered alike: their colour is worked out once
+    Tainted int src = 0;
+    for (Tainted int y = py0; y < py1; y += 1) {
+        Tainted int top = y * FX;
+        Tainted int bot = top + FX;
+        Tainted int rows = 0;
+        Tainted int subs = 1;                                // one sub-scanline stands for all when every side is upright here
+        for (int e = 0; e < n; e += 1) {
+            if (ey0[e] < bot && ey1[e] > top) {
+                row[rows] = e; rows += 1;
+                if (ex0[e] != ex1[e] || ey0[e] > top || ey1[e] < bot) { subs = ROWS_IN; }
+            }
+        }
+        if (rows == 0) { continue; }
+        // Where every side is upright, the lines below are the same as this one until a side ends or another starts, so they
+        // are laid down with it: `down` is the first that isn't.
+        Tainted int down = y + 1;
+        if (subs == 1 && high == low) {
+            down = py1;
+            for (int e = 0; e < n; e += 1) {
+                if (ey0[e] < bot && ey1[e] > top) { down = min_in(down, ey1[e] >> 8); } else if (ey0[e] >= bot && ey0[e] < ey1[e]) { down = min_in(down, ey0[e] >> 8); }
+            }
+            if (down <= y) { down = y + 1; }
+        }
+        if (high != low) { shade = mix_in(high, low, mul_div(clamp_in(fx_mul(top + FX / 2 - y0, long), 0, full), 255, full)); last = -1; }
+        Tainted int weight = ROWS_IN / subs;
+        Tainted int count = 0; Tainted int next = 0;         // where every side is upright, what lies between two of them is covered alike
+        for (Tainted int sub = 0; sub < subs; sub += 1) {
+            Tainted int sy = top + sub * ROW_STEP + ROW_STEP / 2;
+            Tainted int found = 0;
+            for (Tainted int r = 0; r < rows; r += 1) {
+                Tainted int ei = row[r];
+                if (ey0[ei] <= sy && sy < ey1[ei]) {
+                    Tainted int x = ex0[ei];
+                    if (ex1[ei] != x) { x += mul_div(sy - ey0[ei], ex1[ei] - ex0[ei], ey1[ei] - ey0[ei]); }
+                    // Sort key: x in the high bits, direction (0 down-left, 2 up) in the low two.
+                    keys[found] = x * 4 + dir[ei] + 1;
+                    found += 1;
+                }
+            }
+            sort_crossings(keys, found); count = found;
+            Tainted int wind = 0;
+            for (Tainted int q = 0; q + 1 < found; q += 1) {
+                wind += (keys[q] & 3) - 1;
+                if (wind != 0) {
+                    Tainted int xa = clamp_in(keys[q] >> 2, lo_x, hi_x);
+                    Tainted int xb = clamp_in(keys[q + 1] >> 2, lo_x, hi_x);
+                    quick_span(cov, diff, xa - lo_x, xb - lo_x);
+                }
+            }
+        }
+        Tainted int run = 0;
+        Tainted int line = y * cv.pm.w + px0;
+        for (Tainted int x2 = 0; x2 < width; x2 += 1) {
+            if (subs == 1) {
+                while (next < count && ((clamp_in(keys[next] >> 2, lo_x, hi_x) - lo_x) >> 8) + 1 < x2) { next += 1; }
+                Tainted int to = width;
+                if (next < count) { to = (clamp_in(keys[next] >> 2, lo_x, hi_x) - lo_x) >> 8; }
+                if (to > x2) {
+                    if (run > 0) { Tainted int alike = shaded(cv, shade, (min_in(run * weight, COVERED) * 255 + COVERED / 2) / COVERED); for (Tainted int yy = y; yy < down; yy += 1) { quick_run(cv.pm, px0 + x2, px0 + to, yy, alike); } }
+                    x2 = to - 1; continue;
+                }
+            }
+            run += diff[x2];
+            Tainted int total = (cov[x2] + run) * weight;
+            cov[x2] = 0;
+            diff[x2] = 0;
+            if (total <= 0) { continue; }
+            Tainted int cover = (min_in(total, COVERED) * 255 + COVERED / 2) / COVERED;
+            if (cover != last) { last = cover; src = shaded(cv, shade, cover); }
+            for (Tainted int at = line + x2; at < line + x2 + (down - y) * cv.pm.w; at += cv.pm.w) { cv.pm.px[at] = over_shaded(src, cv.pm.px[at]); }
+            // Between two sides every pixel is covered alike, and is laid down with the first of them.
+            if (run > 0) {
+                Tainted int first = x2 + 1; Tainted int alike_to = first;
+                while (alike_to < width && diff[alike_to] == 0 && cov[alike_to] == 0) { alike_to += 1; }
+                if (alike_to > first) {
+                    Tainted int inside = shaded(cv, shade, (min_in(run * weight, COVERED) * 255 + COVERED / 2) / COVERED);
+                    for (Tainted int yy = y; yy < down; yy += 1) { quick_run(cv.pm, px0 + first, px0 + alike_to, yy, inside); }
+                    x2 = alike_to - 1;
+                }
+            }
+        }
+        diff[width] = 0;
+        cov[width] = 0;
+        y = down - 1;
+    }
+}
+
+// Sorts the first n crossings. There are two or four as a rule; a path made to have many is sorted in n log n
+// steps, so its cost can't be made quadratic (CWE-407).
+void sort_crossings(List<Tainted int> keys, Tainted int n) {
+    if (n > 16) {
+        List<Tainted int> many = new List<Tainted int>(n, 0);
+        for (Tainted int i = 0; i < n; i += 1) { many[i] = keys[i]; }
+        many.sort();
+        for (Tainted int i = 0; i < n; i += 1) { keys[i] = many[i]; }
+        return;
+    }
+    for (Tainted int i = 1; i < n; i += 1) {
+        Tainted int v = keys[i];
+        Tainted int j = i;
+        while (j > 0 && keys[j - 1] > v) { keys[j] = keys[j - 1]; j -= 1; }
+        keys[j] = v;
+    }
+}
+
+// Adds the span [a, b) (in FX, relative to the row's first pixel) to one sub-scanline.
+void quick_span(List<Tainted int> cov, List<Tainted int> diff, Tainted int a, Tainted int b) {
+    if (b <= a) { return; }
+    Tainted int ia = a >> 8;
+    Tainted int ib = b >> 8;
+    if (ia == ib) {
+        cov[ia] += b - a;
+        return;
+    }
+    cov[ia] += FX - (a & 255);
+    Tainted int next = ia + 1;
+    if (next < ib) {
+        diff[next] += FX;
+        diff[ib] -= FX;
+    }
+    cov[ib] += b & 255;
+}

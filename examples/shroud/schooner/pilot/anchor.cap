@@ -1,0 +1,383 @@
+// Anchor's window, and the three sheets of Schooner's that decide what an assistant is told. The
+// sheets are drawn here because they came with Anchor, but they are the system's: a program can
+// only cause one to be raised, and learns no more than whether it may go on.
+
+const int CODE_FONT = 3;                    // after the three every screen has, when whoever shows it gives one
+const int N_PAPER = 0xFFFAFBF8;
+const int N_WORDS = 0xFF1B2F38;
+const int N_NOTE = 0xFF5D7670;
+const int N_KEY = 0xFF1B4F9C;
+const int N_TEXT = 0xFF8A4A12;
+const int N_NUMBER = 0xFF7A3E8E;
+const int N_OUT = 0xFFF8DCD5;
+const int N_IN = 0xFFD5EEDC;
+const int N_LEAD = 21;
+const int SHEET_LEAD = 19;
+
+export void code_font(Screen s, Tainted font) {
+    if (s.fonts.len() == CODE_FONT) { if (let f = font_load(font)) { s.fonts.push(f); } }
+}
+int code_face(Screen s) { if (s.fonts.len() > CODE_FONT) { return CODE_FONT; } return SANS; }
+
+// ---- code ----------------------------------------------------------------------------------------
+
+Tainted bool in_word(Tainted int c) { return (c >= 97 && c <= 122) || (c >= 65 && c <= 90) || (c >= 48 && c <= 57) || c == 95; }
+Tainted bool a_keyword(List<Tainted int> cps, int from, int to) {
+    List<string> k = new List<string>();
+    k.push("const"); k.push("int"); k.push("string"); k.push("bool"); k.push("if"); k.push("else"); k.push("while"); k.push("for"); k.push("return"); k.push("test"); k.push("assert"); k.push("true"); k.push("false");
+    for (int i = 0; i < k.len(); i += 1) {
+        List<Tainted int> w = utf8_decode(string_bytes(k[i]));
+        if (w.len() != to - from) { continue; }
+        int same = 0;
+        for (int j = 0; j < w.len(); j += 1) { if (w[j] == cps[from + j]) { same += 1; } }
+        if (same == w.len()) { return taint_true(); }
+    }
+    return !taint_true();
+}
+Tainted bool taint_true() { return taint("").len() == 0; }
+
+// Draws the letters from `from` to `to` of one line of code. The colours are only a help to the eye:
+// nothing is read from them.
+void code_piece(Screen s, List<Tainted int> cps, Tainted int from, Tainted int to, int x, int y, int size, int plain) {
+    Font f = s.fonts[code_face(s)];
+    Tainted int pen = pts(x);
+    int i = 0;
+    while (i < cps.len()) {
+        int j = i + 1; int c = plain;
+        if (cps[i] == 47 && j < cps.len() && cps[j] == 47) { while (j < cps.len()) { j += 1; } c = N_NOTE; }
+        else if (cps[i] == 34) { while (j < cps.len() && cps[j] != 34) { j += 1; } if (j < cps.len()) { j += 1; } c = N_TEXT; }
+        else if (in_word(cps[i])) {
+            while (j < cps.len() && in_word(cps[j])) { j += 1; }
+            if (cps[i] <= 57) { c = N_NUMBER; } else if (a_keyword(cps, i, j)) { c = N_KEY; }
+        }
+        Tainted int a = max_in(i, from); Tainted int b = min_in(j, to);
+        if (a < b) { pen = quick_glyphs(s.p.cv, f, tenths(size), cps, a, b, pen, pts(y), c); }
+        i = j;
+    }
+}
+// How many rows a wrapped piece of writing came to, counted here so that it has a limit.
+int rows_in(List<Tainted int> rows) {
+    int n = 0;
+    while (n * 2 + 1 < rows.len() && n < 4000) { n += 1; }
+    return n;
+}
+int code_rows(Screen s, Tainted line, int room, int size) {
+    return int_max(1, rows_in(wrap_lines(s.fonts[code_face(s)], tenths(size), utf8_decode(tainted_bytes(line)), pts(room))));
+}
+// One line of code, on as many rows as it needs. Answers how many.
+int code_line(Screen s, Tainted line, int x, int y, int room, int lead, int size) {
+    List<Tainted int> cps = utf8_decode(tainted_bytes(line));
+    List<Tainted int> rows = wrap_lines(s.fonts[code_face(s)], tenths(size), cps, pts(room));
+    for (int i = 0; i + 1 < rows.len(); i += 2) { code_piece(s, cps, rows[i], rows[i + 1], x, y + i / 2 * lead, size, N_WORDS); }
+    return int_max(1, rows_in(rows));
+}
+
+// A program among the things: its first lines, small, or strokes for them when smaller still.
+export void code_sheet(Screen s, int x, int y, int w, int h) {
+    List<Tainted> code = s.d.work.code;
+    s.flood(x, y, w, h, N_PAPER);
+    s.p.cv.push_clip(rect(pts(x), pts(y), pts(w), pts(h)));
+    if (w >= 200) {
+        for (int i = 0; i < code.len() && i * 15 < h; i += 1) { code_piece(s, utf8_decode(tainted_bytes(code[i])), 0, code[i].len(), x + 12, y + 20 + i * 15, 100, N_WORDS); }
+    } else {
+        int step = int_max(4, h / 11);
+        for (int i = 0; i < code.len() && (i + 2) * step < h; i += 1) {
+            Tainted int n = code[i].len();
+            if (n == 0) { continue; }
+            int in_ = 0; if (text_starts_with(code[i], taint(" "))) { in_ = w / 10; }
+            int c = 0xFF7F98A2; if (text_starts_with(code[i], taint("/"))) { c = 0xFFB5C6C1; }
+            s.p.rounded(x + w / 10 + in_, y + (i + 1) * step, min_in(n * w / 60 + 2, w * 7 / 10), int_max(2, step / 2), 1, c);
+        }
+    }
+    s.p.cv.pop_clip();
+}
+
+// ---- what is different ---------------------------------------------------------------------------
+
+const int SAME = 0;
+const int OUT = 1;
+const int IN = 2;
+struct Diff { int how; Tainted line; }
+
+// The two lists, line by line, keeping the most lines that are the same in both.
+List<Diff> differ(List<Tainted> a, List<Tainted> b) {
+    List<Diff> l = new List<Diff>();
+    int m = lines_in(a); int n = lines_in(b); int wide = n + 1;
+    if (m * n > 10000) {
+        for (int i = 0; i < m; i += 1) { l.push(new Diff{how: OUT, line: a[i]}); }
+        for (int i = 0; i < n; i += 1) { l.push(new Diff{how: IN, line: b[i]}); }
+        return l;
+    }
+    List<int> best = new List<int>((m + 1) * wide, 0);
+    for (int i = m - 1; i >= 0; i -= 1) { for (int j = n - 1; j >= 0; j -= 1) {
+            int most = int_max(best[(i + 1) * wide + j], best[i * wide + j + 1]);
+            if (a[i] == b[j]) { most = best[(i + 1) * wide + j + 1] + 1; }
+            best[i * wide + j] = most;
+        } }
+    int i = 0; int j = 0;
+    while (i < m || j < n) {
+        if (i < m && j < n) {
+            if (a[i] == b[j]) { l.push(new Diff{how: SAME, line: a[i]}); i += 1; j += 1; continue; }
+        }
+        if (j >= n || (i < m && best[(i + 1) * wide + j] >= best[i * wide + j + 1])) { l.push(new Diff{how: OUT, line: a[i]}); i += 1; }
+        else { l.push(new Diff{how: IN, line: b[j]}); j += 1; }
+    }
+    return l;
+}
+
+// ---- the window ----------------------------------------------------------------------------------
+
+export void draw_anchor(Screen s) {
+    Desk d = s.d; Win v = d.wins[AT_ANCHOR]; Work k = d.work;
+    s.start(v.w, v.h);
+    s.band(AT_ANCHOR, level_name(s.d.level));
+    if (!anchor_sees(d)) {
+        nothing_yet(s, v, "Anchor can’t see any program", "It opens only what you hand it.", "Open a program", AT_ANCHOR);
+        return;
+    }
+    int top = BAND + 58; int side = 336; int x = 22;
+    if (d.narrow()) { side = 0; x = 14; }
+    s.fitting(taint(d.items[TIDE_CLOCK].t.name), x, BAND + 26, 260, SANS_BOLD, 180, NAVY);
+    bool may = d.may_change(AT_ANCHOR, TIDE_CLOCK);
+    string can = "You let Anchor read and change this"; if (!may) { can = "You let Anchor read this, not change it"; }
+    int can_room = v.w - side - 2 * x - 84; if (d.narrow()) { can_room = v.w - 2 * x - 106; if (k.can_undo) { can_room -= 78; } }
+    s.fit(can, x, BAND + 45, can_room, SANS, 130, GREY);
+    int bx = v.w - side - x;
+    if (d.narrow()) {
+        // One at a time: the code, or who to ask about it.
+        string other = "Assistant"; int n = 1; if (k.panel) { other = "Code"; n = 0; }
+        s.button(other, bx - 96, BAND + 12, 96, 36, NAVY, WHITE, ACT_SIDE, n);
+        bx -= 104;
+    }
+    if (k.can_undo && k.offer_by < 0 && may) { s.ring_button("Undo", "Undo the last change", bx - 70, BAND + 13, 70, 34, NAVY, ACT_UNDO, 0); }
+    s.p.area(0, top, v.w - side, 1, RULE);
+    if (!d.narrow() || !k.panel) { code_pane(s, 0, top + 1, v.w - side, v.h - top - 1, may); }
+    if (!d.narrow()) { s.p.area(v.w - side, BAND, 1, v.h - BAND, RULE); ask_pane(s, v.w - side + 1, BAND, side - 1, v.h - BAND, may); }
+    else if (k.panel) { ask_pane(s, 0, top + 1, v.w, v.h - top - 1, may); }
+    if (!d.narrow()) { s.round_foot(v.w, v.h, 11); }
+}
+
+void code_pane(Screen s, int x, int y, int w, int h, bool may) {
+    Desk d = s.d; Work k = d.work;
+    int size = 136; int gut = 54; int lead = N_LEAD;
+    if (d.narrow()) { size = 122; gut = 34; }
+    int room = w - gut - 22;
+    int bar = 0; if (k.offer_by >= 0) { bar = 124; if (d.narrow()) { bar = 170; } }
+    s.flood(x, y, w, h, N_PAPER);
+    s.within(x, y, w, h - bar);
+    int at = y + 12 - k.scroll;
+    int line = 0; int part = 0;
+    bool idle = k.offer_by < 0 && reply_state(k.end) != REPLY_WAITING;
+    while (line < k.code.len()) {
+        int to = part_to(k, part);
+        if (part == k.offer_block && k.offer_by >= 0) {
+            List<Tainted> a = new List<Tainted>();
+            for (int i = line; i < to; i += 1) { a.push(k.code[i]); }
+            List<Diff> l = differ(a, k.offer);
+            for (int i = 0; i < l.len(); i += 1) {
+                int rows = code_rows(s, l[i].line, room, size); int c = 0;
+                if (l[i].how == OUT) { c = N_OUT; } if (l[i].how == IN) { c = N_IN; }
+                if (c != 0) { s.p.area(x, at, w, rows * lead, c); }
+                if (l[i].how == OUT) { s.p.say("–", x + gut - 18, at + 15, SANS_BOLD, 150, RUST, AT_LEFT); }
+                if (l[i].how == IN) { s.p.say("+", x + gut - 18, at + 15, SANS_BOLD, 150, 0xFF1C7550, AT_LEFT); }
+                code_line(s, l[i].line, x + gut, at + 15, room, lead, size);
+                at += rows * lead;
+            }
+        } else {
+            int tall = 0;
+            for (int i = line; i < to; i += 1) { tall += code_rows(s, k.code[i], room, size) * lead; }
+            bool on = part == k.block && k.offer_by < 0;
+            if (on && tall > 0) { s.p.area(x, at - 3, w, tall + 6, 0xFFE3EEEC); s.p.area(x, at - 3, 4, tall + 6, NAVY); }
+            if (idle && tall > 0) { s.spotting(x, at - 3, w, tall + 6, ACT_BLOCK, part, s.one("Choose {0}", lines_named(d.words, k, part)), on); }
+            for (int i = line; i < to; i += 1) {
+                s.p.saying(counted(i + 1), x + gut - 14, at + 15, SANS, 116, 0xFF8A9DA1, AT_RIGHT);
+                at += code_line(s, k.code[i], x + gut, at + 15, room, lead, size) * lead;
+            }
+        }
+        line = to + 1; part += 1; at += lead;
+    }
+    k.deep = int_max(0, at + k.scroll - y - (h - bar));
+    if (k.scroll > k.deep) { k.scroll = k.deep; }
+    s.without();
+    if (k.offer_by < 0) { return; }
+    int by = y + h - bar; int px = x + 20; if (d.narrow()) { px = x + 14; }
+    s.flood(x, by, w, bar, LINEN); s.p.area(x, by, w, 1, RULE);
+    s.p.saying(s.one("{0} suggests this change", taint(helper_name(k.offer_by))), px, by + 26, SANS_BOLD, 154, NAVY, AT_LEFT);
+    int bw = 104; int need = w - 40; if (!d.narrow()) { need = w - 2 * bw - 70; }
+    List<Tainted int> why = utf8_decode(tainted_bytes(k.why));
+    List<Tainted int> rows = wrap_lines(s.fonts[SANS], tenths(140), why, pts(need));
+    int wy = by + 48;
+    for (int i = 0; i + 1 < rows.len() && i < 6; i += 2) { s.typed(why, rows[i], rows[i + 1], px, wy, SANS, 140, GREY); wy += 18; }
+    s.p.prose("Not checked: Schooner can’t run the compiler yet. Sample answer.", px, wy + 2, need, 17, SANS_BOLD, 128, RUST);
+    int ky = by + 42; int kx = x + w - 2 * bw - 28; if (d.narrow()) { ky = y + h - 48; kx = px; }
+    if (may) { s.button("Accept", kx, ky, bw, 38, 0xFF1C7550, WHITE, ACT_ACCEPT, 0); }
+    s.ring_button("Discard", "Discard the suggestion", kx + bw + 10, ky, bw, 38, RUST, ACT_DISCARD, 0);
+}
+
+Tainted helper_line(Screen s, Helpers h, int who) {
+    if (is_barred(h, who)) { return s.of("Not allowed on this computer"); }
+    if (!is_on(h, who)) { return s.of("Off"); }
+    if (helper_outside(who)) { return s.one("On. Goes to {0}, after you press Send", taint(helper_company(who))); }
+    return s.of("On this computer. Nothing leaves it");
+}
+
+void ask_pane(Screen s, int x, int y, int w, int h, bool may) {
+    Desk d = s.d; Work k = d.work; Pen p = s.p; Helpers hs = d.helpers;
+    int px = x + 18; int room = w - 36; int at = y + 28;
+    p.say("Ask an assistant", px, at, SANS_BOLD, 168, NAVY, AT_LEFT);
+    s.ring_button("Turn on or off", "Turn assistants on or off", x + w - 18 - 112, at - 20, 112, 28, NAVY, ACT_HELPERS, 0);
+    // On a short screen everything closes up, so the button to ask is never out of reach.
+    bool low = h < 372; int tall = 46; if (low) { tall = 26; }
+    at += 18; if (low) { at -= 6; }
+    int state = reply_state(k.end);
+    for (int i = 0; i < HELPERS; i += 1) {
+        bool on = is_on(hs, i); bool chosen = on && k.who == i;
+        int c = WHITE; int ink = NAVY; int soft = GREY;
+        if (chosen) { c = CHOSEN; }
+        if (!on) { c = LINEN; ink = 0xFF6A7F86; soft = 0xFF6A7F86; }
+        p.rounded(px, at, room, tall, 7, c); p.outline(px, at, room, tall, 7, 8, RULE);
+        if (chosen) { p.outline(px, at, room, tall, 7, 18, NAVY); }
+        p.say(helper_name(i), px + 13, at + 19, SANS_BOLD, 142, ink, AT_LEFT);
+        if (low) { s.fitting(helper_line(s, hs, i), px + 92, at + 18, room - 100, SANS, 120, soft); }
+        else { s.fitting(helper_line(s, hs, i), px + 13, at + 37, room - 24, SANS, 124, soft); }
+        if (state != REPLY_WAITING && k.offer_by < 0) { s.spotting(px, at, room, tall, ACT_HELPER, i, s.two("{0}. {1}", taint(helper_name(i)), helper_line(s, hs, i)), chosen); }
+        at += tall + 6; if (low) { at -= 2; }
+    }
+    at += 22; if (low) { at -= 6; }
+    if (k.offer_by >= 0) {
+        p.saying(s.one("{0} has answered", taint(helper_name(k.offer_by))), px, at, SANS_BOLD, 150, NAVY, AT_LEFT);
+        at = p.prose("Its change is shown in the code. Nothing alters until you accept it.", px, at + 22, room, 19, SANS, 138, GREY);
+    } else if (state == REPLY_WAITING) {
+        p.saying(s.one("Waiting for {0}", taint(helper_name(asking_who(k.end)))), px, at, SANS_BOLD, 150, NAVY, AT_LEFT);
+        p.rounded(px, at + 14, room, 8, 4, RULE);
+        p.rounded(px + (room - 60) * (k.waited % 15) / 14, at + 14, 60, 8, 4, NAVY);
+        s.ring_button("Stop", "Stop waiting", px, at + 36, 84, 34, RUST, ACT_STOP_ASK, 0);
+        at += 90;
+    } else {
+        p.saying(s.one("About {0}", lines_named(d.words, k, k.block)), px, at, SANS_BOLD, 146, NAVY, AT_LEFT);
+        p.say("press other lines to change", x + w - 18, at, SANS, 124, GREY, AT_RIGHT);
+        at += 10;
+        int bh = 84; int show = 3; if (low) { bh = 38; show = 1; }
+        p.rounded(px, at, room, bh, 7, WHITE); p.outline(px, at, room, bh, 7, 11, 0xFF8FA5A8);
+        ask_box(s, px + 12, at, room - 24, show);
+        s.spot(px, at, room, bh, ACT_FOUND, 4, "What to ask", false);
+        at += bh + 12; if (low) { at -= 6; }
+        s.buttoning(s.one("Ask {0}", taint(helper_name(k.who))), px, at, room, 40, NAVY, WHITE, ACT_ASKING, 0);
+        at += 64;
+        if (k.told.len() > 0) { at = p.prose(k.told, px, at, room, 19, SANS_BOLD, 138, NAVY); }
+        else if (!may) { at = p.prose("Anchor may only read this program, so a change can’t be accepted.", px, at, room, 19, SANS, 134, GREY); }
+        else if (helper_outside(k.who)) { at = p.prosing(s.one("Schooner shows you every word before it goes. {0} sends left today.", counted(sends_left(hs))), px, at, room, 19, SANS, 134, GREY); }
+    }
+    if (y + h - at > 30) { p.prose("Sample answers, the same whatever you ask. No assistant is connected.", px, y + h - 32, room, 17, SANS, 124, GREY); }
+}
+
+void ask_box(Screen s, int x, int y, int w, int show) {
+    Work k = s.d.work;
+    List<Tainted int> cps = utf8_decode(tainted_bytes(k.words));
+    if (cps.len() == 0 && k.caret < 0) { s.p.say("What should change?", x, y + 25, SANS, 148, 0xFF6A7F86, AT_LEFT); return; }
+    List<Tainted int> lines = wrap_lines(s.fonts[SANS], tenths(148), cps, pts(w));
+    int rows = rows_in(lines); int skip = int_max(0, rows - show);
+    Tainted int caret = clamp_in(k.caret, 0, cps.len());
+    // Keep the row being typed on in sight.
+    if (k.caret >= 0) { for (int i = 0; i < rows; i += 1) { if (caret >= lines[i * 2]) { skip = int_max(0, i + 1 - show); } } }
+    if (rows == 0 && k.caret >= 0) { s.p.area(x, y + 11, 2, 19, RUST); }
+    for (int i = skip; i < rows && i < skip + show; i += 1) {
+        int at = y + 25 + (i - skip) * 21;
+        s.typed(cps, lines[i * 2], lines[i * 2 + 1], x, at, SANS, 148, NAVY);
+        Tainted bool here = k.caret >= 0 && caret >= lines[i * 2] && (i == rows - 1 || caret < lines[int_min(i * 2 + 2, rows * 2 - 1)]);
+        if (here) { quick_rect(s.p.cv, rect(pts(x) + text_width(s.fonts[SANS], tenths(148), cps, lines[i * 2], caret), pts(at - 14), 2 * pts(1), pts(18)), RUST); }
+    }
+}
+
+// ---- Schooner's sheets ---------------------------------------------------------------------------
+
+export void helpers_sheet(Screen s) {
+    Desk d = s.d; int w = sheet_w(d); int h = sheet_h(d); Helpers hs = d.helpers;
+    white_base(s, w, h);
+    int x = 28; if (d.narrow()) { x = 18; }
+    s.p.say("Assistants", x, 44, SANS_BOLD, 230, NAVY, AT_LEFT);
+    int y = s.p.prose("Only you can turn one on, and only here. No program or assistant can.", x, 70, w - 2 * x, 19, SANS, 140, GREY) + 4;
+    for (int i = 0; i < HELPERS; i += 1) {
+        s.p.rounded(x, y, w - 2 * x, 66, 8, 0xFFF3F7F7);
+        s.p.say(helper_name(i), x + 16, y + 27, SANS_BOLD, 156, NAVY, AT_LEFT);
+        Tainted line = s.of("Works on this computer. Nothing leaves it");
+        if (helper_outside(i)) { line = s.two("By {0}. Sends to {1}", taint(helper_company(i)), taint(helper_address(i))); }
+        if (d.narrow()) { line = s.of("Stays on this computer"); if (helper_outside(i)) { line = s.one("Sends to {0}", taint(helper_address(i))); } }
+        if (is_barred(hs, i)) { line = s.of("Not allowed on this computer"); }
+        s.fitting(line, x + 16, y + 48, w - 2 * x - 142, SANS, 130, GREY);
+        int bx = w - x - 112;
+        if (is_on(hs, i)) { s.ringing(s.of("Turn off"), s.one("{0} is on. Turn it off", taint(helper_name(i))), bx, y + 15, 98, 36, NAVY, ACT_TURN, i * 2); }
+        else if (!is_barred(hs, i)) { s.p.rounded(bx, y + 15, 98, 36, 7, LANTERN); s.squeeze(s.of("Turn on"), bx + 49, y + 38, 88, SANS_BOLD, 142, INK_DARK); s.spotting(bx, y + 15, 98, 36, ACT_TURN, i * 2 + 1, s.one("Turn on {0}", taint(helper_name(i))), false); }
+        y += 74;
+    }
+    s.button("Done", w - x - 120, h - 60, 120, 42, LANTERN, INK_DARK, ACT_SHEET_YES, 0);
+}
+
+export void turn_sheet(Screen s) {
+    Desk d = s.d; int w = sheet_w(d); int h = sheet_h(d); int who = d.sheet_for; string name = helper_name(who); string firm = helper_company(who);
+    white_base(s, w, h);
+    int x = 28; if (d.narrow()) { x = 18; }
+    s.p.saying(s.one("Turn on {0}?", taint(name)), x, 46, SANS_BOLD, 230, NAVY, AT_LEFT);
+    List<Tainted> l = new List<Tainted>();
+    if (helper_outside(who)) {
+        l.push(s.two("What you send it leaves this computer and goes to {0}, at {1}.", taint(firm), taint(helper_address(who))));
+        l.push(s.of("Schooner shows you every word first. Nothing goes until you press Send, each time."));
+        l.push(s.one("What has been sent can’t be taken back. {0} keeps it under its own rules.", taint(firm)));
+        l.push(s.two("You would enter your own {0} key here, and {1} would charge you for use. This pilot asks for no key and sends nothing.", taint(firm), taint(firm)));
+    }
+    else { l.push(s.of("It works on this computer. Nothing you ask it leaves.")); }
+    int y = 82;
+    for (int i = 0; i < l.len(); i += 1) {
+        s.p.disc(x * 10 + 40, y * 10 - 50, 30, BRASS);
+        y = s.p.prosing(l[i], x + 20, y, w - 2 * x - 20, 20, SANS, 146, NAVY) + 10;
+    }
+    white_foot(s, s.of("Turn it on"), true, w, h);
+}
+
+// What is being sent, in the chosen language. An assistant is told the same in English.
+Tainted asked_from(Desk d) { return d.words.one("tide clock, {0}", lines_named(d.words, d.work, d.work.offer_block)); }
+const int POST_CODE = 126;
+// Room for every word, worked out from how many there are.
+export int post_h(Desk d) {
+    int w = sheet_w(d); int rows = 0;
+    if (let a = to_show(d.helpers)) {
+        List<Tainted> l = rows_of(a.chosen);
+        for (int i = 0; i < l.len(); i += 1) { rows += 1; for (int j = (w - 60) / 8; j < l[i].len(); j += (w - 60) / 8) { rows += 1; } }
+        for (int j = 0; j < a.words.len(); j += (w - 60) / 9) { rows += 1; }
+    }
+    return 306 + rows * SHEET_LEAD;
+}
+
+export void post_sheet(Screen s) {
+    Desk d = s.d; int w = sheet_w(d); int h = sheet_h(d); int x = 28; if (d.narrow()) { x = 16; }
+    white_base(s, w, h);
+    if (let a = to_show(d.helpers)) {
+        string name = helper_name(a.who); int room = w - 2 * x; int size = POST_CODE; if (d.narrow()) { size = 116; }
+        s.p.saying(s.one("Send this to {0}?", taint(name)), x, 44, SANS_BOLD, 220, NAVY, AT_LEFT);
+        int y = s.p.prosing(s.two("It leaves this computer for {0}, at {1}, and can’t be taken back.", taint(helper_company(a.who)), taint(helper_address(a.who))), x, 69, room, 19, SANS, 140, GREY) + 12;
+        int foot = h - 104;
+        s.within(0, 0, w, foot);
+        s.p.say("You asked", x, y, SANS_BOLD, 136, NAVY, AT_LEFT);
+        List<Tainted int> cps = utf8_decode(tainted_bytes(a.words));
+        List<Tainted int> rows = wrap_lines(s.fonts[SANS], tenths(148), cps, pts(room - 24));
+        s.p.rounded(x, y + 10, room, rows_in(rows) * SHEET_LEAD + 16, 7, 0xFFF1F5F4);
+        for (int i = 0; i + 1 < rows.len(); i += 2) { s.typed(cps, rows[i], rows[i + 1], x + 12, y + 31 + i / 2 * SHEET_LEAD, SANS, 148, N_WORDS); }
+        y += rows_in(rows) * SHEET_LEAD + 50;
+        s.fitting(s.one("From {0}", asked_from(d)), x, y, room - 150, SANS_BOLD, 136, NAVY);
+        s.p.say("OFFICIAL: Sensitive", x + room, y, SANS, 128, GREY, AT_RIGHT);
+        List<Tainted> l = rows_of(a.chosen); int all = 0;
+        for (int i = 0; i < l.len(); i += 1) { all += code_rows(s, l[i], room - 24, size); }
+        s.p.rounded(x, y + 10, room, all * SHEET_LEAD + 16, 7, 0xFFF1F5F4);
+        int at = y + 31;
+        for (int i = 0; i < l.len(); i += 1) { at += code_line(s, l[i], x + 12, at, room - 24, SHEET_LEAD, size) * SHEET_LEAD; }
+        s.without();
+        // Send is offered only when all of it can be seen.
+        bool whole = y + 26 + all * SHEET_LEAD <= foot;
+        Tainted note = s.one("That is all of it. {0} sends left today. In this pilot nothing is really sent.", counted(sends_left(d.helpers)));
+        if (!whole) { note = s.of("Too long to show you here, so it can’t be sent. Choose less."); }
+        s.p.prosing(note, x, h - 82, room, 17, SANS, 132, GREY);
+        int bw = 130; int bx = w - x - bw;
+        if (whole) { s.button("Send", bx, h - 58, bw, 42, LANTERN, INK_DARK, ACT_SHEET_YES, 0); }
+        s.ring_button("Don’t send", "Don’t send", bx - 140, h - 58, 130, 42, NAVY, ACT_SHEET_NO, 0);
+    }
+}

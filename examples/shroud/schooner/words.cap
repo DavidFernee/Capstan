@@ -1,0 +1,183 @@
+// Which language the system speaks. The code says every sentence in plain English, and a
+// language pack says each one again in another language.
+//
+// A pack is data and never a program: read_words() takes a file of sentences and a few
+// formats, and refuses all of it if any line is wrong. What it says stays Tainted, so the
+// compiler itself keeps it to being drawn: it can't choose, open, send or be compared into
+// anything the system trusts. A sentence the pack lacks is said in English.
+//
+// It can still say the wrong thing, so a pack comes with the system, and never from a program.
+// Three things are refused besides: a sentence that loses a name put into it, letters that
+// can't be seen, and the same words for two things a person must tell apart (tell_apart).
+//
+//   schooner words 1                  always the first line
+//   language de Deutsch               its code, and its own name for itself
+//   clock 24                          or 12
+//   decimal ,                         between a whole number and its tenths, or .
+//   date {0}, {1}. {2}                weekday, day and month
+//   Close {0}                         a sentence as the code has it, then the same in this language
+//   = {0} schließen
+//
+// Empty lines, and lines that start with #, are for people.
+
+const int MOST_BYTES = 200000; const int MOST_WORDS = 3000; const int MOST_LONG = 700;
+const int MOST_BLANKS = 4;
+export const int MOST_PACKS = 12;
+
+export struct Words {
+    Tainted code;
+    Tainted name;
+    Tainted bool day24;
+    Tainted point;
+    Tainted date;
+    List<Tainted> from;
+    List<Tainted> to;
+
+    // Where a sentence is, or -1.
+    Tainted int find(Tainted s) {
+        for (int i = 0; i < self.from.len(); i += 1) { if (self.from[i] == s) { return i; } }
+        return -1;
+    }
+    Tainted of(string s) {
+        Tainted int i = self.find(taint(s));
+        if (i < 0) { return taint(s); }
+        return self.to[i];
+    }
+    // The same for a sentence with something put into it: {0}, {1} and so on stand for what is in `with`.
+    Tainted fill(string s, List<Tainted> with) { return filled(self.of(s), with); }
+    Tainted one(string s, Tainted a) { List<Tainted> l = new List<Tainted>(); l.push(a); return self.fill(s, l); }
+    Tainted two(string s, Tainted a, Tainted b) { List<Tainted> l = new List<Tainted>(); l.push(a); l.push(b); return self.fill(s, l); }
+    Tainted three(string s, Tainted a, Tainted b, Tainted c) { List<Tainted> l = new List<Tainted>(); l.push(a); l.push(b); l.push(c); return self.fill(s, l); }
+
+    // The time, from minutes since midnight. `half` adds AM or PM where the day has two halves.
+    Tainted time(int minutes, bool half) {
+        int h = minutes / 60 % 24; int m = minutes % 60;
+        string tail = $":{m}"; if (m < 10) { tail = $":0{m}"; }
+        if (self.day24) { return taint($"{h}{tail}"); }
+        string end = ""; if (half) { end = " AM"; if (h >= 12) { end = " PM"; } }
+        h = h % 12; if (h == 0) { h = 12; }
+        return taint($"{h}{tail}{end}");
+    }
+    Tainted day(Tainted weekday, int date, Tainted month) { List<Tainted> l = new List<Tainted>(); l.push(weekday); l.push(counted(date)); l.push(month); return filled(self.date, l); }
+    // A size as the system writes it, such as 3.2 MB.
+    Tainted amount(string s) {
+        for (int i = 0; i < s.len(); i += 1) { if (s.at(i) == 46) { return taint(s.slice(0, i)) + self.point + s.slice(i + 1, s.len()); } }
+        return taint(s);
+    }
+}
+
+export Tainted counted(int n) { return taint($"{n}"); }
+
+// The digit of a blank that starts at i, or -1.
+Tainted int blank_at(List<Tainted int> b, Tainted int i) {
+    if (i + 2 >= b.len()) { return -1; }
+    if (b[i] != 123 || b[i + 2] != 125 || b[i + 1] < 48 || b[i + 1] >= 48 + MOST_BLANKS) { return -1; }
+    return b[i + 1] - 48;
+}
+Tainted filled(Tainted s, List<Tainted> with) {
+    List<Tainted int> b = tainted_bytes(s); Tainted out = taint(""); Tainted int from = 0; Tainted int i = 0;
+    while (i < b.len()) {
+        Tainted int k = blank_at(b, i);
+        if (k < 0 || k >= with.len()) { i += 1; continue; }
+        out = out + text_part(s, from, i) + with[k]; i += 3; from = i;
+    }
+    return out + text_part(s, from, b.len());
+}
+
+// English, and nothing else: what the code says is what is said.
+export Words plain_words() {
+    return new Words{code: taint("en"), name: taint("English"), day24: false, point: taint("."), date: taint("{0} {1} {2}"), from: new List<Tainted>(), to: new List<Tainted>()};
+}
+
+// ---- reading a pack --------------------------------------------------------------------
+
+export struct WordsRead {
+    Words? words;           // none if any of it was refused
+    string wrong;           // and why
+    int line;
+}
+WordsRead refused(string why, int line) { return new WordsRead{words: none, wrong: why, line: line}; }
+
+// Letters that show, and nothing that hides or turns words round. Reads left to right only, for now.
+Tainted bool can_be_seen(Tainted s) {
+    List<Tainted int> b = tainted_bytes(s); List<Tainted int> c = utf8_decode(b);
+    for (int i = 0; i < c.len(); i += 1) {
+        Tainted int k = c[i];
+        if (k < 32 || (k >= 127 && k < 161) || k == 0xAD || (k >= 0x300 && k < 0x370) || (k >= 0x590 && k < 0x900) || (k >= 0x200B && k < 0x2010) || (k >= 0x2028 && k < 0x2030) || (k >= 0x2060 && k < 0x2070) || k >= 0xD800) { return false; }
+    }
+    return true;
+}
+// Each blank in one is in the other, once each.
+Tainted bool same_blanks(Tainted a, Tainted b) {
+    List<Tainted int> x = tainted_bytes(a); List<Tainted int> y = tainted_bytes(b);
+    for (int k = 0; k < MOST_BLANKS; k += 1) {
+        Tainted int n = 0; Tainted int m = 0;
+        for (int i = 0; i < x.len(); i += 1) { if (blank_at(x, i) == k) { n += 1; } }
+        for (int i = 0; i < y.len(); i += 1) { if (blank_at(y, i) == k) { m += 1; } }
+        if (n != m || n > 1) { return false; }
+    }
+    return true;
+}
+
+// Words a person decides by. No two on a line may be the same in any language, | between them.
+const int GROUPS = 7;
+string tell_apart(int n) {
+    if (n == 0) { return "My things|Aldis|Letters|Drafting|Anchor|Photographs"; }
+    if (n == 1) { return "Do it|Go back|Not now|Send|Don’t send|Turn it on|Turn off|Turn on|Stop|Done|Take back"; }
+    if (n == 2) { return "Read|Read and change|Send|Take back|Give|Call"; }
+    if (n == 3) { return "Aldis can hear you|Aldis can see you|Aldis can hear and see you|Nothing can hear or see you|No one can hear"; }
+    if (n == 4) { return "Made here|From people|Downloaded|Off a stick"; }
+    if (n == 5) { return "Accept|Discard|Undo"; }
+    return "Mute|Unmute|Start camera|Stop camera|End call";
+}
+bool all_apart(Words w) {
+    for (int g = 0; g < GROUPS; g += 1) {
+        List<Tainted> said = new List<Tainted>();
+        if (let l = text_split_text(tell_apart(g), 124, 40)) {
+            for (int i = 0; i < l.len(); i += 1) {
+                Tainted t = w.of(l[i]);
+                for (int j = 0; j < said.len(); j += 1) { if (said[j] == t) { return false; } }
+                said.push(t);
+            }
+        } else { return false; }
+    }
+    return true;
+}
+
+export WordsRead read_words(Tainted raw) {
+    if (raw.len() > MOST_BYTES) { return refused("it is too long", 0); }
+    Words w = plain_words(); int heads = 0; Tainted key = taint(""); bool waiting = false;
+    if (let l = text_split(raw, 10, MOST_WORDS * 4)) {
+        for (int n = 0; n < l.len(); n += 1) {
+            Tainted s = l[n]; int at = n + 1;
+            if (n == 0) { if (s != "schooner words 1") { return refused("it isn't a language pack", at); } continue; }
+            if (s.len() == 0 || text_starts_with(s, taint("#"))) { if (waiting) { return refused("a sentence has nothing after it", at); } continue; }
+            if (s.len() > MOST_LONG) { return refused("the line is too long", at); }
+            if (!can_be_seen(s)) { return refused("it has letters that can't be seen", at); }
+            if (heads < 4) {
+                heads += 1;
+                if (heads == 1) {
+                    if (!text_starts_with(s, taint("language ")) || s.len() < 13 || s.len() > 60) { return refused("it doesn't say which language it is", at); }
+                    w.code = text_part(s, 9, 11); w.name = text_part(s, 12, s.len());
+                    if (w.code == "en" || w.name == "English" || text_part(s, 11, 12) != " ") { return refused("it doesn't say which language it is", at); }
+                }
+                if (heads == 2) { if (s == "clock 24") { w.day24 = true; } else if (s != "clock 12") { return refused("the clock is 12 or 24", at); } }
+                if (heads == 3) { if (s != "decimal ," && s != "decimal .") { return refused("the decimal is a comma or a point", at); } w.point = text_part(s, 8, 9); }
+                if (heads == 4) { if (!text_starts_with(s, taint("date ")) || !same_blanks(s, taint("{0}{1}{2}"))) { return refused("the date needs a weekday, a day and a month", at); } w.date = text_part(s, 5, s.len()); }
+                continue;
+            }
+            Tainted bool second = text_starts_with(s, taint("= "));
+            if (second != waiting) { return refused("each sentence is followed by the same one after =", at); }
+            if (!waiting) { if (w.find(s) >= 0) { return refused("it says one sentence twice", at); } key = s; waiting = true; continue; }
+            Tainted say = text_part(s, 2, s.len());
+            if (text_trim_ascii(say).len() == 0) { return refused("the sentence is empty", at); }
+            if (!same_blanks(key, say)) { return refused("it loses or repeats what is put into the sentence", at); }
+            if (w.from.len() >= MOST_WORDS) { return refused("it is too long", at); }
+            w.from.push(key); w.to.push(say); waiting = false;
+        }
+    } else { return refused("it is too long", 0); }
+    if (waiting) { return refused("a sentence has nothing after it", 0); }
+    if (heads < 4) { return refused("it stops too soon", 0); }
+    if (!all_apart(w)) { return refused("it says two things the same way that must be told apart", 0); }
+    return new WordsRead{words: w, wrong: "", line: 0};
+}

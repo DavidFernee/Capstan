@@ -1,0 +1,166 @@
+// What stands for each document: its own first few words, rows or colours, so that one can be
+// told from another before its name is read. Every word, name and sum here is made up.
+
+const int P_INK = 0xFF22343C;
+const int P_SOFT = 0xFF74868D;
+const int P_LINE = 0xFFB9C6C9;
+
+// A page, measured in hundredths of its own width from its top left corner.
+struct Leaf {
+    Pen p;
+    int x;                  // in tenths of a point
+    int y;
+    int w;
+
+    int tx(int v) { return self.x + v * self.w / 100; }
+    int ty(int v) { return self.y + v * self.w / 100; }
+    void block(int x, int y, int w, int h, int color) { self.p.area_t(self.tx(x), self.ty(y), int_max(4, w * self.w / 100), int_max(4, h * self.w / 100), color); }
+    // `size` is in tenths of a hundredth. Words too small to be made out become a line.
+    void put(string s, int x, int y, int size, int font, int color, int where) {
+        int fine = size * self.w / 1000;
+        if (fine * DOTS < 38) {
+            int long_ = s.len() * size * 5 / 100; int left = x;
+            if (where == AT_RIGHT) { left = x - long_; } if (where == AT_MIDDLE) { left = x - long_ / 2; }
+            self.block(left, y - size * 5 / 100, int_min(long_, 92 - left), int_max(1, size * 3 / 100), color); return;
+        }
+        List<Tainted int> cps = utf8_decode(string_bytes(s)); Font f = self.p.fonts[font];
+        Tainted int at = tenths(self.tx(x)); Tainted int wide = text_width(f, tenths(fine), cps, 0, cps.len());
+        if (where == AT_RIGHT) { at -= wide; } if (where == AT_MIDDLE) { at -= wide / 2; }
+        quick_glyphs(self.p.cv, f, tenths(fine), cps, 0, cps.len(), at, tenths(self.ty(y)), color);
+    }
+    // Lines of writing nobody needs to read, from (x, y) downwards.
+    void lines(int x, int y, int w, int n, int step) {
+        for (int i = 0; i < n; i += 1) { int k = w - (i * 17 + w) % 11; if (i == n - 1) { k = w * 55 / 100; } self.block(x, y + i * step, k, 2, P_LINE); }
+    }
+    // Rows of a table, "name|middle|end;name|middle|end".
+    void rows(string all, int y, int step, int mid) {
+        int from = 0; int at = 0; int row = 0;
+        for (int i = 0; i <= all.len(); i += 1) {
+            int c = 59; if (i < all.len()) { c = all.at(i); }
+            if (c != 59 && c != 124) { continue; }
+            string s = all.slice(from, i); int f = SANS; int k = P_INK;
+            if (row == 0) { f = SANS_BOLD; k = 0xFF2F6F7E; }
+            int where = AT_LEFT; int x = 8; if (at == 1) { x = mid; if (row > 0) { k = P_SOFT; } } if (at == 2) { x = 92; where = AT_RIGHT; }
+            if (s.len() > 0) { self.put(s, x, y + row * step, 72, f, k, where); }
+            from = i + 1; at += 1;
+            if (c == 59) { self.block(8, y + row * step + 4, 84, 1, 0xFFE1E8E8); row += 1; at = 0; }
+        }
+    }
+    // Two or three lines of a letter, then the rest of it.
+    void letter(string head, string one, string two, string three, int y) {
+        self.put(head, 9, y, 78, PROSE, P_INK, AT_LEFT);
+        self.put(one, 9, y + 13, 78, PROSE, P_INK, AT_LEFT); self.put(two, 9, y + 23, 78, PROSE, P_INK, AT_LEFT); self.put(three, 9, y + 33, 78, PROSE, P_INK, AT_LEFT);
+        self.lines(9, y + 41, 82, 6, 9);
+    }
+    // A sender's own heading: a mark, a name and a rule.
+    void heading(string name, int color) {
+        self.block(9, 9, 11, 11, color); self.put(name, 25, 18, 86, SANS_BOLD, color, AT_LEFT); self.block(9, 26, 82, 1, color);
+    }
+}
+
+// Draws what stands for the thing called `name`, w by h points at (x, y). Answers false if
+// there is nothing of its own for it.
+export bool paper(Pen p, string name, int kind, int x, int y, int w, int h) {
+    int ground = 0xFFDFE9E8; int sheet = 0xFFFFFFFF; int side = 17; int X = x * 10; int Y = y * 10; int W = w * 10; int H = h * 10;
+    if (kind == KIND_TABLE) { ground = 0xFFD9E9E1; side = 9; }
+    if (kind == KIND_LETTER) { ground = 0xFFE6E8EE; }
+    if (kind == KIND_SOUND) { sound(p, name, X, Y, W, H); return true; }
+    if (name == "Paint colours") { colours(p, X, Y, W, H); return true; }
+    if (name == "Old deeds") { sheet = 0xFFF3E7C9; ground = 0xFFE4DCC8; }
+    if (name == "Shopping" || name == "Party list") { sheet = 0xFFFFFBEA; }
+    if (kind == KIND_PLAN || kind == KIND_PHOTO || kind == KIND_FILM) { return false; }
+    p.area_t(X, Y, W, H, ground);
+    p.cv.push_clip(rect(pts(x), pts(y), pts(w), pts(h)));
+    Leaf l = new Leaf{p: p, x: X + W * side / 100, y: Y + H * 10 / 100, w: W * (100 - 2 * side) / 100};
+    p.area_t(l.x + l.w / 50, l.y + l.w / 40, l.w, H, 0x22102A34);
+    p.area_t(l.x, l.y, l.w, H, sheet);
+    bool own = page(l, name);
+    p.cv.pop_clip();
+    if (!own) { return false; }
+    return true;
+}
+
+bool page(Leaf l, string name) {
+    if (name == "Party list") {
+        l.put("Saturday’s party", 8, 15, 96, SANS_BOLD, 0xFFB9573C, AT_LEFT);
+        l.rows("Who|Brings|Coming;Emma|Salad|Yes;Sam|Bread|Yes;Priya|Cake|Yes;James||Maybe;Ines|Music|Yes", 30, 13, 40); return true;
+    }
+    if (name == "Bin days") {
+        l.put("Bin days", 8, 15, 96, SANS_BOLD, 0xFF2F7D5B, AT_LEFT);
+        int at = 28;
+        for (int i = 0; i < 4; i += 1) {
+            int c = 0xFF2F7D5B; string s = "Garden"; if (i % 2 == 1) { c = 0xFFE3A435; s = "Recycling"; }
+            l.block(8, at, 9, 9, c); l.put($"Tue {5 + i * 7}", 22, at + 8, 72, SANS_BOLD, P_INK, AT_LEFT); l.put(s, 92, at + 8, 72, SANS, P_SOFT, AT_RIGHT); at += 14;
+        }
+        return true;
+    }
+    if (name == "Tide times") {
+        l.put("Tides, Sunday", 8, 15, 96, SANS_BOLD, 0xFF1F5A7E, AT_LEFT);
+        l.p.fill(shape("M 0 34 Q 12 14 25 34 Q 37 54 50 34 Q 62 14 75 34 Q 87 54 100 34 L 100 52 L 0 52 Z", l.x, l.y, l.w), 0xFFBBDCE8);
+        l.rows("High|3:12 AM|0.9 m;Low|9:20 AM|0.2 m;High|3:41 PM|0.8 m", 64, 13, 40); return true;
+    }
+    if (name == "Engine log") { l.put("Engine log", 8, 15, 96, SANS_BOLD, 0xFF31505E, AT_LEFT); l.rows("Day|Work done|Hours;6 Dec|Oil changed|412;13 Dec|Belt checked|415;20 Dec|New filter|419;24 Dec|Ran well|421", 30, 13, 32); return true; }
+    if (name == "Household budget") {
+        l.put("December", 8, 15, 96, SANS_BOLD, 0xFF31505E, AT_LEFT);
+        for (int i = 0; i < 5; i += 1) { int tall = 12 + (i * 23 + 9) % 26; int c = 0xFF7FB0B8; if (i == 3) { c = 0xFFE3A435; } l.block(10 + i * 17, 56 - tall, 12, tall, c); }
+        l.block(8, 56, 84, 1, P_SOFT); l.rows("Food||$640;Power||$118;Boat||$205", 70, 13, 40); return true;
+    }
+    if (name == "Boat costs") { l.put("Boat costs", 8, 15, 96, SANS_BOLD, 0xFF1F5A7E, AT_LEFT); l.rows("What|When|Cost;Mooring|July|$880;Paint|August|$146;New rope|October|$92;Slipping|November|$410", 30, 13, 46); return true; }
+    if (name == "Shopping") {
+        l.put("Shopping", 10, 17, 110, PROSE, P_INK, AT_LEFT);
+        string all = "Milk;Bread;Lemons;Tea;Candles;"; int from = 0; int at = 26; int k = 0;
+        for (int i = 0; i < all.len(); i += 1) {
+            if (all.at(i) != 59) { continue; }
+            l.block(10, at, 8, 8, 0xFFC9BE98); l.block(11, at + 1, 6, 6, 0xFFFFFFFF); if (k < 2) { l.block(12, at + 2, 4, 4, 0xFF2F7D5B); }
+            l.put(all.slice(from, i), 24, at + 8, 92, PROSE, P_INK, AT_LEFT); from = i + 1; at += 13; k += 1;
+        }
+        return true;
+    }
+    if (name == "Builder’s quote") { l.heading("Okafor Building", 0xFFB3541E); l.put("Quote 214", 9, 39, 80, SANS_BOLD, P_INK, AT_LEFT); l.rows("New bench||$3,200;Move the sink||$640;Tiles||$890;Total||$4,730", 52, 13, 50); return true; }
+    if (name == "Insurance letter") { l.heading("Nair Mutual", 0xFF1B4F9C); l.letter("Your home is covered", "Thank you for renewing.", "Your policy runs until", "30 November next year.", 40); return true; }
+    if (name == "Boiler manual") {
+        l.block(0, 0, 100, 150, 0xFF31505E); l.put("Boiler manual", 10, 20, 120, SANS_BOLD, 0xFFFFFFFF, AT_LEFT); l.put("Keep this by the boiler", 10, 31, 72, SANS, 0xFFC9D8D6, AT_LEFT);
+        l.block(28, 42, 44, 60, 0xFFF5F7F3); l.block(34, 50, 32, 9, 0xFF9CC4D2); l.p.disc(l.tx(41), l.ty(70), l.w * 4 / 100, 0xFFE3A435); l.p.disc(l.tx(58), l.ty(70), l.w * 4 / 100, 0xFFC8322B); return true;
+    }
+    if (name == "Old deeds") {
+        l.put("Deed of Sale", 50, 20, 130, PROSE, 0xFF4A3516, AT_MIDDLE); l.block(30, 26, 40, 1, 0xFFA98A4E); l.put("Lot 7, Harbour Street", 50, 38, 80, PROSE, 0xFF4A3516, AT_MIDDLE);
+        for (int i = 0; i < 6; i += 1) { l.block(12, 48 + i * 8, 76 - i % 2 * 4, 1, 0xFFBFA878); } l.p.disc(l.tx(76), l.ty(66), l.w * 11 / 100, 0xFFB5302A); l.p.disc(l.tx(76), l.ty(66), l.w * 7 / 100, 0xFFCB4A40); return true;
+    }
+    if (name == "Mooring licence") {
+        l.heading("Harbour office", 0xFF1F5A7E); l.put("Berth", 50, 42, 80, SANS, P_SOFT, AT_MIDDLE); l.put("14", 50, 68, 300, SANS_BOLD, 0xFF1F5A7E, AT_MIDDLE); l.put("Until 30 June", 50, 82, 80, SANS_BOLD, P_INK, AT_MIDDLE); return true;
+    }
+    if (name == "To Sam, about the sink") { l.letter("Dear Sam,", "Thank you for coming on", "Tuesday. The sink can stay", "under the window if that", 16); return true; }
+    if (name == "Thank you, Ines") { l.letter("Dear Ines,", "What a day on the water.", "The sail plan is perfect,", "and so was the lunch.", 16); return true; }
+    if (name == "Reference for Priya") { l.letter("To whom it may concern,", "I have worked with Priya", "Nair for six years and", "would again tomorrow.", 16); return true; }
+    if (name == "School newsletter") {
+        l.block(0, 0, 100, 24, 0xFF2F7D5B); l.put("School News", 50, 17, 130, SANS_BOLD, 0xFFFFFFFF, AT_MIDDLE);
+        l.block(8, 31, 40, 28, 0xFFF2C878); l.p.disc(l.tx(28), l.ty(45), l.w * 8 / 100, 0xFFFFFFFF); l.lines(54, 32, 38, 4, 8); l.put("Sports day", 8, 70, 80, SANS_BOLD, P_INK, AT_LEFT); l.lines(8, 76, 84, 4, 8); return true;
+    }
+    if (name == "Water bill") { l.heading("Bay Water", 0xFF1F7EA0); l.put("To pay", 9, 42, 80, SANS, P_SOFT, AT_LEFT); l.put("$84.20", 9, 62, 200, SANS_BOLD, P_INK, AT_LEFT); l.put("By 9 January", 9, 75, 80, SANS, P_INK, AT_LEFT); return true; }
+    if (name == "Receipt, paint") { l.put("Hardware shop", 50, 16, 96, SANS_BOLD, P_INK, AT_MIDDLE); l.rows("Sea blue, 4 L||$62.00;Brush, 50 mm||$11.50;Tape||$6.00;Total||$79.50", 32, 14, 50); return true; }
+    return false;
+}
+
+void colours(Pen p, int X, int Y, int W, int H) {
+    for (int i = 0; i < 6; i += 1) {
+        int c = 0xFF7FA08C; string s = "Sage"; int ink = 0xFFFFFFFF;
+        if (i == 1) { c = 0xFFE0C27A; s = "Straw"; ink = P_INK; } if (i == 2) { c = 0xFFB9573C; s = "Brick"; } if (i == 3) { c = 0xFF2F5D73; s = "Deep sea"; }
+        if (i == 4) { c = 0xFFE4E7E1; s = "Sailcloth"; ink = P_INK; } if (i == 5) { c = 0xFF8C6A86; s = "Heather"; }
+        int l = X + W * (i % 3) / 3; int t = Y + H * (i / 3) / 2;
+        p.area_t(l, t, W * (i % 3 + 1) / 3 - (l - X), H / 2 + H % 2, c);
+        Leaf k = new Leaf{p: p, x: l, y: t, w: W / 3}; k.put(s, 10, H * 50 / k.w - 8, 170, SANS_BOLD, ink, AT_LEFT);
+    }
+}
+
+void sound(Pen p, string name, int X, int Y, int W, int H) {
+    p.area_t(X, Y, W, H, 0xFF17414F);
+    string long_ = "0:04"; int turn = 47; if (name == "Fog signal") { long_ = "0:31"; turn = 9; }
+    int mid = Y + H * 44 / 100;
+    for (int i = 0; i < 30; i += 1) {
+        int k = 30 - i; if (name == "Fog signal") { k = int_min(i + 6, 30 - i); }
+        int tall = H * (6 + (sin_deg(i * turn + 40) + 4096) * k / 4096) / 100; int c = 0xFF8CC3CC; if (i < 9) { c = 0xFFF2C878; }
+        p.area_t(X + W / 12 + i * W * 28 / 1000, mid - tall / 2, W * 15 / 1000, tall, c);
+    }
+    Leaf l = new Leaf{p: p, x: X, y: Y, w: W}; l.put(long_, 92, H * 88 / W, 82, SANS_BOLD, 0xFFFFFFFF, AT_RIGHT);
+    p.fill(shape("M 0 0 L 9 5 L 0 10 Z", X + W / 12, Y + H * 78 / 100, W * 9 / 10), 0xFFFFFFFF);
+}

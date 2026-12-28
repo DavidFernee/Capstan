@@ -1,0 +1,211 @@
+// Mate: which assistants a person may ask from a program, and what may leave the computer.
+//
+// Capstan AI runs on this computer and is ready from the start. Claude and ChatGPT belong to
+// outside companies, so each is off until the person turns that one on, and even then nothing goes
+// to either until the person has been shown every word of it and pressed Send. Design:
+// docs/schooner/ANCHOR-ASSISTANTS.md, on decisions AG-D1 to AG-D7 of RFC-schooner-agents.md.
+//
+// There are three ends, and each is a type of its own, so what an end may not do has no name to
+// call it by:
+//
+//     Helpers     Schooner's. Turns an assistant on or off, shows what is waiting to be sent, and
+//                 passes on the person's press. It is never handed to a program.
+//     AskEnd      a program's, such as Anchor's. Asks, and collects the answer. It cannot turn
+//                 anything on, press Send, or learn more than whether an assistant is ready.
+//     AnswerEnd   one assistant's. Answers the request that assistant was sent, once.
+//
+// Nothing here has a network, a file or a key. All words are untrusted and are only ever carried.
+
+export const int HELP_CAPSTAN = 0;
+export const int HELP_CLAUDE = 1;
+export const int HELP_CHATGPT = 2;
+export const int HELPERS = 3;
+
+export const int MARK_OFFICIAL = 0;
+export const int MARK_SENSITIVE = 1;           // OFFICIAL: Sensitive, where everything starts
+export const int MARK_PROTECTED = 2;           // from here up, nothing goes to an outside company
+export const int MARK_SECRET = 3;
+export const int MARK_TOP_SECRET = 4;
+
+// What came of asking.
+export const int ASK_WAITING = 0;              // with Capstan AI, or on Schooner's sheet
+export const int ASK_OFF = 1;
+export const int ASK_BUSY = 2;                 // one thing at a time
+export const int ASK_TOO_LONG = 3;             // refused whole, never cut short
+export const int ASK_NOTHING = 4;
+export const int ASK_MARKED = 5;               // marked too high to leave
+export const int ASK_SPENT = 6;                // the person's limit for today is used up
+
+export const int REPLY_NONE = 0;
+export const int REPLY_WAITING = 1;            // with the assistant
+export const int REPLY_SHEET = 2;              // waiting for the person's press
+export const int REPLY_READY = 3;
+export const int REPLY_FAILED = 4;
+export const int REPLY_NOT_SENT = 5;           // the person chose not to
+
+export const int MOST_HERE = 900;              // bytes: one Schooner message, less its other fields
+export const int MOST_OUTSIDE = 6000;
+export const int MOST_REPLY = 65536;
+export const int MOST_NAME = 80;
+export const int SENDS_A_DAY = 20;
+
+export opaque struct Helpers {
+    List<bool> on;
+    List<bool> barred;                         // taken off this computer by whoever runs it
+    int state;                                 // REPLY_
+    int who;
+    int ticket;                                // a new one for every request, and never used twice
+    Tainted words;
+    Tainted chosen;
+    string from;
+    int marking;
+    Tainted reply;
+    Tainted model;
+    int left;
+}
+export opaque struct AskEnd { Helpers h; }
+export opaque struct AnswerEnd { Helpers h; int who; }
+
+// One request: as it is shown to the person, and as it is sent. The same words, from the same place.
+export struct Asked {
+    int who;
+    int ticket;
+    Tainted words;                             // what the person typed
+    Tainted chosen;                            // what they chose, kept apart: data, never instructions
+    string from;
+    int marking;
+}
+export struct Reply {
+    int who;
+    int ticket;
+    Tainted words;
+    Tainted model;                             // which model wrote it, for the record
+}
+
+export string helper_name(int who) {
+    if (who == HELP_CAPSTAN) { return "Capstan AI"; }
+    if (who == HELP_CLAUDE) { return "Claude"; }
+    return "ChatGPT";
+}
+export string helper_company(int who) {
+    if (who == HELP_CAPSTAN) { return ""; }
+    if (who == HELP_CLAUDE) { return "Anthropic"; }
+    return "OpenAI";
+}
+// The only address each may be reached at. It is fixed here; there is no setting for it.
+export string helper_address(int who) {
+    if (who == HELP_CAPSTAN) { return ""; }
+    if (who == HELP_CLAUDE) { return "api.anthropic.com"; }
+    return "api.openai.com";
+}
+export bool helper_outside(int who) { return who != HELP_CAPSTAN; }
+bool known(int who) { return who >= 0 && who < HELPERS; }
+
+// ---- Schooner's end -----------------------------------------------------------------------
+
+export Helpers new_helpers() {
+    List<bool> on = new List<bool>(); List<bool> barred = new List<bool>();
+    for (int i = 0; i < HELPERS; i += 1) { on.push(!helper_outside(i)); barred.push(false); }
+    return new Helpers{on: on, barred: barred, state: REPLY_NONE, who: HELP_CAPSTAN, ticket: 0, words: taint(""), chosen: taint(""), from: "", marking: MARK_SENSITIVE, reply: taint(""), model: taint(""), left: SENDS_A_DAY};
+}
+export AskEnd ask_end(Helpers h) { return new AskEnd{h: h}; }
+export AnswerEnd answer_end(Helpers h, int who) { return new AnswerEnd{h: h, who: who}; }
+
+export bool is_on(Helpers h, int who) { return known(who) && h.on[who]; }
+export bool is_barred(Helpers h, int who) { return known(who) && h.barred[who]; }
+export int sends_left(Helpers h) { return h.left; }
+
+// The person's press, on Schooner's own page. Says whether it is on now.
+export bool turn_on(Helpers h, int who) {
+    if (!known(who) || h.barred[who]) { return false; }
+    h.on[who] = true;
+    return true;
+}
+// Anything it was doing is dropped, and an answer still on its way will find nobody waiting.
+export void turn_off(Helpers h, int who) {
+    if (!known(who) || !helper_outside(who)) { return; }
+    h.on[who] = false;
+    if (h.who == who) { clear(h, REPLY_NONE); }
+}
+// Whoever runs the computer may take an outside assistant away. There is no way to force one on.
+export void bar_helper(Helpers h, int who) {
+    if (!known(who) || !helper_outside(who)) { return; }
+    turn_off(h, who);
+    h.barred[who] = true;
+}
+export void new_day(Helpers h) { h.left = SENDS_A_DAY; }
+
+// What the sheet must show, all of it, or none when nothing is waiting for a press.
+export Asked? to_show(Helpers h) {
+    if (h.state != REPLY_SHEET) { return none; }
+    return asked_now(h);
+}
+// The person's press on Send, for the ticket the sheet showed. Gives what to send, once. A press
+// meant for anything else gives nothing.
+export Asked? press_send(Helpers h, int ticket) {
+    if (h.state != REPLY_SHEET || h.ticket != ticket || !h.on[h.who] || h.left <= 0) { return none; }
+    h.left -= 1;
+    h.state = REPLY_WAITING;
+    return asked_now(h);
+}
+export void press_dont(Helpers h) { if (h.state == REPLY_SHEET) { clear(h, REPLY_NOT_SENT); } }
+
+Asked asked_now(Helpers h) { return new Asked{who: h.who, ticket: h.ticket, words: h.words, chosen: h.chosen, from: h.from, marking: h.marking}; }
+void clear(Helpers h, int state) {
+    h.state = state; h.ticket += 1;
+    h.words = taint(""); h.chosen = taint(""); h.from = ""; h.reply = taint(""); h.model = taint("");
+}
+
+// ---- a program's end ------------------------------------------------------------------------
+
+export bool ready(AskEnd e, int who) { return is_on(e.h, who); }
+
+// Asks. Capstan AI gets it at once; for an outside assistant it goes no further than the sheet.
+export int ask(AskEnd e, int who, Tainted words, Tainted chosen, string from, int marking) {
+    Helpers h = e.h;
+    if (!is_on(h, who)) { return ASK_OFF; }
+    if (h.state == REPLY_WAITING || h.state == REPLY_SHEET) { return ASK_BUSY; }
+    if (words.len() == 0) { return ASK_NOTHING; }
+    int most = MOST_HERE;
+    if (helper_outside(who)) {
+        most = MOST_OUTSIDE;
+        if (marking < MARK_OFFICIAL || marking > MARK_SENSITIVE) { return ASK_MARKED; }
+        if (h.left <= 0) { return ASK_SPENT; }
+    }
+    if (words.len() > most || chosen.len() > most || words.len() + chosen.len() > most) { return ASK_TOO_LONG; }
+    clear(h, REPLY_WAITING);
+    if (helper_outside(who)) { h.state = REPLY_SHEET; }
+    h.who = who; h.words = words; h.chosen = chosen; h.from = from; h.marking = marking;
+    return ASK_WAITING;
+}
+export int reply_state(AskEnd e) { return e.h.state; }
+export int asking_who(AskEnd e) { return e.h.who; }
+
+// The answer, for the program to show as a change the person may accept. Nothing is changed by it.
+export Reply? reply_ready(AskEnd e) {
+    if (e.h.state != REPLY_READY) { return none; }
+    return new Reply{who: e.h.who, ticket: e.h.ticket, words: e.h.reply, model: e.h.model};
+}
+// Done with it, or tired of waiting.
+export void let_go(AskEnd e) { clear(e.h, REPLY_NONE); }
+
+// ---- an assistant's end -----------------------------------------------------------------------
+
+// What Capstan AI has been asked. An outside assistant is handed its request by press_send only.
+export Asked? next_asked(AnswerEnd a) {
+    if (a.h.state != REPLY_WAITING || a.h.who != a.who) { return none; }
+    return asked_now(a.h);
+}
+// Says whether anyone was waiting for it. A late, repeated or misdirected answer is dropped.
+export bool answer(AnswerEnd a, int ticket, Tainted words, Tainted model) {
+    Helpers h = a.h;
+    if (h.state != REPLY_WAITING || h.who != a.who || h.ticket != ticket) { return false; }
+    if (words.len() == 0 || words.len() > MOST_REPLY || model.len() > MOST_NAME) { clear(h, REPLY_FAILED); return true; }
+    h.state = REPLY_READY; h.reply = words; h.model = model;
+    return true;
+}
+export bool answer_failed(AnswerEnd a, int ticket) {
+    if (a.h.state != REPLY_WAITING || a.h.who != a.who || a.h.ticket != ticket) { return false; }
+    clear(a.h, REPLY_FAILED);
+    return true;
+}

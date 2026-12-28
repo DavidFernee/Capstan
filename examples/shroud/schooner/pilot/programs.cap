@@ -1,0 +1,101 @@
+// Three programs, each drawing only what it has been given. What a program shows when it
+// holds nothing is as much a part of the design as what it shows when it does.
+
+export void nothing_yet(Screen s, Win v, string head, string line, string ask, int prog) {
+    int mid = v.w / 2; int y = BAND + (v.h - BAND) / 2 - 70;
+    s.mark(prog, mid - 36, y - 48, 72);
+    s.p.say(head, mid, y + 58, SANS_BOLD, 200, NAVY, AT_MIDDLE);
+    s.p.say(line, mid, y + 84, SANS, 146, GREY, AT_MIDDLE);
+    s.button(ask, mid - 110, y + 106, 220, 42, NAVY, WHITE, ACT_ASK, prog);
+}
+
+export void draw_letters(Screen s) {
+    Desk d = s.d; Win v = d.wins[AT_LETTERS];
+    s.start(v.w, v.h);
+    s.band(AT_LETTERS, level_name(s.d.level));
+    int x = 40; if (d.narrow()) { x = 18; }
+    int room = v.w - 2 * x;
+    s.p.say("To Sam Okafor", x, BAND + 40, SANS_BOLD, 190, NAVY, AT_LEFT);
+    s.p.say("Goes sealed, by Aldis. Only Sam can open it.", x, BAND + 62, SANS, 136, GREY, AT_LEFT);
+    // Letters go by Aldis, so its rule holds here too: a stranger's letter can't arrive.
+    if (room > 560) { shield(s.p, x + room - 158, BAND + 34, 0xFF1C7550); s.fitting(s.of("Trusted people only"), x + room - 132, BAND + 49, 132, SANS_BOLD, 132, 0xFF1C7550); }
+    s.p.area(x, BAND + 78, room, 1, RULE);
+    int foot = v.h - 78;
+    if (d.letter_has >= 0) { foot -= 62; }
+    // The letter itself: whatever was typed, only ever drawn.
+    int y = BAND + 112;
+    List<Tainted int> cps = utf8_decode(tainted_bytes(d.letter));
+    List<Tainted int> lines = wrap_lines(s.fonts[PROSE], tenths(letter_size(d)), cps, pts(room));
+    s.within(0, BAND + 80, v.w, foot - BAND - 80);
+    Tainted int caret = clamp_in(d.letter_caret, 0, cps.len());
+    for (int i = 0; i + 1 < lines.len(); i += 2) {
+        int at = y + (i / 2) * letter_lead();
+        s.typed(cps, lines[i], lines[i + 1], x, at, PROSE, letter_size(d), 0xFF14242B);
+        Tainted bool last = i + 3 >= lines.len();
+        Tainted bool here = d.letter_caret >= 0 && caret >= lines[i] && (last || caret < lines[i + 2]);
+        if (here) {
+            Tainted int cx = pts(x) + text_width(s.fonts[PROSE], tenths(letter_size(d)), cps, lines[i], caret);
+            quick_rect(s.p.cv, rect(cx, pts(at - 17), 3 * FX, pts(22)), 0xFFC2541E);
+        }
+    }
+    s.without();
+    s.spot(x, BAND + 88, room, foot - BAND - 92, ACT_FOUND, 2, "The letter", false);
+    if (d.letter_has >= 0) {
+        Item it = d.items[d.letter_has];
+        s.p.rounded(x, foot + 2, room, 54, 8, CHOSEN);
+        s.likeness(d.letter_has, x + 7, foot + 9, 50, 40);
+        s.fitting(taint(it.t.name), x + 68, foot + 26, room - 180, SANS_BOLD, 146, NAVY);
+        s.fit("Letters can read it until you close the letter", x + 68, foot + 44, room - 160, SANS, 126, GREY);
+        s.ring_button("Take off", "Take it off the letter", x + room - 86, foot + 15, 76, 28, RUST, ACT_DROP, 0);
+    }
+    string ask = "Attach something"; if (d.letter_has >= 0) { ask = "Attach another instead"; }
+    s.button(ask, x, v.h - 60, 200, 40, NAVY, WHITE, ACT_ASK, AT_LETTERS);
+}
+export int letter_size(Desk d) { return 190; }
+export int letter_lead() { return 28; }
+
+export void draw_drafting(Screen s) {
+    Desk d = s.d; Win v = d.wins[AT_DRAFTING];
+    s.start(v.w, v.h);
+    s.band(AT_DRAFTING, level_name(s.d.level));
+    if (!d.holds(AT_DRAFTING, d.drawing)) {
+        nothing_yet(s, v, "Drafting can’t see any drawing", "It opens only what you hand it.", "Open a drawing", AT_DRAFTING);
+        return;
+    }
+    int x = 24; if (d.narrow()) { x = 12; }
+    int top = BAND + 56;
+    s.p.saying(taint(d.items[d.drawing].t.name), x, BAND + 36, SANS_BOLD, 200, NAVY, AT_LEFT);
+    bool may = d.may_change(AT_DRAFTING, d.drawing);
+    int w = v.w - 2 * x; int h = v.h - top - 66;
+    if (d.drawing == 0) { s.kitchen(x, top, w, h, 1); } else { s.likeness(d.drawing, x, top, w, h); }
+    s.p.outline(x, top, w, h, 0, 8, 0xFFB4C3C2);
+    int m = int_min(w, h) / 9;
+    int beside = w; if (!d.narrow()) { beside = w - 244; }
+    if (may && d.drawing != 0) { s.fit("You let Drafting read and change this", x, v.h - 26, w, SANS, 142, GREY); }
+    else if (may) {
+        s.fit("Press along the bench to move the sink", x, v.h - 26, beside, SANS, 142, GREY);
+        // Nine places the sink can go.
+        int l = x + m; int run = (w - 2 * m) * 62 / 100; int deep = (h - 2 * m) / 6;
+        for (int i = 0; i < 9; i += 1) { s.spotting(l + run * i / 9, top + m, run / 9, deep, ACT_SINK, 12 + i * 95 / 10, s.one("Put the sink at place {0} of 9", counted(i + 1)), int_abs(d.sink - 12 - i * 95 / 10) < 5); }
+        if (!d.narrow()) { s.button("Move it under the window", v.w - x - 230, v.h - 50, 230, 36, NAVY, WHITE, ACT_SINK, 50); }
+    } else {
+        s.fit("You let Drafting read this, not change it", x, v.h - 26, beside, SANS_BOLD, 142, RUST);
+        if (!d.narrow()) { s.button("Ask to change it", v.w - x - 180, v.h - 50, 180, 36, NAVY, WHITE, ACT_ASK, AT_DRAFTING); }
+    }
+}
+
+export void draw_photos(Screen s) {
+    Desk d = s.d; Win v = d.wins[AT_PHOTOS];
+    s.start(v.w, v.h);
+    s.band(AT_PHOTOS, level_name(s.d.level));
+    if (d.photo < 0) {
+        nothing_yet(s, v, "Photographs has none of yours", "It sees one when you choose one.", "Choose a photograph", AT_PHOTOS);
+        return;
+    }
+    Item it = d.items[d.photo];
+    int h = v.h - BAND - 68;
+    s.likeness(d.photo, 0, BAND, v.w, h);
+    s.fitting(taint(it.t.name), 22, v.h - 36, v.w - 240, SANS_BOLD, 170, NAVY);
+    s.fit("Until you close Photographs", 22, v.h - 17, v.w - 240, SANS, 130, GREY);
+    s.button("Choose another", v.w - 182, v.h - 54, 160, 40, NAVY, WHITE, ACT_ASK, AT_PHOTOS);
+}

@@ -1,0 +1,264 @@
+// What whoever shows the screens calls: a web page now, Schooner's display later. Nothing
+// here, or in any file beside it, knows which.
+//
+// Ask layers() for the layers, back to front, and draw() for each one that has changed. A
+// drawn layer is a Pixmap: rows from the top left with nothing between them, 0xAARRGGBB,
+// colour already multiplied by alpha. Tell it what happens with press, type, move and roll.
+
+export const int LAYER_CLOCK = 10;         // 0 to 5 are the programs' windows
+export const int LAYER_CARRY = 11;
+export const int LAYER_FACT = 12;
+export const int LAYER_SHELF = 13;
+export const int LAYER_RAIL = 14;
+export const int LAYER_SHEET = 15;
+
+export struct Layer {
+    int id;
+    int x;
+    int y;
+    int w;
+    int h;
+    bool changed;
+    bool band;          // of a window: nothing has changed but its band, the top BAND points
+    int from;           // only rows `from` up to `to` have changed, in points from the layer's top; the rest is as last drawn
+    int to;
+}
+
+export const int THUMB_W = 400 * DOTS;
+export const int THUMB_H = 250 * DOTS;
+
+// The screen, w by h points, with one place to draw that every layer shares. `most` is the
+// points in the largest layer that will be asked for: the largest window or sheet. The fonts
+// come as bytes, so whoever calls can read them or have them built in. So do
+// Aldis's sample faces, FACES_W by FACES_H dots of red, green and blue; without them, initials.
+export Screen? open_screen(int w, int h, int most, Tainted sans, Tainted bold, Tainted prose, Tainted faces) {
+    List<Font> fonts = new List<Font>();
+    if (let f = font_load(sans)) { fonts.push(f); }
+    if (let f = font_load(bold)) { fonts.push(f); }
+    if (let f = font_load(prose)) { fonts.push(f); }
+    if (fonts.len() != 3) { return none; }
+    // The harbours, small, stand for themselves in the sheet and are the photographs.
+    List<Pixmap> prints = new List<Pixmap>();
+    for (int i = 0; i < HARBOURS; i += 1) { prints.push(harbour(i, THUMB_W, THUMB_H, 71 * DOTS)); }
+    prints.push(blank(1, 1));               // where the lighthouse keeper goes, if there is one
+    Pixmap one = blank(1, 1);
+    Screen s = new Screen{d: new_desk(w, h), fonts: fonts, dots: new List<Tainted int>(most * DOTS * DOTS, 0), p: new Pen{cv: new_canvas(one), fonts: fonts, words: plain_words()}, spots: new List<Spot>(), lo: 0, hi: 0, part: none, prints: prints, photos: new List<Pixmap>(), faces: faces_from(faces),
+        easel: new List<Tainted int>(KEEP_SIZE * KEEP_SIZE * DOTS * DOTS, 0), kept: new List<Tainted int>(KEEP * KEEP_SIZE * KEEP_SIZE * DOTS * DOTS, 0), kept_as: new List<int>(KEEP, -1), keep_next: 0,
+        shelf: upper_shelf(), below: new List<Desk>(), sitting: 0};
+    return s;
+}
+
+// Letters all of one width, for Anchor's code. Without them it uses the ordinary ones.
+export void add_code_font(Screen s, Tainted font) { code_font(s, font); s.d.stale_all(); }
+
+// Offers a language pack, a file as ../words.cap describes. One that is wrong in any way is not taken: the answer says
+// why, or nothing if all is well. Give it only packs that came with the system. `speak` chooses one: 0 is
+// English, and those taken follow in their order; `speaking` says which is chosen, by its code.
+export string add_language(Screen s, Tainted pack) {
+    WordsRead r = read_words(pack);
+    if (let w = r.words) {
+        if (s.d.packs.len() >= MOST_PACKS) { return "there are too many"; }
+        for (int i = 0; i < s.d.packs.len(); i += 1) { if (s.d.packs[i].code == w.code || s.d.packs[i].name == w.name) { return "there is one for that language already"; } }
+        s.d.packs.push(w); s.d.sheet_dirty = true; return "";
+    }
+    return r.wrong;
+}
+export void speak(Screen s, int n) { s.d.speak(n - 1); }
+export Tainted speaking(Screen s) { return s.d.words.code; }
+// What the display itself has to say, in the same language: a file that was too big (0), or couldn't be shown (1).
+export Tainted display_says(Screen s, int k) {
+    if (k == 0) { return s.d.words.of("Please choose an animation under 80 MB"); }
+    return s.d.words.of("That file could not be read as a picture or an animation");
+}
+
+// What each layer other than a window shows, and so which of them a change means. It stands until the layer is drawn.
+void note_due(Desk d) {
+    if (d.home_dirty) { d.due[0] = true; d.due[1] = true; d.due[2] = true; }
+    if (d.fact_dirty) { d.due[2] = true; }
+    if (d.time_dirty) { d.due[0] = true; d.due[4] = true; }
+    if (d.cards_dirty) { d.due[1] = true; }
+    if (d.shelf_dirty) { d.due[3] = true; }
+    if (d.rail_dirty) { d.due[4] = true; }
+    if (d.sheet_dirty) { d.due[5] = true; d.sheet_from = 0; d.sheet_to = ALL_ROWS; }
+    d.fact_dirty = false; d.home_dirty = false; d.time_dirty = false; d.cards_dirty = false; d.shelf_dirty = false; d.rail_dirty = false; d.sheet_dirty = false;
+}
+
+export List<Layer> layers(Screen s) {
+    Desk d = s.d; note_due(d);
+    List<Layer> l = new List<Layer>(); int all = ALL_ROWS;
+    int foot = d.h - SHELF_H - 6;
+    if (d.narrow()) { foot = d.h - SHELF_H + 2; }
+    l.push(new Layer{id: LAYER_CLOCK, x: 0, y: RAIL_H, w: clock_w(d), h: clock_h(d), changed: d.due[0], band: false, from: 0, to: all});
+    int cx = 40; if (d.narrow()) { cx = 12; }
+    if (d.cards() > 0) { l.push(new Layer{id: LAYER_CARRY, x: cx - card_margin(d), y: foot - carry_h(d) - 14, w: carry_w(d), h: carry_h(d), changed: d.due[1], band: false, from: 0, to: all}); }
+    if (d.fact_on && fact_fits(d, foot)) { l.push(new Layer{id: LAYER_FACT, x: cx - card_margin(d), y: fact_y(d) - card_margin(d), w: fact_w(d), h: fact_h(d), changed: d.due[2], band: false, from: 0, to: all}); }
+    for (int i = 0; i < d.order.len(); i += 1) {
+        Win v = d.wins[d.order[i]];
+        bool band = v.band_front != (d.front() == d.order[i]);
+        if (v.up && !v.hidden) { l.push(new Layer{id: d.order[i], x: v.x, y: v.y, w: v.w, h: v.h, changed: v.dirty || band, band: band && !v.dirty, from: 0, to: all}); }
+    }
+    l.push(new Layer{id: LAYER_SHELF, x: (d.w - shelf_w(d)) / 2, y: d.h - SHELF_H, w: shelf_w(d), h: SHELF_H, changed: d.due[3], band: false, from: 0, to: all});
+    // The menu hangs under its own button; the other sheets, in the middle.
+    int sx = (d.w - sheet_w(d)) / 2; if (d.sheet == SHEET_MENU) { sx = int_min(12, sx); }
+    if (d.sheet != SHEET_NONE) { l.push(new Layer{id: LAYER_SHEET, x: sx, y: RAIL_H - 2, w: sheet_w(d), h: sheet_h(d), changed: d.due[5], band: false, from: d.sheet_from, to: d.sheet_to}); }
+    l.push(new Layer{id: LAYER_RAIL, x: 0, y: 0, w: d.w, h: RAIL_H, changed: d.due[4], band: false, from: 0, to: all});
+    for (int i = 0; i < l.len(); i += 1) {
+        Layer a = l[i]; if (a.band) { a.to = BAND; }
+        a.to = clamp(a.to, 0, a.h); a.from = clamp(a.from, 0, a.to); if (!a.changed) { a.from = 0; a.to = 0; }
+    }
+    return l;
+}
+
+// The layers, back to front. One that isn't marked as changed looks as it did when it was last drawn, also a window
+// that has been closed since: keep what was drawn, and show it again. One that is marked is the same outside its rows `from`
+// up to `to`, if its size is the same; whoever hadn't finished drawing it adds what was left. What can be pressed on it may
+// have changed anywhere: a drawing of no height is enough to ask. fresh_test.sh checks all this.
+//
+// Draws one layer, which then no longer counts as changed. Its picture is s.p.cv.pm and what can be pressed on it is s.spots,
+// until the next is drawn.
+export void draw(Screen s, int id) { draw_only(s, id); drawn(s, id); }
+void draw_only(Screen s, int id) {
+    if (id == LAYER_CLOCK) { draw_clock(s); }
+    if (id == LAYER_CARRY) { draw_carry(s); }
+    if (id == LAYER_FACT) { draw_fact(s); }
+    if (id == LAYER_SHELF) { draw_shelf(s); }
+    if (id == LAYER_RAIL) { draw_rail(s); }
+    if (id == LAYER_SHEET) { draw_sheet(s); }
+    if (id == AT_FILES) { draw_files(s); }
+    if (id == AT_ALDIS) { draw_aldis(s); }
+    if (id == AT_LETTERS) { draw_letters(s); }
+    if (id == AT_DRAFTING) { draw_drafting(s); }
+    if (id == AT_PHOTOS) { draw_photos(s); }
+    if (id == AT_ANCHOR) { draw_anchor(s); }
+}
+// Says that a layer no longer counts as changed. draw() does by itself. Whoever draws one in parts, with draw_part(), can
+// say it as soon as the first is drawn: if anything changes before the last one is, the layer counts as changed again.
+export void drawn(Screen s, int id) {
+    if (id >= 0 && id < PROGRAMS) { s.d.wins[id].dirty = false; s.d.wins[id].band_front = s.d.front() == id; }
+    if (id >= LAYER_CLOCK) { s.d.due[id - LAYER_CLOCK] = false; }
+}
+// A window or a sheet before there is anything in it, to show at once while the rest is drawn. It still counts as changed.
+export void draw_frame(Screen s, int id) {
+    if (id >= 0 && id < PROGRAMS) { Win v = s.d.wins[id]; s.start(v.w, v.h); s.band(id, ""); }
+    if (id == LAYER_SHEET) { white_base(s, sheet_w(s.d), sheet_h(s.d)); }
+}
+// Draws only what lies in one box of a layer, in points from its corner, which is much quicker. The rest of s.p.cv.pm is
+// then no picture of anything. The layer still counts as changed until drawn() is called. Drawn in parts, it comes out as drawn at once.
+export void draw_part(Screen s, int id, int x, int y, int w, int h) {
+    s.part = rect(pts(x), pts(y), pts(w), pts(h));
+    draw_only(s, id);
+    s.part = none;
+}
+
+// Draws the band of a window as it looks in front, or behind others, whichever it is now: so that both can be kept. The
+// window need not be open. Nothing changes.
+export void draw_band(Screen s, int id, bool front) { if (id >= 0 && id < PROGRAMS) { draw_as(s, id, id, front, 0, 0, s.d.wins[id].w, BAND); } }
+// The same for a program's place on the shelf: a box of that layer.
+export void draw_place_as(Screen s, int id, bool front, int x, int y, int w, int h) { if (id >= 0 && id < PROGRAMS) { draw_as(s, LAYER_SHELF, id, front, x, y, w, h); } }
+void draw_as(Screen s, int layer, int id, bool front, int x, int y, int w, int h) {
+    Win v = s.d.wins[id]; List<int> order = s.d.order; bool up = v.up; bool hidden = v.hidden;
+    s.d.order = new List<int>();
+    if (front) { s.d.order.push(id); v.up = true; v.hidden = false; }
+    draw_part(s, layer, x, y, w, h);
+    s.d.order = order; v.up = up; v.hidden = hidden;
+}
+
+// Draws lines y to y + h of the menu, or another sheet, while it isn't up, for no reason but that the fonts keep each letter
+// they have drawn: the first time it is asked for, it comes as quickly as the second. Nothing on any layer changes.
+export void draw_ahead(Screen s, int sheet, int y, int h) {
+    if (sheet != SHEET_MENU && sheet != SHEET_PICTURE) { return; }
+    int was = s.d.sheet; s.d.sheet = sheet;
+    draw_part(s, LAYER_SHEET, 0, y, 4000, h);
+    if (sheet == SHEET_MENU) {
+        // And what typing in it brings, which is in other sizes.
+        Halyard k = s.d.line; Halyard one = new_halyard(); one.find = taint("e"); s.d.line = one;
+        draw_part(s, LAYER_SHEET, 0, y, 4000, h);
+        s.d.line = k;
+    }
+    s.d.sheet = was;
+}
+
+// The page today's fact comes from. ACT_FACT_OPEN asks whoever shows the screens to open it in the browser; nothing else does.
+export string fact_source(Screen s) { return ship_fact(s.d.date).at; }
+
+export void press(Screen s, int act, int n) { s.d.act(act, n); if (s.d.go >= 0) { sign_in(s, s.d.go); } }
+
+// Signs in at a level, or leaves for the one below. A higher sign-in is a desk of its own: what is open below isn't told, and goes on
+// as it was. Leaving ends it, with all that was opened there. (The rules: docs/schooner/RFC-schooner-file-visibility.md, #1477. Who it is
+// isn't checked: this is a pilot.)
+void sign_in(Screen s, int level) {
+    Desk d = s.d; d.go = -1;
+    if (level < d.level && s.below.len() > 0) {
+        Desk low = s.below[0]; s.below = new List<Desk>(); machine_facts(d, low); s.d = low; s.sitting += 1; return;
+    }
+    // One answer, whether somebody isn't cleared for it or the computer isn't made for it.
+    if (level != LEVEL_P || d.level != LEVEL_OS) { d.refused = true; d.sheet_dirty = true; return; }
+    d.lower_sheet(); s.below.push(d); s.d = desk_above(d, s.shelf); s.sitting += 1;
+}
+// Changes whenever somebody signs in at another level or leaves it. Whoever shows the screens must then forget every picture it keeps,
+// closed windows too, before it shows anything: they are of another level.
+export int sitting(Screen s) { return s.sitting; }
+export void screen_size(Screen s, int w, int h) { s.d.size(w, h); }
+export void move(Screen s, int prog, int x, int y) { if (prog >= 0 && prog < PROGRAMS) { s.d.move(prog, x, y); } }
+export void roll(Screen s, int prog, int x, int by) { if (prog == LAYER_SHEET && s.d.sheet == SHEET_MENU) { menu_roll(s.d, by); return; } s.d.roll(prog, x, by); }
+// Call every tenth of a second or so while it answers true: something is being sent or asked.
+export bool later(Screen s) { bool more = talk_later(s.d); return anchor_later(s.d) || more; }
+export void put_time(Screen s, int minutes, int weekday, int date, int month) {
+    if (date != s.d.date) { s.d.fact_dirty = true; }
+    s.d.minutes = clamp(minutes, 0, 1439);
+    s.d.weekday = clamp(weekday, 0, 6); s.d.date = clamp(date, 1, 31); s.d.month = clamp(month, 0, 11);
+    s.d.time_dirty = true;
+    if (s.d.talk.call >= 0) { s.d.wins[AT_ALDIS].dirty = true; }
+}
+// What was typed into the box to find something (1), the letter (2), a message (3), what to ask an
+// assistant (4), a picture (5), in the menu (7), who an invitation is for (8) or somebody else's invitation (9).
+export void type(Screen s, int where, Tainted words, int caret) {
+    if (words.len() > 4000) { return; }
+    if (where == 1) { s.d.find = words; s.d.find_caret = caret; s.d.scroll = 0; s.d.wins[AT_FILES].dirty = true; }
+    if (where == 2) { s.d.letter = words; s.d.letter_caret = caret; s.d.wins[AT_LETTERS].dirty = true; }
+    if (where == 5) { s.d.asked = words; s.d.asked_caret = caret; s.d.sheet_dirty = true; }
+    if (where == 7) { menu_typed(s.d, words, caret); }
+    if (where == 3) { s.d.talk.words = words; s.d.talk.caret = caret; s.d.wins[AT_ALDIS].dirty = true; }
+    if (where == 8 || where == 9) { if (words != s.d.talk.typed) { s.d.talk.refused = false; } s.d.talk.typed = words; s.d.talk.typed_caret = caret; s.d.wins[AT_ALDIS].dirty = true; }
+    if (where == 4) { s.d.work.words = words; s.d.work.caret = caret; s.d.wins[AT_ANCHOR].dirty = true; }
+}
+// What each holds now, for a screen that keeps its own copy while someone types.
+export Tainted words_in(Screen s, int where) {
+    if (where == 1) { return s.d.find; }
+    if (where == 2) { return s.d.letter; }
+    if (where == 4) { return s.d.work.words; }
+    if (where == 5) { return s.d.asked; }
+    if (where == 7) { return s.d.line.find; }
+    if (where == 8 || where == 9) { return s.d.talk.typed; }
+    return s.d.talk.words;
+}
+// What stands for harbour k in the sheet and among the photographs, once whoever shows the
+// screens has the picture itself.
+export void harbour_print(Screen s, int k, Pixmap small) {
+    if (small.w != THUMB_W || small.h != THUMB_H || k < 0 || k > AT_KEEPER) { return; }
+    if (k == AT_KEEPER) { s.d.keeper_ready = true; }
+    s.prints[k] = small; s.d.sheet_dirty = true; s.d.home_dirty = true; s.d.wins[AT_PHOTOS].dirty = true; s.d.wins[AT_FILES].dirty = true;
+}
+// The three photographs of the house, in their order, each THUMB_W by THUMB_H. Without them, simple drawings.
+export void photo_print(Screen s, Pixmap small) {
+    if (small.w != THUMB_W || small.h != THUMB_H || s.photos.len() >= PHOTOS) { return; }
+    s.photos.push(small); s.d.stale_all();
+}
+// The person's own picture, made small: it stands for itself in the sheet, and says whether
+// the clock needs dark figures. The full one goes straight to the screen.
+export void own_picture(Screen s, Pixmap small) {
+    if (small.w != THUMB_W || small.h != THUMB_H) { return; }
+    int sum = 0; Tainted int all = 0;
+    for (int y = 30; y < 170; y += 3) { for (int x = 16; x < 330; x += 3) {
+        Tainted int c = small.px[y * DOTS / 2 * THUMB_W + x * DOTS / 2];
+        all += (ch_r(c) * 54 + ch_g(c) * 183 + ch_b(c) * 19) >> 8; sum += 1;
+    } }
+    s.d.own_light = false;
+    if (all / sum > 150) { s.d.own_light = true; }
+    List<Pixmap> l = new List<Pixmap>();
+    for (int i = 0; i <= AT_KEEPER; i += 1) { l.push(s.prints[i]); }
+    l.push(small);
+    s.prints = l;
+    s.d.own_ready = true; s.d.picture = PICTURE_OWN;
+    s.d.home_dirty = true; s.d.sheet_dirty = true;
+}

@@ -1,0 +1,105 @@
+// Checks of living.cap: what a background may not say, and that nothing it may say stops the program.
+//   sh living_test.sh
+
+bool taken(string s) { if (let b = background_from(taint(s))) { return b.moves.len() >= 0; } return false; }
+
+int bad(string what, bool ok) { if (ok) { return 0; } println($"FAIL {what}"); return 1; }
+
+// One list drawn at one size, at several times, with pictures of a plain pattern.
+void drawn(string s, int w, int h) {
+    if (let b = background_from(taint(s))) {
+        Living l = living(b, w, h);
+        for (int i = 0; i < b.prints.len(); i += 1) {
+            List<Tainted int> r = print_room(l, i);
+            for (int j = 0; j < r.len(); j += 1) { r[j] = j % 3 * 2130706432 + j * 7 % 127 * 65793; }
+            print_settled(l, i);
+        }
+        Pixmap o = blank(w, h); int t = 0;
+        for (int i = 0; i < 4; i += 1) { living_all(l, o, t); t = t * 37 + 12345; }
+        l.calm = 200; living_all(l, o, 86400000);
+    }
+}
+
+// Whether a colour is within four of what was wanted.
+bool near_to(Tainted int got, int want) {
+    if (got < want - 4) { return false; } if (got > want + 4) { return false; }
+    return true;
+}
+
+// A figure of two rows and three columns, each picture one plain colour: the right one at the right
+// time and place, and nothing of the last one left, with a sky behind it and without.
+int figures() {
+    int n = 0;
+    for (int sky = 0; sky < 2; sky += 1) {
+        string s = "background 1\npicture 24 16 2\npicture 64 64 2\n"; if (sky == 1) { s = s + "sky 1 0 10\n"; }
+        if (let b = background_from(taint(s + "figure 0 3 2 1 0 100 200\n"))) {
+            Living l = living(b, 1280, 800); List<Tainted int> r = print_room(l, 0);
+            for (int y = 0; y < 16; y += 1) { for (int x = 0; x < 24; x += 1) { r[y * 24 + x] = 0xFF000000 | (200 << 16) | (90 << 8) | ((y / 8 * 3 + x / 8 + 1) * 40); if (y / 8 * 3 + x / 8 == 5) { r[y * 24 + x] = 0; } } }
+            List<Tainted int> behind = print_room(l, 1); for (int j = 0; j < behind.len(); j += 1) { behind[j] = 0xFF000000; }
+            print_settled(l, 0); print_settled(l, 1);
+            Pixmap o = blank(1280, 800); int x = 640; int y = l.hz - 200 * l.k / 1024; int above = l.hz - 310 * l.k / 1024;
+            for (int i = 0; i < 12; i += 1) {
+                living_all(l, o, i * 100 + 50); int want = (i % 6 + 1) * 40; int red = 200; int green = 90; if (i % 6 == 5) { want = 0; red = 0; green = 0; }
+                Tainted int got = o.px[y * 1280 + x]; n += bad($"red of figure {i}", near_to((got >> 16) & 255, red)); n += bad($"green of figure {i}", near_to((got >> 8) & 255, green));
+                n += bad($"figure {i}", near_to(o.px[y * 1280 + x] & 255, want)); n += bad($"above figure {i}", near_to(o.px[above * 1280 + x] & 255, 0));
+            }
+        } else { n += bad("the figure's list", false); }
+    }
+    return n;
+}
+
+int main() {
+    int n = figures();
+    string pic = "background 1\npicture 64 64 2\n";
+    n += bad("plain", taken(pic + "sky 0 44 80\n"));
+    n += bad("no first line", !taken("picture 64 64 2\nsky 0 44 80\n"));
+    n += bad("another number", !taken("background 2\npicture 64 64 2\n"));
+    n += bad("no line end", !taken(pic + "sky 0 44 80"));
+    n += bad("empty", !taken(""));
+    n += bad("unknown word", !taken(pic + "open 0 44 80\n"));
+    n += bad("blank line", !taken(pic + "\nsky 0 44 80\n"));
+    n += bad("a number too many", !taken(pic + "sky 0 44 80 1\n"));
+    n += bad("a number too few", !taken(pic + "sky 0 44\n"));
+    n += bad("two spaces", !taken(pic + "sky 0  44 80\n"));
+    n += bad("out of range", !taken(pic + "sky 0 44 901\n"));
+    n += bad("not whole", !taken(pic + "sky 0 4.4 80\n"));
+    n += bad("a leading nought", !taken(pic + "sky 0 044 80\n"));
+    n += bad("far too big a number", !taken(pic + "sky 0 99999999999999999999 80\n"));
+    n += bad("no such picture", !taken(pic + "sky 1 44 80\n"));
+    n += bad("a picture not yet named", !taken("background 1\nsky 0 44 80\npicture 64 64 2\n"));
+    n += bad("a picture too small", !taken("background 1\npicture 7 64 2\n"));
+    n += bad("too many dots", !taken("background 1\npicture 4000 3001 2\n"));
+    string many = "background 1\n"; for (int i = 0; i < 8; i += 1) { many = many + "picture 8 8 2\n"; }
+    n += bad("eight pictures", taken(many)); n += bad("nine pictures", !taken(many + "picture 8 8 2\n"));
+    many = "background 1\n"; for (int i = 0; i < 40; i += 1) { many = many + "stars 1\n"; }
+    n += bad("forty moves", taken(many)); n += bad("forty-one moves", !taken(many + "stars 1\n"));
+    n += bad("a light on nothing", !taken(pic + "light 0 0 9 255 255 255 900 1 0 0\n"));
+    n += bad("a light on the sky", !taken(pic + "sky 0 44 80\nlight 0 0 9 255 255 255 900 1 0 0\n"));
+    n += bad("one picture as sky and as shore", !taken(pic + "sky 0 44 80\nshore 0\n"));
+    n += bad("frames that don't fit", !taken(pic + "frames 0 5 1\n"));
+    n += bad("a figure", taken(pic + "figure 0 8 2 1 0 0 300\n")); n += bad("rows that don't divide", !taken(pic + "figure 0 8 3 1 0 0 300\n")); n += bad("columns that don't divide", !taken(pic + "figure 0 5 2 1 0 0 300\n"));
+    n += bad("more than 72 pictures", !taken("background 1\npicture 160 80 2\nfigure 0 10 8 1 0 0 300\n")); n += bad("a figure too small", !taken(pic + "figure 0 16 1 1 0 0 300\n"));
+    n += bad("one picture as sky and as a figure", !taken(pic + "sky 0 44 80\nfigure 0 1 1 1 0 0 300\n")); n += bad("a light on a figure", !taken(pic + "figure 0 1 1 1 0 0 300\nlight 0 0 9 255 255 255 900 1 0 0\n"));
+    n += bad("rain and snow", taken(pic + "rain 400 -60\nsnow 400\n")); n += bad("rain too steep", !taken(pic + "rain 9 61\n"));
+    n += bad("frames", taken(pic + "frames 0 8 1\n"));
+
+    // The least and the most of every number, on a wide screen, a tall one, a tiny one and Schooner's.
+    string least = "sea 0 0 0 0\nsky 0 0 10\nstars 0\nlight -1080 -200 1 0 0 0 0 0 0 -1\nshore 1\nafloat 1 -720 -720 1 10 0 0 2 0\nlight -1080 -200 1 0 0 0 0 0 0 5\n";
+    string most = "sea 255 255 255 200\nsky 0 200 900\nstars 400\nlight 1080 600 400 255 255 255 1000 60 60 -1\nshore 1\nafloat 1 720 720 300 200 60 60 60 40\nlight 1080 600 400 255 255 255 1000 60 60 5\n";
+    string mixed = "sea 9 9 9 200\nsky 0 200 10\nafloat 1 720 -720 300 200 60 60 2 40\nafloat 1 -720 720 1 200 60 60 2 40\nlight 1080 -200 400 255 0 255 1000 60 1 2\n";
+    List<string> rooms = new List<string>(); rooms.push("8 8 1"); rooms.push("8 8 8"); rooms.push("8 700 8"); rooms.push("1500 8 1"); rooms.push("640 400 2");
+    for (int i = 0; i < rooms.len(); i += 1) {
+        string head = "background 1\npicture " + rooms[i] + "\npicture " + rooms[i] + "\n";
+        n += bad("least", taken(head + least)); n += bad("most", taken(head + most)); n += bad("mixed", taken(head + mixed));
+        for (int q = 0; q < 4; q += 1) {
+            int w = 1280; int h = 800; if (q == 1) { w = 390; h = 844; } if (q == 2) { w = 8; h = 8; } if (q == 3) { w = 400; h = 100; }
+            drawn(head + least, w, h); drawn(head + most, w, h); drawn(head + mixed, w, h); drawn(head + "sky 0 200 10\nstars 400\nshore 1\nafloat 1 0 0 1 100 60 60 2 40\n", w, h);
+        }
+        println($"drawn {rooms[i]}");
+    }
+    string who = "background 1\npicture 72 64 2\n"; string edge = "sea 9 9 9 200\nfigure 0 9 8 1 -1080 -200 8\nfigure 0 1 1 50 1080 600 600\nfigure 0 9 8 1 0 0 600\nrain 400 60\nrain 400 -60\nsnow 400\n";
+    drawn(who + edge, 1280, 800); drawn(who + edge, 390, 844); drawn(who + edge, 8, 8); drawn(who + edge, 400, 100); drawn("background 1\npicture 4400 8 1\nfigure 0 1 1 1 0 0 600\n", 1280, 800); drawn("background 1\npicture 8 4400 8\nfigure 0 1 16 1 0 0 8\nrain 0 0\nsnow 0\n", 1280, 800);
+    drawn(pic + "frames 0 8 1\n", 1280, 800); drawn(pic + "frames 0 1 50\n", 390, 844);
+    if (n == 0) { println("every check passed"); }
+    return n;
+}

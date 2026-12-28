@@ -1,0 +1,68 @@
+// What is on the invented computer in these pictures. Every name and person is made up.
+//
+// Each thing carries what docs/schooner/RFC-schooner-files.md says no object can exist
+// without: a marking, a kind that has been checked, and where it came from.
+
+export const int FROM_HERE = 0;
+export const int FROM_PERSON = 1;
+export const int FROM_NET = 2;
+export const int FROM_STICK = 3;
+
+export const int KIND_PLAN = 0;
+export const int KIND_TABLE = 1;
+export const int KIND_LETTER = 2;
+export const int KIND_PHOTO = 3;
+export const int KIND_FILM = 4;
+export const int KIND_SOUND = 5;
+export const int KIND_LOCKER = 6;
+export const int KIND_CODE = 7;
+
+export struct Thing {
+    string name;
+    int kind;
+    int from;
+    string source;          // who or what sent it, as the storage service recorded it
+    string opens;           // the programs holding a capability to it
+    int days;               // since it was last opened
+}
+
+export string kind_word(int k) {
+    if (k == KIND_PLAN) { return "Drawing"; }
+    if (k == KIND_TABLE) { return "Table"; }
+    if (k == KIND_LETTER) { return "Document"; }
+    if (k == KIND_PHOTO) { return "Photograph"; }
+    if (k == KIND_FILM) { return "Film"; }
+    if (k == KIND_SOUND) { return "Sound"; }
+    if (k == KIND_CODE) { return "Code"; }
+    return "Locker";
+}
+
+export Tainted days_words(Words w, int d) {
+    if (d == 0) { return w.of("Today"); }
+    if (d == 1) { return w.of("Yesterday"); }
+    return w.one("{0} days ago", counted(d));
+}
+
+void stow(List<Thing> l, string name, int kind, int from, string source, string opens, int days) {
+    l.push(new Thing{name: name, kind: kind, from: from, source: source, opens: opens, days: days});
+}
+
+// The locker called House.
+export List<Thing> house_things() {
+    List<Thing> l = new List<Thing>();
+    stow(l, "Kitchen plan", KIND_PLAN, FROM_PERSON, "Marie Tran", "Drafting, Aldis", 0);
+    stow(l, "Party list", KIND_TABLE, FROM_HERE, "", "", 0);
+    stow(l, "Shopping", KIND_LETTER, FROM_HERE, "", "Letters", 1);
+    stow(l, "Builder’s quote", KIND_LETTER, FROM_PERSON, "Sam Okafor", "", 2);
+    stow(l, "Paint colours", KIND_PLAN, FROM_HERE, "", "Drafting", 3);
+    stow(l, "Front door", KIND_PHOTO, FROM_HERE, "", "", 5);
+    stow(l, "Garden in spring", KIND_PHOTO, FROM_HERE, "", "", 9);
+    stow(l, "Roof inspection", KIND_FILM, FROM_STICK, "USB stick", "", 12);
+    stow(l, "Insurance letter", KIND_LETTER, FROM_PERSON, "Priya Nair", "", 17);
+    stow(l, "Bin days", KIND_TABLE, FROM_NET, "council.example", "", 21);
+    stow(l, "Doorbell", KIND_SOUND, FROM_NET, "chimes.example", "", 30);
+    stow(l, "Boiler manual", KIND_LETTER, FROM_NET, "boilers.example", "", 41);
+    stow(l, "Old deeds", KIND_LETTER, FROM_STICK, "USB stick", "", 88);
+    stow(l, "Receipts", KIND_LOCKER, FROM_HERE, "", "Purser", 4);
+    return l;
+}

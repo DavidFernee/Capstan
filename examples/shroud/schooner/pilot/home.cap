@@ -1,0 +1,219 @@
+// The home screen's own parts, laid over the picture: the clock, what to carry on with,
+// the shelf along the bottom, and the system's rail along the top.
+
+export const int RAIL_H = 38;
+export const int SHELF_H = 96;
+
+// ---- the clock, readable over any picture ---------------------------------------------
+
+export int clock_w(Desk d) { return int_min(d.w, 640); }
+export int clock_h(Desk d) { if (d.low()) { return 150; } return 230; }
+
+export void draw_clock(Screen s) {
+    Desk d = s.d;
+    int w = clock_w(d); int h = clock_h(d);
+    s.start(w, h);
+    bool dark = s.light_there();
+    int ink = WHITE; int shade = 0x000A1A22;
+    if (dark) { ink = 0xFF0C2530; shade = 0x00FFFFFF; }
+    int x = 52; int size = 1280; int base = 140; int under = 184; int small = 240;
+    if (d.low()) { x = 20; size = 760; base = 84; under = 114; small = 180; }
+    // A soft edge of the opposite tone, so the figures stand clear of a busy picture.
+    for (int r = 4; r >= 1; r -= 1) {
+        for (int k = 0; k < 8; k += 1) {
+            int dx = cos_deg(k * 45) * r / 4096; int dy = sin_deg(k * 45) * r / 4096;
+            s.p.saying(d.hands(), x + dx, base + dy, SANS_BOLD, size, shade | 0x06000000, AT_LEFT);
+            if (r < 3) { s.p.saying(d.day(), x + 6 + dx, under + dy, SANS_BOLD, small, shade | 0x12000000, AT_LEFT); }
+        }
+    }
+    s.p.saying(d.hands(), x, base, SANS_BOLD, size, ink, AT_LEFT);
+    s.p.saying(d.day(), x + 6, under, SANS_BOLD, small, ink, AT_LEFT);
+}
+
+// ---- carry on -------------------------------------------------------------------------
+
+// Room above and to the left of the cards, where the x of each stands just off its corner. On a phone the
+// cards reach the edge of the screen, so there it stays inside them.
+export int card_margin(Desk d) { if (d.narrow()) { return 0; } return 24; }
+const int CARD_GAP = 26;                    // wide enough that an x is clear of the card before it
+
+export int carry_w(Desk d) { if (d.narrow()) { return d.w - 24; } return int_min(d.w - 80, 858) + card_margin(d); }
+export int carry_h(Desk d) { if (d.narrow()) { return int_max(1, d.cards()) * 88 - 6; } return 132 + card_margin(d); }
+
+// The next card, unless it has been put away; those left close up. Returns how many are drawn.
+int carry_card(Screen s, int at, int n, int item, Tainted name, Tainted line) {
+    Desk d = s.d; if (d.put_by[n]) { return at; }
+    int out = card_margin(d);
+    int w = (carry_w(d) - out - 2 * CARD_GAP) / 3; int h = 132; int x = out + at * (w + CARD_GAP); int y = out;
+    if (d.narrow()) { w = carry_w(d); h = 78; x = 0; y = at * 88; }
+    s.p.rounded(x, y, w, h, 10, 0xF2F5F7F3);
+    int side = h - 20;
+    s.likeness(item, x + 10, y + 10, side, side);
+    s.p.outline(x + 10, y + 10, side, side, 0, 7, 0x60708A90);
+    int tx = x + side + 24; int room = w - side - 34;
+    if (h < 100) {
+        s.fitting(name, tx, y + h / 2 - 4, room, SANS_BOLD, 158, NAVY);
+        s.fitting(line, tx, y + h / 2 + 16, room, SANS, 130, GREY);
+    } else {
+        int e = s.p.prosing(name, tx, y + 34, room, 20, SANS_BOLD, 162, NAVY);
+        s.p.prosing(line, tx, e + 3, room, 18, SANS, 130, GREY);
+    }
+    s.spotting(x, y, w, h, ACT_CARRY, n, s.two("Carry on: {0}. {1}", name, line), false);
+    // The x is only there to be pressed while it can be seen. A phone has no pointer to wait for.
+    if (d.over == n || d.over == CARDS || d.narrow()) {
+        int cx = x - 9; int cy = y - 9; if (d.narrow()) { cx = x + 19; cy = y + 19; }
+        s.p.disc(cx * 10, cy * 10, 115, 0x807C868C);
+        icon(s.p, ICON_CLOSE, cx - 7, cy - 7, 14, WHITE, WHITE);
+        // It reaches over the card's corner, so that the pointer never leaves the card on the way to it.
+        s.spotting(cx - 15, cy - 15, 30, 30, ACT_PUT_BY, n, s.one("Put away: {0}. It stays in My things", name), false);
+    }
+    return at + 1;
+}
+
+export void draw_carry(Screen s) {
+    Desk d = s.d;
+    int w = carry_w(d); int h = carry_h(d);
+    s.start(w, h);
+    string who = "Drafting has lost it";
+    if (d.holds(AT_DRAFTING, 0)) { who = "You were moving the sink, in Drafting"; }
+    int at = carry_card(s, 0, 0, 0, taint("Kitchen plan"), s.of(who));
+    at = carry_card(s, at, 1, 18, taint("To Sam, about the sink"), s.of("Not finished, in Letters"));
+    at = carry_card(s, at, 2, 28, taint("Evening on the bay"), s.of("Taken today"));
+    // One more x, over the row's far end and with words, so that it isn't taken for a card's: it turns them all off.
+    // A phone has no room for it, and has the menu.
+    if (d.over >= 0 && d.over <= CARDS + 1 && !d.narrow()) {
+        int out = card_margin(d); int right = out + at * ((w - out - 2 * CARD_GAP) / 3 + CARD_GAP) - CARD_GAP;
+        // As wide as its words are in the language spoken; what can be pressed is always the same.
+        Tainted int wide = s.p.width("Turn cards off", SANS_BOLD, 120, 0) / pts(1) + 40;
+        s.p.rounded(right - wide, 0, wide, 22, 11, 0xA05C676E);
+        s.p.say("Turn cards off", right - 28, 15, SANS_BOLD, 120, WHITE, AT_RIGHT);
+        icon(s.p, ICON_CLOSE, right - 22, 4, 14, WHITE, WHITE);
+        s.spot(right - 150, 0, 150, out + 2, ACT_CARDS, 0, "Turn the cards off. The menu turns them on again", false);
+    }
+}
+
+// ---- a fact about tall ships ----------------------------------------------------------
+
+const int FACT_TALL = 162;
+export int fact_w(Desk d) { return int_min(d.w - 24, 348) + card_margin(d); }
+export int fact_h(Desk d) { return FACT_TALL + card_margin(d); }
+export int fact_y(Desk d) { if (d.low()) { return RAIL_H + 134; } return RAIL_H + 208; }
+// It gives way where there is no room for it above the cards.
+export bool fact_fits(Desk d, int foot) {
+    int top = foot - 14; if (d.cards() > 0) { top -= carry_h(d); }
+    return fact_y(d) + FACT_TALL <= top;
+}
+
+export void draw_fact(Screen s) {
+    Desk d = s.d; ShipFact f = ship_fact(d.date);
+    int out = card_margin(d); int w = fact_w(d) - out;
+    s.start(fact_w(d), fact_h(d));
+    Tainted said = s.of(f.words); int room = w - 32;
+    int tall = int_min(FACT_TALL, 62 + 19 * s.p.rows_of(said, room, SANS, 142));
+    s.p.rounded(out, out, w, tall, 10, 0xAD091A22);
+    s.p.saying(s.of("Tall ship fact of the day"), out + 16, out + 22, SANS_BOLD, 118, LANTERN, AT_LEFT);
+    int e = s.p.prosing(said, out + 16, out + 43, room, 19, SANS, 142, WHITE);
+    s.fitting(taint(f.who), out + 16, e + 3, room, SANS, 118, 0xFFD5E0E2);
+    // Underlined, since it leads to the page the fact comes from.
+    Tainted int wide = s.p.wide_of(taint(f.who), SANS, 118); if (wide > room) { wide = room; }
+    s.p.area(out + 16, e + 6, wide, 1, 0xFF8FA5AA);
+    s.spotting(out, out, w, tall, ACT_FACT_OPEN, 0, s.two("Tall ship fact of the day: {0} Opens the page it comes from: {1}", said, taint(f.who)), false);
+    if (d.over == CARDS + 2 || d.over == CARDS || d.narrow()) {
+        int cx = out - 9; int cy = out - 9; if (d.narrow()) { cx = w - 19; cy = 19; }
+        s.p.disc(cx * 10, cy * 10, 115, 0x807C868C);
+        icon(s.p, ICON_CLOSE, cx - 7, cy - 7, 14, WHITE, WHITE);
+        s.spot(cx - 15, cy - 15, 30, 30, ACT_FACT, 0, "Hide the ship fact. The menu shows it again", false);
+    }
+}
+
+// ---- the shelf ------------------------------------------------------------------------
+
+export int shelf_w(Desk d) { if (d.narrow()) { return d.w; } if (d.level > LEVEL_OS) { return 400; } return 700; }
+
+export void draw_shelf(Screen s) {
+    Desk d = s.d;
+    int w = shelf_w(d);
+    s.start(w, SHELF_H);
+    int most = 0; for (int i = 0; i < PROGRAMS; i += 1) { if (d.has(i)) { most += 1; } }
+    int n = most + 1;
+    if (d.narrow()) { s.flood(0, 12, w, SHELF_H - 12, INK_DARK); n = most; }
+    else { s.p.rounded(0, 0, w, SHELF_H - 10, 14, 0xF00A1E28); s.p.outline(0, 0, w, SHELF_H - 10, 14, 8, 0xFF2F505C); }
+    int cell = (w - 20) / n;
+    int top = 8; int size = 52;
+    if (d.narrow()) { top = 18; size = 44; }
+    int k = 0;
+    for (int i = 0; i < PROGRAMS; i += 1) {
+        if (!d.has(i)) { continue; }
+        int mid = 10 + cell * k + cell / 2; k += 1;
+        Win v = d.wins[i];
+        bool front = d.front() == i;
+        if (front) { s.p.rounded(mid - cell / 2 + 4, top - 4, cell - 8, size + 30, 9, 0xFF1D3D49); }
+        s.mark(i, mid - size / 2, top, size);
+        string name = program_name(i);
+        if (d.narrow() && i == AT_PHOTOS) { name = "Photos"; }
+        s.squeeze(s.of(name), mid, top + size + 17, cell - 2, SANS_BOLD, 122, 0xFFE8EFEC);
+        if (v.up) { s.p.rounded(mid - 9, top + size + 22, 18, 3, 1, LANTERN); }
+        Tainted said = s.of(name);
+        if (v.up) { said = s.one("{0}, running", said); }
+        s.spotting(mid - cell / 2 + 4, top - 4, cell - 8, size + 30, ACT_OPEN, i, said, front);
+    }
+    if (!d.narrow()) {
+        int mid = 10 + cell * most + cell / 2;
+        s.p.area(10 + cell * most, 18, 1, 52, 0xFF2F505C);
+        badge(s.p, "Find", mid - size / 2, top, size);
+        s.p.say("Find", mid, top + size + 17, SANS_BOLD, 122, 0xFFE8EFEC, AT_MIDDLE);
+        s.spot(mid - cell / 2 + 4, top - 4, cell - 8, size + 30, ACT_FOUND, 0, "Find something", false);
+    }
+}
+
+// ---- the rail -------------------------------------------------------------------------
+
+// Along the top and always in front. No program can draw on it, cover it or copy it.
+export void draw_rail(Screen s) {
+    Desk d = s.d; Pen p = s.p;
+    s.start(d.w, RAIL_H);
+    p = s.p;
+    s.flood(0, 0, d.w, RAIL_H, INK_DARK);
+    p.area_t(0, RAIL_H * 10 - 15, d.w * 10, 15, LANTERN);
+    // The way into the menu, and the way home.
+    bool open = d.sheet == SHEET_MENU; int plate = 0xFF1D3D49; if (open) { plate = 0xFF2F5D6B; }
+    p.rounded(6, 4, 90, 28, 7, plate);
+    p.fill(shape("M 0 0 L 0 -13 L -9 0 Z M 2 0 L 2 -16 L 13 0 Z M -10 2 L 14 2 L 10 6 L -7 6 Z", 250, 230, 1000), LANTERN);
+    p.say("Menu", 47, 23, SANS_BOLD, 138, WHITE, AT_LEFT);
+    s.spot(6, 3, 90, 30, ACT_MENU, 0, "Schooner’s menu", open);
+    if (!d.narrow() || (d.w >= 388 && !d.mic && !d.cam)) { int home = 34; icon(p, ICON_HOME, 105, 7, 23, WHITE, LANTERN); if (!d.narrow()) { p.say("Home", 133, 23, SANS_BOLD, 134, WHITE, AT_LEFT); home = 76; } s.spot(100, 3, home, 30, ACT_HOME, 0, "Go to the home screen", false); }
+    int mid = d.w / 2;
+    if (d.sheet != SHEET_NONE && !open) {
+        if (d.narrow() && !d.mic && !d.cam) { mid = (d.w + 100) / 2; if (d.w < 388) { mid = (d.w + 60) / 2; } }      // clear of the level
+        p.say("Schooner is asking", mid, 23, SANS_BOLD, 130, LANTERN, AT_MIDDLE);
+    }
+    else if (d.mic || d.cam) {
+        // A program using the microphone or camera cannot hide it.
+        string can = "Aldis can hear you"; int half = 88;
+        if (d.cam) { can = "Aldis can see you"; if (d.mic) { can = "Aldis can hear and see you"; half = 112; } }
+        if (d.narrow()) { mid = int_min(mid, d.w - 98 - half); if (d.w < 372) { mid = d.w / 2; } }
+        p.disc((mid - half) * 10, 185, 45, 0xFFFF8A5C);
+        p.say(can, mid - half + 12, 23, SANS_BOLD, 130, WHITE, AT_LEFT);
+        s.ringing(s.of("Stop"), s.one("{0}. Stop it", s.of(can)), mid + half - 34, 6, 52, 24, LANTERN, ACT_HUSH, 0);
+    } else {
+        // On a phone it stands between the buttons and the time, in fewer words if it must.
+        string quiet = "Nothing can hear or see you"; if (d.narrow()) { quiet = "No one can hear"; mid = (d.w + 100) / 2; if (d.w < 388) { mid = (d.w + 60) / 2; } }
+        p.say(quiet, mid, 23, SANS, 126, PALE, AT_MIDDLE);
+    }
+    // On the narrowest screens the sign matters more than the time.
+    if (d.w >= 372 || (!d.mic && !d.cam)) { p.saying(d.clock(), d.w - 18, 23, SANS_BOLD, 134, WHITE, AT_RIGHT); }
+    // The level somebody is signed in at. On a phone it gives way to the sign that Aldis is listening, which is only ever at the usual one.
+    if (!d.narrow() || (!d.mic && !d.cam)) {
+        string level = level_short(d.level); int lw = 40; int lx = 142; if (d.w < 388) { lx = 100; }
+        if (d.w >= 900) { level = level_name(d.level); lw = 136; if (d.level > LEVEL_OS) { lw = 100; } }
+        if (!d.narrow()) { lx = d.w - 138 - lw; }
+        int plate_ = 0xFF1D3D49; if (d.level > LEVEL_OS) { plate_ = 0xFF1F5FA8; }
+        p.rounded(lx, 7, lw, 23, 6, plate_); p.saying(taint(level), lx + lw / 2, 23, SANS_BOLD, 122, WHITE, AT_MIDDLE);
+        s.spotting(lx, 4, lw, 29, ACT_LEVELS, 0, s.one("Signed in at {0}. Press to change the level", taint(level_name(d.level))), d.sheet == SHEET_LEVEL);
+    }
+    if (!d.narrow()) {
+        p.outline(d.w - 124, 13, 24, 11, 3, 12, PALE);
+        p.area(d.w - 122, 15, 16, 7, PALE);
+        p.area(d.w - 99, 16, 2, 5, PALE);
+    }
+}

@@ -1,0 +1,694 @@
+// What is on the desk and what a person can do to it. No drawing here.
+//
+// The rules the screens show are kept here: a program holds a thing only while a grant
+// says so, grants are made only by a person's choice on one of the system's own sheets,
+// and each one is written in the thing's history. Every name and thing is made up.
+
+export const int AT_FILES = 0;
+export const int AT_ALDIS = 1;
+export const int AT_LETTERS = 2;
+export const int AT_DRAFTING = 3;
+export const int AT_PHOTOS = 4;
+export const int AT_ANCHOR = 5;
+export const int PROGRAMS = 6;
+
+export const int MAY_READ = 0;
+export const int MAY_CHANGE = 1;
+
+export const int SHEET_NONE = 0;
+export const int SHEET_PICTURE = 1;
+export const int SHEET_GIVE = 2;           // a program has asked for one thing
+export const int SHEET_HELPERS = 5;        // which assistants may be asked
+export const int SHEET_TURN = 6;           // turning one on
+export const int SHEET_POST = 7;           // every word that would leave the computer
+export const int SHEET_DESCRIBE = 8;       // a mock-up: a picture asked for in words
+export const int SHEET_LANGUAGE = 13;
+export const int SHEET_LEVEL = 14;         // signing in at another level
+export const int SHEET_MENU = 9;           // the signal line: menu.cap
+
+// What can be pressed. The number after it says which one.
+export const int ACT_OPEN = 1;
+export const int ACT_CLOSE = 2;
+export const int ACT_HIDE = 3;
+export const int ACT_HOME = 4;
+export const int ACT_HUSH = 5;
+export const int ACT_LOCKER = 6;
+export const int ACT_PICK = 7;
+export const int ACT_BACK = 8;
+export const int ACT_TAKE = 9;
+export const int ACT_LET = 10;
+export const int ACT_SEND = 11;
+export const int ACT_VIEW = 12;
+export const int ACT_ASK = 13;
+export const int ACT_SHEET_LOCKER = 14;
+export const int ACT_SHEET_PICK = 15;
+export const int ACT_SHEET_YES = 16;
+export const int ACT_SHEET_NO = 17;
+export const int ACT_PICTURE = 18;
+export const int ACT_PICTURES = 19;
+export const int ACT_CALL = 20;
+export const int ACT_SINK = 21;
+export const int ACT_DROP = 22;
+export const int ACT_CARRY = 23;
+export const int ACT_FRONT = 25;
+export const int ACT_FOUND = 26;
+export const int ACT_MOVING = 27;          // 1: the picture moves; 0: it keeps still
+export const int ACT_DESCRIBE = 28;
+export const int ACT_TRY = 29;
+export const int ACT_PUT_BY = 42;          // take a card off the home screen; what it stands for stays where it is
+export const int ACT_LANGUAGES = 100;     // choose a language
+export const int ACT_LANGUAGE = 101;      // this one: 0 is English, and the packs follow
+export const int ACT_OVER = 43;            // the pointer, or the keyboard, is on this card: -1 none, CARDS where nothing points,
+                                           // CARDS + 1 the x that turns them all off, CARDS + 2 the fact of the day
+export const int ACT_CARDS = 44;           // the row of cards: 1 shows it, with all of them; 0 turns it off
+export const int ACT_FACT = 45;            // the fact of the day: 1 shows it, 0 turns it off
+export const int ACT_FACT_OPEN = 46;       // where it comes from: whoever shows the screens opens fact_source()
+export const int CARDS = 3;
+export const int ACT_LEVELS = 126;         // raise the sheet for signing in at another level
+export const int ACT_LEVEL = 127;          // this level is meant
+
+// The ISM's levels, by their places in lib/schooner/files.cap (pull request #1477). The lowest isn't used here.
+export const int LEVEL_OS = 1;
+export const int LEVEL_P = 2;
+export const int LEVEL_S = 3;
+export const int LEVEL_TS = 4;
+
+export const int PICTURE_DAY = 4;          // whichever harbour suits the hour
+export const int PICTURE_OWN = 5;
+export const int AT_KEEPER = 4;            // the small picture of the next one; the harbours' come first and the person's own last
+export const int PICTURE_KEEPER = 6;       // a lighthouse keeper in the rain, offered only by a display that has it
+
+export const int LOCKERS = 5;
+export const int BY_ORIGIN = 10;           // 10 to 13: everything, by where it came from
+export const int EVERYTHING = 20;
+
+export struct Item {
+    Thing t;
+    int locker;
+    int look;               // which drawing or photograph stands for it
+    string size;
+    int level;
+}
+
+export struct Leave {
+    int item;
+    int prog;
+    int may;
+    string until;
+}
+
+export struct Note {
+    int item;
+    int minutes;            // since midnight
+    string said;            // in English, with {0} where something goes; it is said in the chosen language when it is shown
+    int prog;               // the program that goes there, or -1
+    List<Tainted> with;     // or what does: a person, some numbers
+}
+
+export struct Win {
+    int x;
+    int y;
+    int w;
+    int h;
+    bool up;                // running
+    bool hidden;
+    bool dirty;
+    bool band_front;        // whether its band was last drawn as the front window's
+}
+
+export const int ALL_ROWS = 100000;         // more than any layer has
+
+export struct Desk {
+    int w;                  // the screen, in points
+    int h;
+    List<Item> items;       // those up to the level somebody is signed in at. Nothing here, or in what draws it, knows of others
+    int level;              // which that is
+    int go;                 // the level asked for on the sheet, until host.cap has seen to it; or -1
+    bool refused;           // whether the sheet has just said no
+    List<Leave> grants;
+    List<Note> notes;
+    List<Win> wins;
+    List<int> order;        // back to front
+    int minutes;
+    int weekday;            // 0 is Sunday
+    int date;
+    int month;              // 0 is January
+    Words words;            // the language: ../words.cap
+    List<Words> packs;      // those there are besides English
+    int locker;
+    int picked;             // -1 for nothing
+    bool rows;              // a list instead of pictures
+    Tainted find;
+    int find_caret;
+    int scroll;
+    int scroll_side;
+    int deep;               // how far each can go, found when it is drawn
+    int deep_side;
+    int sheet;
+    int sheet_for;
+    int sheet_locker;
+    int sheet_pick;
+    Halyard line;           // the menu
+    int picture;
+    bool moving;            // whether the picture may move
+    int calm;               // how ruffled its water is, of 100: 100 is as it was made
+    Tainted asked;          // what was typed to describe a picture
+    int asked_caret;
+    Tainted answer;         // and what came of it
+    bool keeper_ready;      // whether the display has the lighthouse keeper
+    bool own_ready;
+    bool own_light;         // whether it is light behind the clock
+    bool mic;               // whether Aldis can hear, and see
+    bool cam;
+    Talk talk;
+    Helpers helpers;        // Schooner's: Anchor holds only its own end of it
+    Work work;
+    int call_from;
+    int sink;               // hundredths along the bench
+    int letter_has;         // the thing attached, or -1
+    Tainted letter;
+    int letter_caret;
+    int drawing;            // what Drafting has on its table
+    int photo;              // what Photographs was given, or -1
+    bool home_dirty;
+    List<bool> put_by;      // the cards taken off the home screen
+    bool fact_on;           // the fact of the day
+    bool fact_dirty;
+    bool cards_on;          // whether the row of them is there at all
+    int over;               // the card that shows its x
+    bool cards_dirty;
+    bool time_dirty;        // only the clock and the rail show the time
+    bool shelf_dirty;       // which programs run, and which is in front
+    bool rail_dirty;
+    bool sheet_dirty;
+    int sheet_from;         // the rows of the sheet that are to be drawn again, once due[5] says that some are
+    int sheet_to;
+    List<bool> due;         // the layers other than windows that are still to be drawn again, from LAYER_CLOCK on
+
+    // Of the sheet, only rows `from` up to `to` have changed, on top of whatever else was still to be drawn.
+    void sheet_rows(int from, int to) {
+        if (self.due[5]) { self.sheet_from = int_min(self.sheet_from, from); self.sheet_to = int_max(self.sheet_to, to); return; }
+        self.due[5] = true; self.sheet_from = from; self.sheet_to = to;
+    }
+    bool narrow() { return self.w < 700; }
+    bool low() { return self.w < 700 || self.h < 620; }
+
+    Tainted clock() { return self.words.time(self.minutes, true); }
+    Tainted hands() { return self.words.time(self.minutes, false); }
+    Tainted day() { return self.words.day(self.words.of(day_name(self.weekday)), self.date, self.words.of(month_name(self.month))); }
+
+    // English is number -1, and the packs follow from 0.
+    void speak(int n) {
+        if (n == -1) { self.words = plain_words(); } else if (n >= 0 && n < self.packs.len()) { self.words = self.packs[n]; }
+        self.stale_all(); self.time_dirty = true; self.cards_dirty = true;
+    }
+
+    int scene() {
+        if (self.picture < HARBOURS) { return self.picture; }
+        if (self.picture == PICTURE_OWN || self.picture == PICTURE_KEEPER) { return self.picture; }
+        int h = self.minutes / 60;
+        if (h >= 5 && h < 9) { return FIRST_LIGHT; }
+        if (h >= 9 && h < 17) { return MIDDAY; }
+        if (h >= 17 && h < 21) { return DUSK; }
+        return NIGHT;
+    }
+
+    // ---- who holds what -------------------------------------------------------------
+
+    int grant_of(int item, int prog) {
+        for (int i = 0; i < self.grants.len(); i += 1) {
+            if (self.grants[i].item == item && self.grants[i].prog == prog) { return i; }
+        }
+        return -1;
+    }
+    bool holds(int prog, int item) { return self.grant_of(item, prog) >= 0; }
+    bool may_change(int prog, int item) {
+        int g = self.grant_of(item, prog);
+        if (g < 0) { return false; }
+        return self.grants[g].may == MAY_CHANGE;
+    }
+    void write_down(int item, string said, int prog, List<Tainted> with) { self.notes.push(new Note{item: item, minutes: self.minutes, said: said, prog: prog, with: with}); }
+    // What a note says, in the language chosen now, whatever it was when it was written.
+    Tainted note_words(Note n) { if (n.prog >= 0) { return self.words.one(n.said, self.words.of(program_name(n.prog))); } return self.words.fill(n.said, n.with); }
+
+    void give(int item, int prog, int asked_may, string until) {
+        if (!self.has(prog)) { return; }
+        int may = asked_may; if (!self.own(item)) { may = MAY_READ; }
+        int g = self.grant_of(item, prog);
+        string said = "You let {0} read it";
+        if (may == MAY_CHANGE) { said = "You let {0} read and change it"; }
+        if (prog == AT_LETTERS) { if (self.letter_has >= 0 && self.letter_has != item) { self.take(self.letter_has, AT_LETTERS, "You swapped it for another thing"); } self.letter_has = item; }
+        if (prog == AT_PHOTOS) { if (self.photo >= 0 && self.photo != item) { self.take(self.photo, AT_PHOTOS, "You swapped it for another photograph"); } self.photo = item; }
+        if (prog == AT_DRAFTING) { self.drawing = item; }
+        g = self.grant_of(item, prog);
+        if (g >= 0) { self.grants[g].may = may; self.grants[g].until = until; }
+        else { self.grants.push(new Leave{item: item, prog: prog, may: may, until: until}); }
+        self.write_down(item, said, prog, nobody());
+        self.stale_all();
+    }
+    void take(int item, int prog, string said) {
+        int g = self.grant_of(item, prog);
+        if (g < 0) { return; }
+        List<Leave> left = new List<Leave>();
+        for (int i = 0; i < self.grants.len(); i += 1) { if (i != g) { left.push(self.grants[i]); } }
+        self.grants = left;
+        self.write_down(item, said, prog, nobody());
+        if (prog == AT_LETTERS && self.letter_has == item) { self.letter_has = -1; }
+        if (prog == AT_PHOTOS && self.photo == item) { self.photo = -1; }
+        if (prog == AT_ALDIS) { talk_lost(self, item); }
+        if (prog == AT_ANCHOR) { anchor_lost(self); }
+        self.stale_all();
+    }
+
+    // Above the usual level there are only the programs that send nothing to anybody.
+    bool has(int prog) { return self.level <= LEVEL_OS || prog == AT_FILES || prog == AT_DRAFTING || prog == AT_PHOTOS; }
+    // What lies on a lower level is read from here, and never changed: otherwise what was read up here could be written down there.
+    bool own(int item) { return self.items[item].level == self.level; }
+
+    // ---- windows --------------------------------------------------------------------
+
+    void stale_all() {
+        for (int i = 0; i < self.wins.len(); i += 1) { self.wins[i].dirty = true; }
+        self.home_dirty = true; self.shelf_dirty = true; self.rail_dirty = true; self.sheet_dirty = true;
+    }
+    // A window that comes to the front, or leaves it, only changes its band: whoever draws it can tell.
+    void to_front(int prog) {
+        if (self.front() == prog) { return; }
+        List<int> l = new List<int>();
+        for (int i = 0; i < self.order.len(); i += 1) { if (self.order[i] != prog) { l.push(self.order[i]); } }
+        l.push(prog);
+        self.order = l;
+        self.shelf_dirty = true;
+    }
+    int front() {
+        for (int i = self.order.len() - 1; i >= 0; i -= 1) {
+            Win v = self.wins[self.order[i]];
+            if (v.up && !v.hidden) { return self.order[i]; }
+        }
+        return -1;
+    }
+    void open(int prog) {
+        if (!self.has(prog)) { return; }
+        if (prog == AT_DRAFTING) { self.back_again(0); }
+        if (prog == AT_LETTERS) { self.back_again(1); }
+        if (prog == AT_FILES && self.picked == 28) { self.back_again(2); }
+        Win v = self.wins[prog];
+        v.up = true; v.hidden = false;
+        self.to_front(prog);
+        self.shelf_dirty = true;
+    }
+    void close(int prog) {
+        Win v = self.wins[prog];
+        v.up = false; v.hidden = false;
+        self.shelf_dirty = true;
+        // What a program was given for one job goes when the job does.
+        if (prog == AT_LETTERS && self.letter_has >= 0) { self.take(self.letter_has, AT_LETTERS, "Letters lost it when you closed the letter"); }
+        if (prog == AT_PHOTOS && self.photo >= 0) { self.take(self.photo, AT_PHOTOS, "Photographs lost it when you closed it"); }
+        if (prog == AT_ALDIS) { talk_closed(self); }
+        if (prog == AT_ANCHOR) { anchor_lost(self); }
+    }
+    void hush() {
+        self.mic = false; self.cam = false;
+        self.wins[AT_ALDIS].dirty = true;
+        self.rail_dirty = true;
+    }
+
+    // Where each window goes at first, from the size of the screen.
+    void lay_out() {
+        int top = 48; int foot = self.h - 116;
+        for (int i = 0; i < PROGRAMS; i += 1) {
+            Win v = self.wins[i];
+            if (self.narrow()) {
+                v.x = 0; v.y = 38; v.w = self.w; v.h = self.h - 38 - 84;
+            } else {
+                int w = 1120; int h = 720;
+                if (i == AT_ALDIS) { w = 1000; h = 660; }
+                if (i == AT_LETTERS) { w = 720; h = 640; }
+                if (i == AT_DRAFTING) { w = 860; h = 600; }
+                if (i == AT_PHOTOS) { w = 800; h = 580; }
+                if (i == AT_ANCHOR) { w = 1060; h = 680; }
+                v.w = int_min(w, self.w - 40); v.h = int_min(h, foot - top);
+                int free = self.w - v.w;
+                v.x = free / 2;
+                if (i == AT_ALDIS) { v.x = free * 9 / 10; }
+                if (i == AT_LETTERS) { v.x = free / 4; }
+                if (i == AT_DRAFTING) { v.x = free * 2 / 3; }
+                v.y = top + (foot - top - v.h) * (20 + i % 5 * 13) / 100;
+            }
+        }
+    }
+    void size(int w, int h) {
+        self.w = clamp(w, 320, 1800); self.h = clamp(h, 420, 1200);
+        self.lay_out();
+        self.stale_all();
+    }
+    void move(int prog, int x, int y) {
+        if (self.narrow()) { return; }
+        Win v = self.wins[prog];
+        v.x = clamp(x, 80 - v.w, self.w - 80);
+        v.y = clamp(y, 38, self.h - 60);        // never over the rail
+    }
+
+    // ---- what the lockers hold ------------------------------------------------------
+
+    bool shown(int i, int locker) {
+        Item it = self.items[i];
+        if (locker == EVERYTHING) { return true; }
+        if (locker >= BY_ORIGIN) { return it.t.from == locker - BY_ORIGIN; }
+        return it.locker == locker;
+    }
+    int count(int locker) {
+        int n = 0;
+        for (int i = 0; i < self.items.len(); i += 1) { if (self.shown(i, locker)) { n += 1; } }
+        return n;
+    }
+    // Whether a program that asks for something could use this kind at all.
+    bool suits(int prog, int i) {
+        int k = self.items[i].t.kind;
+        if (prog == AT_DRAFTING) { return k == KIND_PLAN; }
+        if (prog == AT_PHOTOS) { return k == KIND_PHOTO; }
+        if (prog == AT_ANCHOR) { return k == KIND_CODE; }
+        return k != KIND_LOCKER;
+    }
+
+    // Whether it belongs on the sheet a program asked for: one to be changed must be this level's own.
+    bool asked_for(int prog, int i) { return self.suits(prog, i) && (self.own(i) || (prog != AT_DRAFTING && prog != AT_ANCHOR)); }
+
+    // ---- what a press does ----------------------------------------------------------
+
+    void act(int what, int n) {
+        if (what == ACT_LEVELS) { self.refused = false; self.raise_sheet(SHEET_LEVEL, 0); return; }
+        if (what == ACT_OPEN && n >= 0 && n < PROGRAMS) {
+            if (self.front() == n) { self.act(ACT_HIDE, n); return; }
+            self.open(n);
+        }
+        if (what == ACT_FRONT && n >= 0 && n < PROGRAMS) { self.to_front(n); }
+        if (what == ACT_CLOSE && n >= 0 && n < PROGRAMS) { self.close(n); }
+        if (what == ACT_HIDE && n >= 0 && n < PROGRAMS) {
+            self.wins[n].hidden = true;
+            self.shelf_dirty = true;
+        }
+        if (what == ACT_HOME) {
+            for (int i = 0; i < PROGRAMS; i += 1) { if (self.wins[i].up) { self.wins[i].hidden = true; } }
+            self.sheet = SHEET_NONE;
+            self.shelf_dirty = true; self.rail_dirty = true;
+        }
+        if (what == ACT_HUSH) { self.hush(); }
+        if (what == ACT_LOCKER) {
+            self.locker = n; self.picked = -1; self.scroll = 0; self.find = taint(""); self.find_caret = -1; self.scroll_side = 0;
+            self.wins[AT_FILES].dirty = true;
+        }
+        if (what == ACT_PICK && n >= 0 && n < self.items.len()) {
+            self.picked = n; self.scroll_side = 0;
+            self.wins[AT_FILES].dirty = true;
+        }
+        if (what == ACT_BACK) { self.picked = -1; self.wins[AT_FILES].dirty = true; }
+        if (what == ACT_VIEW) { self.rows = n == 1; self.scroll = 0; self.wins[AT_FILES].dirty = true; }
+        if (what == ACT_TAKE && n >= 0) {
+            int item = n / 100; int prog = n % 100;
+            if (item < self.items.len() && prog < PROGRAMS) { self.take(item, prog, "You took it back from {0}"); }
+        }
+        if (what == ACT_DROP && self.letter_has >= 0) { self.take(self.letter_has, AT_LETTERS, "You took it off the letter"); }
+        if (what == ACT_FOUND && n == 0) { self.locker = EVERYTHING; self.picked = -1; self.find = taint(""); self.scroll = 0; self.wins[AT_FILES].dirty = true; self.open(AT_FILES); }
+        if (what == ACT_CARRY) { self.carry(n); }
+        if (what == ACT_PUT_BY && n >= 0 && n < CARDS) { self.put_by[n] = true; self.over = -1; self.home_dirty = true; }
+        if (what == ACT_OVER && n >= -1 && n <= CARDS + 2 && n != self.over) {
+            if (n >= CARDS || self.over >= CARDS) { self.fact_dirty = true; }
+            self.over = n; self.cards_dirty = true;
+        }
+        if (what == ACT_FACT) { self.fact_on = n == 1; self.over = -1; self.fact_dirty = true; self.cards_dirty = true; }
+        if (what == ACT_CARDS) {
+            self.cards_on = n == 1; self.over = -1; self.home_dirty = true;
+            for (int i = 0; i < CARDS && self.cards_on; i += 1) { self.put_by[i] = false; }
+        }
+        if (what == ACT_PICK && n == 28) { self.back_again(2); }
+        if (what == ACT_SINK && self.may_change(AT_DRAFTING, 0)) {
+            self.sink = clamp(n, 12, 88);
+            self.home_dirty = true; self.wins[AT_FILES].dirty = true; self.wins[AT_DRAFTING].dirty = true; self.wins[AT_ALDIS].dirty = true;
+        }
+        if (self.has(AT_ALDIS)) { talk_act(self, what, n); }
+        // Yes and no on an assistant's sheet are settled in anchor_act, and nowhere else.
+        bool theirs = assistant_sheet(self.sheet) && (what == ACT_SHEET_YES || what == ACT_SHEET_NO);
+        if (self.has(AT_ANCHOR)) { anchor_act(self, what, n); }
+        menu_act(self, what, n);
+        if (!theirs) { self.act_sheet(what, n); }
+        if (self.has(AT_ANCHOR)) { anchor_tidy(self); }
+    }
+
+    // A card put away comes back when what it stands for is opened again.
+    void back_again(int n) { if (self.put_by[n]) { self.put_by[n] = false; self.home_dirty = true; } }
+    int cards() { int n = 0; if (!self.cards_on || self.level > LEVEL_OS) { return 0; } for (int i = 0; i < CARDS; i += 1) { if (!self.put_by[i]) { n += 1; } } return n; }
+
+    void carry(int n) {
+        if (n == 0) { if (self.holds(AT_DRAFTING, 0)) { self.drawing = 0; } self.wins[AT_DRAFTING].dirty = true; self.open(AT_DRAFTING); }
+        if (n == 1) { self.open(AT_LETTERS); }
+        if (n == 2) { self.locker = 4; self.picked = 28; self.find = taint(""); self.scroll = 0; self.scroll_side = 0; self.wins[AT_FILES].dirty = true; self.open(AT_FILES); }
+    }
+
+    void raise_sheet(int which, int for_) {
+        self.sheet = which; self.sheet_for = for_; self.sheet_pick = -1;
+        self.sheet_dirty = true; self.rail_dirty = true;
+    }
+
+    void lower_sheet() { self.sheet = SHEET_NONE; self.rail_dirty = true; }
+
+    void act_sheet(int what, int n) {
+        if (what == ACT_LANGUAGES) { self.raise_sheet(SHEET_LANGUAGE, 0); }
+        if (what == ACT_PICTURES) { self.raise_sheet(SHEET_PICTURE, 0); }
+        if (what == ACT_ASK && n >= 0 && n < PROGRAMS && self.has(n)) {
+            self.raise_sheet(SHEET_GIVE, n);
+            self.sheet_locker = 0;
+            if (n == AT_PHOTOS) { self.sheet_locker = 4; }
+            if (n == AT_ANCHOR) { self.sheet_locker = 1; }
+        }
+        // Offering a thing to a program, or sending it, is the menu with that much already said.
+        if (what == ACT_LET && self.picked >= 0) { menu_act(self, ACT_MENU_FOR, self.picked); if (!can_be_changed(self.items[self.picked].t.kind) || !self.own(self.picked)) { menu_act(self, ACT_VERB, DO_READ); } }
+        if (what == ACT_SEND && self.picked >= 0 && self.has(AT_ALDIS)) { menu_act(self, ACT_MENU_FOR, self.picked); menu_act(self, ACT_VERB, DO_SEND); }
+        if (self.sheet == SHEET_NONE) { return; }
+        if (self.sheet == SHEET_LEVEL) {
+            if (what == ACT_LEVEL && n >= LEVEL_OS && n <= LEVEL_TS) { self.sheet_pick = n; self.refused = false; self.sheet_dirty = true; }
+            if (what == ACT_SHEET_YES && self.sheet_pick >= 0 && self.sheet_pick != self.level) { self.go = self.sheet_pick; }
+            if (what == ACT_SHEET_NO) { self.lower_sheet(); }
+            return;
+        }
+        if (what == ACT_SHEET_LOCKER) { self.sheet_locker = n; self.sheet_pick = -1; self.sheet_dirty = true; }
+        if (what == ACT_SHEET_PICK) { self.sheet_pick = n; self.sheet_dirty = true; }
+        if (what == ACT_PICTURE && n >= 0 && n <= PICTURE_KEEPER) {
+            if ((n != PICTURE_OWN || self.own_ready) && (n != PICTURE_KEEPER || self.keeper_ready)) { self.picture = n; }
+            self.sheet_dirty = true; self.home_dirty = true;
+        }
+        if (what == ACT_MOVING) { self.moving = n == 1; self.sheet_dirty = true; }
+        if (what == ACT_LANGUAGE && self.sheet == SHEET_LANGUAGE && n >= 0 && n <= self.packs.len()) { self.speak(n - 1); }
+        if (what == ACT_DESCRIBE) { self.answer = taint(""); self.raise_sheet(SHEET_DESCRIBE, 0); }
+        if (what == ACT_TRY && self.sheet == SHEET_DESCRIBE) { self.describe(); self.sheet_dirty = true; self.home_dirty = true; }
+        if (what == ACT_SHEET_NO && self.sheet == SHEET_DESCRIBE) { self.raise_sheet(SHEET_PICTURE, 0); return; }
+        if (what == ACT_SHEET_NO) { self.sheet = SHEET_NONE; self.rail_dirty = true; }
+        if (what == ACT_SHEET_YES && (self.sheet_pick >= 0 || self.sheet == SHEET_PICTURE || self.sheet == SHEET_LANGUAGE || self.sheet == SHEET_DESCRIBE)) { self.settle(); }
+    }
+
+    // A mock-up of asking for a picture. Nothing is made: a few words choose among the
+    // pictures there already are. Capstan AI is to take this place.
+    void describe() {
+        List<Tainted int> said = tainted_bytes(self.asked); int to = -1; int calm = -1; string how = ""; Words w = self.words;
+        if (says_one(w, "night moon moonlight", said)) { to = NIGHT; }
+        if (says_one(w, "midday noon", said)) { to = MIDDAY; }
+        if (says_one(w, "dawn sunrise morning", said)) { to = FIRST_LIGHT; }
+        if (says_one(w, "dusk sunset evening", said)) { to = DUSK; }
+        if (says_one(w, "rain rainy storm lighthouse keeper", said) && self.keeper_ready) { to = PICTURE_KEEPER; }
+        if (says_one(w, "calm still flat", said)) { calm = 45; how = "Chose {0}, with calm water. Nothing new was drawn."; }
+        if (says_one(w, "windy rough breezy", said)) { calm = 190; how = "Chose {0}, with wind on the water. Nothing new was drawn."; }
+        if (to < 0 && calm < 0) { self.answer = w.of("None of those words is one it knows yet, so nothing changed."); return; }
+        if (to >= 0) { self.picture = to; }
+        if (calm >= 0) { self.calm = calm; }
+        string which = "the picture you had"; if (to >= 0) { which = harbour_name(to); }
+        if (to == PICTURE_KEEPER) { which = "the lighthouse keeper"; how = ""; }
+        if (how == "") { how = "Chose {0}. Nothing new was drawn."; }
+        self.answer = w.one(how, w.of(which));
+    }
+
+    // The person has chosen: this is the only place a program comes to hold anything.
+    void settle() {
+        int pick = self.sheet_pick;
+        if (self.sheet == SHEET_GIVE && pick < self.items.len() && self.asked_for(self.sheet_for, pick)) {
+            if (self.sheet_for == AT_LETTERS) { self.give(pick, AT_LETTERS, MAY_READ, "until you close the letter"); }
+            if (self.sheet_for == AT_PHOTOS) { self.give(pick, AT_PHOTOS, MAY_READ, "until you close it"); }
+            if (self.sheet_for == AT_DRAFTING) { self.give(pick, AT_DRAFTING, MAY_CHANGE, ""); }
+            if (self.sheet_for == AT_ANCHOR) { self.give(pick, AT_ANCHOR, MAY_CHANGE, ""); }
+            if (self.sheet_for == AT_ALDIS) { self.give(pick, AT_ALDIS, MAY_READ, "to send it"); start_send(self, pick); }
+        }
+        self.sheet = SHEET_NONE;
+        self.rail_dirty = true;
+    }
+
+    void roll(int prog, int layer_x, int by) {
+        if (prog == AT_ALDIS) { talk_roll(self, by); }
+        if (prog == AT_ANCHOR) { anchor_roll(self, by); }
+        if (prog != AT_FILES) { return; }
+        Win v = self.wins[AT_FILES];
+        bool side = self.picked >= 0 && (self.narrow() || layer_x > v.w - 306);
+        if (side) { self.scroll_side = clamp(self.scroll_side + by, 0, self.deep_side); }
+        else { self.scroll = clamp(self.scroll + by, 0, self.deep); }
+        v.dirty = true;
+    }
+}
+
+export string harbour_name(int k) {
+    if (k == DUSK) { return "harbour at dusk"; } if (k == FIRST_LIGHT) { return "first light"; } if (k == MIDDAY) { return "midday"; }
+    return "moonrise";
+}
+// Whether what was typed holds any of these words, given in small letters with a space between.
+// In the chosen language or in English.
+Tainted bool says_one(Words w, string words, List<Tainted int> said) { return says(tainted_bytes(taint(words)), said) || says(tainted_bytes(w.of(words)), said); }
+Tainted bool says(List<Tainted int> words, List<Tainted int> said) {
+    Tainted int from = 0;
+    for (int i = 0; i <= words.len(); i += 1) {
+        if (i < words.len()) { if (words[i] != 32) { continue; } }
+        for (int j = 0; j + i - from <= said.len(); j += 1) {
+            Tainted bool same = true;
+            for (Tainted int k = from; k < i; k += 1) { Tainted int c = said[j + k - from]; if (c >= 65 && c <= 90) { c += 32; } if (c != words[k]) { same = false; break; } }
+            if (same) { return true; }
+        }
+        from = i + 1;
+    }
+    return false;
+}
+export string program_name(int p) {
+    if (p == AT_FILES) { return "My things"; }
+    if (p == AT_ALDIS) { return "Aldis"; }
+    if (p == AT_LETTERS) { return "Letters"; }
+    if (p == AT_DRAFTING) { return "Drafting"; }
+    if (p == AT_ANCHOR) { return "Anchor"; }
+    return "Photographs";
+}
+// A program's flag is the first letter of its name that no program already here has, decided when
+// it is put on the computer. Aldis was here first, so Anchor flies N.
+export string program_flag(int p) {
+    if (p == AT_ANCHOR) { return "N"; }
+    return program_name(p).slice(0, 1);
+}
+// How a thing came to be here.
+export Tainted arrived(Words w, Thing t) {
+    if (t.from == FROM_PERSON) { return w.one("{0} sent it, by Aldis", taint(t.source)); }
+    if (t.from == FROM_NET) { return w.one("You downloaded it from {0}", taint(t.source)); }
+    if (t.from == FROM_STICK) { return w.of("You copied it off a USB stick"); }
+    return w.of("You made it here");
+}
+export List<Tainted> nobody() { return new List<Tainted>(); }
+export List<Tainted> just(Tainted a) { List<Tainted> l = new List<Tainted>(); l.push(a); return l; }
+export bool assistant_sheet(int sheet) { return sheet == SHEET_HELPERS || sheet == SHEET_TURN || sheet == SHEET_POST; }
+// The kinds that a program here can change, and not only read.
+export bool can_be_changed(int kind) { return kind == KIND_PLAN || kind == KIND_CODE; }
+export string day_name(int n) {
+    if (n == 0) { return "Sunday"; } if (n == 1) { return "Monday"; } if (n == 2) { return "Tuesday"; } if (n == 3) { return "Wednesday"; }
+    if (n == 4) { return "Thursday"; } if (n == 5) { return "Friday"; }
+    return "Saturday";
+}
+export string month_name(int n) {
+    if (n == 0) { return "January"; } if (n == 1) { return "February"; } if (n == 2) { return "March"; } if (n == 3) { return "April"; }
+    if (n == 4) { return "May"; } if (n == 5) { return "June"; } if (n == 6) { return "July"; } if (n == 7) { return "August"; }
+    if (n == 8) { return "September"; } if (n == 9) { return "October"; } if (n == 10) { return "November"; }
+    return "December";
+}
+export string locker_name(int n) {
+    if (n == 0) { return "House"; }
+    if (n == 1) { return "Boat"; }
+    if (n == 2) { return "Letters"; }
+    if (n == 3) { return "Money"; }
+    if (n == 4) { return "Photographs"; }
+    if (n == EVERYTHING) { return "Everything"; }
+    return origin_name(n - BY_ORIGIN);
+}
+export string origin_name(int f) {
+    if (f == FROM_HERE) { return "Made here"; }
+    if (f == FROM_PERSON) { return "From people"; }
+    if (f == FROM_NET) { return "Downloaded"; }
+    return "Off a stick";
+}
+
+export string level_name(int level) {
+    if (level == LEVEL_P) { return "PROTECTED"; } if (level == LEVEL_S) { return "SECRET"; } if (level == LEVEL_TS) { return "TOP SECRET"; }
+    return "OFFICIAL: Sensitive";
+}
+// As it is shortened where there is little room.
+export string level_short(int level) { if (level == LEVEL_P) { return "P"; } if (level == LEVEL_S) { return "S"; } if (level == LEVEL_TS) { return "TS"; } return "O:S"; }
+// How full this level's own share of the disk is. Each level's share is fixed, so neither number tells of another level.
+export string space_used(int level) { if (level == LEVEL_P) { return "3 GB"; } return "212 GB"; }
+export string space_share(int level) { if (level == LEVEL_P) { return "128 GB"; } return "512 GB"; }
+
+// What lies on the next shelf up. The desk below never holds it, nor learns of it: host.cap keeps it apart.
+export List<Item> upper_shelf() {
+    List<Item> l = new List<Item>();
+    l.push(upper(3, "Household budget", KIND_TABLE, 1, 1, "24 KB")); l.push(upper(3, "Tax return", KIND_LETTER, 7, 5, "310 KB"));
+    l.push(upper(2, "Will, signed copy", KIND_LETTER, 4, 70, "190 KB")); l.push(upper(0, "Where the spare keys are", KIND_TABLE, 5, 3, "6 KB"));
+    l.push(upper(0, "Alarm wiring", KIND_PLAN, 0, 12, "74 KB"));
+    return l;
+}
+Item upper(int locker, string name, int kind, int look, int days, string size) {
+    return new Item{t: new Thing{name: name, kind: kind, from: FROM_HERE, source: "", opens: "", days: days}, locker: locker, look: look, size: size, level: LEVEL_P};
+}
+
+// A new sign-in at a higher level: the things of the level below, to be read, and those of its own shelf. No program holds anything
+// yet, and nothing that is open below learns that this is here.
+export Desk desk_above(Desk low, List<Item> shelf) {
+    Desk d = new_desk(low.w, low.h); d.level = LEVEL_P;
+    d.items = new List<Item>(); d.notes = new List<Note>(); d.grants = new List<Leave>(); d.letter = taint("");
+    for (int i = 0; i < low.items.len(); i += 1) { d.items.push(low.items[i]); }
+    for (int i = 0; i < shelf.len(); i += 1) { d.items.push(shelf[i]); }
+    for (int i = 0; i < low.notes.len(); i += 1) { d.notes.push(low.notes[i]); }
+    d.words = low.words; d.picture = low.picture; d.moving = low.moving; d.calm = low.calm; d.fact_on = low.fact_on; d.sink = low.sink;
+    machine_facts(low, d);
+    return d;
+}
+// What is the machine's and no level's: the size of the screen, the time, and which languages and pictures there are.
+export void machine_facts(Desk from, Desk to) {
+    if (to.w != from.w || to.h != from.h) { to.size(from.w, from.h); }
+    to.minutes = from.minutes; to.weekday = from.weekday; to.date = from.date; to.month = from.month;
+    to.packs = from.packs; to.own_ready = from.own_ready; to.keeper_ready = from.keeper_ready; to.own_light = from.own_light;
+    to.stale_all(); to.time_dirty = true; to.cards_dirty = true; to.fact_dirty = true;
+}
+
+void put(Desk d, int locker, string name, int kind, int look, int from, string source, int days, string size) {
+    d.items.push(new Item{t: new Thing{name: name, kind: kind, from: from, source: source, opens: "", days: days}, locker: locker, look: look, size: size, level: LEVEL_OS});
+}
+
+export Desk new_desk(int w, int h) {
+    List<Win> wins = new List<Win>(); List<int> order = new List<int>();
+    for (int i = 0; i < PROGRAMS; i += 1) { wins.push(new Win{x: 0, y: 0, w: 100, h: 100, up: false, hidden: false, dirty: true, band_front: false}); order.push(i); }
+    Helpers helpers = new_helpers();
+    Desk d = new Desk{w: w, h: h, items: new List<Item>(), level: LEVEL_OS, go: -1, refused: false, grants: new List<Leave>(), notes: new List<Note>(), wins: wins, order: order, minutes: 1172, weekday: 0, date: 27, month: 11, words: plain_words(), packs: new List<Words>(),
+        locker: 0, picked: -1, rows: false, find: taint(""), find_caret: -1, scroll: 0, scroll_side: 0, deep: 0, deep_side: 0, sheet: SHEET_NONE, sheet_for: 0, sheet_locker: 0, sheet_pick: -1, line: new_halyard(),
+        picture: DUSK, moving: true, calm: 100, asked: taint(""), asked_caret: -1, answer: taint(""), own_ready: false, keeper_ready: false, own_light: false, mic: false, cam: false, talk: new_talk(), helpers: helpers, work: new_work(helpers), call_from: 0, sink: 30, letter_has: -1, letter: taint(""), letter_caret: -1, drawing: 0, photo: -1, home_dirty: true, fact_on: true, fact_dirty: true, cards_on: true, put_by: new List<bool>(CARDS, false), over: -1, cards_dirty: true, time_dirty: true, shelf_dirty: true, rail_dirty: true, sheet_dirty: true, sheet_from: 0, sheet_to: ALL_ROWS, due: new List<bool>(6, true)};
+    List<Thing> l = house_things();
+    for (int i = 0; i < l.len(); i += 1) {
+        Thing t = l[i];
+        if (t.source == "Marie Tran") { t.source = contact_name(0); }      // the mockups' name for the same friend
+        if (t.kind == KIND_LOCKER) { continue; }
+        int look = i;
+        put(d, 0, t.name, t.kind, look, t.from, t.source, t.days, $"{(i * 37 + 24) % 90 + 8} KB");
+    }
+    put(d, 1, "Sail plan", KIND_PLAN, 90, FROM_PERSON, "Ines Falk", 6, "210 KB");            // 13
+    put(d, 1, "Tide times", KIND_TABLE, 3, FROM_NET, "tides.example", 1, "12 KB");
+    put(d, 1, "Engine log", KIND_TABLE, 5, FROM_HERE, "", 3, "18 KB");
+    put(d, 1, "Mooring licence", KIND_LETTER, 8, FROM_PERSON, "Harbour office", 40, "96 KB");
+    put(d, 1, "Fog signal", KIND_SOUND, 2, FROM_HERE, "", 52, "1.1 MB");
+    put(d, 2, "To Sam, about the sink", KIND_LETTER, 2, FROM_HERE, "", 0, "4 KB");           // 18
+    put(d, 2, "Thank you, Ines", KIND_LETTER, 5, FROM_HERE, "", 8, "3 KB");
+    put(d, 2, "School newsletter", KIND_LETTER, 9, FROM_NET, "school.example", 12, "140 KB");
+    put(d, 2, "Reference for Priya", KIND_LETTER, 4, FROM_HERE, "", 60, "5 KB");
+    put(d, 3, "Household budget", KIND_TABLE, 1, FROM_HERE, "", 2, "22 KB");                 // 22
+    put(d, 3, "Water bill", KIND_LETTER, 7, FROM_NET, "water.example", 10, "88 KB");
+    put(d, 3, "Boat costs", KIND_TABLE, 4, FROM_HERE, "", 15, "16 KB");
+    put(d, 3, "Receipt, paint", KIND_LETTER, 3, FROM_PERSON, "Hardware shop", 20, "30 KB");
+    put(d, 4, "First light", KIND_PHOTO, 101, FROM_HERE, "", 4, "3.2 MB");                   // 26
+    put(d, 4, "Moonrise", KIND_PHOTO, 103, FROM_HERE, "", 4, "2.8 MB");
+    put(d, 4, "Evening on the bay", KIND_PHOTO, 100, FROM_HERE, "", 0, "3.4 MB");            // 28
+    put(d, 4, "Midday sail", KIND_PHOTO, 102, FROM_PERSON, "Emma Harper", 9, "3.0 MB");
+    put(d, 1, "Tide clock", KIND_CODE, 91, FROM_HERE, "", 1, "1 KB");                      // 30, TIDE_CLOCK
+    d.grants.push(new Leave{item: TIDE_CLOCK, prog: AT_ANCHOR, may: MAY_CHANGE, until: ""});
+    d.grants.push(new Leave{item: 0, prog: AT_DRAFTING, may: MAY_CHANGE, until: ""});
+    d.grants.push(new Leave{item: 0, prog: AT_ALDIS, may: MAY_READ, until: "to send it"});
+    d.grants.push(new Leave{item: 4, prog: AT_DRAFTING, may: MAY_READ, until: ""});
+    d.letter = taint("Dear Sam,\n\nThank you for coming on Tuesday. The sink can stay under the window if that saves moving the drain.\n\n");
+    d.size(w, h);
+    return d;
+}

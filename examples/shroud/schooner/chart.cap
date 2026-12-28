@@ -1,0 +1,251 @@
+// Direction two, Chart: everything the person has is on one chart, and so is every
+// program that has been let near it. Lockers are islands. Running programs are lights,
+// with a line to each thing they hold and to nothing else, which only a system without
+// ambient access could truthfully draw.
+//
+// Conventions follow printed charts: buff land, blue where it is shallow, magenta for
+// what matters, italics for what is wet. The chequered border and everything outside it
+// is the system's own; no program can draw there.
+
+const int PAPER = 0xFFFBFCFB;
+const int LAND = 0xFFF1DCA2;
+const int LAND_EDGE = 0xFF3A3A33;
+const int DRIES = 0xFFB9CFA4;
+const int SHOAL = 0xFFA8D2E6;
+const int INSHORE = 0xFFD5EAF3;
+const int MAGENTA = 0xFFA6246F;
+const int PRINT = 0xFF1C2224;
+const int GREY = 0xFF55646A;
+
+// A coast: how far it lies from the middle at each bearing, in thousandths of its size.
+List<int> coast(int seed) {
+    Dice d = dice(seed);
+    List<int> r = new List<int>();
+    int a = d.below(360); int b = d.below(360); int c = d.below(360);
+    for (int i = 0; i < 36; i += 1) {
+        int deg = i * 10;
+        r.push(860 + (sin_deg(deg * 2 + a) * 110 + sin_deg(deg * 3 + b) * 80 + sin_deg(deg * 5 + c) * 45) / 4096 + d.below(90));
+    }
+    return r;
+}
+
+// The coast drawn at a size, `out` tenths further to sea.
+Path shore(List<int> r, int x, int y, int rx, int ry, int out) {
+    List<int> at = new List<int>();
+    for (int i = 0; i < 36; i += 1) {
+        int k = r[i];
+        // Further out the water runs smoother round the points.
+        if (out > 0) { k = (r[(i + 35) % 36] + r[i] + r[(i + 1) % 36]) / 3; }
+        at.push(x + cos_deg(i * 10) * (rx * k / 1000 + out) / 4096);
+        at.push(y + sin_deg(i * 10) * (ry * k / 1000 + out) / 4096);
+    }
+    return smooth(at);
+}
+
+void edge(Pen p, Path q, int width, int color) {
+    // The outline of a smooth path, as short straight strokes.
+    Segments s = flatten(q);
+    for (int i = 0; i < s.x0.len(); i += 1) {
+        Tainted int dx = s.x1[i] - s.x0[i]; Tainted int dy = s.y1[i] - s.y0[i];
+        Tainted int len = max_in(1, isqrt(dx * dx + dy * dy));
+        Tainted int nx = -dy * tenths(width) / 2 / len; Tainted int ny = dx * tenths(width) / 2 / len;
+        p.fill(new_path().move_to(s.x0[i] + nx, s.y0[i] + ny).line_to(s.x1[i] + nx, s.y1[i] + ny).line_to(s.x1[i] - nx, s.y1[i] - ny).line_to(s.x0[i] - nx, s.y0[i] - ny).close(), color);
+    }
+}
+
+void island(Pen p, List<int> r, int x, int y, int rx, int ry, int ground) {
+    p.fill(shore(r, x, y, rx, ry, 420), INSHORE);
+    p.fill(shore(r, x, y, rx, ry, 170), SHOAL);
+    p.fill(shore(r, x, y, rx, ry, 0), ground);
+    edge(p, shore(r, x, y, rx, ry, 0), 13, LAND_EDGE);
+}
+
+void frame(Pen p, string words, string right) {
+    // Margin, then a scale of black and white.
+    p.area(0, 0, 1440, 34, PAPER); p.area(0, 866, 1440, 34, PAPER);
+    p.area(0, 0, 34, 900, PAPER); p.area(1406, 0, 34, 900, PAPER);
+    p.area_t(330, 330, 13740, 84, PRINT); p.area_t(330, 8586, 13740, 84, PRINT);
+    p.area_t(330, 330, 84, 8340, PRINT); p.area_t(13986, 330, 84, 8340, PRINT);
+    for (int i = 0; i < 46; i += 2) {
+        p.area_t(420 + i * 2950 / 10, 342, 295, 60, PAPER); p.area_t(420 + i * 2950 / 10, 8598, 295, 60, PAPER);
+    }
+    for (int i = 0; i < 28; i += 2) {
+        p.area_t(342, 420 + i * 2915 / 10, 60, 292, PAPER); p.area_t(13998, 420 + i * 2915 / 10, 60, 292, PAPER);
+    }
+    p.spaced("SCHOONER", 42, 23, CHART_BOLD, 140, PRINT, AT_LEFT, 20);
+    p.say(words, 720, 23, CHART, 145, MAGENTA, AT_MIDDLE);
+    p.say(right, 1398, 23, CHART_BOLD, 145, PRINT, AT_RIGHT);
+    p.say("Outside this border only the system can draw.", 42, 888, WATER, 140, GREY, AT_LEFT);
+    p.say("Marked up to OFFICIAL: Sensitive", 1398, 888, CHART, 140, GREY, AT_RIGHT);
+}
+
+void graticule(Pen p) {
+    p.area(41, 41, 1358, 818, PAPER);
+    for (int i = 1; i < 6; i += 1) { p.area_t(400 + i * 2360, 410, 5, 8180, 0xFFC3CDD0); }
+    for (int i = 1; i < 4; i += 1) { p.area_t(410, 400 + i * 2330, 13580, 5, 0xFFC3CDD0); }
+}
+
+// A running program: a star where it stands and a flare the way it looks.
+void light(Pen p, int x, int y, string name, int toward) {
+    int dx = cos_deg(toward); int dy = sin_deg(toward);
+    int tx = x + dx * 330 / 4096; int ty = y + dy * 330 / 4096;
+    int nx = -dy * 70 / 4096; int ny = dx * 70 / 4096;
+    p.fill(new_path().move_to(tenths(x), tenths(y)).quad_to(tenths(x + dx * 230 / 4096 + 2 * nx), tenths(y + dy * 230 / 4096 + 2 * ny), tenths(tx), tenths(ty))
+        .quad_to(tenths(x + dx * 230 / 4096 - 2 * nx), tenths(y + dy * 230 / 4096 - 2 * ny), tenths(x), tenths(y)).close(), 0xFFC64C93);
+    p.fill(shape("M 0 -10 L 3 -3 L 10 -3 L 4 2 L 6 9 L 0 5 L -6 9 L -4 2 L -10 -3 L -3 -3 Z", x, y, 900), PRINT);
+    p.say(name, x / 10, y / 10 + 27, CHART_BOLD, 165, PRINT, AT_MIDDLE);
+}
+
+void lead(Pen p, int x0, int y0, int x1, int y1) {
+    p.dashes(x0, y0, x1, y1, 16, 95, 55, MAGENTA);
+    p.hoop(x1, y1, 75, 18, MAGENTA);
+}
+
+void rose(Pen p, int x, int y, int r) {
+    p.hoop(x, y, r, 8, 0xFFC64C93);
+    p.hoop(x, y, r * 82 / 100, 6, 0xFFC64C93);
+    for (int d = 0; d < 360; d += 10) {
+        int in_ = r * 90 / 100;
+        if (d % 30 == 0) { in_ = r * 82 / 100; }
+        p.line(x + cos_deg(d) * in_ / 4096, y + sin_deg(d) * in_ / 4096, x + cos_deg(d) * r / 4096, y + sin_deg(d) * r / 4096, 7, 0xFFC64C93);
+    }
+    p.fill(shape("M 0 -78 L 9 -9 L 78 0 L 9 9 L 0 78 L -9 9 L -78 0 L -9 -9 Z", x, y, r), 0x40C64C93);
+    p.fill(shape("M 0 -78 L 9 -9 L 0 0 Z M 78 0 L 9 9 L 0 0 Z M 0 78 L -9 9 L 0 0 Z M -78 0 L -9 -9 L 0 0 Z", x, y, r), 0xFFC64C93);
+}
+
+// Numbers in the water: one for each thing opened this month, further out the longer ago.
+void soundings(Pen p, List<int> r, int x, int y, int rx, int ry, int n, int seed) {
+    Dice d = dice(seed);
+    int turn = d.below(360);
+    for (int i = 0; i < n; i += 1) {
+        int days = i * 30 / n;
+        int deg = turn + i * 137;
+        int k = r[(deg % 360) / 10];
+        int out = 95 + days * 17 + d.below(50);
+        int sx = x + cos_deg(deg) * (rx * k / 1000 + out) / 4096;
+        int sy = y + sin_deg(deg) * (ry * k / 1000 + out) / 4096;
+        p.say($"{days}", sx / 10, sy / 10 + 4, WATER, 135, GREY, AT_MIDDLE);
+    }
+}
+
+void name_land(Pen p, string s, string n, int x, int y, int size) {
+    p.spaced(s, x, y, CHART_BOLD, size, PRINT, AT_MIDDLE, size / 10);
+    p.say(n, x, y + 21, CHART, 145, GREY, AT_MIDDLE);
+}
+
+void unlit(Pen p, string name, int y) {
+    p.fill(shape("M 0 -10 L 3 -3 L 10 -3 L 4 2 L 6 9 L 0 5 L -6 9 L -4 2 L -10 -3 L -3 -3 Z", 12120, y * 10 - 50, 750), 0xFF9AA6AA);
+    p.say(name, 1230, y, CHART, 160, PRINT, AT_LEFT);
+}
+
+export void chart_home(Pen p) {
+    graticule(p);
+    List<int> house = coast(41); List<int> photos = coast(7); List<int> letters_ = coast(23); List<int> boat = coast(12); List<int> money = coast(90); List<int> down = coast(65);
+    island(p, photos, 9700, 2650, 1750, 1250, LAND);
+    island(p, house, 4900, 3500, 1200, 950, LAND);
+    island(p, letters_, 7850, 6050, 1150, 850, LAND);
+    island(p, boat, 2350, 6500, 950, 720, LAND);
+    island(p, money, 10850, 5550, 620, 560, LAND);
+    island(p, down, 7050, 1300, 720, 400, DRIES);
+    soundings(p, house, 4900, 3500, 1200, 950, 11, 3);
+    soundings(p, photos, 9700, 2650, 1750, 1250, 22, 8);
+    soundings(p, letters_, 7850, 6050, 1150, 850, 18, 5);
+    soundings(p, boat, 2350, 6500, 950, 720, 7, 9);
+    soundings(p, money, 10850, 5550, 620, 560, 6, 4);
+    name_land(p, "HOUSE", "14 things", 490, 372, 270);
+    name_land(p, "PHOTOGRAPHS", "3,120 things", 970, 266, 270);
+    name_land(p, "LETTERS", "208 things", 785, 604, 230);
+    name_land(p, "BOAT", "31 things", 235, 652, 230);
+    name_land(p, "MONEY", "46 things", 1085, 552, 190);
+    name_land(p, "DOWNLOADS", "3 to put away", 705, 128, 165);
+    // What each running program holds.
+    lead(p, 2900, 2550, 4300, 3100);
+    lead(p, 5700, 7300, 7100, 6250);
+    lead(p, 5700, 7300, 4850, 4080);
+    lead(p, 5350, 900, 6300, 1190);
+    light(p, 2900, 2550, "Drafting", 205);
+    light(p, 5700, 7300, "Aldis", 205);
+    light(p, 5350, 900, "Mainmast", 190);
+    p.say("Kitchen plan,", 290, 300, WATER, 150, MAGENTA, AT_MIDDLE);
+    p.say("Paint colours", 290, 318, WATER, 150, MAGENTA, AT_MIDDLE);
+    p.say("Kitchen plan, letters to Sam", 570, 775, WATER, 150, MAGENTA, AT_MIDDLE);
+    p.say("New downloads", 535, 135, WATER, 150, MAGENTA, AT_MIDDLE);
+    // The title, as charts have it, in open water.
+    p.spaced("MY THINGS", 72, 104, CHART_BOLD, 440, PRINT, AT_LEFT, 30);
+    p.say("Sunday 27 December", 74, 132, CHART, 200, PRINT, AT_LEFT);
+    p.prose("Each number is a thing you opened this month, and how many days ago.", 74, 158, 250, 19, WATER, 155, GREY);
+    // Programs that are not running.
+    p.area(1180, 612, 219, 247, PAPER);
+    p.outline(1180, 612, 200, 232, 0, 10, PRINT);
+    p.say("Not running", 1200, 642, CHART_BOLD, 180, PRINT, AT_LEFT);
+    unlit(p, "Letters", 674); unlit(p, "Photographs", 702); unlit(p, "Purser", 730); unlit(p, "Halyard", 758); unlit(p, "Keel", 786); unlit(p, "Bosun’s Locker", 814);
+    rose(p, 4150, 7650, 640);
+    frame(p, "3 programs are running. None can see or hear you.", "7:32 PM");
+}
+
+// A thing on the island: what it looks like, its name, and nothing else until asked.
+void landmark(Pen p, Thing t, int which, int x, int y) {
+    p.area(x - 2, y - 2, 48, 48, LAND_EDGE);
+    preview(p, t.kind, which, x - 1, y - 1, 46, 46);
+    p.say(t.name, x + 54, y + 20, CHART_BOLD, 165, PRINT, AT_LEFT);
+    Tainted s = days_words(p.words, t.days);
+    if (t.from != FROM_HERE) { s = taint(t.source); }
+    p.saying(s, x + 54, y + 38, CHART, 145, GREY, AT_LEFT);
+}
+
+void entry(Pen p, string head, string body, int y) {
+    p.say(head, 1074, y, CHART, 145, GREY, AT_LEFT);
+    p.say(body, 1074, y + 20, CHART_BOLD, 170, PRINT, AT_LEFT);
+}
+
+export void chart_files(Pen p) {
+    graticule(p);
+    List<int> house = coast(41);
+    p.fill(shore(house, 5500, 4650, 4450, 3500, 700), INSHORE);
+    p.fill(shore(house, 5500, 4650, 4450, 3500, 330), SHOAL);
+    p.fill(shore(house, 5500, 4650, 4450, 3500, 0), LAND);
+    edge(p, shore(house, 5500, 4650, 4450, 3500, 0), 16, LAND_EDGE);
+    List<Thing> l = house_things();
+    p.spaced("HOUSE", 72, 104, CHART_BOLD, 440, PRINT, AT_LEFT, 30);
+    p.say("14 things", 74, 132, CHART, 200, PRINT, AT_LEFT);
+    p.say("Made here", 478, 318, CHART, 210, 0xFF675120, AT_LEFT);
+    landmark(p, l[1], 1, 480, 336); landmark(p, l[2], 2, 655, 336);
+    landmark(p, l[4], 4, 480, 408); landmark(p, l[5], 5, 655, 408);
+    landmark(p, l[13], 13, 480, 480); landmark(p, l[6], 6, 655, 480);
+    p.say("Sent by people", 280, 318, CHART, 210, 0xFF675120, AT_LEFT);
+    landmark(p, l[0], 0, 282, 336); landmark(p, l[3], 3, 282, 408); landmark(p, l[8], 8, 282, 480);
+    p.say("Downloaded", 338, 186, CHART, 210, 0xFF675120, AT_LEFT);
+    landmark(p, l[9], 9, 340, 204); landmark(p, l[10], 10, 500, 204); landmark(p, l[11], 11, 660, 204);
+    p.say("Off a stick or disk", 378, 616, CHART, 210, 0xFF675120, AT_LEFT);
+    landmark(p, l[7], 7, 380, 634); landmark(p, l[12], 12, 555, 634);
+    // Who has been let ashore, and to what.
+    lead(p, 1050, 2550, 2740, 3500);
+    lead(p, 1150, 7250, 2740, 3760);
+    light(p, 1050, 2550, "Drafting", 215);
+    light(p, 1150, 7250, "Aldis", 205);
+    p.say("Read and change", 105, 300, WATER, 150, MAGENTA, AT_MIDDLE);
+    p.say("Read, to send it", 115, 770, WATER, 150, MAGENTA, AT_MIDDLE);
+    p.outline(274, 328, 176, 60, 4, 22, MAGENTA);
+    // Sailing directions for the thing picked out.
+    p.area(1050, 41, 349, 818, PAPER);
+    p.area_t(10500, 410, 10, 8180, PRINT);
+    preview(p, KIND_PLAN, 0, 1074, 66, 300, 188);
+    p.outline(1074, 66, 300, 188, 0, 10, PRINT);
+    p.say("Kitchen plan", 1074, 292, CHART_BOLD, 290, PRINT, AT_LEFT);
+    entry(p, "Came from", "Marie Tran, by Aldis, 14 December", 322);
+    entry(p, "Kind", "Drawing, checked when it arrived", 372);
+    entry(p, "Marking", "OFFICIAL: Sensitive", 422);
+    p.area_t(10740, 4620, 3000, 7, 0xFF9AA6AA);
+    p.say("Programs with a line to it", 1074, 492, CHART_BOLD, 180, PRINT, AT_LEFT);
+    p.say("Drafting", 1074, 520, CHART_BOLD, 170, PRINT, AT_LEFT); p.say("Read and change", 1140, 520, CHART, 165, GREY, AT_LEFT); p.say("Take back", 1374, 520, CHART_BOLD, 165, MAGENTA, AT_RIGHT);
+    p.say("Aldis", 1074, 546, CHART_BOLD, 170, PRINT, AT_LEFT); p.say("Read, to send it", 1140, 546, CHART, 165, GREY, AT_LEFT); p.say("Take back", 1374, 546, CHART_BOLD, 165, MAGENTA, AT_RIGHT);
+    p.prose("No other program can reach it.", 1074, 574, 300, 19, WATER, 165, PRINT);
+    p.area_t(10740, 5960, 3000, 7, 0xFF9AA6AA);
+    p.say("All of House, latest first", 1074, 626, CHART_BOLD, 180, PRINT, AT_LEFT);
+    for (int i = 0; i < 8; i += 1) {
+        p.say(l[i].name, 1074, 652 + i * 24, CHART, 165, PRINT, AT_LEFT);
+        p.saying(days_words(p.words, l[i].days), 1374, 652 + i * 24, CHART, 155, GREY, AT_RIGHT);
+    }
+    p.say("6 more", 1074, 846, CHART_BOLD, 160, MAGENTA, AT_LEFT);
+    frame(p, "3 programs are running. None can see or hear you.", "7:32 PM");
+}

@@ -1,0 +1,143 @@
+// Direction three, Log: the computer keeps a ship's log and the home screen is today's
+// page of it. Words and a keyboard before pictures. What arrived, what was refused and
+// what was let open what are all written down in the same hand, newest first, because
+// the audit record is the interface.
+//
+// The page is ruled ledger paper. The ink band at the top is the system's own.
+
+const int LEDGER = 0xFFE4EDE4;
+const int LEDGER_HI = 0xFFF0F5EF;
+const int RULE = 0xFFBDCFC2;
+const int MARGIN_RED = 0xFFC0453A;
+const int INK = 0xFF14254A;
+const int INK_SOFT = 0xFF4A5A78;
+
+void band(Pen p, string middle) {
+    p.area(0, 0, 1440, 40, INK);
+    p.say("Schooner", 40, 26, DISPLAY, 190, 0xFFFFFFFF, AT_LEFT);
+    p.say(middle, 720, 25, SANS, 130, 0xFFC9D3E6, AT_MIDDLE);
+    p.say("7:32 PM", 1400, 25, SANS_BOLD, 135, 0xFFFFFFFF, AT_RIGHT);
+}
+
+void ruled(Pen p, int from, int step, int right) {
+    p.area(0, 40, 1440, 860, LEDGER);
+    for (int y = from; y < 900; y += step) { p.area_t(0, y * 10, right * 10, 7, RULE); }
+}
+
+void note(Pen p, string hour, string what, string more, int y) {
+    p.say(hour, 150, y, SANS, 140, INK_SOFT, AT_RIGHT);
+    p.say(what, 196, y, PROSE, 250, INK, AT_LEFT);
+    p.say(more, 196, y + 27, SANS, 140, INK_SOFT, AT_LEFT);
+}
+
+void open_now(Pen p, string name, string a, string b, int y) {
+    p.say(name, 1040, y, SANS_BOLD, 165, INK, AT_LEFT);
+    p.say(a, 1040, y + 22, SANS, 140, INK_SOFT, AT_LEFT);
+    p.say(b, 1040, y + 41, SANS, 140, INK_SOFT, AT_LEFT);
+    p.say("Close", 1398, y, SANS_BOLD, 135, MARGIN_RED, AT_RIGHT);
+}
+
+export void log_home(Pen p) {
+    ruled(p, 310, 90, 1000);
+    p.area(1000, 40, 440, 860, LEDGER_HI);
+    p.area_t(1720, 400, 8, 8600, MARGIN_RED);
+    p.area_t(1750, 400, 8, 8600, MARGIN_RED);
+    band(p, "Nothing is watching or listening");
+    p.say("Sunday, 27 December", 196, 128, DISPLAY, 620, INK, AT_LEFT);
+    // Where the keyboard goes: it is always here.
+    p.rounded(196, 162, 770, 56, 4, 0xFFFFFFFF);
+    p.outline(196, 162, 770, 56, 4, 20, INK);
+    p.area(214, 176, 2, 28, INK);
+    p.say("Open a thing, a person, a program or a day", 224, 197, PROSE, 230, INK_SOFT, AT_LEFT);
+    note(p, "7:21 PM", "You moved the sink in Kitchen plan", "In Drafting, which is still open", 262);
+    note(p, "6:48 PM", "Marie Tran sent Harbour survey", "By Aldis. Checked and rebuilt, then put in Boat", 352);
+    note(p, "6:10 PM", "You let Letters read Party list", "Until that letter was closed. It has been, so it can’t any more", 442);
+    note(p, "3:35 PM", "You downloaded Tide tables", "From tides.example, by Mainmast. Checked and rebuilt, then put in Boat", 532);
+    note(p, "2:15 PM", "You plugged in a USB stick", "Read only. Nothing was copied from it", 622);
+    note(p, "11:02 AM", "Holiday photo was turned away", "It said it was a picture and wasn’t one. Nothing was kept", 712);
+    p.area(182, 698, 4, 44, MARGIN_RED);
+    note(p, "9:04 AM", "You signed in with your key", "The start-up check passed", 802);
+    p.say("Yesterday", 196, 884, SANS_BOLD, 140, INK, AT_LEFT);
+    p.say("Open now", 1040, 116, DISPLAY, 340, INK, AT_LEFT);
+    open_now(p, "Drafting", "Can change Kitchen plan", "and Paint colours", 162);
+    open_now(p, "Aldis", "Can read Kitchen plan, to send it", "Can reach your contacts’ devices", 242);
+    open_now(p, "Mainmast", "Can add to Downloads", "Can reach the web", 322);
+    p.area(1040, 392, 358, 1, RULE);
+    p.say("Lockers", 1040, 438, DISPLAY, 340, INK, AT_LEFT);
+    List<string> a = new List<string>(); List<string> n = new List<string>();
+    a.push("House"); n.push("14"); a.push("Boat"); n.push("31"); a.push("Letters"); n.push("208"); a.push("Money"); n.push("46"); a.push("Photographs"); n.push("3,120");
+    for (int i = 0; i < a.len(); i += 1) {
+        p.say(a[i], 1040, 474 + i * 32, PROSE, 220, INK, AT_LEFT);
+        p.say(n[i], 1398, 474 + i * 32, SANS, 145, INK_SOFT, AT_RIGHT);
+        p.area_t(10400, 4840 + i * 320, 3580, 7, RULE);
+    }
+    p.say("Programs", 1040, 676, DISPLAY, 340, INK, AT_LEFT);
+    p.say("Letters", 1040, 712, PROSE, 220, INK, AT_LEFT); p.say("Photographs", 1220, 712, PROSE, 220, INK, AT_LEFT);
+    p.say("Purser", 1040, 744, PROSE, 220, INK, AT_LEFT); p.say("Halyard", 1220, 744, PROSE, 220, INK, AT_LEFT);
+    p.say("Keel", 1040, 776, PROSE, 220, INK, AT_LEFT); p.say("Bosun’s Locker", 1220, 776, PROSE, 220, INK, AT_LEFT);
+    p.say("Only programs approved for this computer can run.", 1040, 868, SANS, 128, INK_SOFT, AT_LEFT);
+}
+
+void ledger_row(Pen p, Thing t, int y) {
+    p.say(t.name, 196, y, PROSE, 220, INK, AT_LEFT);
+    p.say(kind_word(t.kind), 424, y, SANS, 145, INK_SOFT, AT_LEFT);
+    string src = "Made here";
+    if (t.from != FROM_HERE) { src = t.source; }
+    origin_mark(p, t.from, 5520, y * 10 - 45);
+    p.say(src, 566, y, SANS, 145, INK, AT_LEFT);
+    string who = "Only you"; int c = INK_SOFT; int f = SANS;
+    if (t.opens != "") { who = "You, " + t.opens; c = INK; f = SANS_BOLD; }
+    p.say(who, 760, y, f, 145, c, AT_LEFT);
+    p.say("OFFICIAL: Sensitive", 940, y, SANS, 140, INK_SOFT, AT_LEFT);
+    p.saying(days_words(p.words, t.days), 1240, y, SANS, 145, INK_SOFT, AT_RIGHT);
+}
+
+void index_tab(Pen p, string s, int y, bool on) {
+    int c = 0xFFC9D9CD;
+    if (on) { c = LEDGER_HI; }
+    p.rounded(1262, y, 150, 62, 6, c);
+    p.outline(1262, y, 150, 62, 6, 8, 0xFF9DB3A4);
+    if (on) { p.area(1258, y + 1, 12, 60, LEDGER_HI); }
+    int f = SANS; if (on) { f = SANS_BOLD; }
+    p.say(s, 1284, y + 37, f, 150, INK, AT_LEFT);
+}
+
+export void log_files(Pen p) {
+    p.area(0, 40, 1440, 860, 0xFFD3DFD5);
+    index_tab(p, "Boat", 212, false); index_tab(p, "Letters", 282, false); index_tab(p, "Money", 352, false); index_tab(p, "Photographs", 422, false); index_tab(p, "All days", 562, false);
+    p.area(0, 40, 1266, 860, LEDGER_HI);
+    p.area_t(12660, 400, 8, 8600, 0xFF9DB3A4);
+    index_tab(p, "House", 142, true);
+    band(p, "Nothing is watching or listening");
+    p.say("House", 196, 118, DISPLAY, 620, INK, AT_LEFT);
+    p.say("14 things", 392, 118, SANS, 160, INK_SOFT, AT_LEFT);
+    p.rounded(900, 80, 340, 44, 4, 0xFFFFFFFF); p.outline(900, 80, 340, 44, 4, 15, INK);
+    p.area(914, 91, 2, 22, INK);
+    p.say("Find in House", 922, 108, PROSE, 200, INK_SOFT, AT_LEFT);
+    p.say("Name", 196, 164, SANS_BOLD, 135, INK, AT_LEFT); p.say("Kind", 424, 164, SANS_BOLD, 135, INK, AT_LEFT); p.say("Came from", 545, 164, SANS_BOLD, 135, INK, AT_LEFT);
+    p.say("Who can open it", 760, 164, SANS_BOLD, 135, INK, AT_LEFT); p.say("Marking", 940, 164, SANS_BOLD, 135, INK, AT_LEFT); p.say("Last opened", 1240, 164, SANS_BOLD, 135, INK, AT_RIGHT);
+    p.area(0, 175, 1266, 2, INK);
+    // The open entry.
+    p.area(176, 177, 1090, 218, 0xFFFFFFFF);
+    List<Thing> l = house_things();
+    ledger_row(p, l[0], 205);
+    preview(p, KIND_PLAN, 0, 196, 224, 200, 154); p.outline(196, 224, 200, 154, 0, 8, RULE);
+    p.say("Its history, which nothing can rewrite", 424, 242, SANS_BOLD, 145, INK, AT_LEFT);
+    p.say("Today", 424, 270, SANS, 140, INK_SOFT, AT_LEFT); p.say("You changed it in Drafting", 512, 270, PROSE, 200, INK, AT_LEFT);
+    p.say("Today", 424, 298, SANS, 140, INK_SOFT, AT_LEFT); p.say("You let Aldis read it, to send it", 512, 298, PROSE, 200, INK, AT_LEFT);
+    p.say("20 Dec", 424, 326, SANS, 140, INK_SOFT, AT_LEFT); p.say("You let Drafting change it", 512, 326, PROSE, 200, INK, AT_LEFT);
+    p.say("14 Dec", 424, 354, SANS, 140, INK_SOFT, AT_LEFT); p.say("Marie Tran sent it, by Aldis", 512, 354, PROSE, 200, INK, AT_LEFT);
+    p.say("Drafting", 880, 270, SANS_BOLD, 145, INK, AT_LEFT); p.say("Read and change", 956, 270, SANS, 140, INK_SOFT, AT_LEFT); p.say("Take back", 1240, 270, SANS_BOLD, 140, MARGIN_RED, AT_RIGHT);
+    p.say("Aldis", 880, 298, SANS_BOLD, 145, INK, AT_LEFT); p.say("Read, to send it", 956, 298, SANS, 140, INK_SOFT, AT_LEFT); p.say("Take back", 1240, 298, SANS_BOLD, 140, MARGIN_RED, AT_RIGHT);
+    p.rounded(880, 336, 176, 36, 4, INK); p.say("Let a program open it", 968, 359, SANS_BOLD, 135, 0xFFFFFFFF, AT_MIDDLE);
+    p.outline(1068, 336, 104, 36, 4, 12, INK); p.say("Send a copy", 1120, 359, SANS_BOLD, 135, INK, AT_MIDDLE);
+    p.area(0, 395, 1266, 1, RULE);
+    for (int i = 1; i < l.len(); i += 1) {
+        int y = 395 + i * 36;
+        ledger_row(p, l[i], y - 11);
+        p.area_t(0, y * 10, 12660, 7, RULE);
+        p.say($"{i + 1}", 150, y - 11, SANS, 130, INK_SOFT, AT_RIGHT);
+    }
+    p.say("1", 150, 205, SANS, 130, INK_SOFT, AT_RIGHT);
+    p.area_t(1720, 400, 8, 8600, MARGIN_RED); p.area_t(1750, 400, 8, 8600, MARGIN_RED);
+}

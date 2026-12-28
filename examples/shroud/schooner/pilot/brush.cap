@@ -1,0 +1,159 @@
+// Integer painting for the pictures behind the home screen: noise, light and shapes.
+
+// The same speckle on every machine: 0 to 1023 for a point of a grid.
+int speck(int x, int y, int seed) {
+    int h = x * 374761393 + y * 668265263 + seed * 144269521;
+    h = (h ^ (h >> 13)) & 0x7FFFFFFF;
+    h = (h * 1274126177) & 0x7FFFFFFF;
+    return ((h ^ (h >> 15)) >> 5) & 1023;
+}
+export int speckle(int x, int y, int seed) { return speck(x, y, seed); }
+
+int ease(int f) { return f * f * (768 - 2 * f) / 65536; }
+
+// Smooth noise at (x, y), 256 to a square of its grid: 0 to 1023.
+export int cloudy(int x, int y, int seed) {
+    int ix = x >> 8; int iy = y >> 8;
+    int fx_ = ease(x & 255); int fy = ease(y & 255);
+    int a = speck(ix, iy, seed); int b = speck(ix + 1, iy, seed);
+    int c = speck(ix, iy + 1, seed); int d = speck(ix + 1, iy + 1, seed);
+    int top = a * 256 + (b - a) * fx_; int low = c * 256 + (d - c) * fx_;
+    return (top * 256 + (low - top) * fy) / 65536;
+}
+
+// The same noise along a line, where x mostly stays in one square of the grid. In a square it is a straight line in
+// ease(x), so its two ends are worked out once: along_line(new_line(), x, y, seed) is cloudy(x, y, seed), exactly.
+export struct Line { int ix; int y; int from; int by; }
+export Line new_line() { return new Line{ix: 0, y: -1, from: 0, by: 0}; }
+export int along_line(Line l, int x, int y, int seed) {
+    int ix = x >> 8;
+    if (ix != l.ix || y != l.y || l.y == -1) {
+        int iy = y >> 8; int f = y & 255; int fy = f * f * (768 - 2 * f) / 65536;
+        int a = speck(ix, iy, seed); int b = speck(ix + 1, iy, seed) - a;
+        int c = speck(ix, iy + 1, seed); int d = speck(ix + 1, iy + 1, seed) - c;
+        l.ix = ix; l.y = y;
+        l.from = (a * 256 + (c - a) * fy) * 256; l.by = b * 256 + (d - b) * fy;
+    }
+    int g = x & 255;
+    return (l.from + g * g * (768 - 2 * g) / 65536 * l.by) / 65536;
+}
+// billow() along a line: one Line for each layer.
+export int billow_line(List<Line> lines, int x, int y, int seed, int deep) {
+    int sum = 0; int all = 0; int amp = 256; int px = x; int py = y;
+    for (int i = 0; i < deep; i += 1) {
+        sum += along_line(lines[i], px, py, seed + i * 7) * amp;
+        all += amp;
+        px = px * 2 + 71; py = py * 2 + 133;
+        amp = amp * 140 / 256;
+    }
+    return sum / all;
+}
+export List<Line> new_lines(int n) { List<Line> l = new List<Line>(); for (int i = 0; i < n; i += 1) { l.push(new_line()); } return l; }
+
+// Noise on noise, `deep` layers of it, each half the size and a little over half the strength.
+export int billow(int x, int y, int seed, int deep) {
+    int sum = 0; int all = 0; int amp = 256; int px = x; int py = y;
+    for (int i = 0; i < deep; i += 1) {
+        sum += cloudy(px, py, seed + i * 7) * amp;
+        all += amp;
+        px = px * 2 + 71; py = py * 2 + 133;
+        amp = amp * 140 / 256;
+    }
+    return sum / all;
+}
+
+// Between two colours, t of 256.
+export int blend2(int a, int b, int t) {
+    int k = clamp(t, 0, 256);
+    int r = ((a >> 16) & 255) * (256 - k) + ((b >> 16) & 255) * k;
+    int g = ((a >> 8) & 255) * (256 - k) + ((b >> 8) & 255) * k;
+    int l = (a & 255) * (256 - k) + (b & 255) * k;
+    return 0xFF000000 | ((r >> 8) << 16) | ((g >> 8) << 8) | (l >> 8);
+}
+
+// Light added to a colour, t of 256.
+export int lit(int a, int light, int t) {
+    if (t <= 0) { return a; }
+    int r = int_min(255, ((a >> 16) & 255) + ((light >> 16) & 255) * t / 256);
+    int g = int_min(255, ((a >> 8) & 255) + ((light >> 8) & 255) * t / 256);
+    int l = int_min(255, (a & 255) + (light & 255) * t / 256);
+    return 0xFF000000 | (r << 16) | (g << 8) | l;
+}
+
+// A run of colours read at t of 256.
+export int along(List<int> run, int t) {
+    int k = clamp(t, 0, 256) * (run.len() - 1);
+    int i = int_min(k / 256, run.len() - 2);
+    return blend2(run[i], run[i + 1], k - i * 256);
+}
+
+export int root(int n) {
+    int x = 0; int first = 1 << 20;
+    while (first > 1 && (first >> 1) * (first >> 1) > n) { first = first >> 1; }
+    for (int bit = first; bit > 0; bit = bit >> 1) { if ((x + bit) * (x + bit) <= n) { x += bit; } }
+    return x;
+}
+
+// ---- shapes -------------------------------------------------------------------------
+
+// A place to draw at a scale: `u` is FX to a point, (ox, oy) the origin in FX.
+export struct Brush {
+    Canvas cv;
+    int ox;
+    int oy;
+    int u;
+
+    int x(int v) { return self.ox + v * self.u / 100; }     // hundredths of a point
+    int y(int v) { return self.oy + v * self.u / 100; }
+
+    void fill(Path p, int color) { self.cv.fill_path(p, solid(color), FILL_NONZERO); }
+    // Shaded from c0 at (x0, y0) to c1 at (x1, y1), in points.
+    void shade(Path p, int x0, int y0, int c0, int x1, int y1, int c1) {
+        self.cv.fill_path(p, linear_gradient(self.x(x0 * 100), self.y(y0 * 100), c0, self.x(x1 * 100), self.y(y1 * 100), c1), FILL_NONZERO);
+    }
+    void rope(int x0, int y0, int x1, int y1, int width, int color) {      // points, width in hundredths
+        int len = int_max(1, root((x1 - x0) * (x1 - x0) * 10000 + (y1 - y0) * (y1 - y0) * 10000));
+        int nx = -(y1 - y0) * 100 * width / 2 / len; int ny = (x1 - x0) * 100 * width / 2 / len;
+        self.fill(new_path().move_to(self.x(x0 * 100 + nx), self.y(y0 * 100 + ny)).line_to(self.x(x1 * 100 + nx), self.y(y1 * 100 + ny))
+            .line_to(self.x(x1 * 100 - nx), self.y(y1 * 100 - ny)).line_to(self.x(x0 * 100 - nx), self.y(y0 * 100 - ny)).close(), color);
+    }
+    void ball(int x, int y, int r, int color) {    // hundredths
+        self.cv.fill_path(path_ellipse(rect(self.x(x - r), self.y(y - r), 2 * r * self.u / 100, 2 * r * self.u / 100)), solid(color), FILL_NONZERO);
+    }
+    // Written as in the mockups' kit: M, L, Q, C and Z with whole points.
+    Path form(string s) { return traced(s, self.ox, self.oy, self.u * 1000 / FX); }
+}
+
+// A shape written out: M x y, L x y, Q cx cy x y, C c1 c2 end, Z, in whole numbers. The origin
+// is in FX; a number is `scale` thousandths of a pixel.
+export Path traced(string s, int ox, int oy, int scale) {
+    Path p = new_path();
+    List<int> n = new List<int>();
+    int verb = 0;
+    int i = 0;
+    while (i <= s.len()) {
+        int c = 90;
+        if (i < s.len()) { c = s.at(i); }
+        if (c == 32) { i += 1; continue; }
+        if (c >= 65 && c <= 90) {
+            if (verb == 77) { p.move_to(n[0], n[1]); }
+            for (int k = 0; verb == 76 && k + 1 < n.len(); k += 2) { p.line_to(n[k], n[k + 1]); }
+            for (int k = 0; verb == 81 && k + 3 < n.len(); k += 4) { p.quad_to(n[k], n[k + 1], n[k + 2], n[k + 3]); }
+            for (int k = 0; verb == 67 && k + 5 < n.len(); k += 6) { p.cubic_to(n[k], n[k + 1], n[k + 2], n[k + 3], n[k + 4], n[k + 5]); }
+            if (c == 90 && i < s.len()) { p.close(); }
+            verb = c;
+            n = new List<int>();
+            i += 1;
+            continue;
+        }
+        bool minus = c == 45;
+        if (minus) { i += 1; }
+        int v = 0;
+        while (i < s.len() && s.at(i) >= 48 && s.at(i) <= 57) { v = v * 10 + s.at(i) - 48; i += 1; }
+        if (minus) { v = -v; }
+        int origin = oy;
+        if (n.len() % 2 == 0) { origin = ox; }
+        n.push(origin + v * scale * FX / 1000);
+    }
+    return p;
+}

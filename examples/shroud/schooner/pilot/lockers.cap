@@ -1,0 +1,286 @@
+// My things: the lockers, what is in them, and everything the system knows about one of
+// them. There are no folders inside folders and no paths; a thing is found by its locker,
+// by where it came from, or by its name.
+
+const int SIDE = 206;
+const int FACTS = 300;
+
+int locker_icon(int n) {
+    if (n == 0) { return ICON_HOUSE; } if (n == 1) { return ICON_BOAT; } if (n == 2) { return ICON_LETTER; } if (n == 3) { return ICON_MONEY; } if (n == 4) { return ICON_PICTURE; }
+    return ICON_EVERYTHING;
+}
+
+// A button with one of our small icons before its words.
+void icon_button(Screen s, int which, string words, int x, int y, int w, int fill, int ink, int gold, int act) {
+    s.p.rounded(x, y, w, 40, 8, fill); icon(s.p, which, x + 14, y + 9, 22, ink, gold);
+    s.p.say(words, x + 46, y + 25, SANS_BOLD, 142, ink, AT_LEFT); s.spot(x, y, w, 40, act, 0, words, false);
+}
+
+void side_row(Screen s, string name, int which, int y, int sign) {
+    Desk d = s.d;
+    bool on = d.locker == which;
+    if (on) { s.p.rounded(10, y - 21, SIDE - 20, 31, 7, CHOSEN); }
+    int f = SANS;
+    if (on) { f = SANS_BOLD; }
+    int x = 48;
+    if (sign < 0) { icon(s.p, locker_icon(which), 21, y - 16, 20, NAVY, BRASS); }
+    if (sign >= 0) { origin_sign(s.p, sign, 290, y * 10 - 45); x = 44; }
+    s.p.say(name, x, y, f, 142, NAVY, AT_LEFT);
+    s.p.saying(counted(d.count(which)), SIDE - 24, y, SANS, 128, GREY, AT_RIGHT);
+    s.spotting(10, y - 21, SIDE - 20, 31, ACT_LOCKER, which, s.two("{0}, {1} things", s.of(name), counted(d.count(which))), on);
+}
+
+void sidebar(Screen s, int h) {
+    s.flood(0, BAND, SIDE, h - BAND - 11, LINEN_DIM);
+    s.p.rounded(0, h - 24, 40, 24, 11, LINEN_DIM);
+    s.flood(12, h - 11, SIDE - 12, 11, LINEN_DIM);
+    int y = BAND + 38;
+    side_row(s, "Everything", EVERYTHING, y, -1);
+    s.p.say("Lockers", 24, y + 48, SANS_BOLD, 122, GREY, AT_LEFT);
+    y += 76;
+    for (int i = 0; i < LOCKERS; i += 1) { side_row(s, locker_name(i), i, y, -1); y += 33; }
+    s.p.say("Where it came from", 24, y + 20, SANS_BOLD, 122, GREY, AT_LEFT);
+    y += 48;
+    for (int i = 0; i < 4; i += 1) { side_row(s, origin_name(i), BY_ORIGIN + i, y, i); y += 33; }
+    // Of this level's own share, so that it says nothing of any other.
+    if (h - 48 < y) { return; }
+    s.p.say("Space used at this level", 24, h - 40, SANS_BOLD, 122, GREY, AT_LEFT);
+    s.p.saying(s.two("{0} of {1}", s.d.words.amount(space_used(s.d.level)), s.d.words.amount(space_share(s.d.level))), 24, h - 20, SANS, 134, NAVY, AT_LEFT);
+}
+
+Tainted came_from(Desk d, Thing t) {
+    if (t.from == FROM_HERE) { return d.words.of("Made here"); }
+    return taint(t.source);
+}
+
+// A byte of the same word in small letters: A to Z, and À to Þ, which are two bytes each.
+Tainted int small_at(List<Tainted int> b, Tainted int i) {
+    Tainted int c = b[i];
+    if (c >= 65 && c <= 90) { return c + 32; }
+    if (i > 0 && c >= 0x80 && c <= 0x9E && c != 0x97) { if (b[i - 1] == 0xC3) { return c + 32; } }
+    return c;
+}
+
+// Whether `name` has the words being looked for in it, wherever they start.
+export Tainted bool has_words(Tainted words, List<Tainted int> want) {
+    List<Tainted int> name = tainted_bytes(words); Tainted int n = name.len(); Tainted int k = want.len();
+    if (k == 0) { return true; }
+    for (int i = 0; i + k <= n; i += 1) {
+        Tainted bool same = true;
+        for (int j = 0; j < k; j += 1) { if (small_at(name, i + j) != small_at(want, j)) { same = false; } }
+        if (same) { return true; }
+    }
+    return false;
+}
+
+void find_bar(Screen s, List<Tainted int> cps, int at, int x, int y) {
+    Tainted int cx = pts(x) + text_width(s.fonts[SANS], tenths(142), cps, 0, clamp_in(at, 0, cps.len()));
+    quick_rect(s.p.cv, rect(cx, pts(y - 14), 3 * FX, pts(18)), 0xFFC2541E);
+}
+
+string holds_up_to(int level) { if (level == LEVEL_P) { return "Holds up to PROTECTED"; } return "Holds up to OFFICIAL: Sensitive"; }
+
+export void draw_files(Screen s) {
+    Desk d = s.d;
+    Win v = d.wins[AT_FILES];
+    s.start(v.w, v.h);
+    s.band(AT_FILES, holds_up_to(d.level));
+    bool one = d.narrow();
+    if (one && d.picked >= 0) { facts(s, 0, v.w, v.h); return; }
+    int x = 0; int right = v.w;
+    if (!one) { sidebar(s, v.h); x = SIDE; if (d.picked >= 0) { right = v.w - FACTS; } }
+    int top = BAND;
+    if (one) { top = locker_tabs(s, v.w); }
+    int in_x = x + 26;
+    if (one) { in_x = 16; }
+    int room = right - in_x - 20;
+    // What is being looked at, and the box to look for something in it.
+    s.p.say(locker_name(d.locker), in_x, top + 44, SANS_BOLD, 290, NAVY, AT_LEFT);
+    int fw = int_min(220, room - 170);
+    int fx_ = right - 20 - fw - 80;
+    if (one) { fx_ = v.w - 16 - fw - 80; }
+    s.p.rounded(fx_, top + 20, fw, 34, 8, WHITE); s.p.outline(fx_, top + 20, fw, 34, 8, 9, 0xFF9DB0B5);
+    List<Tainted int> want = tainted_bytes(d.find);
+    if (d.find.len() == 0) { icon(s.p, ICON_FIND, fx_ + fw - 28, top + 27, 20, GREY, 0); s.p.say("Find by name", fx_ + 12, top + 42, SANS, 142, 0xFF5B727B, AT_LEFT); }
+    else {
+        List<Tainted int> cps = utf8_decode(want);
+        s.p.cv.push_clip(rect(pts(fx_ + 8), pts(top), pts(fw - 16), pts(60)));
+        s.typed(cps, 0, cps.len(), fx_ + 12, top + 42, SANS, 142, NAVY);
+        if (d.find_caret > 0) { find_bar(s, cps, d.find_caret, fx_ + 12, top + 42); }
+        s.p.cv.pop_clip();
+    }
+    if (d.find_caret == 0) { find_bar(s, want, 0, fx_ + 11, top + 42); }
+    s.spot(fx_, top + 20, fw, 34, ACT_FOUND, 1, "Find by name", false);
+    // Pictures or rows.
+    int bx = fx_ + fw + 10;
+    s.p.rounded(bx, top + 20, 70, 34, 8, LINEN_DIM);
+    int at = bx + 2; if (d.rows) { at = bx + 36; }
+    s.p.rounded(at, top + 22, 32, 30, 6, WHITE);
+    for (int i = 0; i < 4; i += 1) { s.p.area_t((bx + 11) * 10 + (i % 2) * 80, (top + 30) * 10 + (i / 2) * 80, 60, 60, NAVY); }
+    for (int i = 0; i < 3; i += 1) { s.p.area_t((bx + 45) * 10, (top + 31) * 10 + i * 55, 140, 22, NAVY); }
+    s.spot(bx, top + 20, 35, 34, ACT_VIEW, 0, "Show pictures", !d.rows);
+    s.spot(bx + 35, top + 20, 35, 34, ACT_VIEW, 1, "Show a list", d.rows);
+
+    int y0 = top + 72;
+    int foot = v.h - 8;
+    s.within(x, y0, right - x, foot - y0);
+    int cell = 146; if (one) { cell = 116; }
+    int cols = int_max(1, (room + 18) / cell);
+    int step = (room + 18) / cols; int pic = step - 18;
+    int ph = pic * 80 / 100;
+    int rise = ph + 66;
+    if (d.rows) { cols = 1; rise = 46; }
+    int n = 0;
+    for (int i = 0; i < d.items.len(); i += 1) {
+        if (!d.shown(i, d.locker)) { continue; }
+        Thing t = d.items[i].t;
+        if (!has_words(taint(t.name), want)) { continue; }
+        int y = y0 + 12 + (n / cols) * rise - d.scroll;
+        int cx = in_x + (n % cols) * step;
+        n += 1;
+        if (y > foot || y + rise < y0) { continue; }
+        Tainted said = s.d.words.three("{0}, {1}, {2}", taint(t.name), s.of(kind_word(t.kind)), came_from(d, t)); said = s.two("{0}. {1}", said, taint(level_name(d.items[i].level)));
+        if (d.rows) { file_row(s, i, in_x, y, room, one); s.spotting(in_x - 8, y - 6, room + 16, 44, ACT_PICK, i, said, d.picked == i); continue; }
+        if (d.picked == i) { s.p.rounded(cx - 8, y - 8, pic + 16, rise - 4, 9, CHOSEN); }
+        s.likeness(i, cx, y, pic, ph);
+        s.p.outline(cx, y, pic, ph, 0, 7, 0xFFB4C3C2);
+        held_by(s, i, cx + pic - 4, y + ph - 22);
+        level_chip(s, d.items[i].level, cx + 4, y + ph - 20);
+        s.fitting(taint(t.name), cx, y + ph + 21, pic, SANS_BOLD, 142, NAVY);
+        origin_sign(s.p, t.from, cx * 10 + 42, (y + ph + 35) * 10);
+        s.fitting(came_from(d, t), cx + 13, y + ph + 40, pic - 13, SANS, 126, GREY);
+        s.spotting(cx - 8, y - 8, pic + 16, rise - 4, ACT_PICK, i, said, d.picked == i);
+    }
+    int all = 12 + ((n + cols - 1) / cols) * rise;
+    d.deep = int_max(0, all - (foot - y0));
+    if (n == 0) { s.p.prose("Nothing here has that in its name. Everything looks in every locker.", in_x, y0 + 40, int_min(320, room), 22, SANS, 148, GREY); }
+    if (d.deep > 0) {
+        int long_ = (foot - y0) * (foot - y0) / all;
+        s.p.rounded(right - 9, y0 + (foot - y0 - long_) * d.scroll / d.deep, 5, long_, 2, 0xFFB3C2C2);
+    }
+    s.without();
+    if (!one && d.picked >= 0) { facts(s, right, FACTS, v.h); }
+}
+
+// The flags of the programs that can open it, small, on its picture.
+void held_by(Screen s, int item, int right, int y) {
+    int x = right - 20;
+    for (int i = 0; i < s.d.grants.len(); i += 1) {
+        if (s.d.grants[i].item != item) { continue; }
+        s.p.rounded(x - 2, y - 2, 22, 22, 3, WHITE);
+        s.mark(s.d.grants[i].prog, x, y, 18);
+        x -= 24;
+    }
+}
+
+void file_row(Screen s, int i, int x, int y, int room, bool one) {
+    Item it = s.d.items[i];
+    if (s.d.picked == i) { s.p.rounded(x - 8, y - 6, room + 16, 44, 7, CHOSEN); }
+    else { s.p.area_t((x - 2) * 10, (y + 39) * 10, (room + 4) * 10, 7, RULE); }
+    s.likeness(i, x, y, 40, 32); s.p.outline(x, y, 40, 32, 0, 7, 0xFFB4C3C2);
+    int name = room * 42 / 100 - 52; if (one) { name = room - 170; }
+    s.fitting(taint(it.t.name), x + 54, y + 21, name - 36, SANS_BOLD, 142, NAVY);
+    level_chip(s, it.level, x + 54 + name - 30, y + 9);
+    int fx_ = x + 54 + name + 14;
+    origin_sign(s.p, it.t.from, fx_ * 10, (y + 16) * 10);
+    s.fitting(came_from(s.d, it.t), fx_ + 12, y + 21, 96, SANS, 132, GREY);
+    if (!one && room > 560) {
+        if (room > 700) { s.p.say(kind_word(it.t.kind), fx_ + 124, y + 21, SANS, 132, GREY, AT_LEFT); }
+        s.p.saying(s.d.words.amount(it.size), x + room, y + 21, SANS, 132, GREY, AT_RIGHT);
+        s.p.saying(days_words(s.d.words, it.t.days), x + room - 74, y + 21, SANS, 132, GREY, AT_RIGHT);
+    }
+}
+
+int locker_tabs(Screen s, int w) {
+    s.flood(0, BAND, w, 40, LINEN_DIM);
+    int cell = (w - 12) / 6;
+    for (int i = 0; i < 6; i += 1) {
+        int which = i - 1; string name = "All";
+        if (i == 0) { which = EVERYTHING; } else { name = locker_name(which); }
+        if (i == 5) { name = "Photos"; }
+        bool on = s.d.locker == which;
+        int f = SANS;
+        if (on) { s.p.rounded(6 + i * cell + 1, BAND + 5, cell - 2, 30, 7, CHOSEN); f = SANS_BOLD; }
+        s.squeeze(s.of(name), 6 + i * cell + cell / 2, BAND + 25, cell - 4, f, 134, NAVY);
+        s.spot(6 + i * cell, BAND + 4, cell, 34, ACT_LOCKER, which, name, on);
+    }
+    return BAND + 36;
+}
+
+// ---- one thing ------------------------------------------------------------------------
+
+int fact(Screen s, string head, Tainted body, int x, int y, int room) {
+    s.p.say(head, x, y, SANS, 124, GREY, AT_LEFT);
+    return s.p.prosing(body, x, y + 19, room, 18, SANS_BOLD, 142, NAVY) + 10;
+}
+
+void facts(Screen s, int x, int w, int h) {
+    Desk d = s.d;
+    int i = d.picked; Item it = d.items[i]; Thing t = it.t;
+    int foot = h - 11;
+    s.flood(x, BAND, w, foot - BAND, WHITE);
+    s.flood(x, foot, w - 11, 11, WHITE);
+    s.p.rounded(x + w - 40, h - 24, 40, 24, 11, WHITE);
+    s.p.area_t(x * 10, BAND * 10, 8, (h - BAND) * 10, RULE);
+    int ix = x + 20; int room = w - 40;
+    s.within(x, BAND, w, h - BAND - 2);
+    int y = BAND + 18 - d.scroll_side;
+    if (d.narrow()) { s.ringing(s.one("Back to {0}", s.of(locker_name(d.locker))), s.of("Back"), ix, y, 190, 34, NAVY, ACT_BACK, 0); y += 46; }
+    int ph = int_min(room * 62 / 100, 220);
+    s.likeness(i, ix, y, room, ph); s.p.outline(ix, y, room, ph, 0, 8, 0xFFB4C3C2);
+    if (!d.narrow()) {
+        // Put the details away.
+        s.p.rounded(ix + room - 32, y + 6, 26, 26, 6, 0xE0FFFFFF);
+        s.p.line((ix + room - 24) * 10, (y + 14) * 10, (ix + room - 14) * 10, (y + 24) * 10, 17, NAVY);
+        s.p.line((ix + room - 14) * 10, (y + 14) * 10, (ix + room - 24) * 10, (y + 24) * 10, 17, NAVY);
+        s.spot(ix + room - 34, y + 4, 30, 30, ACT_BACK, 0, "Put these details away", false);
+    }
+    y = s.p.prosing(taint(t.name), ix, y + ph + 34, room, 26, SANS_BOLD, 222, NAVY) + 4;
+
+    s.p.say("Who can open it", ix, y, SANS_BOLD, 156, NAVY, AT_LEFT);
+    y += 18;
+    icon(s.p, ICON_PERSON, ix, y, 28, NAVY, BRASS);
+    s.p.say("You", ix + 38, y + 19, SANS_BOLD, 142, NAVY, AT_LEFT);
+    y += 40;
+    int held = 0;
+    for (int g = 0; g < d.grants.len(); g += 1) {
+        Leave k = d.grants[g];
+        if (k.item != i) { continue; }
+        held += 1;
+        s.mark(k.prog, ix, y, 26);
+        s.p.say(program_name(k.prog), ix + 38, y + 10, SANS_BOLD, 142, NAVY, AT_LEFT);
+        Tainted may = s.of("Read"); if (k.may == MAY_CHANGE) { may = s.of("Read and change"); }
+        if (k.until != "") { may = s.two("{0}, {1}", may, s.of(k.until)); }
+        s.fitting(may, ix + 38, y + 27, room - 38, SANS, 124, GREY);
+        s.p.rounded(ix + room - 84, y - 8, 84, 27, 7, WHITE);
+        s.ringing(s.of("Take back"), s.one("Take it back from {0}", s.of(program_name(k.prog))), ix + room - 84, y - 8, 84, 25, RUST, ACT_TAKE, i * 100 + k.prog);
+        y += 46;
+    }
+    if (d.level > LEVEL_OS) {
+        string only = "No program at this level can open it."; if (held > 0) { only = "Nothing else at this level can open it."; }
+        y = s.p.prose(only, ix, y + 12, room, 19, SANS, 138, NAVY) + 4;
+    }
+    else if (held == 0) { y = s.p.prose("No program on this computer can open it, or knows it is here.", ix, y + 14, room, 19, SANS, 138, NAVY) + 4; }
+    else { y = s.p.prose("Nothing else can open it, or knows it is here.", ix, y + 10, room, 19, SANS, 138, NAVY) + 4; }
+    if (t.kind != KIND_LOCKER) {
+        icon_button(s, ICON_EYE, "Let a program open it", ix, y, room, NAVY, WHITE, LANTERN, ACT_LET); y += 48;
+        if (d.has(AT_ALDIS)) { icon_button(s, ICON_SEND, "Send a copy", ix, y, room, LINEN_DIM, NAVY, BRASS, ACT_SEND); y += 66; } else { y += 18; }
+    }
+    y = fact(s, "Came from", arrived(d.words, t), ix, y, room);
+    y = fact(s, "Kind", s.two("{0}, {1}, checked when it arrived", s.of(kind_word(t.kind)), d.words.amount(it.size)), ix, y, room);
+    y = fact(s, "Marking", taint(level_name(it.level)), ix, y, room);
+    if (!d.own(i)) { y = s.p.prose("It can be read here, but not changed. To change it, go back to its own level.", ix, y + 2, room, 19, SANS, 138, NAVY) + 12; }
+    s.p.say("Its history", ix, y + 10, SANS_BOLD, 156, NAVY, AT_LEFT);
+    y += 36;
+    for (int k = d.notes.len() - 1; k >= 0; k -= 1) {
+        if (d.notes[k].item != i) { continue; }
+        s.p.disc(ix * 10 + 40, y * 10 - 45, 32, LANTERN);
+        s.p.saying(d.words.time(d.notes[k].minutes, true), ix + 16, y, SANS, 124, GREY, AT_LEFT);
+        y = s.p.prosing(d.note_words(d.notes[k]), ix + 16, y + 18, room - 16, 18, SANS, 138, NAVY) + 8;
+    }
+    s.p.disc(ix * 10 + 40, y * 10 - 45, 32, 0xFF9DB0B5);
+    s.p.say("When it came", ix + 16, y, SANS, 124, GREY, AT_LEFT);
+    y = s.p.prosing(arrived(d.words, t), ix + 16, y + 18, room - 16, 18, SANS, 138, NAVY) + 8;
+    d.deep_side = int_max(0, y + d.scroll_side - h + 10);
+    s.without();
+}
