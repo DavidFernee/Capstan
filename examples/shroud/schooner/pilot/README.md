@@ -15,6 +15,15 @@ Everything on the invented computer is made up, and nothing is really sent, hear
   Type to find; Enter takes the first, Backspace takes the last flag down, arrows move about.
 - **My things:** lockers, where things came from, finding by name, pictures or a list. Each thing
   shows who can open it, its marking, its checked kind and its history.
+- **Signing in at a level** (press the level on the rail, or "Sign in at another level" in the menu; a mock-up, nothing is
+  checked). Only things up to that level are listed, found, counted or offered, each with its own level. Nothing ever says
+  that there are others: the desk of the lower sign-in doesn't hold them, so no window could show them. The space shown is
+  this level's own fixed share. From above, lower things are read and never changed. The levels offered are the same for
+  everybody, and one answer covers every level that can't be had. A higher sign-in is a desk of its own (`sign_in` in
+  `host.cap`), and leaving it closes what was opened there. After either, `sitting()` changes, and whoever shows the screens
+  must forget every picture it kept. The rules are in `docs/schooner/RFC-schooner-file-visibility.md` (pull request #1477).
+  Our own choices here: only My things, Drafting and Photographs run at PROTECTED, there are no cards there, and the
+  lowest level isn't in the pilot. `levels_test.sh` compares two computers that differ only in what lies above.
 - **Take back** what a program holds, and see the program lose it at once.
 - **Give one thing** to a program that asks, on the system's own sheet. What Letters and
   Photographs are given ends when they close.

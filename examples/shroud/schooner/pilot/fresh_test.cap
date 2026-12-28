@@ -58,10 +58,11 @@ Tainted int look(Screen s, List<Seen> seen, List<Spot> all, int step, string aft
 
 // With `stay`, a program that is opened again whenever it isn't in front, and only it and the sheets are pressed.
 Tainted int walk(Screen s, int seed, int steps, bool sums, int stay) {
-    Dice r = dice(seed); List<Seen> seen = new List<Seen>(); Tainted int bad = 0; string after = "the start"; put_time(s, 1122, 0, 27, 11);
+    Dice r = dice(seed); List<Seen> seen = new List<Seen>(); Tainted int bad = 0; string after = "the start"; int sat = sitting(s); put_time(s, 1122, 0, 27, 11);
     for (int i = 0; i < steps; i += 1) {
         List<Spot> all = new List<Spot>();
         if (stay >= 0 && s.d.front() != stay && s.d.sheet == SHEET_NONE && r.below(2) == 0) { s.d.open(stay); after = after + ", then opened"; }
+        if (sitting(s) != sat) { sat = sitting(s); seen = new List<Seen>(); }      // what a display must do too
         bad += look(s, seen, all, i, after, sums, stay);
         int k = r.below(20);
         if (k == 0) { after = "the time"; put_time(s, 1122 + i, 0, 27 + i % 4, 11); }
@@ -128,6 +129,9 @@ int main() {
         // Anchor by itself.
         if (let s = open_screen(1280, 800, 1120 * 760, sans, bold, prose, taint(""))) { add_code_font(s, code); bad += asking(s); bad += walk(s, 3, 80, sums, AT_ANCHOR); }
         if (let s = open_screen(390, 760, 1120 * 760, sans, bold, prose, taint(""))) { add_code_font(s, code); bad += asking(s); bad += walk(s, 8, 80, sums, AT_ANCHOR); }
+        // Signed in at the level above.
+        if (let s = open_screen(1280, 800, 1120 * 760, sans, bold, prose, taint(""))) { press(s, ACT_LEVELS, 0); press(s, ACT_LEVEL, LEVEL_P); press(s, ACT_SHEET_YES, 0); bad += walk(s, 6, 70, sums, -1); }
+        if (let s = open_screen(390, 760, 1120 * 760, sans, bold, prose, taint(""))) { press(s, ACT_LEVELS, 0); press(s, ACT_LEVEL, LEVEL_P); press(s, ACT_SHEET_YES, 0); bad += walk(s, 9, 50, sums, -1); }
         if (bad == 0) { println("What isn't marked as changed is as it was"); return 0; }
         println($"{bad} wrong"); return 1;
     } } } } }

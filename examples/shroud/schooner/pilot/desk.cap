@@ -23,6 +23,7 @@ export const int SHEET_TURN = 6;           // turning one on
 export const int SHEET_POST = 7;           // every word that would leave the computer
 export const int SHEET_DESCRIBE = 8;       // a mock-up: a picture asked for in words
 export const int SHEET_LANGUAGE = 13;
+export const int SHEET_LEVEL = 14;         // signing in at another level
 export const int SHEET_MENU = 9;           // the signal line: menu.cap
 
 // What can be pressed. The number after it says which one.
@@ -63,6 +64,14 @@ export const int ACT_CARDS = 44;           // the row of cards: 1 shows it, with
 export const int ACT_FACT = 45;            // the fact of the day: 1 shows it, 0 turns it off
 export const int ACT_FACT_OPEN = 46;       // where it comes from: whoever shows the screens opens fact_source()
 export const int CARDS = 3;
+export const int ACT_LEVELS = 126;         // raise the sheet for signing in at another level
+export const int ACT_LEVEL = 127;          // this level is meant
+
+// The ISM's levels, by their places in lib/schooner/files.cap (pull request #1477). The lowest isn't used here.
+export const int LEVEL_OS = 1;
+export const int LEVEL_P = 2;
+export const int LEVEL_S = 3;
+export const int LEVEL_TS = 4;
 
 export const int PICTURE_DAY = 4;          // whichever harbour suits the hour
 export const int PICTURE_OWN = 5;
@@ -78,6 +87,7 @@ export struct Item {
     int locker;
     int look;               // which drawing or photograph stands for it
     string size;
+    int level;
 }
 
 export struct Leave {
@@ -111,7 +121,10 @@ export const int ALL_ROWS = 100000;         // more than any layer has
 export struct Desk {
     int w;                  // the screen, in points
     int h;
-    List<Item> items;
+    List<Item> items;       // those up to the level somebody is signed in at. Nothing here, or in what draws it, knows of others
+    int level;              // which that is
+    int go;                 // the level asked for on the sheet, until host.cap has seen to it; or -1
+    bool refused;           // whether the sheet has just said no
     List<Leave> grants;
     List<Note> notes;
     List<Win> wins;
@@ -218,7 +231,9 @@ export struct Desk {
     // What a note says, in the language chosen now, whatever it was when it was written.
     Tainted note_words(Note n) { if (n.prog >= 0) { return self.words.one(n.said, self.words.of(program_name(n.prog))); } return self.words.fill(n.said, n.with); }
 
-    void give(int item, int prog, int may, string until) {
+    void give(int item, int prog, int asked_may, string until) {
+        if (!self.has(prog)) { return; }
+        int may = asked_may; if (!self.own(item)) { may = MAY_READ; }
         int g = self.grant_of(item, prog);
         string said = "You let {0} read it";
         if (may == MAY_CHANGE) { said = "You let {0} read and change it"; }
@@ -245,6 +260,11 @@ export struct Desk {
         self.stale_all();
     }
 
+    // Above the usual level there are only the programs that send nothing to anybody.
+    bool has(int prog) { return self.level <= LEVEL_OS || prog == AT_FILES || prog == AT_DRAFTING || prog == AT_PHOTOS; }
+    // What lies on a lower level is read from here, and never changed: otherwise what was read up here could be written down there.
+    bool own(int item) { return self.items[item].level == self.level; }
+
     // ---- windows --------------------------------------------------------------------
 
     void stale_all() {
@@ -268,6 +288,7 @@ export struct Desk {
         return -1;
     }
     void open(int prog) {
+        if (!self.has(prog)) { return; }
         if (prog == AT_DRAFTING) { self.back_again(0); }
         if (prog == AT_LETTERS) { self.back_again(1); }
         if (prog == AT_FILES && self.picked == 28) { self.back_again(2); }
@@ -350,9 +371,13 @@ export struct Desk {
         return k != KIND_LOCKER;
     }
 
+    // Whether it belongs on the sheet a program asked for: one to be changed must be this level's own.
+    bool asked_for(int prog, int i) { return self.suits(prog, i) && (self.own(i) || (prog != AT_DRAFTING && prog != AT_ANCHOR)); }
+
     // ---- what a press does ----------------------------------------------------------
 
     void act(int what, int n) {
+        if (what == ACT_LEVELS) { self.refused = false; self.raise_sheet(SHEET_LEVEL, 0); return; }
         if (what == ACT_OPEN && n >= 0 && n < PROGRAMS) {
             if (self.front() == n) { self.act(ACT_HIDE, n); return; }
             self.open(n);
@@ -401,18 +426,18 @@ export struct Desk {
             self.sink = clamp(n, 12, 88);
             self.home_dirty = true; self.wins[AT_FILES].dirty = true; self.wins[AT_DRAFTING].dirty = true; self.wins[AT_ALDIS].dirty = true;
         }
-        talk_act(self, what, n);
+        if (self.has(AT_ALDIS)) { talk_act(self, what, n); }
         // Yes and no on an assistant's sheet are settled in anchor_act, and nowhere else.
         bool theirs = assistant_sheet(self.sheet) && (what == ACT_SHEET_YES || what == ACT_SHEET_NO);
-        anchor_act(self, what, n);
+        if (self.has(AT_ANCHOR)) { anchor_act(self, what, n); }
         menu_act(self, what, n);
         if (!theirs) { self.act_sheet(what, n); }
-        anchor_tidy(self);
+        if (self.has(AT_ANCHOR)) { anchor_tidy(self); }
     }
 
     // A card put away comes back when what it stands for is opened again.
     void back_again(int n) { if (self.put_by[n]) { self.put_by[n] = false; self.home_dirty = true; } }
-    int cards() { int n = 0; if (!self.cards_on) { return 0; } for (int i = 0; i < CARDS; i += 1) { if (!self.put_by[i]) { n += 1; } } return n; }
+    int cards() { int n = 0; if (!self.cards_on || self.level > LEVEL_OS) { return 0; } for (int i = 0; i < CARDS; i += 1) { if (!self.put_by[i]) { n += 1; } } return n; }
 
     void carry(int n) {
         if (n == 0) { if (self.holds(AT_DRAFTING, 0)) { self.drawing = 0; } self.wins[AT_DRAFTING].dirty = true; self.open(AT_DRAFTING); }
@@ -430,16 +455,22 @@ export struct Desk {
     void act_sheet(int what, int n) {
         if (what == ACT_LANGUAGES) { self.raise_sheet(SHEET_LANGUAGE, 0); }
         if (what == ACT_PICTURES) { self.raise_sheet(SHEET_PICTURE, 0); }
-        if (what == ACT_ASK && n >= 0 && n < PROGRAMS) {
+        if (what == ACT_ASK && n >= 0 && n < PROGRAMS && self.has(n)) {
             self.raise_sheet(SHEET_GIVE, n);
             self.sheet_locker = 0;
             if (n == AT_PHOTOS) { self.sheet_locker = 4; }
             if (n == AT_ANCHOR) { self.sheet_locker = 1; }
         }
         // Offering a thing to a program, or sending it, is the menu with that much already said.
-        if (what == ACT_LET && self.picked >= 0) { menu_act(self, ACT_MENU_FOR, self.picked); if (!can_be_changed(self.items[self.picked].t.kind)) { menu_act(self, ACT_VERB, DO_READ); } }
-        if (what == ACT_SEND && self.picked >= 0) { menu_act(self, ACT_MENU_FOR, self.picked); menu_act(self, ACT_VERB, DO_SEND); }
+        if (what == ACT_LET && self.picked >= 0) { menu_act(self, ACT_MENU_FOR, self.picked); if (!can_be_changed(self.items[self.picked].t.kind) || !self.own(self.picked)) { menu_act(self, ACT_VERB, DO_READ); } }
+        if (what == ACT_SEND && self.picked >= 0 && self.has(AT_ALDIS)) { menu_act(self, ACT_MENU_FOR, self.picked); menu_act(self, ACT_VERB, DO_SEND); }
         if (self.sheet == SHEET_NONE) { return; }
+        if (self.sheet == SHEET_LEVEL) {
+            if (what == ACT_LEVEL && n >= LEVEL_OS && n <= LEVEL_TS) { self.sheet_pick = n; self.refused = false; self.sheet_dirty = true; }
+            if (what == ACT_SHEET_YES && self.sheet_pick >= 0 && self.sheet_pick != self.level) { self.go = self.sheet_pick; }
+            if (what == ACT_SHEET_NO) { self.lower_sheet(); }
+            return;
+        }
         if (what == ACT_SHEET_LOCKER) { self.sheet_locker = n; self.sheet_pick = -1; self.sheet_dirty = true; }
         if (what == ACT_SHEET_PICK) { self.sheet_pick = n; self.sheet_dirty = true; }
         if (what == ACT_PICTURE && n >= 0 && n <= PICTURE_KEEPER) {
@@ -478,7 +509,7 @@ export struct Desk {
     // The person has chosen: this is the only place a program comes to hold anything.
     void settle() {
         int pick = self.sheet_pick;
-        if (self.sheet == SHEET_GIVE && pick < self.items.len() && self.suits(self.sheet_for, pick)) {
+        if (self.sheet == SHEET_GIVE && pick < self.items.len() && self.asked_for(self.sheet_for, pick)) {
             if (self.sheet_for == AT_LETTERS) { self.give(pick, AT_LETTERS, MAY_READ, "until you close the letter"); }
             if (self.sheet_for == AT_PHOTOS) { self.give(pick, AT_PHOTOS, MAY_READ, "until you close it"); }
             if (self.sheet_for == AT_DRAFTING) { self.give(pick, AT_DRAFTING, MAY_CHANGE, ""); }
@@ -574,15 +605,57 @@ export string origin_name(int f) {
     return "Off a stick";
 }
 
+export string level_name(int level) {
+    if (level == LEVEL_P) { return "PROTECTED"; } if (level == LEVEL_S) { return "SECRET"; } if (level == LEVEL_TS) { return "TOP SECRET"; }
+    return "OFFICIAL: Sensitive";
+}
+// As it is shortened where there is little room.
+export string level_short(int level) { if (level == LEVEL_P) { return "P"; } if (level == LEVEL_S) { return "S"; } if (level == LEVEL_TS) { return "TS"; } return "O:S"; }
+// How full this level's own share of the disk is. Each level's share is fixed, so neither number tells of another level.
+export string space_used(int level) { if (level == LEVEL_P) { return "3 GB"; } return "212 GB"; }
+export string space_share(int level) { if (level == LEVEL_P) { return "128 GB"; } return "512 GB"; }
+
+// What lies on the next shelf up. The desk below never holds it, nor learns of it: host.cap keeps it apart.
+export List<Item> upper_shelf() {
+    List<Item> l = new List<Item>();
+    l.push(upper(3, "Household budget", KIND_TABLE, 1, 1, "24 KB")); l.push(upper(3, "Tax return", KIND_LETTER, 7, 5, "310 KB"));
+    l.push(upper(2, "Will, signed copy", KIND_LETTER, 4, 70, "190 KB")); l.push(upper(0, "Where the spare keys are", KIND_TABLE, 5, 3, "6 KB"));
+    l.push(upper(0, "Alarm wiring", KIND_PLAN, 0, 12, "74 KB"));
+    return l;
+}
+Item upper(int locker, string name, int kind, int look, int days, string size) {
+    return new Item{t: new Thing{name: name, kind: kind, from: FROM_HERE, source: "", opens: "", days: days}, locker: locker, look: look, size: size, level: LEVEL_P};
+}
+
+// A new sign-in at a higher level: the things of the level below, to be read, and those of its own shelf. No program holds anything
+// yet, and nothing that is open below learns that this is here.
+export Desk desk_above(Desk low, List<Item> shelf) {
+    Desk d = new_desk(low.w, low.h); d.level = LEVEL_P;
+    d.items = new List<Item>(); d.notes = new List<Note>(); d.grants = new List<Leave>(); d.letter = taint("");
+    for (int i = 0; i < low.items.len(); i += 1) { d.items.push(low.items[i]); }
+    for (int i = 0; i < shelf.len(); i += 1) { d.items.push(shelf[i]); }
+    for (int i = 0; i < low.notes.len(); i += 1) { d.notes.push(low.notes[i]); }
+    d.words = low.words; d.picture = low.picture; d.moving = low.moving; d.calm = low.calm; d.fact_on = low.fact_on; d.sink = low.sink;
+    machine_facts(low, d);
+    return d;
+}
+// What is the machine's and no level's: the size of the screen, the time, and which languages and pictures there are.
+export void machine_facts(Desk from, Desk to) {
+    if (to.w != from.w || to.h != from.h) { to.size(from.w, from.h); }
+    to.minutes = from.minutes; to.weekday = from.weekday; to.date = from.date; to.month = from.month;
+    to.packs = from.packs; to.own_ready = from.own_ready; to.keeper_ready = from.keeper_ready; to.own_light = from.own_light;
+    to.stale_all(); to.time_dirty = true; to.cards_dirty = true; to.fact_dirty = true;
+}
+
 void put(Desk d, int locker, string name, int kind, int look, int from, string source, int days, string size) {
-    d.items.push(new Item{t: new Thing{name: name, kind: kind, from: from, source: source, opens: "", days: days}, locker: locker, look: look, size: size});
+    d.items.push(new Item{t: new Thing{name: name, kind: kind, from: from, source: source, opens: "", days: days}, locker: locker, look: look, size: size, level: LEVEL_OS});
 }
 
 export Desk new_desk(int w, int h) {
     List<Win> wins = new List<Win>(); List<int> order = new List<int>();
     for (int i = 0; i < PROGRAMS; i += 1) { wins.push(new Win{x: 0, y: 0, w: 100, h: 100, up: false, hidden: false, dirty: true, band_front: false}); order.push(i); }
     Helpers helpers = new_helpers();
-    Desk d = new Desk{w: w, h: h, items: new List<Item>(), grants: new List<Leave>(), notes: new List<Note>(), wins: wins, order: order, minutes: 1172, weekday: 0, date: 27, month: 11, words: plain_words(), packs: new List<Words>(),
+    Desk d = new Desk{w: w, h: h, items: new List<Item>(), level: LEVEL_OS, go: -1, refused: false, grants: new List<Leave>(), notes: new List<Note>(), wins: wins, order: order, minutes: 1172, weekday: 0, date: 27, month: 11, words: plain_words(), packs: new List<Words>(),
         locker: 0, picked: -1, rows: false, find: taint(""), find_caret: -1, scroll: 0, scroll_side: 0, deep: 0, deep_side: 0, sheet: SHEET_NONE, sheet_for: 0, sheet_locker: 0, sheet_pick: -1, line: new_halyard(),
         picture: DUSK, moving: true, calm: 100, asked: taint(""), asked_caret: -1, answer: taint(""), own_ready: false, keeper_ready: false, own_light: false, mic: false, cam: false, talk: new_talk(), helpers: helpers, work: new_work(helpers), call_from: 0, sink: 30, letter_has: -1, letter: taint(""), letter_caret: -1, drawing: 0, photo: -1, home_dirty: true, fact_on: true, fact_dirty: true, cards_on: true, put_by: new List<bool>(CARDS, false), over: -1, cards_dirty: true, time_dirty: true, shelf_dirty: true, rail_dirty: true, sheet_dirty: true, sheet_from: 0, sheet_to: ALL_ROWS, due: new List<bool>(6, true)};
     List<Thing> l = house_things();

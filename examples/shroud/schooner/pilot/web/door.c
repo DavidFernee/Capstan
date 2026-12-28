@@ -67,6 +67,7 @@ API(words) char *words(void) { return said; }
 API(type) void type_(int where, int n, int caret) { if (n < 0 || n > (int)sizeof said) cap_stop(-8); cv_fn_type(it(), where, cap_str_new(said, n), caret); }
 API(scene) int scene(void) { return (int)cv_fn_Desk__scene(it()->cv_f_d); }
 API(chosen) int chosen(void) { return (int)it()->cv_f_d->cv_f_picture; }
+API(sitting) int sitting(void) { return (int)cv_fn_sitting(it()); }
 API(sheet) int sheet(void) { return (int)it()->cv_f_d->cv_f_sheet; }
 /* One of the small pictures, to show while the full one is worked out. */
 API(print) uint8_t *print(int k) { CapList *l = it()->cv_f_prints; if (k < 0 || k >= l->len) cap_stop(-8); bytes(l->items[k].p, out); return out; }

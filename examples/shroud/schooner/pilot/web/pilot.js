@@ -119,7 +119,9 @@ const ahead=()=>{if(waits.size||performance.now()<quiet||document.hidden){setTim
  for(let id=0;id<PROGRAMS;id++){if(live.has(id))continue;let L=kept.get(id);if(!L){const a=m.shape(id);L=make(id);L.w=Math.floor(a/10000);L.h=a%10000;L.y=0;L.left=L.h;L.fresh=true;kept.set(id,L)}
   if(L.left>0){strip(L);setTimeout(ahead,40);return}}
  if(sheets.length){m.ahead(sheets[0],line,line+STRIP);line+=STRIP;if(line>H){line=0;sheets.shift()}setTimeout(ahead,40)}};
-const see=()=>{let opened=false;const o=m.layers(),v=ints().slice(o>>2,(o>>2)+145),n=v[0],seen=new Set(),sheet=m.sheet()>0;
+// Another sign-in: nothing drawn for the last one is kept, or could be shown for a moment while the new one is drawn.
+let sitting=m.sitting();const forget=()=>{if(m.sitting()===sitting)return;sitting=m.sitting();for(const L of[...live.values(),...kept.values()])L.box.remove();live.clear();kept.clear();waits.clear();dragging=null;back=null;wait()};
+const see=()=>{forget();let opened=false;const o=m.layers(),v=ints().slice(o>>2,(o>>2)+145),n=v[0],seen=new Set(),sheet=m.sheet()>0;
  for(let i=0;i<n;i++){const[id,x,y,w,h,changed,,from,to]=v.subarray(1+i*9,10+i*9);seen.add(id);let L=live.get(id),made=!L;
   // A window that was closed is as it was, unless it is marked as changed.
   if(made&&kept.has(id)){L=kept.get(id);kept.delete(id);live.set(id,L);stage.append(L.box);if(L.left>0)waits.add(L)}

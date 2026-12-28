@@ -43,7 +43,8 @@ export Screen? open_screen(int w, int h, int most, Tainted sans, Tainted bold, T
     prints.push(blank(1, 1));               // where the lighthouse keeper goes, if there is one
     Pixmap one = blank(1, 1);
     Screen s = new Screen{d: new_desk(w, h), fonts: fonts, dots: new List<Tainted int>(most * DOTS * DOTS, 0), p: new Pen{cv: new_canvas(one), fonts: fonts, words: plain_words()}, spots: new List<Spot>(), lo: 0, hi: 0, part: none, prints: prints, photos: new List<Pixmap>(), faces: faces_from(faces),
-        easel: new List<Tainted int>(KEEP_SIZE * KEEP_SIZE * DOTS * DOTS, 0), kept: new List<Tainted int>(KEEP * KEEP_SIZE * KEEP_SIZE * DOTS * DOTS, 0), kept_as: new List<int>(KEEP, -1), keep_next: 0};
+        easel: new List<Tainted int>(KEEP_SIZE * KEEP_SIZE * DOTS * DOTS, 0), kept: new List<Tainted int>(KEEP * KEEP_SIZE * KEEP_SIZE * DOTS * DOTS, 0), kept_as: new List<int>(KEEP, -1), keep_next: 0,
+        shelf: upper_shelf(), below: new List<Desk>(), sitting: 0};
     return s;
 }
 
@@ -180,7 +181,23 @@ export void draw_ahead(Screen s, int sheet, int y, int h) {
 // The page today's fact comes from. ACT_FACT_OPEN asks whoever shows the screens to open it in the browser; nothing else does.
 export string fact_source(Screen s) { return ship_fact(s.d.date).at; }
 
-export void press(Screen s, int act, int n) { s.d.act(act, n); }
+export void press(Screen s, int act, int n) { s.d.act(act, n); if (s.d.go >= 0) { sign_in(s, s.d.go); } }
+
+// Signs in at a level, or leaves for the one below. A higher sign-in is a desk of its own: what is open below isn't told, and goes on
+// as it was. Leaving ends it, with all that was opened there. (The rules: docs/schooner/RFC-schooner-file-visibility.md, #1477. Who it is
+// isn't checked: this is a pilot.)
+void sign_in(Screen s, int level) {
+    Desk d = s.d; d.go = -1;
+    if (level < d.level && s.below.len() > 0) {
+        Desk low = s.below[0]; s.below = new List<Desk>(); machine_facts(d, low); s.d = low; s.sitting += 1; return;
+    }
+    // One answer, whether somebody isn't cleared for it or the computer isn't made for it.
+    if (level != LEVEL_P || d.level != LEVEL_OS) { d.refused = true; d.sheet_dirty = true; return; }
+    d.lower_sheet(); s.below.push(d); s.d = desk_above(d, s.shelf); s.sitting += 1;
+}
+// Changes whenever somebody signs in at another level or leaves it. Whoever shows the screens must then forget every picture it keeps,
+// closed windows too, before it shows anything: they are of another level.
+export int sitting(Screen s) { return s.sitting; }
 export void screen_size(Screen s, int w, int h) { s.d.size(w, h); }
 export void move(Screen s, int prog, int x, int y) { if (prog >= 0 && prog < PROGRAMS) { s.d.move(prog, x, y); } }
 export void roll(Screen s, int prog, int x, int by) { if (prog == LAYER_SHEET && s.d.sheet == SHEET_MENU) { menu_roll(s.d, by); return; } s.d.roll(prog, x, by); }

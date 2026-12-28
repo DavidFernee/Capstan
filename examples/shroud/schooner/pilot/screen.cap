@@ -47,6 +47,9 @@ export struct Screen {
     List<Tainted int> kept;
     List<int> kept_as;                      // what each of them is, or -1
     int keep_next;
+    List<Item> shelf;                       // what lies above the level that this computer is usually used at
+    List<Desk> below;                       // the desk of the lower sign-in, while there is a higher one
+    int sitting;                            // counts the sign-ins and the leavings
 
     void start(int w, int h) { self.start_below(w, h, 0); }
     // The same, for a layer whose first `solid` rows of points are about to be covered altogether: those aren't cleared.
@@ -344,6 +347,13 @@ export Pixmap faces_from(Tainted raw) {
     List<Tainted int> b = tainted_bytes(raw);
     for (int i = 0; i < FACES_W * FACES_H; i += 1) { m.px[i] = 0xFF000000 | (b[i * 3] << 16) | (b[i * 3 + 1] << 8) | b[i * 3 + 2]; }
     return m;
+}
+
+// A file's level, small, on its picture or beside its name. Returns how wide it is.
+export int level_chip(Screen s, int level, int x, int y) {
+    int w = 28; int fill = 0xFFE9EEEA; int ink = GREY; if (level > LEVEL_OS) { w = 20; fill = 0xFF1F5FA8; ink = WHITE; }
+    s.p.rounded(x, y, w, 16, 4, fill); s.p.saying(taint(level_short(level)), x + w / 2, y + 12, SANS_BOLD, 104, ink, AT_MIDDLE);
+    return w;
 }
 
 export void origin_sign(Pen p, int from, int x, int y) {

@@ -4,7 +4,7 @@
 export int sheet_w(Desk d) {
     if (d.sheet == SHEET_MENU) { return menu_w(d); }
     if (d.narrow()) { return d.w; }
-    if (d.sheet == SHEET_LANGUAGE || d.sheet == SHEET_DESCRIBE || d.sheet == SHEET_TURN || d.sheet == SHEET_HELPERS) { return 560; }
+    if (d.sheet == SHEET_LANGUAGE || d.sheet == SHEET_LEVEL || d.sheet == SHEET_DESCRIBE || d.sheet == SHEET_TURN || d.sheet == SHEET_HELPERS) { return 560; }
     if (d.sheet == SHEET_POST) { return int_min(680, d.w - 40); }
     return int_min(880, d.w - 40);
 }
@@ -15,6 +15,7 @@ export int sheet_h(Desk d) {
     if (d.sheet == SHEET_TURN) { return int_min(410, most); }
     if (d.sheet == SHEET_POST) { return int_min(post_h(d), most); }
     if (d.sheet == SHEET_PICTURE) { if (d.narrow()) { return int_min(660, most); } return int_min(500, most); }
+    if (d.sheet == SHEET_LEVEL) { return int_min(510, most); }
     if (d.sheet == SHEET_DESCRIBE) { return int_min(430, most); }
     if (d.sheet == SHEET_LANGUAGE) { return int_min(196 + 58 * (d.packs.len() + 1), most); }
     return int_min(620, most);
@@ -55,6 +56,7 @@ export void draw_sheet(Screen s) {
     if (k == SHEET_POST) { post_sheet(s); }
     if (k == SHEET_DESCRIBE) { describe_sheet(s); }
     if (k == SHEET_LANGUAGE) { language_sheet(s); }
+    if (k == SHEET_LEVEL) { level_sheet(s); }
 }
 
 string picture_name(int k) {
@@ -144,6 +146,31 @@ void language_sheet(Screen s) {
     int yw = 120; s.button("Done", w - x - yw, h - 58, yw, 40, LANTERN, INK_DARK, ACT_SHEET_YES, 0);
 }
 
+// Signing in at another level. It lists the same levels for everybody, and has one answer for every one that can't be had: it never
+// says whether there is anything up there.
+void level_sheet(Screen s) {
+    Desk d = s.d; int w = sheet_w(d); int h = sheet_h(d);
+    white_base(s, w, h);
+    int x = 28; if (d.narrow()) { x = 18; }
+    s.p.say("Sign in at another level", x, 46, SANS_BOLD, 230, NAVY, AT_LEFT);
+    int e = s.p.prose("You can open things up to the level you sign in at. Programs that are open now stay at theirs.", x, 72, w - 2 * x, 20, SANS, 144, GREY) - 4;
+    int pick = d.sheet_pick; if (pick < 0) { pick = d.level; }
+    for (int k = LEVEL_OS; k <= LEVEL_TS; k += 1) {
+        int y = e + (k - LEVEL_OS) * 54; int fill = 0xFFE3ECED; if (pick == k) { fill = CHOSEN; }
+        s.p.rounded(x, y, w - 2 * x, 46, 8, fill); if (pick == k) { s.p.outline(x, y, w - 2 * x, 46, 8, 24, BRASS); }
+        s.p.saying(taint(level_name(k)), x + 18, y + 29, SANS_BOLD, 160, NAVY, AT_LEFT);
+        Tainted said = taint(level_name(k));
+        if (k == d.level) { s.p.say("You are here", w - x - 18, y + 28, SANS, 134, GREY, AT_RIGHT); said = s.two("{0}. {1}", said, s.of("You are here")); }
+        s.spotting(x, y, w - 2 * x, 46, ACT_LEVEL, k, said, pick == k);
+    }
+    int y = e + 4 * 54 + 22;
+    if (d.refused) { s.p.prose("You can’t sign in at that level here.", x, y, w - 2 * x, 20, SANS_BOLD, 146, RUST); }
+    else if (pick < d.level) { s.p.prose("Everything you opened at this level closes.", x, y, w - 2 * x, 20, SANS, 142, GREY); }
+    else { s.p.prose("Schooner would check here that it’s you. This is a mock-up, so nothing is checked.", x, y, w - 2 * x, 20, SANS, 142, GREY); }
+    Tainted yes = s.of("Sign in"); if (pick < d.level) { yes = s.of("Go back"); }
+    white_foot(s, yes, pick != d.level && !d.refused, w, h);
+}
+
 // Asking for a picture in words. It says plainly that nothing can make one yet.
 void describe_sheet(Screen s) {
     Desk d = s.d; int w = sheet_w(d); int h = sheet_h(d);
@@ -190,20 +217,20 @@ void give_sheet(Screen s) {
     int cols = 6; if (d.narrow()) { cols = 3; }
     int gap = 14; int cw = (w - 2 * x - (cols - 1) * gap) / cols;
     int n = 0;
-    for (int i = 0; i < d.items.len(); i += 1) { if (d.shown(i, d.sheet_locker) && d.suits(prog, i)) { n += 1; } }
+    for (int i = 0; i < d.items.len(); i += 1) { if (d.shown(i, d.sheet_locker) && d.asked_for(prog, i)) { n += 1; } }
     if (n == 0) { s.p.say("Nothing in this locker that it could use.", x, y0 + 30, SANS, 148, GREY, AT_LEFT); }
     int rows = int_max(1, (n + cols - 1) / cols);
     int ph = int_min(cw * 78 / 100, (foot - y0) / rows - 34);
     int at = 0;
     for (int i = 0; i < d.items.len(); i += 1) {
-        if (!d.shown(i, d.sheet_locker) || !d.suits(prog, i)) { continue; }
+        if (!d.shown(i, d.sheet_locker) || !d.asked_for(prog, i)) { continue; }
         int px = x + (at % cols) * (cw + gap); int y = y0 + 6 + (at / cols) * (ph + 34);
         at += 1;
-        s.likeness(i, px, y, cw, ph);
+        s.likeness(i, px, y, cw, ph); level_chip(s, d.items[i].level, px + 4, y + ph - 20);
         bool on = d.sheet_pick == i;
         if (on) { s.p.outline(px - 5, y - 5, cw + 10, ph + 10, 6, 30, BRASS); }
         s.fitting(taint(d.items[i].t.name), px, y + ph + 20, cw, SANS_BOLD, 134, NAVY);
-        s.spotting(px - 5, y - 5, cw + 10, ph + 32, ACT_SHEET_PICK, i, taint(d.items[i].t.name), on);
+        s.spotting(px - 5, y - 5, cw + 10, ph + 32, ACT_SHEET_PICK, i, s.two("{0}. {1}", taint(d.items[i].t.name), taint(level_name(d.items[i].level))), on);
     }
     if (d.sheet_pick >= 0 && !d.narrow()) { s.fitting(taint(d.items[d.sheet_pick].t.name), x, h - 34, w - 440, SANS_BOLD, 148, NAVY); }
     white_foot(s, yes, d.sheet_pick >= 0, w, h);
