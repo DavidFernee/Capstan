@@ -1446,16 +1446,20 @@ stores a password, checks one or derives a key from one. People sign in with a p
 security key; Shackle (`lib/shackle`) is the library for it, and is not finished.
 
 - The builtins `hash_password`, `verify_password` and `needs_rehash` were removed. Calling one
-  is `error[CWE-309]`, and so is declaring a struct, function, policy, constant or enum of that
-  name, so no dependency can bring a password check back under the language's own name.
+  is `error[CWE-309]`, and so is declaring a struct, function, policy, constant, enum or interface of
+  that name, so no dependency can bring a password check back under the language's own name.
 - `hash()` and `hash_verify()` stay refused for a value that may be a password (CWE-916, in
   the table of built-in functions above).
 - A page may not ask for one: joining `<input type="password">` into `Html` is
   `error[CWE-309]`, however the word is split, capitalised or spelt with character references,
   and computed text may not choose an `<input>`'s type (CWE-79). Typed fragments
   (`html"…"`) have no `<input>` at all, and Shroud has no password field.
+- Nor may a page carry another page in an attribute, where its markup is not checked: `srcdoc`
+  is refused, and the address of an `<iframe>`, `<embed>` or `<object>` must be relative, `http:`
+  or `https:` (CWE-79).
 - **What this does not stop.** A program can still compare two texts of its own, so it can
-  write its own password check. The compiler cannot know what a text means to a person.
+  write its own password check, and a literal `<script>` can build any field when the page runs.
+  The compiler cannot know what a text means to a person.
 
 ## Secret comparison
 

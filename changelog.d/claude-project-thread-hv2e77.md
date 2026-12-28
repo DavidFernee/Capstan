@@ -7,4 +7,6 @@
   its entries in the policy manifest and the documents are gone. No other service used it.
 - **A web page may not ask for a password.** Joining `<input type="password">` into `Html` is
   `error[CWE-309]`, however the word is written, and computed text may not choose the type of an
-  `<input>`. The design documents already said so; the compiler now does it.
+  `<input>`. The design documents already said so; the compiler now does it. A page may
+  also no longer carry another page in an attribute (`srcdoc`, or a frame address such as `data:`):
+  `error[CWE-79]`.

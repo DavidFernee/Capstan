@@ -2913,9 +2913,11 @@ struct HtmlScan {
     string buf;                 // recent characters, for comment and raw-text ends
     int inner;                  // HS_RAW or HS_RCDATA, while in HS_RAW_END
     bool password;              // a password field was read (Capstan has no passwords)
+    bool scheme;                // before the first ':', '/', '?' or '#' of the attribute's value
+    bool inner_page;            // an attribute holding a whole page of its own was read
 }
 
-HtmlScan html_scan_new() { return new HtmlScan{st: HS_TEXT, tag: "", attr: "", end_tag: false, buf: "", inner: 0, password: false}; }
+HtmlScan html_scan_new() { return new HtmlScan{st: HS_TEXT, tag: "", attr: "", end_tag: false, buf: "", inner: 0, password: false, scheme: false, inner_page: false}; }
 
 bool html_ws(int ch) { return ch == ' ' || ch == 9 || ch == 10 || ch == 12 || ch == 13; }
 bool html_alpha(int ch) { return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z'); }
@@ -2966,10 +2968,30 @@ void html_tag_end(HtmlScan h) {
 // for a password.
 bool html_input_type(HtmlScan h) { return h.tag == "input" && h.attr == "type" && !h.end_tag; }
 
+// Whether the attribute being read is the address of a page shown inside this one.
+bool html_frame_address(HtmlScan h) {
+    if (h.tag == "iframe" || h.tag == "embed") { return h.attr == "src"; }
+    return h.tag == "object" && h.attr == "data";
+}
+
+// A frame's address may be relative, http: or https:. Any other scheme (data:, javascript:) can
+// hold a page in the address itself, and that page's markup is not read here. A character
+// reference before the scheme ends could spell one, so it is refused as well.
+void html_frame_byte(HtmlScan h, int ch) {
+    if (!h.scheme) { return; }
+    if (ch == '/' || ch == '?' || ch == '#') { h.scheme = false; }
+    if (ch == '&') { h.inner_page = true; }
+    if (ch == ':') {
+        if (h.buf != "http" && h.buf != "https") { h.inner_page = true; }
+        h.scheme = false;
+    }
+}
+
 // A byte of an attribute's value. A character reference in an <input>'s type could spell
 // "password" in another way, and no type needs one, so it counts as a password field too.
 void html_value_byte(HtmlScan h, int ch) {
     if (ch == '&' && html_input_type(h)) { h.password = true; }
+    if (html_frame_address(h)) { html_frame_byte(h, ch); }
     html_keep(h, ch);
 }
 
@@ -3060,6 +3082,9 @@ void html_feed(HtmlScan h, int ch) {
     if (st == HS_BEFORE_VALUE) {
         if (html_ws(ch)) { return; }
         h.buf = "";
+        h.scheme = true;
+        // srcdoc's value is a page: nothing here reads its markup, so it is never written
+        if (h.attr == "srcdoc") { h.inner_page = true; }
         if (ch == '"') {
             h.st = HS_VAL_DQ;
         } else if (ch == 39) {
@@ -3977,6 +4002,10 @@ HtmlScan html_scan_join(Checker c, List<Node> parts) {
             if (h.password) {
                 error_at(c.ctx, p, "CWE-309", "this page asks for a password, and Capstan has no passwords; people sign in with a passkey or a security key (Shackle, lib/shackle). Write an <input>'s type as plain text other than password");
                 h.password = false;
+            }
+            if (h.inner_page) {
+                error_at(c.ctx, p, "CWE-79", "this puts a whole page inside an attribute (srcdoc, or a frame's address that is not relative, http: or https:), where its markup is not checked and could run a script or ask for a password; give the frame the address of a page of its own");
+                h.inner_page = false;
             }
             continue;
         }
@@ -10971,6 +11000,11 @@ void check_reserved_type_names(Ctx ctx, List<Node> decls) {
         if (d.k == N_STRUCT) { reserve_type_name(ctx, reserved, d, d.s, "a struct"); }
         if (d.k == N_ENUM) { reserve_type_name(ctx, reserved, d, d.s, "an enum"); }
         if (d.k == N_INTERFACE) { reserve_type_name(ctx, reserved, d, d.s, "an interface"); }
+        // register() refuses the other declarations; an interface or a generic never reaches it by
+        // this name
+        if ((d.k == N_INTERFACE || is_generic_decl(d)) && removed_password_fn(d.s)) {
+            error_at(ctx, d, "CWE-309", removed_password_text(d.s) + "; its name stays reserved");
+        }
         if (d.k == N_STRUCT || d.k == N_ENUM || d.k == N_FN || d.k == N_INTERFACE) {
             for (int a = 0; a < d.kids.len(); a += 1) {
                 if (d.kids[a].k == N_TYPEARG) { reserve_type_name(ctx, reserved, d.kids[a], d.kids[a].s, "a type parameter"); }
