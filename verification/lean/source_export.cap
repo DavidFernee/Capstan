@@ -1,0 +1,331 @@
+// The own functions of the CCAM evaluator and of its two scalar x86-64 emitters as Lean syntax trees.
+//
+//     capstan run compiler/ast.cap compiler/lexer.cap compiler/parser.cap \
+//         verification/lean/source_export.cap -- FILE.cap ...
+//
+// reads the files with the compiler's lexer and parser and prints the Lean module
+// CapstanVerification/Source/EvaluatorSource.lean: every function that the roots below reach, and
+// every constant those functions name. The trees' types and meaning are in Source/Lang.lean.
+// check_evaluator_source.py compares the result with the committed module.
+//
+// Anything outside that part of the language is refused, never approximated: exit status 1.
+
+List<string> sx_roots() {
+    List<string> out = new List<string>();
+    out.push("ccam_call_machine_step");
+    out.push("ccam_call_machine_create");
+    out.push("ccam_x64_emit_linux_elf");
+    out.push("ccam_direct_elf_with_record");
+    return out;
+}
+
+struct Export {
+    List<Node> decls;
+    List<string> names;     // the variables in scope, innermost last
+    List<string> functions; // reached so far, in order
+    List<string> constants;
+    string err;
+}
+
+void sx_fail(Export x, string where, string why) {
+    if (x.err == "") { x.err = where + ": " + why; }
+}
+
+bool sx_has(List<string> xs, string s) {
+    for (int i = 0; i < xs.len(); i += 1) {
+        if (xs[i] == s) { return true; }
+    }
+    return false;
+}
+
+Node? sx_find(Export x, int kind, string name) {
+    Node? found = none;
+    for (int i = 0; i < x.decls.len(); i += 1) {
+        if (x.decls[i].k == kind && x.decls[i].s == name) {
+            if (let twice = found) { sx_fail(x, name, "declared twice (line " + int_to_str(twice.line) + ")"); }
+            found = x.decls[i];
+        }
+    }
+    return found;
+}
+
+// The lexer keeps a string literal in the form escape_c() gives. Its \", \\ and \012 (a line feed) are
+// written for Lean; any other escape is refused.
+string sx_text(Export x, string s) {
+    List<string> out = new List<string>();
+    int i = 0;
+    while (i < s.len()) {
+        int c = s.at(i);
+        int n = 1;
+        if (c < 32 || c > 126 || c == '"') { sx_fail(x, s, "a string outside ASCII"); }
+        if (c == 92) {
+            n = 2;
+            bool line_feed = i + 4 <= s.len() && s.slice(i, i + 4) == "\\012";
+            if (line_feed) { n = 4; }
+            if (!line_feed && (i + 2 > s.len() || (s.at(i + 1) != '"' && s.at(i + 1) != 92))) {
+                sx_fail(x, s, "an escape outside the subset");
+                return "";
+            }
+            if (line_feed) { out.push("\\n"); } else { out.push(s.slice(i, i + 2)); }
+        } else {
+            out.push(s.slice(i, i + 1));
+        }
+        i += n;
+    }
+    return "\"" + join(out, "") + "\"";
+}
+
+string sx_list(List<string> parts) { return "[" + join(parts, ", ") + "]"; }
+
+string sx_op(Export x, string op) {
+    if (op == "+") { return ".add"; }
+    if (op == "-") { return ".sub"; }
+    if (op == "*") { return ".mul"; }
+    if (op == "/") { return ".div"; }
+    if (op == "%") { return ".rem"; }
+    if (op == "==") { return ".eq"; }
+    if (op == "!=") { return ".ne"; }
+    if (op == "<") { return ".lt"; }
+    if (op == "<=") { return ".le"; }
+    if (op == ">") { return ".gt"; }
+    if (op == ">=") { return ".ge"; }
+    if (op == "&&") { return ".and"; }
+    if (op == "||") { return ".or"; }
+    if (op == "&") { return ".bitAnd"; }
+    sx_fail(x, op, "an operator outside the subset");
+    return ".add";
+}
+
+// The arguments of a call, or the receiver and the arguments of a method.
+string sx_args(Export x, Node e) {
+    List<string> args = new List<string>();
+    for (int i = 0; i < e.kids.len(); i += 1) { args.push(sx_expr(x, e.kids[i])); }
+    return sx_list(args);
+}
+
+string sx_expr(Export x, Node e) {
+    if (e.k == N_INT) {
+        if (e.n < 0) { sx_fail(x, "line " + int_to_str(e.line), "a negative literal"); }
+        return "(.int " + int_to_str(e.n) + ")";
+    }
+    if (e.k == N_BOOL) {
+        if (e.n == 1) { return "(.bool true)"; }
+        return "(.bool false)";
+    }
+    if (e.k == N_STR) { return "(.str " + sx_text(x, e.s) + ")"; }
+    if (e.k == N_VAR) {
+        if (e.kids.len() != 0) { sx_fail(x, e.s, "type arguments"); }
+        if (sx_has(x.names, e.s)) { return "(.var " + sx_text(x, e.s) + ")"; }
+        if (!sx_has(x.constants, e.s)) { x.constants.push(e.s); }
+        return "(.glob " + sx_text(x, e.s) + ")";
+    }
+    if (e.k == N_BIN) {
+        string a = sx_expr(x, e.kids[0]);
+        string b = sx_expr(x, e.kids[1]);
+        return "(.bin " + sx_op(x, e.s) + " " + a + " " + b + ")";
+    }
+    if (e.k == N_NOT) { return "(.not " + sx_expr(x, e.kids[0]) + ")"; }
+    if (e.k == N_NEG) { return "(.neg " + sx_expr(x, e.kids[0]) + ")"; }
+    if (e.k == N_GETF) { return "(.field " + sx_expr(x, e.kids[0]) + " " + sx_text(x, e.s) + ")"; }
+    if (e.k == N_INDEX) { return "(.index " + sx_expr(x, e.kids[0]) + " " + sx_expr(x, e.kids[1]) + ")"; }
+    if (e.k == N_METHOD && e.s == "len" && e.kids.len() == 1) { return "(.len " + sx_expr(x, e.kids[0]) + ")"; }
+    if (e.k == N_METHOD && e.s == "push" && e.kids.len() == 2) {
+        return "(.push " + sx_expr(x, e.kids[0]) + " " + sx_expr(x, e.kids[1]) + ")";
+    }
+    if (e.k == N_METHOD) {
+        string p = "";
+        if (e.s == "at" && e.kids.len() == 2) { p = ".at"; }
+        if (e.s == "slice" && e.kids.len() == 3) { p = ".slice"; }
+        if (e.s == "has" && e.kids.len() == 2) { p = ".has"; }
+        if (e.s == "set" && e.kids.len() == 3) { p = ".put"; }
+        if (p == "") { sx_fail(x, "line " + int_to_str(e.line), "the method " + e.s); }
+        return "(.prim " + p + " " + sx_args(x, e) + ")";
+    }
+    if (e.k == N_NEWMAP && e.kids.len() == 0) { return "(.prim .newMap [])"; }
+    if (e.k == N_CALL && e.s3 == "" && !sx_has(x.names, e.s)) {
+        string p = "";
+        if (e.s == "char_str") { p = ".charStr"; }
+        if (e.s == "int_to_str") { p = ".intToStr"; }
+        if (e.s == "join") { p = ".join"; }
+        if (p != "") { return "(.prim " + p + " " + sx_args(x, e) + ")"; }
+    }
+    if (e.k == N_CALL) {
+        if (e.s3 != "" || sx_has(x.names, e.s)) { sx_fail(x, e.s, "a call of something other than a function"); }
+        if (!sx_has(x.functions, e.s)) { x.functions.push(e.s); }
+        return "(.call " + sx_text(x, e.s) + " " + sx_args(x, e) + ")";
+    }
+    if (e.k == N_NEW) {
+        List<string> inits = new List<string>();
+        for (int i = 0; i < e.kids.len(); i += 1) {
+            Node init = e.kids[i];
+            if (init.k != N_INIT) {
+                sx_fail(x, e.s, "type arguments");
+                return "";
+            }
+            inits.push("(" + sx_text(x, init.s) + ", " + sx_expr(x, init.kids[0]) + ")");
+        }
+        return "(.new " + sx_text(x, e.s) + " " + sx_list(inits) + ")";
+    }
+    if (e.k == N_NEWLIST && e.kids.len() == 0) { return ".newList"; }
+    sx_fail(x, "line " + int_to_str(e.line), "expression kind " + int_to_str(e.k) + " " + e.s);
+    return "";
+}
+
+string sx_pad(int depth) {
+    string out = "\n";
+    for (int i = 0; i < depth; i += 1) { out = out + "  "; }
+    return out;
+}
+
+// The statements of a block, one to a line. Its names leave scope at its end.
+string sx_block(Export x, Node b, int depth) {
+    int mark = x.names.len();
+    List<string> parts = new List<string>();
+    for (int i = 0; i < b.kids.len(); i += 1) { parts.push(sx_pad(depth) + sx_stmt(x, b.kids[i], depth)); }
+    while (x.names.len() > mark) { x.names.pop(); }
+    return "[" + join(parts, ",") + "]";
+}
+
+string sx_target(Export x, Node t) {
+    if (t.k == N_VAR && sx_has(x.names, t.s)) { return "(.var " + sx_text(x, t.s) + ")"; }
+    if (t.k == N_GETF) { return "(.field " + sx_expr(x, t.kids[0]) + " " + sx_text(x, t.s) + ")"; }
+    if (t.k == N_INDEX) { return "(.index " + sx_expr(x, t.kids[0]) + " " + sx_expr(x, t.kids[1]) + ")"; }
+    sx_fail(x, "line " + int_to_str(t.line), "an assignment target");
+    return "";
+}
+
+string sx_stmt(Export x, Node s, int depth) {
+    if (s.k == N_BLOCK) { return ".block " + sx_block(x, s, depth + 1); }
+    if (s.k == N_DECL) {
+        string e = sx_expr(x, s.kids[0]);
+        x.names.push(s.s);
+        return ".decl " + sx_text(x, s.s) + " " + e;
+    }
+    if (s.k == N_ASSIGN) {
+        Node t = s.kids[0];
+        if (s.s == "=") { return ".assign " + sx_target(x, t) + " " + sx_expr(x, s.kids[1]); }
+        string op = "";
+        if (s.s == "+=") { op = ".add"; }
+        if (s.s == "-=") { op = ".sub"; }
+        if (op == "" || t.k == N_INDEX) { sx_fail(x, "line " + int_to_str(s.line), "assignment " + s.s); }
+        return ".update " + sx_target(x, t) + " " + op + " " + sx_expr(x, s.kids[1]);
+    }
+    if (s.k == N_EXPR) { return ".expr " + sx_expr(x, s.kids[0]); }
+    if (s.k == N_IF && s.n == 0) {
+        string c = sx_expr(x, s.kids[0]);
+        string a = sx_block(x, s.kids[1], depth + 1);
+        string b = "[]";
+        if (s.kids.len() > 2) { b = sx_block(x, s.kids[2], depth + 1); }
+        return ".ite " + c + " " + a + " " + b;
+    }
+    if (s.k == N_WHILE) {
+        string c = sx_expr(x, s.kids[0]);
+        return ".loop " + c + " " + sx_block(x, s.kids[1], depth + 1) + " []";
+    }
+    if (s.k == N_FOR) {
+        int mark = x.names.len();
+        string init = sx_stmt(x, s.kids[0], depth + 1);
+        string c = sx_expr(x, s.kids[1]);
+        if (s.kids[2].k == N_DECL) { sx_fail(x, "line " + int_to_str(s.line), "a declaration as a loop's step"); }
+        string step = sx_stmt(x, s.kids[2], depth + 1);
+        string body = sx_block(x, s.kids[3], depth + 2);
+        while (x.names.len() > mark) { x.names.pop(); }
+        string pad = sx_pad(depth + 1);
+        return ".block [" + pad + init + "," + pad + ".loop " + c + " " + body + " [" + step + "]]";
+    }
+    if (s.k == N_RETURN && s.kids.len() == 1) { return ".ret " + sx_expr(x, s.kids[0]); }
+    if (s.k == N_RETURN) { return ".retVoid"; }
+    if (s.k == N_BREAK) { return ".brk"; }
+    if (s.k == N_CONTINUE) { return ".cont"; }
+    sx_fail(x, "line " + int_to_str(s.line), "statement kind " + int_to_str(s.k));
+    return "";
+}
+
+string sx_function(Export x, Node f) {
+    x.names.clear();
+    List<string> params = new List<string>();
+    for (int i = 0; i < f.n; i += 1) {
+        if (f.kids[i].k != N_PARAM) { sx_fail(x, f.s, "a parameter outside the subset"); }
+        params.push(sx_text(x, f.kids[i].s));
+        x.names.push(f.kids[i].s);
+    }
+    if (f.kids.len() != f.n + 1) { sx_fail(x, f.s, "a function outside the subset"); }
+    string body = sx_block(x, f.kids[f.n], 2);
+    return "\ndef " + f.s + " : Func where\n  params := " + sx_list(params) + "\n  body := " + body + "\n";
+}
+
+string sx_table(string name, string type_name, string prefix, List<string> xs) {
+    string out = "\ndef " + name + " : String → Option " + type_name;
+    for (int i = 0; i < xs.len(); i += 1) { out = out + "\n  | \"" + xs[i] + "\" => some " + prefix + xs[i]; }
+    return out + "\n  | _ => none\n";
+}
+
+// println writes one line, escapes a line break inside it and doubles every backslash;
+// check_evaluator_source.py makes the backslashes single again.
+void sx_print(string text) {
+    int start = 0;
+    for (int i = 0; i < text.len(); i += 1) {
+        if (text.at(i) == 10) {
+            println(text.slice(start, i));
+            start = i + 1;
+        }
+    }
+    println(text.slice(start, text.len()));
+}
+
+int main() {
+    List<Tainted> a = args(16, 4096, 65536);
+    Ctx ctx = new Ctx{files: new List<string>(), sources: new List<Tainted>(), diags: new List<Diag>(), release: false, strict: false, keep_checks: false, seachest_tests: false};
+    Export x = new Export{decls: new List<Node>(), names: new List<string>(), functions: sx_roots(), constants: new List<string>(), err: ""};
+    for (int i = 0; i < a.len(); i += 1) {
+        Tainted? src = none;
+        if (let dir = host_arg_parent(i, "read")) {
+            if (let file = arg_name(i)) { src = dir_read(dir, file, 1048576); }
+        }
+        if (let t = src) {
+            ctx.files.push(escape_c(a[i]));
+            ctx.sources.push(t);
+            List<Node> decls = parse_program(ctx, lex(ctx, t, i));
+            for (int k = 0; k < decls.len(); k += 1) { x.decls.push(decls[k]); }
+        } else {
+            println("source_export: cannot read " + escape_log(a[i]));
+            return 1;
+        }
+    }
+    if (error_count(ctx) > 0) {
+        println("source_export: a file does not parse");
+        return 1;
+    }
+    List<string> out = new List<string>();
+    // x.functions and x.constants grow while their trees are written.
+    for (int i = 0; i < x.functions.len(); i += 1) {
+        if (let f = sx_find(x, N_FN, x.functions[i])) {
+            out.push(sx_function(x, f));
+        } else {
+            sx_fail(x, x.functions[i], "no such function");
+        }
+    }
+    x.names.clear();
+    for (int i = 0; i < x.constants.len(); i += 1) {
+        if (let c = sx_find(x, N_CONST, x.constants[i])) {
+            out.push("\ndef const_" + c.s + " : Expr := " + sx_expr(x, c.kids[0]) + "\n");
+        } else {
+            sx_fail(x, x.constants[i], "no such constant");
+        }
+    }
+    if (x.err != "") {
+        println("source_export: outside the subset: " + x.err);
+        return 1;
+    }
+    println("import CapstanVerification.Source.Lang");
+    println("");
+    println("/-! Written by `source_export.cap` from the Capstan source of the CCAM evaluator and emitters. Do not edit:");
+    println("`check_evaluator_source.py --write` writes it again. -/");
+    println("");
+    println("namespace CapstanVerification.Source.Evaluator");
+    sx_print(join(out, "") + sx_table("func", "Func", "", x.functions) + sx_table("const", "Expr", "const_", x.constants));
+    println("def program : Program := { func, const }");
+    println("");
+    println("end CapstanVerification.Source.Evaluator");
+    return 0;
+}

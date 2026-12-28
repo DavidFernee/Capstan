@@ -21,18 +21,27 @@ build therefore runs from the repository root with --root . and the recorded rel
 source named relative to anywhere else gives a different image, and the record would rightly be
 refused.
 
+  6. the artifact has the recorded size and, on Linux x86-64, exits with the recorded status.
+
+When a digest, an address or a theorem constant is stale it says so before it runs the model, which
+takes minutes, and does not run it. `--write` pins the record and the theorem's constants again. It
+writes only if the model still gives the artifact's bytes, with the same open fields: if the shape
+of the code changed, the record, the theorem and its proof need a person. The theorem must then be
+proved again: `bin/capstan test lib/hol/x64enc_eval_tests.cap` (four minutes).
+
 It also checks that it can fail: a copy of the artifact with one covered byte changed, and a
 record with a wrong digest, must each be refused.
 
 This is evidence input for the in-logic correspondence (#871's next step). It is not a theorem:
 the comparison in step 5 is executed here, not proved in the kernel.
 
-usage: artifact_evidence.py ROOT CAPSTANC TMPDIR
+usage: artifact_evidence.py ROOT CAPSTANC TMPDIR [--write]
 """
 import hashlib
 import re
 import json
 import os
+import platform
 import struct
 import subprocess
 import sys
@@ -125,13 +134,19 @@ def derived_kind(data, o, segs):
     return "immediate"
 
 
-def model_bytes(root, src, symbol, tmp):
+def source_tree(root, src, symbol):
+    """The number of variables and the tree of the source's function, as the model takes them."""
     conv = [os.path.join(root, "bin", "capstan"), "run"] + [os.path.join(root, "compiler", m + ".cap") for m in ("ast", "lexer", "parser")]
     conv += [os.path.join(root, "tools", "e2e_tree.cap"), "--", src, symbol]
     r = subprocess.run(conv, capture_output=True, text=True)
     if r.returncode != 0:
         raise RuntimeError("tree conversion failed: " + r.stdout.strip()[-300:])
     nv, tree = r.stdout.strip().splitlines()[-1].split("\t", 1)
+    return nv, tree
+
+
+def model_bytes(root, src, symbol, tmp):
+    nv, tree = source_tree(root, src, symbol)
     v = e2e_trees.run_model(root, tmp, [("a871", nv, tree)]).get("a871", "ERROR nothing printed for a871")
     if v.startswith("ERROR"):
         raise RuntimeError("the model gave no code: " + v[:300])
@@ -139,8 +154,11 @@ def model_bytes(root, src, symbol, tmp):
 
 
 def check(root, rec, image, syms, mb):
-    """Every way the artifact can disagree with its record; [] when it agrees."""
+    """Every way the artifact can disagree with its record; [] when it agrees. Without the model's
+    bytes (mb is None) the comparison with the model is left out."""
     errs = []
+    if len(image) != rec["artifact"]["size"]:
+        errs.append("the artifact has %d bytes, not the recorded %d" % (len(image), rec["artifact"]["size"]))
     if hashlib.sha256(image).hexdigest() != rec["artifact"]["sha256"]:
         errs.append("artifact digest %s is not the recorded %s" % (hashlib.sha256(image).hexdigest(), rec["artifact"]["sha256"]))
     cov = rec["covered"]
@@ -185,6 +203,8 @@ def check(root, rec, image, syms, mb):
                 errs.append("immediate at %d is %#x, not %s" % (o, raw, fld["value"]))
         else:
             errs.append("unknown open-field kind %s" % fld["kind"])
+    if mb is None:
+        return errs
     nb = data.hex(" ").split()
     model_open = {i for i, b in enumerate(mb) if b == "??"}
     if model_open != open_offsets:
@@ -205,29 +225,18 @@ def unescape(s):
     return s.replace("\\\\", "\\")
 
 
-def theorem_constants(text, rec, image, syms, nv, tree):
-    """The constants of the in-logic theorem (THEOREM_TEST) are this record's: the covered bytes,
-    the source's tree, f's address, the rel32 targets and the open fields' values. [] when they are."""
-    errs = []
-    cov = rec["covered"]
-    start, _end, data = covered(image, syms, cov["symbol"])
-    def literal(name):
-        m = re.search(r'const string %s = "((?:[^"\\]|\\.)*)";' % name, text)
-        return unescape(m.group(1)) if m else None
-    if literal("A871_BYTES") != cov["bytes"]:
-        errs.append("the theorem's bytes are not the record's covered bytes")
-    if literal("A871_TREE") != tree:
-        errs.append("the theorem's tree is not the source's")
+def theorem_values(rec, image, syms, nv):
+    """The theorem's parameters and the start of its statement, for this record and artifact."""
+    start, _end, data = covered(image, syms, rec["covered"]["symbol"])
     def field(word):
         hits = [f for f in rec["open_fields"] if word in f["meaning"]]
-        return hits[0] if len(hits) == 1 else None
+        if len(hits) != 1:
+            raise RuntimeError("no single open field for %s" % word)
+        return hits[0]
     vals = {}
     for key, word in (("desc", "frame descriptor"), ("data", "loaded into r11"), ("lim", "stack limit"), ("msg", "panic message"),
                       ("cwe", "panic CWE"), ("line", "panic location"), ("so", "stack-overflow"), ("prt", "panic routine")):
         f = field(word)
-        if f is None:
-            errs.append("no single open field for %s" % word)
-            return errs
         raw, = struct.unpack_from("<I", data, f["offset"])
         if f["kind"] == "rel32":
             rel = raw - (1 << 32) if raw >= 1 << 31 else raw
@@ -236,38 +245,131 @@ def theorem_constants(text, rec, image, syms, nv, tree):
             vals[key] = raw
     want = [str(start), str(vals["so"]), "\\k. %d" % vals["msg"], "\\k. %d" % vals["cwe"], "\\k. %d" % vals["line"],
             str(vals["prt"]), "n2w %d" % vals["desc"], "n2w %d" % vals["data"], "n2w %d" % vals["lim"]]
+    stmt = "ENC %s %s (%s) (%s) (%s) %s (FNC (%s) (%s) (%s) %s %s " % (want[0], want[1], want[2], want[3], want[4], want[5],
+                                                                    want[6], want[7], want[8], want[1], nv)
+    return want, stmt
+
+
+def theorem_constants(text, rec, image, syms, nv, tree):
+    """The constants of the in-logic theorem (THEOREM_TEST) are this record's: the covered bytes,
+    the source's tree, f's address, the rel32 targets and the open fields' values. [] when they are."""
+    errs = []
+    cov = rec["covered"]
+    def literal(name):
+        m = re.search(r'const string %s = "((?:[^"\\]|\\.)*)";' % name, text)
+        return unescape(m.group(1)) if m else None
+    if literal("A871_BYTES") != cov["bytes"]:
+        errs.append("the theorem's bytes are not the record's covered bytes")
+    if literal("A871_TREE") != tree:
+        errs.append("the theorem's tree is not the source's")
+    try:
+        want, stmt = theorem_values(rec, image, syms, nv)
+    except RuntimeError as e:
+        return errs + [str(e)]
     got = [unescape(x) for x in re.findall(r'p\.push\("((?:[^"\\]|\\.)*)"\);', text)]
     if got != want:
         errs.append("the theorem's parameters %s are not the record's %s" % (got, want))
     m = re.search(r'xv_enc\(v, s, "(\d+)", A871_TREE, p\)', text)
     if not m or m.group(1) != nv:
         errs.append("the theorem's variable count is not the source's %s" % nv)
-    stmt = "ENC %s %s (%s) (%s) (%s) %s (FNC (%s) (%s) (%s) %s %s " % (want[0], want[1], want[2], want[3], want[4], want[5],
-                                                                    want[6], want[7], want[8], want[1], nv)
     m = re.search(r'HolTerm want = atm\(v\.ctx, "((?:[^"\\]|\\.)*)" \+ A871_TREE \+ " 0\)"\);', text)
     if not m or unescape(m.group(1)) != stmt:
         errs.append("the theorem's statement is not %s... 0)" % stmt)
     return errs
 
 
+def digests(root, rec):
+    """The recorded source, compiler and runtime digests that are not those of the files."""
+    errs = []
+    for name, part in (("source", rec["source"]), ("native compiler", rec["compiler"]["native_cap"]), ("runtime", rec["compiler"]["runtime"])):
+        got = sha256_file(os.path.join(root, part["path"]))
+        if got != part["sha256"]:
+            errs.append("the %s %s has digest %s, not the recorded %s" % (name, part["path"], got, part["sha256"]))
+    return errs
+
+
+def git(root, *args):
+    r = subprocess.run(["git", *args], capture_output=True, text=True, cwd=root)
+    if r.returncode != 0:
+        raise RuntimeError("git %s: %s" % (" ".join(args), r.stderr.strip()))
+    return r.stdout.strip()
+
+
+def pinned(root, rec, image, syms):
+    """The record with today's digests and addresses. The open fields keep their offsets, kinds and
+    meanings, and an immediate its value; check() then says whether they still describe the artifact."""
+    new = json.loads(json.dumps(rec))
+    parts = [new["compiler"]["native_cap"], new["compiler"]["runtime"]]
+    paths = [p["path"] for p in parts]
+    if git(root, "status", "--porcelain", "--", *paths):
+        raise RuntimeError("commit %s first: the record names the commit that holds them" % " and ".join(paths))
+    new["compiler"]["revision"] = git(root, "log", "-1", "--format=%H", "--", *paths)
+    for part in parts:
+        part["sha256"] = sha256_file(os.path.join(root, part["path"]))
+    new["artifact"]["sha256"] = hashlib.sha256(image).hexdigest()
+    new["artifact"]["size"] = len(image)
+    cov = new["covered"]
+    start, end, data = covered(image, syms, cov["symbol"])
+    cov.update(start="%#x" % start, end="%#x" % end, length=len(data), bytes=data.hex(), sha256=hashlib.sha256(data).hexdigest())
+    for fld in new["open_fields"]:
+        if fld["kind"] == "data_address" and fld["offset"] + 4 <= len(data):
+            fld["value"] = "%#x" % struct.unpack_from("<I", data, fld["offset"])
+    return new
+
+
+def repinned_theorem(text, rec, image, syms, nv):
+    """THEOREM_TEST's text with the record's constants."""
+    want, statement = theorem_values(rec, image, syms, nv)
+    text = re.sub(r'(const string A871_BYTES = ")[^"]*(";)', lambda m: m.group(1) + rec["covered"]["bytes"] + m.group(2), text, count=1)
+    values = iter(want)
+    text = re.sub(r'p\.push\("(?:[^"\\]|\\.)*"\);', lambda m: 'p.push("%s");' % next(values).replace("\\", "\\\\"), text)
+    return re.sub(r'(atm\(v\.ctx, ")(?:[^"\\]|\\.)*(" \+ A871_TREE \+ " 0\)"\))',
+                  lambda m: m.group(1) + statement.replace("\\", "\\\\") + m.group(2), text, count=1)
+
+
 def main():
-    root, capstanc, tmp = sys.argv[1:4]
+    args = [a for a in sys.argv[1:] if a != "--write"]
+    write = "--write" in sys.argv[1:]
+    root, capstanc, tmp = args
     with open(os.path.join(root, RECORD)) as fh:
         rec = json.load(fh)
-    errs = []
-    for key, path in (("source", rec["source"]["path"]), ("native_compiler", rec["compiler"]["native_cap"]["path"]),
-                      ("runtime", rec["compiler"]["runtime"]["path"])):
-        want = rec["source"]["sha256"] if key == "source" else rec["compiler"]["native_cap" if key == "native_compiler" else "runtime"]["sha256"]
-        got = sha256_file(os.path.join(root, path))
-        if got != want:
-            errs.append("%s %s has digest %s, not the recorded %s" % (key, path, got, want))
-    src = rec["source"]["path"]
-    exe, image, syms = build(root, capstanc, src, tmp)
-    mb, nv, tree = model_bytes(root, os.path.join(root, src), rec["covered"]["symbol"], tmp)
-    errs += check(root, rec, image, syms, mb)
     with open(os.path.join(root, THEOREM_TEST)) as fh:
         ttext = fh.read()
-    errs += theorem_constants(ttext, rec, image, syms, nv, tree)
+    src = rec["source"]["path"]
+    exe, image, syms = build(root, capstanc, src, tmp)
+    if write:
+        rec = pinned(root, rec, image, syms)
+        errs = digests(root, rec) + check(root, rec, image, syms, None)
+    else:
+        errs = digests(root, rec) + check(root, rec, image, syms, None)
+        nv, tree = source_tree(root, os.path.join(root, src), rec["covered"]["symbol"])
+        errs += theorem_constants(ttext, rec, image, syms, nv, tree)
+    if errs:
+        for e in errs:
+            print("artifact_evidence: " + e)
+        if not write:
+            print("artifact_evidence: if the compiler or the runtime was changed on purpose, pin the record again with --write (see the head of this file)")
+        return 1
+    mb, nv, tree = model_bytes(root, os.path.join(root, src), rec["covered"]["symbol"], tmp)
+    errs += check(root, rec, image, syms, mb)
+    if write:
+        ttext = repinned_theorem(ttext, rec, image, syms, nv)
+        errs += theorem_constants(ttext, rec, image, syms, nv, tree)
+        if errs:
+            for e in errs:
+                print("artifact_evidence: not written: " + e)
+            return 1
+        with open(os.path.join(root, RECORD), "w") as fh:
+            fh.write(json.dumps(rec, indent=2, ensure_ascii=False) + "\n")
+        with open(os.path.join(root, THEOREM_TEST), "w") as fh:
+            fh.write(ttext)
+        print("artifact_evidence: pinned %s; now prove the theorem again: bin/capstan test %s" % (rec["artifact"]["sha256"][:16], THEOREM_TEST))
+        return 0
+    if platform.system() == "Linux" and platform.machine() == "x86_64":
+        os.chmod(exe, 0o700)
+        status = subprocess.run([exe], capture_output=True, timeout=60).returncode
+        if status != rec["artifact"]["exit_status"]:
+            errs.append("the artifact exits with status %d, not the recorded %d" % (status, rec["artifact"]["exit_status"]))
     # ... and a theorem about another artifact (one byte, one parameter) must be refused
     first = re.search(r'const string A871_BYTES = "([0-9a-f])', ttext)
     if first:
@@ -312,6 +414,11 @@ def main():
     dup["open_fields"].append(dict(dup["open_fields"][0]))
     if not check(root, dup, image, syms, mb):
         errs.append("a record listing an open field twice was not refused")
+    for part in (rec["source"], rec["compiler"]["native_cap"], rec["compiler"]["runtime"]):
+        kept, part["sha256"] = part["sha256"], "0" * 64
+        if len(digests(root, rec)) != 1:
+            errs.append("a changed %s was not refused" % part["path"])
+        part["sha256"] = kept
     stale = json.loads(json.dumps(rec))
     stale["artifact"]["sha256"] = "0" * 64
     if not check(root, stale, image, syms, mb):
@@ -321,7 +428,7 @@ def main():
             print("artifact_evidence: " + e)
         return 1
     print("artifact_evidence: %s: %d covered bytes of %s match the record and the model (%d open, each resolved); "
-          "a changed byte (with or without a matching digest), a downgraded or duplicated field and a stale record are refused; "
+          "a changed byte (with or without a matching digest), a downgraded or duplicated field, a changed source, compiler or runtime and a stale record are refused; "
           "the in-logic theorem's constants are this record's" % (rec["artifact"]["sha256"][:16], len(data), rec["covered"]["symbol"], len(rec["open_fields"]) * 4))
     return 0
 

@@ -1273,6 +1273,33 @@ if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
   fi
 fi
 
+section "The CCAM backend gives the code of the compiler proved in Lean"
+if out="$( "$ROOT/bin/capstan" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/verification/ccam_lean_compiler_tests.cap" 2>&1)" &&
+   grep -q "pass  Lean compiler output" <<<"$out"; then
+  ok "the emitter and the Lean compiler give the same assembly (docs/architecture/LEAN-COMPILER-PROOF.md)"
+else
+  bad "the emitter and the Lean compiler differ" "$out"
+fi
+if out="$( "$ROOT/bin/capstan" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/verification/ccam_lean_direct_tests.cap" 2>&1)" &&
+   grep -q "pass  Lean direct output" <<<"$out"; then
+  ok "the direct backend and the Lean compiler give the same program file, byte for byte"
+else
+  bad "the direct backend and the Lean compiler give different files" "$out"
+fi
+
+section "The Lean theorems about the CCAM evaluator are about its source"
+if out="$($PY "$ROOT/verification/lean/check_evaluator_source.py" 2>&1)"; then
+  ok "Lean reads the evaluator's source as it is now, and a changed evaluator is noticed (docs/architecture/LEAN-EVALUATOR-PROOF.md)"
+else
+  bad "the Lean theorems are about another version of the CCAM evaluator" "$out"
+fi
+if out="$( "$ROOT/bin/capstan" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/verification/ccam_lean_evaluator_tests.cap" 2>&1)" &&
+   grep -q "pass  Lean reading of the evaluator" <<<"$out"; then
+  ok "Lean and Capstan run the evaluator's source to the same machine, field for field"
+else
+  bad "Lean and Capstan differ on what the evaluator's source does" "$out"
+fi
+
 section "Capstan-native verification: freestanding Linux x86-64 native backend"
 if out="$( "$ROOT/bin/capstan" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/verification/ccam_native_x64.cap" 2>&1)"; then
   ok "CCAM emits freestanding x86-64 assembly without C runtime references"
@@ -2658,6 +2685,14 @@ if out="$($PY "$ROOT/tests/seachest/inventory.py" "$ROOT" 2>&1)"; then ok "$out"
 if out="$($PY "$ROOT/tools/seachest/embed.py" --check 2>&1)"; then ok "$out"; else bad "seachest embedded copy" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/seachest_acvp_verdicts.py" 2>&1)"; then ok "$out"; else bad "seachest ACVP verdict handling" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/artifact_evidence_record.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "#871 evidence record" "$out"; fi
+# The record against today's compiler and runtime: the artifact is built again and compared, byte by
+# byte, with the record, the proved model and the theorem's constants (G1-C7, G1-C8). It fails on every
+# change to compiler/native.cap or lib/native/rt.cap until the record is pinned again and the theorem
+# in lib/hol/x64enc_eval_tests.cap is proved again; the message says how.
+if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
+  mkdir -p "$tmp/a871"
+  if out="$($PY "$ROOT/tools/artifact_evidence.py" "$ROOT" "$C" "$tmp/a871" 2>&1)"; then ok "$out"; else bad "#871 artifact against its record, the model and the theorem" "$out"; fi
+fi
 # Each Seachest algorithm stage has its own tests/seachest/<stage>/check.py, run with the same
 # arguments as check.py above.
 for sc in "$ROOT"/tests/seachest/*/check.py; do

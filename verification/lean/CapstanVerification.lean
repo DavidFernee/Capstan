@@ -15,6 +15,7 @@ import CapstanVerification.SFVectors
 import CapstanVerification.Output
 import CapstanVerification.ExplicitTrap
 import CapstanVerification.Visibility
+import CapstanVerification.Inheritance
 import CapstanVerification.TransactionTypestate
 import CapstanVerification.SeverityBound
 import CapstanVerification.SB1
@@ -44,3 +45,10 @@ import CapstanVerification.TransactionRevocation
 import CapstanVerification.TransactionPrincipals
 import CapstanVerification.TransactionIndependence
 import CapstanVerification.BosunRecovery
+import CapstanVerification.Compiler.Example
+import CapstanVerification.Source.OneFrame
+import CapstanVerification.Source.Emitter
+import CapstanVerification.Compiler.Direct.Example
+import CapstanVerification.Source.DirectTop
+import CapstanVerification.Source.AlwaysProgram
+import CapstanVerification.Scalar.Process

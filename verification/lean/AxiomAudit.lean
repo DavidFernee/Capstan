@@ -26,6 +26,7 @@ import CapstanVerification.Validator
 import CapstanVerification.ProgramValidator
 import CapstanVerification.ExplicitTrap
 import CapstanVerification.Visibility
+import CapstanVerification.Inheritance
 import CapstanVerification.TransactionTypestate
 import CapstanVerification.SeverityBound
 import CapstanVerification.SB1
@@ -40,6 +41,13 @@ import CapstanVerification.NativeRegisterHeapBridge
 import CapstanVerification.InjectionChecker
 import CapstanVerification.InjectionSinks
 import CapstanVerification.InjectionValue
+import CapstanVerification.Compiler.Example
+import CapstanVerification.Compiler.Direct.Example
+import CapstanVerification.Source.OneFrame
+import CapstanVerification.Source.Emitter
+import CapstanVerification.Source.DirectTop
+import CapstanVerification.Source.AlwaysProgram
+import CapstanVerification.Scalar.Process
 
 
 #print axioms CredentialConfinement.integrity_excludes_credentials
@@ -575,3 +583,116 @@ import CapstanVerification.InjectionValue
 #print axioms CapstanVerification.BosunRecovery.log_ack
 #print axioms CapstanVerification.BosunRecovery.stable_log
 #print axioms CapstanVerification.BosunRecovery.acknowledged_recovery
+
+#print axioms CapstanVerification.Compiler.X64.cmp_lt
+#print axioms CapstanVerification.Compiler.X64.cmp_le
+#print axioms CapstanVerification.Compiler.X64.cmp_eq
+#print axioms CapstanVerification.Compiler.Ccam.runs_total
+#print axioms CapstanVerification.Compiler.Ccam.runs_deterministic
+#print axioms CapstanVerification.Compiler.step_sim
+#print axioms CapstanVerification.Compiler.compile_correct
+#print axioms CapstanVerification.Compiler.compile_terminates
+#print axioms CapstanVerification.Compiler.compile_refines
+#print axioms CapstanVerification.Compiler.compile_never_faults
+#print axioms CapstanVerification.Compiler.validate_sound
+#print axioms CapstanVerification.Compiler.factorial_compiled
+#print axioms CapstanVerification.Compiler.factorial_starts
+
+#print axioms CapstanVerification.Source.arith_refines
+#print axioms CapstanVerification.Source.read_int_run
+#print axioms CapstanVerification.Source.read_bool_run
+#print axioms CapstanVerification.Source.write_int_run
+#print axioms CapstanVerification.Source.write_bool_run
+#print axioms CapstanVerification.Source.registers_create_run
+#print axioms CapstanVerification.Source.machine_step_refines
+#print axioms CapstanVerification.Source.unwind_run
+#print axioms CapstanVerification.Source.call_trap_run
+#print axioms CapstanVerification.Source.retInt_run
+#print axioms CapstanVerification.Source.retBool_run
+#print axioms CapstanVerification.Source.retVoid_run
+#print axioms CapstanVerification.Source.call_run
+#print axioms CapstanVerification.Source.call_machine_step_refines
+#print axioms CapstanVerification.Source.drive_refines
+#print axioms CapstanVerification.Source.Drive.unique
+#print axioms CapstanVerification.Source.layout_rep
+#print axioms CapstanVerification.Source.evaluator_refines
+#print axioms CapstanVerification.Source.compiled_as_evaluated
+#print axioms CapstanVerification.Source.sites_ok
+#print axioms CapstanVerification.Source.single_ok
+#print axioms CapstanVerification.Source.flow_ok
+#print axioms CapstanVerification.Source.multi_ok
+#print axioms CapstanVerification.Source.decode_valid
+#print axioms CapstanVerification.Compiler.resolve_lines
+#print axioms CapstanVerification.Compiler.lines_placed
+#print axioms CapstanVerification.Compiler.labels_once
+#print axioms CapstanVerification.Compiler.Lab.text_inj
+#print axioms CapstanVerification.Source.callN_mono
+#print axioms CapstanVerification.Source.emit_instruction_ok
+#print axioms CapstanVerification.Source.emit_function_ok
+#print axioms CapstanVerification.Source.emit_ok
+#print axioms CapstanVerification.Source.emitter_correct
+#print axioms CapstanVerification.Source.validator_sound
+#print axioms CapstanVerification.Source.copy_function_ok
+#print axioms CapstanVerification.Source.create_sound
+#print axioms CapstanVerification.Source.evaluator_sound
+#print axioms CapstanVerification.Compiler.OneFrame.arith_same
+#print axioms CapstanVerification.Compiler.OneFrame.step_same
+#print axioms CapstanVerification.Compiler.OneFrame.runs_same
+#print axioms CapstanVerification.Compiler.OneFrame.ofValid
+#print axioms CapstanVerification.Compiler.OneFrame.toCcam
+#print axioms CapstanVerification.Compiler.OneFrame.readName_nameOf
+#print axioms CapstanVerification.Source.evaluator_follows_machine
+
+#print axioms CapstanVerification.Inheritance.parent_is_private
+#print axioms CapstanVerification.Inheritance.types_are_exact
+#print axioms CapstanVerification.Inheritance.Example.not_exposed
+#print axioms CapstanVerification.Inheritance.Example.good_accepted
+#print axioms CapstanVerification.Inheritance.Example.good_runs
+#print axioms CapstanVerification.Inheritance.Example.needs_new_parent
+#print axioms CapstanVerification.Inheritance.Example.needs_fixed_parent
+#print axioms CapstanVerification.Inheritance.Example.needs_hidden_parent
+#print axioms CapstanVerification.Inheritance.Example.needs_self_not_kept
+#print axioms CapstanVerification.Inheritance.Example.needs_honest_maker
+#print axioms CapstanVerification.Inheritance.Example.handed_on
+#print axioms CapstanVerification.Compiler.Direct.step_sim
+#print axioms CapstanVerification.Compiler.Direct.elf_correct
+#print axioms CapstanVerification.Compiler.Direct.elf_refines
+#print axioms CapstanVerification.Compiler.Direct.elf_terminates
+#print axioms CapstanVerification.Compiler.Direct.elf_never_faults
+#print axioms CapstanVerification.Compiler.Direct.load_header
+#print axioms CapstanVerification.Compiler.Direct.runSteps_run
+#print axioms CapstanVerification.Compiler.Direct.initialised_of
+#print axioms CapstanVerification.Compiler.Direct.initCheck_sound
+#print axioms CapstanVerification.Compiler.Direct.factorial_taken
+#print axioms CapstanVerification.Compiler.Direct.factorial_file
+#print axioms CapstanVerification.Compiler.Direct.started_exists
+#print axioms CapstanVerification.Source.direct_backend_correct
+#print axioms CapstanVerification.Source.direct_ok
+#print axioms CapstanVerification.Source.tail_ok
+#print axioms CapstanVerification.Source.profile_ok
+#print axioms CapstanVerification.Source.direct_checks_ok
+#print axioms CapstanVerification.Source.sizes_ok
+#print axioms CapstanVerification.Source.link_ok
+#print axioms CapstanVerification.Source.elf_image_ok
+#print axioms CapstanVerification.Source.func_ok
+#print axioms CapstanVerification.Source.round_ok
+#print axioms CapstanVerification.Source.reason_latin
+#print axioms CapstanVerification.Source.decode_call
+#print axioms CapstanVerification.Source.validator_answers
+#print axioms CapstanVerification.Source.multi_tot
+#print axioms CapstanVerification.Source.single_tot
+#print axioms CapstanVerification.Source.sites_tot
+#print axioms CapstanVerification.Source.flow_tot
+#print axioms CapstanVerification.Scalar.program_works
+#print axioms CapstanVerification.Scalar.source_to_process
+#print axioms CapstanVerification.Scalar.program_shows
+#print axioms CapstanVerification.Scalar.Call.det
+#print axioms CapstanVerification.Scalar.calls
+#print axioms CapstanVerification.Scalar.run_told
+#print axioms CapstanVerification.Scalar.loop_told
+#print axioms CapstanVerification.Scalar.eval_told
+#print axioms CapstanVerification.Scalar.args_told
+#print axioms CapstanVerification.Scalar.call_told
+#print axioms CapstanVerification.Scalar.countdown_at
+#print axioms CapstanVerification.Scalar.countdown_means
+#print axioms CapstanVerification.Scalar.countdown_gives_zero
