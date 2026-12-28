@@ -1,0 +1,19 @@
+// The checks of light and colour, and that no hair goes through the body. Built apart from programs/checks, for together they are more than the native compiler takes in one program.
+void light_(Tester t){
+    for(int i=0;i<DYES;i+=1){Shine s=shine(dye(i).brown,dye(i).red,0);int a=leaves(s,0);int b=leaves(s,2);t.that(a<=1010&&b<=a+4&&b>0,dye(i).name+$": gives back no more light than it gets, red {a}, blue {b} thousandths");}
+    t.near(leaves(shine(0,0,0),1),1000,25,"hair without pigment loses no light, thousandths");
+}
+// The colour meter on nine natural colours, against 107 heads in Edinburgh measured with one: BMC Genetics 10:88 (2009). L* 16.42 to 53.20, a* 0.88 to
+// 12.74, b* 0.97 to 19.51; and 2 either way, for that meter and this are not the same. No hair may send back more light than it gets.
+void colours(Tester t){
+    Person p=person_from(23);p.hair.style=1;p.hair.beard=0;p.hair.recede=0;Outfit o=dress(p);o.stand(rest_joints());Skull k=skull_for(o);
+    for(int i=0;i<DYES;i+=1){Hairdo d=do_hair(k,find_style("Collarbone cut"),dry_hair(hair_type(2).coloured_as(dye(i))),14);List<int> a=metered(d,false);List<int> b=metered(d,true);List<int> l=lab_of(a);List<int> m=lab_of(b);
+        if(i<9){t.that(l[0]>=1442&&l[0]<=5520&&l[1]>= -112&&l[1]<=1474&&l[2]>= -103&&l[2]<=2151,dye(i).name+$" hair is a colour that hair has been measured to be: L* {l[0]/100}, a* {l[1]/100}, b* {l[2]/100}");}
+        t.that(m_abs(l[0]-m[0])<=400&&a[0]<4096&&b[0]<4096,dye(i).name+$" hair is as light by lamps as by a sky, to 4, and never sends back more than it gets: {l[0]/100} and {m[0]/100}");}
+    // No hair goes through the body: eight types of hair, eight ways of wearing it, eight people, still and then in a gale. Every style is in programs/through.
+    List<string> worn=new List<string>();worn.push("Long layers");worn.push("Ponytail");worn.push("Low bun");worn.push("Box braids");worn.push("Two fishtails");worn.push("Cavalier lovelock");worn.push("Afro");worn.push("Spiral perm");int hairs=0;int through=0;int cut_=0;
+    for(int i=0;i<8;i+=1){Person q=person_from(23+i*54);q.hair.style=1;q.hair.beard=0;Outfit w=dress(q);w.stand(rest_joints());Skull e=skull_for(w);Hairdo d=do_hair(e,find_style(worn[i]),dry_hair(hair_type(1+i)),30);for(int c=0;c<2;c+=1){if(c==1){d.live(gale(),50);}Strands_ s=d.grown(300,900);hairs+=s.many();cut_+=s.ended;through+=gone_through(e.solid_(),s.from,s.p);}}
+    t.that(through==0&&hairs>60000,$"no hair goes through any part of the body or what is worn: {through} of {hairs}");t.that(cut_*500<=hairs,$"and hardly any had to be cut short for it: {cut_}");
+    List<int> grey_=new List<int>();grey_.push(1000);grey_.push(500);grey_.push(200);List<int> q=lab_of(grey_);t.that(m_abs(q[0]-4462)<=20&&m_abs(q[1]-1077)<=40&&m_abs(q[2]-2609)<=40,$"a colour worked out by hand elsewhere: L* {q[0]} a* {q[1]} b* {q[2]}");
+}
+int main(){Tester t=new Tester{passed:0,failed:0};light_(t);colours(t);println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;}

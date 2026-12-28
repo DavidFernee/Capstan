@@ -1,0 +1,1324 @@
+// Keel athletes: afoot. Somebody on their feet, from one moment to the next: standing, setting off, walking, turning and stopping. For
+// anybody in any program who has no reason to run: a crowd, passengers, the guests at a ball, a player who waits.
+//
+//   Afoot a = afoot(body, own_walk(body), 0, 0, 0, 7);        standing at a place, mm, facing 0, tenths of a degree to the left of +z; 7: whose habits
+//   a.goes_to(3000, 12000, 1200);                             off to a place, at up to 1200 mm a second; they turn, walk there and stop by themselves
+//   a.faces(900);  a.watches(x, z);  a.stays();               which way they stand; what they look at; stop where they can
+//   a.shoved(9000, 0);                                        bumped into, newton-milliseconds: they step if they have to
+//   a.lives(16);                                              so many ms go by
+//   Stance p = a.stance();                                    the whole of them now, for `boned`, `w.at_pose` and the rest
+//   rig.breathes(a.breath());                                 and their breath, on the rig
+//
+// THE RULES. Nobody here can be moved by writing to them: where they are comes from keel-physics/lib/footing, in which only a foot that is
+// down can push, no harder than its sole and its grip allow. So everything else follows, and is not drawn on afterwards:
+//   - they set off by leaning on one foot to go over to the other, and only then does the first one leave;
+//   - a foot that is down stays where it is, and the next goes where it will catch them, as far as a leg reaches and not across the other;
+//   - they stop in as many steps as their speed takes, and turn by stepping round: the head first, then the trunk, the hips and the feet;
+//   - somebody who stands is never still. They breathe, sway, put their weight on one leg and then the other, look about, and now and then
+//     move a foot; and pushed past their feet they take a step, for nothing else will hold them.
+//
+// HOW. A walker is thought out AFOOT_AHEAD ms before they are seen, so that a foot in the air knows where it is going. What is asked of them they
+// begin on at the next moment they have both feet to use; and where doing it would make them fall, they go on for a step or two or stop first.
+// Only when nothing helps do they fall, and then `falls()` says so and the physics engine or lib/rising has them. The legs, hips and arms are those of lib/footwork and of their own walk (lib/walked): there is one walk
+// in Keel and this is how somebody gets into it, round in it and out of it. Up to about 2 m/s; to run, footwork and errand.
+//
+// WHERE A FOOT GOES. Of the weight and where its speed carries it, only the last matters for not falling, and over one step it goes away from
+// the foot by a known share (footing). So there is one place for the next foot that leaves them, a step later, going as fast as they want
+// to: it is worked out as each foot lands, and again until it does. People do it: how the hips move says 53 to 80 hundredths of where the foot
+// lands (Bruijn and van Dieen's review, 2018).
+//
+// MEASURED: setting off, 271 ms leaning before a foot leaves, the push going 70 mm to the side, and the first step in 570 (Mille,
+// Simoneau and Rogers 2014). Standing, the push wanders at about 9 mm/s (Blaszczyk and Beck 2023); a change of posture about every 20 s, most of them fidgets of under 4 s, then a
+// shift of weight that lasts (Duarte and Zatsiorsky 1999). Turning on the spot (Khobkhun and others 2021): head, trunk, hips and foot begin 0.53, 0.57, 0.65 and 0.91 s
+// after the word, and a foot goes round 73 to 79 degrees. Stopping from 1.1 m/s: 0.86 s. The README has the papers.
+// By eye: how long somebody looks at a thing, how far the hips tip on one leg, and how often a foot is moved.
+
+const int AFOOT_LOST = 700;                                // how far past their feet nobody comes back from, thousandths of their height
+const int AFOOT_ACROSS = 500;                              // how far from over the foot they will stand on they begin to fall forward, mm
+const int AFOOT_SINKS = 915;                               // how low their hips go for a foot left behind, thousandths of standing height
+const int AFOOT_PASSES = 300;                              // ms in which they go over from what they meant to do to what they mean now
+const int AFOOT_DRAGS = 3;
+const int AFOOT_WAFTS = 320;                               // how restless the push under them is, thousandths of a mm every 10 ms: set so that it goes as far in a second as it does under people
+const int AFOOT_UNSTEADY = 500;                            // and how badly before they stop to get their balance
+// How far ahead what carries them may be as the first step lands, thousandths of their height.
+const int AFOOT_FALLS = 120;
+const int AFOOT_AMISS = 120;                               // how badly a step may serve before its time is thought about again
+export const int AFOOT_AHEAD = 2000;
+const int AFOOT_TICK = 10;
+const int AFOOT_EACH = 20;                                 // ms between the places in what is kept
+const int AFOOT_KEPT = 1600;                               // ms kept behind what is seen
+const int AFOOT_FAST = 2000;                               // mm/s: more than this is a run
+const int AFOOT_GAINS = 420;                               // how much faster a step can leave them, and how much slower, mm/s
+const int AFOOT_SLOWS = 560;
+const int AFOOT_STOPS = 750;                               // how hard they mean to slow down for somewhere, mm/s2
+const int AFOOT_PIVOTS = 1700;                             // the fastest the hips go round, tenths of a degree a second
+const int AFOOT_TWIST = 420;                               // and how far over a foot that is down
+const int AFOOT_GOES_ROUND = 280;                          // further round than this and somebody who stands turns before they set off
+const int AFOOT_TURNS_BACK = 900;                          // and further round than this and somebody who walks stops first
+const int AFOOT_STEPS_ROUND = 760;                         // how far round a foot goes in a step
+
+// Falls: past anything a step can catch. They are left as they were at that moment, and what happens next is for lib/rising or the physics engine.
+export enum AfootDoes { Stands, Leans, Steps, Falls }
+const int DOES_STANDS_ = 0;
+const int DOES_LEANS_ = 1;
+const int DOES_STEPS_ = 2;
+const int DOES_FALLS_ = 3;
+
+export struct AfootTold {
+    P3 goal;
+    int pace;
+}
+// What was thought out for one moment, 20 ms from the next.
+export struct AfootMoment {
+    P3 at_;                                                // the weight over the ground, mm
+    int face;
+    int phase;
+    int fast;
+    P3 push;
+    int look;
+    int load;                                              // how far their weight is to the left of the middle of their feet, of 1024
+    int stands;                                            // how much they stand, of 1024
+    bool leans;                                            // over to one foot, about to go
+    bool steps;
+    bool there;                                            // and have nowhere to go
+}
+
+// Something that goes after a number without jumping: at most so fast, and never quicker to change than a body is.
+export struct AfootTurner {
+    int at_;                                               // tenths of a degree x 1000
+    int speed;                                             // tenths of a degree a second
+    AfootTurner again() { return new AfootTurner{at_: self.at_, speed: self.speed}; }
+    void after(int want, int most, int gains, int ms) {
+        int far = want * 1000 - self.at_;
+        int away = 1;
+        if (far < 0) { away = 0 - 1; }
+        int could = whole_root_(2 * gains * m_abs(far) / 1000) * 85 / 100;
+        int wish = away * m_min(m_min(could, most), m_abs(far) * 6 / 1000);
+        self.speed += m_clamp(wish - self.speed, 0 - gains * ms / 1000, gains * ms / 1000);
+        self.at_ += self.speed * ms;
+    }
+    int now() { return self.at_ / 1000; }
+}
+
+// How a step goes: how much of what carries them now is left at its end, and what the pushes along it take, all of 2^20.
+export struct AfootShare { int grows; int first; int second; int last; }
+
+export int afoot_turned(int from_, int to) { return ((to - from_) % 3600 + 5400) % 3600 - 1800; }
+P3 afoot_plus(P3 a, P3 b, int k) { return p3(a.x + b.x * k / 1024, 0, a.z + b.z * k / 1024); }
+export P3 afoot_along(int yaw, int far) { return p3(tenths_sine_(yaw) / 1024 * far / 1024, 0, tenths_cosine_(yaw) / 1024 * far / 1024); }
+// No longer than so much.
+P3 afoot_within(P3 a, int most) {
+    int far = long_flat_(a);
+    if (far <= most || far == 0) { return a; }
+    return p3(a.x * most / far, 0, a.z * most / far);
+}
+
+export opaque struct AfootAhead {
+    Physique b;
+    OwnWalk own;
+    Upright u;
+    int dice;
+    int clock;                                             // ms thought out
+    int falls_at;                                          // when they lost their balance
+    int does_;                                   // one of the four below: held as a number, so that people can be kept in a list
+    int since;                                             // ms in it
+    // ---- what they want
+    P3 goal;                                               // mm
+    bool going;
+    int pace;
+    AfootTold told;                                        // what they have been told and have not begun on
+    bool is_told;
+    int course;                                            // which way they were last going
+    int turned_to;                                         // which way to stand
+    P3 sight;                                              // what they look at, mm, if there is something
+    bool sees_it;
+    // ---- where they are
+    AfootTurner face;
+    AfootTurner head;
+    List<P3> feet;                                         // the ankle of each, mm
+    List<int> yaws;
+    List<List<Footstep_>> steps;
+    int phase;                                             // 1/1024 of a stride since the left foot landed
+    int phase_from;
+    int phase_to;
+    P3 even;                                               // how fast they go, evened out over a step, mm/s, and how that changes
+    P3 gains;
+    // ---- the step they are in
+    int on;                                                // the foot they are on; the other one is on its way
+    P3 old_push;                                           // where the last foot pushed from as this one landed, thousandths of a mm
+    int lands;                                             // ms from the last landing to the next
+    int both;                                              // and with both feet down
+    bool lifted;
+    bool first_step;
+    int gone;                                              // steps since they stood
+    bool arrives;
+    int out_of_reach;                                      // and how much further than a leg goes that is, mm
+    int short_by;                                          // how far the next foot is from where it would have to be to do what they want, mm
+    P3 aim;                                                // where it belongs, if they are only setting their feet right, mm
+    P3 next_at;                                            // where the other goes, mm
+    int next_yaw;
+    P3 wish;                                               // how fast they mean to go after it, mm/s
+    // ---- standing
+    int wide;                                              // from the middle to each foot, mm
+    int toed;                                              // how far their feet turn out, tenths of a degree
+    int leans_to;                                          // how much of them they mean to have on the left foot, of 1024; 512 is even
+    int leaning;
+    int back_to;                                           // and what that was before a fidget
+    int changes_at;                                        // when they next change how they stand, and when they look elsewhere
+    int fidgets_until;
+    int looks_at;
+    int waits_until;                                       // they do not set off before this
+    int looking;                                           // tenths of a degree to the left of the way they face
+    P3 wafts;
+    P3 wanders;                                            // thousandths of a mm
+    List<int> restless;                                    // a foot that is to be moved for no reason, and by how much
+    List<AfootMoment> log;
+    int log_from;
+
+    // ---------------- what is asked of them
+    void is_to_go(P3 goal, int pace) {
+        self.told = new AfootTold{goal: goal, pace: pace};
+        self.is_told = true;
+        if (self.does_ == DOES_STANDS_) { self.takes_it_in(); }
+    }
+    // Told while a foot is in the air, they put it down where they meant to first.
+    void takes_it_in() {
+        if (!self.is_told || (self.clock < self.waits_until && self.does_ == DOES_STEPS_)) { return; }
+        self.is_told = false;
+        self.goal = self.told.goal;
+        self.pace = self.told.pace;
+        if (long_flat_(self.even) > 400) { self.arrives = false; }
+        self.going = true;
+    }
+    void stays() {
+        P3 on = afoot_plus(self.weight(), self.speed(), 400);
+        self.goal = on;
+        self.going = false;
+        self.is_told = false;
+    }
+    void faces(int tenths) { self.turned_to = tenths; }
+    void watches(int x, int z) {
+        self.sight = p3(x, 0, z);
+        self.sees_it = true;
+    }
+    void looks_about() { self.sees_it = false; }
+    void shoved(int left, int on) { self.u.shoved(left, on); }
+    // They stand in or on something that speeds up, slows or turns, mm/s2.
+    void ground_gains(int left, int on) { self.u.ground_gains(left, on); }
+    void grips(int thousandths) { self.u.grips(thousandths); }
+
+    // ---------------- where they are
+    bool arrived() { return !self.going && !self.is_told && self.does_ == DOES_STANDS_; }
+    AfootMoment moment(int ms) { return self.log[m_clamp((ms - self.log_from) / AFOOT_EACH, 0, self.log.len() - 1)]; }
+
+    P3 weight() { return p3(self.u.across(), 0, self.u.ahead()); }
+    P3 speed() { return p3(self.u.speed_across(), 0, self.u.speed_ahead()); }
+
+    // What they are doing, for whoever looks for a fault: as it is thought out, and so ahead of what is seen.
+    string says() {
+        string what = "stands";
+        if (self.does_ == DOES_LEANS_) { what = "leans"; }
+        if (self.does_ == DOES_STEPS_) { what = $"on {self.on}"; }
+        return $"{self.clock} {what} {self.since}/{self.lands} at {self.u.across()} {self.u.ahead()} going {self.u.speed_across()} {self.u.speed_ahead()} push {self.u.pushed_across()} {self.u.pushed_ahead()} faces {self.face.now()} over {self.u.over_by()} next {self.next_at.x} {self.next_at.z} {self.next_yaw} wish {self.wish.x} {self.wish.z}";
+    }
+
+    // ---------------- their habits
+    int rolls(int least, int most) {
+        self.dice = (self.dice * 1103515245 + 12345) & 2147483647;
+        return least + (self.dice >> 8) % m_max(most - least + 1, 1);
+    }
+
+    // ---------------- time
+    // Another just like this one as they are now, without what is behind them.
+    AfootAhead again() {
+        AfootAhead a = new AfootAhead{b: self.b, own: self.own, u: self.u.again(), dice: self.dice, clock: self.clock, falls_at: self.falls_at, does_: self.does_, since: self.since, goal:
+            self.goal, going: self.going, pace: self.pace, told: self.told, is_told: self.is_told, course: self.course, turned_to: self.turned_to, sight:
+            self.sight, sees_it: self.sees_it, face: self.face.again(), head: self.head.again(), feet: new List<P3>(), yaws: new List<int>(), steps: new
+            List<List<Footstep_>>(), phase: self.phase, phase_from: self.phase_from, phase_to: self.phase_to, even: self.even, gains: self.gains, on: self.on,
+            old_push: self.old_push, lands: self.lands, both: self.both, lifted: self.lifted, first_step: self.first_step, gone: self.gone, arrives: self.arrives, out_of_reach:
+            self.out_of_reach, short_by: self.short_by, aim: self.aim, next_at: self.next_at, next_yaw: self.next_yaw, wish: self.wish, wide: self.wide, toed:
+            self.toed, leans_to: self.leans_to, leaning: self.leaning, back_to: self.back_to, changes_at: self.changes_at, fidgets_until: self.fidgets_until,
+            looks_at: self.looks_at, looking: self.looking, waits_until: self.waits_until, wafts: self.wafts, wanders: self.wanders, restless: new List<int>(), log: new List<AfootMoment>(), log_from:
+            self.log_from};
+        for (int s = 0; s < 2; s += 1) {
+            a.feet.push(self.feet[s]);
+            a.yaws.push(self.yaws[s]);
+            a.restless.push(self.restless[s]);
+            List<Footstep_> was = self.steps[s];
+            List<Footstep_> l = new List<Footstep_>();
+            for (int i = 0; i + 1 < was.len(); i += 1) { l.push(was[i]); }
+            Footstep_ f = was[was.len() - 1];
+            l.push(new Footstep_{from_: f.from_, to: f.to, at_: f.at_, yaw: f.yaw, fast: f.fast, own: f.own});
+            a.steps.push(l);
+        }
+        return a;
+    }
+    // Takes over what somebody else like them remembers, up to where they are themselves.
+    void comes_after(AfootAhead o) {
+        self.log_from = o.log_from;
+        int many = (self.clock - o.log_from) / AFOOT_EACH + 1;
+        for (int i = 0; i < m_min(many, o.log.len()); i += 1) { self.log.push(o.log[i]); }
+    }
+    // Whether this is somewhere they can be taken back to: with a foot just down, or standing.
+    bool can_begin_here() {
+        if (self.does_ == DOES_FALLS_) { return false; }
+        if (self.does_ == DOES_STEPS_) { return self.since == 0 && !self.first_step; }
+        return self.clock % 100 == 0 && self.does_ == DOES_STANDS_;
+    }
+    // Rather than what they had in mind: on as they were going for a step or two, or to a stand, and what they were told after that.
+    void thinks_better_of_it(bool goes_on) {
+        self.waits_until = self.clock + 900;
+        if (!goes_on || !self.going || self.does_ != DOES_STEPS_) {
+            self.arrives = true;
+            return;
+        }
+        if (!self.is_told) { self.told = new AfootTold{goal: self.goal, pace: self.pace}; }
+        self.is_told = true;
+        self.goal = afoot_plus(self.weight(), self.even, 6000);
+        self.pace = m_clamp(long_flat_(self.even), 500, AFOOT_FAST);
+        self.arrives = false;
+    }
+    void forgets(int many) {
+        List<AfootMoment> l = new List<AfootMoment>();
+        for (int i = many; i < self.log.len(); i += 1) { l.push(self.log[i]); }
+        self.log = l;
+        self.log_from += many * AFOOT_EACH;
+        for (int s = 0; s < 2; s += 1) {
+            List<Footstep_> k = new List<Footstep_>();
+            List<Footstep_> was = self.steps[s];
+            for (int i = 0; i < was.len(); i += 1) {
+                if (i + 1 < was.len() && was[i + 1].from_ < self.log_from - 200) { continue; }
+                k.push(was[i]);
+            }
+            self.steps[s] = k;
+        }
+    }
+    void thinks() {
+        if (self.does_ == DOES_FALLS_) {
+            self.clock += AFOOT_TICK;
+            if (self.clock % AFOOT_EACH == 0) { self.log.push(self.log[self.log.len() - 1]); }
+            return;
+        }
+        if (self.does_ == DOES_STANDS_) {
+            self.takes_it_in();
+            self.stands();
+        }
+        else if (self.does_ == DOES_LEANS_) { self.leans(); }
+        else { self.walks(); }
+        self.turns();
+        self.clock += AFOOT_TICK;
+        self.since += AFOOT_TICK;
+        P3 v = self.speed();
+        P3 was = self.even;
+        self.even = p3(was.x + (v.x - was.x) * AFOOT_TICK / 260, 0, was.z + (v.z - was.z) * AFOOT_TICK / 260);
+        P3 g = p3((self.even.x - was.x) * 100, 0, (self.even.z - was.z) * 100);
+        self.gains = p3(self.gains.x + (g.x - self.gains.x) / 24, 0, self.gains.z + (g.z - self.gains.z) / 24);
+        if (self.clock % AFOOT_EACH == 0) { self.remembers(); }
+        // Past what a leg can reach.
+        if (self.u.over_by() > self.b.tall * AFOOT_LOST / 1000) {
+            self.does_ = DOES_FALLS_;
+            self.falls_at = self.clock;
+        }
+    }
+    void remembers() {
+        P3 c = self.weight();
+        P3 mid = self.middle();
+        P3 side = p3(self.feet[0].x - self.feet[1].x, 0, self.feet[0].z - self.feet[1].z);
+        int apart = m_max(long_flat_(side), 60);
+        int load = ((c.x - mid.x) * side.x + (c.z - mid.z) * side.z) * 2048 / apart / apart;
+        int stands = 1024;
+        if (self.does_ == DOES_STEPS_) { stands = 0; }
+        if (self.log.len() > 0) {
+            int was = self.log[self.log.len() - 1].stands;
+            stands = was + m_clamp(stands - was, 0 - 60, 60);
+        }
+        self.log.push(new AfootMoment{at_: c, face: self.face.now(), phase: self.phase & 1023, fast: long_flat_(self.even), push: self.gains,
+            look: self.head.now(), load: m_clamp(load, 0 - 1024, 1024), stands: stands, leans: self.does_ == DOES_LEANS_, steps: self.does_ == DOES_STEPS_, there: self.arrived()});
+    }
+
+    // ---------------- which way they go and face
+    P3 middle() { return p3((self.feet[0].x + self.feet[1].x) / 2, 0, (self.feet[0].z + self.feet[1].z) / 2); }
+    // Where the middle of their feet ought to be: ankles are behind the weight.
+    P3 place() { return afoot_plus(self.goal, afoot_along(self.turned_to, 1024), 0 - self.b.tall * 40 / 1750); }
+    P3 to_go() {
+        P3 mid = self.middle();
+        // On the way it is their weight that counts, and by where it will be as the next foot lands.
+        if (self.does_ == DOES_STEPS_) { mid = afoot_plus(self.weight(), self.even, m_max(self.lands - self.since, 0) * 1024 / 1000); }
+        P3 to = self.place();
+        return p3(to.x - mid.x, 0, to.z - mid.z);
+    }
+    bool walks_there() {
+        if (self.does_ == DOES_STEPS_) { return self.going && !self.arrives; }
+        return self.far_off() && m_abs(afoot_turned(self.face.now(), self.heads())) < AFOOT_GOES_ROUND;
+    }
+    bool far_off() { return self.going && long_flat_(self.to_go()) > 550; }
+    // Nearly there, they stop where they come to a stand, and do not turn round for the last of it: a small step or two does that.
+    void looks_if_there() {
+        P3 d = self.to_go();
+        int far = long_flat_(d);
+        // Sent back the way they came, or nearly, they stop, turn on the spot and go.
+        if (self.going && long_flat_(self.even) > 350) {
+            int way = angle_of_(self.even.x, self.even.z) * 3600 / WHOLE_TURN;
+            if (m_abs(afoot_turned(way, angle_of_(d.x, d.z) * 3600 / WHOLE_TURN)) > AFOOT_TURNS_BACK) { self.arrives = true; }
+        }
+        self.arrives = self.arrives || !self.going || far < 170 || (far < 900 && d.x * self.even.x + d.z * self.even.z < 0);
+    }
+    int heads() {
+        // The last of the way they go as they were going, and turn once they have slowed.
+        bool goes = self.does_ == DOES_STEPS_ && long_flat_(self.even) > 350;
+        if (goes && (self.arrives || long_flat_(self.to_go()) < 700)) { return self.course; }
+        if (!self.far_off()) { return self.turned_to; }
+        P3 d = self.to_go();
+        int to = angle_of_(d.x, d.z) * 3600 / WHOLE_TURN;
+        if (!goes) { return to; }
+        // Under way nobody faces much further round than they are already going: their weight would leave their feet behind.
+        int way = angle_of_(self.even.x, self.even.z) * 3600 / WHOLE_TURN;
+        int most = 380 + 14 * m_clamp(900 - long_flat_(self.even), 0, 500) / 10;
+        return way + m_clamp(afoot_turned(way, to), 0 - most, most);
+    }
+    // Which way a foot that is down has them, its own turning out left aside.
+    int over_foot(int s) { return self.yaws[s] - (1 - 2 * s) * self.toed; }
+    void turns() {
+        self.course = self.heads();
+        int now_ = self.face.now();
+        int want = now_ + afoot_turned(now_, self.heads());
+        int low = 0 - (1 << 40);
+        int high = 1 << 40;
+        for (int s = 0; s < 2; s += 1) {
+            if (!self.u.stands_on(s)) { continue; }
+            int over = now_ + afoot_turned(now_, self.over_foot(s));
+            low = m_max(low, over - AFOOT_TWIST);
+            high = m_min(high, over + AFOOT_TWIST);
+        }
+        // Standing, the hips stay over the feet; they are only wrung round as far as the feet are about to follow.
+        if (self.does_ == DOES_STANDS_) {
+            int f0 = now_ + afoot_turned(now_, self.over_foot(0));
+            int f1 = now_ + afoot_turned(now_, self.over_foot(1));
+            want = (f0 + f1) / 2 + m_clamp(want - (f0 + f1) / 2, 0 - 60, 60);
+        }
+        if (low > high) {
+            low = (low + high) / 2;
+            high = low;
+        }
+        self.face.after(m_clamp(want, low, high), AFOOT_PIVOTS, 9000, AFOOT_TICK);
+        // The head goes first, and as far as a neck goes.
+        int look = self.heads();
+        P3 c = self.weight();
+        if (self.sees_it) { look = angle_of_(self.sight.x - c.x, self.sight.z - c.z) * 3600 / WHOLE_TURN; }
+        else {
+            if (self.clock > self.looks_at) {
+                self.looking = self.rolls(0 - 450, 450);
+                if (self.rolls(0, 2) == 0) { self.looking = self.looking / 5; }
+                self.looks_at = self.clock + self.rolls(1200, 6500);
+            }
+            int much = self.looking;
+            if (self.does_ != DOES_STANDS_) { much = much / 2; }
+            look += much;
+        }
+        int off = afoot_turned(self.face.now(), look);
+        if (m_abs(off) > 1300 && self.sees_it) { off = 0; }
+        off = m_clamp(off, 0 - 700, 700);
+        self.head.after(off, 2600, 16000, AFOOT_TICK);
+    }
+
+    // ---------------- standing
+    int foot_long() { return self.b.tall * 145 / 1000; }
+    SolePlace sole(P3 ankle, int yaw) {
+        P3 heel = to_her_side_(ankle, yaw, 0, 0 - self.b.tall * 38 / 1000);
+        P3 toe = to_her_side_(ankle, yaw, 0, self.b.tall * 104 / 1000);
+        return new SolePlace{heel_x: heel.x, heel_z: heel.z, toe_x: toe.x, toe_z: toe.z, half_wide: self.b.tall * 25 / 1000};
+    }
+    // The middle of where a foot pushes from in a step, thousandths of a mm: further on the faster they go, for then the weight goes over the toes.
+    P3 pushes_at(P3 ankle, int yaw, int v) {
+        int on = self.b.tall * (24 + 22 * m_min(v, 1300) / 1300) / 1000;
+        P3 p = to_her_side_(p3(ankle.x * 1000, 0, ankle.z * 1000), yaw, 0, on * 1000);
+        return p;
+    }
+    // How far the push goes from the heel to there and on to the toes.
+    int roll(int v) { return self.b.tall * 52 * m_min(v, 900) / 900; }
+    P3 home(int s, int yaw, P3 mid) { return to_her_side_(mid, yaw, (1 - 2 * s) * self.wide, 0); }
+
+    // How far each foot is from where it ought to be, and turned from how it ought to be: more than 1000 and it has to be moved.
+    int unwell(int s) {
+        P3 mid = self.middle();
+        int yaw = self.face.now();
+        if (long_flat_(self.to_go()) < 550) {
+            mid = self.place();
+            yaw = self.turned_to;
+        } else if (self.going) { yaw = self.heads(); }
+        P3 h = self.home(s, yaw, mid);
+        P3 f = self.feet[s];
+        int off = long_flat_(p3(f.x - h.x, 0, f.z - h.z));
+        int round = m_abs(afoot_turned(self.over_foot(s), yaw));
+        return off * 1000 / 110 + round * 1000 / 300;
+    }
+    void stands() {
+        P3 a = self.pushes_at(self.feet[0], self.yaws[0], 0);
+        P3 c = self.pushes_at(self.feet[1], self.yaws[1], 0);
+        // How they stand: now even, now on one leg; and a foot that is moved for no reason.
+        if (self.clock > self.changes_at) {
+            int what = self.rolls(0, 99);
+            self.back_to = self.leans_to;
+            if (what < 50) {
+                self.leans_to = m_clamp(self.leans_to + self.rolls(0 - 330, 330), 130, 894);
+                self.fidgets_until = self.clock + self.rolls(700, 3000);
+            } else if (what < 82) {
+                int side = self.rolls(0, 4);
+                self.leans_to = 512 + self.rolls(0 - 70, 70);
+                if (side < 2) { self.leans_to = self.rolls(780, 900); }
+                if (side > 2) { self.leans_to = self.rolls(124, 244); }
+            } else if (what < 94) {
+                self.restless[self.rolls(0, 1)] = 1000;
+            }
+            self.changes_at = self.clock + self.rolls(5000, 34000);
+        }
+        if (self.fidgets_until > 0 && self.clock > self.fidgets_until) {
+            self.leans_to = self.back_to;
+            self.fidgets_until = 0;
+        }
+        self.leaning += m_clamp(self.leans_to - self.leaning, 0 - 9, 9) * AFOOT_TICK / 10;
+        // The push wanders about where they mean to be, and answers their weight. It is that which is never still.
+        self.wafts = p3(self.wafts.x * 960 / 1000 + self.rolls(0 - AFOOT_WAFTS, AFOOT_WAFTS), 0, self.wafts.z * 960 / 1000 + self.rolls(0 - AFOOT_WAFTS, AFOOT_WAFTS) * 14 / 10);
+        self.wanders = p3(self.wanders.x * 990 / 1000 + self.wafts.x / 16, 0, self.wanders.z * 990 / 1000 + self.wafts.z / 16);
+        P3 aim = p3(c.x + (a.x - c.x) / 1024 * self.leaning, 0, c.z + (a.z - c.z) / 1024 * self.leaning);
+        int x = self.u.carried_across();
+        int z = self.u.carried_ahead();
+        int _off = self.u.pushes_from(aim.x + (x - aim.x) * 1450 / 1000 + self.wanders.x, aim.z + (z - aim.z) * 1450 / 1000 + self.wanders.z, AFOOT_TICK);
+        if (self.u.over_by() > 0 - 12 && self.since > 40) {
+            self.catches();
+            return;
+        }
+        if (self.since < 30) { return; }
+        if (self.clock < self.waits_until) { return; }
+        if (self.walks_there() && long_flat_(self.speed()) < 200) {
+            self.sets_off(self.leads());
+            return;
+        }
+        int l = self.unwell(0) + self.restless[0];
+        int r = self.unwell(1) + self.restless[1];
+        if (m_max(l, r) >= 1000) {
+            int s = 0;
+            if (r > l) { s = 1; }
+            // Turning, the foot on the side they turn to goes first, and then the other.
+            int by = afoot_turned(self.face.now(), self.heads());
+            if (m_abs(by) > 300 && m_abs(l - r) < 500) {
+                s = 0;
+                if (by < 0) { s = 1; }
+            }
+            // With one foot in front of the other it is the one behind that comes up to it: the other would leave them falling.
+            P3 d = afoot_along(self.face.now(), 1024);
+            int on = ((self.feet[0].x - self.feet[1].x) * d.x + (self.feet[0].z - self.feet[1].z) * d.z) / 1024;
+            int split = 70;
+            if (m_abs(by) > 300) { split = 170; }
+            // Unless that is the foot they have just moved, and it has gone as far as it goes from the other.
+            int moved = 1 - self.on;
+            if (on > split && (moved != 1 || l < 1000)) { s = 1; }
+            if (on < 0 - split && (moved != 0 || r < 1000)) { s = 0; }
+            // Not before what is left of a step has been taken up.
+            if (long_flat_(self.speed()) > 110) { return; }
+            self.sets_off(s);
+        }
+    }
+    // The foot that goes first: the one towards which they turn, or the one that has less on it.
+    int leads() {
+        int by = afoot_turned(self.face.now(), self.heads());
+        if (by > 350) { return 0; }
+        if (by < 0 - 350) { return 1; }
+        P3 d = afoot_along(self.heads(), 1024);
+        int on = ((self.feet[0].x - self.feet[1].x) * d.x + (self.feet[0].z - self.feet[1].z) * d.z) / 1024;
+        if (on > 60) { return 1; }
+        if (on < 0 - 60) { return 0; }
+        if (self.leaning > 560) { return 1; }
+        if (self.leaning < 464) { return 0; }
+        return self.rolls(0, 1);
+    }
+
+    // ---------------- setting off: over to the foot they will stand on, by leaning on the other
+    void begins(int s, int lands, int both) {
+        self.on = 1 - s;
+        self.lands = lands;
+        self.both = both;
+        self.lifted = false;
+        self.first_step = true;
+        self.gone = 0;
+        self.arrives = !self.walks_there();
+        self.since = 0;
+        self.phase_from = self.phase & 1023;
+        self.phase_to = 1024 - s * 512;
+        if (self.phase_to <= self.phase_from) { self.phase_to += 1024; }
+        self.restless[0] = 0;
+        self.restless[1] = 0;
+    }
+    void sets_off(int s) {
+        self.does_ = DOES_LEANS_;
+        int air = 340;
+        if (self.walks_there()) { air = 470; }
+        self.begins(s, 110 + air, 110);
+        self.old_push = self.push_place(s);
+        self.chooses();
+    }
+    // Shoved past their feet: the leg that is freer goes at once.
+    void catches() {
+        P3 v = self.speed();
+        P3 side = p3(self.feet[0].x - self.feet[1].x, 0, self.feet[0].z - self.feet[1].z);
+        int s = 1;
+        if (v.x * side.x + v.z * side.z > 0) { s = 0; }
+        self.does_ = DOES_STEPS_;
+        self.begins(s, 330, 60);
+        self.arrives = true;
+        self.old_push = p3(self.u.pushed_across() * 1000, 0, self.u.pushed_ahead() * 1000);
+        self.chooses();
+    }
+    P3 push_place(int s) { return self.pushes_at(self.feet[s], self.yaws[s], self.hurry()); }
+    int hurry() { return m_max(long_flat_(self.even), long_flat_(self.wish)); }
+    void leans() {
+        int s = 1 - self.on;
+        // Back on the heel of the foot that is to go, and to its side.
+        P3 from_ = self.pushes_at(self.feet[s], self.yaws[s], 0);
+        P3 stay = self.pushes_at(self.feet[self.on], self.yaws[self.on], 0);
+        P3 out = p3(from_.x - stay.x, 0, from_.z - stay.z);
+        P3 at_ = afoot_plus(from_, afoot_within(out, 40000), 300);
+        P3 side = afoot_along(self.face.now() + 900 - s * 1800, 1024);
+        P3 f = self.push_place(self.on);
+        P3 d = afoot_along(self.face.now(), 1024);
+        if (self.walks_there()) {
+            // As much of a fall forward as the first step can catch, and no more, however long the weight takes to go across.
+            P3 falls = self.carried_at_end(0);
+            int far = ((falls.x - stay.x) / 1024 * d.x + (falls.z - stay.z) / 1024 * d.z) / 1000;
+            // Over to the side first: the fall forward waits until that is nearly done.
+            int still = ((falls.x - f.x) / 1024 * side.x + (falls.z - f.z) / 1024 * side.z) / 1000 - self.half_wide_after(self.lands);
+            int may = self.b.tall * AFOOT_FALLS / 1000 * m_clamp(AFOOT_ACROSS - still, 0, 250) / 250;
+            int back = m_clamp((may - far) / 2, 0 - self.b.tall * 60 / 1000, self.b.tall * 40 / 1000);
+            at_ = afoot_plus(at_, d, 0 - back * 1000);
+        }
+        int in_ = soft_step_(self.since, 0, 120);
+        P3 was = p3(self.u.carried_across(), 0, self.u.carried_ahead());
+        // Only setting their feet right, they go over to just inside the foot that stays, and stop there.
+        if (self.arrives) {
+            P3 over = afoot_plus(f, side, 20000);
+            at_ = p3(was.x + (was.x - over.x) * 22 / 10, 0, was.z + (was.z - over.z) * 22 / 10);
+        }
+        int _off = self.u.pushes_from(was.x + (at_.x - was.x) * in_ / 1024, was.z + (at_.z - was.z) * in_ / 1024, AFOOT_TICK);
+        // They let go once what carries them will bring them down on the side of that foot when it lands, and no sooner.
+        self.old_push = p3(self.u.pushed_across() * 1000, 0, self.u.pushed_ahead() * 1000);
+        P3 end_ = self.carried_at_end(0);
+        int left_over = (end_.x - f.x) / 1024 * side.x + (end_.z - f.z) / 1024 * side.z;
+        int most = self.half_wide_after(self.lands) * 1000;
+        int ahead_ = (end_.x - f.x) / 1024 * d.x + (end_.z - f.z) / 1024 * d.z;
+        bool over_it = !self.arrives || m_abs(ahead_) < 90000;
+        // Leaning goes on only while there is time for it: with their weight on its way already, whichever leg is free goes now.
+        if (self.since >= 60 && (self.u.over_by() > 0 - 5 || (!self.arrives && ahead_ > self.b.tall * AFOOT_FALLS * 2))) {
+            self.catches();
+            return;
+        }
+        if ((left_over <= most && over_it) || self.since > 900) {
+            self.does_ = DOES_STEPS_;
+            self.since = 0;
+        }
+    }
+
+    // ---------------- a step
+    // What a step of `lands` ms does to what carries them, from `t` ms into it.
+    AfootShare shares(int t, int lands, int both) {
+        int w = (self.u.topples() << 20) / 100000;
+        int m = w + ((w * w) >> 21);
+        AfootShare r = new AfootShare{grows: 1 << 20, first: 0, second: 0, last: 0};
+        for (int k = lands - AFOOT_TICK; k >= t; k -= AFOOT_TICK) {
+            int part = (r.grows * m) >> 20;
+            if (k < both) {
+                int e = k * 1024 / both;
+                r.first += part * (1024 - e) / 1024;
+                r.second += part * e / 1024;
+            } else {
+                int e = (k - both) * 1024 / m_max(lands - both, 1);
+                r.second += part * (1024 - e) / 1024;
+                r.last += part * e / 1024;
+            }
+            r.grows += part;
+        }
+        return r;
+    }
+    // Where the push is to be: from the last foot over to this one's heel, and on to its toes.
+    P3 heel_push() { return afoot_plus(self.push_place(self.on), afoot_along(self.yaws[self.on], 1024), 0 - self.roll(self.hurry())); }
+    P3 toe_push() { return afoot_plus(self.push_place(self.on), afoot_along(self.yaws[self.on], 1024), self.roll(self.hurry())); }
+    // What will carry them as the other foot lands, thousandths of a mm, if they push as they mean to.
+    P3 carried_at_end(int t) {
+        AfootShare w = self.shares(t, self.lands, self.both);
+        P3 h = self.heel_push();
+        P3 e = self.toe_push();
+        P3 o = self.old_push;
+        // Measured from the foot they are on, so that nothing is lost far from where the counting begins.
+        P3 f = self.push_place(self.on);
+        int x = ((self.u.carried_across() - f.x) * w.grows - (o.x - f.x) * w.first - (h.x - f.x) * w.second - (e.x - f.x) * w.last) >> 20;
+        int z = ((self.u.carried_ahead() - f.z) * w.grows - (o.z - f.z) * w.first - (h.z - f.z) * w.second - (e.z - f.z) * w.last) >> 20;
+        return p3(f.x + x, 0, f.z + z);
+    }
+    // How far apart their feet go from side to side, and what carries them has to be inside the next foot by, mm.
+    int apart_at(int v) { return m_max(2 * going_at_(APART_F_, m_max(v, 1000)) * self.b.tall / 1750, self.b.tall * 44 / 1000); }
+    int half_wide_after(int lands) {
+        AfootShare w = self.shares(0, lands, self.both);
+        int c = w.second + w.last;
+        int one = 1 << 20;
+        return self.apart_at(self.hurry()) * ((one + c) / 1024) / ((one + w.grows) / 1024);
+    }
+    // How long a step takes at a speed, and with both feet down: their own walk's, if they have one for it.
+    int step_ms(int v) {
+        int measured = going_at_(STEP_F_, v);
+        int much = self.much_own(v);
+        if (v < 700) { measured = 430 + (going_at_(STEP_F_, 700) - 430) * v / 700; }
+        if (much > 0) { measured += (own_step_(self.own, v, 1024).lasts / 2 - measured) * much / 1024; }
+        return m_max(measured, 380) / AFOOT_TICK * AFOOT_TICK;
+    }
+    int both_ms(int v, int lands) {
+        int down = going_at_(DOWN_F_, m_max(v, 500));
+        int much = self.much_own(v);
+        if (much > 0) { down += (own_step_(self.own, v, 1024).down - down) * much / 1024; }
+        return m_clamp(down - lands, 60, lands * 35 / 100) / AFOOT_TICK * AFOOT_TICK;
+    }
+    int much_own(int v) {
+        if (self.own.fast.len() < 2) { return 0; }
+        return m_clamp(v - self.own.fast[0] + 200, 0, 200) * 1024 / 200;
+    }
+    // How fast they want to go, mm/s: as they were told, no faster than they can still stop, and slowly while they face elsewhere.
+    P3 wants() {
+        if (!self.walks_there()) { return p3(0, 0, 0); }
+        P3 d = self.to_go();
+        int far = long_flat_(d);
+        int v = m_min(self.pace, whole_root_(2 * AFOOT_STOPS * far));
+        int off = afoot_turned(self.face.now(), self.heads());
+        int least = 150 + m_min(long_flat_(self.even), 800) / 2;
+        v = v * m_clamp(1000 - m_abs(off), least, 700) / 700;
+        // They go the way their hips face, or nearly.
+        return afoot_along(self.face.now() + m_clamp(off, 0 - 250, 250), v);
+    }
+    // Where the other foot is to come down, from what will carry them when it does.
+    void chooses() {
+        self.looks_if_there();
+        self.short_by = 0;
+        self.out_of_reach = 0;
+        int s = 1 - self.on;
+        int out = 1 - 2 * s;
+        P3 end_ = self.carried_at_end(m_min(self.since, self.lands));
+        P3 f = self.push_place(self.on);
+        // Which way it points: towards where they are turning, and no further round than hips and ankles go.
+        int over = self.over_foot(self.on);
+        int face_ = self.face.now();
+        // The faster they go the less each step turns them.
+        int most_round = AFOOT_STEPS_ROUND - (AFOOT_STEPS_ROUND - 330) * m_min(long_flat_(self.even), 900) / 900;
+        int turn = m_clamp(afoot_turned(over, self.heads()), 0 - most_round, most_round);
+        int from_face = afoot_turned(face_, over + turn);
+        int yaw = face_ + m_clamp(from_face, 0 - AFOOT_TWIST - 60, AFOOT_TWIST + 60);
+        // Toes in only so far.
+        int in_ = afoot_turned(over, yaw) * out;
+        if (in_ < 0 - 400) { yaw = over - 400 * out; }
+        self.next_yaw = yaw + out * self.toed;
+        bool there = !self.walks_there();
+        bool sets_right = there && long_flat_(self.even) < 500;
+        P3 want = self.wants();
+        if (sets_right) {
+            self.wish = p3(0, 0, 0);
+            P3 h = self.allowed(self.steps_home(s, yaw), yaw);
+            self.aim = h;
+            if (self.would_hold(end_, h)) {
+                self.next_at = h;
+                return;
+            }
+        }
+        int v = m_max(long_flat_(want), 300);
+        int lands_ = self.step_ms(v);
+        int both_ = self.both_ms(v, lands_);
+        AfootShare w = self.shares(0, lands_, both_);
+        int one = 1 << 20;
+        int c = w.second + w.last;
+        int wr = w.first - w.second + w.last;
+        int more = (w.grows - one) / 1024;
+        // What they would go at if they put it where it changes nothing.
+        P3 rolls_ = p3(0, 0, 0);
+        rolls_ = afoot_plus(rolls_, afoot_along(yaw, 1024), self.roll(v));
+        int width = self.apart_at(v);
+        int bw = width * ((one + c) / 1024) / ((one + w.grows) / 1024);
+        P3 side = afoot_along(yaw + 900, 1024);
+        int lx = end_.x - f.x - out * side.x * bw * 1000 / 1024;
+        int lz = end_.z - f.z - out * side.z * bw * 1000 / 1024;
+        lx = (lx / 16 * more - rolls_.x / 16 * (wr / 1024)) / ((one + c) / 1024) * 16;
+        lz = (lz / 16 * more - rolls_.z / 16 * (wr / 1024)) / ((one + c) / 1024) * 16;
+        P3 would = p3(lx / lands_, 0, lz / lands_);
+        // And what they do go at: nearer to what they want, by as much as a step can do. To a side it can do nearly anything: the foot goes further out.
+        P3 by = p3(want.x - would.x, 0, want.z - would.z);
+        P3 d = afoot_along(yaw, 1024);
+        int gains_ = AFOOT_GAINS;
+        if (self.first_step) { gains_ = AFOOT_GAINS * 6 / 10; }
+        int on = m_clamp((by.x * d.x + by.z * d.z) / 1024, 0 - AFOOT_SLOWS, gains_);
+        int off = m_clamp((by.x * side.x + by.z * side.z) / 1024, 0 - 800, 800);
+        self.wish = afoot_within(p3(would.x + (on * d.x + off * side.x) / 1024, 0, would.z + (on * d.z + off * side.z) / 1024), AFOOT_FAST + 200);
+        P3 l = p3(self.wish.x * lands_, 0, self.wish.z * lands_);
+        P3 b_ = p3((l.x / 16 * ((one + c) / 1024) + rolls_.x / 16 * (wr / 1024)) / more * 16, 0, (l.z / 16 * ((one + c) / 1024) + rolls_.z / 16 * (wr / 1024)) / more * 16);
+        b_ = p3(b_.x - out * side.x * bw * 1000 / 1024, 0, b_.z - out * side.z * bw * 1000 / 1024);
+        int k = (one + c) / 1024;
+        int nx = f.x + ((end_.x - f.x) / 16 * (w.grows / 1024) - rolls_.x / 16 * (wr / 1024) - b_.x / 16 * 1024) / k * 16;
+        int nz = f.z + ((end_.z - f.z) / 16 * (w.grows / 1024) - rolls_.z / 16 * (wr / 1024) - b_.z / 16 * 1024) / k * 16;
+        P3 zero = self.pushes_at(p3(0, 0, 0), self.next_yaw, m_max(long_flat_(self.even), long_flat_(self.wish)));
+        P3 to = p3((nx - zero.x) / 1000, 0, (nz - zero.z) / 1000);
+        self.next_at = self.allowed(to, yaw);
+        self.short_by = far_apart(to, self.next_at);
+        self.out_of_reach = long_flat_(p3(to.x - self.feet[self.on].x, 0, to.z - self.feet[self.on].z)) - self.b.tall * 490 / 1000;
+        if (!sets_right || self.short_by > 60) { self.aim = self.next_at; }
+    }
+    // Whether they could stand on both feet with the other one there, as they will be when it lands.
+    bool would_hold(P3 end_, P3 ankle) {
+        P3 a = self.pushes_at(self.feet[self.on], self.yaws[self.on], 0);
+        P3 c = self.pushes_at(ankle, self.next_yaw, 0);
+        P3 d = p3((c.x - a.x) / 100, 0, (c.z - a.z) / 100);
+        P3 e = p3((end_.x - a.x) / 100, 0, (end_.z - a.z) / 100);
+        int part = m_clamp((e.x * d.x + e.z * d.z) * 1024 / m_max(d.x * d.x + d.z * d.z, 1), 0, 1024);
+        return long_flat_(p3(e.x - d.x * part / 1024, 0, e.z - d.z * part / 1024)) < 600;
+    }
+    // Standing somewhere else, or facing another way: to where that foot belongs, or as far towards it as a small step goes.
+    P3 steps_home(int s, int yaw) {
+        P3 on = self.feet[self.on];
+        P3 mid = self.place();
+        int far = long_flat_(self.to_go());
+        int face_ = self.heads();
+        if (far > 550) { mid = self.middle(); }
+        // While they are still coming round it goes beside the other, turned as far as it can be.
+        if (m_abs(afoot_turned(yaw, face_)) > 120) { mid = to_her_side_(on, yaw, (1 - 2 * s) * self.wide, 0); face_ = yaw; }
+        P3 h = self.home(s, face_, mid);
+        P3 beside = to_her_side_(on, yaw, (1 - 2 * s) * self.wide * 2, 0);
+        // Less far to a side than on.
+        P3 on_ = afoot_along(yaw, 1024);
+        P3 side = afoot_along(yaw + 900, 1024);
+        P3 off = p3(h.x - beside.x, 0, h.z - beside.z);
+        int ahead_ = m_clamp((off.x * on_.x + off.z * on_.z) / 1024, 0 - self.b.tall * 140 / 1000, self.b.tall * 200 / 1000);
+        int over = m_clamp((off.x * side.x + off.z * side.z) / 1024, 0 - self.b.tall * 120 / 1000, self.b.tall * 120 / 1000);
+        return afoot_plus(afoot_plus(beside, on_, ahead_), side, over);
+    }
+    // As far as a leg goes, and on its own side of the foot that is down.
+    P3 allowed(P3 at_, int yaw) {
+        int s = 1 - self.on;
+        int out = 1 - 2 * s;
+        P3 o = self.feet[self.on];
+        P3 d = p3(at_.x - o.x, 0, at_.z - o.z);
+        d = afoot_within(d, self.b.tall * 490 / 1000);
+        // The legs pass each other with the hips half-way round, or hardly at all where they are going along.
+        yaw = yaw - afoot_turned(self.over_foot(self.on), yaw) * (500 + m_min(long_flat_(self.even), 700) * 5 / 7) / 1000;
+        int c = tenths_cosine_(yaw) >> 10;
+        int n = tenths_sine_(yaw) >> 10;
+        int side = out * (d.x * c - d.z * n) / 1024;
+        int on = (d.x * n + d.z * c) / 1024;
+        int least = m_max(125 - 85 * m_clamp(m_abs(on) - 80, 0, 220) / 220, 40) * self.b.tall / 1750 + 6;
+        // A foot that goes well past the other may land in front of it, and a little across.
+        if (m_abs(on) > 300) { least = least - m_min(m_abs(on) - 300, 90); }
+        if (side < least) { side = least; }
+        side = m_min(side, self.b.tall * 300 / 1000);
+        return to_her_side_(o, yaw, out * side, on);
+    }
+
+    void walks() {
+        int s = 1 - self.on;
+        int t = self.since;
+        if (t % 40 == 0 && t < self.lands - 60) {
+            self.chooses();
+            self.times_it(t);
+        }
+        P3 at_ = self.old_push;
+        if (t < self.both) {
+            P3 h = self.heel_push();
+            at_ = afoot_plus(at_, p3(h.x - at_.x, 0, h.z - at_.z), t * 1024 / self.both);
+        } else {
+            P3 h = self.heel_push();
+            P3 e = self.toe_push();
+            at_ = afoot_plus(h, p3(e.x - h.x, 0, e.z - h.z), (t - self.both) * 1024 / m_max(self.lands - self.both, 1));
+        }
+        // An ankle sets right a little of what the step got wrong: the push goes towards wherever makes the foot that is coming land where it wants to be.
+        if (t >= self.both && self.lands - t > 60) { at_ = self.corrected(at_, t); }
+        int _off = self.u.pushes_from(at_.x, at_.z, AFOOT_TICK);
+        if (!self.lifted && t >= self.both && self.u.lifts(s)) {
+            self.lifted = true;
+            List<Footstep_> l = self.steps[s];
+            Footstep_ f = l[l.len() - 1];
+            f.to = m_max(self.clock, f.from_ + 60);
+            f.fast = long_flat_(self.even);
+            l[l.len() - 1] = f;
+        }
+        self.phase += (self.phase_to - self.phase) * AFOOT_TICK / m_max(self.lands - t, AFOOT_TICK);
+        if (t + AFOOT_TICK >= self.lands) {
+            if (!self.lifted) {
+                self.does_ = DOES_STANDS_;
+                self.since = 0;
+                return;
+            }
+            self.comes_down();
+        }
+    }
+    // How much further on they will be when the other foot lands than the foot they are on can carry them without sinking, mm.
+    int drags() {
+        // Under way it is their own stride that says how far that is.
+        if (self.gone > 2) { return 0; }
+        P3 w = afoot_plus(self.weight(), self.speed(), m_max(self.lands - self.since, 0) * 1024 / 1000);
+        P3 f = self.feet[self.on];
+        return m_max(long_flat_(p3(w.x - f.x, 0, w.z - f.z)) - self.b.tall * 215 / 1000, 0);
+    }
+    // How badly the step they have chosen serves them: how far short of where it ought to be, and how far from going as they want to.
+    int amiss() {
+        P3 want = self.wants();
+        return self.short_by * 5 + m_max(self.out_of_reach, 0) * 4 + long_flat_(p3(want.x - self.wish.x, 0, want.z - self.wish.z)) / 4
+            + m_max(long_flat_(self.wish) - m_max(self.pace, long_flat_(self.even)), 0) + self.drags() * AFOOT_DRAGS;
+    }
+    // A foot can come down sooner or later than they meant, where that puts it in a better place; not before it can have got there.
+    void times_it(int t) {
+        int now_ = self.amiss();
+        if (now_ < AFOOT_AMISS || t < self.both) { return; }
+        int meant = self.lands;
+        List<Footstep_> l = self.steps[1 - self.on];
+        P3 from_ = l[l.len() - 1].at_;
+        int least = m_max(t + 60, self.both + 170);
+        int best = now_;
+        int at_ = meant;
+        for (int k = 0; k < 9; k += 1) {
+            int try_ = least + k * 60;
+            if (try_ > meant + 120) { break; }
+            self.lands = try_;
+            self.chooses();
+            if (try_ < self.both + 170 + far_apart(from_, self.next_at) / 8) { continue; }
+            int c = self.amiss() + m_abs(try_ - meant) / 2;
+            if (c < best) {
+                best = c;
+                at_ = try_;
+            }
+        }
+        self.lands = at_;
+        self.chooses();
+    }
+    P3 corrected(P3 at_, int t) {
+        AfootShare w = self.shares(t, self.lands, self.both);
+        P3 end_ = self.carried_at_end(t);
+        P3 want = self.wanted_end();
+        int more = m_max((w.grows - (1 << 20)) / 1024, 60);
+        P3 by = p3((end_.x - want.x) / 1024 * 1024 * 1024 / more, 0, (end_.z - want.z) / 1024 * 1024 * 1024 / more);
+        int yaw = self.yaws[self.on];
+        int c = tenths_cosine_(yaw) >> 10;
+        int n = tenths_sine_(yaw) >> 10;
+        int side = m_clamp((by.x * c - by.z * n) / 1024, 0 - self.b.tall * 18, self.b.tall * 18);
+        int on = m_clamp((by.x * n + by.z * c) / 1024, 0 - self.b.tall * 45, self.b.tall * 45);
+        return to_her_side_(at_, yaw, side, on);
+    }
+    // What ought to carry them as the next foot lands: over where they will go on from it as they want to.
+    P3 wanted_end() {
+        int s = 1 - self.on;
+        int out = 1 - 2 * s;
+        P3 f = self.push_place(self.on);
+        AfootShare w = self.shares(0, self.lands, self.both);
+        P3 want = self.wants();
+        int one = 1 << 20;
+        int c = (one + w.second + w.last) / 1024;
+        int more = m_max((w.grows - one) / 1024, 60);
+        int wr = (w.first - w.second + w.last) / 1024;
+        int r = self.roll(long_flat_(want));
+        P3 along = afoot_along(self.face.now(), 1024);
+        P3 side = afoot_along(self.face.now() + 900, 1024);
+        int bw = self.apart_at(long_flat_(want)) * c / ((one + w.grows) / 1024) * 1000;
+        if (!self.walks_there()) {
+            P3 n = self.aim;
+            P3 o = self.feet[self.on];
+            return p3(f.x + (n.x - o.x) * 420, 0, f.z + (n.z - o.z) * 420);
+        }
+        int x = (want.x * self.lands / 16 * c + along.x * r / 1024 / 16 * wr) / more * 16;
+        int z = (want.z * self.lands / 16 * c + along.z * r / 1024 / 16 * wr) / more * 16;
+        return p3(f.x + x + out * side.x * bw / 1024, 0, f.z + z + out * side.z * bw / 1024);
+    }
+    void comes_down() {
+        int s = 1 - self.on;
+        self.old_push = p3(self.u.pushed_across() * 1000, 0, self.u.pushed_ahead() * 1000);
+        P3 at_ = self.next_at;
+        bool _down = self.u.puts_down(s, self.sole(at_, self.next_yaw), self.b.tall * 700 / 1000);
+        self.feet[s] = at_;
+        self.yaws[s] = self.next_yaw;
+        int v = long_flat_(self.even);
+        int going_at = m_max(v, long_flat_(self.wish));
+        OwnStep_ own = no_step_();
+        int much = self.much_own(going_at);
+        if (much > 0 && m_abs(afoot_turned(self.face.now(), self.heads())) < 350 && self.walks_there()) { own = own_step_(self.own, going_at, much); }
+        self.steps[s].push(new Footstep_{from_: self.clock + AFOOT_TICK, to: 1 << 40, at_: at_, yaw: self.next_yaw, fast: v, own: own});
+        self.phase = self.phase_to;
+        // Somebody who has got there stands, as soon as their feet can hold them.
+        if (!self.walks_there() && self.u.over_by() < 0 - 15) {
+            self.does_ = DOES_STANDS_;
+            self.since = 0;
+            if (long_flat_(self.to_go()) < 550) { self.going = false; }
+            self.leaning = 512;
+            self.leans_to = 512;
+            self.changes_at = m_max(self.changes_at, self.clock + 3000);
+            return;
+        }
+        self.takes_it_in();
+        // Off their balance they see to that first, by coming to a stand, and only then go on with what they were told.
+        if (self.amiss() > AFOOT_UNSTEADY) { self.arrives = true; }
+        self.on = s;
+        self.since = 0 - AFOOT_TICK;
+        self.lifted = false;
+        self.first_step = false;
+        self.gone += 1;
+        self.lands = self.step_ms(going_at);
+        self.both = self.both_ms(going_at, self.lands);
+        self.phase_from = self.phase & 1023;
+        self.phase_to = self.phase_from + 512;
+    }
+
+    // ---------------- what they look like
+    // A foot leaves a little sooner where it would drag the hips down after it, once the other has come down.
+    void lets_go(Tread t, int s) {
+        int least = (leg_bent_(self.b, 0) + self.b.tall * 46 * PER_MM / 1000) * AFOOT_SINKS / 1000;
+        int last = (t.path.len() - 1) * AFOOT_EACH;
+        List<Footstep_> l = t.feet[s];
+        List<Footstep_> o = t.feet[1 - s];
+        for (int i = 1; i < l.len(); i += 1) {
+            Footstep_ f = l[i];
+            if (f.to < 0 || f.to > last) { continue; }
+            int other = f.from_ + 200;
+            for (int k = 1; k < o.len(); k += 1) { if (o[k].from_ < f.to && o[k].to > f.to) { other = m_max(other, o[k].from_ + 10); } }
+            for (int k = 0; k < 10; k += 1) {
+                P3 a = turned_foot_(self.b, f, pitch_in_(self.b, t.path, t.face, t.step, f, f.to));
+                P3 h = hip_over_(self.b, t.path, t.face, t.step, s, f.to);
+                int x = h.x - a.x;
+                int z = h.z - a.z;
+                int r = leg_bent_(self.b, 7);
+                if (a.y + whole_root_(m_max(r * r - x * x - z * z, 0)) >= least || f.to - 10 < other) { break; }
+                f.to -= 10;
+            }
+        }
+    }
+    // Nobody goes lower than they must: their hips stay as high as in an even walk, wherever the legs they stand on reach that far.
+    void stays_up(Tread t) {
+        int stood = leg_bent_(self.b, 0) + self.b.tall * 46 * PER_MM / 1000;
+        List<int> more = new List<int>();
+        for (int j = 0; j < t.high.len(); j += 1) {
+            int can = stood * AFOOT_SINKS / 1000;
+            for (int s = 0; s < 2; s += 1) {
+                List<Footstep_> l = t.feet[s];
+                for (int i = 0; i < l.len(); i += 1) {
+                    if (j * AFOOT_EACH < l[i].from_ || j * AFOOT_EACH > l[i].to) { continue; }
+                    P3 a = turned_foot_(self.b, l[i], pitch_in_(self.b, t.path, t.face, t.step, l[i], j * AFOOT_EACH));
+                    P3 h = hip_over_(self.b, t.path, t.face, t.step, s, j * AFOOT_EACH);
+                    int x = h.x - a.x;
+                    int z = h.z - a.z;
+                    int r = leg_bent_(self.b, 14);
+                    can = m_min(can, a.y + whole_root_(m_max(r * r - x * x - z * z, 0)));
+                }
+            }
+            more.push(m_max(can - t.high[j], 0));
+        }
+        // By no more than there is room for 80 ms before and after, so that it comes and goes evenly.
+        for (int j = 0; j < more.len(); j += 1) {
+            int sum = 0;
+            for (int k = 0 - 4; k <= 4; k += 1) { sum += more[m_clamp(j + k, 0, more.len() - 1)]; }
+            t.high[j] = t.high[j] + m_min(sum / 9, more[j]);
+        }
+        t.high = as_bodies_go_(t.high, t.step);
+    }
+    // Everything between two moments as lib/footwork has it.
+    Tread tread_of(int from_, int to) {
+        Tread t = new Tread{path: new List<P3>(), face: new List<int>(), step: AFOOT_EACH, feet: new List<List<Footstep_>>(), phase: new List<int>(),
+            fast: new List<int>(), high: new List<int>(), push: new List<P3>(), own: self.own};
+        for (int ms = from_; ms <= to; ms += AFOOT_EACH) {
+            AfootMoment m = self.moment(ms);
+            t.path.push(m.at_);
+            t.face.push(m.face);
+            t.phase.push(m.phase);
+            t.fast.push(m.fast);
+            t.push.push(m.push);
+        }
+        for (int s = 0; s < 2; s += 1) {
+            List<Footstep_> l = new List<Footstep_>();
+            List<Footstep_> all = self.steps[s];
+            for (int i = 0; i < all.len(); i += 1) {
+                if (i + 1 < all.len() && all[i + 1].from_ <= from_ - 300) { continue; }
+                if (all[i].from_ > to + 1500) { continue; }
+                Footstep_ f = all[i];
+                int until = f.to - from_;
+                if (f.to > self.clock) { until = to - from_ + 5000; }
+                // lib/footwork leaves out the first of each foot: it is only where that foot came from.
+                if (l.len() == 0) { l.push(new Footstep_{from_: f.from_ - from_ - 2000, to: f.from_ - from_ - 400, at_: f.at_, yaw: f.yaw, fast: 0, own: no_step_()}); }
+                int since = f.from_ - from_;
+                // A foot that has long been stood on and then leaves is two steps in one: a stand, and the end of a stride.
+                if (until - since > 900 && f.to <= self.clock) {
+                    l.push(new Footstep_{from_: since, to: until - 640, at_: f.at_, yaw: f.yaw, fast: 0, own: no_step_()});
+                    since = until - 640;
+                }
+                l.push(new Footstep_{from_: since, to: until, at_: f.at_, yaw: f.yaw, fast: f.fast, own: f.own});
+            }
+            t.feet.push(l);
+        }
+        for (int s = 0; s < 2; s += 1) { self.lets_go(t, s); }
+        t.high = hips_high_(self.b, t);
+        self.stays_up(t);
+        return t;
+    }
+}
+
+// Somebody on their own two feet. They are thought out a little ahead of what is seen of them, as a person is, and can so think better of what would
+// make them fall.
+export opaque struct Afoot {
+    Physique b;
+    Lungs lungs;
+    AfootAhead ahead_;
+    List<AfootAhead> marks;                                // where they could still be taken back to, from the soonest on
+    int seen;                                              // ms shown
+    int kept;                                              // ms remembered behind that
+    Tread shown;
+    int shown_from;
+    int shown_to;
+    List<int> passes;                                      // what they were seen to do and no longer mean to: it goes out of them little by little
+    int passes_from;
+    bool thought_again;                                    // and so not yet shown as it now is
+
+    // ---------------- what is asked of them
+    // To (x, z), mm, at so many mm/s and no faster than a brisk walk. It can be said again and again as they go.
+    void goes_to(int x, int z, int pace) {
+        P3 goal = p3(x, 0, z);
+        int v = m_clamp(pace, 200, AFOOT_FAST);
+        AfootTold was = self.ahead_.told;
+        if (!self.ahead_.going || self.ahead_.is_told || far_apart(was.goal, goal) > 300 || m_abs(was.pace - v) > 150) { self.goes_back(); }
+        self.ahead_.is_to_go(goal, v);
+        self.bears_in_mind();
+    }
+    void stays() {
+        self.goes_back();
+        self.ahead_.stays();
+        self.bears_in_mind();
+    }
+    void faces(int tenths) {
+        if (m_abs(afoot_turned(self.ahead_.turned_to, tenths)) > 100) { self.goes_back(); }
+        self.ahead_.turned_to = tenths;
+        self.bears_in_mind();
+    }
+    void watches(int x, int z) {
+        P3 what = p3(x, 0, z);
+        if (!self.ahead_.sees_it || far_apart(what, self.ahead_.sight) > 1000) { self.goes_back(); }
+        self.ahead_.sight = what;
+        self.ahead_.sees_it = true;
+        self.bears_in_mind();
+    }
+    void looks_about() { self.ahead_.sees_it = false; self.bears_in_mind(); }
+    // A push of so many gram metres a second, to the left (+x) and on (+z). It tells as they next have a foot down.
+    void shoved(int left, int on) {
+        self.goes_back();
+        self.ahead_.u.shoved(left, on);
+        // What was thought out before it no longer holds.
+        self.marks = new List<AfootAhead>();
+    }
+    // They stand in or on something that speeds up, slows or turns, mm/s2.
+    // It holds for whatever they have thought of already, too.
+    void ground_gains(int left, int on) {
+        for (int i = 0; i < self.marks.len(); i += 1) { self.marks[i].u.ground_gains(left, on); }
+        self.goes_back();
+        self.ahead_.u.ground_gains(left, on);
+    }
+    // How hard shoes hold on what they stand on, thousandths of their weight: 700 to begin with, and lib/contact of the physics library has others.
+    void grips(int thousandths) {
+        for (int i = 0; i < self.marks.len(); i += 1) { self.marks[i].u.grips(thousandths); }
+        self.goes_back();
+        self.ahead_.u.grips(thousandths);
+    }
+
+    // ---------------- what can be seen of them
+    int now() { return self.seen; }
+    int breath() { return self.lungs.shows(); }
+    // Whether they stand where they were sent: as it is seen, and not as it is thought of.
+    bool arrived() { return self.ahead_.arrived() && self.ahead_.moment(self.seen).there; }
+    // Whether they have lost their balance by now, and how fast they were going when they did, mm/s.
+    bool falls() { return self.ahead_.does_ == DOES_FALLS_ && self.seen >= self.ahead_.falls_at; }
+    P3 falling() { return self.ahead_.speed(); }
+    AfootDoes does() {
+        if (self.falls()) { return AfootDoes.Falls; }
+        AfootMoment m = self.ahead_.moment(self.seen);
+        if (m.leans) { return AfootDoes.Leans; }
+        if (m.steps) { return AfootDoes.Steps; }
+        return AfootDoes.Stands;
+    }
+    int across() { return self.ahead_.moment(self.seen).at_.x; }
+    int ahead() { return self.ahead_.moment(self.seen).at_.z; }
+    int facing() { return self.ahead_.moment(self.seen).face; }
+    // Where the ground pushes, hundredths of a mm, and how far their weight is to the left of the middle of their feet, of 1024: for measuring how still they stand.
+    P3 push_at() { return p3(self.ahead_.u.fine_pushed_across() / 10, 0, self.ahead_.u.fine_pushed_ahead() / 10); }
+    // Which way they look, tenths of a degree to the left of the way they face.
+    int looks() { return self.ahead_.moment(self.seen).look; }
+    int load() { return self.ahead_.moment(self.seen).load; }
+    string says() { return self.ahead_.says(); }
+
+    // How much of what they did is remembered, ms, for so_far.
+    void keeps(int ms) { self.kept = m_max(ms, AFOOT_KEPT); }
+
+    // ---------------- time
+    // Back to the soonest place where they can still do something else.
+    void goes_back() {
+        for (int i = 0; i < self.marks.len(); i += 1) {
+            if (self.marks[i].clock >= self.seen) {
+                self.back_to(i);
+                return;
+            }
+        }
+    }
+    // What they have just been asked holds from the place it was asked at, and so also when they are taken back there to be asked something else.
+    void bears_in_mind() {
+        int i = self.marks.len() - 1;
+        if (i >= 0 && self.marks[i].clock == self.ahead_.clock) { self.marks[i] = self.ahead_.again(); }
+    }
+    void back_to(int i) {
+        AfootAhead a = self.marks[i].again();
+        a.comes_after(self.ahead_);
+        self.ahead_ = a;
+        List<AfootAhead> l = new List<AfootAhead>();
+        for (int k = 0; k <= i; k += 1) { l.push(self.marks[k]); }
+        self.marks = l;
+        self.thought_again = true;
+    }
+    void lives(int ms) {
+        self.seen += ms;
+        int _air = self.lungs.quietly(ms);
+        List<AfootAhead> l = new List<AfootAhead>();
+        for (int i = 0; i < self.marks.len(); i += 1) {
+            if (self.marks[i].clock >= self.seen) { l.push(self.marks[i]); }
+        }
+        self.marks = l;
+        self.minds_themselves();
+        int old = (self.seen - self.kept - self.ahead_.log_from) / AFOOT_EACH;
+        if (old > 200) { self.ahead_.forgets(old); }
+    }
+    void minds_themselves() {
+        self.looks_ahead();
+        // They would fall: from wherever that can still be helped, the latest first, they come to a stand instead.
+        int tries = self.marks.len() * 2 - 1;
+        while (self.ahead_.does_ == DOES_FALLS_ && tries >= 0) {
+            self.back_to(tries / 2);
+            self.ahead_.thinks_better_of_it(tries % 2 == 1);
+            self.looks_ahead();
+            tries -= 1;
+        }
+    }
+    void looks_ahead() {
+        while (self.ahead_.clock < self.seen + AFOOT_AHEAD) {
+            self.ahead_.thinks();
+            if (self.ahead_.can_begin_here()) {
+                AfootAhead here = self.ahead_.again();
+                if (here.does_ != DOES_FALLS_) { self.marks.push(here); }
+            }
+        }
+    }
+
+    // ---------------- what they look like
+    Stance stance() {
+        int now_ = self.seen / AFOOT_EACH * AFOOT_EACH;
+        if (self.thought_again || now_ < self.shown_from || now_ > self.shown_to) {
+            // Whatever they have just been told, they have to have thought about before it can be seen.
+            self.minds_themselves();
+            // What they were about to do and now won't: if they were being looked at, they go over from it, and not from one moment to the next.
+            int i = (now_ - self.shown_from) / AFOOT_EACH;
+            bool goes_over = self.thought_again && now_ >= self.shown_from && now_ <= self.shown_to + 300 && i < self.shown.path.len();
+            Stance was = standing_pose();
+            if (goes_over) { was = self.passing(self.as_they_stand(self.shown, i, self.ahead_.moment(now_))); }
+            int from_ = m_max(now_ - 500, self.ahead_.log_from);
+            self.shown = self.ahead_.tread_of(from_, now_ + 700);
+            self.shown_from = from_;
+            self.shown_to = now_ + 200;
+            self.thought_again = false;
+            if (goes_over) {
+                Stance is_ = self.as_they_stand(self.shown, (now_ - from_) / AFOOT_EACH, self.ahead_.moment(now_));
+                self.passes = new List<int>();
+                for (int k = 0; k < was.n.len(); k += 1) { self.passes.push(was.n[k] - is_.n[k]); }
+                self.passes_from = self.seen;
+            }
+        }
+        return self.passing(self.as_they_stand(self.shown, (now_ - self.shown_from) / AFOOT_EACH, self.ahead_.moment(now_)));
+    }
+    // As they are to be, and as much as is left of what they were about to be instead.
+    Stance passing(Stance p) {
+        int since = self.seen - self.passes_from;
+        if (since < AFOOT_PASSES && self.passes.len() == p.n.len()) {
+            int left = 1024 - soft_step_(since, 0, AFOOT_PASSES);
+            for (int k = 0; k < p.n.len(); k += 1) { p.n[k] = p.n[k] + self.passes[k] * left / 1024; }
+        }
+        return p;
+    }
+    // How far a foot is out to its own side, degrees at the hip, beyond where it hangs: the arm on that side goes out with it.
+    int thigh_out(Tread t, int i, AfootMoment m, int s) {
+        P3 a = foot_at_(self.b, t, s, i * AFOOT_EACH).at_;
+        P3 side = afoot_along(m.face + 900, 1024);
+        int out = (1 - 2 * s) * ((a.x / PER_MM - m.at_.x) * side.x + (a.z / PER_MM - m.at_.z) * side.z) / 1024;
+        return m_clamp((out - self.b.tall * 55 / 1000) * 62000 / self.b.tall / 530, 0, 30);
+    }
+    Stance as_they_stand(Tread t, int i, AfootMoment m) {
+        Stance p = going_there(self.b, t, i, 0);
+        // On one leg the hips go up on that side and the chest down, and the other knee gives.
+        int tip = m.load * m.stands / 1024;
+        if (m_abs(tip) > 40) {
+            p.finely(0, p.fine(0), p.fine(1), p.fine(2) - tip * 5 / 16);
+            p.finely(1, p.fine(3), p.fine(4), p.fine(5) + tip * 2 / 16);
+            steps_in(self.b, t, i, p, 0);
+        }
+        // Going slowly or standing their arms hang, whatever their legs are doing: it is only on the run that they are held clear.
+        int hang = m_clamp((1000 - m.fast) * 1024 / 500, 0, 1024);
+        if (hang > 0) {
+            Stance q = stance_between(p, p, 0, 1);
+            for (int s = 0; s < 2; s += 1) { swung_arm_(q, s, p.fine(3), 0 - 64, 14 * 64, (11 + self.thigh_out(t, i, m, s)) * 64, 3 * 64); }
+            p = stance_between(p, q, hang, 1024);
+        }
+        looks_round(p, m.face, m.face + m.look);
+        return p;
+    }
+    // The whole of what they have done since they began, if it has not been forgotten, as a movement: for looking at, for checking and for making strides beforehand.
+    Movement so_far(string name) {
+        Movement m = movement(name, BY_FOOT, RIGHT_SIDE, 0);
+        m.maker = self.b.tall * self.b.legs;
+        Tread t = self.ahead_.tread_of(self.ahead_.log_from, self.seen);
+        P3 o = t.path[0];
+        for (int i = 0; i < t.path.len(); i += 1) {
+            Stance p = self.as_they_stand(t, i, self.ahead_.log[i]);
+            int on = IN_AIR;
+            for (int s = 0; s < 2; s += 1) {
+                if (!foot_at_(self.b, t, s, i * AFOOT_EACH).down) { continue; }
+                if (on == IN_AIR) { on = s; } else { on = BOTH_FEET; }
+            }
+            p.n[0] = 0;
+            p.n[2] = 0;
+            m.beat(i * AFOOT_EACH, p, on);
+            m.way.push(p3((t.path[i].x - o.x) * PER_MM, t.high[i], (t.path[i].z - o.z) * PER_MM));
+        }
+        return m;
+    }
+}
+
+// Somebody standing with the middle of them at (x, z), mm, facing so. `habits`: any number; no two people should have the same.
+export Afoot afoot(Physique b, OwnWalk own, int x, int z, int face, int habits) {
+    int toed = 60;
+    int wide = b.tall * 52 / 1000;
+    AfootAhead a = new AfootAhead{b: b, own: own, u: upright(b.tall * 555 / 1000, b.weight * 1000, 700, afoot_flat(), afoot_flat()), dice: habits * 7919 + 17, clock: 0,
+        does_: DOES_STANDS_, since: 0, goal: p3(x, 0, z), going: false, pace: 0, course: face, turned_to: face, sight: p3(0, 0, 0), sees_it: false,
+        face: new AfootTurner{at_: face * 1000, speed: 0}, head: new AfootTurner{at_: 0, speed: 0}, feet: new List<P3>(), yaws: new List<int>(), steps: new List<List<Footstep_>>(),
+        phase: 0, phase_from: 0, phase_to: 0, even: p3(0, 0, 0), gains: p3(0, 0, 0), on: 0, old_push: p3(0, 0, 0), lands: 400, both: 100, lifted: false, first_step: false, gone: 0, arrives: false, short_by: 0, out_of_reach: 0,
+        aim: p3(0, 0, 0), next_at: p3(0, 0, 0), next_yaw: 0, wish: p3(0, 0, 0), wide: wide, toed: toed, leans_to: 512, leaning: 512, back_to: 512, changes_at: 0, fidgets_until: 0, looks_at: 0, looking: 0,
+        wafts: p3(0, 0, 0), wanders: p3(0, 0, 0), restless: new List<int>(2, 0), log: new List<AfootMoment>(), log_from: 0,
+        waits_until: 0, told: new AfootTold{goal: p3(x, 0, z), pace: 1000}, is_told: false, falls_at: 0};
+    int _many = a.rolls(0, 9);
+    a.wide = b.tall * a.rolls(46, 66) / 1000;
+    a.toed = a.rolls(40, 110);
+    P3 mid = a.place();
+    for (int s = 0; s < 2; s += 1) {
+        int yaw = face + (1 - 2 * s) * a.toed;
+        P3 h = a.home(s, face, mid);
+        a.feet.push(h);
+        a.yaws.push(yaw);
+        List<Footstep_> l = new List<Footstep_>();
+        l.push(new Footstep_{from_: 0 - 4000, to: 1 << 40, at_: h, yaw: yaw, fast: 0, own: no_step_()});
+        a.steps.push(l);
+    }
+    a.u = upright(b.tall * 555 / 1000, b.weight * 1000, 700, a.sole(a.feet[0], a.yaws[0]), a.sole(a.feet[1], a.yaws[1]));
+    a.changes_at = a.rolls(500, 15000);
+    a.remembers();
+    Afoot r = new Afoot{b: b, lungs: lungs_of(b), ahead_: a, marks: new List<AfootAhead>(), seen: 0, kept: AFOOT_KEPT,
+        shown: new Tread{path: new List<P3>(), face: new List<int>(), step: AFOOT_EACH, feet: new List<List<Footstep_>>(), phase: new List<int>(), fast: new List<int>(), high: new List<int>(), push: new List<P3>(), own: own},
+        shown_from: 0, shown_to: 0 - 1000, passes: new List<int>(), passes_from: 0 - AFOOT_PASSES, thought_again: true};
+    int _air = r.lungs.quietly(a.rolls(1, 3800));
+    r.lives(0);
+    return r;
+}
+SolePlace afoot_flat() { return new SolePlace{heel_x: 0, heel_z: 0, toe_x: 0, toe_z: 100, half_wide: 40}; }

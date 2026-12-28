@@ -19,7 +19,7 @@ STUFFS_="$M_/record.cap $M_/origins.cap $M_/stuffs.cap $M_/timbers.cap $M_/makin
 AGES_="$M_/wall.cap $M_/arch.cap $M_/chimney.cap $M_/damp.cap"     # and what the years do to them
 # What stands in the rooms of Beersheba, from the furniture library.
 F_=research/keel-furniture/lib
-FURNITURE_="$F_/carved.cap $F_/wood.cap $F_/maker.cap $F_/seats.cap $F_/tables.cap $F_/storage.cap $F_/levant.cap $F_/stations.cap $F_/wanted.cap $F_/suites.cap"
+FURNITURE_="$F_/carved.cap $F_/wood.cap $F_/maker.cap $F_/seats.cap $F_/tables.cap $F_/storage.cap $F_/plans.cap $F_/levant.cap $F_/stations.cap $F_/camp.cap $F_/horselines.cap $F_/railway.cap $F_/wells.cap $F_/piano.cap $F_/wanted.cap $F_/suites.cap"
 # The parts of buildings; the town of Beersheba, furnished; and the buildings of Victoria, with the experiments.
 # Each program is given only what it uses, because the compiler allows a program so many parts of speech (250,000) and no more.
 PARTS_="$DRAWING $N/lib/science/sun.cap $N/lib/buildings/builder.cap $N/lib/buildings/rooms.cap $N/lib/buildings/kit.cap $N/lib/buildings/round.cap $N/lib/buildings/walk.cap $N/lib/buildings/statics.cap"

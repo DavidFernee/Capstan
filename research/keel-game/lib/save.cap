@@ -1,0 +1,155 @@
+// Keel game: save. One function in a game says what it is made of, and that one function saves it, loads it and marks it.
+//
+//     void keep(Boat self, KeelSave save) {
+//         save.part("boat");
+//         self.speed = save.number(self.speed, 0, 9000);          // what it is now, the least it can be and the most
+//         self.helped = save.flag(self.helped);
+//         save.numbers(self.bent, -3600, 3600);                   // a list whose length never changes
+//         save.must(self.speed > 0 || self.stopped);              // what has to be true of the whole
+//     }
+//
+// Saving, `number` writes its value down and gives it back. Loading, it gives back what was saved. There is no other way to read a
+// saved number, and no way to read one without saying how large it may be, so a file that somebody has altered can hold only values
+// the game could have had. A file with one number out of range, one too few, one too many or a part out of its place is refused whole.
+//
+// A saved game is not signed. Somebody can still write themselves a better one; they cannot write one that the game has no rules for.
+
+const int GF_WRITING = 0;
+const int GF_READING = 1;
+const int GF_MARKING = 2;
+// The most numbers one saved game may hold, and the most characters: a file that is longer is not looked at.
+export const int KEEL_SAVE_NUMBERS = 400000;
+export const int KEEL_SAVE_LETTERS = 8000000;
+
+export opaque struct KeelSave {
+    int doing;
+    List<int> kept;            // what is written, or what was read
+    int next;
+    bool bad;
+    int mark;
+    int made_by;               // the game's version when this was saved
+
+    // Which version of the game wrote what is being read, for a value that older ones did not have; when saving, the version there is now.
+    int version() { return self.made_by; }
+
+    // The number a value has now, and the least and most it may ever be. Give the game's own value whatever comes back.
+    int number(int now, int least, int most) {
+        if (self.doing == GF_READING) {
+            if (self.bad || self.next >= self.kept.len()) {
+                self.bad = true;
+                return now;
+            }
+            int v = self.kept[self.next];
+            if (v < least || v > most) {
+                self.bad = true;
+                return now;
+            }
+            self.next += 1;
+            return v;
+        }
+        // A value outside its own range could be saved and never loaded, so it is found out now and not on the day somebody wants it back.
+        if (now < least || now > most) { self.bad = true; }
+        if (self.doing == GF_MARKING) {
+            self.mark = gf_mixed(self.mark, now);
+        } else if (self.kept.len() >= KEEL_SAVE_NUMBERS) {
+            self.bad = true;
+        } else {
+            self.kept.push(now);
+        }
+        return now;
+    }
+
+    bool flag(bool now) {
+        int n = 0;
+        if (now) { n = 1; }
+        return self.number(n, 0, 1) == 1;
+    }
+
+    // A list that always has the same length. Its numbers are changed where they are.
+    void numbers(List<int> list, int least, int most) {
+        for (int i = 0; i < list.len(); i += 1) { list[i] = self.number(list[i], least, most); }
+    }
+
+    // A list that grows and shrinks, up to `longest`. The game must have made it no longer than that.
+    void row(List<int> list, int longest, int least, int most) {
+        int n = self.number(list.len(), 0, longest);
+        while (list.len() > n) { int? _gone = list.pop(); }
+        while (list.len() < n) { list.push(least); }
+        self.numbers(list, least, most);
+    }
+
+    // The beginning of a part, by name. A file whose parts are not the game's, in the game's order, is refused.
+    void part(string name) {
+        int n = gf_name(name);
+        int _same = self.number(n, n, n);
+    }
+
+    // Something that has to be true once the numbers before it are known.
+    void must(bool so) {
+        if (!so) { self.bad = true; }
+    }
+
+    // False from the first thing that was wrong.
+    bool good() { return !self.bad; }
+}
+
+// ---- for the frame itself: a game has no need of these ----
+
+export KeelSave gf_writing(int version) {
+    return new KeelSave{doing: GF_WRITING, kept: new List<int>(), next: 0, bad: false, mark: 0, made_by: version};
+}
+export KeelSave gf_reading(List<int> from) {
+    return new KeelSave{doing: GF_READING, kept: from, next: 0, bad: false, mark: 0, made_by: 0};
+}
+export KeelSave gf_marking(int version) {
+    return new KeelSave{doing: GF_MARKING, kept: new List<int>(), next: 0, bad: false, mark: 17, made_by: version};
+}
+export void gf_marks_again(KeelSave s) { s.mark = 17; }
+export int gf_mark(KeelSave s) { return s.mark & 0xFFFFFFFFFFFF; }
+export void gf_is_version(KeelSave s, int version) { s.made_by = version; }
+// Nothing wrong, and nothing left over.
+export bool gf_all_read(KeelSave s) { return !s.bad && s.next == s.kept.len(); }
+export List<int> gf_numbers(KeelSave s) { return s.kept; }
+export int gf_mixed(int a, int b) {
+    int m = wrapping_mul(a ^ b, 0x2545F4914F6CDD1D);
+    return m ^ ((m >> 29) & 0x7FFFFFFFF);
+}
+export int gf_name(string name) {
+    int n = 17;
+    for (int i = 0; i < name.len(); i += 1) { n = gf_mixed(n, name.at(i)); }
+    return n & 0xFFFFFF;
+}
+
+// As text: a first line that says what it is, then sixteen numbers to a line.
+export string gf_text(KeelSave s, string first) {
+    List<string> lines = new List<string>();
+    lines.push(first);
+    List<string> line = new List<string>();
+    for (int i = 0; i < s.kept.len(); i += 1) {
+        line.push(int_to_str(s.kept[i]));
+        if (line.len() == 16 || i == s.kept.len() - 1) {
+            lines.push(join(line, " "));
+            line = new List<string>();
+        }
+    }
+    lines.push("");
+    return join(lines, "\n");
+}
+
+// The numbers of such a text, or nothing at all if it is anything else. Nothing is worked out from the text: each word is a whole number or the whole is refused.
+export List<int>? gf_untext(Tainted text, const string first) {
+    if (text.len() > KEEL_SAVE_LETTERS || !text_ends_with(text, taint("\n"))) { return none; }
+    List<int> all = new List<int>();
+    if (let lines = text_split(text, 10, KEEL_SAVE_NUMBERS / 16 + 3)) {
+        if (lines[0] != first) { return none; }
+        for (int i = 1; i + 1 < lines.len(); i += 1) {
+            if (let words = text_split(lines[i], 32, 16)) {
+                for (int k = 0; k < words.len(); k += 1) {
+                    if (let n = validate_int(words[k])) { all.push(n); } else { return none; }
+                }
+            } else { return none; }
+        }
+        return all;
+    }
+    return none;
+}

@@ -1,0 +1,151 @@
+// Checks on the front door for athletes, research/keel/doors/athletes.cap: people told where to go as they go, breath, tiredness, squads, two people close together, and a sport's own drill.
+int main() {
+    Marks t = new Marks{good: 0, bad: 0};
+    KeelAthlete ava = keel_trained(KeelRole.Midfielder, Grown.Woman, 31);
+    KeelRunner run = ava.sets_off();
+    run.heads_for(4000, 9000, KeelEffort.Hard);
+    run.waits(5000);
+    t.that(run.is_there() && run.speed() < 60, $"she gets to where she is sent and stops: {run.across()}, {run.ahead()} at {run.speed()} mm a second");
+
+    // Five people, sent somewhere new before they have got to where they were going, watching a ball that goes round them.
+    int all_ = 0;
+    for (int who = 0; who < 5; who += 1) {
+        Grown kind = Grown.Woman;
+        KeelRole role = KeelRole.Centre;
+        if (who % 2 == 1) { kind = Grown.Man; role = KeelRole.Wing; }
+        if (who == 2) { role = KeelRole.Goalkeeper; }
+        if (who == 3) { role = KeelRole.KeyForward; }
+        KeelAthlete a = keel_trained(role, kind, 40 + who);
+        KeelRunner r = a.sets_off();
+        int fastest = 0;
+        for (int leg = 0; leg < 6; leg += 1) {
+            int way = (leg * 1490 + who * 700) % 3600;
+            r.heads_for(r.across() + ((tenths_sine_(way) * 7000) >> 20), r.ahead() + ((tenths_cosine_(way) * 7000) >> 20), KeelEffort.Hard);
+            for (int i = 0; i < 9; i += 1) {
+                r.watches((tenths_sine_(r.clock() / 3) * 12000) >> 20, (tenths_cosine_(r.clock() / 3) * 12000) >> 20);
+                r.waits(200);
+                fastest = m_max(fastest, r.speed());
+            }
+        }
+        KeelMotion m = r.so_far();
+        all_ += wrong_with_($"runner {who}", a, m);
+        t.that(fastest <= a.top_speed() * 85 / 100 + 60 && fastest > 2500, $"runner {who}: never quicker than hard running, {fastest} of {a.top_speed()} mm a second");
+        t.that(m_abs(m.across(m.lasts()) - r.across()) < 150 && m_abs(m.ahead(m.lasts()) - r.ahead()) < 150, $"runner {who}: the movement ends where they are");
+    }
+    t.near(all_, 0, LEFT_ON_THE_RUN, "things no body can do, in five people sent about for eleven seconds each");
+
+    // Looking elsewhere: her chest is not where she is going, or her head is turned.
+    KeelRunner looks = ava.sets_off();
+    looks.heads_for(0, 12000, KeelEffort.Hard);
+    looks.watches(-20000, 6000);
+    looks.waits(2500);
+    KeelMotion sideways = looks.so_far();
+    int turned = 0;
+    for (int ms = 800; ms < 2400; ms += 50) { turned = m_max(turned, m_abs(sideways.pose(ms).fine(6)) / 64); }
+    t.near(turned, 40, 100, "running straight on and watching something to the right, she turns her head by, degrees");
+
+    // Breath and tiredness.
+    int least = 100;
+    int most = -100;
+    KeelMotion kick = ava.plays(KeelMove.DropPunt, KeelEffort.FlatOut);
+    for (int ms = 0; ms < kick.lasts(); ms += 20) { least = m_min(least, kick.chest(ms)); most = m_max(most, kick.chest(ms)); }
+    t.that(most > least + 30 && kick.chest(kick.strikes_at() - 200) > most - 15, $"she breathes in before she kicks: {least} to {most} per cent");
+    KeelAthlete worn = keel_trained(KeelRole.Midfielder, Grown.Woman, 31);
+    int fresh = worn.top_speed();
+    int quiet = worn.breaths();
+    int far = worn.runs_for(45000, KeelEffort.FlatOut);
+    t.that(far > 150000 && worn.top_speed() < fresh && worn.breaths() > quiet && worn.sprint_left() < 60, $"after {far / 1000} m flat out she is slower ({fresh} to {worn.top_speed()}), breathes faster ({quiet} to {worn.breaths()} a minute) and has {worn.sprint_left()} per cent of her sprint left");
+    int then = worn.sprint_left();
+    worn.rests(180000);
+    t.that(worn.sprint_left() > then && worn.breaths() < 60, $"and three minutes later {worn.sprint_left()} per cent");
+
+    // A squad: all of them different.
+    t.near(twins_(keel_squad(KeelRole.Defender, Grown.Man, 100, 12)), 0, 0, "twelve defenders, and as many pairs alike as");
+
+    // Two people side by side, close enough for their arms to meet.
+    KeelRunner one = ava.sets_off();
+    one.heads_for(0, 9000, KeelEffort.Steady);
+    one.waits(1500);
+    KeelMotion mine = one.so_far();
+    KeelMotion hers = mine.from_place(450, 40, 0);
+    int before = 0;
+    int after = 0;
+    for (int ms = 300; ms < 1500; ms += 60) {
+        before = m_max(before, mine.in_the_way(hers, ms));
+        after = m_max(after, left_between_(ava, mine, hers, ms));
+    }
+    t.that(before > 30 && after <= 35, $"shoulder to shoulder they would be {before} mm into each other; giving way, {after} mm");
+    KeelMotion round = mine.from_place(1000, 2000, 90);
+    t.that(m_abs(round.across(1500) - 1000 - mine.ahead(1500)) < 20 && m_abs(round.ahead(1500) - 2000 + mine.across(1500)) < 20, "begun from somewhere else and facing left, she runs to the left");
+
+    KeelSession own = ava.drills_round("our own drill", keel_course().round_leftwards(0, 8000).to(-4000, 0));
+    t.that(own.ms > 2500 && own.ms < 7000 && own.faults <= 1, $"a sport's own drill: {own.ms} ms, {own.faults} things no body can do");
+
+    // Two people who walk and run as their own muscles have it, round the same hats.
+    KeelCourse hats = keel_course().to(1500, 5000).to(-1500, 10000).to(1500, 15000).to(0, 20000);
+    KeelAthlete slight = keel_athlete(41).woman().tall(1620).weighs(52).aged(23).trains(KeelTraining.Running, 100);
+    KeelAthlete heavy = keel_athlete(42).man().tall(1910).weighs(96).aged(29).trains(KeelTraining.AllRound, 100);
+    KeelMotion her_own = keel_own_strides(slight).goes(hats, KeelEffort.Steady);
+    KeelMotion his_own = keel_own_strides(heavy).goes(hats, KeelEffort.Steady);
+    t.near(wrong_with_("a slight woman", slight, her_own) + wrong_with_("a heavy man", heavy, his_own), 0, 0,
+        "on strides of their own, round four hats: things that no body can do");
+    KeelMotion everybodys = keel_athlete(41).woman().tall(1620).weighs(52).aged(23).trains(KeelTraining.Running, 100).goes(hats, KeelEffort.Steady);
+    int differs = 0;
+    for (int ms = 1500; ms < 4000; ms += 50) { differs += m_abs(her_own.pose(ms).w(0, 5).z - everybodys.pose(ms).w(0, 5).z); }
+    t.near(differs / 50, 15, 400, "and her shin does not swing as the average of everybody measured does: thousandths of its length between them");
+    gets_going_again_(t);
+    println($"{t.good} passed, {t.bad} failed");
+    if (t.bad > 0) { return 1; }
+    return 0;
+}
+int twins_(List<KeelAthlete> squad) {
+    int same = 0;
+    for (int i = 0; i < squad.len(); i += 1) {
+        for (int j = 0; j < i; j += 1) {
+            if (squad[i].body().tall == squad[j].body().tall && squad[i].weight() == squad[j].weight() && squad[i].top_speed() == squad[j].top_speed()) { same += 1; }
+        }
+    }
+    return same;
+}
+// It may only come down.
+const int LEFT_ON_THE_RUN = 1;
+// Both give way, and how deep the deepest part is then.
+int left_between_(KeelAthlete a, KeelMotion mine, KeelMotion hers, int ms) {
+    Rig r = boned(a.body(), mine.pose_beside(hers, ms));
+    Rig q = boned(a.body(), hers.pose_beside(mine, ms));
+    P3 h = hips_(mine, ms);
+    P3 k = hips_(hers, ms);
+    r.shift(h.x - r.pelvis.o.x, h.y - r.pelvis.o.y, h.z - r.pelvis.o.z);
+    q.shift(k.x - q.pelvis.o.x, k.y - q.pelvis.o.y, k.z - q.pelvis.o.z);
+    List<BodyRod> l = body_rods_of(a.body(), r);
+    List<BodyRod> o = body_rods_of(a.body(), q);
+    int most = 0;
+    for (int i = 0; i < l.len(); i += 1) {
+        for (int j = 0; j < o.len(); j += 1) { most = m_max(most, deep_in(l[i], o[j]) / PER_MM); }
+    }
+    return most;
+}
+// Up off the ground, and then bent over for breath after running as hard as they can.
+void gets_going_again_(Marks t) {
+    KeelAthlete zoe = keel_athlete(31).woman().tall(1700).weighs(62).aged(24).trains(KeelTraining.Sprinting, 60);
+    KeelMotion slow = zoe.gets_up(KeelLying.OnTheBack, KeelEffort.Easy);
+    KeelMotion quick = zoe.gets_up(KeelLying.OnTheBack, KeelEffort.FlatOut);
+    t.that(quick.lasts() < 2300 && slow.lasts() > 3500, $"up off her back in {slow.lasts()} ms, or {quick.lasts()} in a hurry");
+    t.that(quick.height(0) < 200 && quick.height(quick.lasts()) > 800, $"her hips go from {quick.height(0)} to {quick.height(quick.lasts())} mm");
+    KeelMotion over = zoe.gets_up(KeelLying.OnTheRightSide, KeelEffort.Hard);
+    t.that(over.height(0) < 260 && over.height(over.lasts()) > 800, $"and off her side from {over.height(0)} to {over.height(over.lasts())}");
+    KeelMotion rested = zoe.gets_breath_back(4000);
+    zoe.runs_for(60000, KeelEffort.FlatOut);
+    KeelMotion spent = zoe.gets_breath_back(4000);
+    int calm = 0;
+    int hard = 0;
+    int slid = 0;
+    int hand = spent.hand_height(KeelSide.Left, 1000);
+    for (int ms = 1000; ms <= 4800; ms += 50) {
+        calm = m_max(calm, m_abs(rested.chest(ms) - rested.chest(ms - 50)));
+        hard = m_max(hard, m_abs(spent.chest(ms) - spent.chest(ms - 50)));
+        slid = m_max(slid, m_abs(spent.hand_height(KeelSide.Left, ms) - hand));
+    }
+    t.that(hard > calm * 2, $"bent over after a minute flat out her chest fills and empties {hard} beside {calm} when she is fresh");
+    t.near(slid, 0, 10, "and her hand stays on her knee, mm");
+}
