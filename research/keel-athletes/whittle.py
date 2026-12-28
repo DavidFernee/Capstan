@@ -79,6 +79,9 @@ SPELT = [(alike(form), name, by) for form, name, by in (
     ("P.?-Q.?", "less", r"less(\g<P>,\g<Q>)"),
     ("P.?+Q.?", "plus", r"plus(\g<P>,\g<Q>)"),
     ("P.?+((Q.?*W)>>20)", "along_by", r"along_by(\g<P>,\g<Q>,\g<W>)"),
+    ("P.?-((Q.?*W)>>20)", "back_by", r"back_by(\g<P>,\g<Q>,\g<W>)"),
+    ("P.?*W/K", "share_all", r"share_all(\g<P>,\g<W>,\g<K>)"),
+    ("P.?*W", "share_all", r"share_all(\g<P>,\g<W>,1)"),
     ("P.?+Q.?*W/K", "part_along", r"part_along(\g<P>,\g<Q>,\g<W>,\g<K>)"),
     ("P.?-Q.?*W/K", "part_back", r"part_back(\g<P>,\g<Q>,\g<W>,\g<K>)"),
     ("P.?-K", "all_up_by", r"all_up_by(\g<P>,-(\g<K>))"),
@@ -86,6 +89,30 @@ SPELT = [(alike(form), name, by) for form, name, by in (
 WAY = r"([a-z_][\w.]*(?:\[\w+\])?)"
 ROOTS = [(re.compile(rf"\bwhole_root_\({WAY}\*\1\+{WAY}\*\2\+{WAY}\*\3\)"), "root_of_squares", r"root_of_squares(\1,\2,\3)"),
          (re.compile(rf"\bwhole_root_\({WAY}\*\1\+{WAY}\*\2\)"), "root_of_squares", r"root_of_squares(\1,\2,0)")]
+
+AWAY = r"([\w.]+(?:\*[\w.]+)*)"                             # so far to the left, up or to the front
+MOVED = [(re.compile(rf"\bp3\({WAY}\.x{sign}{AWAY},\1\.y{sign}{AWAY},\1\.z{sign}{AWAY}\)"), name, rf"{name}(\1,p3(\2,\3,\4))") for sign, name in (("\\+", "plus"), ("-", "less"))]
+KEPT_TO = {"1000": "to_1000", "1024": "to_1024"}            # what nearly every number that is kept to something is kept to, from none
+
+
+def kept_to(text):
+    """`m_clamp(a,0,1000)` as `to_1000(a)`, whatever `a` is, and the same for 1024."""
+    out, last = [], 0
+    for m in re.finditer(r"\bm_clamp\(", text):
+        depth, k, commas = 0, m.end(), []
+        while depth >= 0:
+            c = text[k]
+            depth += (c in "([") - (c in ")]")
+            if c == "," and depth == 0:
+                commas.append(k)
+            k += 1
+        name = KEPT_TO.get(text[commas[1] + 1:k - 1]) if len(commas) == 2 and text[commas[0] + 1:commas[1]] == "0" else None
+        out.append((m.start(), m.end(), commas[0], k, name))
+    for start, inside, comma, end, name in reversed(out):   # from the last, so that one inside another is said first and the places before it stand
+        if name:
+            text = text[:comma] + ")" + text[end:]
+            text = text[:start] + name + "(" + text[inside:]
+    return text
 
 
 def shorter(text, corners):
@@ -95,8 +122,9 @@ def shorter(text, corners):
     text = TIMES.sub(lambda m: str(int(m[1]) * int(known.get(m[2], m[2]))), text)
     text = AGAIN.sub(r"\1+=\2;", text)
     if corners:
-        for found, name, by in [(CORNER, "place_at", r"place_at(\1,\2)"), (LONG, "size_of_way", r"size_of_way(\1)"), (OWN, "own_mm", r"own_mm(\1)"), *ROOTS, *SPELT]:
+        for found, name, by in [(CORNER, "place_at", r"place_at(\1,\2)"), (LONG, "size_of_way", r"size_of_way(\1)"), (OWN, "own_mm", r"own_mm(\1)"), *ROOTS, *SPELT, *MOVED]:
             text = "\n".join(line if line.startswith("export") and f" {name}(" in line else found.sub(by, line) for line in text.split("\n"))
+        text = "\n".join(line if re.match(r"export int to_1\d+\(|export int m_clamp\(", line) else kept_to(line) for line in text.split("\n"))
         text = "\n".join(line if "_mm(int per," in line else said_in_mm(line) for line in text.split("\n"))
     return text
 
