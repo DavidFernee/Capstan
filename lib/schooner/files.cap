@@ -15,8 +15,9 @@
 // A context changes only its own shelf. It reads the lower ones. So nothing that was read at a
 // higher level can be written where a lower one sees it, by a mistake or by a hostile program.
 //
-// What a lower context does learn: how much of the disk is used in all (files_space, and a refusal
-// when the disk is full). David decided that on 28 December 2026.
+// Each shelf has a share of the disk that is fixed when the store is made. So a lower context knows how
+// much is set aside for the others (David, 28 December 2026), and what is saved there changes
+// nothing that it sees: not the space, and not when its own share is full.
 //
 // What this file does not do:
 // - It keeps files in memory. The disk, and a key for each shelf, come with the storage service.
@@ -54,14 +55,14 @@ struct FlThing {
 
 struct FlShelf {
     List<FlThing> things;
+    int blocks;                 // this shelf's share of the disk
+    Tainted int used;           // in blocks; it follows from what programs wrote
     int next;                   // each shelf counts for itself, so that a number tells nothing of another
 }
 
 export opaque struct FileStore {
     List<FlShelf> shelves;
     int ceiling;                // the machine's own level
-    int blocks;
-    Tainted int used;           // in blocks; it follows from what programs wrote
 }
 
 struct FlLogin { bool open; }
@@ -94,7 +95,11 @@ export struct FileEntry {
     int changed;
 }
 
-export struct FileSpace { Tainted int used; int size; }     // bytes, of the whole disk
+// In bytes: what the context's own level uses, that level's share, and the whole disk.
+export struct FileSpace { Tainted int used; int share; int disk; }
+
+// How many blocks of the disk each level gets.
+export struct FileShares { int non_classified; int official_sensitive; int protected_level; int secret; int top_secret; }
 
 // No reason is given: not cleared, above the machine's level and signed out read alike.
 export opaque enum FilesEntered { Entered(FileContext context), Refused }
@@ -189,12 +194,18 @@ List<Tainted int> fl_copy(List<Tainted int> bytes) {
 
 // --- Signing in ----------------------------------------------------------------------------
 
-export FileStore files_new(FileLevel ceiling, int blocks) {
+FlShelf fl_shelf(int blocks) {
+    return new FlShelf{things: new List<FlThing>(), blocks: blocks, used: 0, next: FL_ROOT + 1};
+}
+
+export FileStore files_new(FileLevel ceiling, FileShares shares) {
     List<FlShelf> shelves = new List<FlShelf>();
-    for (int i = 0; i < FL_LEVELS; i += 1) {
-        shelves.push(new FlShelf{things: new List<FlThing>(), next: FL_ROOT + 1});
-    }
-    return new FileStore{shelves: shelves, ceiling: fl_rank(ceiling), blocks: blocks, used: 0};
+    shelves.push(fl_shelf(shares.non_classified));
+    shelves.push(fl_shelf(shares.official_sensitive));
+    shelves.push(fl_shelf(shares.protected_level));
+    shelves.push(fl_shelf(shares.secret));
+    shelves.push(fl_shelf(shares.top_secret));
+    return new FileStore{shelves: shelves, ceiling: fl_rank(ceiling)};
 }
 
 // Somebody cleared up to `cleared` signs in at `level`. To see more, they sign in again, higher:
@@ -311,9 +322,12 @@ export List<FileEntry> files_recent(FileContext who, int most) {
     return out;
 }
 
-// The whole disk's, the same at every level.
+// The shares never change, so this says nothing of what the other levels hold.
 export FileSpace files_space(FileContext who) {
-    return new FileSpace{used: who.store.used * FL_BLOCK, size: who.store.blocks * FL_BLOCK};
+    int disk = 0;
+    for (int i = 0; i < FL_LEVELS; i += 1) { disk += who.store.shelves[i].blocks; }
+    FlShelf own = who.store.shelves[who.level];
+    return new FileSpace{used: own.used * FL_BLOCK, share: own.blocks * FL_BLOCK, disk: disk * FL_BLOCK};
 }
 
 // --- Changing ------------------------------------------------------------------------------
@@ -324,7 +338,7 @@ int fl_add(FileContext who, int parent, Tainted name, bool folder, List<Tainted 
     int number = shelf.next;
     shelf.next += 1;
     shelf.things.push(new FlThing{number: number, parent: parent, name: name, folder: folder, bytes: fl_copy(bytes), changed: now});
-    who.store.used += fl_cost(bytes.len());
+    shelf.used += fl_cost(bytes.len());
     return number;
 }
 
@@ -364,7 +378,7 @@ FilesChanged fl_make(FileFolder f, Tainted name, bool folder, List<Tainted int> 
     int lacks = 0;
     if (!fl_there(shelf, f.at[f.who.level])) { lacks = fl_lacks(f); }
     if (lacks < 0) { return FilesChanged.Taken; }
-    if (lacks + fl_cost(bytes.len()) > store.blocks - store.used) { return FilesChanged.DiskFull; }
+    if (lacks + fl_cost(bytes.len()) > shelf.blocks - shelf.used) { return FilesChanged.DiskFull; }
     int parent = fl_own(f, now);
     if (fl_find(shelf, parent, name) >= 0) { return FilesChanged.Taken; }
     fl_add(f.who, parent, name, folder, bytes, now);
@@ -388,10 +402,10 @@ export FilesChanged files_write(FileItem file, List<Tainted int> bytes, int now)
     if (i < 0) { return FilesChanged.Missing; }
     if (file.level != file.who.level) { return FilesChanged.Lower; }
     Tainted int more = fl_cost(bytes.len()) - fl_cost(shelf.things[i].bytes.len());
-    if (more > store.blocks - store.used) { return FilesChanged.DiskFull; }
+    if (more > shelf.blocks - shelf.used) { return FilesChanged.DiskFull; }
     shelf.things[i].bytes = fl_copy(bytes);
     shelf.things[i].changed = now;
-    store.used += more;
+    shelf.used += more;
     return FilesChanged.Done;
 }
 
@@ -410,7 +424,7 @@ export FilesChanged files_remove(FileFolder f, Tainted name, FileLevel level) {
             if (shelf.things[k].parent == shelf.things[i].number) { return FilesChanged.NotEmpty; }
         }
     }
-    store.used -= fl_cost(shelf.things[i].bytes.len());
+    shelf.used -= fl_cost(shelf.things[i].bytes.len());
     shelf.things.remove_at(i);
     return FilesChanged.Done;
 }

@@ -22,7 +22,7 @@ David, 28 December 2026, by voice:
 | FV-D1 | A context sees files up to the level it is signed in at, and no others. |
 | FV-D2 | To see more, a person signs in at a higher level. |
 | FV-D3 | What is hidden is not mentioned: no name, no count, no refusal that says so. |
-| FV-D4 | The amount of disk space in use is known at every level. |
+| FV-D4 | The disk space allocated is known at every level. |
 
 ## 2. How it is kept
 
@@ -31,7 +31,12 @@ apart instead:
 
 - **One shelf for each level,** each with its own tree of folders. A file's level is the shelf that it lies on.
 - **A context looks only at the shelves up to its own level.** It never asks the others, so it has no answer about them to give away.
+- **Each shelf has a share of the disk that is fixed** when the machine is set up. A level is full when its own share is, whatever the
+  others hold, and it sees its own use, the shares and the size of the disk.
 - **A screen joins the shelves.** Folders with the same name appear as one, and every file shows its level.
+
+The fixed shares are our choice. With one shared pool, a file saved higher would change the free space below. The cost: one level can be
+full while another has room, and changing the shares is not designed yet.
 
 What follows from that:
 
@@ -68,33 +73,38 @@ audit log is classified already (AU-D4). A screen never says "some files are hid
 
 ## 6. On the disk
 
-Proposed, not built. Each shelf is sealed with its own key (FS-D3), names and folders included, and the storage service gets a key
-only when somebody signs in at that level. Then a fault in the service at a lower level has no names to give away. Which blocks are in use
-lies outside the seals, since FV-D4 allows it to be known.
+Proposed, not built. Each shelf is an area of the first storage, or several, sealed with its own key (FS-D3), names and folders included.
+The storage service gets a key only when somebody signs in at that level. That needs three things that the storage lacks:
+
+- **A key for each level.** It has one for the whole machine. A service that has held a higher key should not go on serving a lower
+  level with it in memory, so it takes a storage program for each level, or a fresh start when the level is left.
+- **Saves inside an area.** An area is one saved thing, replaced whole, which is too slow for a shelf of files. The proof about power cuts is
+  needed again for that.
+- **Sealed lengths.** Whoever holds the disk can see how long each save is.
 
 ## 7. What can still be found out
 
 | What | Why, and what helps |
 |---|---|
-| That the disk holds more than one sees, and how that changes | FV-D4. Schooner's own files are in the total too, and a screen shows one total without parts. But somebody who watches the number while another person works higher learns when, and about how much, is saved |
-| A hostile program that is signed in high can signal to a low one by filling and freeing space | The same. A limit on how often the total changes would slow it, and isn't built |
+| How much of the disk is set aside for each level | FV-D4. It says nothing of what is there: the shares are the same on an empty machine |
 | How busy the disk and processor are | The answer never depends on a hidden file, but a disk that is in use answers later. Nothing planned |
 | That higher levels exist | They are the ISM's, and public |
-| Whoever holds the disk sees which blocks are in use | FV-D4; the contents and names are sealed (§6) |
+| Whoever holds the disk sees how long each save is | §6; the contents and names are sealed |
 
 ## 8. Web sites are stricter
 
 A Topsail site serves the files of one level only, its own (David, 28 December 2026), where a person sees everything up to theirs. Both
-fit the shelves: a site gets one shelf, a sign-in gets those up to its level. `files.cap` has no such one-shelf context yet.
+fit the shelves: a site gets one shelf, a sign-in gets those up to its level. `files.cap` has no such one-shelf context yet; Topsail needs one that
+can't be widened.
 
 ## 9. Evidence, and what is left
 
 `tests/schooner/files_check.py` runs 10 tests. One compares 60 pairs of machines that differ only above a sign-in's level: 4,800 requests
-were answered alike, word for word. Five misuses, such as making one's own context, don't compile. Eleven planted faults were all noticed.
+were answered alike, word for word, some of them refused because the share was full. Five misuses, such as making one's own context, don't compile. Thirteen planted faults were all noticed.
 
 Left, in order:
 
 1. A proof of the same statement for every request, from the source, as the storage proofs are made.
-2. The shelves on the disk, with their keys (§6), after the storage program can hold more than one saved thing.
+2. The shelves on the disk, with their keys (§6), with the three things that §6 lists.
 3. The files window, and signing in higher on the trusted path.
 4. Format and provenance labels (FS-D1), and keeping two people's files apart. `files.cap` has neither.

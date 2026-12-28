@@ -37,6 +37,10 @@ FAULTS = [
     ("clearance is not looked at", "rank > fl_rank(cleared) || ", "", 0),
     ("the machine's level is not looked at", " || rank > store.ceiling", "", 0),
     ("a program can be given more than the sign-in", "    if (rank > who.level) { rank = who.level; }\n", "", 0),
+    ("a refusal for lack of space counts what every level holds",
+     "    if (more > shelf.blocks - shelf.used) {",
+     "    if (more > shelf.blocks - shelf.used - store.shelves[FL_S].used) {", 0),
+    ("the space used is every level's", "used: own.used * FL_BLOCK", "used: (own.used + who.store.shelves[FL_S].used) * FL_BLOCK", 0),
     ("a file is still read after the sign-in ends", "    if (!file.who.login.open) { return FilesRead.Missing; }\n", "", 0),
 ]
 
