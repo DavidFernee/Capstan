@@ -55,7 +55,9 @@ checks do not cover memory-safety defects inside the C runtime or other trusted-
 ### 3.3 Prevented by absence
 
 No pointers, manual memory management, null, `eval`, shell, format strings, object deserialisation
-or weak random number generator. Capstan has no threads, so data races cannot be written.
+or weak random number generator. Actors run on several threads but share no mutable memory, and nothing in
+the language starts a thread or names one, so a data race cannot be written. That rests on the
+checker and the actor runtime, which are tested, not proved.
 
 The CWE atlas counts the outcome for 254 code-level weaknesses ([CWE-ATLAS.md](../CWE-ATLAS.md)):
 80 rejected, 23 stopped, 16 neutralised, 73 inexpressible, 2 possible only through an audited escape
@@ -130,8 +132,11 @@ are not evidence that the current C-backed runtime has become memory-safe.
   for equal-length operands; it does not hide operand lengths. Lengths must be public, and the API
   must not be used where a secret's length is confidential. A length-hiding comparison is not
   currently provided. Other timing and speculation attacks are not addressed.
-- **Concurrency.** There are no threads yet, so concurrency weaknesses are neither possible nor
-  addressed (v0.7).
+- **Some concurrency weaknesses.** The
+  [concurrency threat matrix](../architecture/CONCURRENCY-THREAT-MODEL-AND-ELIMINATION-MATRIX.md) says
+  what actors exclude and what stops a program safely. Not addressed: logical races between messages,
+  which are errors in a program's own protocol; and what one actor can learn from another's timing or
+  refusals.
 - **Networking.** There is no network access yet; SSRF and network parsing are future work (v0.6).
 - **Real databases and processes.** `sql_query()` and `run()` are demonstration sinks that print
   rather than execute ([README.md](../../README.md), Status). The type rules on them are enforced and

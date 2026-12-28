@@ -237,7 +237,7 @@ period is proposed as 1 millisecond, on the same terms.
 3. The program ends when it is quiet and no timer or I/O is pending. Its status is the one Main set
    with `set_exit_status(n)`, or 0. Only actor Main's code may call it.
 4. If the program would end while a request is still unanswered, it stops with an error (CWE-833) that
-   names the requester and the holder of the `Reply`. *This is provisional (§11).*
+   names the requester and the holder of the `Reply`. *See §11.*
 5. With `CAPSTAN_SCHED_SEED` set, one worker runs, and the seed chooses the next actor and the order of
    completions. A batch is then one message, so every order the rules allow can happen. The same
    program, inputs and seed give the same run. Without a seed but with one worker, actors take turns in the order they
@@ -286,12 +286,12 @@ break one of its own promises. Each is filled here in the way the governing rule
    the runtime stop such an actor, which amends D22. It needs no search, only counts the runtime
    already keeps. It does not find a group of actors that only link to one
    another; that still needs the collector D22 rejected.
-2. **Requests never answered (§8.4): provisional, not yet confirmed by David.** Linearity forces a `Reply` to be used up, but an actor may keep
+2. **Requests never answered (§8.4): our choice, accepted with the merge of #1355 on 27 December 2026; David did not decide it separately.** Linearity forces a `Reply` to be used up, but an actor may keep
    it in a field for ever. The reference machine reaches such states, so the class can be expressed.
-   The proposal makes it a safe stop at the end of the program. A server that never becomes quiet would
+   The rule makes it a safe stop at the end of the program. A server that never becomes quiet would
    not notice.
 
-3. **How an actor asks for a timer or input: provisional, not yet confirmed by David.** The plan leaves the
+3. **How an actor asks for a timer or input: our choice, accepted with the merge of #1355 on 27 December 2026; David did not decide it separately.** The plan leaves the
    wording open. The other form considered was a link to a built-in actor, asked by messages.
 
 A refusal also tells a sender whether a receiver is full or stopped. That is a channel between actors,
