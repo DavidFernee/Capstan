@@ -51,3 +51,4 @@ import CapstanVerification.Source.Emitter
 import CapstanVerification.Compiler.Direct.Example
 import CapstanVerification.Source.DirectTop
 import CapstanVerification.Source.AlwaysProgram
+import CapstanVerification.Scalar.Process

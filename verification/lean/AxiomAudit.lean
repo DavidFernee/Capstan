@@ -47,6 +47,7 @@ import CapstanVerification.Source.OneFrame
 import CapstanVerification.Source.Emitter
 import CapstanVerification.Source.DirectTop
 import CapstanVerification.Source.AlwaysProgram
+import CapstanVerification.Scalar.Process
 
 
 #print axioms CredentialConfinement.integrity_excludes_credentials
@@ -682,3 +683,16 @@ import CapstanVerification.Source.AlwaysProgram
 #print axioms CapstanVerification.Source.single_tot
 #print axioms CapstanVerification.Source.sites_tot
 #print axioms CapstanVerification.Source.flow_tot
+#print axioms CapstanVerification.Scalar.program_works
+#print axioms CapstanVerification.Scalar.source_to_process
+#print axioms CapstanVerification.Scalar.program_shows
+#print axioms CapstanVerification.Scalar.Call.det
+#print axioms CapstanVerification.Scalar.calls
+#print axioms CapstanVerification.Scalar.run_told
+#print axioms CapstanVerification.Scalar.loop_told
+#print axioms CapstanVerification.Scalar.eval_told
+#print axioms CapstanVerification.Scalar.args_told
+#print axioms CapstanVerification.Scalar.call_told
+#print axioms CapstanVerification.Scalar.countdown_at
+#print axioms CapstanVerification.Scalar.countdown_means
+#print axioms CapstanVerification.Scalar.countdown_gives_zero

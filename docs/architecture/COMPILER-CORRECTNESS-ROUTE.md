@@ -40,7 +40,7 @@ right. Time, power and side channels are outside the claim.
 | Piece | In Lean | In HOL |
 |---|---|---|
 | Meaning of CCAM v0.1 (whole numbers, true and false, calls, limits) | `Ccam.lean`; the evaluator's own source is proved to follow it, given that it returns | a model of one frame, without calls (`lib/hol/ccam.cap`) |
-| Source to CCAM | nothing | a placement relation for a subset, not yet the lowering's own function ([CCAM-CORRESPONDENCE.md](CCAM-CORRESPONDENCE.md)) |
+| Source to CCAM | for scalar programs, a meaning, a relation between source and instructions, and that related programs do the same; not yet the lowering's own function ([LEAN-LOWERING-PROOF.md](LEAN-LOWERING-PROOF.md)) | a placement relation for a subset, not yet the lowering's own function ([CCAM-CORRESPONDENCE.md](CCAM-CORRESPONDENCE.md)) |
 | CCAM v0.1 to x86-64 instructions | every valid program ([LEAN-COMPILER-PROOF.md](LEAN-COMPILER-PROOF.md)) | expressions, statements and one function of an earlier source subset (theorems 1 to 6) |
 | The scalar emitter's own code (`ccam_native_x64.cap`) | its source writes the assembly of the proved compiler, given that it returns; `_start` and the exit code as text only | tested, not proved |
 | CCAM v0.1 to the bytes of a program file (`ccam_direct_elf.cap`) | whenever the backend's own source returns `ok`, a process started from its bytes ends with the result that the program means, for every valid program ([LEAN-COMPILER-PROOF.md](LEAN-COMPILER-PROOF.md)) | nothing |
@@ -59,7 +59,7 @@ that is proved today.
 | 1 | The scalar emitter's own source (`verification/ccam_native_x64.cap`) gives what the proved `compile` gives | nothing | done: `emitter_correct`, given that the emitter returns | Lean proofs |
 | 2 | The direct route (`verification/ccam_direct_elf.cap`) down to the bytes of the file: decoding, `_start`, the result record, the exit status. It needs no assembler or linker | 1's method; contracts I03 and I06 | done: `direct_backend_correct`, given that the backend returns. The start-up check that the command line adds is left | Lean proofs |
 | 3 | The reader of CCAM files gives the program that the file says, and the validator always returns | the G2 thread's decoder | S; the validator is done: `validator_answers` | Lean proofs, with G2 |
-| 4 | The scalar lowering's own source keeps the meaning. With 1 to 3: **a theorem from scalar source to a running file** | a Lean meaning for scalar source, compared with HOL's | M | Lean proofs |
+| 4 | The scalar lowering's own source keeps the meaning. With 1 to 3: **a theorem from scalar source to a running file** | a Lean meaning for scalar source, compared with HOL's | M; the meaning and `program_works` are done, the lowering's own source is left | Lean proofs |
 | 5 | A Lean meaning for all of CCAM v0.2-M, tied to its evaluator as v0.1's is | the profile being frozen (step 2 of the [migration plan](CCAM-V02-MIGRATION-PLAN.md), #1398) | L | Lean proofs, reviewed by CCAM |
 | 6 | The lowering of the whole language keeps the meaning | 5, #1398 | L | Lean proofs, with CCAM |
 | 7 | `native.cap` compiles from validated v0.2-M. **This is building, not proving** | #1398 | L | CCAM (migration step 3) |
