@@ -399,12 +399,11 @@ bool check_controls(Ui ui) {
         int t = 300*i;
         ui.render(guide(k),t);
         if (let root = ui.root) {
-            if (let n = find_laid(root,$"tab-{target}")) {
-                Tainted int x = n.frame.x + n.frame.w/2;
-                Tainted int y = n.frame.y + n.frame.h/2;
-                List<Msg> moved = ui.handle(pointer_event(EV_POINTER_MOVE,x,y,t+5));
-                List<Msg> down = ui.handle(pointer_event(EV_POINTER_DOWN,x,y,t+10));
-                List<Msg> up = ui.handle(pointer_event(EV_POINTER_UP,x,y,t+90));
+            string id = $"tab-{target}";
+            if (let _tab = find_laid(root,id)) {
+                List<Msg> moved = ui.handle(event_on(ui,id,EV_POINTER_MOVE,t+5));
+                List<Msg> down = ui.handle(event_on(ui,id,EV_POINTER_DOWN,t+10));
+                List<Msg> up = ui.handle(event_on(ui,id,EV_POINTER_UP,t+90));
                 if (moved.len() != 0 || down.len() != 0 || up.len() != 1) { return false; }
                 k = selected(k,up[0].action);
                 if (k != expected) { return false; }

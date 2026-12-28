@@ -18800,12 +18800,37 @@ const int CH_TEXT = 4;       // may be fixed text with a byte other than a lette
 const int CH_LITERAL = 6;    // CH_LOG | CH_TEXT
 const int CH_PICK = 8;       // of a slot: input chose, in a repetition, whether to write it
 const int CH_PICKED = 48;    // CH_LITERAL << 3: fixed text of that kind, or another text in its place, as input chose
+// Decision 14b, and R1 and R2 of docs/proposals/CCAM-V02-M-AMENDMENT-1.md: what arithmetic, a byte's
+// value or a digest makes of a value that input gave is derived, and may only be compared.
+const int CH_DERIVED = 64;        // derived from what input gave
+const int CH_GIVEN = 128;         // of a parameter: some call gives it what is derived
+const int CH_FROM = 256;          // input gave it, whole or in part
+const int CH_LENT = 512;          // of a parameter: some call gives it what input gave
+const int CH_MADE = 1024;         // arithmetic on a parameter that is lent: derived in the calls that lend it
+// A letter that text_byte() reads as a number is derived too, but taint_char() makes that letter of it again: text
+// that is taken apart and put together is still what input gave. Anything else done to the number makes it a sum.
+const int CH_BYTE = 2048;         // a letter of what input gave, as its number
+const int CH_HELD = 4096;         // of a parameter: some call gives it such a number
+const int CH_READ = 8192;         // a letter, as its number, of a parameter that is lent
+const int CH_SPELT = 16384;       // the letter again that a parameter gives as its number
+const int CH_ALL_SUMS = 1216;     // CH_DERIVED | CH_GIVEN | CH_MADE
+const int CH_ALL_BYTES = 14336;   // CH_BYTE | CH_HELD | CH_READ
+const int CH_ALL_DERIVED = 15552; // CH_ALL_SUMS | CH_ALL_BYTES: what may only be compared
+const int CH_ALL_FROM = 17152;    // CH_FROM | CH_LENT | CH_SPELT
+const int CH_CARRIED = 32704;     // CH_ALL_DERIVED | CH_ALL_FROM
+const int CH_FLOW = 32705;        // CH_IN | CH_CARRIED: what is computed from a value has these too
+const int CH_OF_CALLS = 30336;    // CH_GIVEN | CH_LENT | CH_MADE | CH_HELD | CH_READ | CH_SPELT: as the calls say
 const int CH_MAX_ROUNDS = 1000;
 
 // The builtins ch_own_answer() names one by one.
 // (CH_HOST: the answer also depends on which of the host's handles are open.)
 const string CH_HOST = " host_close host_display host_shm host_clock host_boot_clock host_wall_clock host_stdout clock_now_ms boot_clock_now_ms wall_clock_read net_deadline_after net_deadline_left_ms stdout_write flush ";
 const string CH_OWN_ANSWER = " int_to_str char_str join exit url unmark build_source_pins taint secret_eq hash hash_verify hash_password verify_password needs_rehash os_random_bytes c_ident c_digits c_string bytes bytes_of_text bytes_of_list byte_buffer Bytes ByteBuffer ByteInt text_of_bytes path_join path_text path_name path_parent to_text flush print println stdout_write taint_char destroy host_close host_display host_shm host_clock host_boot_clock host_wall_clock host_stdout net_address dir_error json_text file_bytes sql_query assert ";
+
+// CH_CLOCKS: the time, which input may choose by (above), though no user gave it.
+// CH_OUTSIDE: those of CH_OWN_ANSWER that write what they are given outside the program, all the same.
+const string CH_CLOCKS = " clock_now_ms boot_clock_now_ms wall_clock_read net_deadline_after net_deadline_left_ms ";
+const string CH_OUTSIDE = " print println stdout_write run sql_query net_address exit ";
 
 struct ChVal {
     int bits;
@@ -18833,6 +18858,9 @@ struct ChState {
     bool changed;
     bool report;
     Map<int> told;           // the places of the errors reported
+    List<string> vars;       // binding -> its slot; ch_var()
+    List<string> vars_which; // ch_var_which()
+    List<string> vars_put;   // ch_var_put()
 }
 
 ChVal ch_val(int bits, string ref) { return new ChVal{bits: bits, ref: ref}; }
@@ -18854,6 +18882,12 @@ bool ch_text(Type t) {
     // Html takes only complete markup, so what is chosen is one of the program's own elements,
     // never a piece of one (SINK-TYPES-V0.1, section 3.2).
     return is_contextual_text(t) && t.k != TY_HTML;
+}
+
+// Is t text of any kind? To join texts is not to compute with them.
+bool ch_words(Type t) {
+    if (t.k == TY_OPT && t.args.len() == 1) { return ch_words(t.args[0]); }
+    return is_contextual_text(t) || t.k == TY_PATH || t.k == TY_FMT || t.k == TY_STR || (t.k == TY_TAINT && t.args.len() == 0);
 }
 
 bool ch_input_type(Type t) {
@@ -18952,8 +18986,8 @@ void ch_write_as(ChState s, string slot, ChVal v, Type t, bool pick) {
     int b = v.bits;
     if (ch_chosen(s)) { b = b | CH_IN; }
     if (pick) { b = b | CH_IN | CH_PICK; }
-    if (!ch_text(t) && t.k != TY_STR) { b = b & CH_IN; }
-    ch_add(s, slot, b);
+    if (!ch_text(t) && t.k != TY_STR) { b = b & CH_FLOW; }
+    ch_add(s, slot, ch_kept(slot, b));
     // A field, a payload or an element outlives the loop and the function that write it, and says whether
     // they ran, even if all they write is one constant. A variable
     // does not outlive the function, and ch_stmt() says when it changes; a result is computed again by
@@ -18962,13 +18996,395 @@ void ch_write_as(ChState s, string slot, ChVal v, Type t, bool pick) {
     if (v.ref != "" && v.ref != slot) { ch_alias(s, slot, v.ref, t); }
 }
 
+// The marks of decision 14b in what is written to `slot`. The contents of collections have none, for two that
+// are given to one function share them: the name of the collection has the mark (ch_put). What outlives a call
+// has the marks of whichever call wrote it.
+int ch_kept(string slot, int bits) {
+    if (slot.at(slot.len() - 1) == ']') { return bits & ~CH_CARRIED; }
+    if (slot.at(0) == 'v' || slot.at(0) == 'r') { return bits; }
+    int kept = bits & ~CH_OF_CALLS;
+    if ((bits & (CH_GIVEN | CH_MADE)) != 0) { kept = kept | CH_DERIVED; }
+    if ((bits & (CH_HELD | CH_READ)) != 0) { kept = kept | CH_BYTE; }
+    if ((bits & (CH_LENT | CH_SPELT)) != 0) { kept = kept | CH_FROM; }
+    return kept;
+}
+
+// The marks of what arithmetic, or at(), makes of a value with the marks `bits`.
+// (Of an audited decoder, ch_made() says otherwise.)
+int ch_computes(int bits) {
+    int made = ch_summed(bits);
+    if ((bits & CH_FROM) != 0) { made = made | CH_DERIVED; }
+    if ((bits & (CH_LENT | CH_SPELT)) != 0) { made = made | CH_MADE; }
+    return made;
+}
+
+// The same marks, where a letter's number counts as any other sum: as a place, a key, or what a function is given
+// that may do more with it than hand it on. taint_char() makes no letter of that again.
+int ch_summed(int bits) {
+    int made = bits & ~CH_ALL_BYTES;
+    if ((bits & CH_BYTE) != 0) { made = made | CH_DERIVED; }
+    if ((bits & (CH_HELD | CH_READ)) != 0) { made = made | CH_MADE; }
+    return made;
+}
+
+// The marks of a letter, as its number, of a text with the marks `bits`. (That of a number written out is a sum.)
+int ch_lettered(int bits) {
+    int made = ch_summed(bits);
+    if ((bits & CH_FROM) != 0) { made = made | CH_BYTE; }
+    if ((bits & CH_LENT) != 0) { made = made | CH_READ; }
+    if ((bits & CH_SPELT) != 0) { made = made | CH_HELD; }
+    return made;
+}
+
+// The marks of what taint_char() makes of a number with the marks `bits`.
+int ch_spelt(int bits) {
+    int made = bits & ~CH_ALL_BYTES;
+    if ((bits & CH_BYTE) != 0) { made = made | CH_FROM; }
+    if ((bits & CH_HELD) != 0) { made = made | CH_SPELT; }
+    if ((bits & CH_READ) != 0) { made = made | CH_LENT; }
+    return made;
+}
+
+// Which file function g stands in, and which the node e that is being followed. The function that calls what a
+// function value holds ($apply..., emit_fn_types) is the compiler's own and stands in none: the number it carries
+// is that of the first file, whose rights it does not have.
+int ch_home(Node g) {
+    if (ch_applies(g.s)) { return -1; }
+    return g.file;
+}
+
+int ch_file(ChState s, Node e) {
+    if (ch_applies(s.fname)) { return -1; }
+    return e.file;
+}
+
+bool ch_applies(string f) { return f.len() > 6 && f.at(0) == '$' && f.slice(0, 6) == "$apply"; }
+
+// Is file one of those that may compute with input and hand on what they make: an audited decoder (decoder_pinned),
+// or a module of the drawing library that the compiler pins (lib/shroud: a picture is computed from its fonts, from
+// text and from where the pointer is)? All are pinned by their text.
+bool ch_reads(ChState s, int file) {
+    return file_is_decoder(s.c, file) || file_privileged(s.c, file, PRIV_FILE_BYTES) || file_privileged(s.c, file, PRIV_DEPENDENCY) || file_privileged(s.c, file, PRIV_JSON_TEXT);
+}
+
+// What such a file hands to one that is none is derived, or a program would have its sums done there, except by these.
+// The functions say what a text says or where something stands in it, give back one of the values they are given, or
+// write them out as they are, as int_to_str() and base64 do, or in fixed words, as host_error_name() does; or they
+// answer how sending went (sealed_send), or give the datagram, encrypted with a key (sealed_seal).
+// The records hold what happened outside, or what a text says; the fields, what the program itself gave.
+const string CH_PARSERS = " text_find text_count text_part num_parse_dec num_parse_dec_in num_parse_hex utf8_error_offset utf8_count utf8_floor_boundary int_min int_max min_in max_in clamp clamp_in coll_lower_bound coll_find_sorted coll_dedup_sorted coll_sort Queue__pop Set__items cbor_kind cbor_get_int cbor_get_count cbor_array_item cbor_map_int cbor_map_text cbor_map_key cbor_map_value json_member_kind jv_as_int jv_text num_to_dec num_to_hex count_text count_padded host_error_name b64url_decode enc_hex_decode enc_base64_decode enc_base64url_decode utf8_truncate cbor_end cbor_enc_int sealed_send sealed_seal ";
+// Of them, those that say where their second argument stands in the first, or how often.
+const string CH_SEARCHES = " text_find text_count coll_lower_bound coll_find_sorted ";
+const string CH_RECORDS = " Event.kind Event.key Event.mods Event.delta Event.time_ms Msg RegexMatch JsonValue JsonError CborDoc AuthData ClientData CoseKey EcdsaSig XkbKeymap WaylandFrameHeader WaylandPayloadWord WaylandPayloadSpan WaylandWindow Pixmap.w Pixmap.h ";
+
+// Is function g one of those? An instance of a generic one goes by the name without its types (instance_name):
+// coll_sort$int is coll_sort, and Queue$int__pop is Queue__pop.
+bool ch_parser(Node g) { return contains(CH_PARSERS, " " + ch_plain(g.s) + " "); }
+
+string ch_plain(string f) {
+    int end = 0;
+    while (end < f.len() && f.at(end) != '$') { end += 1; }
+    int method = f.len();
+    for (int i = end; i + 1 < f.len(); i += 1) { if (f.slice(i, i + 2) == "__") { method = i; } }
+    return f.slice(0, end) + f.slice(method, f.len());
+}
+
+// Does function g of such a file hand a caller in `file` what is derived?
+bool ch_hands(ChState s, int file, Node g) { return ch_reads(s, ch_home(g)) && !ch_reads(s, file) && !ch_parser(g); }
+
+// The marks of what function g of such a file answers a caller in `file`, whose arguments have the marks `given`,
+// and those that are no text `numbers`.
+int ch_handed(ChState s, int file, Node g, int given, int numbers) {
+    // Where a derived text stands in another, or what stands at a derived place, is derived.
+    if (!ch_hands(s, file, g)) {
+        if (!ch_reads(s, ch_home(g)) || ch_reads(s, file) || g.s == "sealed_send" || g.s == "sealed_seal") { return 0; }
+        if (let t = g.ty) { if (t.k != TY_VOID && !ch_bool(t) && !ch_bool(ch_element(t))) { return ch_summed(given) & CH_ALL_DERIVED; } }
+        return 0;
+    }
+    if (let t = g.ty) {
+        if (t.k == TY_VOID || ch_bool(t)) { return 0; }
+        Type of = t;
+        if (of.k == TY_OPT && of.args.len() == 1) { of = of.args[0]; }
+        if (ch_collection(of)) { of = ch_element(of); }
+        // A record says so where it is read (ch_field_made). Text made of text alone is a part of it, or it encoded.
+        // What it says of a derived key or text is derived all the same.
+        if (of.k == TY_STRUCT || of.k == TY_ENUM) { return ch_summed(given) & CH_ALL_DERIVED; }
+        if (ch_words(of)) { return (ch_computes(numbers) | ch_summed(given)) & CH_ALL_DERIVED; }
+    }
+    // Of the text; where the letter stands is a number like any other.
+    if (g.s == "text_byte") { return (ch_lettered(given) | ch_summed(numbers)) & CH_ALL_DERIVED; }
+    return ch_computes(given) & CH_ALL_DERIVED;
+}
+
+// The marks of a field, of a record that such a file declares, where a file that is none reads it. Text in a field is
+// what was typed, a name the program gave, or what went wrong: none of those files writes there what it computed.
+int ch_field_made(ChState s, Node e, int bits) {
+    string of = ch_named(ty_of(e.kids[0]));
+    if (ch_words(ty_of(e))) { return bits; }
+    if (let d = s.c.structs.get(of)) {
+        if (ch_reads(s, d.file) && !ch_reads(s, ch_file(s, e)) && !contains(CH_RECORDS, " " + of + " ") && !contains(CH_RECORDS, " " + of + "." + e.s + " ")) { return ch_computes(bits); }
+    }
+    return bits;
+}
+
+// The same marks, of node e. What one of those files computes is input's still, not derived. What is derived already
+// stays so there: a digest cannot be drawn.
+int ch_made(ChState s, Node e, int bits) {
+    if (ch_reads(s, ch_file(s, e))) { return bits; }
+    return ch_computes(bits);
+}
+
+// What a function answers, or puts into a collection, has the marks `got`, said of its parameters. The same, said
+// of a call whose arguments have the marks `given`.
+int ch_returned(int got, int given) {
+    int back = got & ~CH_OF_CALLS;
+    if ((got & CH_GIVEN) != 0) { back = back | (given & CH_ALL_SUMS); }
+    if ((got & CH_LENT) != 0) { back = back | (given & CH_ALL_FROM); }
+    if ((got & CH_HELD) != 0) { back = back | (given & CH_ALL_BYTES); }
+    if ((got & CH_READ) != 0) { back = back | (ch_lettered(given & CH_ALL_FROM) & CH_ALL_BYTES); }
+    if ((got & CH_SPELT) != 0) { back = back | (ch_spelt(given & CH_ALL_BYTES) & CH_ALL_FROM); }
+    if ((got & CH_MADE) != 0) { back = back | (ch_computes(given) & CH_ALL_SUMS); }
+    return back;
+}
+
+// A value with the marks `bits` is put into the collection or buffer that e names.
+void ch_put(ChState s, Node e, int bits) {
+    int b = bits & CH_CARRIED;
+    if (b == 0) { return; }
+    string slot = "";
+    if (e.k == N_VAR && e.binding_id > 0) { slot = ch_var(s, e); }
+    if (e.k == N_GETF) { slot = "f:" + ch_named(ty_of(e.kids[0])) + "." + e.s; }
+    // An element may be a collection of its own; the place it stands in has its marks.
+    if ((e.k == N_INDEX || e.k == N_METHOD) && e.kids.len() > 0) { ch_put(s, e.kids[0], b); return; }
+    // A function may answer with a collection it was given, or with one that a struct or an enum it was given holds.
+    if (e.k == N_CALL) {
+        for (int i = 0; i < e.kids.len(); i += 1) {
+            Type t = ty_of(e.kids[i]);
+            if (ch_holds(t) && ch_meets(t, ty_of(e))) { ch_put(s, e.kids[i], b); }
+            List<string> held = ch_held_in(s, t, ty_of(e));
+            for (int h = 0; h < held.len(); h += 1) {
+                ch_add(s, held[h], ch_kept(held[h], b));
+                ch_add(s, held[h] + "+", ch_kept(held[h], b));
+            }
+        }
+        return;
+    }
+    if (slot == "") { return; }
+    ch_add(s, slot, ch_kept(slot, b));
+    ch_add(s, slot + "+", ch_kept(slot, b));   // what a function puts into its parameter, its caller has too
+}
+
+// Can what a value of type t holds be changed through another name of it?
+bool ch_holds(Type t) { return ch_collection(t) || t.k == TY_BBUF; }
+
+// What was put into the collection that e names.
+int ch_puts(ChState s, Node e) {
+    if (e.k == N_VAR && e.binding_id > 0) { return ch_get(s, ch_var_put(s, e)); }
+    if (e.k == N_GETF) { return ch_get(s, "f:" + ch_named(ty_of(e.kids[0])) + "." + e.s + "+"); }
+    if ((e.k == N_INDEX || e.k == N_METHOD) && e.kids.len() > 0) { return ch_puts(s, e.kids[0]); }
+    int put = 0;
+    if (e.k == N_CALL) {
+        for (int i = 0; i < e.kids.len(); i += 1) {
+            if (ch_holds(ty_of(e.kids[i])) && ch_meets(ty_of(e.kids[i]), ty_of(e))) { put = put | ch_puts(s, e.kids[i]); }
+            List<string> held = ch_held_in(s, ty_of(e.kids[i]), ty_of(e));
+            for (int h = 0; h < held.len(); h += 1) { put = put | ch_get(s, held[h] + "+"); }
+        }
+    }
+    return put;
+}
+
+// The program's collection `from` has another name, whose slot is `slot`: what is put into one is in both.
+void ch_shared(ChState s, string slot, Node from, Type t) {
+    if (!ch_holds(t)) { return; }
+    ch_put(s, from, ch_get(s, slot + "+"));
+    ch_add(s, slot + "+", ch_kept(slot, ch_puts(s, from)));
+    ch_add(s, "w:" + slot, ch_kept(slot, ch_which(s, from)));
+}
+
+// The marks of what said which of several collections e is, as d does of `tables[d]`. They are apart from those of
+// what is in it: a map that counts words holds computed numbers under keys that are not computed.
+int ch_which(ChState s, Node e) {
+    if (e.k == N_NEWLIST || e.k == N_NEWMAP) { return 0; }
+    if (e.k == N_VAR) { return ch_get(s, ch_var_which(s, e)); }
+    if (e.k == N_GETF) {
+        // A struct has no marks but those of what said which one it is.
+        return (ch_expr(s, e.kids[0]).bits & CH_ALL_SUMS) | ch_get(s, "w:f:" + ch_named(ty_of(e.kids[0])) + "." + e.s);
+    }
+    if ((e.k == N_INDEX || e.k == N_METHOD) && e.kids.len() > 0) {
+        int which = ch_which(s, e.kids[0]);
+        for (int i = 1; i < e.kids.len(); i += 1) { which = which | ch_summed(ch_expr(s, e.kids[i]).bits); }
+        return which & CH_ALL_SUMS;
+    }
+    return ch_expr(s, e).bits & CH_ALL_SUMS;
+}
+
+// Is a collection of type a one of type b, or does it hold such ones?
+bool ch_within(Type a, Type b) {
+    if (a.k == TY_OPT && a.args.len() == 1) { return ch_within(a.args[0], b); }
+    if (b.k == TY_OPT && b.args.len() == 1) { return ch_within(a, b.args[0]); }
+    return type_str(a) == type_str(b) || (ch_collection(a) && ch_within(ch_element(a), b));
+}
+
+// Can one of two collections be the other, or be held in it?
+bool ch_meets(Type a, Type b) { return ch_within(a, b) || ch_within(b, a); }
+
+// Can a function that is given a collection of type a and one of type b leave one in the other, or something
+// in both? Then what is put into one through the other's name is in both.
+bool ch_links(Type a, Type b) {
+    if (!ch_holds(a) || !ch_holds(b)) { return false; }
+    if (type_str(a) != type_str(b) && ch_meets(a, b)) { return true; }
+    Type x = ch_element(a);
+    while (ch_holds(x)) {
+        if (ch_within(b, x)) { return true; }
+        x = ch_element(x);
+    }
+    return false;
+}
+
+// The places in what a value of type t holds, of a struct's fields and an enum's values, where a collection stands
+// that can be one of type `of`, or hold or be held in one.
+List<string> ch_held_in(ChState s, Type t, Type of) {
+    List<string> out = new List<string>();
+    ch_hold_in(s, t, of, new Map<int>(), out);
+    return out;
+}
+
+void ch_hold_in(ChState s, Type t, Type of, Map<int> seen, List<string> out) {
+    if (ch_collection(t)) { ch_hold_in(s, ch_element(t), of, seen, out); return; }
+    string name = ch_named(t);
+    if (name == "" || seen.has(name)) { return; }
+    seen.set(name, 1);
+    if (let d = s.c.structs.get(name)) {
+        for (int i = 0; i < d.kids.len(); i += 1) {
+            if (d.kids[i].k == N_FIELD) { ch_hold_at(s, "f:" + name + "." + d.kids[i].s, ty_of(d.kids[i]), of, seen, out); }
+        }
+    }
+    if (let d = s.c.enums.get(name)) {
+        for (int v = 0; v < d.kids.len(); v += 1) {
+            for (int i = 0; i < d.kids[v].kids.len(); i += 1) {
+                ch_hold_at(s, "p:" + name + "." + d.kids[v].s + "#" + int_to_str(i), ty_of(d.kids[v].kids[i]), of, seen, out);
+            }
+        }
+    }
+}
+
+void ch_hold_at(ChState s, string slot, Type t, Type of, Map<int> seen, List<string> out) {
+    if (ch_holds(t) && ch_meets(t, of)) { out.push(slot); }
+    ch_hold_in(s, t, of, seen, out);
+}
+
+// The same for a collection that is named by the expression `name`: what is put into it by its name, or by that of
+// one it stands in, is in `from` too.
+void ch_share(ChState s, Node name, Node from) {
+    Type t = ty_of(from);
+    if (!ch_holds(t)) { return; }
+    if (name.k == N_VAR && name.binding_id > 0) { ch_shared(s, ch_var(s, name), from, t); }
+    if (name.k == N_GETF) { ch_shared(s, "f:" + ch_named(ty_of(name.kids[0])) + "." + name.s, from, t); }
+    if ((name.k == N_INDEX || name.k == N_METHOD) && name.kids.len() > 0) { ch_share(s, name.kids[0], from); }
+    if (name.k == N_CALL) {
+        for (int i = 0; i < name.kids.len(); i += 1) {
+            if (ch_holds(ty_of(name.kids[i])) && ch_meets(ty_of(name.kids[i]), ty_of(name))) { ch_share(s, name.kids[i], from); }
+            List<string> held = ch_held_in(s, ty_of(name.kids[i]), ty_of(name));
+            for (int h = 0; h < held.len(); h += 1) { ch_shared(s, held[h], from, t); }
+        }
+    }
+}
+
+// The keys of maps have marks of their own: keys() gives them back, and get() does not. All the maps of one type
+// share them, so whatever name a map goes by, and wherever it is held, they are found.
+string ch_keys(Type map) {
+    if (map.k == TY_OPT && map.args.len() == 1) { return ch_keys(map.args[0]); }
+    return "k:" + type_str(map);
+}
+
+// A key with the marks `bits` is put into a map of this type, or taken out of one.
+void ch_key(ChState s, Type map, int bits) { ch_add(s, ch_keys(map), ch_kept("k", bits & CH_CARRIED)); }
+
+// Something is written at, or taken from, a place or a key with the marks `bits` in the collection that e names. Which
+// one it was can be read off the others: `a[d] = "x"` in a list of dots says what d was. So can which of several
+// collections it was, in `a[d].push("x")`.
+void ch_placed(ChState s, Node e, int bits) {
+    int which = ch_which(s, e);
+    int place = ch_summed(bits);
+    if (ty_of(e).k == TY_MAP) { ch_key(s, ty_of(e), place | which); } else { ch_put(s, e, place); }
+    ch_put(s, e, which);
+}
+
+// Does f of Seachest give back its fourth argument, opened? (The key and the data bound to it say only whether it
+// opens, as a comparison would.) What was sealed for the program is input still, and if the program
+// seals a sum anywhere, what it opens may be that sum.
+bool ch_opens(string f) { return f == "seachest_aead_open" || f == "seachest_frame_open"; }
+
+// Does f seal its fourth argument, for the program or another to open?
+bool ch_seals(string f) { return f == "seachest_aead_seal" || f == "seachest_frame_seal"; }
+
+// Is f a function of Seachest that gives an unkeyed digest? A key derived quickly from input is one: anybody can
+// derive it again. (seachest_pbkdf2() is slow, and made to be stored.) Only the compiler's own modules reach
+// sc_sha256(), and text_sha256() of compiler/seachest_pin.cap hands on what it gives.
+bool ch_digest_of(string f) { return f == "sc_sha256" || f == "seachest_sha256" || f == "seachest_digest" || f == "seachest_hkdf" || f == "seachest_kdf"; }
+
+// The enums that ch_digest_of() and ch_opens() answer with.
+bool ch_seachest_answer(Type t) { return ch_named(t) == "SeachestDigest" || ch_named(t) == "SeachestBytes"; }
+
+// Does code of Seachest call, or answer? What it makes of a digest inside is its own affair.
+bool ch_inside(ChState s, Node at) { return file_in_seachest(s.c, ch_file(s, at)); }
+
+// Is the program a compiler of the compiler's own, or an evaluator? What one computes from the source it is given is
+// its answer. It is one when the file of its main() has a privilege of the compiler's modules: by its pinned text
+// (the test compiler, the language server, the native drivers, the formatter), and then all that it runs is pinned
+// too (privilege_closure()), so no other program can be one; or because a build of the compiler's tests names it
+// (--privileged-tests, which only the test compiler takes), as the tests of the CCAM evaluators do.
+bool ch_compiler(ChState s) {
+    if (let g = s.c.fns.get("main")) {
+        return file_privileged(s.c, g.file, PRIV_CSOURCE) || file_privileged(s.c, g.file, PRIV_FILE_BYTES) || file_privileged(s.c, g.file, PRIV_JSON_TEXT);
+    }
+    return false;
+}
+
+// A digest of input leaves the program, or is stored: decision 14b.
+void ch_leaked(ChState s, Node e, Node arg, int bits) {
+    if (!s.report || (bits & CH_ALL_DERIVED) == 0 || ch_inside(s, e)) { return; }
+    string to = e.s + "()";
+    if (e.k == N_RETURN) { to = "the exit status"; }
+    // Seachest's own pinned tests print the digests of known inputs, in the test compiler alone.
+    if (seachest_tests_granted(s.c, e.file) || ch_compiler(s)) { return; }
+    error_at(s.c.ctx, arg, "CWE-916", "what is derived from input (by hash(), arithmetic, or a byte's value) reaches " + to + ": it may be a digest without a key, from which whoever reads it can guess the input as fast as they can compute, so it may only be compared; to store or send a digest, use a key (seachest_cmac() of lib/seachest/api.cap); to keep a tally or a balance, use a Count (lib/std/count.cap); to show the line of a menu that was picked, compare each line's number with what was typed (docs/SPEC.md, 'What is computed from input may only be compared')");
+}
+
 // What `slot` holds changes here.
 void ch_changes(ChState s, string slot) {
     if (s.counted.has("fn:" + s.fname)) { ch_add(s, slot, CH_IN); }
     ch_late(s, slot);
 }
 
-string ch_var(Node n) { return "v" + int_to_str(n.binding_id); }
+// The slot of the variable that n declares or names, and those of which collection it is ("w:") and of what is put
+// into it ("+"). Each is written once, since the check asks for them again and again.
+string ch_var(ChState s, Node n) {
+    if (n.binding_id < 0) { return "v" + int_to_str(n.binding_id); }
+    ch_named_slots(s, n.binding_id);
+    return s.vars[n.binding_id];
+}
+
+string ch_var_which(ChState s, Node n) {
+    if (n.binding_id < 0) { return "w:v" + int_to_str(n.binding_id); }
+    ch_named_slots(s, n.binding_id);
+    return s.vars_which[n.binding_id];
+}
+
+string ch_var_put(ChState s, Node n) {
+    if (n.binding_id < 0) { return "v" + int_to_str(n.binding_id) + "+"; }
+    ch_named_slots(s, n.binding_id);
+    return s.vars_put[n.binding_id];
+}
+
+void ch_named_slots(ChState s, int id) {
+    while (s.vars.len() <= id) { s.vars.push(""); s.vars_which.push(""); s.vars_put.push(""); }
+    if (s.vars[id] != "") { return; }
+    string slot = "v" + int_to_str(id);
+    s.vars[id] = slot;
+    s.vars_which[id] = "w:" + slot;
+    s.vars_put[id] = slot + "+";
+}
 
 // The marks of the literal t.
 int ch_literal(string t) {
@@ -19015,7 +19431,7 @@ bool ch_fixed(ChState s, Node e, int depth) {
     if (depth > 512) { return false; }
     if (e.k == N_STR) { return true; }
     if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2) { return ch_fixed(s, e.kids[0], depth + 1) && ch_fixed(s, e.kids[1], depth + 1); }
-    if (e.k == N_VAR && e.binding_id > 0) { return s.fixed.has(ch_var(e)); }
+    if (e.k == N_VAR && e.binding_id > 0) { return s.fixed.has(ch_var(s, e)); }
     if (e.k == N_VAR) {
         if (let known = s.constant.get(e.s)) { return known == 1; }
         s.constant.set(e.s, 0);
@@ -19047,7 +19463,7 @@ int ch_mask(Type t) {
 // Does e read the slot `into`, so that joining more to it builds on what is there?
 bool ch_builds_on(ChState s, Node e, string into) {
     if (into == "") { return false; }
-    if (e.k == N_VAR && e.binding_id > 0) { return ch_var(e) == into; }
+    if (e.k == N_VAR && e.binding_id > 0) { return ch_var(s, e) == into; }
     if (e.k == N_CALL) { return into == "r:" + e.s && e.s == s.fname; }
     return false;
 }
@@ -19178,12 +19594,19 @@ void ch_pick(ChState s, Node e, int by, int bits) {
     if ((bits & mask) != 0) { ch_error(s, e, "fixed text picked from " + type_str(ty_of(e)) + " values"); }
 }
 
+bool ch_bool(Type t) {
+    if (t.args.len() == 1 && (t.k == TY_OPT || t.k == TY_TAINT)) { return ch_bool(t.args[0]); }
+    return t.k == TY_BOOL;
+}
+
 ChVal ch_expr(ChState s, Node e) {
     ChVal v = ch_expr_inner(s, e);
     Type t = ty_of(e);
     if (ch_input_type(t)) { v.bits = v.bits | CH_IN; }
+    // What a comparison says of a digest is what one is for.
+    if (ch_bool(t)) { v.bits = v.bits & ~CH_CARRIED; }
     // Only a text type, and a string on its way to one, writes literals as they stand.
-    if (!ch_text(t) && (t.k != TY_STR || ch_computed(s, e))) { v.bits = v.bits & CH_IN; }
+    if (!ch_text(t) && (t.k != TY_STR || ch_computed(s, e))) { v.bits = v.bits & CH_FLOW; }
     if (!ch_collection(t)) { v.ref = ""; }
     return v;
 }
@@ -19193,7 +19616,7 @@ ChVal ch_expr_inner(ChState s, Node e) {
     if (e.k == N_STR) { return ch_val(ch_literal(c_literal_value(e.s)), ""); }
     if (e.k == N_VAR) {
         string slot = "c:" + e.s;
-        if (e.binding_id > 0) { slot = ch_var(e); }
+        if (e.binding_id > 0) { slot = ch_var(s, e); }
         return ch_val(ch_held(s, slot), slot);
     }
     if (e.k == N_GETF) {
@@ -19201,16 +19624,17 @@ ChVal ch_expr_inner(ChState s, Node e) {
         string slot = "f:" + ch_named(ty_of(e.kids[0])) + "." + e.s;
         int b = ch_held(s, slot);
         ch_pick(s, e, base.bits, b);
-        return ch_val(b | (base.bits & CH_IN), slot);
+        return ch_val(ch_field_made(s, e, b | (base.bits & CH_FLOW)), slot);
     }
     if (e.k == N_INDEX) {
         ChVal base = ch_expr(s, e.kids[0]);
         ChVal idx = ch_expr(s, e.kids[1]);
-        if (base.ref == "") { return ch_val((base.bits | idx.bits) & CH_IN, ""); }
+        if (base.ref == "") { return ch_val(ch_made(s, e, base.bits | ch_summed(idx.bits)) & CH_FLOW, ""); }
         string slot = ch_contents(s, base.ref);
         int b = ch_held(s, slot);
         ch_pick(s, e, base.bits | idx.bits, b);
-        return ch_val(b | ((base.bits | idx.bits) & CH_IN), slot);
+        // What stands at a derived place is derived, as a digit of a digest is when it is looked up in "0123456789".
+        return ch_val(b | ((base.bits | ch_summed(idx.bits)) & CH_FLOW), slot);
     }
     if (e.k == N_NEW) {
         for (int i = 0; i < e.kids.len(); i += 1) {
@@ -19218,13 +19642,18 @@ ChVal ch_expr_inner(ChState s, Node e) {
             if (init.kids.len() > 0) {
                 Type ft = ch_field_type(s, e.s, init.s, ty_of(init.kids[0]));
                 ch_write(s, "f:" + e.s + "." + init.s, ch_into(s, init.kids[0], ft, ""), ft);
+                ch_shared(s, "f:" + e.s + "." + init.s, init.kids[0], ft);
             }
         }
         return ch_val(0, "");
     }
     if (e.k == N_ENUMVAL) {
         for (int i = 0; i < e.kids.len(); i += 1) {
-            ch_write(s, "p:" + e.s2 + "#" + int_to_str(i), ch_into(s, e.kids[i], ty_of(e.kids[i]), ""), ty_of(e.kids[i]));
+            string slot = "p:" + e.s2 + "." + e.s + "#" + int_to_str(i);
+            ch_write(s, slot, ch_into(s, e.kids[i], ty_of(e.kids[i]), ""), ty_of(e.kids[i]));
+            // What Seachest computes in the list it answers with is its own affair, as the answer is (ch_user_call).
+            if (ch_inside(s, e) && ch_seachest_answer(ty_of(e))) { continue; }
+            ch_shared(s, slot, e.kids[i], ty_of(e.kids[i]));
         }
         return ch_val(0, "");
     }
@@ -19234,6 +19663,7 @@ ChVal ch_expr_inner(ChState s, Node e) {
         for (int i = 0; i < e.kids.len(); i += 1) {
             ChVal v = ch_into(s, e.kids[i], ch_element(ty_of(e)), "");
             if (i + 1 == e.kids.len()) { ch_write(s, ch_contents(s, ref), v, ch_element(ty_of(e))); } else { by = by | (v.bits & CH_IN); }
+            by = by | (v.bits & CH_CARRIED);
         }
         return ch_val(by, ref);
     }
@@ -19241,13 +19671,20 @@ ChVal ch_expr_inner(ChState s, Node e) {
         ChVal recv = ch_expr(s, e.kids[0]);
         Type rt = ty_of(e.kids[0]);
         int by = 0;
+        int which = 0;    // of the place or the key that says which part or element it is
         List<ChVal> args = new List<ChVal>();
         for (int i = 1; i < e.kids.len(); i += 1) {
             ChVal a = ch_into(s, e.kids[i], ch_element(rt), "");
             args.push(a);
             by = by | (a.bits & CH_IN);
+            which = which | (ch_summed(a.bits) & CH_FLOW);
         }
-        if (recv.ref == "") { return ch_val((recv.bits | by) & CH_IN, ""); }
+        if (recv.ref == "") {
+            // The length of a digest says nothing of it. A part at a derived place is derived, as a digit of a digest is.
+            if (e.s == "len") { return ch_val((recv.bits | by) & (CH_IN | CH_ALL_FROM), ""); }
+            if (e.s == "at") { return ch_val(ch_made(s, e, recv.bits | (which & ~CH_ALL_FROM)) & CH_FLOW, ""); }
+            return ch_val((recv.bits | which) & CH_FLOW, "");
+        }
         string in = ch_contents(s, recv.ref);
         Type el = ch_element(rt);
         if (e.s == "push" || e.s == "insert" || e.s == "set") {
@@ -19259,22 +19696,29 @@ ChVal ch_expr_inner(ChState s, Node e) {
             if (args.len() > 1) { key = key | (args[0].bits & CH_IN); }
             ch_write_as(s, in, args[args.len() - 1], el, ch_chosen(s) || key != 0);
             ch_grow(s, e.kids[0], recv, key != 0);
+            for (int i = 0; i < args.len(); i += 1) {
+                if (i + 1 < args.len() && rt.k == TY_MAP) { ch_key(s, rt, args[i].bits); } else { ch_put(s, e.kids[0], args[i].bits); }
+                ch_share(s, e.kids[0], e.kids[i + 1]);
+            }
+            ch_placed(s, e.kids[0], 0);
             return ch_val(0, "");
         }
         int b = ch_held(s, in);
         if (e.s == "pop" || e.s == "remove_at" || e.s == "get") {
             ch_pick(s, e, recv.bits | by, b);
-            if (e.s != "get") { ch_taken(s, e, recv, by, in); }
-            return ch_val(b | ((recv.bits | by) & CH_IN), in);
+            if (e.s != "get") { ch_taken(s, e, recv, by, in); ch_placed(s, e.kids[0], which); }
+            return ch_val(b | ((recv.bits | which) & CH_FLOW), in);
         }
         if (e.s == "keys" || e.s == "slice") {
             string ref = ch_place(e);
             ch_add(s, ch_contents(s, ref), b);
-            return ch_val((recv.bits | by | ch_held(s, ch_size(s, recv.ref))) & CH_IN, ref);
+            int own = 0;
+            if (e.s == "keys") { own = ch_get(s, ch_keys(rt)); }
+            return ch_val((recv.bits | own | which | ch_held(s, ch_size(s, recv.ref))) & CH_FLOW, ref);
         }
         if (e.s == "len") { return ch_val((recv.bits | ch_held(s, ch_size(s, recv.ref))) & CH_IN, ""); }
-        if (e.s != "has") { ch_taken(s, e, recv, by, in); }
-        return ch_val((recv.bits | b | by) & CH_IN, "");
+        if (e.s != "has") { ch_taken(s, e, recv, by, in); ch_placed(s, e.kids[0], which); }
+        return ch_val((recv.bits | b | which) & CH_FLOW, "");
     }
     if (e.k == N_CALL) { return ch_call(s, e); }
     if (e.k == N_AUTHORIZE) {
@@ -19301,6 +19745,7 @@ ChVal ch_expr_inner(ChState s, Node e) {
             u.ref = k.ref;
         }
     }
+    if ((e.k == N_BIN || e.k == N_NEG || e.k == N_BNOT) && !ch_words(ty_of(e))) { u.bits = ch_made(s, e, u.bits); }
     return u;
 }
 
@@ -19330,8 +19775,8 @@ void ch_grow(ChState s, Node e, ChVal whole, bool chosen) {
         ch_changes(s, size);
     }
     if (e.k == N_VAR && e.binding_id > 0) {
-        if (chosen || ch_chosen(s)) { ch_add(s, ch_var(e), CH_IN); }
-        ch_late(s, ch_var(e));
+        if (chosen || ch_chosen(s)) { ch_add(s, ch_var(s, e), CH_IN); }
+        ch_late(s, ch_var(s, e));
         return;
     }
     if (!chosen && !ch_chosen(s) && !ch_counted(s)) { return; }
@@ -19372,13 +19817,38 @@ bool ch_counted(ChState s) {
     return false;
 }
 
+// Is parameter i of g, of the library's regular expressions, the number of steps that call e allows?
+bool ch_steps(ChState s, Node e, Node g, int i) {
+    return i == 2 && ch_reads(s, ch_home(g)) && !ch_reads(s, ch_file(s, e)) && (ch_plain(g.s) == "regex_match" || ch_plain(g.s) == "regex_search");
+}
+
 // Call e, of the program's own function or policy g: the marks of what it answers.
 int ch_user_call(ChState s, Node e, Node g) {
+    int given = 0;
+    int numbers = 0;
+    int sought = 0;    // of the second argument
+    int fourth = 0;
+    bool seachest = file_in_seachest(s.c, ch_home(g)) && !ch_inside(s, e);
     for (int i = 0; i < e.kids.len(); i += 1) {
         if (i >= g.n) { ch_expr(s, e.kids[i]); continue; }
         Type t = ty_of(g.kids[i]);
-        string slot = ch_var(g.kids[i]);
+        string slot = ch_var(s, g.kids[i]);
         ChVal a = ch_into(s, e.kids[i], t, slot);
+        int lent = a.bits & CH_CARRIED;
+        // How many steps a search may take decides between an answer and none, as a choice does.
+        if (ch_steps(s, e, g, i)) { lent = 0; }
+        given = given | lent;
+        if (i == 3) { fourth = lent; }
+        if (seachest && ch_seals(e.s) && i == 3) { ch_add(s, "sealed", ch_kept("sealed", lent & CH_CARRIED)); }
+        if (!seachest && ch_holds(t) && ch_which(s, e.kids[i]) != 0) { ch_add(s, "w:" + slot, CH_GIVEN); }
+        if (i == 1) { sought = lent; }
+        // One of those files may hand on what it computes from a map's keys.
+        if (ch_hands(s, ch_file(s, e), g) && ty_of(e.kids[i]).k == TY_MAP) { given = given | ch_get(s, ch_keys(ty_of(e.kids[i]))); }
+        if (!ch_words(t) && !(ch_collection(t) && ch_words(ch_element(t)))) { numbers = numbers | lent; }
+        a.bits = a.bits & ~CH_CARRIED;
+        if (!seachest && (lent & CH_ALL_SUMS) != 0) { a.bits = a.bits | CH_GIVEN; }
+        if (!seachest && (lent & CH_ALL_BYTES) != 0) { a.bits = a.bits | CH_HELD; }
+        if (!seachest && (lent & CH_ALL_FROM) != 0) { a.bits = a.bits | CH_LENT; }
         // What runs in a function that input chose to call is chosen itself. What that does not cover is
         // text built up over a chain of calls, a piece in each.
         bool built = !ch_same_text(s, e.kids[i], 0) && e.kids[i].k == N_BIN && !ch_hands_on(s, e.kids[i], slot);
@@ -19388,16 +19858,61 @@ int ch_user_call(ChState s, Node e, Node g) {
     // A function called from two places runs twice, and what it calls four times if it does the
     // same: a chain of such calls repeats as a loop does. So does a function that calls itself, directly
     // or through others: one call of it is in that circle, and another comes from outside.
-    string site = s.fname + " " + ch_place(e);
-    bool again = ch_repeats(s);
     string origin = ch_origin(e.s);
-    if (let first = s.sites.get(origin)) { again = again || first != site; } else { s.sites.set(origin, site); }
-    if (again && !s.repeated.has(origin)) { s.repeated.set(origin, 1); s.changed = true; }
+    if (!s.repeated.has(origin)) {
+        string site = s.fname + " " + ch_place(e);
+        bool again = ch_repeats(s);
+        if (let first = s.sites.get(origin)) { again = again || first != site; } else { s.sites.set(origin, site); }
+        if (again) { s.repeated.set(origin, 1); s.changed = true; }
+    }
     if (ch_counted(s) && !s.counted.has("fn:" + e.s)) { s.counted.set("fn:" + e.s, 1); s.changed = true; }
     if (ch_chosen(s) && !s.under.has(e.s)) { s.under.set(e.s, 1); s.changed = true; }
+    // What the function put into a collection it was given.
+    for (int i = 0; i < e.kids.len() && i < g.n && !seachest; i += 1) {
+        Type t = ty_of(g.kids[i]);
+        if (ch_collection(t) || t.k == TY_BBUF) {
+            int put = ch_returned(ch_get(s, ch_var_put(s, g.kids[i])), given);
+            if (ch_hands(s, ch_file(s, e), g) && !(ch_collection(t) && ch_words(ch_element(t)))) { put = ch_computes(put); }
+            ch_put(s, e.kids[i], put);
+        }
+        // It may have left one of them in another.
+        for (int j = 0; j < e.kids.len() && j < g.n; j += 1) {
+            if (j != i && ch_links(t, ty_of(g.kids[j]))) { ch_share(s, e.kids[i], e.kids[j]); }
+        }
+    }
     int got = ch_held(s, "r:" + e.s);
-    if (ch_makes_whole(s, g)) { got = got & CH_IN; }
+    if (seachest) {
+        got = got & ~CH_CARRIED;
+        if (ch_digest_of(e.s)) { got = got | (ch_computes(given) & CH_ALL_DERIVED); }
+        if (ch_opens(e.s)) { got = got | fourth | ch_get(s, "sealed"); }
+    } else {
+        got = ch_returned(got, given) | ch_handed(s, ch_file(s, e), g, given, numbers);
+        // Where a letter that input gave stands in "abc" is that letter as a number.
+        if (e.kids.len() > 1 && ch_reads(s, ch_home(g)) && !ch_reads(s, ch_file(s, e)) && ch_parser(g) && contains(CH_SEARCHES, " " + ch_plain(g.s) + " ")) { got = got | (sought & CH_ALL_FROM); }
+    }
+    if (ch_makes_whole(s, g)) { got = got & CH_FLOW; }
+    if (is_runtime(g)) { ch_outside(s, e, g); }
     return got;
+}
+
+// Call e, of the actor runtime's function g. What an actor asks of the outside, and the exit status it sets, leave the
+// program as they do by the builtin that waits. The answer goes to the behaviour that reply_to() names, and has the
+// marks of that builtin's: input gave it. Of a timer it is the time, which says how long was asked for.
+void ch_outside(ChState s, Node e, Node g) {
+    if (!is_start(g.s) && g.s != "set_exit_status") { return; }
+    int told = CH_IN | CH_FROM;
+    if (g.s == "start_timer") { told = CH_IN; }
+    for (int i = 0; i < e.kids.len(); i += 1) {
+        Node arg = e.kids[i];
+        if (arg.k == N_CALL && starts_with(arg.s, "$reply$")) { continue; }
+        int bits = ch_expr(s, arg).bits;
+        ch_leaked(s, e, arg, bits);
+        if (g.s == "start_timer") { told = told | ch_kept("k", bits & CH_CARRIED); }
+    }
+    for (int i = 0; i < e.kids.len(); i += 1) {
+        if (!starts_with(e.kids[i].s, "$reply$")) { continue; }
+        if (let b = s.c.fns.get(e.kids[i].s.slice(7, e.kids[i].s.len()))) { ch_add(s, ch_var(s, b.kids[1]), told); }
+    }
 }
 
 // Fixed text that input picked, or chose to write, in e, which a stream takes as it stands.
@@ -19410,6 +19925,20 @@ void ch_streamed(ChState s, Node e, Type t, string what) {
     if ((bits & (ch_mask(t) << 3)) != 0) { ch_error(s, e, what); }
 }
 
+// Does builtin f hand what it is given to the world outside the program?
+bool ch_sink(string f) { return contains(CH_OUTSIDE, " " + f + " ") || (!ch_own_answer(f) && !is_bytes_op(f)); }
+
+// What Bytes.at(), .slice(), .len() and the like give of the bytes args[0], as ch_expr_inner() says of a string.
+int ch_of_part(ChState s, Node e, List<ChVal> args) {
+    string f = e.s;
+    int of = args[0].bits & CH_CARRIED;
+    int part = 0;
+    for (int i = 1; i < args.len(); i += 1) { part = part | (ch_summed(args[i].bits) & CH_ALL_DERIVED); }
+    if (f == "Bytes.len" || f == "ByteBuffer.len") { return of & CH_ALL_FROM; }
+    if (f == "Bytes.at" || f == "ByteBuffer.at") { return ch_made(s, e, of | part); }
+    return of | part;
+}
+
 ChVal ch_call(ChState s, Node e) {
     Checker c = s.c;
     if (let g = c.fns.get(e.s)) { return ch_val(ch_user_call(s, e, g), "r:" + e.s); }
@@ -19417,19 +19946,32 @@ ChVal ch_call(ChState s, Node e) {
     bool put = e.s == "ByteBuffer.push" || e.s == "ByteBuffer.set" || e.s == "ByteBuffer.append";
     List<ChVal> args = new List<ChVal>();
     int text = 0;
+    int digest = 0;
     for (int i = 0; i < e.kids.len(); i += 1) {
         ChVal a = ch_val(0, "");
         if (ch_builds(s, e.kids[i])) { a = ch_join(s, e.kids[i], ty_of(e.kids[i]), "", none); } else { a = ch_expr(s, e.kids[i]); }
         args.push(a);
         by = by | (a.bits & CH_IN);
+        digest = digest | (a.bits & CH_CARRIED);
+        if (ch_sink(e.s)) { ch_leaked(s, e, e.kids[i], a.bits); }
         if (ch_text(ty_of(e.kids[i]))) { text = text | a.bits; }
         if (a.ref != "" && ch_text(ch_element(ty_of(e.kids[i])))) { text = text | ch_held(s, ch_contents(s, a.ref)); }
         if (a.ref != "" && ch_collection(ty_of(e.kids[i]))) { by = by | (ch_held(s, ch_contents(s, a.ref)) & CH_IN); }
     }
-    if (put) { return ch_val(0, ""); }
+    if (put) { ch_put(s, e.kids[0], digest); return ch_val(0, ""); }
     if ((e.s == "print" || e.s == "println") && e.kids.len() == 1) { ch_streamed(s, e.kids[0], mk_type(TY_LOG), "fixed text with a control byte or a backslash is printed"); }
     if (e.s == "stdout_write" && e.kids.len() == 2) { ch_streamed(s, e.kids[1], ty_of(e.kids[1]), "fixed text is written to standard output"); }
-    if (!ch_own_answer(e.s)) { by = CH_IN; }
+    if (e.s == "hash" && by != 0) { digest = CH_DERIVED; }
+    if (e.s.len() > 9 && e.s.slice(0, 9) == "wrapping_") { digest = ch_made(s, e, digest); }
+    if (e.s == "taint_char") { digest = ch_spelt(digest); }
+    // A slow hash, with its own salt, is made to be stored.
+    if (e.s == "hash_password") { digest = 0; }
+    if (is_bytes_op(e.s) && args.len() > 0) { digest = ch_of_part(s, e, args); }
+    if (!ch_own_answer(e.s)) {
+        by = CH_IN;
+        if (!is_bytes_op(e.s) && !contains(CH_CLOCKS, " " + e.s + " ")) { digest = CH_FROM; }
+    }
+    by = by | digest;
     // Whether a handle is open, or already taken, is a note the program can leave itself.
     if (contains(CH_HOST, " " + e.s + " ")) {
         if ((ch_chosen(s) || by != 0) && e.s.slice(0, 5) == "host_") { ch_add(s, "host", CH_IN); }
@@ -19441,7 +19983,7 @@ ChVal ch_call(ChState s, Node e) {
     if (ch_collection(ty_of(e))) {
         string ref = ch_place(e);
         ch_add(s, ch_contents(s, ref), by);
-        if (ch_input_type(ch_element(ty_of(e)))) { ch_add(s, ch_contents(s, ref), CH_IN); by = CH_IN; }
+        if (ch_input_type(ch_element(ty_of(e)))) { ch_add(s, ch_contents(s, ref), CH_IN); by = by | CH_IN; }
         return ch_val(by, ref);
     }
     // A builtin that makes a text of texts hands on what they hold.
@@ -19529,11 +20071,12 @@ bool ch_constant(Node e) {
 void ch_stmt(ChState s, Node n) {
     if (n.k == N_DECL) {
         if (n.kids.len() > 0) {
-            ch_write(s, ch_var(n), ch_into(s, n.kids[0], ty_of(n), ""), ty_of(n));
+            ch_write(s, ch_var(s, n), ch_into(s, n.kids[0], ty_of(n), ""), ty_of(n));
+            ch_shared(s, ch_var(s, n), n.kids[0], ty_of(n));
             // A copy of a counter is as late as the counter. What is declared in the arm that ends the loops
             // (s.over) is made once, and what changes it there is no pass of theirs.
-            if (s.over > 0) { s.born.set(ch_var(n), s.over); }
-            if (!ch_constant(n.kids[0])) { ch_late(s, ch_var(n)); }
+            if (s.over > 0) { s.born.set(ch_var(s, n), s.over); }
+            if (!ch_constant(n.kids[0])) { ch_late(s, ch_var(s, n)); }
         }
         return;
     }
@@ -19553,17 +20096,29 @@ void ch_stmt(ChState s, Node n) {
             if (more && ch_text(tt) && ch_repeats(s) && (v.bits & (ch_mask(tt) << 3)) != 0) { ch_error(s, n.kids[1], "fixed text that input picked is joined into " + type_str(tt)); }
         }
         ChVal at = ch_expr(s, t);
-        if (n.s != "=" && n.s != "") { v.bits = v.bits | at.bits; }
+        if (more) { v.bits = v.bits | at.bits; }
+        if (more && !ch_words(tt)) { v.bits = ch_made(s, n, v.bits); }
         // Which object or element is written is part of what is written.
         int which = 0;
-        if (t.k == N_INDEX) { which = ch_expr(s, t.kids[1]).bits & CH_IN; }
-        if (t.k == N_INDEX || t.k == N_GETF) { which = which | (ch_expr(s, t.kids[0]).bits & CH_IN); }
+        if (t.k == N_INDEX) {
+            int place = ch_expr(s, t.kids[1]).bits;
+            which = place & CH_IN;
+            ch_placed(s, t.kids[0], place);
+        }
+        if (t.k == N_INDEX || t.k == N_GETF) {
+            int base = ch_expr(s, t.kids[0]).bits;
+            which = which | (base & CH_IN);
+            // A field is written in every object of its type, as far as this knows, so which one is said of them all.
+            if (t.k == N_GETF) { which = which | (base & CH_ALL_SUMS); }
+        }
         v.bits = v.bits | which;
         ch_store(s, t, n.kids[1], ty_of(t), "fixed text is joined into " + type_str(ty_of(t)));
         // Choosing to add to a text what could be added anyway picks no text: x = x + escape_log(part).
-        bool pick = which != 0 || (ch_chosen(s) && !adds);
+        bool pick = (which & CH_IN) != 0 || (ch_chosen(s) && !adds);
         if (at.ref == "" || !ch_collection(tt)) { ch_write_as(s, ch_slot(s, t), v, tt, pick); } else { ch_write_as(s, at.ref, v, tt, pick); }
-        if (t.k == N_VAR && t.binding_id > 0) { ch_late(s, ch_var(t)); }
+        if (t.k == N_INDEX) { ch_put(s, t.kids[0], v.bits); }
+        ch_share(s, t, n.kids[1]);
+        if (t.k == N_VAR && t.binding_id > 0) { ch_late(s, ch_var(s, t)); }
         return;
     }
     if (n.k == N_BREAK) { ch_leave(s, 4); return; }
@@ -19574,6 +20129,9 @@ void ch_stmt(ChState s, Node n) {
             if (let f = s.c.fns.get(s.fname)) { if (let ft = f.ty) { rt = ft; } }
             if (ch_text(rt) && ch_chosen(s)) { ch_effect(s, n.kids[0], rt, "fixed text is returned as " + type_str(rt), 0); }
             string to = "r:" + s.fname;
+            // What main() answers is the program's exit status.
+            // (A labelled number is refused there whatever it is.)
+            if (s.fname == "main" && !carries_input(ty_of(n.kids[0]))) { ch_leaked(s, n, n.kids[0], ch_expr(s, n.kids[0]).bits); }
             ch_write_as(s, to, ch_into(s, n.kids[0], rt, to), rt, ch_chosen(s) && !ch_hands_on(s, n.kids[0], to));
         }
         return;
@@ -19581,8 +20139,9 @@ void ch_stmt(ChState s, Node n) {
     if (n.k == N_IF) {
         ChVal cond = ch_expr(s, n.kids[0]);
         if (n.n == 1) {
-            ch_write(s, ch_var(n), cond, ty_of(n.kids[0]));
-            ch_late(s, ch_var(n));
+            ch_write(s, ch_var(s, n), cond, ty_of(n.kids[0]));
+            ch_shared(s, ch_var(s, n), n.kids[0], ty_of(n.kids[0]));
+            ch_late(s, ch_var(s, n));
         }
         List<Node> arms = new List<Node>();
         for (int i = 1; i < n.kids.len(); i += 1) { arms.push(n.kids[i]); }
@@ -19595,12 +20154,29 @@ void ch_stmt(ChState s, Node n) {
         for (int i = 1; i < n.kids.len(); i += 1) {
             Node cs = n.kids[i];
             for (int b = 0; b + 1 < cs.kids.len(); b += 1) {
-                string slot = "p:" + ch_named(ty_of(n.kids[0])) + "#" + int_to_str(b);
-                ChVal pv = ch_val(ch_held(s, slot) | (scr.bits & CH_IN), slot);
+                string slot = "p:" + ch_named(ty_of(n.kids[0])) + "." + cs.s + "#" + int_to_str(b);
+                int from = scr.bits & CH_FLOW;
+                // Why Seachest gave no digest is not the digest.
+                if (cs.s == "Error" && ch_seachest_answer(ty_of(n.kids[0]))) { from = from & ~CH_CARRIED; }
+                int held = ch_held(s, slot);
+                if (file_in_seachest(s.c, ch_file(s, cs))) { from = from & ~CH_CARRIED; } else if (ch_seachest_answer(ty_of(n.kids[0]))) { held = held & ~CH_CARRIED; }
+                ChVal pv = ch_val(held | from, slot);
                 ch_pick(s, cs.kids[b], scr.bits, pv.bits);
-                ch_write(s, ch_var(cs.kids[b]), pv, ty_of(cs.kids[b]));
-                ch_add(s, ch_var(cs.kids[b]), pv.bits);
-                ch_late(s, ch_var(cs.kids[b]));
+                ch_write(s, ch_var(s, cs.kids[b]), pv, ty_of(cs.kids[b]));
+                ch_add(s, ch_var(s, cs.kids[b]), pv.bits);
+                if (ch_holds(ty_of(cs.kids[b]))) {
+                    // The arm's name and the place in the enum are one collection.
+                    string arm = ch_var(s, cs.kids[b]);
+                    int put = ch_get(s, arm + "+") | ch_get(s, slot + "+");
+                    if (!ch_inside(s, cs) || !ch_seachest_answer(ty_of(n.kids[0]))) {
+                        ch_add(s, slot, ch_kept(slot, put));
+                        ch_add(s, slot + "+", ch_kept(slot, put));
+                    }
+                    ch_add(s, arm, ch_kept(arm, put));
+                    ch_add(s, arm + "+", ch_kept(arm, put));
+                    ch_add(s, "w:" + arm, ch_kept(arm, (scr.bits & CH_ALL_SUMS) | ch_get(s, "w:" + slot)));
+                }
+                ch_late(s, ch_var(s, cs.kids[b]));
             }
             if (cs.kids.len() > 0) { arms.push(cs.kids[cs.kids.len() - 1]); }
         }
@@ -19624,7 +20200,7 @@ bool ch_statement(Node n) {
 
 // The slot an assignment to t writes.
 string ch_slot(ChState s, Node t) {
-    if (t.k == N_VAR && t.binding_id > 0) { return ch_var(t); }
+    if (t.k == N_VAR && t.binding_id > 0) { return ch_var(s, t); }
     if (t.k == N_GETF) { return "f:" + ch_named(ty_of(t.kids[0])) + "." + t.s; }
     if (t.k == N_INDEX) {
         ChVal base = ch_expr(s, t.kids[0]);
@@ -19717,7 +20293,7 @@ void ch_round(ChState s, List<Node> decls, bool back) {
         if (d.k == N_CONST && d.kids.len() > 0) { ch_write(s, "c:" + d.s, ch_expr(s, d.kids[0]), ty_of(d)); }
         if ((d.k == N_FN || d.k == N_POLICY) && d.kids.len() > d.n) {
             s.fname = d.s;
-            for (int p = 0; p < d.n; p += 1) { if (ch_input_type(ty_of(d.kids[p]))) { ch_add(s, ch_var(d.kids[p]), CH_IN); } }
+            for (int p = 0; p < d.n; p += 1) { if (ch_input_type(ty_of(d.kids[p]))) { ch_add(s, ch_var(s, d.kids[p]), CH_IN); } }
             ch_stmt(s, d.kids[d.n]);
         }
         if (d.k == N_TEST && d.kids.len() > 0) {
@@ -19749,7 +20325,7 @@ void check_choices(Checker c, List<Node> decls) {
     if (c.whole_pinned) { return; }
     ChState s = new ChState{c: c, bits: new Map<int>(), rep: new Map<string>(), late: new Map<Map<int>>(),
         born: new Map<int>(), counted: new Map<int>(), cut: new Map<int>(), sites: new Map<string>(), repeated: new Map<int>(), under: new Map<int>(), fixed: new Map<int>(), constant: new Map<int>(), fname: "",
-        loops: new List<string>(), over: 0, chosen: false, rest: false, changed: true, report: false, told: new Map<int>()};
+        loops: new List<string>(), over: 0, chosen: false, rest: false, changed: true, report: false, told: new Map<int>(), vars: new List<string>(), vars_which: new List<string>(), vars_put: new List<string>()};
     s.sites.set("main", "");     // the call that starts the program
     ch_actors(s, decls);
     int rounds = 0;

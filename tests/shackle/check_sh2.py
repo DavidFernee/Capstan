@@ -383,21 +383,27 @@ def main():
         r = subprocess.run([cc] + cflags + ["-I", os.path.join(ROOT, "runtime"), c, "-o", exe, "-lm"], capture_output=True, text=True)
         if r.returncode != 0:
             sys.exit(f"sh2: {cc} failed:\n{r.stdout}{r.stderr}")
-        r = subprocess.run([exe], cwd=ROOT, input="".join(f"{k} {d.hex()}\n" for k, d in cases), capture_output=True, text=True, timeout=600)
+        # The program compares; it may not print what it computed. The last case is a wrong expectation,
+        # which it must tell from a right one.
+        wants = [reference(k, d) for k, d in cases]
+        wrong = next(i for i, w in enumerate(wants) if w is not None)
+        asked = [(k, d, w or "-") for (k, d), w in zip(cases, wants)] + [(*cases[wrong], wants[wrong] + "0")]
+        r = subprocess.run([exe], cwd=ROOT, input="".join(f"{k} {d.hex()}\n{w}\n" for k, d, w in asked), capture_output=True, text=True, timeout=600)
         if r.returncode != 0:
             sys.exit(f"sh2: driver exit {r.returncode}:\n{r.stderr[-2000:]}")
         got = r.stdout.splitlines()
+    if not got or got.pop() != "differs":
+        sys.exit("sh2: the program takes a wrong answer for the expected one")
     if len(got) != len(cases):
         sys.exit(f"sh2: {len(got)} results for {len(cases)} inputs")
     accepted = 0
-    for (kind, data), line in zip(cases, got):
-        want = reference(kind, data)
+    for (kind, data), want, line in zip(cases, wants, got):
         if want is None:
-            if not line.startswith("error: "):
+            if line != "error":
                 sys.exit(f"sh2: {kind} {data.hex()[:160]} accepted ({line[:160]!r}); the reference rejects it")
         else:
             accepted += 1
-            if line != want:
+            if line != "same":
                 sys.exit(f"sh2: {kind} {data.hex()[:160]}:\n  want {want[:300]}\n  got  {line[:300]}")
     print(f"{len(fixed)} fixed cases (one per rule), {len(rand)} random valid inputs and {len(mutants)} mutations agree with "
           f"the reference ({accepted} accepted in all): COSE ES256/ES384 keys, U2F points, DER ECDSA signatures, "

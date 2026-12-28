@@ -44,6 +44,7 @@ PRIV_JSON_TEXT  = lib/shroud/a11y.cap tools/lsp.cap lib/std/json.cap
 # json_text() modules use, which have no privilege of their own, are pinned here as their
 # dependencies: their text is fixed, and they may use those encoders no more than any program may.
 PRIV_DEPENDENCIES = lib/std/core.cap \
+                  lib/std/count.cap \
                   lib/std/collections.cap \
                   lib/std/utf8.cap \
                   lib/shroud/color.cap \
@@ -55,6 +56,7 @@ PRIV_DEPENDENCIES = lib/std/core.cap \
                   lib/shroud/layout.cap \
                   lib/shroud/paint.cap \
                   lib/shroud/path.cap \
+                  lib/shroud/picture.cap \
                   lib/shroud/raster.cap \
                   lib/shroud/text.cap \
                   lib/shroud/theme.cap \

@@ -1,0 +1,18 @@
+// expect: CWE-833
+// A behaviour that commits with locker_commit(), which waits for the disk.
+actor struct Main {
+    Locker<Books> db;
+    new () {
+        Bank b = bank_open();
+        self.db = bank_locker(b);
+    }
+    behaviour commit() {
+        LockerTxn<Books> t = locker_begin(self.db);
+        match (locker_commit(t)) {
+            case Applied(_p) {}
+            case Conflict {}
+            case Refused(_w) {}
+            case Unknown(_w) {}
+        }
+    }
+}

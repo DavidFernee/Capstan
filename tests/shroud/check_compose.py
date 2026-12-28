@@ -27,7 +27,7 @@ COMPOSE = os.environ.get("COMPOSE_FILE", "/usr/share/X11/locale/en_US.UTF-8/Comp
 def build(capstanc, cc, cflags, tmp, main, name):
     c = os.path.join(tmp, name + ".c")
     exe = os.path.join(tmp, name)
-    r = subprocess.run([capstanc, "build", "--strict", "-o", c] + LIB + [main], cwd=ROOT, capture_output=True, text=True)
+    r = subprocess.run([capstanc, "build", "--strict", "--stdlib", "lib/std", "-o", c] + LIB + [main], cwd=ROOT, capture_output=True, text=True)
     if r.returncode != 0:
         sys.exit(f"{main}: capstanc failed:\n{r.stdout}{r.stderr}")
     r = subprocess.run([cc] + cflags + ["-I", os.path.join(ROOT, "runtime"), c, "-o", exe, "-lm"], capture_output=True, text=True)
@@ -108,6 +108,14 @@ def reference(x, lines):
     return out
 
 
+def plain(line):
+    """A line of compose_dump, with the bytes of each composed text in decimal in place of escape_log()'s form of it."""
+    def text(m):
+        raw = re.sub(rb"\\(\\|x[0-9a-f]{2})", lambda e: b"\\" if e[1] == b"\\" else bytes([int(e[1][1:], 16)]), m[1].encode())
+        return "2:" + ".".join(map(str, raw))
+    return re.sub(r"2:( |[^ ]+)", text, line)
+
+
 def main():
     args = [a for a in sys.argv[1:] if a != "--update"]
     update = "--update" in sys.argv
@@ -131,7 +139,7 @@ def main():
         r = subprocess.run([exe], cwd=ROOT, input=feed, capture_output=True, text=True, timeout=300)
         if r.returncode != 0:
             sys.exit(f"compose dump: exit {r.returncode}:\n{r.stderr}")
-        got = r.stdout.splitlines()
+        got = [plain(line) for line in r.stdout.split("\n")[:-1]]
         if len(got) != len(lines):
             sys.exit(f"compose dump: {len(got)} lines for {len(lines)} inputs")
 
@@ -155,7 +163,7 @@ def main():
                          "\n".join(f"  {' '.join(hex(s) for s in seq)}: Shroud {a!r}, libxkbcommon {b!r}" for seq, a, b in bad[:15]))
             report.append(f"libxkbcommon agrees on all {len(lines)} sequences ({sum(len(s) for s in lines)} keysyms fed)")
 
-        digest = hashlib.sha256(r.stdout.encode()).hexdigest()
+        digest = hashlib.sha256("".join(line + "\n" for line in got).encode()).hexdigest()
         if update:
             with open(EXPECTED, "w") as f:
                 f.write("# SHA-256 of tests/shroud/compose_dump.cap's output for check_compose.py's input.\n")

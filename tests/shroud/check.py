@@ -111,26 +111,31 @@ def check_raster(exe, tmp):
         polys.append([(round(rng.uniform(-4, 36) * 256) / 256, round(rng.uniform(-4, 36) * 256) / 256) for _ in range(3)])
     polys.append([(0.5, 0.5), (31.5, 0.5), (31.5, 31.5), (0.5, 31.5)])
     polys.append([(10.25, 3.75), (11.0, 30.0), (10.75, 3.0)])         # a sliver
+    # What is computed from a file may only be compared (docs/SPEC.md), so the program is given the exact coverage of
+    # every pixel, in 1/256 of 1/255, and says itself whether what it draws is near enough.
     path = os.path.join(tmp, "polys.txt")
-    with open(path, "w") as f:
-        for p in polys:
-            f.write(f"{len(p)} " + " ".join(f"{round(x * 256)} {round(y * 256)}" for x, y in p) + "\n")
-    lines = run(exe, "raster", path).stdout.split("\n")
-    worst, total, count = 0, 0.0, 0
-    for k, p in enumerate(polys):
-        got = [int(v) for v in lines[k].split()]
-        for y in range(32):
-            for x in range(32):
-                want = clip(p, x, y, x + 1, y + 1) * 255
-                d = abs(got[y * 32 + x] - want)
-                worst = max(worst, d)
-                total += d
-                count += 1
-    mean = total / count
+    exact = [[round(clip(p, x, y, x + 1, y + 1) * 255 * 256) for y in range(32) for x in range(32)] for p in polys]
+
+    def compare(areas):
+        with open(path, "w") as f:
+            for p, area in zip(polys, areas):
+                f.write(f"{len(p)} " + " ".join(f"{round(x * 256)} {round(y * 256)}" for x, y in p) + "\n")
+                f.write(" ".join(map(str, area)) + "\n")
+        return run(exe, "raster", path).stdout.strip()
+
     # 16 sub-scanlines bound the vertical error by 1/32 of a pixel per edge.
-    if worst > 17 or mean > 0.25:
-        sys.exit(f"raster: coverage differs from the exact area: worst {worst:.1f}/255, mean {mean:.3f}")
-    return f"{len(polys)} polygons, {count} pixels, worst {worst:.1f}/255, mean {mean:.3f}"
+    want = f"{len(polys)} polygons, {len(polys) * 1024} pixels: at most 17/255 from the exact area, and 0.25/255 on average"
+    got = compare(exact)
+    if got != want:
+        sys.exit(f"raster: coverage differs from the exact area: {got}")
+    # The comparison is the program's, so it must notice one pixel too far off, and all of them a little off.
+    last = exact[-1]
+    one = exact[:-1] + [last[:-1] + [last[-1] + 35 * 256]]
+    if compare(one) != "a pixel is more than 17/255 from the exact area":
+        sys.exit("raster: the program does not notice one pixel with the wrong coverage")
+    if compare([[v + 256 for v in area] for area in exact]) != "more than 0.25/255 from the exact area on average":
+        sys.exit("raster: the program does not notice coverage that is a little off everywhere")
+    return got
 
 
 EXPECTED_FONTS = os.path.join(ROOT, "tests/shroud/fonts.expected")
@@ -170,12 +175,7 @@ def font_reference():
     return "\n".join(out) + "\n"
 
 
-def check_fonts(exe):
-    got = []
-    for path in FONTS:
-        got.append(f"== {path}")
-        got.extend(run(exe, "font", path).stdout.strip().split("\n"))
-    got = "\n".join(got) + "\n"
+def check_fonts(exe, tmp):
     want = open(EXPECTED_FONTS).read()
     try:
         fresh = font_reference()
@@ -183,13 +183,32 @@ def check_fonts(exe):
         fresh = None
     if fresh is not None and fresh != want:
         sys.exit("fonts: tests/shroud/fonts.expected is out of date with fontTools; regenerate it with --update-golden")
-    if got != want:
-        a, b = got.split("\n"), want.split("\n")
-        for i in range(min(len(a), len(b))):
-            if a[i] != b[i]:
-                sys.exit(f"fonts: Shroud says [{a[i]}], fontTools says [{b[i]}]")
-        sys.exit("fonts: a different number of characters")
-    n = sum(1 for line in want.split("\n") if line and line[0].isdigit())
+    parts = {}
+    for part in want.split("== ")[1:]:
+        name, lines = part.split("\n", 1)
+        parts[name] = lines
+    if sorted(parts) != sorted(FONTS):
+        sys.exit("fonts: tests/shroud/fonts.expected is not of the bundled fonts")
+    n = 0
+    for path in FONTS:
+        # The program compares each line with its own and says which differ.
+        expected = os.path.join(tmp, "font-lines.txt")
+        with open(expected, "w") as f:
+            f.write(parts[path])
+        got = run(exe, "font", path, expected).stdout.strip()
+        count = parts[path].count("\n")
+        if got != f"{count} lines agree":
+            sys.exit(f"fonts: {path}: Shroud and fontTools differ: {got}")
+        n += count - 1
+        # The comparison is the program's, so it must notice a wrong last line, and a line too few or too many.
+        head, last = parts[path][:-1].rsplit("\n", 1)
+        for lines, answer in ((f"{head}\n{last}0\n", f"line {count} differs"), (f"{head}\n", f"line {count} differs"),
+                              (f"{parts[path]}{last}\n", f"only {count} lines")):
+            with open(expected, "w") as f:
+                f.write(lines)
+            got = run(exe, "font", path, expected).stdout.strip()
+            if got != answer:
+                sys.exit(f"fonts: {path}: given wrong lines, the program says {got!r}, not {answer!r}")
     how = "fontTools, run now" if fresh is not None else "fontTools, as recorded"
     return f"{n} characters in {len(FONTS)} fonts: glyphs, advances and outlines agree with {how}"
 
@@ -203,21 +222,26 @@ def check_utf8(exe, tmp):
     for _ in range(3000):
         cases.append(bytes(rng.choice(alphabet) if rng.random() < 0.7 else rng.randrange(256) for _ in range(rng.randint(0, 12))))
     path = os.path.join(tmp, "utf8.txt")
-    with open(path, "w") as f:
-        for c in cases:
-            f.write(c.hex() + "\n")
-    lines = run(exe, "utf8", path).stdout.split("\n")
-    for i, c in enumerate(cases):
-        want = " ".join(str(ord(ch)) for ch in c.decode("utf-8", errors="replace"))
-        if lines[i] != want:
-            sys.exit(f"utf-8: {c.hex()}: Shroud gives [{lines[i]}], Python gives [{want}]")
+    lines = [c.hex() + "|" + " ".join(str(ord(ch)) for ch in c.decode("utf-8", errors="replace")) + "\n" for c in cases]
+
+    def compare(lines):
+        with open(path, "w") as f:
+            f.writelines(lines)
+        return run(exe, "utf8", path).stdout.strip()
+
+    got = compare(lines)
+    if got != f"{len(cases)} lines agree":
+        first = re.match(r"line (\d+) differs", got)
+        sys.exit(f"utf-8: {got}" + (f": {cases[int(first.group(1)) - 1].hex()}" if first else ""))
+    # The comparison is the program's, so it must notice a wrong code point.
+    if compare(lines + ["41|66\n"]) != f"line {len(cases) + 1} differs":
+        sys.exit("utf-8: the program does not notice a wrong code point")
     return f"{len(cases)} byte strings decode as Python decodes them"
 
 
 def check_png(exe, tmp):
     out = os.path.join(tmp, "scene.png")
-    dump = os.path.join(tmp, "scene.txt")
-    run(exe, "png", out, dump)
+    run(exe, "png", out)
     data = open(out, "rb").read()
     if data[:8] != b"\x89PNG\r\n\x1a\n":
         sys.exit("png: bad signature")
@@ -235,15 +259,28 @@ def check_png(exe, tmp):
         pos += 12 + n
     w, h = size
     raw = zlib.decompress(idat)
-    want = [int(v) for v in open(dump).read().split()]
+    pixels = []
     for y in range(h):
         row = raw[y * (1 + 4 * w):(y + 1) * (1 + 4 * w)]
         if row[0] != 0:
             sys.exit("png: unexpected filter")
         for x in range(w):
             r, g, b, a = row[1 + 4 * x:5 + 4 * x]
-            if (a << 24 | r << 16 | g << 8 | b) != want[y * w + x]:
-                sys.exit(f"png: pixel ({x}, {y}) differs")
+            pixels.append(a << 24 | r << 16 | g << 8 | b)
+    # The program draws the scene again and compares it with what Python reads in the file.
+    dump = os.path.join(tmp, "scene.txt")
+
+    def compare(pixels):
+        with open(dump, "w") as f:
+            f.write(" ".join(map(str, pixels)) + "\n")
+        return run(exe, "pixels", dump).stdout.strip()
+
+    got = compare(pixels)
+    if got != f"{w * h} pixels agree":
+        sys.exit(f"png: {got}")
+    # The comparison is the program's, so it must notice a wrong pixel.
+    if compare(pixels[:-1] + [pixels[-1] ^ 1]) != f"pixel {w * h - 1} differs":
+        sys.exit("png: the program does not notice a wrong pixel")
     return f"{w}x{h} image: chunks, CRCs, zlib stream and every pixel check"
 
 
@@ -439,7 +476,7 @@ def check_single_line_budget(capstanc, cc, cflags, tmp):
     r = subprocess.run(LAUNCH + [exe, source], cwd=ROOT, capture_output=True, text=True, env=env)
     if r.returncode != 0:
         sys.exit(f"single-line budget: exit {r.returncode}:\n{r.stdout}{r.stderr}")
-    if r.stdout != "32768\n65\n65\n":
+    if r.stdout != "32768\nA\nA\n":
         sys.exit(f"single-line budget: incorrect retained bytes: {r.stdout!r}")
     match = re.search(r"total_allocated=(\d+)", r.stderr)
     if not match:
@@ -548,7 +585,7 @@ def main():
             else:
                 with open(EXPECTED_FONTS, "w") as f:
                     f.write(fresh_fonts)
-        report.append("fonts: " + check_fonts(vec))
+        report.append("fonts: " + check_fonts(vec, tmp))
         report.append("utf-8: " + check_utf8(vec, tmp))
         report.append("png: " + check_png(vec, tmp))
         report.append("font table spans: " + check_table_span_rejection(vec, tmp))

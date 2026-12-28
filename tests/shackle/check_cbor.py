@@ -87,14 +87,24 @@ def build(capstanc, cc, cflags, tmp):
     return exe
 
 
-def run(exe, hexes):
-    r = subprocess.run([exe], cwd=ROOT, input="".join(h + "\n" for h in hexes), capture_output=True, text=True, timeout=600)
+def run(exe, hexes, wants):
+    """What the program answers to each item: "error: for a reason", or the expected decoding (wants, "-" for none)
+    or "differs" for another one, then " =" or " ~". The program compares; it may not print what it computed."""
+    r = subprocess.run([exe], cwd=ROOT, input="".join(f"{h}\n{w}\n" for h, w in zip(hexes, wants, strict=True)), capture_output=True, text=True, timeout=600)
     if r.returncode != 0:
         sys.exit(f"cbor: driver exit {r.returncode}:\n{r.stderr[-2000:]}")
     out = r.stdout.splitlines()
     if len(out) != len(hexes):
         sys.exit(f"cbor: {len(out)} results for {len(hexes)} inputs")
-    return out
+    return [w + o[4:] if o.startswith("same ") else o for o, w in zip(out, wants)]
+
+
+def expected(data):
+    """The reference's decoding of data, or "-" where it rejects it."""
+    try:
+        return diag(ref_decode(data))
+    except Reject:
+        return "-"
 
 
 # ---- independent reference decoder (same rules, written separately) ----------------------
@@ -295,7 +305,10 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         exe = build(capstanc, cc, cflags, tmp)
         fixed = [(h.replace(" ", ""), want, "RFC 8949 " + h[:16]) for h, want in RFC] + [(h.replace(" ", ""), want, why) for h, want, why in STRICT]
-        out = run(exe, [h for h, _, _ in fixed])
+        out = run(exe, [h for h, _, _ in fixed], [want or "-" for _, want, _ in fixed])
+        # The comparison is the program's, so it must tell a wrong decoding from a right one.
+        if run(exe, ["00", "820102", "4401020304"], ["1", "[1, 3]", "b[1.2.3]"]) != ["differs ="] * 3:
+            sys.exit("cbor: the program takes a wrong decoding for the expected one")
         for (h, want, why), got in zip(fixed, out):
             if want is None:
                 if not got.startswith("error: "):
@@ -324,20 +337,20 @@ def main():
             enc(("map", [(("int", i), ("int", i)) for i in range(MAX_PAIRS + 1)])).hex(),
         ]
         verdict = [True, False, True, False, False, True, False]
-        bout = run(exe, big)
+        bout = run(exe, big, ["-"] * len(big))
         for i, (got, ok) in enumerate(zip(bout, verdict)):
             if got.startswith("error: ") == ok:
                 sys.exit(f"cbor: budget case {i}: {got[:80]!r}")
         # Random canonical documents and mutations against the reference decoder.
         rng = random.Random(int(os.environ.get("CBOR_SEED", "8949")))
         docs = [enc(random_value(rng, 0, [40])) for _ in range(4000)]
-        out = run(exe, [d.hex() for d in docs])
+        out = run(exe, [d.hex() for d in docs], [diag(ref_decode(d)) for d in docs])
         for d, got in zip(docs, out):
             want = diag(ref_decode(d)) + " ="
             if got != want:
                 sys.exit(f"cbor: random document {d.hex()[:120]}: want {want[:200]!r}, got {got[:200]!r}")
         mutants = [mutate(rng.choice(docs), rng) for _ in range(4000)]
-        out = run(exe, [m.hex() for m in mutants])
+        out = run(exe, [m.hex() for m in mutants], [expected(m) for m in mutants])
         accepted = 0
         for m, got in zip(mutants, out):
             try:

@@ -28,7 +28,7 @@ value written here: every expected outcome is the build's.
 5. Locations: for a file named with a directory, what each route prints today (the C build its
    basename, the driver and the native build the path as given), recorded, not reconciled.
 
-Run: python3 -I tests/test_ccam_m_strings.py (after make; it needs build/capstanc,
+Run: python3 -I tests/test_ccam_m_strings.py (after make; it needs build/capstanc-test,
 build/ccam_pins.cap and build/ccam_modules.cap).
 """
 import concurrent.futures
@@ -42,7 +42,9 @@ import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CAPSTANC = os.path.join(ROOT, "build", "capstanc")
+# The evaluators print what a program computes from its input, which only the test compiler lets them do
+# (docs/SPEC.md, "What is computed from input may only be compared").
+CAPSTANC = os.path.join(ROOT, "build", "capstanc-test")
 CAPSTAN = os.path.join(ROOT, "bin", "capstan")
 LAUNCH = [sys.executable, "-I", "-S", os.path.join(ROOT, "bin", "capstan-launch")]
 CC = os.environ.get("CC", "cc")
@@ -91,7 +93,7 @@ def fail(msg):
 
 def build_driver(out, lowering):
     files = [os.path.join(ROOT, f) for f in FRONT] + [lowering] + [os.path.join(ROOT, f) for f in REST]
-    r = subprocess.run([CAPSTANC, "build", "-o", out + ".c", "--stdlib", os.path.join(ROOT, "lib", "std")] + files,
+    r = subprocess.run([CAPSTANC, "build", "--privileged-tests", "-o", out + ".c", "--stdlib", os.path.join(ROOT, "lib", "std")] + files,
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False)
     if r.returncode != 0:
         return "capstanc: " + r.stdout[-3000:]

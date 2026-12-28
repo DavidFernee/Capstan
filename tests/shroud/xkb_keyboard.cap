@@ -261,7 +261,10 @@ int main() {
     // ---- wl_keyboard frames ----------------------------------------------------------
     Keyboard w = keyboard_new(table);
     List<Event> wev = new List<Event>();
-    expect(t, wl_event(w, KBD_WL_KEYMAP, words2(1, us_text.len() + 1), wev) && w.keymap_size == us_text.len() + 1, "keymap event records the size");
+    // The size is the test's own number, for what is computed from a file's text may not be written to a wire.
+    int us_size = 65080;
+    expect(t, us_text.len() == us_size, "the US keymap has the size the test says");
+    expect(t, wl_event(w, KBD_WL_KEYMAP, words2(1, us_size + 1), wev) && w.keymap_size == us_size + 1, "keymap event records the size");
     expect(t, !wl_event(w, KBD_WL_KEYMAP, words2(1, 0), wev) && w.keymap_size == -1, "zero-size keymap rejected");
     expect(t, !wl_event(w, KBD_WL_KEYMAP, words2(2, 100), wev), "unknown keymap format rejected");
     expect(t, !wl_event(w, KBD_WL_KEYMAP, words2(1, XKB_MAX_KEYMAP_BYTES + 2), wev), "over-budget keymap size rejected");

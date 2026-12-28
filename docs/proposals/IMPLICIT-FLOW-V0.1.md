@@ -423,7 +423,44 @@ Recorded in `docs/architecture/DECISIONS-2026-12-13.md` (#1094), after the adver
   R4 governs what is written under it. No validator is exempt. This closes
   `validate_ident(part) == "lt"` and `escape_json(part) == "\\u003c"` inside a loop over the
   input's parts, which R4 alone did not see (found by the adversarial work on #1110), and it
-  carries decision 14b and 14c (an unkeyed digest of marked data is compare-only).
+  carries decision 14b and 14c (an unkeyed digest of marked data is compare-only). The checker
+  enforces 14b in the full wording of 14 December, as David chose on 27 December 2026: everything
+  derived by arithmetic, a byte's value or a digest (docs/SPEC.md, "What is computed from input
+  may only be compared").
+  - *Order counts as a comparison* (recorded for review). R2 of CCAM-V02-M-AMENDMENT-1 names equality, and
+    CCAM-V02-LABEL-STEP section 4 would refuse `<` on a derived value because an order reveals more. In the
+    source it is allowed: `(h & 1) == 1` tells by equality what `h >= n` tells by order, so refusing it would
+    stop ordinary limit checks (`used + n > limit`) and protect nothing.
+  - *A validator or escaper takes a derived value, and what it gives is still derived*, where R1 has it refuse
+    the operand. The digest reaches the outside in neither case.
+  - *A derived place or key makes the answer derived* (recorded for review). Looking a computed digit up in "0123456789",
+    in a list or in a map gives that digit back as the program's own text. It holds for text that input gave too, for
+    the digits may be joined to it. The cost: a record that is kept under the plain digest of a token can be found but
+    not shown; `seachest_cmac()` makes a key that has no such mark.
+  - *A letter put back is input* (recorded for review). `taint_char(text_byte(t, i))` is a letter of `t` again. Without
+    this a program could show nothing that had once been a list of bytes, such as what it had encrypted and opened: Bosun's Locker
+    could never have shown a row. The checker keeps a mark of its own for such a number (`CH_BYTE`), which
+    `taint_char()` turns back and everything else turns into a sum.
+  - *What a program opens is derived if it seals a sum anywhere* (recorded for review). Otherwise sealing a digest and
+    opening it again would have taken its mark off. If it seals input, what it opens is input still, so a sum
+    made of that is derived.
+  - *What is written through a picked record or collection is derived* (recorded for review). `cells[d].n = 1` marks the
+    field in every record of the type, since fields have one mark for the program. A length stays unmarked.
+  - *All maps of one type share the marks of their keys* (recorded for review), so that a map is followed under every
+    name, at the price of a mark too many where one of two such maps has a derived key.
+  - *The drawing library computes* (David, 27 December 2026: "Everything, but allow drawing"). The files of
+    lib/shroud that the compiler pins compute with input without deriving; what they hand to a program that is
+    none of them is derived, except the functions and records that `CH_PARSERS` and `CH_RECORDS` in the checker
+    name. A value that is derived already stays so inside them, so a digest cannot be drawn.
+  - *The counting type* (David, 27 December 2026: "Add a counting type"). `lib/std/count.cap`, pinned the same way,
+    adds and takes away, and its text may leave the program. It has no other arithmetic, and a `Count` made of a
+    derived value is derived. Accepted with it: a determined author can build a scramble of numbers, though not of
+    letters, from many additions, comparisons and moves of decimal digits.
+  - *Actors* (recorded for review). A message is followed as a call of the behaviour that handles it. What a `start_`
+    function or `set_exit_status()` is given has left the program, and what `reply_to()` is answered with has the marks
+    that the waiting builtin's answer has. The time is unmarked, but for the answer of a timer that input set.
+  - *Open*: a value rebuilt from such yes-or-no answers (limit 1 of section 6.4), even by counting up to it in a
+    loop, and the length of a text cut at a computed place.
 - **Unmarking needs a whole pinned program** (recorded for review, narrowing decision 10):
   `unmark()` is allowed only when every file of the program is in the pinned set, in practice the
   compiler building itself, whose pins are computed from its own sources when it is built. Any

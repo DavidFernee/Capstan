@@ -129,35 +129,41 @@ class ExecutionFailed(AssertionError):
 class Mismatch(AssertionError):
     """The program ran cleanly but its records or event traces differ from the model's."""
 
-def run(binary, groups, steps, seed, timeout, launch=(), log=print):
-    """Runs binary (through the launcher words in launch, if any) and compares it with the model.
+def lines(records):
+    """What the program reads: each group's events (exhaustive groups only), then its record."""
+    out = []
+    for record, events in records:
+        out += ["E " + " ".join(map(str, e)) for e in events]
+        out.append(" ".join(map(str, record)))
+    return "".join(line + "\n" for line in out)
 
-    Raises ExecutionFailed or Mismatch (both AssertionError) on any difference."""
-    started = time.monotonic()
+def answers(binary, groups, steps, seed, records, timeout, launch=()):
+    """The program's answer to each of these records, "same", "events differ" or "counts differ".
+
+    The program compares: what it computes from its command line it may not print."""
     p = subprocess.run([*launch, binary, str(groups), str(steps), str(seed)], text=True,
-                       capture_output=True, timeout=timeout)
-    elapsed = time.monotonic() - started
+                       input=lines(records), capture_output=True, timeout=timeout)
     if p.returncode or p.stderr:
         tail = p.stdout.splitlines()[-1:] or [""]
         raise ExecutionFailed(f"execution failed ({p.returncode}): stderr={p.stderr[:1000]!r} "
                               f"last stdout line={tail[0][:200]!r}", p.returncode, p.stdout, p.stderr)
-    actual, trace, traces = [], [], []
-    for line in p.stdout.splitlines():
-        if line.startswith("E "):
-            trace.append(tuple(map(int, line.split()[1:])))
-        else:
-            actual.append(tuple(map(int, line.split())))
-            traces.append(trace)
-            trace = []
-    if trace:
-        raise Mismatch("trailing events without group summary")
-    if len(actual) != groups:
-        raise Mismatch(f"expected {groups} group records, got {len(actual)}")
-    for a, got_trace, (e, want_trace) in zip(actual, traces, expected(groups, steps, seed)):
-        if a != e:
-            raise Mismatch(f"group {e[0]} mismatch: actual={a} expected={e}")
-        if got_trace != want_trace:
-            raise Mismatch(f"group {e[0]} exact event trace differs")
+    got = [line.split(" ", 1) for line in p.stdout.splitlines()]
+    if [g[0] for g in got] != [str(g) for g in range(groups)]:
+        raise Mismatch(f"expected an answer for each of {groups} groups, got {len(got)}")
+    return [g[1] for g in got]
+
+def run(binary, groups, steps, seed, timeout, launch=(), log=print):
+    """Runs binary (through the launcher words in launch, if any) and compares it with the model.
+
+    Raises ExecutionFailed or Mismatch (both AssertionError) on any difference."""
+    records = list(expected(groups, steps, seed))
+    started = time.monotonic()
+    got = answers(binary, groups, steps, seed, records, timeout, launch)
+    elapsed = time.monotonic() - started
+    for group, answer in enumerate(got):
+        if answer != "same":
+            raise Mismatch(f"group {group}: {answer}")
+    actual = [record for record, _events in records]
     sums = [sum(row[i] for row in actual) for i in range(1, 10)]
     names = "submitted admitted full delivered dropped cancelled refused accepted denied".split()
     log(f"PASS groups={groups} steps={steps} seed={seed} elapsed={elapsed:.3f}s")

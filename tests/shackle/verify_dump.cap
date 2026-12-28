@@ -4,7 +4,9 @@
 //   reg <uv> <challenge> <response>
 //   get <uv> <discoverable> <challenge> <response> <credential>...
 // with fields in hex (<uv> 2: UV required and only ES256 offered), and each credential as id:cosekey:signcount:be:userhandle
-// (hex, hex, decimal, 0 or 1, hex). The output is "ok ..." or "reject <step>".
+// (hex, hex, decimal, 0 or 1, hex). A line with the expected answer follows each. The output is
+// "same" for the expected "ok ...", "ok ..." without the values for another, or "reject <step>".
+// (Decoding hex is arithmetic on input, and what is computed from input may only be compared.)
 
 Tainted int hexv(Tainted int c) {
     if (c >= 48 && c <= 57) { return c - 48; }
@@ -83,6 +85,12 @@ int main() {
         } else {
             break;
         }
+        Tainted want = taint("");
+        if (let got = read_line(1048576)) {
+            want = got;
+        } else {
+            return 2;
+        }
         List<Tainted int> f = cuts(line, 0, line.len(), 32);
         if (f.len() < 5) { return 2; }
         // <uv> is 0 or 1; 2 means UV required with only ES256 offered.
@@ -101,7 +109,11 @@ int main() {
         if (text_part(line, k, k + 3) == "reg") {
             RegistrationOutcome r = verify_registration(p, unhex(line, f[2], f[3] - 1), uv, offered, unhex(line, f[3], f[4] - 1));
             if (r.ok) {
-                println("ok " + r.attestation + " cred=" + bl(r.credential_id) + " alg=" + int_to_str(r.key.alg) + " count=" + int_to_str(r.sign_count) + " flags=" + int_to_str(r.flags));
+                if ("ok " + r.attestation + " cred=" + bl(r.credential_id) + " alg=" + int_to_str(r.key.alg) + " count=" + int_to_str(r.sign_count) + " flags=" + int_to_str(r.flags) == want) {
+                    println("same");
+                } else {
+                    println("ok " + r.attestation);
+                }
             } else {
                 println("reject " + r.step);
             }
@@ -113,7 +125,11 @@ int main() {
             }
             AssertionOutcome r2 = verify_assertion(p, unhex(line, f[3], f[4] - 1), uv, disc, creds, unhex(line, f[4], f[5] - 1));
             if (r2.ok) {
-                println("ok credential=" + int_to_str(r2.credential) + " count=" + int_to_str(r2.sign_count));
+                if ("ok credential=" + int_to_str(r2.credential) + " count=" + int_to_str(r2.sign_count) == want) {
+                    println("same");
+                } else {
+                    println("ok credential=" + int_to_str(r2.credential));
+                }
             } else if (r2.possibly_cloned) {
                 println("reject " + r2.step + " cloned=" + int_to_str(r2.credential));
             } else {

@@ -1,52 +1,74 @@
 // Purser | shipboard stores, single operator edition
 import std "csv";
+import std "count";
 import std "text";
-struct Stock {string title; string unit; string room; int qty; int floor; int target; int due; int refno; bool counted;}
-struct Entry {int item; int kind; int qty; int prior; int after;int refno;int pending;}
+struct Stock {string title; string unit; string room; Count qty; int floor; int target; Count due; int refno; bool counted;}
+struct Entry {int item; int kind; Count qty; Count prior; Count after;int refno;Count pending;}
 struct Book {List<Stock> items; List<Entry> entries; string journal;}
+// Stock is read from the journal, added to, saved and shown. What a program computes from input itself may
+// only be compared, so every quantity here is a Count, whose sums lib/std/count.cap does.
+const int MOST=9999;
+Count units(int n){if(let c=count_of(n)){return c;}return count_zero();}
+bool some(Count c){return count_at_least(c,1);}
+bool holds(Count c,int n){return count_equal(c,units(n));}
+bool low(Stock s){return !count_at_least(s.qty,s.floor+1);}
 Book manifest(){
  Book b=new Book{items:new List<Stock>(),entries:new List<Entry>(),journal:"PS01"};
- b.items.push(new Stock{due:0,refno:0,counted:false,title:"Drinking water",unit:"L",room:"Galley",qty:480,floor:200,target:600});
- b.items.push(new Stock{due:0,refno:0,counted:false,title:"Rice",unit:"kg",room:"Dry store",qty:12,floor:15,target:60});
- b.items.push(new Stock{due:0,refno:0,counted:false,title:"Rolled oats",unit:"kg",room:"Dry store",qty:28,floor:10,target:40});
- b.items.push(new Stock{due:0,refno:0,counted:false,title:"Coffee",unit:"kg",room:"Galley",qty:4,floor:5,target:20});
- b.items.push(new Stock{due:0,refno:0,counted:false,title:"Tinned beans",unit:"tins",room:"Dry store",qty:96,floor:24,target:120});
- b.items.push(new Stock{due:0,refno:0,counted:false,title:"Hand soap",unit:"bars",room:"Laundry",qty:32,floor:12,target:48});
- b.items.push(new Stock{due:0,refno:0,counted:false,title:"Bath towels",unit:"each",room:"Linen",qty:16,floor:16,target:36});
- b.items.push(new Stock{due:0,refno:0,counted:false,title:"Bed sheets",unit:"each",room:"Linen",qty:48,floor:20,target:60});
+ b.items.push(new Stock{due:count_zero(),refno:0,counted:false,title:"Drinking water",unit:"L",room:"Galley",qty:units(480),floor:200,target:600});
+ b.items.push(new Stock{due:count_zero(),refno:0,counted:false,title:"Rice",unit:"kg",room:"Dry store",qty:units(12),floor:15,target:60});
+ b.items.push(new Stock{due:count_zero(),refno:0,counted:false,title:"Rolled oats",unit:"kg",room:"Dry store",qty:units(28),floor:10,target:40});
+ b.items.push(new Stock{due:count_zero(),refno:0,counted:false,title:"Coffee",unit:"kg",room:"Galley",qty:units(4),floor:5,target:20});
+ b.items.push(new Stock{due:count_zero(),refno:0,counted:false,title:"Tinned beans",unit:"tins",room:"Dry store",qty:units(96),floor:24,target:120});
+ b.items.push(new Stock{due:count_zero(),refno:0,counted:false,title:"Hand soap",unit:"bars",room:"Laundry",qty:units(32),floor:12,target:48});
+ b.items.push(new Stock{due:count_zero(),refno:0,counted:false,title:"Bath towels",unit:"each",room:"Linen",qty:units(16),floor:16,target:36});
+ b.items.push(new Stock{due:count_zero(),refno:0,counted:false,title:"Bed sheets",unit:"each",room:"Linen",qty:units(48),floor:20,target:60});
  return b;
 }
-int balance(int prior,int kind,int q){
- if(q<0 || q>9999 || (kind!=2 && q==0)){return -1;}
- if(kind==0 && prior+q<=9999){return prior+q;}
- if(kind==1 && q<=prior){return prior-q;}
+Count? balance(Count prior,int kind,Count q){
+ if(count_at_least(q,MOST+1) || (kind!=2 && !some(q))){return none;}
+ if(kind==0){
+  if(let sum=count_add(prior,q)){if(!count_at_least(sum,MOST+1)){return sum;}}
+  return none;
+ }
+ if(kind==1){return count_take(prior,q);}
  if(kind==2){return q;}
- return -1;
+ return none;
 }
-int check_digit(int item,int kind,int q,int seq){
- return (item*3+kind*7+q%10+q/10%10*3+q/100%10*7+q/1000*9+seq)%10;
+// The check digit is a sum over input, so it is only compared: with the digit a record has, or with each
+// digit in turn to find the one to write. It is for accidental errors only.
+bool check_digit_is(int item,int kind,string four,int seq,int k){
+ int sum=item*3+kind*7+(four.at(3)-48)+(four.at(2)-48)*3+(four.at(1)-48)*7+(four.at(0)-48)*9+seq;
+ return sum%10==k;
 }
-string record_text(int item,int kind,int q,int seq){
- int a=q/1000;int b=q/100%10;int c=q/10%10;int d=q%10;
- int k=check_digit(item,kind,q,seq);
- return $"{item}{kind}{a}{b}{c}{d}{k}|";
+string record_text(int item,int kind,Count q,int seq){
+ if(let four=count_padded(q,4)){
+  for(int k=0;k<10;k+=1){
+   if(check_digit_is(item,kind,four,seq,k)){return $"{item}{kind}{four}{k}|";}
+  }
+ }
+ return "";
 }
 // Requests affect only the open balance until delivery is posted.
-int need(Stock s){return int_max(0,s.target-s.qty-s.due);}
-int preview_qty(Stock s,int kind,int q){
+Count need(Stock s){
+ if(let short=count_take(units(s.target),s.qty)){
+  if(let more=count_take(short,s.due)){return more;}
+ }
+ return count_zero();
+}
+Count? preview_qty(Stock s,int kind,Count q){
  if(kind<3){
-  if(kind==0 && s.due>0){return -1;}
+  if(kind==0 && some(s.due)){return none;}
   return balance(s.qty,kind,q);
  }
- if(q<1 || q>9999){return -1;}
- if(kind==3 && s.due==0 && q<=need(s)){return s.qty;}
- if(kind==4 && q<=s.due){return balance(s.qty,0,q);}
- if(kind==5 && q<=s.due){return s.qty;}
- return -1;
+ if(!some(q) || count_at_least(q,MOST+1)){return none;}
+ if(kind==3 && !some(s.due) && !count_below(need(s),q)){return s.qty;}
+ if(kind==4 && !count_below(s.due,q)){return balance(s.qty,0,q);}
+ if(kind==5 && !count_below(s.due,q)){return s.qty;}
+ return none;
 }
-int pending_after(Stock s,int kind,int q){
+Count pending_after(Stock s,int kind,Count q){
  if(kind==3){return q;}
- if(kind==4 || kind==5){return s.due-q;}
+ if(kind==4 || kind==5){if(let left=count_take(s.due,q)){return left;}return count_zero();}
  return s.due;
 }
 // Detect sequential stale edits. Still requires one writer per folder.
@@ -57,27 +79,45 @@ bool journal_matches(Directory dir,string expected){
  }
  return expected.len()==4 && dir_error(dir)==-21;
 }
-bool post(Book b,Directory store,int id,int kind,int q,bool save){
+bool post(Book b,Directory store,int id,int kind,Count q,bool save){
  int n=b.entries.len();
  if(id<0 || id>=b.items.len() || n>=2000){return false;}
  Stock s=b.items[id];
- int after=preview_qty(s,kind,q);
- if(after<0){return false;}
- string rec=record_text(id,kind,q,n);
- if(save && !journal_matches(store,b.journal)){return false;}
- if(save && dir_write_log(store,"purser.log",escape_log(b.journal+rec))!=0){return false;}
- int ref=s.refno;if(kind==3){ref=n+1;}
- s.due=pending_after(s,kind,q);s.refno=ref;
- if(s.due==0){s.refno=0;}
- b.entries.push(new Entry{refno:ref,pending:s.due,item:id,kind:kind,qty:q,prior:s.qty,after:after});
- s.qty=after;b.journal=b.journal+rec;
- return true;
+ if(let after=preview_qty(s,kind,q)){
+  string rec=record_text(id,kind,q,n);
+  if(rec==""){return false;}
+  if(save && !journal_matches(store,b.journal)){return false;}
+  if(save && dir_write_log(store,"purser.log",escape_log(b.journal+rec))!=0){return false;}
+  int ref=s.refno;if(kind==3){ref=n+1;}
+  s.due=pending_after(s,kind,q);s.refno=ref;
+  if(!some(s.due)){s.refno=0;}
+  b.entries.push(new Entry{refno:ref,pending:s.due,item:id,kind:kind,qty:q,prior:s.qty,after:after});
+  s.qty=after;b.journal=b.journal+rec;
+  return true;
+ }
+ return false;
 }
-// The seven digits of a record, leading zeros and all: with the prefix put in front they are one
-// number from base to base+9999999, so the range check is also the check on the length.
-int? record_number(Tainted prefix,Tainted part,int base){
- if(let v=validate_range(prefix+part,base,base+9999999)){return v-base;}
+// The four digits of a quantity, leading zeros and all: with a 1 put in front they are a number from 10000 to 19999.
+Count? four_digits(Tainted part){
+ if(let n=count_read(taint("1")+part,10000,19999)){return count_take(n,units(10000));}
  return none;
+}
+// One record: item, action, four digits of quantity, check digit.
+bool replay_record(Book b,Directory dir,Tainted record){
+ if(record.len()!=7){return false;}
+ if(let id=validate_range(text_part(record,0,1),0,9)){
+  if(let kind=validate_range(text_part(record,1,2),0,9)){
+   if(let q=four_digits(text_part(record,2,6))){
+    if(let k=validate_range(text_part(record,6,7),0,9)){
+     if(let four=count_padded(q,4)){
+      if(!check_digit_is(id,kind,four,b.entries.len(),k)){return false;}
+      return post(b,dir,id,kind,q,false);
+     }
+    }
+   }
+  }
+ }
+ return false;
 }
 // The journal is "PS01", then records of seven digits, each ended by "|".
 bool replay(Book b,Directory dir,Tainted raw){
@@ -88,14 +128,12 @@ bool replay(Book b,Directory dir,Tainted raw){
    if(parts.len()==1){return parts[0]=="01";}
    if(parts[parts.len()-1]!=""){return false;}
    for(int j=0;j<parts.len()-1;j+=1){
-    int num=-1;
+    Tainted record=parts[j];
     if(j==0){
-     if(let v=record_number(taint("1"),parts[j],1010000000)){num=v;}
-    }else if(let v=record_number(taint("1"),parts[j],10000000)){num=v;}
-    if(num<0){return false;}
-    int id=num/1000000;int kind=num/100000%10;int q=num/10%10000;
-    if(check_digit(id,kind,q,b.entries.len())!=num%10){return false;}
-    if(!post(b,dir,id,kind,q,false)){return false;}
+     if(text_part(record,0,2)!="01"){return false;}
+     record=text_part(record,2,record.len());
+    }
+    if(!replay_record(b,dir,record)){return false;}
    }
    return true;
   }
@@ -108,11 +146,11 @@ bool restore(Book b,Directory dir){
 }
 int low_count(Book b){
  int n=0;
- for(int i=0;i<b.items.len();i+=1){if(b.items[i].qty<=b.items[i].floor){n+=1;}}
+ for(int i=0;i<b.items.len();i+=1){if(low(b.items[i])){n+=1;}}
  return n;
 }
 
-struct Desk {Pixmap pm;Canvas c;Font regular;Font bold;Book book;int tab;int picked;int mode;int amount;int offset;bool review;string note;}
+struct Desk {Pixmap pm;Canvas c;Font regular;Font bold;Book book;int tab;int picked;int mode;Count amount;bool blank;int offset;bool review;string note;}
 const int DEEP=0x102C42;
 const int SEA=0x086965;
 const int WHITE=0xFFFFFF;
@@ -126,8 +164,7 @@ void panel(Desk a,int x,int y,int w,int h,int r,int col){
 }
 void type_at(Desk a,int x,int y,int size,string msg,int col,bool bold){
  Font f=a.regular;if(bold){f=a.bold;}
- List<Tainted int> cp=text_codepoints(msg);
- Tainted int _w=draw_glyphs(a.c,f,fx(size),cp,0,cp.len(),fx(x),fx(y),hex_rgb(col));
+ draw_text(a.c,f,fx(size),msg,fx(x),fx(y),hex_rgb(col));
 }
 void caption(Desk a,int x,int y,string msg){type_at(a,x,y,13,msg,MUTED,true);}
 void control_box(Desk a,int x,int y,int w,string msg,bool active){
@@ -139,21 +176,26 @@ string tab_name(int k){if(k==0){return "Inventory";}if(k==1){return "Requests";}
 int work_mode(Desk a){
  if(a.tab==3){return 2;}
  if(a.tab!=1 || a.picked<0){return 0;}
- if(a.book.items[a.picked].due>0){return 4;}
+ if(some(a.book.items[a.picked].due)){return 4;}
  return 3;
 }
-int initial_amount(Desk a){
- if(a.tab==3){return -1;}
+Count initial_amount(Desk a){
  if(a.mode==3){return need(a.book.items[a.picked]);}
  if(a.mode==4){return a.book.items[a.picked].due;}
- return 1;
+ return units(1);
+}
+// The work a line starts with. A stocktake starts with nothing entered.
+void start_line(Desk a){a.mode=work_mode(a);a.blank=a.tab==3;a.amount=initial_amount(a);}
+Count? next_qty(Desk a){
+ if(a.blank){return none;}
+ return preview_qty(a.book.items[a.picked],a.mode,a.amount);
 }
 int progress_count(Desk a){
  int value=0;
  for(int i=0;i<a.book.items.len();i+=1){
   Stock t=a.book.items[i];
   if(a.tab==3 && t.counted){value+=1;}
-  if(a.tab!=3 && t.due>0){value+=1;}
+  if(a.tab!=3 && some(t.due)){value+=1;}
  }
  return value;
 }
@@ -161,7 +203,7 @@ int visible_item(Desk a,int row){
  if(a.tab!=1){return row;}
  int p=0;
  for(int j=0;j<a.book.items.len();j+=1){
-  Stock s=a.book.items[j];if(s.qty>s.floor && s.due==0){continue;}
+  Stock s=a.book.items[j];if(!low(s) && !some(s.due)){continue;}
   if(p==row){return j;}p+=1;
  }
  return -1;
@@ -179,10 +221,10 @@ void journal_view(Desk a){
   type_at(a,61,y,16,$"#{p+1}",MUTED,false);
   type_at(a,192,y,16,s.title,DEEP,true);
   type_at(a,476,y,16,operation(m.kind),SEA,true);
-  type_at(a,655,y,16,$"{m.qty} {s.unit}",DEEP,false);
-  type_at(a,853,y,16,int_to_str(m.prior),MUTED,false);
-  type_at(a,997,y,16,int_to_str(m.after),DEEP,true);
-  type_at(a,1090,y,16,int_to_str(m.pending),SEA,true);
+  type_at(a,655,y,16,count_text(m.qty)+$" {s.unit}",DEEP,false);
+  type_at(a,853,y,16,count_text(m.prior),MUTED,false);
+  type_at(a,997,y,16,count_text(m.after),DEEP,true);
+  type_at(a,1090,y,16,count_text(m.pending),SEA,true);
   if(m.refno>0){type_at(a,558,y,13,$"R{m.refno}",MUTED,false);}
  }
  if(a.offset>0){control_box(a,60,693,120,"Newer",false);}
@@ -195,8 +237,8 @@ bool export_view(Desk a,Directory dir){
   for(int i=0;i<b.entries.len();i+=1){
    Entry e=b.entries[i];Stock s=b.items[e.item];
    List<string> cells=new List<string>();
-   cells.push(int_to_str(i+1));cells.push(s.title);cells.push(operation(e.kind));cells.push(int_to_str(e.qty));cells.push(s.unit);
-   cells.push(int_to_str(e.prior));cells.push(int_to_str(e.after));cells.push(int_to_str(e.refno));cells.push(int_to_str(e.pending));
+   cells.push(int_to_str(i+1));cells.push(s.title);cells.push(operation(e.kind));cells.push(count_text(e.qty));cells.push(s.unit);
+   cells.push(count_text(e.prior));cells.push(count_text(e.after));cells.push(int_to_str(e.refno));cells.push(count_text(e.pending));
    ledger+=csv_row_text(cells);
   }
   return dir_write_csv(dir,"journal.csv",ledger)==0;
@@ -204,15 +246,27 @@ bool export_view(Desk a,Directory dir){
  CsvText rows="Item,Location,Unit,On hand,Minimum,Target,Outstanding,Net shortfall,Request ID,Counted this session\n";
  for(int j=0;j<b.items.len();j+=1){
   Stock t=b.items[j];
-  if(a.tab==1 && t.qty>t.floor && t.due==0){continue;}
+  if(a.tab==1 && !low(t) && !some(t.due)){continue;}
   List<string> cells=new List<string>();
-  cells.push(t.title);cells.push(t.room);cells.push(t.unit);cells.push(int_to_str(t.qty));cells.push(int_to_str(t.floor));
-  cells.push(int_to_str(t.target));cells.push(int_to_str(t.due));cells.push(int_to_str(need(t)));cells.push(int_to_str(t.refno));cells.push(to_text(t.counted));
+  cells.push(t.title);cells.push(t.room);cells.push(t.unit);cells.push(count_text(t.qty));cells.push(int_to_str(t.floor));
+  cells.push(int_to_str(t.target));cells.push(count_text(t.due));cells.push(count_text(need(t)));cells.push(int_to_str(t.refno));cells.push(to_text(t.counted));
   rows+=csv_row_text(cells);
  }
  if(a.tab==1){return dir_write_csv(dir,"requests.csv",rows)==0;}
  if(a.tab==3){return dir_write_csv(dir,"stocktake.csv",rows)==0;}
  return dir_write_csv(dir,"inventory.csv",rows)==0;
+}
+// How far a count is from what was expected, with its sign.
+string variance(Count was,Count found){
+ if(let more=count_take(found,was)){return count_text(more);}
+ if(let fewer=count_take(was,found)){return "-"+count_text(fewer);}
+ return "";
+}
+// How full a line is, in hundredths of its target, up to 100: found by comparing.
+int level_of(Stock s){
+ int level=0;
+ for(int k=1;k<=100;k+=1){if(count_at_least(s.qty,(k*s.target+99)/100)){level=k;}}
+ return level;
 }
 void paint_desk(Desk a){
  Book b=a.book;int n=low_count(b);int total=b.entries.len();
@@ -250,21 +304,20 @@ void paint_desk(Desk a){
   panel(a,53,y-36,675,1,0,PALE);
   if(id==a.picked){panel(a,44,y-34,696,55,7,FOAM);panel(a,44,y-29,4,45,2,SEA);}
   type_at(a,59,y,16,s.title,DEEP,true);type_at(a,255,y,15,s.room,MUTED,false);
-  type_at(a,383,y,16,$"{s.qty} {s.unit}",DEEP,true);type_at(a,505,y,16,int_to_str(s.floor),MUTED,false);
-  int level=int_min(100,s.qty*100/s.target);
-  int tint=SEA;if(s.qty<=s.floor){tint=0xDD8A34;}
+  type_at(a,383,y,16,count_text(s.qty)+$" {s.unit}",DEEP,true);type_at(a,505,y,16,int_to_str(s.floor),MUTED,false);
+  int level=level_of(s);
+  int tint=SEA;if(low(s)){tint=0xDD8A34;}
   panel(a,383,y+10,91,4,2,0xCFDCE3);
   if(level>1){panel(a,383,y+10,91*level/100,4,2,tint);}
   if(a.tab==1){
-   int more=need(s);
-   type_at(a,588,y,16,$"{s.due} / {more}",SEA,true);
+   type_at(a,588,y,16,count_text(s.due)+" / "+count_text(need(s)),SEA,true);
   }
   else if(a.tab==3){
    if(s.counted){type_at(a,596,y,14,"Counted",SEA,true);}
    else{type_at(a,596,y,14,"To count",AMBER,true);}
   }
-  else if(s.due>0){type_at(a,590,y,14,$"R{s.refno}   Open",SEA,true);}
-  else if(s.qty<=s.floor){panel(a,580,y-23,127,33,16,HONEY);type_at(a,596,y,14,"Replenish",AMBER,true);}
+  else if(some(s.due)){type_at(a,590,y,14,$"R{s.refno}   Open",SEA,true);}
+  else if(low(s)){panel(a,580,y-23,127,33,16,HONEY);type_at(a,596,y,14,"Replenish",AMBER,true);}
   else{type_at(a,596,y,14,"In stock",SEA,true);}
  }
  if(a.tab==1 && n==0 && progress_count(a)==0){type_at(a,60,312,17,"All stock lines are above minimum.",SEA,true);}
@@ -273,20 +326,23 @@ void paint_desk(Desk a){
   type_at(a,800,270,21,"No receipts due",DEEP,true);type_at(a,800,313,15,a.note,SEA,true);return;
  }
  Stock item=b.items[a.picked];
- if(a.tab==1 && item.due>0){caption(a,800,249,$"R{item.refno}    /    {item.due} {item.unit} OUTSTANDING");}
+ if(a.tab==1 && some(item.due)){caption(a,800,249,$"R{item.refno}    /    "+count_text(item.due)+$" {item.unit} OUTSTANDING");}
  else if(a.tab==1){caption(a,800,249,"LOCAL REQUEST   /   UNSENT");}
  else if(a.tab==3){caption(a,800,249,"COUNT THIS SESSION");}
  else{caption(a,800,249,"STORE TRANSACTION");}
  type_at(a,800,292,26,item.title,DEEP,true);
  type_at(a,800,327,16,$"Minimum {item.floor}    /    Target {item.target} {item.unit}",MUTED,false);
- int next=preview_qty(item,a.mode,a.amount);
+ bool possible=false;Count next=count_zero();
+ if(let v=next_qty(a)){possible=true;next=v;}
+ string change=count_text(item.qty)+"   to   "+count_text(next)+$" {item.unit}";
+ string left=count_text(pending_after(item,a.mode,a.amount))+$" {item.unit}";
  if(a.review){
   panel(a,798,355,345,191,9,PALE);
   caption(a,817,392,"CONFIRM TRANSACTION");
-  type_at(a,817,439,21,operation(a.mode)+$"   {a.amount} {item.unit}",DEEP,true);
-  type_at(a,817,485,17,$"On hand   {item.qty}   to   {next} {item.unit}",SEA,true);
-  if(a.mode==2){int diff=next-item.qty;type_at(a,817,524,14,$"Count variance   {diff} {item.unit}",AMBER,true);}
-  if(a.mode>=3){int left=pending_after(item,a.mode,a.amount);type_at(a,817,524,14,$"Outstanding after entry   {left} {item.unit}",SEA,true);}
+  type_at(a,817,439,21,operation(a.mode)+"   "+count_text(a.amount)+$" {item.unit}",DEEP,true);
+  type_at(a,817,485,17,"On hand   "+change,SEA,true);
+  if(a.mode==2){type_at(a,817,524,14,"Count variance   "+variance(item.qty,next)+$" {item.unit}",AMBER,true);}
+  if(a.mode>=3){type_at(a,817,524,14,"Outstanding after entry   "+left,SEA,true);}
   control_box(a,800,678,130,"Cancel",false);control_box(a,947,678,195,"Confirm entry",true);return;
  }
  if(a.tab==3){type_at(a,800,382,16,"Enter the observed quantity.",SEA,true);}
@@ -295,28 +351,35 @@ void paint_desk(Desk a){
  }
  else{for(int k=0;k<3;k+=1){control_box(a,800+116*k,353,110,operation(k),a.mode==k);}}
  if(a.mode==2){caption(a,800,434,"PHYSICAL COUNT");}else{caption(a,800,434,"QUANTITY");}
- if(a.amount<0){type_at(a,800,484,23,"Awaiting count",MUTED,true);}
- else{type_at(a,800,484,34,$"{a.amount} {item.unit}",DEEP,true);}
+ if(a.blank){type_at(a,800,484,23,"Awaiting count",MUTED,true);}
+ else{type_at(a,800,484,34,count_text(a.amount)+$" {item.unit}",DEEP,true);}
  for(int h=0;h<6;h+=1){control_box(a,800+58*h,506,54,step_label(h),false);}
  if(a.tab==3){control_box(a,800,558,122,"Set zero",false);}
  else{control_box(a,800,558,122,"Clear",false);}if(a.tab==1){control_box(a,934,558,208,"Full amount",false);}
  else if(a.tab==3){control_box(a,934,558,208,"Match on hand",false);}
  else{control_box(a,934,558,208,"Use target",false);}
- if(a.amount<0){caption(a,800,634,"Use + to enter the first quantity.");}
- else if(item.due>0 && a.mode==0){type_at(a,800,634,15,"Record delivery in Requests",AMBER,true);}
- else if(next<0){type_at(a,800,634,16,"Check quantity or stock available",AMBER,true);}
- else if(a.mode>=3){int left=pending_after(item,a.mode,a.amount);type_at(a,800,634,16,$"Outstanding   {item.due}   to   {left} {item.unit}",SEA,true);}
- else{type_at(a,800,634,16,$"On hand   {item.qty}   to   {next} {item.unit}",SEA,true);}
+ if(a.blank){caption(a,800,634,"Use + to enter the first quantity.");}
+ else if(some(item.due) && a.mode==0){type_at(a,800,634,15,"Record delivery in Requests",AMBER,true);}
+ else if(!possible){type_at(a,800,634,16,"Check quantity or stock available",AMBER,true);}
+ else if(a.mode>=3){type_at(a,800,634,16,"Outstanding   "+count_text(item.due)+"   to   "+left,SEA,true);}
+ else{type_at(a,800,634,16,"On hand   "+change,SEA,true);}
  type_at(a,800,662,14,a.note,AMBER,true);
- control_box(a,800,683,342,"Review transaction",next>=0);
+ control_box(a,800,683,342,"Review transaction",possible);
 }
 int step_size(int k){
  if(k==0){return -100;}if(k==1){return -10;}if(k==2){return -1;}
  if(k==3){return 1;}if(k==4){return 10;}return 100;
 }
 string step_label(int k){if(k==5){return "+100";}if(k==4){return "+10";}if(k==3){return "+1";}return int_to_str(step_size(k));}
+// The amount moved by one step, kept within 0 and MOST.
+Count stepped(Count c,int k){
+ int by=step_size(k);
+ if(by<0){if(let less=count_take(c,units(-by))){return less;}return count_zero();}
+ if(let more=count_add(c,units(by))){if(!count_at_least(more,MOST+1)){return more;}}
+ return units(MOST);
+}
 void select_tab(Desk a,int tab){
- a.tab=tab;a.offset=0;a.picked=visible_item(a,0);a.mode=work_mode(a);a.amount=initial_amount(a);a.note="";a.review=false;
+ a.tab=tab;a.offset=0;a.picked=visible_item(a,0);start_line(a);a.note="";a.review=false;
 }
 Tainted bool inside_box(Tainted int x,Tainted int y,int left,int top,int w,int h){return x>=left && y>=top && x<left+w && y<top+h;}
 void tap(Desk a,Directory dir,Tainted int x,Tainted int y){
@@ -328,7 +391,7 @@ void tap(Desk a,Directory dir,Tainted int x,Tainted int y){
    if(!post(a.book,dir,a.picked,a.mode,a.amount,true)){a.note="Save failed. Check journal.";return;}
    if(a.tab==1){
     Stock current=a.book.items[a.picked];
-    if(current.due==0 && current.qty>current.floor){a.picked=visible_item(a,0);}
+    if(!some(current.due) && !low(current)){a.picked=visible_item(a,0);}
    }
    if(a.tab==3){
     a.book.items[a.picked].counted=true;
@@ -337,7 +400,7 @@ void tap(Desk a,Directory dir,Tainted int x,Tainted int y){
      if(!a.book.items[idx].counted){a.picked=idx;break;}
     }
    }
-   a.mode=work_mode(a);a.amount=initial_amount(a);int saved=a.book.entries.len();a.note=$"Saved entry #{saved}.";
+   start_line(a);int saved=a.book.entries.len();a.note=$"Saved entry #{saved}.";
    if(a.tab==3 && progress_count(a)==8){a.note="All eight lines counted."; }
   }
   return;
@@ -360,7 +423,7 @@ void tap(Desk a,Directory dir,Tainted int x,Tainted int y){
  }
  for(int i=0;i<8;i+=1){
   if(inside_box(x,y,44,266+59*i,696,55)){
-   int id=visible_item(a,i);if(id>=0){a.picked=id;a.mode=work_mode(a);a.amount=initial_amount(a);a.note="";}return;
+   int id=visible_item(a,i);if(id>=0){a.picked=id;start_line(a);a.note="";}return;
   }
  }
  if(a.picked<0){return;}
@@ -369,75 +432,82 @@ void tap(Desk a,Directory dir,Tainted int x,Tainted int y){
   if(inside_box(x,y,800+116*k,353,110,42)){
    if(a.tab==3){return;}
    if(a.tab==1){
-    if(k==0 && s.due>0){a.note="An open request already exists.";return;}
-    if(k>0 && s.due==0){a.note="Record a request first.";return;}
+    if(k==0 && some(s.due)){a.note="An open request already exists.";return;}
+    if(k>0 && !some(s.due)){a.note="Record a request first.";return;}
     a.mode=k+3;a.amount=initial_amount(a);if(k==2){a.amount=s.due;}a.note="";return;
    }
-   a.mode=k;a.amount=1;if(k==2){a.amount=s.qty;}a.note="";return;
+   a.mode=k;a.amount=units(1);if(k==2){a.amount=s.qty;}a.note="";return;
   }
  }
  for(int j=0;j<6;j+=1){
   if(inside_box(x,y,800+58*j,506,54,42)){
-   if(a.amount<0 && j<3){return;}
-   a.amount=clamp(int_max(0,a.amount)+step_size(j),0,9999);a.note="";return;
+   if(a.blank && j<3){return;}
+   if(a.blank){a.amount=count_zero();a.blank=false;}
+   a.amount=stepped(a.amount,j);a.note="";return;
   }
  }
- if(inside_box(x,y,800,558,122,42)){a.amount=0;a.note="";return;}
+ if(inside_box(x,y,800,558,122,42)){a.amount=count_zero();a.blank=false;a.note="";return;}
  if(inside_box(x,y,934,558,208,42)){
-  if(a.tab==3){a.amount=s.qty;return;}
+  if(a.tab==3){a.amount=s.qty;a.blank=false;return;}
   if(a.tab==1){a.amount=initial_amount(a);if(a.mode==5){a.amount=s.due;}return;}
   a.mode=0;a.amount=need(s);a.note="";return;
  }
- if(inside_box(x,y,800,683,342,42) && preview_qty(s,a.mode,a.amount)>=0){a.review=true;a.note="";}
+ if(inside_box(x,y,800,683,342,42) ){
+  if(let _next=next_qty(a)){a.review=true;a.note="";}
+ }
+}
+bool can(int prior,int kind,int q){
+ if(let _after=balance(units(prior),kind,units(q))){return true;}
+ return false;
 }
 bool verify_desk(Desk a,Directory dir){
  Book b=a.book;
  if(dir_create(dir,"purser.log","PS01")!=0){println("Use an empty test directory.");return false;}
- if(low_count(b)!=3 || balance(9999,0,1)!=-1 || balance(3,1,4)!=-1 || balance(1,1,0)!=-1 || balance(0,2,0)!=0){return false;}
+ if(low_count(b)!=3 || can(9999,0,1) || can(3,1,4) || can(1,1,0) || !can(0,2,0)){return false;}
  tap(a,dir,90,351);tap(a,dir,982,573);
- if(a.amount!=48 || a.picked!=1){return false;}
+ if(!holds(a.amount,48) || a.picked!=1){return false;}
  if(!export_view(a,dir)){return false;}
  paint_desk(a);if(!png_write(dir,"Inventory.png",a.pm)){return false;}
  tap(a,dir,894,701);tap(a,dir,860,690);
  if(a.review || b.entries.len()!=0){return false;}
  tap(a,dir,900,702);tap(a,dir,1000,691);
- if(b.items[1].qty!=60 || low_count(b)!=2){return false;}
+ if(!holds(b.items[1].qty,60) || low_count(b)!=2){return false;}
  tap(a,dir,930,366);tap(a,dir,1111,524);tap(a,dir,900,702);
  if(a.review || b.entries.len()!=1){return false;}
  tap(a,dir,830,580);tap(a,dir,1040,524);tap(a,dir,888,699);tap(a,dir,1011,688);
- if(b.items[1].qty!=50){return false;}
+ if(!holds(b.items[1].qty,50)){return false;}
  tap(a,dir,1050,370);tap(a,dir,837,570);tap(a,dir,950,701);tap(a,dir,1030,688);
- if(b.items[1].qty!=0 || b.entries.len()!=3){return false;}
+ if(!holds(b.items[1].qty,0) || b.entries.len()!=3){return false;}
  Book copy=manifest();
- if(!restore(copy,dir) || copy.entries.len()!=3 || copy.items[1].qty!=0 || copy.entries[1].after!=50){return false;}
+ if(!restore(copy,dir) || copy.entries.len()!=3 || !holds(copy.items[1].qty,0) || !holds(copy.entries[1].after,50)){return false;}
  if(replay(manifest(),dir,taint("PS01bad")) || replay(manifest(),dir,taint("PS010000019|"))){return false;}
  tap(a,dir,920,44);tap(a,dir,1010,578);paint_desk(a);
  if(!export_view(a,dir)){return false;}
  if(!png_write(dir,"Requests.png",a.pm)){return false;}
  tap(a,dir,1040,700);paint_desk(a);if(!png_write(dir,"Confirm.png",a.pm)){return false;}
  tap(a,dir,1010,690);
- if(post(copy,dir,1,0,1,true) || copy.items[1].qty!=0){return false;}
- if(a.picked!=1 || b.items[1].qty!=0 || b.items[1].due!=60){return false;}
- if(post(b,dir,1,3,1,true) || post(b,dir,1,4,61,true) || post(b,dir,1,0,3,true)){return false;}
+ if(post(copy,dir,1,0,units(1),true) || !holds(copy.items[1].qty,0)){return false;}
+ if(a.picked!=1 || !holds(b.items[1].qty,0) || !holds(b.items[1].due,60)){return false;}
+ if(post(b,dir,1,3,units(1),true) || post(b,dir,1,4,units(61),true) || post(b,dir,1,0,units(3),true)){return false;}
  tap(a,dir,880,522);tap(a,dir,880,522);
  tap(a,dir,890,700);tap(a,dir,1010,690);
- if(b.items[1].qty!=40 || b.items[1].due!=20){return false;}
+ if(!holds(b.items[1].qty,40) || !holds(b.items[1].due,20)){return false;}
  Book again=manifest();
- if(!restore(again,dir) || again.items[1].due!=20 || again.items[1].refno!=4){return false;}
+ if(!restore(again,dir) || !holds(again.items[1].due,20) || again.items[1].refno!=4){return false;}
  paint_desk(a);if(!png_write(dir,"Delivery.png",a.pm) || !export_view(a,dir)){return false;}
  tap(a,dir,1050,371);tap(a,dir,890,700);tap(a,dir,1010,690);
- if(b.items[1].qty!=40 || b.items[1].due!=0 || a.picked!=3){return false;}
+ if(!holds(b.items[1].qty,40) || !holds(b.items[1].due,0) || a.picked!=3){return false;}
  tap(a,dir,771,40);tap(a,dir,920,702);if(a.review){return false;}tap(a,dir,970,573);tap(a,dir,902,699);tap(a,dir,1021,699);
- if(a.picked!=1 || progress_count(a)!=1 || b.items[0].qty!=480){return false;}
+ if(a.picked!=1 || progress_count(a)!=1 || !holds(b.items[0].qty,480)){return false;}
  paint_desk(a);if(!png_write(dir,"Stocktake.png",a.pm) || !export_view(a,dir)){return false;}
  tap(a,dir,1090,40);paint_desk(a);
  if(!export_view(a,dir)){return false;}
  if(!png_write(dir,"Journal.png",a.pm)){return false;}
  Book previous=manifest();
- if(!replay(previous,dir,taint("PS011000483|1100104|1200009|1000604|")) || previous.items[1].qty!=60){return false;}
+ if(!replay(previous,dir,taint("PS011000483|1100104|1200009|1000604|")) || !holds(previous.items[1].qty,60)){return false;}
  Book settled=manifest();
- if(!restore(settled,dir) || settled.entries.len()!=7 || settled.items[1].qty!=40 || settled.items[1].due!=0){return false;}
- for(int j=0;j<7;j+=1){if(!post(b,dir,0,0,1,false)){return false;}}
+ if(!restore(settled,dir) || settled.entries.len()!=7 || !holds(settled.items[1].qty,40) || !holds(settled.items[1].due,0)){return false;}
+ for(int j=0;j<7;j+=1){if(!post(b,dir,0,0,units(1),false)){return false;}}
  tap(a,dir,1040,710);if(a.offset!=8){return false;}
  tap(a,dir,90,715);return a.offset==0;
 }
@@ -459,20 +529,13 @@ int launch( WaylandWindow w,Desk a,Directory dir) {
             if (w.width==1200 && w.height==800) {
                 if (wayland_present(w,pm)) { dirty=false; }
             } else {
-                for (int y=0;y<w.height;y+=1) {
-                    for (int x=0;x<w.width;x+=1) {
-                        screen.px[y*w.width+x]=pm.px[(y*800/w.height)*1200+x*1200/w.width];
-                    }
-                }
+                stretch_into(screen,pm);
                 if (wayland_present(w,screen)) { dirty=false; }
             }
         }
         List<Event> events=wayland_poll(w,10);
         for (int j=0;j<events.len();j+=1) {
-            Event e=events[j];
-            if ((e.kind==EV_POINTER_DOWN || e.kind==EV_POINTER_MOVE) && w.width>0 && w.height>0) {
-                e.x=e.x*1200/w.width; e.y=e.y*800/w.height;
-            }
+            Event e=event_on_drawn(events[j],pm,w.width,w.height);
             if(e.kind==EV_POINTER_DOWN){tap(a,dir,fx_floor(e.x),fx_floor(e.y));dirty=true;break;}
             if(e.kind==EV_KEY && e.key==KEY_ESCAPE){a.review=false;a.note="";dirty=true;break;}
             if(e.kind==EV_KEY && e.key==KEY_TAB && !a.review){int next_tab=3;if(a.tab==3){next_tab=1;}if(a.tab==1){next_tab=2;}if(a.tab==2){next_tab=0;}select_tab(a,next_tab);dirty=true;break;}
@@ -484,7 +547,7 @@ int launch( WaylandWindow w,Desk a,Directory dir) {
 }
 Desk make_desk(Font regular,Font bold){
  Pixmap pm=new_pixmap(1200,800);
- Desk a=new Desk{pm:pm,c:new_canvas(pm),regular:regular,bold:bold,book:manifest(),tab:0,picked:0,mode:0,amount:1,offset:0,review:false,note:""};
+ Desk a=new Desk{pm:pm,c:new_canvas(pm),regular:regular,bold:bold,book:manifest(),tab:0,picked:0,mode:0,amount:units(1),blank:false,offset:0,review:false,note:""};
  return a;
 }
 int main(){
@@ -498,7 +561,7 @@ int main(){
        if(let out=host_arg_directory(0,"read,write,create")){
         if(let ro=host_start_directory("read")){
          Book scratch=manifest();
-         if(post(scratch,ro,1,0,1,true) || scratch.items[1].qty!=12 || scratch.entries.len()!=0){return 1;}
+         if(post(scratch,ro,1,0,units(1),true) || !holds(scratch.items[1].qty,12) || scratch.entries.len()!=0){return 1;}
         }else{return 1;}
         if(verify_desk(make_desk(f,bold),out)){println("PASS Purser");return 0;}
         println("Purser checks failed.");return 1;

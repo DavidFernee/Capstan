@@ -1,6 +1,6 @@
 // Aldis desktop storyboard. All names, status and actions are local fixtures.
 struct Target {int x;int y;int w;int h;int dest;string label;}
-struct Studio {Pixmap pm;Canvas c;Font regular;Font bold;Tainted art;List<Target> actions;int page;}
+struct Studio {Pixmap pm;Canvas c;Font regular;Font bold;Picture art;List<Target> actions;int page;}
 const int NAVY=0x11263B;
 const int INK=0x142538;
 const int FAINT=0x536679;
@@ -25,10 +25,6 @@ void action(Studio a,int x,int y,int w,string msg,int dest,int bg){
  label_at(a,x+17,y+29,16,msg,ink,true);
  hit(a,x,y,w,46,dest,msg);
 }
-Tainted int sample_art(Studio a,int x,int y){
- int idx=(y*1672+x)*3;
- return argb(255,byte_at(a.art,idx),byte_at(a.art,idx+1),byte_at(a.art,idx+2));
-}
 // Reference regions use a 1200-unit design grid. Linear filtering for stills.
 void art_region(Studio a,int x,int y,int w,int h,int u,int v,int sw,int sh,bool round){
  for(int j=0;j<h;j+=1){
@@ -37,17 +33,11 @@ void art_region(Studio a,int x,int y,int w,int h,int u,int v,int sw,int sh,bool 
    int dx=i*2-w;int dy=j*2-h;
    if(round && dx*dx+dy*dy>w*w){continue;}
    int sx=(u*w+i*sw)*1672*256/(1200*w);
-   int p=sx/256;int q=sy/256;
-   Tainted int top=mix_in(sample_art(a,p,q),sample_art(a,p+1,q),sx%256);
-   Tainted int bot=mix_in(sample_art(a,p,q+1),sample_art(a,p+1,q+1),sx%256);
-   Tainted int pixel=mix_in(top,bot,sy%256);
    int pos=(y+j)*1200+x+i;
    if(x<60){
-    Tainted int opacity=clamp_in((ch_r(pixel)-36)*255/204,0,255);
     int tint=PAPER;if(x==23 && i>13 && i<31 && j>12 && j<25){tint=0xFFBE48;}
-    pixel=mix_in(a.pm.px[pos],hex_rgb(tint),opacity);
-   }
-   a.pm.px[pos]=pixel;
+    put_stencil(a.pm,pos,a.art,sx,sy,hex_rgb(tint),36,240);
+   }else{put_picture(a.pm,pos,a.art,sx,sy);}
   }
  }
 }
@@ -230,20 +220,13 @@ int launch( WaylandWindow w,Studio a) {
             if (w.width==1200 && w.height==800) {
                 if (wayland_present(w,pm)) { dirty=false; }
             } else {
-                for (int y=0;y<w.height;y+=1) {
-                    for (int x=0;x<w.width;x+=1) {
-                        screen.px[y*w.width+x]=pm.px[(y*800/w.height)*1200+x*1200/w.width];
-                    }
-                }
+                stretch_into(screen,pm);
                 if (wayland_present(w,screen)) { dirty=false; }
             }
         }
         List<Event> events=wayland_poll(w,10);
         for (int j=0;j<events.len();j+=1) {
-            Event e=events[j];
-            if ((e.kind==EV_POINTER_DOWN || e.kind==EV_POINTER_MOVE) && w.width>0 && w.height>0) {
-                e.x=e.x*1200/w.width; e.y=e.y*800/w.height;
-            }
+            Event e=event_on_drawn(events[j],pm,w.width,w.height);
             if(e.kind==EV_POINTER_DOWN){page=destination_at(a,fx_floor(e.x),fx_floor(e.y));dirty=true;break;}
             if(e.kind==EV_KEY && e.key==KEY_ESCAPE){page=0;dirty=true;break;}
         }
@@ -255,15 +238,16 @@ int launch( WaylandWindow w,Studio a) {
 int main(){
     if(let cwd=host_start_directory("read")){
       if(let source=dir_read(cwd,"tableau.rgb",4720056)){
-        if(source.len()!=4720056){return 1;}
         Font? regular=none;
         Font? bold=none;
         if (let raw=dir_read(cwd,"DejaVuSans-Latin.ttf",16777216)) { regular=font_load(raw); }
         if (let raw=dir_read(cwd,"DejaVuSans-Bold-Latin.ttf",16777216)) { bold=font_load(raw); }
+        Picture? tableau=picture_of_rgb(source,1672,941);
         if (let f=regular) {
             if (let b=bold) {
+              if (let art=tableau) {
                 Pixmap pm=new_pixmap(1200,800);
-                Studio a1=new Studio{pm:pm,c:new_canvas(pm),regular:f,bold:b,art:source,actions:new List<Target>(),page:0};
+                Studio a1=new Studio{pm:pm,c:new_canvas(pm),regular:f,bold:b,art:art,actions:new List<Target>(),page:0};
                 List<Tainted> a=args(1,4096,4096);
                 if (a.len()==1) {
                     if (let out=host_arg_directory(0,"write,create")) {
@@ -276,6 +260,7 @@ int main(){
                         if (let clock=host_clock()) { return launch(wayland_window(conn,shm,clock),a1); }
                     }
                 }
+              }
             }
         }
     }

@@ -17,7 +17,7 @@ evaluator) and the v0.1 driver tools/ccam_eval.cap, and checks:
    program outside the lowering (a gated builtin) refused, and a bool main refused by the checker (so the entry's
    Halt is always int or void: G1-C3 reading (ii), the driver being a process-status route).
 
-Run: python3 -I tests/test_ccam_m_eval_driver.py (after make; it needs build/capstanc,
+Run: python3 -I tests/test_ccam_m_eval_driver.py (after make; it needs build/capstanc-test,
 build/ccam_pins.cap and build/ccam_modules.cap).
 """
 import concurrent.futures
@@ -30,7 +30,9 @@ import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CAPSTANC = os.path.join(ROOT, "build", "capstanc")
+# The evaluators print what a program computes from its input, which only the test compiler lets them do
+# (docs/SPEC.md, "What is computed from input may only be compared").
+CAPSTANC = os.path.join(ROOT, "build", "capstanc-test")
 LAUNCH = [sys.executable, "-I", "-S", os.path.join(ROOT, "bin", "capstan-launch")]
 CC = os.environ.get("CC", "cc")
 FRONT = ["compiler/ast.cap", "compiler/lexer.cap", "compiler/parser.cap", "compiler/checker.cap",
@@ -77,7 +79,7 @@ def fail(msg):
 def build(item):
     name, files, top = item
     out = os.path.join(top, name)
-    r = subprocess.run([CAPSTANC, "build", "-o", out + ".c", "--stdlib", os.path.join(ROOT, "lib", "std")] +
+    r = subprocess.run([CAPSTANC, "build", "--privileged-tests", "-o", out + ".c", "--stdlib", os.path.join(ROOT, "lib", "std")] +
                        [os.path.join(ROOT, f) for f in files], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False)
     if r.returncode != 0:
         return "", "capstanc: " + r.stdout[-3000:]

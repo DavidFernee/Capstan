@@ -80,19 +80,10 @@ void shot(Ui ui, Model m, Directory dir, string name, int t) {
     if (!ok) { println("could not write " + name); }
 }
 
-// The centre of the view with this key in the last frame, in FX.
-Point centre(Ui ui, string id) {
-    if (let l = ui.root) {
-        if (let n = find_laid(l, id)) { return pt(n.frame.x + n.frame.w / 2, n.frame.y + n.frame.h / 2); }
-    }
-    return pt(0, 0);
-}
-
 void click(Model m, Ui ui, string id, int t) {
-    Point p = centre(ui, id);
-    apply(m, ui, pointer_event(EV_POINTER_MOVE, p.x, p.y, t));
-    apply(m, ui, pointer_event(EV_POINTER_DOWN, p.x, p.y, t));
-    apply(m, ui, pointer_event(EV_POINTER_UP, p.x, p.y, t + 80));
+    apply(m, ui, event_on(ui, id, EV_POINTER_MOVE, t));
+    apply(m, ui, event_on(ui, id, EV_POINTER_DOWN, t));
+    apply(m, ui, event_on(ui, id, EV_POINTER_UP, t + 80));
     ui.render(view_of(m), t + 100);
 }
 

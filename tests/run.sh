@@ -302,6 +302,7 @@ if out="$($PY "$ROOT/tests/implicit_flow/exemptions.py" "$ROOT" 2>&1)"; then ok 
 if out="$($PY "$ROOT/tests/implicit_flow/sinks.py" "$C" "$CT" "$ROOT" 2>&1)"; then ok "$out"; else bad "sinks take no computed string" "$out"; fi
 # The nine reproducers of #991 and later routes: a byte of input keeps its label to every sink.
 if out="$($PY "$ROOT/tests/implicit_flow/routes.py" "$C" "$ROOT" 2>&1)"; then ok "$out"; else bad "routes for a byte of input" "$out"; fi
+if out="$($PY "$ROOT/tests/implicit_flow/derived.py" "$C" "$CT" "$ROOT" 2>&1)"; then ok "$out"; else bad "what is computed from input" "$out"; fi
 if out="$($PY "$ROOT/tests/implicit_flow/ordinary.py" "$C" "$ROOT" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "ordinary programs that choose text" "$out"; fi
 if out="$($PY "$ROOT/tests/implicit_flow/letters.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "letters beyond ASCII that input may choose" "$out"; fi
 if out="$($PY "$ROOT/tests/implicit_flow/library.py" "$C" "$ROOT" 2>&1)"; then ok "$out"; else bad "the choice rule and the libraries" "$out"; fi
@@ -933,6 +934,7 @@ fi
 
 section "Bosun's Locker: typed tables, strictly serializable transactions, sealed log (lib/bosun/locker.cap)"
 if out="$($PY "$ROOT/tests/bosun/check.py" "$ROOT/bin/capstan" 2>&1)"; then ok "$out"; else bad "Bosun's Locker" "$out"; fi
+if out="$($PY "$ROOT/tests/bosun/power_cut.py" "$ROOT/bin/capstan" 2>&1)"; then ok "$out"; else bad "Bosun's Locker, power cuts" "$out"; fi
 
 section "std/core and std/collections: Result, Ordered, sorting, searching, Set and Queue (lib/std/)"
 if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/tests/std/collections_tests.cap" 2>&1)"; then
@@ -1030,6 +1032,13 @@ if out="$(python3 -I "$ROOT/tests/std/utf8_diff.py" "$ROOT" $std_native 2>&1)"; 
   while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
 else
   bad "std/utf8 differential test" "$out"
+fi
+
+section "std/count: a quantity that a program may keep, add to and take from (lib/std/)"
+if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/lib/std/count.cap" "$ROOT/tests/std/count_tests.cap" 2>&1)"; then
+  ok "std/count: $(tail -n 1 <<<"$out")"
+else
+  bad "std/count tests" "$out"
 fi
 
 section "std/num: checked decimal and hexadecimal parsing and formatting (lib/std/, T4)"
@@ -2222,12 +2231,18 @@ if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
      grep -q 'error\[CWE-121\]: this function needs 8193 words' "$tmp/frame_big.err"; then
     ok "a frame of 8192 words runs natively; 8193 is refused at compile time (CWE-121), no executable"
   else bad "native frame bound" "$(head -2 "$tmp/frame_big.err")"; fi
-  # Secrets and the crypto builtins: hashes identical, records made by either build verify
+  # Secrets and the crypto builtins: hashes as stage 0 computes them, records made by either build verify
   # in the other, and both agree on malformed records.
   if native_pair cry "$ROOT/lib/std/text.cap" "$ROOT/tests/native/crypto.cap"; then
     (head -c 2000 /dev/urandom; cat "$ROOT/compiler/lexer.cap") >"$tmp/cry.in"
     cfail=0
-    native_same cry -- hash "$tmp/cry.in" || { bad "native hash" "differs from the C build"; cfail=1; }
+    # A digest of input may only be compared (decision 14b): stage 0, whose hash() is hashlib's, makes the expected ones.
+    if "$C" check --stdlib "$ROOT/lib/std" "$ROOT/tests/native/crypto_hashes.cap" >"$tmp/cry.err" 2>&1 || ! grep -q 'error\[CWE-916\]: what is derived from input' "$tmp/cry.err"; then
+      bad "native hash" "a program that prints digests of input is not refused"; cfail=1; fi
+    $PY "$ROOT/bootstrap/capstan0.py" "$tmp/cry_s0.py" "$ROOT/lib/std/text.cap" "$ROOT/tests/native/crypto_hashes.cap" &&
+      "${LAUNCH[@]}" --command-words 3 $PY "$tmp/cry_s0.py" "$tmp/cry.in" >"$tmp/cry.want" || { bad "native hash" "stage 0 gives no hashes"; cfail=1; }
+    native_same cry -- hash "$tmp/cry.in" "$tmp/cry.want" || { bad "native hash" "differs from the C build"; cfail=1; }
+    [[ "$(wc -l <"$tmp/cry.no")" == "$(wc -l <"$tmp/cry.want")" ]] && ! grep -qvx 'true true false' "$tmp/cry.no" || { bad "native hash" "differs from stage 0"; cfail=1; }
     native_same cry -- records || { bad "native password records" "parsing differs from the C build"; cfail=1; }
     nrec="$("$tmp/cry.n" make "correct horse")"; crec="$("$tmp/cry.c" make "correct horse")"
     [[ "$("$tmp/cry.c" verify "correct horse" "$nrec")" == "true false" && "$("$tmp/cry.c" verify "Correct horse" "$nrec")" == "false false" ]] || { bad "native hash_password" "C build does not verify the native record"; cfail=1; }
@@ -2235,7 +2250,8 @@ if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
     (( cfail )) || ok "crypto: hashes identical; password records made by each build verify in the other; malformed records agree"
   else bad "native crypto" "build failed"; fi
   # Milestone N1: the compiler's own lexer, compiled natively, on every source file.
-  if native_pair lex "$ROOT/tests/native/lexdump.cap" "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap"; then
+  # (It prints the numbers a lexer makes of its input, so it is one of the compiler's own tools, for the test compiler.)
+  if NPC="$CT" native_pair lex --privileged-tests "$ROOT/tests/native/lexdump.cap" "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap"; then
     lfail=0; lfiles=0
     mapfile -t CAPS < <(cd "$ROOT" && git ls-files '*.cap' 2>/dev/null || find . -name '*.cap' | sed 's|^\./||' | sort)
     for ((b = 0; b < ${#CAPS[@]}; b += 40)); do
@@ -2511,7 +2527,8 @@ PYEOF
     # results and the same traps. Negative control: an evaluator that flips one output
     # bit must be caught.
     CCAM_N=1000; (( FULL )) && CCAM_N=20000
-    if "$C" build -o "$tmp/ccev.c" "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" \
+    # (The evaluator prints what programs compute, which only the test compiler lets it do.)
+    if "$CT" build --privileged-tests -o "$tmp/ccev.c" "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" \
          "$ROOT/compiler/checker.cap" "$ROOT/verification/ccam_core.cap" "$ROOT/verification/ccam_calls.cap" \
          "$ROOT/verification/ccam_lowering.cap" "$ROOT/tools/ccam_eval.cap" >/dev/null 2>&1 &&
        "$CC" $CFLAGS "$tmp/ccev.c" -o "$tmp/ccev" 2>/dev/null && launch_wrap "$tmp/ccev"; then

@@ -70,12 +70,28 @@ test "a log cut short at any byte opens as the commits it holds whole, or not at
     }
 }
 
+// t without its last byte. Where that stands is counted, not computed from the length of what was read.
+Tainted all_but_last(Tainted t) {
+    int end = 0;
+    while (end + 1 < t.len()) { end += 1; }
+    return text_part(t, 0, end);
+}
+
+// The byte of t at `at` with the bits of `mask` turned over. It is found among all 256 by comparing: what the
+// program computes from what it reads itself could not be shown (docs/SPEC.md).
+Tainted flip(Tainted t, int at, int mask) {
+    Tainted int was = text_byte(t, at);
+    Tainted out = taint("");
+    for (int b = 0; b < 256; b += 1) { if (was == b) { out = taint_char(b ^ mask); } }
+    return out;
+}
+
 test "damage to any byte is found: only in the last frame can it pass for an unfinished write" {
     Logged g = logged(bank_open());
     int last = g.ends[3] - g.ends[2];
     for (int i = 0; i < g.log.len(); i += 1) {
         for (int bit = 0; bit < 8; bit += 7) {
-            Tainted flipped = taint_char(text_byte(g.log, i) ^ (1 << bit));
+            Tainted flipped = flip(g.log, i, 1 << bit);
             Tainted log = text_part(g.log, 0, i) + flipped + text_part(g.log, i + 1, g.log.len());
             string want = DAMAGED;
             if (i < g.ends[0]) { want = NO_START; }
@@ -130,7 +146,7 @@ test "a log does not open with another key or another design" {
 test "opening again changes nothing, and a database goes on after an unfinished write" {
     Bank b = bank_open();
     Logged g = logged(b);
-    match (locker_open(b.crypto, b.key, b.design, locker_image_of(text_part(g.log, 0, g.log.len() - 1)), 2)) {
+    match (locker_open(b.crypto, b.key, b.design, locker_image_of(all_but_last(g.log)), 2)) {
         case Torn(l, _lost) {
             Tainted kept = locker_image<Books>(l).contents();
             assert(kept == text_part(g.log, 0, g.ends[2]));
@@ -187,7 +203,7 @@ test "a shortened log, cut or damaged at any byte, never opens without all the r
     }
     assert(header > 0 && header < s.start);
     for (int i = 0; i < len; i += 1) {
-        Tainted log = text_part(g.log, 0, i) + taint_char(text_byte(g.log, i) ^ 1) + text_part(g.log, i + 1, len);
+        Tainted log = text_part(g.log, 0, i) + flip(g.log, i, 1) + text_part(g.log, i + 1, len);
         string want = NO_ROWS;
         if (i < header) { want = NO_START; }
         if (i >= s.start) { want = $"torn 3 {len - s.start}"; }

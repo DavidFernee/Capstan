@@ -32,7 +32,9 @@ import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CAPSTANC = os.path.join(ROOT, "build", "capstanc")
+# The driver prints what the lowerings compute from the source it is given, which only the test compiler lets it do
+# (docs/SPEC.md, "What is computed from input may only be compared").
+CAPSTANC = os.path.join(ROOT, "build", "capstanc-test")
 LAUNCH = [sys.executable, "-I", "-S", os.path.join(ROOT, "bin", "capstan-launch")]
 CC = os.environ.get("CC", "cc")
 FRONT = ["compiler/ast.cap", "compiler/lexer.cap", "compiler/parser.cap", "compiler/checker.cap",
@@ -64,7 +66,7 @@ def fail(msg):
 
 def build(out, lowering):
     files = [os.path.join(ROOT, f) for f in FRONT] + [lowering] + [os.path.join(ROOT, f) for f in REST]
-    r = subprocess.run([CAPSTANC, "build", "-o", out + ".c", "--stdlib", os.path.join(ROOT, "lib", "std")] + files,
+    r = subprocess.run([CAPSTANC, "build", "--privileged-tests", "-o", out + ".c", "--stdlib", os.path.join(ROOT, "lib", "std")] + files,
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False)
     if r.returncode != 0:
         return "capstanc: " + r.stdout[-3000:]

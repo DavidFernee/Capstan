@@ -1,0 +1,51 @@
+// Decision 14b, R1 and R2 of CCAM-V02-M-AMENDMENT-1. What is computed from input may be compared, and what is not
+// computed from it may go anywhere: input itself, encoded; its length; a count of it; a number input chose; what is
+// computed from the program's own values, by functions that compute with input elsewhere too.
+struct Seen { int lines; string last; }
+
+int step(int h, int b) { return h * 31 + b; }
+
+int mixed(string s) {
+    int h = 7;
+    for (int i = 0; i < s.len(); i += 1) { h = step(h, s.at(i)); }
+    return h;
+}
+
+string same(string s) { return s; }
+
+string size_of(int n) {
+    // Input chooses the word, and the word is the program's own.
+    if (n * 2 > 10) { return "long"; }
+    return "short";
+}
+
+int put(List<int> out, int n) { out.push(n + 1); return out.len(); }
+
+int main() {
+    Seen seen = new Seen{lines: 0, last: ""};
+    List<Tainted> given = new List<Tainted>();
+    given.push(taint("ab"));
+    if (let line = read_line(80)) { given.push(line); }
+    for (int i = 0; i < given.len(); i += 1) {
+        seen.lines += 1;
+        if (let name = validate_ident(given[i])) {
+            if (hash(name) == "x" || hash_verify(name, hash("ab"))) { println("known"); }
+            if (mixed(name) == mixed("ab")) { println("mixed alike"); }
+            println(name + " " + int_to_str(name.len()) + " " + size_of(name.len()));
+            println(same(name.slice(0, 1)));
+            seen.last = name;
+            Map<int> counts = new Map<int>();
+            counts.set(hash(name), 1);
+            if (counts.has(hash(name))) { println("1"); }
+            List<int> of_input = new List<int>();
+            int _n = put(of_input, name.len());
+        }
+        if (let n = validate_int(given[i])) { println(int_to_str(n)); }
+    }
+    println(int_to_str(seen.lines) + " " + seen.last);
+    // The program's own values.
+    println(hash("program") + " " + int_to_str(mixed("own")));
+    List<int> own = new List<int>();
+    println(int_to_str(put(own, 4)) + " " + int_to_str(own[0]));
+    return 0;
+}

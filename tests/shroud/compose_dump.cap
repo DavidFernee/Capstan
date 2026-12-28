@@ -1,20 +1,15 @@
-// A number of input for the output, which takes plain text: validated as a number.
-string num(Tainted int n) {
-    if (let v = validate_int(int_to_str(n))) { return int_to_str(v); }
-    return "?";
-}
+import std "num";
+// Feeds keysym sequences to Shroud's Compose state, for tests/shroud/check_compose.py to compare with libxkbcommon.
+// Each input line is a sequence of hex keysyms separated by spaces; each output line gives, per keysym, the status
+// (0 nothing, 1 composing, 2 composed, 3 cancelled, 4 ignored), with ":" and the composed text as escape_log() writes
+// it after a composed status. Each line starts from a reset state.
 
-// Feeds keysym sequences to Shroud's Compose state, for tests/shroud/check_compose.py
-// to compare with libxkbcommon. Each input line is a sequence of hex keysyms
-// separated by spaces; each output line gives, per keysym, the status (0 nothing,
-// 1 composing, 2 composed, 3 cancelled, 4 ignored), with ":" and the UTF-8 bytes
-// in decimal, joined by ".", after a composed status. Each line starts from a reset state.
-// The bytes as decimal numbers joined by "." (printing them as text would
-// launder untrusted input).
-string byte_list(Tainted s) {
-    List<string> out = new List<string>();
-    for (int i = 0; i < s.len(); i += 1) { out.push(num(byte_at(s, i))); }
-    return join(out, ".");
+// A status as text. It is computed from the keysym, so it may be compared and not printed as it is.
+string status_text(int status) {
+    for (int i = 0; i < 5; i += 1) {
+        if (status == i) { return int_to_str(i); }
+    }
+    return "?";
 }
 
 int main() {
@@ -27,33 +22,25 @@ int main() {
             break;
         }
         compose_reset(st);
-        List<string> out = new List<string>();
-        Tainted int v = 0;
-        bool have = false;
+        LogText out = "";
+        int start = 0;
         for (int i = 0; i <= line.len(); i += 1) {
-            Tainted int c = 32;
-            if (i < line.len()) { c = byte_at(line, i); }
-            Tainted int d = xkb_hex_digit(c);
-            if (d >= 0) {
-                if (v > 0x0FFFFFFF) { return 2; }
-                v = v * 16 + d;
-                have = true;
-            } else if (c == 32) {
-                if (have) {
+            Tainted bool ends = i == line.len();
+            if (!ends) { ends = byte_at(line, i) == 32; }
+            if (!ends) { continue; }
+            if (i > start) {
+                if (let v = num_parse_hex(part_of(line, start, i), 8)) {
                     int r = compose_feed(st, v);
-                    if (r == COMPOSE_COMPOSED) {
-                        out.push(int_to_str(r) + ":" + byte_list(st.composed));
-                    } else {
-                        out.push(int_to_str(r));
-                    }
+                    if (start > 0) { out += " "; }
+                    out += status_text(r);
+                    if (r == COMPOSE_COMPOSED) { out += ":" + escape_log(st.composed); }
+                } else {
+                    return 2;
                 }
-                v = 0;
-                have = false;
-            } else {
-                return 2;
             }
+            start = i + 1;
         }
-        println(join(out, " "));
+        println(out);
     }
     return 0;
 }

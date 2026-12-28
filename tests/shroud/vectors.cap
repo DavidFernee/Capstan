@@ -1,18 +1,30 @@
 // Differential checks for Shroud, driven by tests/shroud/check.py:
 //
-//   vectors raster FILE     fill each polygon in FILE, print every pixel's coverage
-//   vectors font FONT       print each mapped character's glyph, advance and outline box
-//   vectors utf8 FILE       decode each line of hex bytes, print the code points
-//   vectors png OUT DUMP    draw a scene, write it as a PNG and its pixels as text
+//   vectors raster FILE     fill each polygon in FILE and compare every pixel's coverage
+//   vectors font FONT WANT  compare each mapped character's glyph, advance and outline box
+//   vectors font FONT       load it: "loaded" or "refused"
+//   vectors utf8 FILE       decode each line of hex bytes and compare the code points
+//   vectors png OUT         draw a scene and write it as a PNG
+//   vectors pixels FILE     draw the scene again and compare its pixels
 //   vectors fuzz FILES...   load and draw each (damaged) font; must never stop
 //
-// Inputs are written by check.py, which compares every answer with an independent
-// computation in Python (exact polygon areas, fontTools, Python's UTF-8 decoder, zlib).
+// Inputs are written by check.py, with the answers of an independent computation in Python (exact
+// polygon areas, fontTools, Python's UTF-8 decoder, zlib). What this program computes from them it
+// may compare and not print (docs/SPEC.md, "What is computed from input may only be compared"), so
+// it says whether the two agree, and which line is the first that does not.
 
-// A number of input for the output, which takes plain text: validated as a number.
-string num(Tainted int n) {
-    if (let v = validate_int(int_to_str(n))) { return int_to_str(v); }
-    return "?";
+// The parts of t between occurrences of the byte sep; no last part if it would be empty.
+List<Tainted> parts_of(Tainted t, int sep) {
+    List<Tainted> out = new List<Tainted>();
+    int start = 0;
+    for (int i = 0; i < t.len(); i += 1) {
+        if (byte_at(t, i) == sep) {
+            out.push(part_of(t, start, i));
+            start = i + 1;
+        }
+    }
+    if (start < t.len()) { out.push(part_of(t, start, t.len())); }
+    return out;
 }
 
 // Whitespace-separated integers from untrusted text; anything else is skipped.
@@ -37,10 +49,14 @@ List<int> ints_of(Tainted t) {
     return out;
 }
 
-// Each polygon: "n x0 y0 x1 y1 ..." in FX on a 32 x 32 pixmap.
+// Each polygon: "n x0 y0 x1 y1 ..." in FX on a 32 x 32 pixmap, then the exact coverage of its 1,024 pixels, in 1/256 of
+// the 255 steps a pixel has.
 void raster(Tainted data) {
     List<int> v = ints_of(data);
     int i = 0;
+    int polygons = 0;
+    Tainted int worst = 0;
+    Tainted int sum = 0;
     while (i < v.len()) {
         int n = v[i];
         i += 1;
@@ -53,21 +69,54 @@ void raster(Tainted data) {
         Pixmap pm = new_pixmap(32, 32);
         Canvas cv = new_canvas(pm);
         cv.fill_path(p, solid(0xFF000000), FILL_NONZERO);
-        List<string> row = new List<string>();
-        for (int q = 0; q < pm.px.len(); q += 1) { row.push(num(ch_a(pm.px[q]))); }
-        println(join(row, " "));
+        for (int q = 0; q < pm.px.len(); q += 1) {
+            Tainted int off = abs_in(ch_a(pm.px[q]) * 256 - v[i + q]);
+            worst = max_in(worst, off);
+            sum += off;
+        }
+        i += 32 * 32;
+        polygons += 1;
+    }
+    if (worst > 17 * 256) {
+        println("a pixel is more than 17/255 from the exact area");
+    } else if (sum > polygons * 1024 * 64) {
+        println("more than 0.25/255 from the exact area on average");
+    } else {
+        println($"{polygons} polygons, {polygons * 1024} pixels: at most 17/255 from the exact area, and 0.25/255 on average");
     }
 }
 
-void font_report(Tainted data) {
+// Counts the lines that were wanted, up to the first that is not as wanted.
+struct Lines {
+    List<Tainted> want;
+    int next;
+    bool same;
+
+    void line(Tainted got) {
+        if (!self.same) { return; }
+        if (self.next >= self.want.len() || self.want[self.next] != got) {
+            self.same = false;
+            println($"line {self.next + 1} differs");
+            return;
+        }
+        self.next += 1;
+    }
+    void end() {
+        if (!self.same) { return; }
+        if (self.next < self.want.len()) { println($"only {self.next} lines"); } else { println($"{self.next} lines agree"); }
+    }
+}
+
+void font_report(Tainted data, Tainted want) {
     if (let f = font_load(data)) {
-        println($"font {f.units_per_em} {f.ascent} {f.descent} {f.num_glyphs}");
+        Lines lines = new Lines{want: parts_of(want, 10), next: 0, same: true};
+        lines.line($"font {f.units_per_em} {f.ascent} {f.descent} {f.num_glyphs}");
         for (int cp = 0; cp < 0x10000; cp += 1) {
             Tainted int g = glyph_index(f, cp);
             if (g != 0) {
                 Path p = new_path();
                 Tainted bool ok = glyph_outline(f, g, p, 1, 1, 0, 0, identity_transform(), 0);
-                string box = "empty";
+                Tainted box = taint("empty");
                 if (p.pts.len() > 0) {
                     Tainted int x0 = UNBOUNDED;
                     Tainted int y0 = UNBOUNDED;
@@ -79,43 +128,43 @@ void font_report(Tainted data) {
                         y0 = min_in(y0, -p.pts[j + 1]);
                         y1 = max_in(y1, -p.pts[j + 1]);
                     }
-                    box = num(x0) + " " + num(y0) + " " + num(x1) + " " + num(y1);
+                    box = $"{x0} {y0} {x1} {y1}";
                 }
-                println($"{cp} {g} {advance_units(f, g)} {ok} {box}");
+                lines.line($"{cp} {g} {advance_units(f, g)} {ok} {box}");
             }
         }
+        lines.end();
     } else {
         println("refused");
     }
 }
 
-void utf8(Tainted data) {
-    // One line per case: hex digits.
+// The bytes that t gives in hexadecimal.
+List<Tainted int> bytes_of_hex(Tainted t) {
     List<Tainted int> bytes = new List<Tainted int>();
-    Tainted int hi = -1;
-    for (int i = 0; i < data.len(); i += 1) {
-        Tainted int c = byte_at(data, i);
-        if (c == 10) {
-            List<Tainted int> cps = utf8_decode(bytes);
-            List<string> out = new List<string>();
-            for (int k = 0; k < cps.len(); k += 1) { out.push(num(cps[k])); }
-            println(join(out, " "));
-            bytes = new List<Tainted int>();
-            hi = -1;
-        } else {
-            Tainted int d = c - 48;
-            if (c >= 97) { d = c - 87; }
-            if (hi < 0) {
-                hi = d;
-            } else {
-                bytes.push(hi * 16 + d);
-                hi = -1;
-            }
-        }
-    }
+    for (int i = 0; i + 1 < t.len(); i += 2) { bytes.push(xkb_hex_digit(byte_at(t, i)) * 16 + xkb_hex_digit(byte_at(t, i + 1))); }
+    return bytes;
 }
 
-void png(Directory out_dir, PathName out, Directory dump_dir, PathName dump, Font f) {
+// One line per case: hex digits, "|" and the code points in decimal.
+void utf8(Tainted data) {
+    List<Tainted> cases = parts_of(data, 10);
+    List<Tainted> want = new List<Tainted>();
+    List<Tainted> got = new List<Tainted>();
+    for (int i = 0; i < cases.len(); i += 1) {
+        List<Tainted> halves = parts_of(cases[i], 124);
+        if (halves.len() > 1) { want.push(halves[1]); } else { want.push(taint("")); }
+        List<Tainted int> cps = utf8_decode(bytes_of_hex(halves[0]));
+        List<Tainted> out = new List<Tainted>();
+        for (int k = 0; k < cps.len(); k += 1) { out.push($"{cps[k]}"); }
+        got.push(join(out, " "));
+    }
+    Lines lines = new Lines{want: want, next: 0, same: true};
+    for (int i = 0; i < got.len(); i += 1) { lines.line(got[i]); }
+    lines.end();
+}
+
+Pixmap scene(Font f) {
     Pixmap pm = new_pixmap(64, 40);
     pm.clear(0x00000000);
     Canvas cv = new_canvas(pm);
@@ -123,10 +172,31 @@ void png(Directory out_dir, PathName out, Directory dump_dir, PathName dump, Fon
     cv.fill_path(path_ellipse(rect_px(30, 10, 30, 28)), linear_gradient(fx(30), 0, 0xFFFF8000, fx(60), 0, 0x400080FF), FILL_NONZERO);
     List<Tainted int> cps = text_codepoints("Ag");
     Tainted int _x = draw_glyphs(cv, f, fx(14), cps, 0, cps.len(), fx(4), fx(36), 0xFF000000);
-    if (!png_write(out_dir, out, pm)) { println("could not write the PNG"); }
-    List<string> vals = new List<string>();
-    for (int i = 0; i < pm.px.len(); i += 1) { vals.push(num(unpremultiply(pm.px[i]))); }
-    if (dir_write_log(dump_dir, dump, join(vals, " ") + "\n") != 0) { println("could not write the dump"); }
+    return pm;
+}
+
+void pixels(Font f, Tainted data) {
+    Pixmap pm = scene(f);
+    List<int> want = ints_of(data);
+    if (want.len() != pm.px.len()) {
+        println("a different number of pixels");
+        return;
+    }
+    for (int i = 0; i < want.len(); i += 1) {
+        if (unpremultiply(pm.px[i]) != want[i]) {
+            println($"pixel {i} differs");
+            return;
+        }
+    }
+    println($"{want.len()} pixels agree");
+}
+
+// The operator's file argument, named under the directory that holds it.
+Tainted? file_arg(Directory? dir, PathName? name) {
+    if (let d = dir) {
+        if (let n = name) { return dir_read(d, n, 16777216); }
+    }
+    return none;
 }
 
 // Loads each font and draws every printable ASCII character and some Latin-1 at three
@@ -164,7 +234,7 @@ int main() {
     if (let cwd = host_start_directory("read")) {
         List<Tainted> a = args(4096, 4096, 16777216);
         if (a.len() < 1) {
-            println("usage: vectors raster|font|utf8|png|fuzz ...");
+            println("usage: vectors raster|font|utf8|png|pixels|fuzz ...");
             return 2;
         }
         Tainted mode = a[0];
@@ -181,16 +251,14 @@ int main() {
             return 0;
         }
         if (a.len() < 2) { return 2; }
-        if (mode == "png") {
+        if (mode == "png" || mode == "pixels") {
             if (let fd = dir_read(cwd, "lib/shroud/fonts/DejaVuSans-Latin.ttf", 16777216)) {
                 if (let f = font_load(fd)) {
-                    if (a.len() > 2) {
-                        if (let od = host_arg_parent(1, "write,create")) {
-                            if (let on = arg_name(1)) {
-                                if (let dd = host_arg_parent(2, "write,create")) {
-                                    if (let dn = arg_name(2)) { png(od, on, dd, dn, f); }
-                                }
-                            }
+                    if (mode == "pixels") {
+                        if (let data = file_arg(host_arg_parent(1, "read"), arg_name(1))) { pixels(f, data); }
+                    } else if (let dir = host_arg_parent(1, "write,create")) {
+                        if (let name = arg_name(1)) {
+                            if (!png_write(dir, name, scene(f))) { println("could not write the PNG"); }
                         }
                     }
                     return 0;
@@ -198,11 +266,15 @@ int main() {
             }
             return 1;
         }
-        Tainted? arg_file_1 = none;
-        if (let arg_dir_1 = host_arg_parent(1, "read")) { if (let arg_name_1 = arg_name(1)) { arg_file_1 = dir_read(arg_dir_1, arg_name_1, 16777216); } }
-        if (let data = arg_file_1) {
+        if (let data = file_arg(host_arg_parent(1, "read"), arg_name(1))) {
             if (mode == "raster") { raster(data); }
-            if (mode == "font") { font_report(data); }
+            if (mode == "font") {
+                if (a.len() == 2) {
+                    if (let _font = font_load(data)) { println("loaded"); } else { println("refused"); }
+                } else if (let want = file_arg(host_arg_parent(2, "read"), arg_name(2))) {
+                    font_report(data, want);
+                }
+            }
             if (mode == "utf8") { utf8(data); }
             return 0;
         }

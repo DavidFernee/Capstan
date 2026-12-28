@@ -34,7 +34,7 @@ HERE = Path(__file__).resolve().parent
 # tests/run.sh runs Python with -I, which leaves the script's own directory off sys.path.
 sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True  # leave no __pycache__ in the tree
-from oracle import ExecutionFailed, Mismatch, run  # noqa: E402
+from oracle import ExecutionFailed, Mismatch, answers, expected, run  # noqa: E402
 
 ROOT = HERE.parents[1]
 SRC = HERE / "inventory.cap"
@@ -54,6 +54,34 @@ def rel(path):
 
 def check(binary, *args, **kwargs):
     return run(str(binary), *args, launch=LAUNCH, **kwargs)
+
+
+def check_wrong_expectations(binary):
+    """The program itself compares, so it must notice a wrong expectation: a changed event, a
+    missing event, a changed count, and a changed digest, each in the second of two groups."""
+    def answer(steps, change):
+        records = [(list(r), list(e)) for r, e in expected(2, steps, 173)]
+        change(*records[1])
+        return answers(str(binary), 2, steps, 173, records, 60, launch=LAUNCH)
+
+    def event(_record, events):
+        events[-1] = (*events[-1][:-1], events[-1][-1] + 1)
+
+    def missing(_record, events):
+        del events[-1]
+
+    def count(record, _events):
+        record[1] += 1
+
+    def digest(record, _events):
+        record[-1] += 1
+
+    assert answer(0, lambda _r, _e: None) == ["same", "same"]
+    for change in (event, missing):
+        assert answer(0, change) == ["same", "events differ"], change.__name__
+    for steps in (0, 2000):
+        for change in (count, digest):
+            assert answer(steps, change) == ["same", "counts differ"], (steps, change.__name__)
 
 
 def native(compiler, source, output, watch=LIBS[1]):
@@ -132,6 +160,8 @@ def main():
         print("Native seeded random corpus:")
         for seed in (1, 173, 20261223):
             check(b, 8, 2000, seed, 120)
+        check_wrong_expectations(b)
+        print("PASS six wrong expectations noticed")
         # Alternate collector configurations must not change outcomes.
         for name, value in (("CAPSTAN_GC_GEN", "0"), ("CAPSTAN_GC_GEN_VERIFY", "1")):
             previous = os.environ.get(name)

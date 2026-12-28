@@ -1,0 +1,24 @@
+// The hash of each line of a file, as crypto.cap's `hash` takes them, for tests/run.sh to compare the builds with.
+//   crypto_hashes FILE      hash of each line of FILE, escaped as escape_json() does
+// Only stage 0 runs it (its hash() is Python's hashlib, not Seachest): a digest of input may only be compared
+// (decision 14b), so the compiler refuses this program, and tests/run.sh checks that it does.
+import std "text";
+
+int main() {
+    List<Tainted> a = args(2, 4096, 8192);
+    if (a.len() != 1) { return 2; }
+    Tainted? file = none;
+    if (let d = host_arg_parent(0, "read")) { if (let n = arg_name(0)) { file = dir_read(d, n, 1048576); } }
+    if (let src = file) {
+        Tainted int start = 0;
+        Tainted int size = src.len();
+        for (Tainted int i = 0; i <= size; i += 1) {
+            if (i == size || text_byte(src, i) == 10) {
+                println(hash(escape_json(text_part(src, start, i))));
+                start = i + 1;
+            }
+        }
+        return 0;
+    }
+    return 1;
+}
