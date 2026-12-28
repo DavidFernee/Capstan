@@ -18,6 +18,8 @@ const int MOVE_FAR = 281474976710656;       // no number a good file bends by is
 
 // Where a block's samples come from: a plane of a picture, its last sample, and the place, in units of 1/1024 of
 // a sample, with how far each sample is from the next.
+//! always 0 <= base, base <= 17179869184, 0 <= stride, stride <= 16384, 0 <= last_x, last_x <= 65536, 0 <= last_y, last_y <= 65536
+//! always -1099511627776 <= x, x <= 1099511627776, -1099511627776 <= y, y <= 1099511627776, 0 <= step_x, step_x <= 8192, 0 <= step_y, step_y <= 8192
 export struct Av1From {
     ByteInt base;
     ByteInt stride;
@@ -29,6 +31,22 @@ export struct Av1From {
     ByteInt step_y;
 }
 
+//! always one.len() == 16384, two.len() == 16384, mid.len() == 34816, threes.len() == 5940, threes_one.len() == 5632, threes_two.len() == 5632
+//! always halves.len() == 768, bends_by.len() == 772, fifteen.len() == 16, twos.len() == 128, bend.len() == 6, bend_now.len() == 6, shear.len() == 4
+//! always 0 <= share_one, share_one <= 255, 0 <= share_two, share_two <= 255
+//! items one -34359738368 <= item, item <= 34359738368
+//! items two -34359738368 <= item, item <= 34359738368
+//! items mid -8388608 <= item, item <= 8388608
+//! items threes 0 <= item, item <= 18013316176691199
+//! items threes_one 0 <= item, item <= 18013316176691199
+//! items threes_two 0 <= item, item <= 18013316176691199
+//! items halves -8388608 <= item, item <= 8388608
+//! items bends_by -266338431 <= item, item <= 266338431
+//! items fifteen -8589938688 <= item, item <= 8589938688
+//! items twos -8589938688 <= item, item <= 8589938688
+//! items bend -8388608 <= item, item <= 8388608
+//! items bend_now -8388608 <= item, item <= 8388608
+//! items shear -8388608 <= item, item <= 8388608
 export struct Av1Moves {
     List<ByteInt> one;          // two guesses, 128 to a row, not rounded to samples yet
     List<ByteInt> two;
@@ -38,7 +56,8 @@ export struct Av1Moves {
     List<ByteInt> threes_two;
     List<ByteInt> halves;       // the weights for places between samples, halved: all of them are even
     List<ByteInt> bends_by;     // the weights for pictures that are bent, two to a number
-    List<ByteInt> fifteen;      // a row of samples while a picture is bent
+    List<ByteInt> fifteen;      // a row of samples while a picture is bent, two to a number
+    List<ByteInt> twos;         // rows of what the first step of a bend makes, two to a number
     ByteBuffer near;            // part of another picture, with its edges carried on: 144 to a row
     ByteBuffer mask;            // how much of the first guess each sample takes, out of 64, 128 to a row
     ByteBuffer wedges;          // six masks of 64 by 64 that the wedges are cut from
@@ -51,31 +70,81 @@ export struct Av1Moves {
     Av1From f;
 }
 
+//! needs 0 <= n, n <= 65536
+//! gives result.len() == n
+//! items result -34359738368 <= item, item <= 34359738368
 List<ByteInt> move_list(int n) {
+    //! items list -34359738368 <= item, item <= 34359738368
     List<ByteInt> list = new List<ByteInt>();
+    //! keeps list.len() == i
+    for (int i = 0; i < n; i += 1) { list.push(0); }
+    return list;
+}
+
+//! needs 0 <= n, n <= 65536
+//! gives result.len() == n
+//! items result -8388608 <= item, item <= 8388608
+List<ByteInt> move_small_list(int n) {
+    //! items list -8388608 <= item, item <= 8388608
+    List<ByteInt> list = new List<ByteInt>();
+    //! keeps list.len() == i
+    for (int i = 0; i < n; i += 1) { list.push(0); }
+    return list;
+}
+
+//! needs 0 <= n, n <= 65536
+//! gives result.len() == n
+//! items result 0 <= item, item <= 18013316176691199
+List<ByteInt> move_threes_list(int n) {
+    //! items list 0 <= item, item <= 18013316176691199
+    List<ByteInt> list = new List<ByteInt>();
+    //! keeps list.len() == i
+    for (int i = 0; i < n; i += 1) { list.push(0); }
+    return list;
+}
+
+//! needs 0 <= n, n <= 65536
+//! gives result.len() == n
+//! items result -8589938688 <= item, item <= 8589938688
+List<ByteInt> move_pairs_list(int n) {
+    //! items list -8589938688 <= item, item <= 8589938688
+    List<ByteInt> list = new List<ByteInt>();
+    //! keeps list.len() == i
     for (int i = 0; i < n; i += 1) { list.push(0); }
     return list;
 }
 
 // The weights for places between samples, halved.
+//! gives result.len() == 768
+//! items result -8388608 <= item, item <= 8388608
 List<ByteInt> move_halves(ByteBuffer wide) {
+    //! items list -8388608 <= item, item <= 8388608
     List<ByteInt> list = new List<ByteInt>();
+    //! keeps list.len() == i
     for (int i = 0; i < 768; i += 1) { list.push(video_signed(wide, AV1_SUBPEL_FILTERS + i) >> 1); }
     return list;
 }
 
+//! gives result.len() == 772
+//! items result -266338431 <= item, item <= 266338431
 List<ByteInt> move_bends(ByteBuffer wide) {
+    //! items list -266338431 <= item, item <= 266338431
     List<ByteInt> list = new List<ByteInt>();
-    for (int i = 0; i < 772; i += 1) { list.push(video_signed(wide, AV1_WARPED_FILTERS + i * 2 + 1) + video_signed(wide, AV1_WARPED_FILTERS + i * 2) * MOVE_PAIR); }
+    //! keeps list.len() == i
+    for (int i = 0; i < 772; i += 1) {
+        ByteInt one = video_between(-127, 127, video_signed(wide, AV1_WARPED_FILTERS + i * 2));
+        ByteInt two = video_between(-127, 127, video_signed(wide, AV1_WARPED_FILTERS + i * 2 + 1));
+        list.push(two + one * MOVE_PAIR);
+    }
     return list;
 }
 
 export Av1Moves av1_moves() {
     ByteBuffer tables = av1_wide_tables();
     return new Av1Moves{
-        one: move_list(MOVE_SIDE * MOVE_SIDE), two: move_list(MOVE_SIDE * MOVE_SIDE), mid: move_list(MOVE_ROWS * MOVE_SIDE),
-        threes: move_list(135 * 44), threes_one: move_list(128 * 44), threes_two: move_list(128 * 44), halves: move_halves(tables), bends_by: move_bends(tables), fifteen: move_list(16), near: video_room(135 * 144, 0), mask: video_room(MOVE_SIDE * MOVE_SIDE, 0),
-        wedges: move_wedges(av1_small_tables()), bend: move_list(6), bend_now: move_list(6), shear: move_list(4), bends: false, share_one: 8, share_two: 8,
+        one: move_list(MOVE_SIDE * MOVE_SIDE), two: move_list(MOVE_SIDE * MOVE_SIDE), mid: move_small_list(MOVE_ROWS * MOVE_SIDE),
+        threes: move_threes_list(135 * 44), threes_one: move_threes_list(128 * 44), threes_two: move_threes_list(128 * 44), halves: move_halves(tables), bends_by: move_bends(tables), fifteen: move_pairs_list(16), twos: move_pairs_list(128), near: video_room(135 * 144, 0), mask: video_room(MOVE_SIDE * MOVE_SIDE, 0),
+        wedges: move_wedges(av1_small_tables()), bend: move_small_list(6), bend_now: move_small_list(6), shear: move_small_list(4), bends: false, share_one: 8, share_two: 8,
         f: new Av1From{base: 0, stride: 0, last_x: 0, last_y: 0, x: 0, y: 0, step_x: 1024, step_y: 1024}
     };
 }
@@ -84,6 +153,7 @@ export Av1Moves av1_moves() {
 
 // Sets out where a guess for the samples at x and y begins in picture `ref`, or in this one if ref is 0.
 //! needs 0 <= plane, plane <= 2
+//! needs 0 <= ref, ref <= 7, 0 <= motion, motion <= 4294967295, 0 <= x, x <= 131072, 0 <= y, y <= 131072
 void move_from(Av1 t, Av1From f, int plane, ByteInt ref, ByteInt motion, ByteInt x, ByteInt y) {
     ByteInt half = video_is(plane > 0);
     ByteInt picture = t.now;
@@ -93,9 +163,9 @@ void move_from(Av1 t, Av1From f, int plane, ByteInt ref, ByteInt motion, ByteInt
     ByteInt scale_y = 16384;
     if (ref > 0) {
         ByteInt slot = av1_of(t.x.h, AV1_H_REFS - 1 + ref);
-        picture = av1_kept(t.x, slot, AV1_H_PICTURE);
-        wide = av1_kept(t.x, slot, AV1_H_WIDE);
-        high = av1_kept(t.x, slot, AV1_H_HEIGHT);
+        picture = video_between(0, 255, av1_kept(t.x, slot, AV1_H_PICTURE));
+        wide = video_between(1, 16384, av1_kept(t.x, slot, AV1_H_WIDE));
+        high = video_between(1, 16384, av1_kept(t.x, slot, AV1_H_HEIGHT));
         if (av1_is_scaled(t, ref)) {
             ByteInt width = t.x.h[AV1_H_WIDTH];
             ByteInt height = t.x.h[AV1_H_HEIGHT];
@@ -107,14 +177,14 @@ void move_from(Av1 t, Av1From f, int plane, ByteInt ref, ByteInt motion, ByteInt
     }
     f.base = av1_plane(t, picture, plane);
     f.stride = t.stride >> half;
-    f.last_x = ((wide + half) >> half) - 1;
-    f.last_y = ((high + half) >> half) - 1;
+    f.last_x = video_between(0, 65536, ((wide + half) >> half) - 1);
+    f.last_y = video_between(0, 65536, ((high + half) >> half) - 1);
     ByteInt from_x = x * 16 + ((2 * av1_across(motion)) >> half) + 8;
     ByteInt from_y = y * 16 + ((2 * av1_down(motion)) >> half) + 8;
-    f.x = av1_nearest(from_x * scale_x - 131072, 8) + 32;
-    f.y = av1_nearest(from_y * scale_y - 131072, 8) + 32;
-    f.step_x = av1_nearest(scale_x, 4);
-    f.step_y = av1_nearest(scale_y, 4);
+    f.x = video_between(-1099511627776, 1099511627776, av1_nearest(from_x * scale_x - 131072, 8) + 32);
+    f.y = video_between(-1099511627776, 1099511627776, av1_nearest(from_y * scale_y - 131072, 8) + 32);
+    f.step_x = (scale_x + 8) >> 4;
+    f.step_y = (scale_y + 8) >> 4;
 }
 
 // Which filter is used for a side of n samples.
@@ -139,6 +209,7 @@ const int MOVE_FOURTEEN = 18013316176691199;    // 16,383 for each
 const int MOVE_ROW = 44;                        // threes to a row
 
 // The part of the plane that a block and its filters touch, with the plane's edges carried on.
+//! needs -1099511627776 <= x, x <= 1099511627776, -1099511627776 <= y, y <= 1099511627776, 0 <= wide, wide <= 128, 0 <= high, high <= 128
 void move_gather(Av1 t, Av1Moves m, ByteInt x, ByteInt y, ByteInt wide, ByteInt high) {
     Av1From f = m.f;
     for (int i = 0; i < 135 && i < high + 7; i += 1) {
@@ -149,6 +220,8 @@ void move_gather(Av1 t, Av1Moves m, ByteInt x, ByteInt y, ByteInt wide, ByteInt 
 
 // Takes `wide` by `high` samples, three to a number, and filters them both ways. What comes out is samples and
 // 320 if `whole`, and 16 times as much and 6,144 if not.
+//! needs out.len() == 5632, 0 <= wide, wide <= 128, 0 <= high, high <= 128
+//! items out 0 <= item, item <= 18013316176691199
 void move_threes(Av1 t, Av1Moves m, List<ByteInt> out, ByteInt wide, ByteInt high, ByteInt filter, ByteInt filter_across, Tainted bool whole) {
     Av1From f = m.f;
     ByteInt x = f.x >> 10;
@@ -161,6 +234,8 @@ void move_threes(Av1 t, Av1Moves m, List<ByteInt> out, ByteInt wide, ByteInt hig
     }
 }
 
+//! needs out.len() == 5632, 0 <= wide, wide <= 128, 0 <= high, high <= 128, 0 <= at, at <= 549755813888, 0 <= stride, stride <= 16384
+//! items out 0 <= item, item <= 18013316176691199
 void move_through(Av1Moves m, List<ByteInt> out, ByteBuffer from, ByteInt at, ByteInt stride, ByteInt wide, ByteInt high, ByteInt filter, ByteInt filter_across, Tainted bool whole) {
     ByteInt across = (m.f.x >> 6) & 15;
     ByteInt down = (m.f.y >> 6) & 15;
@@ -193,10 +268,16 @@ void move_through(Av1Moves m, List<ByteInt> out, ByteBuffer from, ByteInt at, By
 
 // A halved weight, as one that the compiler can see is small.
 //! gives -64 <= result, result <= 63
-ByteInt move_half(List<ByteInt> halves, ByteInt at) { return ((halyard_look(halves, at) + 64) & 127) - 64; }
+//! needs 0 <= at, at <= 1024
+//! items halves -8388608 <= item, item <= 8388608
+ByteInt move_half(List<ByteInt> halves, ByteInt at) {
+    if (at >= halves.len()) { return 0; }
+    return ((halves[at] + 64) & 127) - 64;
+}
 
 // Filters one row along itself.
 //! needs 0 <= row, row <= 5896
+//! needs -1099511627776 <= at, at <= 1099511627776, 0 <= taps, taps <= 1000, cols <= 43
 void move_threes_across(Av1Moves m, int row, ByteBuffer from, ByteInt at, ByteInt taps, ByteInt cols) {
     ByteInt ta = move_half(m.halves, taps);
     ByteInt tb = move_half(m.halves, taps + 1);
@@ -231,6 +312,8 @@ void move_threes_across(Av1Moves m, int row, ByteBuffer from, ByteInt at, ByteIn
 
 // Filters column j of the threes down itself.
 //! needs 0 <= j, j <= 42
+//! needs out.len() == 5632, 0 <= taps, taps <= 1000, high <= 128
+//! items out 0 <= item, item <= 18013316176691199
 void move_threes_down(Av1Moves m, List<ByteInt> out, int j, ByteInt taps, ByteInt high, Tainted bool whole) {
     ByteInt ta = move_half(m.halves, taps);
     ByteInt tb = move_half(m.halves, taps + 1);
@@ -265,7 +348,8 @@ void move_threes_down(Av1Moves m, List<ByteInt> out, int j, ByteInt taps, ByteIn
 }
 
 // Puts up to three samples that have 320 added, each as near as a byte can be.
-//! needs 0 <= three, three <= 1124799639584767
+//! needs 0 <= three, three <= 1124801467909119
+//! needs -2199023255552 <= at, at <= 2199023255552
 void move_put(ByteBuffer to, ByteInt at, ByteInt three, ByteInt count) {
     // With 704 more, bit 10 says that a sample is not below 0; with 448 more, that it is more than a byte.
     ByteInt low = three + 704 * MOVE_ONES;
@@ -276,6 +360,9 @@ void move_put(ByteBuffer to, ByteInt at, ByteInt three, ByteInt count) {
 }
 
 // Takes a guess apart into numbers of their own. `more` is what was added to each.
+//! needs threes.len() == 5632, out.len() == 16384, 0 <= more, more <= 16384
+//! items threes 0 <= item, item <= 18013316176691199
+//! items out -34359738368 <= item, item <= 34359738368
 void move_apart(List<ByteInt> threes, List<ByteInt> out, ByteInt wide, ByteInt high, int more) {
     for (int i = 0; i < 128 && i < high; i += 1) {
         for (int j = 0; j < 42 && j * 3 < wide; j += 1) {
@@ -300,6 +387,8 @@ Tainted bool move_even(Av1From f) { return f.step_x == 1024 && f.step_y == 1024;
 
 // Takes `wide` by `high` samples and filters them both ways. What comes out is samples if `whole`, and 16
 // times as much if not.
+//! needs out.len() == 16384, 0 <= wide, wide <= 128, 0 <= high, high <= 128
+//! items out -34359738368 <= item, item <= 34359738368
 void move_take(Av1 t, Av1Moves m, List<ByteInt> out, ByteInt wide, ByteInt high, ByteInt filter, ByteInt filter_across, Tainted bool whole) {
     Av1From f = m.f;
     if (move_even(f)) {
@@ -307,12 +396,10 @@ void move_take(Av1 t, Av1Moves m, List<ByteInt> out, ByteInt wide, ByteInt high,
         if (whole) { move_apart(m.threes_two, out, wide, high, 320); } else { move_apart(m.threes_two, out, wide, high, 6144); }
         return;
     }
-    ByteInt rows = (((high - 1) * f.step_y + 1023) >> 10) + 8;
+    ByteInt rows = ((high * f.step_y + 1023 - f.step_y) >> 10) + 8;
     ByteInt across = AV1_SUBPEL_FILTERS + move_filter(filter_across, wide) * 128;
     ByteInt down = AV1_SUBPEL_FILTERS + move_filter(filter, high) * 128;
     move_across_scaled(t, m, wide, rows, across);
-    int shift = 7;
-    if (whole) { shift = 11; }
     ByteInt first = f.y & 1023;
     for (int r = 0; r < 128 && r < high; r += 1) {
         ByteInt p = first + f.step_y * r;
@@ -320,13 +407,15 @@ void move_take(Av1 t, Av1Moves m, List<ByteInt> out, ByteInt wide, ByteInt high,
         ByteInt from = video_between(0, MOVE_ROWS - 8, p >> 10) * 128;
         for (int j = 0; j < 128 && j < wide; j += 1) {
             ByteInt sum = 0;
-            for (int k = 0; k < 8; k += 1) { sum += video_signed(t.wide, at + k) * halyard_look(m.mid, from + k * 128 + j); }
-            out[r * 128 + j] = (sum + (1 << (shift - 1))) >> shift;
+            //! keeps 0 - k * 274877906944 <= sum, sum <= k * 274877906944
+            for (int k = 0; k < 8; k += 1) { sum += video_signed(t.wide, at + k) * m.mid[from + k * 128 + j]; }
+            if (whole) { out[r * 128 + j] = (sum + 1024) >> 11; } else { out[r * 128 + j] = (sum + 64) >> 7; }
         }
     }
 }
 
 // The first filter, where samples are at other distances.
+//! needs 0 <= filter, filter <= 65536, wide <= 128, rows <= 4096
 void move_across_scaled(Av1 t, Av1Moves m, ByteInt wide, ByteInt rows, ByteInt filter) {
     Av1From f = m.f;
     ByteInt y = (f.y >> 10) - 3;
@@ -340,8 +429,11 @@ void move_across_scaled(Av1 t, Av1Moves m, ByteInt wide, ByteInt rows, ByteInt f
 }
 
 // Eight samples of a row that may be outside the picture, filtered.
+//! needs 0 <= line, line <= 1099511627776, -2199023255552 <= x, x <= 2199023255552, 0 <= at, at <= 131072
+//! gives -8388608 <= result, result <= 8388608
 ByteInt move_near(Av1 t, Av1From f, ByteInt line, ByteInt x, ByteInt at) {
     ByteInt sum = 0;
+    //! keeps 0 - i * 8388608 <= sum, sum <= i * 8388608
     for (int i = 0; i < 8; i += 1) { sum += video_signed(t.wide, at + i) * video_at(t.frames, line + video_between(0, f.last_x, x + i)); }
     return (sum + 4) >> 3;
 }
@@ -350,50 +442,67 @@ ByteInt move_near(Av1 t, Av1From f, ByteInt line, ByteInt x, ByteInt at) {
 
 // What a number is divided by, as a multiplication and a shift, both told by `d`: the multiplier in the lower
 // bits and 65536 times the shift.
+//! needs -1152921504606846976 <= d, d <= 1152921504606846976
+//! gives 917504 <= result, result <= 5046271
 ByteInt move_divide_by(Av1 t, ByteInt d) {
     ByteInt v = av1_apart(d);
     ByteInt n = 0;
     ByteInt left = v;
+    //! keeps 0 <= n, n <= i
     for (int i = 0; i < 62; i += 1) { if (left > 1) { left = left >> 1; n = i + 1; } }
     ByteInt e = v - (1 << n);
     ByteInt f = 0;
-    if (n > 8) { f = (e + (1 << (n - 9))) >> (n - 8); } else { f = e << (8 - n); }
-    return ((n + 14) << 16) | video_wide(t.wide, AV1_DIV_LUT + video_between(0, 256, f));
+    if (n > 8) { f = (e + (1 << (n - 9))) >> (n - 8); } else { f = video_between(0, 255, e) * (1 << (8 - n)); }
+    return (n + 14) * 65536 + video_wide(t.wide, AV1_DIV_LUT + video_between(0, 256, f));
 }
 
 // v halved n times, to the nearest, the same way for numbers below 0.
+//! needs -4611686018427387904 <= v, v <= 4611686018427387904, -65536 <= n, n <= 62
+//! gives -4611686018427387904 <= result, result <= 4611686018427387904
 ByteInt move_nearest(ByteInt v, ByteInt n) {
     if (n < 1) { return v; }
     if (v < 0) { return -((-v + (1 << (n - 1))) >> n); }
     return (v + (1 << (n - 1))) >> n;
 }
 
+// One number of a step of a bend, to the nearest 64.
+//! needs -32768 <= v, v <= 32767
+//! gives -65536 <= result, result <= 65536
+ByteInt move_step(ByteInt v) { return video_between(-1024, 1024, av1_nearest(v, 6)) * 64; }
+
 // Works out the two steps of a bend. Answers whether it is one that can be made so.
+//! needs bend.len() == 6
+//! items bend -8388608 <= item, item <= 8388608
 Tainted bool move_shear(Av1 t, Av1Moves m, List<ByteInt> bend) {
     ByteInt by = move_divide_by(t, bend[2]);
-    ByteInt shift = by >> 16;
-    ByteInt times = by & 65535;
+    ByteInt shift = video_between(0, 62, by >> 16);
+    ByteInt times = video_at_most(by & 65535, 16384);
     if (bend[2] <= 0) { return false; }
     ByteInt a = video_between(-32768, 32767, bend[2] - 65536);
     ByteInt b = video_between(-32768, 32767, bend[3]);
-    ByteInt c = video_between(-32768, 32767, move_nearest((bend[4] << 16) * times, shift));
+    ByteInt c = video_between(-32768, 32767, move_nearest(bend[4] * 65536 * times, shift));
     ByteInt d = video_between(-32768, 32767, bend[5] - move_nearest(bend[3] * bend[4] * times, shift) - 65536);
-    a = av1_nearest(a, 6) << 6;
-    b = av1_nearest(b, 6) << 6;
-    c = av1_nearest(c, 6) << 6;
-    d = av1_nearest(d, 6) << 6;
+    a = move_step(a);
+    b = move_step(b);
+    c = move_step(c);
+    d = move_step(d);
     m.shear[0] = a;
     m.shear[1] = b;
     m.shear[2] = c;
     m.shear[3] = d;
-    if (4 * av1_apart(a) + 7 * av1_apart(b) >= 65536) { return false; }
-    return 4 * av1_apart(c) + 4 * av1_apart(d) < 65536;
+    if (4 * video_at_most(av1_apart(a), 65536) + 7 * video_at_most(av1_apart(b), 65536) >= 65536) { return false; }
+    return 4 * video_at_most(av1_apart(c), 65536) + 4 * video_at_most(av1_apart(d), 65536) < 65536;
 }
 
+//! needs -8448 <= a, a <= 8448, -8448 <= b, b <= 8448
+//! gives -33554432 <= result, result <= 33554432
 ByteInt move_product(ByteInt a, ByteInt b) { return ((a * b) >> 2) + (a + b); }
 
-// Divides, and stays close to `about`.
+// Divides, and stays close to `about`. The shift may be a little below 0 for the smallest numbers.
+//! needs -1152921504606846976 <= v, v <= 1152921504606846976, -16384 <= times, times <= 16384, -2 <= shift, shift <= 62, 0 <= about, about <= 65536
+//! gives about - 8191 <= result, result <= about + 8191
 ByteInt move_share(ByteInt v, ByteInt times, ByteInt shift, int about) {
+    if (shift < 0) { return video_between(about - 8191, about + 8191, video_between(-MOVE_FAR, MOVE_FAR, v * (1 << -shift)) * times); }
     return video_between(about - 8191, about + 8191, move_nearest(video_between(-MOVE_FAR, MOVE_FAR, v) * times, shift));
 }
 
@@ -411,14 +520,18 @@ void move_estimate(Av1 t, Av1Moves m) {
     ByteInt mid_x = t.col * 4 + t.w4 * 2 - 1;
     ByteInt down = av1_down(t.motion_one);
     ByteInt across = av1_across(t.motion_one);
+    //! keeps 0 - i * 67108864 <= a, a <= i * 67108864, 0 - i * 67108864 <= b, b <= i * 67108864, 0 - i * 67108864 <= d, d <= i * 67108864
+    //! keeps 0 - i * 67108864 <= x0, x0 <= i * 67108864, 0 - i * 67108864 <= x1, x1 <= i * 67108864, 0 - i * 67108864 <= y0, y0 <= i * 67108864, 0 - i * 67108864 <= y1, y1 <= i * 67108864
     for (int i = 0; i < 8 && i < t.found_samples; i += 1) {
         ByteInt sy = halyard_get(t.samples, i * 4) - mid_y * 8;
         ByteInt sx = halyard_get(t.samples, i * 4 + 1) - mid_x * 8;
         ByteInt dy = halyard_get(t.samples, i * 4 + 2) - 65536 - mid_y * 8 - down;
         ByteInt dx = halyard_get(t.samples, i * 4 + 3) - 65536 - mid_x * 8 - across;
         if (av1_apart(sx - dx) < 256 && av1_apart(sy - dy) < 256) {
-            sy = video_between(-65536, 65536, sy);
-            sx = video_between(-65536, 65536, sx);
+            sy = video_between(-8192, 8192, sy);
+            sx = video_between(-8192, 8192, sx);
+            dy = video_between(-8448, 8448, dy);
+            dx = video_between(-8448, 8448, dx);
             a += move_product(sx, sx) + 8;
             b += move_product(sx, sy) + 4;
             d += move_product(sy, sy) + 8;
@@ -431,10 +544,9 @@ void move_estimate(Av1 t, Av1Moves m) {
     ByteInt all = a * d - b * b;
     if (all == 0) { return; }
     ByteInt by = move_divide_by(t, all);
-    ByteInt times = by & 65535;
+    ByteInt times = video_at_most(by & 65535, 16384);
     if (all < 0) { times = -times; }
-    ByteInt shift = (by >> 16) - 16;
-    if (shift < 0) { times = times << -shift; shift = 0; }
+    ByteInt shift = video_between(-2, 62, (by >> 16) - 16);
     m.bend[2] = move_share(d * x0 - b * x1, times, shift, 65536);
     m.bend[3] = move_share(a * x1 - b * x0, times, shift, 0);
     m.bend[4] = move_share(d * y0 - b * y1, times, shift, 0);
@@ -447,60 +559,76 @@ void move_estimate(Av1 t, Av1Moves m) {
 }
 
 // Takes samples from a picture that is bent, in squares of 8 by 8. m.shear holds the two steps.
-//! needs 0 <= plane, plane <= 2
+//! needs 0 <= plane, plane <= 2, out.len() == 16384, bend.len() == 6, 0 <= x, x <= 65536, 0 <= y, y <= 65536, 0 <= wide, wide <= 128, 0 <= high, high <= 128
+//! items out -34359738368 <= item, item <= 34359738368
+//! items bend -8388608 <= item, item <= 8388608
 void move_take_bent(Av1 t, Av1Moves m, List<ByteInt> out, List<ByteInt> bend, int plane, ByteInt x, ByteInt y, ByteInt wide, ByteInt high, Tainted bool whole) {
     ByteInt half = video_is(plane > 0);
-    Av1From f = m.f;
-    int shift = 7;
-    if (whole) { shift = 11; }
     for (int a = 0; a < 16 && a * 8 < high; a += 1) {
         for (int b = 0; b < 16 && b * 8 < wide; b += 1) {
             ByteInt from_x = (x + b * 8 + 4) << half;
             ByteInt from_y = (y + a * 8 + 4) << half;
             ByteInt to_x = (bend[2] * from_x + bend[3] * from_y + bend[0]) >> half;
             ByteInt to_y = (bend[4] * from_x + bend[5] * from_y + bend[1]) >> half;
-            ByteInt at_x = (to_x >> 16) - 7;
-            ByteInt at_y = to_y >> 16;
-            Tainted bool inside = at_x >= 0 && at_x + 14 <= f.last_x;
-            List<ByteInt> pairs = m.fifteen;
-            for (int r = 0; r < 15; r += 1) {
-                ByteInt line = f.base + video_between(0, f.last_y, at_y + r - 7) * f.stride + at_x;
-                // Each sample with the one after it, in one number.
-                if (inside) {
-                    ByteInt one = video_at(t.frames, line);
-                    for (int c = 0; c < 14; c += 1) { ByteInt next = video_at(t.frames, line + c + 1); pairs[c] = one + next * MOVE_PAIR; one = next; }
-                } else {
-                    line -= at_x;
-                    ByteInt one = video_at(t.frames, line + video_between(0, f.last_x, at_x));
-                    for (int c = 0; c < 14; c += 1) { ByteInt next = video_at(t.frames, line + video_between(0, f.last_x, at_x + c + 1)); pairs[c] = one + next * MOVE_PAIR; one = next; }
-                }
-                ByteInt part = (to_x & 65535) + m.shear[1] * (r - 7) - 4 * m.shear[0] + 66048;
-                for (int c = 0; c < 8; c += 1) {
-                    m.mid[r * 8 + c] = (move_bend_sum(m.bends_by, part >> 10, pairs[c], pairs[c + 2], pairs[c + 4], pairs[c + 6]) + 4) >> 3;
-                    part += m.shear[0];
-                }
-            }
-            for (int r = 0; r < 14; r += 1) { for (int c = 0; c < 8; c += 1) { m.mid[r * 8 + c] = m.mid[r * 8 + c] + m.mid[r * 8 + 8 + c] * MOVE_PAIR; } }
-            for (int r = 0; r < 8; r += 1) {
-                ByteInt part = (to_y & 65535) + m.shear[3] * (r - 4) - 4 * m.shear[2] + 66048;
-                int row = (a * 8 + r) * 128 + b * 8;
-                for (int c = 0; c < 8; c += 1) {
-                    int from = r * 8 + c;
-                    out[row + c] = (move_bend_sum(m.bends_by, part >> 10, m.mid[from], m.mid[from + 16], m.mid[from + 32], m.mid[from + 48]) + (1 << (shift - 1))) >> shift;
-                    part += m.shear[2];
-                }
-            }
+            for (int r = 0; r < 15; r += 1) { move_bend_across(t, m, r, to_x, (to_y >> 16) + r - 7); }
+            for (int r = 0; r < 14; r += 1) { for (int c = 0; c < 8; c += 1) { m.twos[r * 8 + c] = move_twelve(m.mid[r * 8 + c]) + move_twelve(m.mid[r * 8 + 8 + c]) * MOVE_PAIR; } }
+            for (int r = 0; r < 8; r += 1) { move_bend_down(m, out, (a * 8 + r) * 128 + b * 8, r, to_y, whole); }
         }
     }
 }
 
+// The first step for one row of a square, from row `y` of the picture: along itself, further on in each row. What
+// comes out is what is there less 2,048, as 128 is taken from every sample.
+//! needs 0 <= r, r <= 14, -70368744177664 <= to_x, to_x <= 70368744177664, -70368744177664 <= y, y <= 70368744177664
+void move_bend_across(Av1 t, Av1Moves m, int r, ByteInt to_x, ByteInt y) {
+    Av1From f = m.f;
+    ByteInt x = (to_x >> 16) - 7;
+    ByteInt line = f.base + video_between(0, f.last_y, y) * f.stride;
+    // Each sample with the one after it, in one number.
+    if (x >= 0 && x + 14 <= f.last_x) {
+        ByteInt one = video_at(t.frames, line + x);
+        //! keeps 0 <= one, one <= 255
+        for (int c = 0; c < 14; c += 1) { ByteInt next = video_at(t.frames, line + x + c + 1); m.fifteen[c] = one - 128 + (next - 128) * MOVE_PAIR; one = next; }
+    } else {
+        ByteInt one = video_at(t.frames, line + video_between(0, f.last_x, x));
+        //! keeps 0 <= one, one <= 255
+        for (int c = 0; c < 14; c += 1) { ByteInt next = video_at(t.frames, line + video_between(0, f.last_x, x + c + 1)); m.fifteen[c] = one - 128 + (next - 128) * MOVE_PAIR; one = next; }
+    }
+    ByteInt first = (to_x & 65535) + m.shear[1] * (r - 7) - 4 * m.shear[0] + 66048;
+    ByteInt more = m.shear[0];
+    for (int c = 0; c < 8; c += 1) { m.mid[r * 8 + c] = (move_bend_sum(m.bends_by, (first + c * more) >> 10, m.fifteen[c], m.fifteen[c + 2], m.fifteen[c + 4], m.fifteen[c + 6]) + 4) >> 3; }
+}
+
+// The second step for row r of a square, down each column.
+//! needs out.len() == 16384, 0 <= row, row + 7 <= 16383, 0 <= r, r <= 7
+//! items out -34359738368 <= item, item <= 34359738368
+void move_bend_down(Av1Moves m, List<ByteInt> out, int row, int r, ByteInt to_y, Tainted bool whole) {
+    ByteInt first = (to_y & 65535) + m.shear[3] * (r - 4) - 4 * m.shear[2] + 66048;
+    ByteInt more = m.shear[2];
+    for (int c = 0; c < 8; c += 1) {
+        int from = r * 8 + c;
+        // The weights are 128 together, so 128 times 2,048 is missing.
+        ByteInt sum = move_bend_sum(m.bends_by, (first + c * more) >> 10, m.twos[from], m.twos[from + 16], m.twos[from + 32], m.twos[from + 48]) + 262144;
+        if (whole) { out[row + c] = (sum + 1024) >> 11; } else { out[row + c] = (sum + 64) >> 7; }
+    }
+}
+
+// What the first step makes of samples from -128 to 127 is between these.
+//! needs -2305843009213693952 <= v, v <= 2305843009213693952
+//! gives -4096 <= result, result <= 4095
+ByteInt move_twelve(ByteInt v) { return ((v + 4096) & 8191) - 4096; }
+
 // The weighted sum of eight numbers that are given two to a number, the second times MOVE_PAIR, as the weights are
-// the other way round. Of the three parts of each product the middle one is a part of the sum. 750,000 and
-// 1,048,576 are added so that no part is below 0.
+// the other way round. Of the three parts of each product the middle one is a part of the sum. 1,048,576 is added
+// to two of them so that neither is below 0.
+//! needs -8589938688 <= a, a <= 8589938688, -8589938688 <= b, b <= 8589938688, -8589938688 <= c, c <= 8589938688, -8589938688 <= d, d <= 8589938688
+//! needs weights.len() == 772, -17592186044416 <= which, which <= 17592186044416
+//! items weights -266338431 <= item, item <= 266338431
+//! gives -1048576 <= result, result <= 1048575
 ByteInt move_bend_sum(List<ByteInt> weights, ByteInt which, ByteInt a, ByteInt b, ByteInt c, ByteInt d) {
-    ByteInt at = which * 4;
-    ByteInt sum = a * halyard_look(weights, at) + b * halyard_look(weights, at + 1) + c * halyard_look(weights, at + 2) + d * halyard_look(weights, at + 3);
-    return (((sum + 750000 * MOVE_PAIR + 1048576) >> 21) & 2097151) - 750000;
+    ByteInt at = video_between(0, 192, which) * 4;
+    ByteInt sum = a * weights[at] + b * weights[at + 1] + c * weights[at + 2] + d * weights[at + 3];
+    return (((sum + 1048576 * MOVE_PAIR + 1048576) >> 21) & 2097151) - 1048576;
 }
 
 // ---- masks ----------------------------------------------------------------------------
@@ -509,11 +637,10 @@ ByteInt move_bend_sum(List<ByteInt> weights, ByteInt which, ByteInt a, ByteInt b
 ByteBuffer move_wedges(ByteBuffer small) {
     ByteBuffer w = video_room(24576, 0);
     for (int j = 0; j < 64; j += 1) {
-        int shift = 16;
         for (int i = 0; i < 64; i += 2) {
+            int shift = 16 - (i >>> 1);
             video_set(w, (3 * 64 + i) * 64 + j, video_at(small, AV1_WEDGE_MASTER_OBLIQUE_EVEN + video_between(0, 63, j - shift)));
-            shift -= 1;
-            video_set(w, (3 * 64 + i + 1) * 64 + j, video_at(small, AV1_WEDGE_MASTER_OBLIQUE_ODD + video_between(0, 63, j - shift)));
+            video_set(w, (3 * 64 + i + 1) * 64 + j, video_at(small, AV1_WEDGE_MASTER_OBLIQUE_ODD + video_between(0, 63, j - shift + 1)));
         }
         for (int i = 0; i < 64; i += 1) {
             video_set(w, (64 + i) * 64 + j, video_at(small, AV1_WEDGE_MASTER_VERTICAL + j));
@@ -544,10 +671,11 @@ void move_wedge(Av1 t, Av1Moves m) {
     ByteInt y = 32 - ((av1_small(t, book + 2) * high) >> 3);
     from += y * 64 + x;
     ByteInt sum = 0;
+    //! keeps 0 <= sum, sum <= i * 255
     for (int i = 0; i < 32 && i < wide; i += 1) { sum += video_at(m.wedges, from + i); }
+    //! keeps 0 <= sum, sum <= 8160 + i * 255
     for (int i = 1; i < 32 && i < high; i += 1) { sum += video_at(m.wedges, from + i * 64); }
     ByteInt n = wide + high - 1;
-    if (n < 1) { return; }
     ByteInt flip = video_is((sum + n / 2) / n < 32);
     for (int i = 0; i < 32 && i < high; i += 1) {
         for (int j = 0; j < 32 && j < wide; j += 1) {
@@ -563,31 +691,40 @@ void move_differ(Av1 t, Av1Moves m, ByteInt wide, ByteInt high) {
     for (int i = 0; i < 128 && i < high; i += 1) {
         for (int j = 0; j < 128 && j < wide; j += 1) {
             ByteInt v = (av1_apart(m.one[i * 128 + j] - m.two[i * 128 + j]) + 8) >> 4;
-            v = video_less(64, 38 + (v >> 4));
+            v = video_at_most(38 + (v >> 4), 64);
             if (t.mask_kind == 1) { v = 64 - v; }
             video_set(m.mask, i * 128 + j, v);
         }
     }
 }
 
+// How much of the guess from beside a sample takes, `times` places of the table for each sample from its side.
+//! needs 0 <= i, i <= 31, 0 <= j, j <= 31, 0 <= times, times <= 128
+//! gives 0 <= result, result <= 255
+ByteInt move_fade_at(Av1 t, int i, int j, ByteInt times) {
+    if (t.inside == 2) { return av1_small(t, AV1_II_WEIGHTS_1D + i * times); }
+    if (t.inside == 3) { return av1_small(t, AV1_II_WEIGHTS_1D + j * times); }
+    if (t.inside != 4) { return 32; }
+    if (j < i) { return av1_small(t, AV1_II_WEIGHTS_1D + j * times); }
+    return av1_small(t, AV1_II_WEIGHTS_1D + i * times);
+}
+
 // Less of the guess from beside, further from the side it came from.
+//! needs 1 <= wide, wide <= 128, 1 <= high, high <= 128
 void move_fade(Av1 t, Av1Moves m, ByteInt wide, ByteInt high) {
     ByteInt side = wide;
     if (high > side) { side = high; }
-    if (side < 1) { return; }
-    ByteInt times = 128 / side;
+    ByteInt times = video_between(0, 128, 128 / side);
     for (int i = 0; i < 32 && i < high; i += 1) {
         for (int j = 0; j < 32 && j < wide; j += 1) {
-            ByteInt v = 32;
-            if (t.inside == 2) { v = av1_small(t, AV1_II_WEIGHTS_1D + i * times); }
-            if (t.inside == 3) { v = av1_small(t, AV1_II_WEIGHTS_1D + j * times); }
-            if (t.inside == 4) { int near = i; if (j < i) { near = j; } v = av1_small(t, AV1_II_WEIGHTS_1D + near * times); }
-            video_set(m.mask, i * 128 + j, v);
+            video_set(m.mask, i * 128 + j, move_fade_at(t, i, j, times));
         }
     }
 }
 
 // How much of the first guess a sample of a plane takes.
+//! needs 0 <= i, i <= 127, 0 <= j, j <= 127
+//! gives 0 <= result, result <= 255
 ByteInt move_mask(Av1Moves m, int i, int j, Tainted bool halved) {
     if (!halved) { return video_at(m.mask, i * 128 + j); }
     ByteInt at = i * 256 + j * 2;
@@ -595,17 +732,19 @@ ByteInt move_mask(Av1Moves m, int i, int j, Tainted bool halved) {
 }
 
 // How two guesses are weighed by how far away their pictures are.
+//! needs 0 <= one, one <= 7, 0 <= two, two <= 7
 void move_shares(Av1 t, Av1Moves m, ByteInt one, ByteInt two) {
     ByteInt now = t.x.h[AV1_H_ORDER];
-    ByteInt first = video_less(31, av1_apart(av1_ahead(t.x, av1_of(t.x.h, AV1_H_ORDERS + two), now)));
-    ByteInt second = video_less(31, av1_apart(av1_ahead(t.x, av1_of(t.x.h, AV1_H_ORDERS + one), now)));
+    ByteInt first = video_at_most(av1_apart(av1_ahead(t.x, av1_of(t.x.h, AV1_H_ORDERS + two), now)), 31);
+    ByteInt second = video_at_most(av1_apart(av1_ahead(t.x, av1_of(t.x.h, AV1_H_ORDERS + one), now)), 31);
     ByteInt order = video_is(first <= second);
     ByteInt which = 3;
     if (first != 0 && second != 0) {
-        for (int i = 2; i >= 0; i -= 1) {
-            ByteInt a = first * (2 + order * (1 + 2 * i));              // the weights are 2 and 3, 2 and 5, and 2 and 7
-            ByteInt b = second * (2 + (1 - order) * (1 + 2 * i));
-            if ((order == 1 && a > b) || (order == 0 && a < b)) { which = i; }
+        //! keeps 0 <= which, which <= 3
+        for (int i = 0; i < 3; i += 1) {
+            // The weights are 2 and 3, 2 and 5, and 2 and 7. The first of these that will do is used.
+            int odd = 3 + 2 * i;
+            if (which == 3 && ((order == 1 && first * odd > second * 2) || (order == 0 && first * 2 < second * odd))) { which = i; }
         }
     }
     m.share_one = av1_small(t, AV1_QUANT_DIST_LOOKUP + which * 2 + order);
@@ -616,13 +755,13 @@ void move_shares(Av1 t, Av1Moves m, ByteInt one, ByteInt two) {
 
 // Makes one guess for a part of a plane, as the block of a record says.
 //! needs 0 <= plane, plane <= 2, 0 <= list, list <= 1
-void move_one(Av1 t, Av1Moves m, int plane, int list, ByteInt record, ByteInt x, ByteInt y, ByteInt wide, ByteInt high, Tainted bool whole) {
+//! needs 0 <= record, record <= 4294967295, 0 <= x, x <= 65536, 0 <= y, y <= 65536, 1 <= wide, wide <= 128, 1 <= high, high <= 128, out.len() == 16384
+//! items out -34359738368 <= item, item <= 34359738368
+void move_one(Av1 t, Av1Moves m, List<ByteInt> out, int plane, int list, ByteInt record, ByteInt x, ByteInt y, ByteInt wide, ByteInt high, Tainted bool whole) {
     ByteInt ref = av1_rec(t, record, AV1_R_ONE);
     if (list == 1) { ref = av1_rec(t, record, AV1_R_TWO) - 1; }
     if (ref < 0 || ref > 7) { return; }
     move_from(t, m.f, plane, ref, av1_rec_number(t, record, AV1_R_MOTION + list), x, y);
-    List<ByteInt> out = m.one;
-    if (list == 1) { out = m.two; }
     if (move_bent(t, m, ref, wide, high) != 0) { move_take_bent(t, m, out, m.bend_now, plane, x, y, wide, high, whole); return; }
     move_take(t, m, out, wide, high, av1_rec(t, record, AV1_R_FILTER), av1_rec(t, record, AV1_R_FILTER + 1), whole);
 }
@@ -630,6 +769,7 @@ void move_one(Av1 t, Av1Moves m, int plane, int list, ByteInt record, ByteInt x,
 // Whether the block is bent, for a part of it guessed from picture `ref`: 1 as blocks near by say, 2 as the whole
 // picture is, and 0 not. The steps of the bend are left in m.shear, and its numbers in m.bend_now.
 //! gives 0 <= result, result <= 2
+//! needs 0 <= ref, ref <= 7
 ByteInt move_bent(Av1 t, Av1Moves m, ByteInt ref, ByteInt wide, ByteInt high) {
     if (wide < 8 || high < 8 || t.x.h[AV1_H_WHOLE] == 1) { return 0; }
     if (t.motion_kind == 2 && m.bends) {
@@ -637,7 +777,7 @@ ByteInt move_bent(Av1 t, Av1Moves m, ByteInt ref, ByteInt wide, ByteInt high) {
         if (move_shear(t, m, m.bend_now)) { return 1; }
     }
     if ((t.mode == 16 || t.mode == 24) && ref > 0 && av1_of(t.x.h, AV1_H_GLOBAL_KIND + ref) > 1 && !av1_is_scaled(t, ref)) {
-        for (int i = 0; i < 6; i += 1) { m.bend_now[i] = av1_of(t.x.h, AV1_H_GLOBAL + ref * 6 + i); }
+        for (int i = 0; i < 6; i += 1) { m.bend_now[i] = video_between(-8388608, 8388607, av1_of(t.x.h, AV1_H_GLOBAL + ref * 6 + i)); }
         if (move_shear(t, m, m.bend_now)) { return 2; }
     }
     return 0;
@@ -646,6 +786,7 @@ ByteInt move_bent(Av1 t, Av1Moves m, ByteInt ref, ByteInt wide, ByteInt high) {
 // Guesses a part of a plane three samples at a time and draws it, if it is one of the usual kind: not bent, from
 // pictures as large as this one, and two guesses joined the same way everywhere. Otherwise it says no.
 //! needs 0 <= plane, plane <= 2
+//! needs 0 <= record, record <= 4294967295, 0 <= x, x <= 65536, 0 <= y, y <= 65536, 1 <= wide, wide <= 128, 1 <= high, high <= 128
 Tainted bool move_quick(Av1 t, Av1Moves m, int plane, ByteInt record, ByteInt x, ByteInt y, ByteInt wide, ByteInt high, Tainted bool pair) {
     ByteInt one = av1_rec(t, record, AV1_R_ONE);
     ByteInt two = av1_rec(t, record, AV1_R_TWO) - 1;
@@ -671,11 +812,11 @@ Tainted bool move_quick(Av1 t, Av1Moves m, int plane, ByteInt record, ByteInt x,
         }
         move_threes(t, m, m.threes_one, wide, high, filter, filter_across, true);
         for (int i = 0; i < 128 && i < high; i += 1) {
-            for (int j = 0; j < 43 && j < cols; j += 1) { move_put(t.frames, place + i * stride + j * 3, m.threes_one[i * MOVE_ROW + j], wide - j * 3); }
+            for (int j = 0; j < 43 && j < cols; j += 1) { move_put(t.frames, place + i * stride + j * 3, m.threes_one[i * MOVE_ROW + j] & (1023 * MOVE_ONES), wide - j * 3); }
         }
         return true;
     }
-    if (move_bent(t, m, two, wide, high) != 0) { return false; }
+    if (two < 0 || move_bent(t, m, two, wide, high) != 0) { return false; }
     move_threes(t, m, m.threes_one, wide, high, filter, filter_across, false);
     move_from(t, m.f, plane, two, av1_rec_number(t, record, AV1_R_MOTION + 1), x, y);
     if (!move_even(m.f)) { return false; }
@@ -703,21 +844,22 @@ Tainted bool move_quick(Av1 t, Av1Moves m, int plane, ByteInt record, ByteInt x,
 
 // Guesses a part of a plane and draws it.
 //! needs 0 <= plane, plane <= 2
+//! needs 0 <= record, record <= 4294967295, 0 <= x, x <= 65536, 0 <= y, y <= 65536, 1 <= wide, wide <= 128, 1 <= high, high <= 128
 void move_part(Av1 t, Av1Moves m, int plane, ByteInt record, ByteInt x, ByteInt y, ByteInt wide, ByteInt high) {
     ByteInt half = video_is(plane > 0);
     Tainted bool pair = av1_rec(t, record, AV1_R_TWO) > 1;
     if (t.inside == 0 && (!pair || t.blend == 2 || t.blend == 4)) {
         if (move_quick(t, m, plane, record, x, y, wide, high, pair)) { return; }
     }
-    move_one(t, m, plane, 0, record, x, y, wide, high, !pair);
-    if (pair) { move_one(t, m, plane, 1, record, x, y, wide, high, false); }
+    move_one(t, m, m.one, plane, 0, record, x, y, wide, high, !pair);
+    if (pair) { move_one(t, m, m.two, plane, 1, record, x, y, wide, high, false); }
     if (t.blend == 0 && plane == 0) { move_wedge(t, m); }
     if (t.blend == 1 && plane == 0) { move_differ(t, m, wide, high); }
     if (t.blend == 3) { move_fade(t, m, wide, high); }
     ByteInt one = 1;
     ByteInt two = 1;
     if (t.blend == 4) {
-        move_shares(t, m, av1_rec(t, record, AV1_R_ONE), av1_rec(t, record, AV1_R_TWO) - 1);
+        move_shares(t, m, av1_rec(t, record, AV1_R_ONE) & 7, (av1_rec(t, record, AV1_R_TWO) - 1) & 7);
         one = m.share_one;
         two = m.share_two;
     }
@@ -747,9 +889,10 @@ void move_part(Av1 t, Av1Moves m, int plane, ByteInt record, ByteInt x, ByteInt 
 
 // Mixes in what the motion of the block of a record would have guessed, less of it further from the side.
 //! needs 0 <= plane, plane <= 2
+//! needs 0 <= record, record <= 4294967295, 0 <= x, x <= 65536, 0 <= y, y <= 65536, 0 <= wide, wide <= 128, 0 <= high, high <= 128
 void move_overlap(Av1 t, Av1Moves m, int plane, ByteInt record, ByteInt x, ByteInt y, ByteInt wide, ByteInt high, Tainted bool above) {
     ByteInt half = video_is(plane > 0);
-    move_from(t, m.f, plane, av1_rec(t, record, AV1_R_ONE), av1_rec_number(t, record, AV1_R_MOTION), x, y);
+    move_from(t, m.f, plane, av1_rec(t, record, AV1_R_ONE) & 7, av1_rec_number(t, record, AV1_R_MOTION), x, y);
     move_take(t, m, m.two, wide, high, av1_rec(t, record, AV1_R_FILTER), av1_rec(t, record, AV1_R_FILTER + 1), true);
     ByteInt n = wide;
     if (above) { n = high; }
@@ -781,7 +924,7 @@ void move_overlaps(Av1 t, Av1Moves m, int plane) {
                 ByteInt step = video_between(2, 16, av1_small(t, AV1_NUM_4X4_BLOCKS_WIDE + av1_rec(t, record, AV1_R_SIZE)));
                 if (av1_rec(t, record, AV1_R_ONE) > 0) {
                     n += 1;
-                    move_overlap(t, m, plane, record, ((t.col + i) * 4) >> half, (t.row * 4) >> half, video_less(wide, (step * 4) >> half), video_less(high >> 1, 32 >> half), true);
+                    move_overlap(t, m, plane, record, ((t.col + i) * 4) >> half, (t.row * 4) >> half, video_at_most(wide, (step * 4) >> half), video_at_most(high >> 1, 32 >> half), true);
                 }
                 i += step;
             }
@@ -797,7 +940,7 @@ void move_overlaps(Av1 t, Av1Moves m, int plane) {
                 ByteInt step = video_between(2, 16, av1_small(t, AV1_NUM_4X4_BLOCKS_HIGH + av1_rec(t, record, AV1_R_SIZE)));
                 if (av1_rec(t, record, AV1_R_ONE) > 0) {
                     n += 1;
-                    move_overlap(t, m, plane, record, (t.col * 4) >> half, ((t.row + i) * 4) >> half, video_less(wide >> 1, 32 >> half), video_less(high, (step * 4) >> half), false);
+                    move_overlap(t, m, plane, record, (t.col * 4) >> half, ((t.row + i) * 4) >> half, video_at_most(wide >> 1, 32 >> half), video_at_most(high, (step * 4) >> half), false);
                 }
                 i += step;
             }
@@ -808,12 +951,12 @@ void move_overlaps(Av1 t, Av1Moves m, int plane) {
 // Guesses a plane of the block t is at, whose record has been written.
 //! needs 0 <= plane, plane <= 2
 export void av1_move(Av1 t, Av1Moves m, int plane) {
-    ByteInt record = t.records_used - 1;
+    ByteInt record = video_between(0, 1073741824, t.records_used - 1);
     ByteInt half = video_is(plane > 0);
     ByteInt x = (t.col >> half) * 4;
     ByteInt y = (t.row >> half) * 4;
-    ByteInt wide = (t.w4 * 4) >> half;
-    ByteInt high = (t.h4 * 4) >> half;
+    ByteInt wide = video_between(1, 128, (t.w4 * 4) >> half);
+    ByteInt high = video_between(1, 128, (t.h4 * 4) >> half);
     if (plane == 0 && t.motion_kind == 2) { move_estimate(t, m); }
     if (wide < 4 || high < 4) {
         // The colours of several small blocks are guessed at once, each with its own block's motion if all have one.

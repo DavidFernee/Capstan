@@ -204,14 +204,14 @@ string vp9_show_again(Vp9Film film) {
 string vp9_frame(Vp9Film film, Bytes data, ByteInt at, ByteInt end) {
     Vp9Tile t = film.tile;
     Vp9 d = film.tile.d;
-    Vp9Plain plain = new Vp9Plain{data: data, at: at * 8, ran_out: false};
+    PlainBits plain = new PlainBits{data: data, at: at * 8, ran_out: false};
     string why = vp9_head(d, plain);
     if (why != "") { return why; }
     if (d.head.again) { return vp9_show_again(film); }
     ByteInt first = (plain.at + 7) >>> 3;
     ByteInt rest = first + d.head.next;
     if (first > end || rest > end || end > data.len()) { return "truncated"; }
-    if (d.head.width * d.head.height > VP9_MOST_PIXELS) { return "too_large"; }
+    if (d.head.width * d.head.height > VIDEO_MOST_PIXELS) { return "too_large"; }
     why = vp9_make_room(d, d.head.width, d.head.height);
     if (why != "") { return why; }
     vp9_settle(d);

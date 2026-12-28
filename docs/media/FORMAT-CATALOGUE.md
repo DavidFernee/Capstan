@@ -26,9 +26,10 @@
 | Family | Formats / codecs | Intended use | Initial status |
 |---|---|---|---|
 | Containers | MP4/ISO BMFF, QuickTime MOV, Matroska (other codecs), AVI, MPEG-TS | Packaging and tracks | Target |
-| WebM | Matroska in its web form, read in pieces as they arrive; VP9 pictures; index for skipping; laced and encrypted files refused | Film on the web | Capstan prototype in `lib/halyard/webm_read.cap` and `film.cap`; checked against FFmpeg; plays with its Opus sound |
+| WebM | Matroska in its web form, read in pieces as they arrive; VP9 or AV1 pictures; index for skipping; laced and encrypted files refused | Film on the web | Capstan prototype in `lib/halyard/webm_read.cap` and `film.cap`; checked against FFmpeg; plays with its Opus sound |
 | VP9 | Profile 0: 8 bits, colours at half size, up to 8,912,896 dots a picture | Film on the web | Capstan prototype in `lib/halyard/vp9_read.cap`; checked against libvpx |
-| Modern video | AV1, AVC/H.264, HEVC/H.265, VVC/H.266 | General and high-efficiency video | Target |
+| AV1 | 8 bits, colours at half size or none, with film grain, up to 8,912,896 dots a picture; 10 bits refused, so not yet the whole Main profile | Film on the web | Capstan prototype in `lib/halyard/av1_read.cap`; checked against dav1d |
+| Modern video | AVC/H.264, HEVC/H.265, VVC/H.266 | General and high-efficiency video | Target |
 | Open/legacy video | VP8, Theora, MPEG-1/2, Cinepak, Indeo, RealVideo | Compatibility and archival | Target |
 | Production | ProRes, DNxHD, DNxHR, JPEG 2000 | Editing and mastering | Target |
 | BMP | Strict BI_RGB 24-bit BGR / 32-bit BGRx BITMAPINFOHEADER profile | Still-image ingest | Capstan prototype in `lib/halyard/deadeye.cap`; 16 MiB/2,097,152-pixel bound; 6 tests; not fuzzed or release-assured |

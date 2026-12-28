@@ -13,13 +13,14 @@ import "av1_state.cap";
 // 2 and 3 for the colours; `change` is what the block itself adds.
 //! needs 0 <= which, which <= 3
 //! gives 0 <= result, result <= 63
+//! needs 0 <= ref, ref <= 7, 0 <= moved, moved <= 1, -64 <= change, change <= 191
 ByteInt smooth_level(Av1Head x, int which, ByteInt segment, ByteInt ref, ByteInt moved, ByteInt change) {
-    ByteInt level = video_between(0, 63, change + x.h[AV1_H_SOFT + which]);
+    ByteInt level = video_between(0, 63, change + video_between(0, 63, x.h[AV1_H_SOFT + which]));
     if (av1_segment_has(x, segment, 1 + which)) { level = video_between(0, 63, level + av1_segment_of(x, segment, 1 + which)); }
     if (x.h[AV1_H_SOFT_BY_MODE] == 1) {
         ByteInt more = av1_of(x.h, AV1_H_SOFT_REF + ref);
         if (ref > 0) { more += av1_of(x.h, AV1_H_SOFT_MODE + moved); }
-        level = video_between(0, 63, level + (more << (level >> 5)));
+        level = video_between(0, 63, level + more * (1 << (level >> 5)));
     }
     return level;
 }
@@ -33,6 +34,7 @@ void smooth_table(Av1Head x, ByteBuffer levels) {
 
 //! needs 0 <= which, which <= 3
 //! gives 0 <= result, result <= 255
+//! needs 0 <= record, record <= 4294967295
 ByteInt smooth_level_at(Av1 t, ByteBuffer levels, ByteInt record, int which) {
     ByteInt segment = av1_rec(t, record, AV1_R_SEGMENT) & 7;
     ByteInt ref = av1_rec(t, record, AV1_R_ONE) & 7;
@@ -89,6 +91,7 @@ Tainted bool smooth_widest(ByteBuffer frames, ByteInt at, ByteInt step, ByteInt 
 // Smooths four lines across an edge that lies just before the samples at `at`. The samples of a line are `step`
 // apart and the lines `next`; `size` is 4, 8 or 16 for how many samples it may look at.
 //! needs 1 <= level, level <= 63, 0 <= sharp, sharp <= 7
+//! needs -549755813888 <= at, at <= 549755813888, 0 <= step, step <= 16384, 0 <= next, next <= 16384
 void smooth_four(ByteBuffer frames, ByteInt at, ByteInt step, ByteInt next, ByteInt level, ByteInt sharp, ByteInt size, Tainted bool light) {
     ByteInt limit = level;
     if (sharp > 4) { limit = level >>> 2; } else if (sharp > 0) { limit = level >>> 1; }
@@ -100,6 +103,7 @@ void smooth_four(ByteBuffer frames, ByteInt at, ByteInt step, ByteInt next, Byte
 }
 
 //! needs 0 <= limit, limit <= 63, 0 <= both, both <= 255, 0 <= most, most <= 3
+//! needs -1099511627776 <= at, at <= 1099511627776, 0 <= step, step <= 16384
 void smooth_one(ByteBuffer frames, ByteInt at, ByteInt step, ByteInt limit, ByteInt both, ByteInt most, ByteInt size, Tainted bool light) {
     ByteInt p0 = video_at(frames, at - step) & 255;
     ByteInt q0 = video_at(frames, at) & 255;
@@ -137,18 +141,15 @@ void smooth_plane(Av1 t, ByteBuffer levels, int plane, Tainted bool down) {
     ByteInt half = video_is(plane > 0);
     ByteInt stride = t.stride >> half;
     ByteInt base = av1_plane(t, t.now, plane);
-    ByteInt rows = (video_less(t.x.h[AV1_H_HEIGHT], t.rows * 4) + 4 * half + 3) >> (2 + half);
-    ByteInt cols = (video_less(t.x.h[AV1_H_WIDTH], t.cols * 4) + 4 * half + 3) >> (2 + half);
-    int which = 0;
-    if (plane > 0) { which = plane + 1; } else if (down) { which = 1; }
-    ByteInt sizes = (1 + half) * t.cells;
     ByteInt sharp = t.x.h[AV1_H_SHARP] & 7;
-    ByteInt length = AV1_TX_WIDTH;
-    ByteInt step = 1;
-    ByteInt next = stride;
-    ByteInt back = 1;
-    if (down) { length = AV1_TX_HEIGHT; step = stride; next = 1; back = t.cols; }
     ByteInt most = 16 - 8 * half;
+    ByteInt length = AV1_TX_WIDTH;
+    if (down) { length = AV1_TX_HEIGHT; }
+    ByteInt back = 1;
+    ByteInt rows = (video_at_most(video_between(0, 65536, t.x.h[AV1_H_HEIGHT]), t.rows * 4) + 4 * half + 3) >> (2 + half);
+    ByteInt cols = (video_at_most(video_between(0, 65536, t.x.h[AV1_H_WIDTH]), t.cols * 4) + 4 * half + 3) >> (2 + half);
+    if (down) { back = t.cols; }
+    ByteInt sizes = (1 + half) * t.cells;
     for (ByteInt row = 0; row < rows; row += 1) {
         for (ByteInt col = 0; col < cols; col += 1) {
             ByteInt cell = sizes + row * t.cols + col;
@@ -156,22 +157,31 @@ void smooth_plane(Av1 t, ByteBuffer levels, int plane, Tainted bool down) {
             ByteInt place = col;
             if (down) { place = row; }
             if (place > 0 && ((place * 4) & (size - 1)) == 0) {
-                ByteInt here = (row << half) + half;
-                ByteInt there = (col << half) + half;
-                ByteInt record = av1_record(t, here, there);
-                ByteInt before = 0;
-                if (down) { before = av1_record(t, here - 1 - half, there); } else { before = av1_record(t, here, there - 1 - half); }
-                if (record != before || av1_rec(t, record, AV1_R_SKIP) == 0 || av1_rec(t, record, AV1_R_ONE) == 0) {
-                    ByteInt level = smooth_level_at(t, levels, record, which) & 63;
-                    if (level == 0) { level = smooth_level_at(t, levels, before, which) & 63; }
-                    if (level > 0) {
-                        size = video_less(size, av1_small(t, length + video_at(t.turns, cell - back)));
-                        smooth_four(t.frames, base + (row * stride + col) * 4, step, next, level, sharp, video_less(size, most), plane == 0);
-                    }
+                ByteInt strength = smooth_strength(t, levels, plane, (row << half) + half, (col << half) + half, down);
+                if (strength > 0) {
+                    size = video_less(size, av1_small(t, length + video_at(t.turns, cell - back)));
+                    ByteInt at = base + (row * stride + col) * 4;
+                    if (down) { smooth_four(t.frames, at, stride, 1, strength, sharp, video_less(size, most), plane == 0); } else { smooth_four(t.frames, at, 1, stride, strength, sharp, video_less(size, most), plane == 0); }
                 }
             }
         }
     }
+}
+
+// How strongly the edge between a square and the one before it is smoothed, or 0.
+//! needs 0 <= plane, plane <= 2, 0 <= here, here <= 65536, 0 <= there, there <= 65536
+//! gives 0 <= result, result <= 63
+ByteInt smooth_strength(Av1 t, ByteBuffer levels, int plane, ByteInt here, ByteInt there, Tainted bool down) {
+    int which = 0;
+    if (plane > 0) { which = plane + 1; } else if (down) { which = 1; }
+    ByteInt gap = 1 + video_is(plane > 0);
+    ByteInt record = av1_record(t, here, there);
+    ByteInt before = 0;
+    if (down) { before = av1_record(t, here - gap, there); } else { before = av1_record(t, here, there - gap); }
+    if (record == before && av1_rec(t, record, AV1_R_SKIP) > 0 && av1_rec(t, record, AV1_R_ONE) > 0) { return 0; }
+    ByteInt strength = smooth_level_at(t, levels, record, which) & 63;
+    if (strength == 0) { return smooth_level_at(t, levels, before, which) & 63; }
+    return strength;
 }
 
 // Smooths the picture that has just been made.

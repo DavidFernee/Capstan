@@ -23,7 +23,8 @@ The lines it reads, just before what they are about:
     //! gives ...    true when it returns; `result`, and was(x) for x when it was called
     //! yes ...      true when a function that answers yes or no answers yes
     //! always ...   (struct) true of every such value, between calls
-    //! items x ...  (struct, or a list as it is made) true of every `item` that the list x ever holds
+    //! items x ...  (struct, a list as it is made, or a function's own lists and `result`) true of every `item`
+                     that the list x ever holds
     //! keeps ...    (loop) true each time round; start(x) is x when the loop began
     //! falls ...    (loop) a number that goes down each time round and cannot go down for ever
     //! claims ...   (statement) true here
@@ -37,13 +38,17 @@ from math import gcd
 FILES = ["lib/halyard/picture.cap", "lib/halyard/inflate.cap", "lib/halyard/png_read.cap", "lib/halyard/jpeg_read.cap",
          "lib/halyard/gif_read.cap", "lib/halyard/still.cap",
          "lib/halyard/sound.cap", "lib/halyard/flac_read.cap", "lib/halyard/pack.cap", "lib/halyard/png_write.cap", "lib/halyard/flac_write.cap", "lib/halyard/jpeg_write.cap",
-         "lib/halyard/rebuild.cap", "lib/halyard/video.cap", "lib/halyard/vp9_tables.cap", "lib/halyard/vp9_bits.cap", "lib/halyard/vp9_head.cap",
-         "lib/halyard/vp9_turn.cap", "lib/halyard/vp9_guess.cap", "lib/halyard/vp9_block.cap", "lib/halyard/vp9_smooth.cap", "lib/halyard/vp9_read.cap", "lib/halyard/webm_read.cap", "lib/halyard/opus_tables.cap", "lib/halyard/opus_bits.cap", "lib/halyard/opus_shape.cap",
+         "lib/halyard/rebuild.cap", "lib/halyard/video.cap", "lib/halyard/plain_bits.cap", "lib/halyard/vp9_tables.cap", "lib/halyard/vp9_bits.cap", "lib/halyard/vp9_head.cap",
+         "lib/halyard/vp9_turn.cap", "lib/halyard/vp9_guess.cap", "lib/halyard/vp9_block.cap", "lib/halyard/vp9_smooth.cap", "lib/halyard/film_colour.cap", "lib/halyard/vp9_read.cap",
+         "lib/halyard/av1_tables.cap", "lib/halyard/av1_bits.cap", "lib/halyard/av1_head.cap", "lib/halyard/av1_state.cap", "lib/halyard/av1_motion.cap", "lib/halyard/av1_modes.cap", "lib/halyard/av1_numbers.cap", "lib/halyard/av1_turn.cap",
+         "lib/halyard/av1_guess.cap", "lib/halyard/av1_move.cap", "lib/halyard/av1_block.cap", "lib/halyard/av1_smooth.cap", "lib/halyard/av1_mend.cap", "lib/halyard/av1_restore.cap", "lib/halyard/av1_grain.cap", "lib/halyard/av1_read.cap",
+         "lib/halyard/webm_read.cap", "lib/halyard/opus_tables.cap", "lib/halyard/opus_bits.cap", "lib/halyard/opus_shape.cap",
          "lib/halyard/opus_bands.cap", "lib/halyard/opus_share.cap", "lib/halyard/opus_turn.cap", "lib/halyard/opus_tones.cap",
          "lib/halyard/voice_tables.cap", "lib/halyard/voice_read.cap", "lib/halyard/voice_form.cap", "lib/halyard/voice_sound.cap", "lib/halyard/opus_mix.cap", "lib/halyard/opus_read.cap", "lib/halyard/pace.cap", "lib/halyard/film.cap"]
 ENTRIES = ["halyard_inflate", "deadeye_png", "deadeye_jpeg", "deadeye_gif", "deadeye_still", "deadeye_still_size",
            "shanty_flac_open", "shanty_flac_next", "shanty_flac", "halyard_deflate", "deadeye_png_write", "halyard_rebuild_picture", "halyard_is_rebuilt",
            "shanty_flac_write", "halyard_rebuild_music", "halyard_is_rebuilt_music", "vp9_film", "vp9_packet", "vp9_film_width", "vp9_film_height", "vp9_film_rgba", "vp9_film_rgba_half",
+           "av1_film", "av1_packet", "av1_stands_alone", "av1_film_width", "av1_film_height", "av1_film_rgba", "av1_film_rgba_half", "av1_film_plain",
            "webm_open", "webm_push", "webm_end", "webm_next", "webm_why", "webm_ready", "webm_has_picture", "webm_has_sound", "webm_width", "webm_height", "webm_length", "webm_packet", "webm_time", "webm_discard", "webm_sound_head", "webm_index_at", "webm_indexed", "webm_place_for", "webm_restart",
            "film_open", "film_push", "film_end", "film_next", "film_why", "film_width", "film_height", "film_rgba", "film_rgba_half", "film_rest", "film_time", "film_ready", "film_full_width",
            "film_full_height", "film_length", "film_index_at", "film_indexed", "film_place_for", "film_restart",
@@ -429,7 +434,7 @@ class Program:
                 for e in self.always[n]:
                     self.own(e)
             else:
-                p.only(notes, "needs", "gives", "yes")
+                p.only(notes, "needs", "gives", "yes", "items")
                 t, n = p.type(), p.name()
                 p.eat("(")
                 params = []
@@ -439,6 +444,9 @@ class Program:
                     if p.peek() != ")":
                         p.eat(",")
                 p.eat(")")
+                for x in notes.get("items", {}):
+                    if dict(params, result=t).get(x) != ("List", "int"):
+                        raise Refused(f"{line}: {x} is not a list of numbers")
                 body = p.block()
                 self.once(self.functions, n, dict(name=n, type=t, params=params, body=body, notes=notes, line=line), line)
 
@@ -1436,9 +1444,12 @@ class Follower:
         inner.env, inner.heap, inner.facts, inner.clean = dict(zip(params, xs)), st.heap, st.facts, st.clean
         for n in f["notes"].get("needs", []):
             self.must(st, self.eval(inner, n, {}), f"what {name} needs", line)
+        for n, note in f["notes"].get("items", {}).items():
+            if n != "result" and self.rule(note) != self.rules.get(xs[params.index(n)][1]):
+                raise Refused(f"{line}: the notes about the items of {n} are not the same in {name}")
         for path, what in self.effects(f):
             x = xs[params.index(path[0])]
-            if len(path) == 1 and what in ("len", "item") and x[1] in self.rules:
+            if len(path) == 1 and what in ("len", "item") and x[1] in self.rules and path[0] not in f["notes"].get("items", {}):
                 raise Refused(f"{line}: {name} may put anything in a list whose items have a note")
         effects = sorted((p, w) for p, w in self.effects(f) if w != "item")
         before = st.copy()
@@ -1456,6 +1467,8 @@ class Follower:
                     if i not in st.clean:
                         self.assume_always(st, i, t)
         result = NONE if f["type"] == "void" else self.fresh(st, f["type"], name)
+        if "result" in f["notes"].get("items", {}):
+            self.rules[result[1]] = self.rule(f["notes"]["items"]["result"])
         after = State()
         after.env, after.heap, after.facts = dict(inner.env, result=result), st.heap, st.facts
         for n in f["notes"].get("gives", []):
@@ -1533,6 +1546,15 @@ class Follower:
             out.append((st, NONE if x[1] is None else self.eval(st, x[1]), line))
             return []
         if k == "if":
+            both = x[1]
+            while both[0] == "group":
+                both = both[1]
+            if both[0] == "bin" and both[1] in ("&&", "||"):
+                does = set()
+                self.changes(both[3], does, set())
+                if does:            # the right side changes something: the same as one question after another
+                    then = [("if", both[3], x[2], x[3], line)]
+                    return self.step(st, ("if", both[2], then, x[3], line) if both[1] == "&&" else ("if", both[2], x[2], then, line), out)
             b = self.eval(st, x[1])
             yes = self.run(self.merged(self.assume(st.copy(), b, True)), x[2], out)
             return yes + self.run(self.merged(self.assume(st, b, False)), x[3], out)
@@ -1720,6 +1742,8 @@ class Follower:
         st = State()
         for n, t in f["params"]:
             st.env[n] = self.fresh(st, t, n)
+            if n in f["notes"].get("items", {}):
+                self.rules[st.env[n][1]] = self.rule(f["notes"]["items"][n])
         given = dict(st.env)
         for n in f["notes"].get("needs", []):
             if self.assume(st, self.eval(st, n, {}), True) != [st]:
@@ -1741,6 +1765,10 @@ class Follower:
             shared = {i for x in given.values() for i in self.reach(s, x)}
             if shared & set(self.reach(s, v)):
                 raise Refused(f"{line}: gives back a part of what it was given")
+            if isinstance(f["type"], tuple) and f["type"][0] == "List":
+                note = f["notes"].get("items", {}).get("result")
+                if (self.rule(note) if note else None) != self.rules.get(v[1]):
+                    raise Refused(f"{line}: the notes about the items of the answer are not the same here")
             for x in list(given.values()) + [v]:
                 for i, t in self.structs_in(s, x):
                     self.show_always(s, i, t, line)

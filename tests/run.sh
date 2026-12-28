@@ -2738,9 +2738,12 @@ if out="$($PY "$ROOT/tests/aldis/check.py" "$ROOT/bin/capstan-test" 2>&1)"; then
 section "halyard: Capstan-native Media Core, Shanty and Deadeye"
 # The proof that no file can make a decoder fail (docs/media/SECURITY-PROOF.md): the statements the
 # HOL shards prove are the ones today's decoders give, and a decoder broken on purpose gives none.
-if out="$($PY -I "$ROOT/tools/hol_halyard_check.py" --check 2>&1)"; then ok "$out"; else bad "halyard proof" "$(head -5 <<<"$out")"; fi
+# The two take minutes each, so they run side by side.
+$PY -I "$ROOT/tools/hol_halyard_check.py" --check >"$tmp/halyard-proof.txt" 2>&1 & halyard_pid=$!
 if out="$($PY -I "$ROOT/tests/hol_halyard_mutants.py" 2>&1)"; then ok "Halyard's proof: $out"; else bad "halyard proof mutants" "$(head -5 <<<"$out")"; fi
-for media_file in "$ROOT/lib/halyard/core.cap" "$ROOT/lib/halyard/shanty.cap" "$ROOT/lib/halyard/deadeye.cap" "$ROOT/lib/halyard/mp4.cap" "$ROOT/lib/halyard/mp4_tables.cap" "$ROOT/lib/halyard/mp4_sample_entries.cap" "$ROOT/lib/halyard/mp4_tracks.cap" "$ROOT/lib/halyard/png_read.cap" "$ROOT/lib/halyard/jpeg_read.cap" "$ROOT/lib/halyard/gif_read.cap" "$ROOT/lib/halyard/still.cap" "$ROOT/lib/halyard/flac_read.cap" "$ROOT/lib/halyard/rebuild.cap" "$ROOT/lib/halyard/vp9_read.cap" "$ROOT/lib/halyard/webm_read.cap" "$ROOT/lib/halyard/film.cap" "$ROOT/lib/halyard/pace.cap" "$ROOT/lib/halyard/opus_read.cap"; do
+if wait "$halyard_pid"; then ok "$(cat "$tmp/halyard-proof.txt")"; else bad "halyard proof" "$(head -5 "$tmp/halyard-proof.txt")"; fi
+if out="$($PY -I "$ROOT/scripts/media-codecs.py" check 2>&1 && $PY -I "$ROOT/tests/media/test_codecs.py" 2>&1 | tail -1 | grep -x OK)"; then ok "Halyard's codecs: $(head -1 <<<"$out")"; else bad "Halyard's codecs" "$(head -5 <<<"$out")"; fi
+for media_file in "$ROOT/lib/halyard/core.cap" "$ROOT/lib/halyard/shanty.cap" "$ROOT/lib/halyard/deadeye.cap" "$ROOT/lib/halyard/mp4.cap" "$ROOT/lib/halyard/mp4_tables.cap" "$ROOT/lib/halyard/mp4_sample_entries.cap" "$ROOT/lib/halyard/mp4_tracks.cap" "$ROOT/lib/halyard/png_read.cap" "$ROOT/lib/halyard/jpeg_read.cap" "$ROOT/lib/halyard/gif_read.cap" "$ROOT/lib/halyard/still.cap" "$ROOT/lib/halyard/flac_read.cap" "$ROOT/lib/halyard/rebuild.cap" "$ROOT/lib/halyard/vp9_read.cap" "$ROOT/lib/halyard/av1_read.cap" "$ROOT/lib/halyard/webm_read.cap" "$ROOT/lib/halyard/film.cap" "$ROOT/lib/halyard/pace.cap" "$ROOT/lib/halyard/opus_read.cap"; do
   media_name="${media_file#$ROOT/}"
   if out="$( "$ROOT/bin/capstan" test "$media_file" 2>&1)"; then
     ok "$media_name ($out)"

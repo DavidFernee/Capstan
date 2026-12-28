@@ -25,6 +25,7 @@ export ByteInt av1_coarse(Av1 t, ByteInt m) {
     return av1_motion(down, across);
 }
 
+//! needs -32768 <= v, v <= 32767
 ByteInt av1_whole(ByteInt v) {
     ByteInt n = ((av1_apart(v) + 3) >> 3) << 3;
     if (v > 0) { return n; }
@@ -61,11 +62,12 @@ ByteInt av1_global_motion(Av1 t, ByteInt ref) {
 
 // ---- the stack ------------------------------------------------------------------------
 
-//! needs 0 <= at, at <= 11
+//! needs 0 <= at, at <= 11, 0 <= list, list <= 2
 //! gives 0 <= result, result <= 4294967295
 export ByteInt av1_stacked(Av1 t, ByteInt at, int list) { return halyard_get(t.stack, at * 3 + list); }
 
 // Puts motion on the stack, or adds to its weight if it is there.
+//! needs 0 <= weight, weight <= 65536
 void av1_stack(Av1 t, ByteInt one, ByteInt two, ByteInt weight) {
     for (int i = 0; i < AV1_STACK; i += 1) {
         if (i < t.found && halyard_get(t.stack, i * 3) == one && halyard_get(t.stack, i * 3 + 1) == two) {
@@ -84,6 +86,7 @@ void av1_stack(Av1 t, ByteInt one, ByteInt two, ByteInt weight) {
 Tainted bool av1_tells_new(ByteInt mode) { return mode == 17 || (mode >= 20 && mode <= 23) || mode == 25; }
 
 // Looks at the motion of a block near by.
+//! needs 0 <= record, record <= 4294967295, 0 <= weight, weight <= 65536
 void av1_look(Av1 t, ByteInt record, ByteInt weight) {
     if (av1_rec(t, record, AV1_R_INTER) == 0) { return; }
     ByteInt one = av1_rec(t, record, AV1_R_ONE);
@@ -99,7 +102,7 @@ void av1_look(Av1 t, ByteInt record, ByteInt weight) {
         }
         t.hit = 1;
         av1_stack(t, av1_coarse(t, a), av1_coarse(t, b), weight);
-        if (av1_tells_new(mode)) { t.news += 1; }
+        if (av1_tells_new(mode)) { t.news = 1; }
         return;
     }
     if (one == t.one) { av1_look_at(t, record, 0, mode, weight); }
@@ -107,13 +110,14 @@ void av1_look(Av1 t, ByteInt record, ByteInt weight) {
 }
 
 //! needs 0 <= list, list <= 1
+//! needs 0 <= record, record <= 4294967295, 0 <= weight, weight <= 65536
 void av1_look_at(Av1 t, ByteInt record, int list, ByteInt mode, ByteInt weight) {
     ByteInt m = av1_rec_number(t, record, AV1_R_MOTION + list);
     if ((mode == 16 || mode == 24) && av1_of(t.x.h, AV1_H_GLOBAL_KIND + t.one) > 1) {
         ByteInt size = av1_rec(t, record, AV1_R_SIZE);
         if (av1_small(t, AV1_NUM_4X4_BLOCKS_WIDE + size) >= 2 && av1_small(t, AV1_NUM_4X4_BLOCKS_HIGH + size) >= 2) { m = t.global_one; }
     }
-    if (av1_tells_new(mode)) { t.news += 1; }
+    if (av1_tells_new(mode)) { t.news = 1; }
     t.hit = 1;
     av1_stack(t, av1_coarse(t, m), 0, weight);
 }
@@ -166,6 +170,7 @@ void av1_look_column(Av1 t, int back) {
     }
 }
 
+//! needs -65536 <= row, row <= 65536, -65536 <= col, col <= 65536
 void av1_look_point(Av1 t, ByteInt row, ByteInt col) {
     if (!av1_inside(t, row, col)) { return; }
     ByteInt record = av1_record(t, row, col);
@@ -191,7 +196,9 @@ Tainted bool av1_far(ByteInt a, ByteInt b) {
 }
 
 // Looks at the motion worked out for the place this far into the block.
+//! needs -32 <= down, down <= 32, -32 <= across, across <= 32
 void av1_look_before(Av1 t, ByteInt down, ByteInt across) {
+    if (t.row + down < 0 || t.col + across < 0) { return; }
     ByteInt row = (t.row + down) | 1;
     ByteInt col = (t.col + across) | 1;
     if (!av1_inside(t, row, col)) { return; }
@@ -228,6 +235,7 @@ void av1_look_all_before(Av1 t) {
 }
 
 // The same for a place beyond the block, if it is in the same square of 64 by 64.
+//! needs -32 <= down, down <= 32, -32 <= across, across <= 32
 void av1_look_beyond(Av1 t, ByteInt down, ByteInt across) {
     ByteInt row = (t.row & 15) + down;
     ByteInt col = (t.col & 15) + across;
@@ -255,6 +263,7 @@ void av1_sort(Av1 t, ByteInt start, ByteInt end) {
 // Turned round if the two pictures lie on different sides of this one.
 //! needs 0 <= m, m <= 4294967295
 //! gives 0 <= result, result <= 4294967295
+//! needs -1 <= a, a <= 255, -1 <= b, b <= 255
 ByteInt av1_turned(Av1 t, ByteInt m, ByteInt a, ByteInt b) {
     if (av1_of(t.x.h, AV1_H_BEHIND + a) == av1_of(t.x.h, AV1_H_BEHIND + b)) { return m; }
     return av1_motion(-av1_down(m), -av1_across(m));
@@ -262,6 +271,7 @@ ByteInt av1_turned(Av1 t, ByteInt m, ByteInt a, ByteInt b) {
 
 // Takes what it can of a block that does not match. `near` holds for either list how many were found of the
 // same picture and of others, and then two of each.
+//! needs 0 <= record, record <= 4294967295
 void av1_look_any(Av1 t, ByteInt record) {
     for (int k = 0; k < 2; k += 1) {
         ByteInt ref = av1_rec(t, record, AV1_R_ONE + k) - k;
@@ -281,6 +291,7 @@ void av1_look_any(Av1 t, ByteInt record) {
 }
 
 //! needs 0 <= list, list <= 1, 0 <= m, m <= 4294967295
+//! needs -1 <= ref, ref <= 255, -1 <= want, want <= 255
 void av1_note(Av1 t, int list, ByteInt ref, ByteInt want, ByteInt m) {
     int at = list * 6;
     ByteInt same = halyard_get(t.near, at);
@@ -377,6 +388,9 @@ export ByteInt av1_about_next(Av1 t, int at) {
     return video_is(halyard_get(t.stack, at * 3 + 5) < AV1_NEAR);
 }
 
+//! gives 0 <= result, result <= 1
+ByteInt av1_either(ByteInt a, ByteInt b) { return video_is(a == 1 || b == 1); }
+
 // Fills the stack for the block, whose pictures are t.one and t.two.
 export void av1_find_motion(Av1 t) {
     t.found = 0;
@@ -392,7 +406,7 @@ export void av1_find_motion(Av1 t) {
     ByteInt beside = t.hit;
     t.hit = 0;
     if (t.w4 <= 16 && t.h4 <= 16) { av1_look_point(t, t.row - 1, t.col + t.w4); }
-    if (t.hit == 1) { above = 1; }
+    above = av1_either(above, t.hit);
     t.close = above + beside;
     ByteInt nearest = video_between(0, 8, t.found);
     ByteInt news = t.news;
@@ -402,16 +416,16 @@ export void av1_find_motion(Av1 t) {
     t.hit = 0;
     av1_look_point(t, t.row - 1, t.col - 1);
     av1_look_row(t, 3);
-    if (t.hit == 1) { above = 1; }
+    above = av1_either(above, t.hit);
     t.hit = 0;
     av1_look_column(t, 3);
-    if (t.hit == 1) { beside = 1; }
+    beside = av1_either(beside, t.hit);
     t.hit = 0;
     if (t.h4 > 1) { av1_look_row(t, 5); }
-    if (t.hit == 1) { above = 1; }
+    above = av1_either(above, t.hit);
     t.hit = 0;
     if (t.w4 > 1) { av1_look_column(t, 5); }
-    if (t.hit == 1) { beside = 1; }
+    beside = av1_either(beside, t.hit);
     t.total = above + beside;
     av1_sort(t, 0, nearest);
     av1_sort(t, nearest, video_between(0, 9, t.found));
@@ -452,13 +466,14 @@ export Tainted bool av1_has_moved(Av1 t) {
 }
 
 // Notes where a block near by went, if it is guessed from the same single picture.
+//! needs -65536 <= row, row <= 65536, -65536 <= col, col <= 65536
 void av1_sample(Av1 t, ByteInt row, ByteInt col) {
     if (t.seen_samples >= 8 || !av1_inside(t, row, col)) { return; }
     ByteInt record = av1_record(t, row, col);
     if (record == 0 || av1_rec(t, record, AV1_R_ONE) != t.one || av1_rec(t, record, AV1_R_TWO) != 0) { return; }
     ByteInt size = av1_rec(t, record, AV1_R_SIZE);
-    ByteInt wide = av1_small(t, AV1_NUM_4X4_BLOCKS_WIDE + size);
-    ByteInt high = av1_small(t, AV1_NUM_4X4_BLOCKS_HIGH + size);
+    ByteInt wide = video_between(1, 32, av1_small(t, AV1_NUM_4X4_BLOCKS_WIDE + size));
+    ByteInt high = video_between(1, 32, av1_small(t, AV1_NUM_4X4_BLOCKS_HIGH + size));
     ByteInt y = (row - (row & (high - 1))) * 4 + high * 2 - 1;
     ByteInt x = (col - (col & (wide - 1))) * 4 + wide * 2 - 1;
     ByteInt m = av1_rec_number(t, record, AV1_R_MOTION);
@@ -475,7 +490,7 @@ void av1_sample(Av1 t, ByteInt row, ByteInt col) {
     halyard_put(t.samples, at + 1, x * 8);
     halyard_put(t.samples, at + 2, y * 8 + down + 65536);       // kept with 65536 more, so that none is below 0
     halyard_put(t.samples, at + 3, x * 8 + across + 65536);
-    if (gap <= most) { t.found_samples += 1; }
+    if (gap <= most) { t.found_samples = video_between(0, 8, t.found_samples + 1); }
 }
 
 // Finds up to eight blocks near by whose motion says how the picture bends here.
@@ -485,7 +500,7 @@ export void av1_find_samples(Av1 t) {
     Tainted bool corner = true;
     Tainted bool beyond = true;
     if (t.up == 1) {
-        ByteInt wide = av1_small(t, AV1_NUM_4X4_BLOCKS_WIDE + av1_rec(t, t.over, AV1_R_SIZE));
+        ByteInt wide = video_between(1, 32, av1_small(t, AV1_NUM_4X4_BLOCKS_WIDE + av1_rec(t, t.over, AV1_R_SIZE)));
         if (t.w4 <= wide) {
             ByteInt in = t.col & (wide - 1);
             if (in > 0) { corner = false; }
@@ -496,13 +511,13 @@ export void av1_find_samples(Av1 t) {
             for (int turn = 0; turn < 32; turn += 1) {
                 if (i < t.w4 && i < t.cols - t.col) {
                     av1_sample(t, t.row - 1, t.col + i);
-                    i += video_less(t.w4, av1_small(t, AV1_NUM_4X4_BLOCKS_WIDE + av1_rec(t, av1_record(t, t.row - 1, t.col + i), AV1_R_SIZE)));
+                    i += video_between(1, t.w4, av1_small(t, AV1_NUM_4X4_BLOCKS_WIDE + av1_rec(t, av1_record(t, t.row - 1, t.col + i), AV1_R_SIZE)));
                 }
             }
         }
     }
     if (t.left == 1) {
-        ByteInt high = av1_small(t, AV1_NUM_4X4_BLOCKS_HIGH + av1_rec(t, t.beside, AV1_R_SIZE));
+        ByteInt high = video_between(1, 32, av1_small(t, AV1_NUM_4X4_BLOCKS_HIGH + av1_rec(t, t.beside, AV1_R_SIZE)));
         if (t.h4 <= high) {
             if ((t.row & (high - 1)) > 0) { corner = false; }
             av1_sample(t, t.row, t.col - 1);
@@ -511,7 +526,7 @@ export void av1_find_samples(Av1 t) {
             for (int turn = 0; turn < 32; turn += 1) {
                 if (i < t.h4 && i < t.rows - t.row) {
                     av1_sample(t, t.row + i, t.col - 1);
-                    i += video_less(t.h4, av1_small(t, AV1_NUM_4X4_BLOCKS_HIGH + av1_rec(t, av1_record(t, t.row + i, t.col - 1), AV1_R_SIZE)));
+                    i += video_between(1, t.h4, av1_small(t, AV1_NUM_4X4_BLOCKS_HIGH + av1_rec(t, av1_record(t, t.row + i, t.col - 1), AV1_R_SIZE)));
                 }
             }
         }
@@ -562,6 +577,8 @@ Tainted bool av1_project(Av1 t, int ref, int way) {
 }
 
 // Where a square of 8 by 8 gets to.
+//! needs 0 <= v, v <= 65536, -32768 <= by, by <= 32767, -1 <= way, way <= 1
+//! gives -131072 <= result, result <= 131072
 ByteInt av1_reach(ByteInt v, ByteInt by, int way) {
     if (by >= 0) { return v + way * (by >> 6); }
     return v - way * ((-by) >> 6);

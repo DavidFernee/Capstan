@@ -4,45 +4,8 @@
 // chance for each. Past the end there are only zeros, so there is always a next answer.
 
 import "video.cap";
+import "plain_bits.cap";
 import "vp9_tables.cap";
-
-// ---- plain bits -----------------------------------------------------------------------
-
-//! always 0 <= at, at <= 8589934592
-export struct Vp9Plain {
-    Bytes data;
-    ByteInt at;             // in bits
-    Tainted bool ran_out;
-}
-
-// The next n bits as a number, the first one highest.
-//! needs 0 <= n, n <= 16
-//! gives 0 <= result, result <= 65535
-export ByteInt vp9_plain(Vp9Plain b, int n) {
-    ByteInt v = 0;
-    //! keeps 0 <= v, v <= 65535
-    for (int i = 0; i < n; i += 1) {
-        ByteInt place = b.at >>> 3;
-        ByteInt bit = 0;
-        if (b.at < 8589934592 && place < b.data.len()) {
-            bit = (b.data.at(place) >>> (7 - (b.at & 7))) & 1;
-            b.at += 1;
-        } else {
-            b.ran_out = true;
-        }
-        v = ((v * 2) & 65535) | bit;
-    }
-    return v;
-}
-
-// A number of n bits and then its sign.
-//! needs 0 <= n, n <= 16
-//! gives -65535 <= result, result <= 65535
-export ByteInt vp9_plain_signed(Vp9Plain b, int n) {
-    ByteInt v = vp9_plain(b, n);
-    if (vp9_plain(b, 1) == 1) { return -v; }
-    return v;
-}
 
 // ---- answers with chances -------------------------------------------------------------
 

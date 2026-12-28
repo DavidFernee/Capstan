@@ -52,6 +52,8 @@ void av1_read_segment(Av1 t) {
 }
 
 // The number meant by v, where small ones are close to `guess`, of `n` there are.
+//! needs 0 <= v, v <= 7, 0 <= guess, guess <= 255, 1 <= n, n <= 8
+//! gives -600 <= result, result <= 600
 ByteInt av1_untwist(ByteInt v, ByteInt guess, ByteInt n) {
     if (guess == 0) { return v; }
     if (guess >= n - 1) { return n - v - 1; }
@@ -144,7 +146,7 @@ void av1_read_changes(Av1 t) {
     t.deltas = 0;
     if (t.w4 == t.large && t.h4 == t.large && t.skip == 1) { return; }
     ByteInt change = av1_read_change(t, AV1_C_DELTA_Q);
-    if (change != 0) { t.step = video_between(1, 255, t.step + (change << video_between(0, 3, t.x.h[AV1_H_STEP_SHIFT]))); }
+    if (change != 0) { t.step = video_between(1, 255, t.step + change * (1 << video_between(0, 3, t.x.h[AV1_H_STEP_SHIFT]))); }
     if (t.x.h[AV1_H_SOFT_VARIES] == 0) { return; }
     int n = 1;
     if (t.x.h[AV1_H_SOFT_MANY] == 1) { if (t.planes > 1) { n = 4; } else { n = 2; } }
@@ -152,7 +154,7 @@ void av1_read_changes(Av1 t) {
         int at = AV1_C_DELTA_LF;
         if (t.x.h[AV1_H_SOFT_MANY] == 1) { at = AV1_C_DELTA_LF + 5 + i * 5; }
         change = av1_read_change(t, at);
-        t.soft[i] = video_between(-63, 63, t.soft[i] + (change << video_between(0, 3, t.x.h[AV1_H_SOFT_SHIFT])));
+        t.soft[i] = video_between(-63, 63, t.soft[i] + change * (1 << video_between(0, 3, t.x.h[AV1_H_SOFT_SHIFT])));
     }
 }
 
@@ -163,6 +165,7 @@ void av1_read_changes(Av1 t) {
 ByteInt av1_read_angle(Av1 t, ByteInt mode) { return av1_symbol(t.b, AV1_C_ANGLE_DELTA + (mode - 1) * 8, 7) - 3; }
 
 // How the block is guessed from the samples beside it. `at` is where the chances for brightness begin.
+//! needs 0 <= at, at <= 60000
 void av1_beside(Av1 t, ByteInt at) {
     t.one = 0;
     t.two = -1;
@@ -219,7 +222,7 @@ ByteInt av1_near_colours(Av1 t, int plane) {
     ByteInt j = 0;
     ByteInt n = 0;
     ByteInt last = -1;
-    //! keeps 0 <= n, n <= turn
+    //! keeps 0 <= n, n <= turn, 0 <= i, i <= turn, 0 <= j, j <= turn
     for (int turn = 0; turn < 16; turn += 1) {
         if (i < over || j < beside) {
             ByteInt a = 256;
@@ -251,6 +254,7 @@ void av1_read_colours(Av1 t, int plane, ByteInt n) {
         i += 1;
         if (i < n) {
             ByteInt bits = 5 + (av1_literal(t.b, 2) & 3);
+            //! keeps 0 <= v, v <= 255
             for (int k = 0; k < 8; k += 1) {
                 if (i < n) {
                     v = video_between(0, 255, v + av1_literal(t.b, bits) + 1 - plane);
@@ -282,6 +286,7 @@ void av1_read_last_colours(Av1 t, ByteInt n) {
     ByteInt bits = 4 + (av1_literal(t.b, 2) & 3);
     ByteInt v = av1_literal(t.b, 8) & 255;
     video_set(t.palette, 16, v);
+    //! keeps 0 <= v, v <= 255
     for (int i = 1; i < 8; i += 1) {
         if (i < n) {
             ByteInt by = av1_literal(t.b, bits);
@@ -320,9 +325,11 @@ ByteInt av1_colour_order(Av1 t, int from, ByteInt y, ByteInt x, ByteInt n) {
     if (x > 0 && y > 0) { av1_score(t, video_at(t.spots, at - 65), 1); }
     if (y > 0) { av1_score(t, video_at(t.spots, at - 64), 2); }
     ByteInt hash = 0;
+    //! keeps 0 <= hash, hash <= 510 * i
     for (int i = 0; i < 3; i += 1) {
         ByteInt most = video_at(t.order, 8 + i);
         ByteInt best = i;
+        //! keeps 0 <= most, most <= 255, 0 <= best, best <= 7
         for (int j = i + 1; j < 8; j += 1) {
             if (j < n) {
                 ByteInt v = video_at(t.order, 8 + j);
@@ -350,9 +357,11 @@ void av1_score(Av1 t, ByteInt colour, int by) { if (colour < 8) { video_set(t.or
 
 // Reads which colour each sample has. Those off the picture have the colour of the last one on it.
 //! needs 0 <= from, from <= 4096, 2 <= n, n <= 8, 1 <= wide, wide <= 64, 1 <= high, high <= 64, 1 <= on_wide, on_wide <= wide, 1 <= on_high, on_high <= high
+//! needs 0 <= chances, chances <= 60000
 void av1_read_spots(Av1 t, int from, ByteInt n, ByteInt wide, ByteInt high, ByteInt on_wide, ByteInt on_high, ByteInt chances) {
     video_set(t.spots, from, av1_even_below(t.b, n));
     int many = 8;
+    //! keeps 2 <= many, many <= 8
     for (int i = 2; i < 8; i += 1) { if (n == i) { many = i; } }
     for (int i = 1; i < 127; i += 1) {
         for (int j = 63; j >= 0; j -= 1) {
@@ -366,8 +375,8 @@ void av1_read_spots(Av1 t, int from, ByteInt n, ByteInt wide, ByteInt high, Byte
     for (int y = 0; y < 64; y += 1) {
         for (int x = 0; x < 64; x += 1) {
             if (y < high && x < wide && (y >= on_high || x >= on_wide)) {
-                ByteInt from_y = video_less(y, on_high - 1);
-                ByteInt from_x = video_less(x, on_wide - 1);
+                ByteInt from_y = video_at_most(y, on_high - 1);
+                ByteInt from_x = video_at_most(x, on_wide - 1);
                 video_set(t.spots, from + y * 64 + x, video_at(t.spots, from + from_y * 64 + from_x));
             }
         }
@@ -375,24 +384,24 @@ void av1_read_spots(Av1 t, int from, ByteInt n, ByteInt wide, ByteInt high, Byte
 }
 
 export void av1_read_all_spots(Av1 t) {
-    ByteInt wide = t.w4 * 4;
-    ByteInt high = t.h4 * 4;
-    ByteInt on_wide = video_less(wide, (t.cols - t.col) * 4);
-    ByteInt on_high = video_less(high, (t.rows - t.row) * 4);
-    if (t.colours > 0) { av1_read_spots(t, 0, t.colours, wide, high, on_wide, on_high, AV1_C_PALETTE_SIZE_2_Y_COLOR + av1_runs_before(t.colours)); }
-    if (t.colours_uv > 0) {
-        wide = wide >> 1;
-        high = high >> 1;
-        on_wide = on_wide >> 1;
-        on_high = on_high >> 1;
-        if (wide < 4) { wide += 2; on_wide += 2; }
-        if (high < 4) { high += 2; on_high += 2; }
+    ByteInt wide = video_between(4, 64, t.w4 * 4);
+    ByteInt high = video_between(4, 64, t.h4 * 4);
+    ByteInt on_wide = video_between(1, wide, (t.cols - t.col) * 4);
+    ByteInt on_high = video_between(1, high, (t.rows - t.row) * 4);
+    if (t.colours > 1) { av1_read_spots(t, 0, t.colours, wide, high, on_wide, on_high, AV1_C_PALETTE_SIZE_2_Y_COLOR + av1_runs_before(t.colours)); }
+    if (t.colours_uv > 1) {
+        ByteInt more_wide = 2 * video_is(wide == 4);        // no side of the colours is less than 4 here
+        ByteInt more_high = 2 * video_is(high == 4);
+        wide = video_between(1, 32, wide >> 1) + more_wide;
+        high = video_between(1, 32, high >> 1) + more_high;
+        on_wide = video_between(1, wide, (on_wide >> 1) + more_wide);
+        on_high = video_between(1, high, (on_high >> 1) + more_high);
         av1_read_spots(t, 4096, t.colours_uv, wide, high, on_wide, on_high, AV1_C_PALETTE_SIZE_2_UV_COLOR + av1_runs_before(t.colours_uv));
     }
 }
 
 // How many chances lie before those of a palette of n colours: five runs for each smaller one.
-//! gives 0 <= result, result <= 165
+//! gives 0 <= result, result <= 360
 ByteInt av1_runs_before(ByteInt n) {
     ByteInt sum = 0;
     //! keeps 0 <= sum, sum <= 45 * i
@@ -411,7 +420,7 @@ export void av1_modes_alone(Av1 t) {
     if (early && told) { av1_read_segment(t); }
     av1_read_skip(t);
     if (!early && told) { av1_read_segment(t); }
-    t.lossless = av1_of(t.x.h, AV1_H_LOSSLESS + t.segment);
+    t.lossless = video_is(av1_of(t.x.h, AV1_H_LOSSLESS + t.segment) == 1);
     av1_read_cdef(t);
     av1_read_changes(t);
     t.copy = 0;
@@ -724,7 +733,7 @@ void av1_read_motion_kind(Av1 t) {
     if (t.x.h[AV1_H_WHOLE] == 0 && (t.mode == 16 || t.mode == 24) && av1_of(t.x.h, AV1_H_GLOBAL_KIND + t.one) > 1) { return; }
     if (t.two >= 0 || !av1_has_moved(t)) { return; }
     av1_find_samples(t);
-    if (t.x.h[AV1_H_WHOLE] == 1 || t.found_samples == 0 || t.x.h[AV1_H_WARPED] == 0 || av1_is_scaled(t, t.one)) {
+    if (t.x.h[AV1_H_WHOLE] == 1 || t.found_samples == 0 || t.x.h[AV1_H_WARPED] == 0 || av1_is_scaled(t, video_between(1, 7, t.one))) {
         t.motion_kind = av1_answer(t.b, AV1_C_USE_OBMC + t.size * 3);
     } else {
         t.motion_kind = av1_symbol(t.b, AV1_C_MOTION_MODE + t.size * 4, 3);
@@ -741,8 +750,8 @@ ByteInt av1_about_even(Av1 t) {
 }
 
 // What a block beside says: its own answer if it was guessed from two pictures, or `by` if it was from the last one.
-//! needs 0 <= by, by <= 3, 0 <= what, what <= 47
-//! gives 0 <= result, result <= 3
+//! needs 1 <= by, by <= 3, 0 <= what, what <= 47, 0 <= record, record <= 4294967295
+//! gives 0 <= result, result <= by
 ByteInt av1_joined(Av1 t, ByteInt record, int what, int by) {
     if (av1_rec(t, record, AV1_R_TWO) > 1) { return av1_rec(t, record, what) & 1; }
     if (av1_rec(t, record, AV1_R_ONE) == 7) { return by; }
@@ -779,6 +788,7 @@ void av1_read_blend(Av1 t) {
 // The filter a block beside had, if it used the same picture.
 //! needs 0 <= way, way <= 1
 //! gives 0 <= result, result <= 3
+//! needs 0 <= record, record <= 4294967295
 ByteInt av1_filter_of(Av1 t, ByteInt there, ByteInt record, int way) {
     if (there == 0) { return 3; }
     if (av1_rec(t, record, AV1_R_ONE) != t.one && av1_rec(t, record, AV1_R_TWO) != t.one + 1) { return 3; }
@@ -833,7 +843,7 @@ export void av1_modes_moving(Av1 t) {
     av1_read_skip_pair(t);
     if (t.skip_pair == 1) { t.skip = 1; } else { av1_read_skip(t); }
     if (t.x.h[AV1_H_SEGMENT_EARLY] == 0) { av1_moving_segment(t, false); }
-    t.lossless = av1_of(t.x.h, AV1_H_LOSSLESS + t.segment);
+    t.lossless = video_is(av1_of(t.x.h, AV1_H_LOSSLESS + t.segment) == 1);
     av1_read_cdef(t);
     av1_read_changes(t);
     if (t.skip_pair == 1) {

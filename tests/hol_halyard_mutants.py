@@ -17,8 +17,10 @@ K, W, M, R = "lib/halyard/pack.cap", "lib/halyard/png_write.cap", "lib/halyard/f
 V = "lib/halyard/jpeg_write.cap"
 C, B9, H9, G9, K9, S9, R9, W9 = ("lib/halyard/" + n + ".cap" for n in ("video", "vp9_bits", "vp9_head", "vp9_guess", "vp9_block", "vp9_smooth", "vp9_read", "webm_read"))
 TO, BO, SO, DO, UO, NO, AO = ("lib/halyard/opus_" + n + ".cap" for n in ("tables", "bits", "shape", "bands", "share", "tones", "read"))
+PB, FC = "lib/halyard/plain_bits.cap", "lib/halyard/film_colour.cap"
 L9, Y9 = "lib/halyard/film.cap", "lib/halyard/pace.cap"
 VR, VF, VS, XO = ("lib/halyard/" + n + ".cap" for n in ("voice_read", "voice_form", "voice_sound", "opus_mix"))
+B1, H1, M1, N1, T1, G1, V1, K1, S1, E1, R1, I1, D1 = ("lib/halyard/av1_" + n + ".cap" for n in ("bits", "head", "motion", "numbers", "turn", "guess", "move", "block", "smooth", "mend", "restore", "grain", "read"))
 BREAKS = [
     ("an index one past the end of a list", P, "at >= list.len()", "at > list.len()"),
     ("an index below 0", P, "if (at < 0 || at >= table.len())", "if (at >= table.len())"),
@@ -148,7 +150,7 @@ BREAKS = [
     ("a film's sample written past the end", C, "if (at < 0 || at >= b.len() || v < 0 || v > 255) { return; }", "if (at < 0 || v < 0 || v > 255) { return; }"),
     ("a film's sample that is not a byte", C, "|| v < 0 || v > 255) { return; }", "|| v < 0) { return; }"),
     ("a number of two bytes half past the end", C, "if (at < 0 || at >= b.len() / 2) { return 0; }", "if (at < 0 || at > b.len() / 2) { return 0; }"),
-    ("bits of a film's header past the end", B9, "b.at < 8589934592 && place < b.data.len()", "b.at < 8589934592"),
+    ("bits of a film's header past the end", PB, "b.at < 8589934592 && place < b.data.len()", "b.at < 8589934592"),
     ("a film's data past the end", B9, "b.at < b.end && b.at < b.data.len()", "b.at < b.end"),
     ("more bits held than a number has, in a film", B9, "while (b.count <= 40)", "while (b.count <= 48)"),
     ("filling that never ends", B9, "        b.count += 8;\n", "        b.count += 0;\n"),
@@ -198,7 +200,7 @@ BREAKS = [
     ("more moments of a sound than there is room for", AO, "    if (o.moments + n > OPUS_MOST_MOMENTS) { return; }\n", ""),
     ("a sound packet of no frames", AO, "if (frames < 1 || frames > 48)", "if (frames > 48)"),
     ("bytes to pass over that never end", AO, "            at += 1;\n            if (pad", "            if (pad"),
-    ("a time in the sound with no limit", L9, "film.sound_next = opus_between(-FILM_FAR, FILM_FAR, place + moments);", "film.sound_next = place * 64;"),
+    ("a time in the sound with no limit", L9, "film.sound_next = video_between(-FILM_FAR, FILM_FAR, place + moments);", "film.sound_next = place * 64;"),
     ("a voice's pulse with no largest size", VR, "v = opus_between(0, 32767, 2 * v + opus_voice_answer(b, t, VOICE_SMALLER));", "v = 2 * v + opus_voice_answer(b, t, VOICE_SMALLER);"),
     ("a rough form of a voice that there is none of", VR, "f.rough = opus_between(0, 31, opus_voice_answer(b, t, VOICE_FORM + 64 * wide + voiced));", "f.rough = opus_voice_answer(b, t, VOICE_FORM + 64 * wide + voiced);"),
     ("a bend of the pitch that there is none of", VR, "f.bend = opus_between(0, 33, opus_voice_answer(b, t, from));", "f.bend = opus_voice_answer(b, t, from);"),
@@ -226,13 +228,46 @@ BREAKS = [
     ("a row of threes past the end of their list", G9, "int row = i * 22;", "int row = i * 23;"),
     ("a list too short for the threes", G9, "threes: three_room(1584)", "threes: three_room(1500)"),
     ("three samples of which one is more than a byte", G9, "return (low | (over * 255)) & (((v >>> 19) & THREE_ONES) * 255);", "return low | (over * 255);"),
-    ("a row of colours further than a number goes", R9, "0 <= line, line <= 1099511627776, 0 <= colour", "0 <= colour"),
-    ("a dot written past the end", R9, "at > out.len() - 4", "at > out.len()"),
-    ("a second row further than a number goes", R9, "0 <= wide, wide <= 16384, 0 <= colour", "0 <= colour"),
+    ("a row of colours further than a number goes", FC, "0 <= line, line <= 1099511627776, 0 <= colour", "0 <= colour"),
+    ("a dot written past the end", FC, "at > out.len() - 4", "at > out.len()"),
+    ("a second row further than a number goes", FC, "0 <= wide, wide <= 16384, 0 <= colour", "0 <= colour"),
     ("a picture that is shown for no time", Y9, "video_between(1000, 10000000, shown)", "video_between(0, 10000000, shown)"),
     ("a time too long to multiply", Y9, "video_between(0, 10000000, took) * PACE_ALL", "took * PACE_ALL"),
     ("a wait that doubles for ever", Y9, "video_between(PACE_LATER, PACE_LATEST, pace.wait * 2)", "pace.wait * 2"),
     ("a smaller size than there is", Y9, " && pace.down < pace.sizes", ""),
+    ("an AV1 repair divided by 0", R1, "/ (z + 1)", "/ (z - 200)"),
+    ("AV1 numbers read past the end of a piece", B1, "if (b.at < b.end && b.at < b.data.len())", "if (b.at < b.end)"),
+    ("AV1 chances looked for past the table", B1, "if (at < 0 || at + n >= t.len() / 2) { return 0; }", "if (at < 0) { return 0; }"),
+    ("an AV1 answer that takes nothing off the range", B1, "    if (low >= high || high > 65535) { low = 0; high = b.range; }      // never so for chances that go down\n", ""),
+    ("an AV1 range split outside itself", B1, "    if (low >= range) { return range - 1; }\n", ""),
+    ("an AV1 setting that is not there", H1, "if (at < 0 || at >= list.len()) { return 0; }", "if (at < 0) { return 0; }"),
+    ("AV1 tile sizes shifted by less than nothing", H1, "if (least > 0) { area = area >>> (least + 1); }", "area = area >>> (least - 1);"),
+    ("an AV1 motion divided by a span outside its table", M1, "video_between(-31, 31, want)", "want"),
+    ("AV1 neighbours above the picture", M1, "if (t.row + down < 0 || t.col + across < 0) { return; }", ""),
+    ("an AV1 number shifted too far by its place", N1, "return video_between(2, 5, av1_small(t, AV1_TX_WIDTH_LOG2 + size));", "return av1_small(t, AV1_TX_WIDTH_LOG2 + size);"),
+    ("AV1 levels taken from more than there are", N1, "return video_at_most((sum + 1) >> 1, 4) + 26", "return ((sum + 1) >> 1) + 26"),
+    ("an AV1 turn that grows without end", T1, "    if (v < -32768) { return -32768; }\n", ""),
+    ("an AV1 filter that is not there", G1, "video_between(0, 4, fill)", "fill"),
+    ("AV1 filters stronger than a sum has room for", V1, "video_between(-127, 127, video_signed(wide, AV1_WARPED_FILTERS + i * 2))", "video_signed(wide, AV1_WARPED_FILTERS + i * 2)"),
+    ("an AV1 picture scaled out of all bounds", V1, "scale_y = video_between(1, 65536, (high * 16384 + height / 2) / height);", "scale_y = (high * 16384 + height / 2) / height;"),
+    ("an AV1 bend without limits", V1, "video_between(-32768, 32767, bend[2] - 65536)", "bend[2] - 65536"),
+    ("AV1 motion worked out from places too far apart", V1, "dx = video_between(-8448, 8448, dx);", ""),
+    ("an AV1 block that is cut with no size left", K1, "if (size > 21) { t.broken = true; return; }", ""),
+    ("an AV1 turn of a size there is not", K1, "video_at_most(av1_small(t, AV1_SPLIT_TX_SIZE + first), 18)", "av1_small(t, AV1_SPLIT_TX_SIZE + first)"),
+    ("an AV1 block's height of 0", K1, "video_between(4, 64, av1_small(t, AV1_TX_HEIGHT + size))", "av1_small(t, AV1_TX_HEIGHT + size)"),
+    ("an AV1 edge smoothed by more than there is", S1, "ByteInt level = video_between(0, 63, change + video_between(0, 63, x.h[AV1_H_SOFT + which]));", "ByteInt level = change + video_between(0, 63, x.h[AV1_H_SOFT + which]);"),
+    ("an AV1 direction from sums with no bound", E1, "video_at_most(av1_apart(m.sums[which]), 32768)", "av1_apart(m.sums[which])"),
+    ("an AV1 damping shifted by any amount", E1, "video_between(0, 63, x.h[AV1_H_CDEF_DAMPING])", "x.h[AV1_H_CDEF_DAMPING]"),
+    ("AV1 mending of a picture with no width", E1, "video_between(1, 16384, (video_between(1, 16384, t.x.h[AV1_H_WIDE]) + half) >> half)", "(t.x.h[AV1_H_WIDE] + half) >> half"),
+    ("an AV1 repair with squares that grow", R1, "square = video_between(0, 4194303, square - m.squares[j]);", "square = square - m.squares[j];"),
+    ("AV1 repairs past the last row", R1, "video_between(0, 32768, start + (64 >> half) - 1)", "start * 65536 * 65536"),
+    ("AV1 grain leaning by a shift it has not", I1, "video_between(6, 9, x.h[AV1_H_GRAIN_LEAN_SHIFT])", "x.h[AV1_H_GRAIN_LEAN_SHIFT]"),
+    ("AV1 grain between two points that are one", I1, "video_between(0, 131072, (65536 + (far >> 1)) / far)", "video_between(0, 131072, 65536 / (far - far))"),
+    ("an AV1 grain level outside its table", I1, "ByteInt to = video_between(0, 255, x.h[points + 1 + i]);", "ByteInt to = x.h[points + 1 + i];"),
+    ("a byte of AV1 past the end", D1, "if (at < 0 || at >= b.len()) { return 0; }", "if (at < 0) { return 0; }"),
+    ("an AV1 picture larger than its room", D1, "ByteInt cells = video_at_most((t.stride >>> 2) * (t.high >>> 2), 16777216);", "ByteInt cells = t.stride * t.high * t.high * t.stride;"),
+    ("an AV1 table of steps that is not there", D1, "video_between(0, 255, x.h[AV1_H_STEP])", "x.h[AV1_H_STEP]"),
+    ("the same piece of AV1 for ever", D1, '    if (size < 0 || size > end - at) { return "truncated"; }\n', ""),
 ]
 
 

@@ -14,6 +14,16 @@ const int RESTORE_WIDE = 392;       // a unit is at most 384 samples wide
 const int RESTORE_AROUND = 390;     // from one row of what is worked out to the next, with a sample more on both sides
 
 // Room to work in.
+//! always 0 <= stride, stride <= 16392, mid.len() == 27440, much.len() == 25740, near.len() == 25740, one.len() == 25088, two.len() == 25088
+//! always sums.len() == 392, squares.len() == 392, taps.len() == 8
+//! items mid -1048576 <= item, item <= 1048576
+//! items one -1048576 <= item, item <= 1048576
+//! items two -1048576 <= item, item <= 1048576
+//! items taps -1048576 <= item, item <= 1048576
+//! items much 0 <= item, item <= 1048576
+//! items near 0 <= item, item <= 1048576
+//! items sums 0 <= item, item <= 1048576
+//! items squares 0 <= item, item <= 1048576
 export struct Av1Restore {
     ByteBuffer rows;            // the stripe
     ByteInt stride;             // from one of its rows to the next
@@ -27,31 +37,57 @@ export struct Av1Restore {
     List<ByteInt> taps;
 }
 
+//! needs 0 <= n, n <= 65536
+//! gives result.len() == n
+//! items result -1048576 <= item, item <= 1048576
 List<ByteInt> restore_list(int n) {
+    //! items list -1048576 <= item, item <= 1048576
     List<ByteInt> list = new List<ByteInt>();
+    //! keeps list.len() == i
+    for (int i = 0; i < n; i += 1) { list.push(0); }
+    return list;
+}
+
+// The same for numbers that are never below 0.
+//! needs 0 <= n, n <= 65536
+//! gives result.len() == n
+//! items result 0 <= item, item <= 1048576
+List<ByteInt> restore_plain_list(int n) {
+    //! items list 0 <= item, item <= 1048576
+    List<ByteInt> list = new List<ByteInt>();
+    //! keeps list.len() == i
     for (int i = 0; i < n; i += 1) { list.push(0); }
     return list;
 }
 
 export Av1Restore av1_restore_room() {
     return new Av1Restore{
-        rows: byte_buffer(0), stride: 0, mid: restore_list(70 * RESTORE_WIDE), much: restore_list(66 * RESTORE_AROUND), near: restore_list(66 * RESTORE_AROUND),
-        one: restore_list(64 * RESTORE_WIDE), two: restore_list(64 * RESTORE_WIDE), sums: restore_list(RESTORE_WIDE), squares: restore_list(RESTORE_WIDE), taps: restore_list(8)
+        rows: byte_buffer(0), stride: 0, mid: restore_list(70 * RESTORE_WIDE), much: restore_plain_list(66 * RESTORE_AROUND), near: restore_plain_list(66 * RESTORE_AROUND),
+        one: restore_list(64 * RESTORE_WIDE), two: restore_list(64 * RESTORE_WIDE), sums: restore_plain_list(RESTORE_WIDE), squares: restore_plain_list(RESTORE_WIDE), taps: restore_list(8)
     };
+}
+
+// Which row stands for row y: one more than two rows outside the stripe is the second again.
+//! needs 0 <= y, y <= 16384, -8 <= start, start <= 32768, 0 <= foot, foot <= 32768
+//! gives 0 <= result, result <= 32770
+ByteInt restore_line(ByteInt y, ByteInt start, ByteInt foot) {
+    if (y < start - 2) { return start - 2; }
+    if (y > foot + 2) { return foot + 2; }
+    return y;
 }
 
 // Puts a stripe in its room: rows `top` to `foot` of a plane of the picture, and three rows of the copy on both
 // sides, of which the third is the second again.
 //! needs 0 <= plane, plane <= 2
+//! needs 0 <= copy, copy <= 255, 0 <= top, top <= 32768, 0 <= foot, foot <= 32768, -8 <= start, start <= 32768, 1 <= wide, wide <= 16384, 1 <= high, high <= 16384
 void restore_load(Av1 t, Av1Restore m, ByteInt copy, int plane, ByteInt top, ByteInt foot, ByteInt start, ByteInt wide, ByteInt high) {
     ByteInt stride = t.stride >> video_is(plane > 0);
     ByteInt here = av1_plane(t, t.now, plane);
     ByteInt there = av1_plane(t, copy, plane);
     for (int i = 0; i < 70; i += 1) {
-        ByteInt y = video_between(0, high - 1, top + i - 3);
+        ByteInt y = restore_line(video_between(0, high - 1, top + i - 3), start, foot);
         ByteInt from = here;
-        if (y < start) { from = there; if (y < start - 2) { y = start - 2; } }
-        if (y > foot) { from = there; if (y > foot + 2) { y = foot + 2; } }
+        if (y < start || y > foot) { from = there; }
         from += y * stride;
         ByteInt to = i * m.stride;
         ByteInt first = video_at(t.frames, from);
@@ -67,6 +103,7 @@ void restore_load(Av1 t, Av1Restore m, ByteInt copy, int plane, ByteInt top, Byt
 // ---- sharpening -----------------------------------------------------------------------
 
 // The four numbers a filter of seven is made of: the outer three, the same on both sides, and the middle one.
+//! needs 0 <= unit, unit <= 67108864, 0 <= at, at <= 4
 void restore_taps(Av1 t, Av1Restore m, ByteInt unit, int at) {
     ByteInt a = video_at(t.units, unit + at) - 64;
     ByteInt b = video_at(t.units, unit + at + 1) - 64;
@@ -78,6 +115,7 @@ void restore_taps(Av1 t, Av1Restore m, ByteInt unit, int at) {
 }
 
 // Sharpens a unit of a stripe. `from` is its first sample in the room and `to` in the picture.
+//! needs 0 <= unit, unit <= 67108864, 0 <= from, from <= 1073741824, 0 <= to, to <= 549755813888, 0 <= stride, stride <= 16384, wide <= 65536, high <= 65536
 void restore_sharpen(Av1 t, Av1Restore m, ByteInt unit, ByteInt from, ByteInt to, ByteInt stride, ByteInt wide, ByteInt high) {
     restore_taps(t, m, unit, 4);
     ByteInt a = m.taps[0];
@@ -110,51 +148,71 @@ void restore_sharpen(Av1 t, Av1Restore m, ByteInt unit, ByteInt from, ByteInt to
 
 // ---- smoothing ------------------------------------------------------------------------
 
+// The sums of the columns: from `reach` before the first sample to `reach` after the last.
+//! needs 1 <= reach, reach <= 2, -65536 <= row, row <= 2147483648, wide <= 65536
+void restore_columns(Av1Restore m, ByteInt row, ByteInt wide, int reach) {
+    for (int j = 0; j < 390 && j < wide + 2 + 2 * reach; j += 1) {
+        ByteInt sum = 0;
+        ByteInt square = 0;
+        //! keeps 0 <= sum, sum <= k * 255, 0 <= square, square <= k * 65025
+        for (int k = 0; k < 2 * reach + 1; k += 1) {
+            ByteInt v = video_at(m.rows, row + (k - reach) * m.stride + j - reach);
+            sum += v;
+            square += v * v;
+        }
+        m.sums[j] = sum;
+        m.squares[j] = square;
+    }
+}
+
+// How much of itself a sample keeps, out of 256, where the samples around it vary so much.
+//! needs 0 <= vary, vary <= 1073741824, 0 <= scale, scale <= 1048576
+//! gives 1 <= result, result <= 256
+ByteInt restore_keep(ByteInt vary, ByteInt scale) {
+    ByteInt z = (vary * scale + 524288) >> 20;
+    if (z < 1) { return 1; }
+    if (z >= 255) { return 256; }
+    z = video_between(1, 254, z);
+    return video_between(1, 256, (z * 256 + video_between(0, 127, z >> 1)) / (z + 1));
+}
+
 // For each sample, how much of itself it keeps and what it takes of those around it, from how much the samples
 // `reach` around it vary. Rows are left out if only every other one is asked for.
 //! needs 1 <= reach, reach <= 2
+//! needs 0 <= from, from <= 1073741824, wide <= 65536, high <= 65536, 0 <= strength, strength <= 255
 void restore_boxes(Av1Restore m, ByteInt from, ByteInt wide, ByteInt high, int reach, ByteInt strength) {
     int many = (2 * reach + 1) * (2 * reach + 1);
     ByteInt all = many * many * strength;
     if (all < 1) { return; }
-    ByteInt scale = (1048576 + all / 2) / all;
+    ByteInt scale = video_between(0, 1048576, (1048576 + all / 2) / all);
     int part = (4096 + many / 2) / many;
     for (int i = 0; i < 66 && i < high + 2; i += 1) {
         if (reach == 1 || (i & 1) == 0) {
             ByteInt row = from + (i - 1) * m.stride - 1;
-            // The columns: from `reach` before the first sample to `reach` after the last.
-            for (int j = 0; j < 390 && j < wide + 2 + 2 * reach; j += 1) {
-                ByteInt sum = 0;
-                ByteInt square = 0;
-                for (int k = -reach; k < reach + 1; k += 1) {
-                    ByteInt v = video_at(m.rows, row + k * m.stride + j - reach);
-                    sum += v;
-                    square += v * v;
-                }
-                m.sums[j] = sum;
-                m.squares[j] = square;
-            }
+            restore_columns(m, row, wide, reach);
             ByteInt sum = 0;
             ByteInt square = 0;
+            //! keeps 0 <= sum, sum <= j * 1048576, 0 <= square, square <= j * 1048576
             for (int j = 0; j < 2 * reach; j += 1) { sum += m.sums[j]; square += m.squares[j]; }
+            sum = video_at_most(sum, 16383);
+            square = video_at_most(square, 4194303);
             int out = i * RESTORE_AROUND;
+            //! keeps 0 <= sum, sum <= 16383, 0 <= square, square <= 4194303
             for (int j = 0; j < 386 && j < wide + 2; j += 1) {
                 sum += m.sums[j + 2 * reach];
                 square += m.squares[j + 2 * reach];
-                ByteInt vary = square * many - sum * sum;
-                ByteInt z = (vary * scale + 524288) >> 20;
-                ByteInt keep = 256;
-                if (z == 0) { keep = 1; } else if (z > 0 && z < 255) { keep = (z * 256 + z / 2) / (z + 1); }
+                ByteInt keep = restore_keep(video_between(0, 1073741824, square * many - sum * sum), scale);
                 m.much[out + j] = keep;
-                m.near[out + j] = ((256 - keep) * sum * part + 2048) >> 12;
-                sum -= m.sums[j];
-                square -= m.squares[j];
+                m.near[out + j] = video_at_most(((256 - keep) * sum * part + 2048) >> 12, 1048575);
+                sum = video_between(0, 16383, sum - m.sums[j]);
+                square = video_between(0, 4194303, square - m.squares[j]);
             }
         }
     }
 }
 
 // The smoothed picture where every other row was worked out.
+//! needs 0 <= from, from <= 1073741824, wide <= 65536, high <= 65536
 void restore_half(Av1Restore m, ByteInt from, ByteInt wide, ByteInt high) {
     for (int i = 0; i < 64 && i < high; i += 1) {
         ByteInt row = from + i * m.stride;
@@ -166,19 +224,20 @@ void restore_half(Av1Restore m, ByteInt from, ByteInt wide, ByteInt high) {
                 int down = at + RESTORE_AROUND + j;
                 ByteInt a = 6 * (m.much[up] + m.much[down]) + 5 * (m.much[up - 1] + m.much[up + 1] + m.much[down - 1] + m.much[down + 1]);
                 ByteInt b = 6 * (m.near[up] + m.near[down]) + 5 * (m.near[up - 1] + m.near[up + 1] + m.near[down - 1] + m.near[down + 1]);
-                m.one[out + j] = (a * video_at(m.rows, row + j) + b + 256) >> 9;
+                m.one[out + j] = video_at_most((a * video_at(m.rows, row + j) + b + 256) >> 9, 1048576);
             }
         } else {
             for (int j = 0; j < 384 && j < wide; j += 1) {
                 ByteInt a = 6 * m.much[at + j] + 5 * (m.much[at + j - 1] + m.much[at + j + 1]);
                 ByteInt b = 6 * m.near[at + j] + 5 * (m.near[at + j - 1] + m.near[at + j + 1]);
-                m.one[out + j] = (a * video_at(m.rows, row + j) + b + 128) >> 8;
+                m.one[out + j] = video_at_most((a * video_at(m.rows, row + j) + b + 128) >> 8, 1048576);
             }
         }
     }
 }
 
 // The smoothed picture where every row was.
+//! needs 0 <= from, from <= 1073741824, wide <= 65536, high <= 65536
 void restore_full(Av1Restore m, ByteInt from, ByteInt wide, ByteInt high) {
     for (int i = 0; i < 64 && i < high; i += 1) {
         ByteInt row = from + i * m.stride;
@@ -190,12 +249,13 @@ void restore_full(Av1Restore m, ByteInt from, ByteInt wide, ByteInt high) {
             int down = here + RESTORE_AROUND;
             ByteInt a = 4 * (m.much[here] + m.much[here - 1] + m.much[here + 1] + m.much[up] + m.much[down]) + 3 * (m.much[up - 1] + m.much[up + 1] + m.much[down - 1] + m.much[down + 1]);
             ByteInt b = 4 * (m.near[here] + m.near[here - 1] + m.near[here + 1] + m.near[up] + m.near[down]) + 3 * (m.near[up - 1] + m.near[up + 1] + m.near[down - 1] + m.near[down + 1]);
-            m.two[out + j] = (a * video_at(m.rows, row + j) + b + 256) >> 9;
+            m.two[out + j] = video_at_most((a * video_at(m.rows, row + j) + b + 256) >> 9, 1048576);
         }
     }
 }
 
 // Smooths a unit of a stripe.
+//! needs 0 <= unit, unit <= 67108864, 0 <= from, from <= 1073741824, 0 <= to, to <= 549755813888, 0 <= stride, stride <= 16384, wide <= 65536, high <= 65536
 void restore_smooth(Av1 t, Av1Restore m, ByteInt unit, ByteInt from, ByteInt to, ByteInt stride, ByteInt wide, ByteInt high) {
     ByteInt set = AV1_SGR_PARAMS + (video_at(t.units, unit + 7) & 15) * 4;
     ByteInt one = video_at(t.units, unit + 8) - 128;
@@ -217,11 +277,12 @@ void restore_smooth(Av1 t, Av1Restore m, ByteInt unit, ByteInt from, ByteInt to,
 // ---- the picture ----------------------------------------------------------------------
 
 //! needs 0 <= plane, plane <= 2
+//! needs 0 <= copy, copy <= 255
 void restore_plane(Av1 t, Av1Restore m, ByteInt copy, int plane) {
     ByteInt half = video_is(plane > 0);
-    ByteInt wide = (t.x.h[AV1_H_WIDE] + half) >> half;
-    ByteInt high = (t.x.h[AV1_H_HEIGHT] + half) >> half;
-    ByteInt size = t.x.h[AV1_H_RESTORE_SIZE + plane];
+    ByteInt wide = video_between(1, 16384, (video_between(1, 16384, t.x.h[AV1_H_WIDE]) + half) >> half);
+    ByteInt high = video_between(1, 16384, (video_between(1, 16384, t.x.h[AV1_H_HEIGHT]) + half) >> half);
+    ByteInt size = video_between(0, 256, t.x.h[AV1_H_RESTORE_SIZE + plane]);
     ByteInt rows = av1_units_down(t, plane);
     ByteInt cols = av1_units_across(t, plane);
     ByteInt stride = t.stride >> half;
@@ -229,13 +290,13 @@ void restore_plane(Av1 t, Av1Restore m, ByteInt copy, int plane) {
     if (size < 32) { return; }
     for (int stripe = 0; stripe < 260; stripe += 1) {
         ByteInt start = (stripe * 64 - 8) >> half;
-        ByteInt foot = start + (64 >> half) - 1;
+        ByteInt foot = video_between(0, 32768, start + (64 >> half) - 1);
         ByteInt top = start;
         if (top < 0) { top = 0; }
         if (top < high) {
-            ByteInt row = video_less(rows - 1, (top + (8 >> half)) / size);
+            ByteInt row = video_at_most(video_between(0, 32768, (top + (8 >> half)) / size), rows - 1);
             restore_load(t, m, copy, plane, top, foot, start, wide, high);
-            ByteInt tall = video_less(foot + 1, high) - top;
+            ByteInt tall = video_at_most(foot + 1, high) - top;
             for (int i = 0; i < 260; i += 1) {
                 if (i < cols) {
                     ByteInt unit = av1_unit(t, plane, row, i);
@@ -254,9 +315,10 @@ void restore_plane(Av1 t, Av1Restore m, ByteInt copy, int plane) {
 }
 
 // Restores the picture. `copy` is one made before it was mended.
+//! needs 0 <= copy, copy <= 255
 export void av1_restore(Av1 t, Av1Restore m, ByteInt copy) {
     m.stride = t.stride + 8;
     ByteInt room = m.stride * 70;
-    for (ByteInt i = m.rows.len(); i < room; i += 1) { m.rows.push(0); }
+    video_grow(m.rows, room);
     for (int plane = 0; plane < 3; plane += 1) { if (plane < t.planes && t.x.h[AV1_H_RESTORE + plane] > 0) { restore_plane(t, m, copy, plane); } }
 }

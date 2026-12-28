@@ -11,7 +11,8 @@ import "av1_state.cap";
 const int RIM = 16;
 
 // A plane of the picture being made, and the part of it that is worked on.
-//! always 0 <= stride, stride <= 65536
+//! always 0 <= plane, plane <= 2, 0 <= base, base <= 17179869184, 0 <= stride, stride <= 16384, 0 <= x, x <= 65536, 0 <= y, y <= 65536
+//! always 1 <= wide, wide <= 64, 1 <= high, high <= 64, 0 <= left, left <= 1, 0 <= above, above <= 1, 0 <= beyond, beyond <= 1, 0 <= below, below <= 1
 export struct Av1Place {
     ByteInt plane;
     ByteInt base;           // where the plane begins in the pictures' room
@@ -26,6 +27,8 @@ export struct Av1Place {
     ByteInt below;
 }
 
+//! always above.len() == 320, beside.len() == 320, spare.len() == 320, light.len() == 1024, 0 <= light_wide, light_wide <= 65536, 0 <= light_high, light_high <= 65536
+//! items light 0 <= item, item <= 2040
 export struct Av1Bench {
     ByteBuffer above;
     ByteBuffer beside;
@@ -37,7 +40,9 @@ export struct Av1Bench {
 }
 
 export Av1Bench av1_bench() {
+    //! items light 0 <= item, item <= 2040
     List<ByteInt> light = new List<ByteInt>();
+    //! keeps light.len() == i
     for (int i = 0; i < 1024; i += 1) { light.push(0); }
     return new Av1Bench{
         above: video_room(320, 0), beside: video_room(320, 0), spare: video_room(320, 0), light: light, light_wide: 0, light_high: 0,
@@ -58,8 +63,8 @@ void rim_fill(Av1 t, Av1Bench w) {
     if (p.above == 1) {
         ByteInt limit = p.wide - 1;
         if (p.beyond == 1) { limit = p.wide * 2 - 1; }
-        limit = video_less(limit, last_x - p.x);
-        for (int i = 0; i < 128 && i < n; i += 1) { w.above.set(RIM + i, video_at(t.frames, over + video_less(i, limit))); }
+        limit = video_between(0, 127, video_less(limit, last_x - p.x));
+        for (int i = 0; i < 128 && i < n; i += 1) { w.above.set(RIM + i, video_at(t.frames, over + video_at_most(i, limit))); }
     } else {
         int v = 127;
         ByteInt same = v;
@@ -69,8 +74,8 @@ void rim_fill(Av1 t, Av1Bench w) {
     if (p.left == 1) {
         ByteInt limit = p.high - 1;
         if (p.below == 1) { limit = p.high * 2 - 1; }
-        limit = video_less(limit, last_y - p.y);
-        for (int i = 0; i < 128 && i < n; i += 1) { w.beside.set(RIM + i, video_at(t.frames, place - 1 + video_less(i, limit) * p.stride)); }
+        limit = video_between(0, 127, video_less(limit, last_y - p.y));
+        for (int i = 0; i < 128 && i < n; i += 1) { w.beside.set(RIM + i, video_at(t.frames, place - 1 + video_at_most(i, limit) * p.stride)); }
     } else {
         ByteInt same = 129;
         if (p.above == 1) { same = video_at(t.frames, over); }
@@ -84,6 +89,7 @@ void rim_fill(Av1 t, Av1Bench w) {
 
 // How strongly a rim is smoothed.
 //! gives 0 <= result, result <= 3
+//! needs -360 <= lean, lean <= 360
 ByteInt rim_strength(ByteInt n, ByteInt smooth, ByteInt lean) {
     ByteInt d = av1_apart(lean);
     if (smooth == 0) {
@@ -101,6 +107,7 @@ ByteInt rim_strength(ByteInt n, ByteInt smooth, ByteInt lean) {
 
 // Smooths the first n samples of a rim, the corner among them, which itself stays.
 //! needs n <= 160, 0 <= strength, strength <= 3
+//! needs rim.len() == 320
 void rim_smooth(Av1 t, Av1Bench w, ByteBuffer rim, ByteInt n, ByteInt strength) {
     if (strength == 0 || n < 1) { return; }
     for (int i = 0; i < 160 && i < n; i += 1) { w.spare.set(i, rim.at(RIM - 1 + i)); }
@@ -117,6 +124,7 @@ void rim_smooth(Av1 t, Av1Bench w, ByteBuffer rim, ByteInt n, ByteInt strength) 
 
 // Makes a rim of n samples twice as fine. Afterwards the sample before the corner is place 14.
 //! needs n <= 32
+//! needs rim.len() == 320
 void rim_double(Av1Bench w, ByteBuffer rim, ByteInt n) {
     if (n < 1) { return; }
     w.spare.set(0, rim.at(RIM - 1));
@@ -132,6 +140,7 @@ void rim_double(Av1Bench w, ByteBuffer rim, ByteInt n) {
 
 // Whether the block of a record was guessed smoothly.
 //! gives 0 <= result, result <= 1
+//! needs 0 <= record, record <= 4294967295
 ByteInt rim_is_smooth(Av1 t, ByteInt record, ByteInt plane) {
     ByteInt mode = av1_rec(t, record, AV1_R_MODE);
     if (plane > 0) {
@@ -202,6 +211,7 @@ void guess_line(Av1 t, Av1Bench w, ByteInt angle) {
 
 // How far along a line at an angle moves for each sample, in units of 1/64.
 //! gives 0 <= result, result <= 1023
+//! needs 0 <= angle, angle <= 270
 ByteInt line_step(Av1 t, ByteInt angle) { return video_wide(t.wide, AV1_DR_INTRA_DERIVATIVE + angle) & 1023; }
 
 // Between two samples of a rim that follow each other, `part` of 32 on.
@@ -212,6 +222,7 @@ ByteInt rim_between(ByteBuffer rim, ByteInt at, ByteInt part) {
     return ((rim.at(at) * (32 - part) + rim.at(at + 1) * part + 16) >> 5) & 255;
 }
 
+//! needs 0 <= place, place <= 1099511627776, 0 <= dx, dx <= 1023, 0 <= fine, fine <= 1
 void guess_from_above(Av1 t, Av1Bench w, ByteInt place, ByteInt dx, ByteInt fine) {
     Av1Place p = w.p;
     ByteInt most = (p.wide + p.high - 1) << fine;
@@ -228,6 +239,7 @@ void guess_from_above(Av1 t, Av1Bench w, ByteInt place, ByteInt dx, ByteInt fine
     }
 }
 
+//! needs 0 <= place, place <= 1099511627776, 0 <= dy, dy <= 1023, 0 <= fine, fine <= 1
 void guess_from_left(Av1 t, Av1Bench w, ByteInt place, ByteInt dy, ByteInt fine) {
     Av1Place p = w.p;
     for (int j = 0; j < 64 && j < p.wide; j += 1) {
@@ -238,6 +250,7 @@ void guess_from_left(Av1 t, Av1Bench w, ByteInt place, ByteInt dy, ByteInt fine)
     }
 }
 
+//! needs 0 <= place, place <= 1099511627776, 0 <= dx, dx <= 1023, 0 <= dy, dy <= 1023, 0 <= fine_above, fine_above <= 1, 0 <= fine_left, fine_left <= 1
 void guess_from_corner(Av1 t, Av1Bench w, ByteInt place, ByteInt dx, ByteInt dy, ByteInt fine_above, ByteInt fine_left) {
     Av1Place p = w.p;
     ByteInt least = -(1 << fine_above);
@@ -247,15 +260,16 @@ void guess_from_corner(Av1 t, Av1Bench w, ByteInt place, ByteInt dx, ByteInt dy,
             ByteInt idx = j * 64 - (i + 1) * dx;
             ByteInt at = idx >> (6 - fine_above);
             if (at >= least) {
-                video_set(t.frames, row + j, rim_between(w.above, RIM + at, ((idx << fine_above) >> 1) & 31));
+                video_set(t.frames, row + j, rim_between(w.above, RIM + at, ((idx * (1 << fine_above)) >> 1) & 31));
             } else {
                 idx = i * 64 - (j + 1) * dy;
-                video_set(t.frames, row + j, rim_between(w.beside, RIM + (idx >> (6 - fine_left)), ((idx << fine_left) >> 1) & 31));
+                video_set(t.frames, row + j, rim_between(w.beside, RIM + (idx >> (6 - fine_left)), ((idx * (1 << fine_left)) >> 1) & 31));
             }
         }
     }
 }
 
+//! needs 0 <= place, place <= 1099511627776
 void guess_straight(Av1 t, Av1Bench w, ByteInt place, Tainted bool down) {
     Av1Place p = w.p;
     for (int i = 0; i < 64 && i < p.high; i += 1) {
@@ -270,10 +284,24 @@ void guess_even(Av1 t, Av1Bench w) {
     Av1Place p = w.p;
     ByteInt sum = 0;
     ByteInt n = 0;
-    if (p.above == 1) { n += p.wide; for (int i = 0; i < 64 && i < p.wide; i += 1) { sum += w.above.at(RIM + i); } }
-    if (p.left == 1) { n += p.high; for (int i = 0; i < 64 && i < p.high; i += 1) { sum += w.beside.at(RIM + i); } }
-    ByteInt v = 128;
-    if (n > 0) { v = ((sum + (n >> 1)) / n) & 255; }
+    if (p.above == 1) { n += p.wide; sum += rim_sum(w.above, p.wide); }
+    if (p.left == 1) { n += p.high; sum += rim_sum(w.beside, p.high); }
+    if (n > 0) { guess_all_same(t, w, ((sum + (n >> 1)) / n) & 255); } else { guess_all_same(t, w, 128); }
+}
+
+// The first n samples of a rim together.
+//! needs rim.len() == 320
+//! gives 0 <= result, result <= 16320
+ByteInt rim_sum(ByteBuffer rim, ByteInt n) {
+    ByteInt sum = 0;
+    //! keeps 0 <= sum, sum <= i * 255
+    for (int i = 0; i < 64 && i < n; i += 1) { sum += rim.at(RIM + i); }
+    return sum;
+}
+
+// The same sample everywhere.
+void guess_all_same(Av1 t, Av1Bench w, ByteInt v) {
+    Av1Place p = w.p;
     ByteInt place = p.base + p.y * p.stride + p.x;
     for (int i = 0; i < 64 && i < p.high; i += 1) {
         ByteInt row = place + i * p.stride;
@@ -355,6 +383,7 @@ void guess_filtered(Av1 t, Av1Bench w, ByteInt fill) {
             }
             for (int k = 0; k < 8; k += 1) {
                 ByteInt sum = 0;
+                //! keeps 0 - m * 8355840 <= sum, sum <= m * 8355840
                 for (int m = 0; m < 7; m += 1) { sum += video_signed(t.wide, taps + k * 7 + m) * w.spare.at(m); }
                 video_dot(t.frames, row + (k >> 2) * p.stride + j + (k & 3), av1_nearest(sum, 4));
             }
@@ -363,6 +392,7 @@ void guess_filtered(Av1 t, Av1Bench w, ByteInt fill) {
 }
 
 // Guesses the samples of the place w.p in one of thirteen ways, or with a filter if `fill` is not below 0.
+//! needs -3 <= angle, angle <= 3
 export void av1_guess(Av1 t, Av1Bench w, ByteInt mode, ByteInt angle, ByteInt fill) {
     if (mode == 0 && fill < 0) {
         rim_fill(t, w);
@@ -379,6 +409,7 @@ export void av1_guess(Av1 t, Av1Bench w, ByteInt mode, ByteInt angle, ByteInt fi
 // ---- palettes, and colours from brightness --------------------------------------------
 
 // Gives each sample the colour it was told to have. x and y say where in the block the place is.
+//! needs 0 <= x, x <= 65536, 0 <= y, y <= 65536
 export void av1_guess_palette(Av1 t, Av1Bench w, ByteInt x, ByteInt y) {
     Av1Place p = w.p;
     ByteInt from = y * 64 + x;
@@ -391,14 +422,17 @@ export void av1_guess_palette(Av1 t, Av1Bench w, ByteInt x, ByteInt y) {
 }
 
 // Adds to a plane of colour what the brightness there differs from its own average, `much` of 64.
+//! needs -16 <= much, much <= 16
 export void av1_guess_flat(Av1 t, Av1Bench w, ByteInt much) {
     Av1Place p = w.p;
     ByteInt base = av1_plane(t, t.now, 0);
     ByteInt sum = 0;
+    //! keeps 0 <= sum, sum <= i * 65280
     for (int i = 0; i < 32 && i < p.high; i += 1) {
-        ByteInt y = video_less((p.y + i) * 2, w.light_high - 2);
+        ByteInt y = video_between(0, 65536, video_less((p.y + i) * 2, w.light_high - 2));
+        //! keeps 0 <= sum, sum <= i * 65280 + j * 2040
         for (int j = 0; j < 32 && j < p.wide; j += 1) {
-            ByteInt at = base + y * t.stride + video_less((p.x + j) * 2, w.light_wide - 2);
+            ByteInt at = base + y * t.stride + video_between(0, 65536, video_less((p.x + j) * 2, w.light_wide - 2));
             ByteInt v = (video_at(t.frames, at) + video_at(t.frames, at + 1) + video_at(t.frames, at + t.stride) + video_at(t.frames, at + t.stride + 1)) * 2;
             w.light[i * 32 + j] = v;
             sum += v;
@@ -406,7 +440,7 @@ export void av1_guess_flat(Av1 t, Av1Bench w, ByteInt much) {
     }
     ByteInt n = p.wide * p.high;
     if (n < 1) { return; }
-    ByteInt even = (sum + (n >> 1)) / n;
+    ByteInt even = video_between(0, 2040, (sum + (n >> 1)) / n);
     ByteInt place = p.base + p.y * p.stride + p.x;
     for (int i = 0; i < 32 && i < p.high; i += 1) {
         ByteInt row = place + i * p.stride;

@@ -6,6 +6,7 @@
 import "pack.cap";
 import "video.cap";
 import "vp9_tables.cap";
+import "plain_bits.cap";
 import "vp9_bits.cap";
 
 // Where the chances of each thing begin, and where it is counted.
@@ -55,7 +56,6 @@ export const int VP9_COUNTS = 3308;
 export const int VP9_NOW = 8192;            // the chances of this frame begin here
 
 export const int VP9_MOST_SIDE = 16384;
-export const int VP9_MOST_PIXELS = 8912896;
 export const int VP9_SQUARE = 12;           // four-byte numbers kept for each 8 by 8 square
 
 // One frame's header. Yes is 1 and no is 0.
@@ -175,7 +175,7 @@ export ByteInt vp9_picture_of(Vp9 d, ByteInt which) { return video_at(d.places, 
 //! needs 1 <= width, width <= 65536, 1 <= height, height <= 65536
 string vp9_size(Vp9 d, ByteInt width, ByteInt height) {
     if (width > VP9_MOST_SIDE || height > VP9_MOST_SIDE) { return "too_large"; }
-    if (width * height > VP9_MOST_PIXELS) { return "too_large"; }
+    if (width * height > VIDEO_MOST_PIXELS) { return "too_large"; }
     d.head.width = width;
     d.head.height = height;
     d.head.cols = (width - 1) / 8 + 1;
@@ -183,30 +183,30 @@ string vp9_size(Vp9 d, ByteInt width, ByteInt height) {
     return "";
 }
 
-string vp9_read_size(Vp9 d, Vp9Plain b) {
-    ByteInt width = vp9_plain(b, 16) + 1;
-    ByteInt height = vp9_plain(b, 16) + 1;
+string vp9_read_size(Vp9 d, PlainBits b) {
+    ByteInt width = plain_bits(b, 16) + 1;
+    ByteInt height = plain_bits(b, 16) + 1;
     return vp9_size(d, width, height);
 }
 
 // How large the picture would like to be shown. It is not used.
-void vp9_skip_shown_size(Vp9Plain b) {
-    if (vp9_plain(b, 1) == 1) { ByteInt _w = vp9_plain(b, 16); ByteInt _h = vp9_plain(b, 16); }
+void vp9_skip_shown_size(PlainBits b) {
+    if (plain_bits(b, 1) == 1) { ByteInt _w = plain_bits(b, 16); ByteInt _h = plain_bits(b, 16); }
 }
 
-string vp9_sync(Vp9Plain b) {
-    if (vp9_plain(b, 8) != 73) { return "bad_header"; }
-    if (vp9_plain(b, 8) != 131) { return "bad_header"; }
-    if (vp9_plain(b, 8) != 66) { return "bad_header"; }
+string vp9_sync(PlainBits b) {
+    if (plain_bits(b, 8) != 73) { return "bad_header"; }
+    if (plain_bits(b, 8) != 131) { return "bad_header"; }
+    if (plain_bits(b, 8) != 66) { return "bad_header"; }
     return "";
 }
 
-string vp9_key_start(Vp9 d, Vp9Plain b) {
+string vp9_key_start(Vp9 d, PlainBits b) {
     string why = vp9_sync(b);
     if (why != "") { return why; }
-    d.head.colours = vp9_plain(b, 3) & 7;
+    d.head.colours = plain_bits(b, 3) & 7;
     if (d.head.colours == 7) { return "not_supported"; }
-    d.head.full = vp9_plain(b, 1) == 1;
+    d.head.full = plain_bits(b, 1) == 1;
     why = vp9_read_size(d, b);
     if (why != "") { return why; }
     vp9_skip_shown_size(b);
@@ -214,10 +214,10 @@ string vp9_key_start(Vp9 d, Vp9Plain b) {
     return "";
 }
 
-string vp9_alone_start(Vp9 d, Vp9Plain b) {
+string vp9_alone_start(Vp9 d, PlainBits b) {
     string why = vp9_sync(b);
     if (why != "") { return why; }
-    d.head.refresh = vp9_plain(b, 8) & 255;
+    d.head.refresh = plain_bits(b, 8) & 255;
     why = vp9_read_size(d, b);
     if (why != "") { return why; }
     vp9_skip_shown_size(b);
@@ -225,11 +225,11 @@ string vp9_alone_start(Vp9 d, Vp9Plain b) {
 }
 
 // The three pictures a frame uses, its size, which may be one of theirs, and how motion is spelled.
-string vp9_moved_start(Vp9 d, Vp9Plain b) {
-    d.head.refresh = vp9_plain(b, 8) & 255;
+string vp9_moved_start(Vp9 d, PlainBits b) {
+    d.head.refresh = plain_bits(b, 8) & 255;
     for (int i = 0; i < 3; i += 1) {
-        video_set(d.uses, i + 1, vp9_plain(b, 3));
-        video_set(d.against, i + 1, vp9_plain(b, 1));
+        video_set(d.uses, i + 1, plain_bits(b, 3));
+        video_set(d.against, i + 1, plain_bits(b, 1));
     }
     for (int i = 1; i <= 3; i += 1) {
         if (vp9_picture_of(d, i) == 0) { return "no_reference"; }
@@ -237,7 +237,7 @@ string vp9_moved_start(Vp9 d, Vp9Plain b) {
     ByteInt found = 0;
     //! keeps 0 <= found, found <= 3
     for (int i = 1; i <= 3 && found == 0; i += 1) {
-        if (vp9_plain(b, 1) == 1) { found = i; }
+        if (plain_bits(b, 1) == 1) { found = i; }
     }
     string why = "";
     if (found > 0) {
@@ -251,11 +251,11 @@ string vp9_moved_start(Vp9 d, Vp9Plain b) {
     }
     if (why != "") { return why; }
     vp9_skip_shown_size(b);
-    d.head.eighths = vp9_plain(b, 1) == 1;
-    if (vp9_plain(b, 1) == 1) {
+    d.head.eighths = plain_bits(b, 1) == 1;
+    if (plain_bits(b, 1) == 1) {
         d.head.filter = 4;
     } else {
-        ByteInt f = vp9_plain(b, 2) & 3;
+        ByteInt f = plain_bits(b, 2) & 3;
         d.head.filter = f;
         if (f == 0) { d.head.filter = 1; } else if (f == 1) { d.head.filter = 0; }
     }
@@ -280,51 +280,51 @@ void vp9_copy(ByteBuffer a, ByteInt from, ByteBuffer b, ByteInt to) {
     for (int i = 0; i < 2048; i += 1) { video_set(b, to + i, video_at(a, from + i)); }
 }
 
-void vp9_smoothing(Vp9 d, Vp9Plain b) {
-    d.head.level = vp9_plain(b, 6) & 63;
-    d.head.sharp = vp9_plain(b, 3) & 7;
-    d.head.varies = vp9_plain(b, 1) == 1;
+void vp9_smoothing(Vp9 d, PlainBits b) {
+    d.head.level = plain_bits(b, 6) & 63;
+    d.head.sharp = plain_bits(b, 3) & 7;
+    d.head.varies = plain_bits(b, 1) == 1;
     if (d.head.varies) {
-        if (vp9_plain(b, 1) == 1) {
+        if (plain_bits(b, 1) == 1) {
             for (int i = 0; i < 6; i += 1) {
-                if (vp9_plain(b, 1) == 1) { video_set_wide(d.kept, i, vp9_plain_signed(b, 6)); }
+                if (plain_bits(b, 1) == 1) { video_set_wide(d.kept, i, plain_bits_signed(b, 6)); }
             }
         }
     }
 }
 
 //! gives -15 <= result, result <= 15
-ByteInt vp9_step_change(Vp9Plain b) {
-    if (vp9_plain(b, 1) == 0) { return 0; }
-    ByteInt v = vp9_plain(b, 4) & 15;
-    if (vp9_plain(b, 1) == 1) { return -v; }
+ByteInt vp9_step_change(PlainBits b) {
+    if (plain_bits(b, 1) == 0) { return 0; }
+    ByteInt v = plain_bits(b, 4) & 15;
+    if (plain_bits(b, 1) == 1) { return -v; }
     return v;
 }
 
-void vp9_steps(Vp9 d, Vp9Plain b) {
-    d.head.step = vp9_plain(b, 8) & 255;
+void vp9_steps(Vp9 d, PlainBits b) {
+    d.head.step = plain_bits(b, 8) & 255;
     d.head.step_first = vp9_step_change(b);
     d.head.step_colour_first = vp9_step_change(b);
     d.head.step_colour = vp9_step_change(b);
     d.head.lossless = d.head.step == 0 && d.head.step_first == 0 && d.head.step_colour_first == 0 && d.head.step_colour == 0;
 }
 
-void vp9_segment_chance(Vp9 d, Vp9Plain b, int at) {
+void vp9_segment_chance(Vp9 d, PlainBits b, int at) {
     ByteInt v = 255;
-    if (vp9_plain(b, 1) == 1) { v = vp9_plain(b, 8); }
+    if (plain_bits(b, 1) == 1) { v = plain_bits(b, 8); }
     video_set(d.segment_chances, at, v);
 }
 
-void vp9_segment_numbers(Vp9 d, Vp9Plain b) {
-    d.head.segment_plain = vp9_plain(b, 1) == 1;
+void vp9_segment_numbers(Vp9 d, PlainBits b) {
+    d.head.segment_plain = plain_bits(b, 1) == 1;
     for (int i = 0; i < 8; i += 1) {
         for (int j = 0; j < 4; j += 1) {
-            ByteInt used = vp9_plain(b, 1);
+            ByteInt used = plain_bits(b, 1);
             ByteInt v = 0;
             if (used == 1) {
-                if (j == 0) { v = vp9_plain_signed(b, 8); }
-                if (j == 1) { v = vp9_plain_signed(b, 6); }
-                if (j == 2) { v = vp9_plain(b, 2); }
+                if (j == 0) { v = plain_bits_signed(b, 8); }
+                if (j == 1) { v = plain_bits_signed(b, 6); }
+                if (j == 2) { v = plain_bits(b, 2); }
             }
             video_set_wide(d.kept, 8 + i * 4 + j, v);
             video_set_wide(d.kept, 40 + i * 4 + j, used);
@@ -332,23 +332,23 @@ void vp9_segment_numbers(Vp9 d, Vp9Plain b) {
     }
 }
 
-void vp9_segments(Vp9 d, Vp9Plain b) {
+void vp9_segments(Vp9 d, PlainBits b) {
     d.head.segment_map = false;
     d.head.segment_guess = false;
-    d.head.segments = vp9_plain(b, 1) == 1;
+    d.head.segments = plain_bits(b, 1) == 1;
     if (!d.head.segments) { return; }
-    d.head.segment_map = vp9_plain(b, 1) == 1;
+    d.head.segment_map = plain_bits(b, 1) == 1;
     if (d.head.segment_map) {
         for (int i = 0; i < 7; i += 1) { vp9_segment_chance(d, b, i); }
-        d.head.segment_guess = vp9_plain(b, 1) == 1;
+        d.head.segment_guess = plain_bits(b, 1) == 1;
         for (int i = 7; i < 10; i += 1) {
             if (d.head.segment_guess) { vp9_segment_chance(d, b, i); } else { video_set(d.segment_chances, i, 255); }
         }
     }
-    if (vp9_plain(b, 1) == 1) { vp9_segment_numbers(d, b); }
+    if (plain_bits(b, 1) == 1) { vp9_segment_numbers(d, b); }
 }
 
-void vp9_tiles(Vp9 d, Vp9Plain b) {
+void vp9_tiles(Vp9 d, PlainBits b) {
     ByteInt across = (d.head.cols + 7) >>> 3;
     ByteInt least = 0;
     //! keeps 0 <= least, least <= i
@@ -365,44 +365,44 @@ void vp9_tiles(Vp9 d, Vp9Plain b) {
     //! keeps 0 <= tiles, tiles <= 6
     for (int i = 0; i < 6; i += 1) {
         if (more && tiles < most) {
-            if (vp9_plain(b, 1) == 1) { tiles += 1; } else { more = false; }
+            if (plain_bits(b, 1) == 1) { tiles += 1; } else { more = false; }
         }
     }
     d.head.tiles_across = tiles;
     d.head.tiles_down = 0;
-    if (vp9_plain(b, 1) == 1) { d.head.tiles_down = 1 + (vp9_plain(b, 1) & 1); }
+    if (plain_bits(b, 1) == 1) { d.head.tiles_down = 1 + (plain_bits(b, 1) & 1); }
 }
 
 // Reads the plain header. Gives "" or what is wrong.
-export string vp9_head(Vp9 d, Vp9Plain b) {
-    if (vp9_plain(b, 2) != 2) { return "bad_header"; }
-    ByteInt low = vp9_plain(b, 1);
-    ByteInt high = vp9_plain(b, 1);
+export string vp9_head(Vp9 d, PlainBits b) {
+    if (plain_bits(b, 2) != 2) { return "bad_header"; }
+    ByteInt low = plain_bits(b, 1);
+    ByteInt high = plain_bits(b, 1);
     if (low == 1 || high == 1) { return "not_supported"; }      // only eight bits, and colours at half size
-    d.head.again = vp9_plain(b, 1) == 1;
-    if (d.head.again) { d.head.which = vp9_plain(b, 3) & 7; return ""; }
+    d.head.again = plain_bits(b, 1) == 1;
+    if (d.head.again) { d.head.which = plain_bits(b, 3) & 7; return ""; }
     d.last_key = d.head.key;
-    d.head.key = vp9_plain(b, 1) == 0;
-    d.head.shown = vp9_plain(b, 1) == 1;
-    d.head.strict = vp9_plain(b, 1) == 1;
+    d.head.key = plain_bits(b, 1) == 0;
+    d.head.shown = plain_bits(b, 1) == 1;
+    d.head.strict = plain_bits(b, 1) == 1;
     d.head.alone = d.head.key;
     ByteInt reset = 0;
     string why = "";
     if (d.head.key) {
         why = vp9_key_start(d, b);
     } else {
-        if (!d.head.shown) { d.head.alone = vp9_plain(b, 1) == 1; }
-        if (!d.head.strict) { reset = vp9_plain(b, 2); }
+        if (!d.head.shown) { d.head.alone = plain_bits(b, 1) == 1; }
+        if (!d.head.strict) { reset = plain_bits(b, 2); }
         if (d.head.alone) { why = vp9_alone_start(d, b); } else { why = vp9_moved_start(d, b); }
     }
     if (why != "") { return why; }
     d.head.keeps = false;
     d.head.steady = true;
     if (!d.head.strict) {
-        d.head.keeps = vp9_plain(b, 1) == 1;
-        d.head.steady = vp9_plain(b, 1) == 1;
+        d.head.keeps = plain_bits(b, 1) == 1;
+        d.head.steady = plain_bits(b, 1) == 1;
     }
-    d.head.context = vp9_plain(b, 2) & 3;
+    d.head.context = plain_bits(b, 2) & 3;
     if (d.head.alone || d.head.strict) {
         vp9_forget(d);
         if (d.head.key || d.head.strict || reset == 3) {
@@ -416,7 +416,7 @@ export string vp9_head(Vp9 d, Vp9Plain b) {
     vp9_steps(d, b);
     vp9_segments(d, b);
     vp9_tiles(d, b);
-    d.head.next = vp9_plain(b, 16);
+    d.head.next = plain_bits(b, 16);
     if (b.ran_out) { return "truncated"; }
     if (d.head.next == 0) { return "bad_header"; }
     return "";
