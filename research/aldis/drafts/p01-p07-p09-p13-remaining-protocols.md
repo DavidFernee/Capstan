@@ -75,9 +75,51 @@ Never offer a bundle by account.
 purpose. The server sees that some id had a parcel, a fetch and a knock, and with P12's relays not whose
 they were. A person with your phone, or a contact who tells others about you, is outside this.
 
-**Organizations.** An organization on Schooner's signed list has its Aldis key in the list. Being
-listed does not let it write: the person chooses it, and the phone then sends it an invitation sealed to
-that key. That step is still to be designed.
+**Organizations.** Designed, not built. An organization on Schooner's signed list can't write to anybody
+because it is listed. The owner chooses it, and the phone then sends it an invitation that only it can use.
+
+*In the list.* Each organization's entry carries the SHA-384 fingerprint of its IKsig, and a letterbox: its
+address, an ECDH P-384 key and an ML-KEM-1024 key, a number for the pair and an end date, signed by that
+IKsig. The letterbox takes invitations and nothing else. The list itself is signed by two people and every
+issue is published. A phone refuses an issue that is older than the one it holds, or past its end date.
+
+*Choosing.* With `F` the listed fingerprint and `n` the letterbox's number:
+
+```
+1. new identity keys, used for this organization only
+2. code     = an ordinary invitation from those keys, kept on the phone as usable by F alone
+3. dh       = ECDH(new ephemeral key E, letterbox ECDH key);   (ct, ss) = ML-KEM.Encap(letterbox KEM key)
+   k        = HKDF-SHA384(salt = 0^48, dh || ss, "Aldis-v1-P1-letterbox" || F || n || E || ct)
+   envelope = n || E || ct || AES-256-GCM(k, ad = "Aldis-v1-P1-letterbox" || F || n || E || ct, code)
+4. the envelope goes to the letterbox, through P12's relays; every envelope has the same length
+5. the organization opens it, checks the parcel as any guest does, and knocks
+6. the phone opens the knock only if the identity that signed the initial message inside has fingerprint F
+```
+
+| Attack | What happens |
+|---|---|
+| Someone reads the envelope on its way, now or with a quantum computer later | They need both of the letterbox's private keys |
+| The letterbox's keys are stolen | The thief can spoil an invitation or see that one was sent. They can't become the contact: step 6 needs the organization's IKsig |
+| The organization passes the invitation on | Useless to anybody else, by step 6 |
+| Two organizations compare the people who chose them | The keys share nothing. What a person tells them, or an address on the internet, still can |
+| The server swaps the letterbox for its own | The entry is signed inside the list, so the phone refuses it |
+| The organization's IKsig is stolen | The thief is the organization until the list drops it. Phones then end the conversation |
+| The list gives an organization a new IKsig | Nothing moves over by itself: phones end the old conversation and ask the owner to choose again |
+
+Step 6 is the difference from an invitation between people, which proves who had the code and not who they
+are. Here the phone knows beforehand whose key to expect, so it refuses everybody else's.
+
+*Removing it.* The owner takes it off, or the list does: the conversation ends, and so does an invitation
+still out. It can't write again until the owner chooses it again. The keys of step 1 are erased.
+
+*What it does not do.* It doesn't tell the organization which customer this is; the owner says so in the
+conversation, or not at all. Anybody can put an envelope in a letterbox, so an organization must stand being
+flooded with them. The identity of step 1 is in no log (P3), since nobody but the organization has any use
+for it, and the organization keeps the fingerprint its first invitation gave it.
+
+*To settle when it is built.* How long a letterbox's keys last (proposed: 30 days, and erased after another
+30, the longest an invitation lives). How the organization's own staff and machines share the conversation
+(P2). A proof in the state machine that a knock from another key is the same event as noise.
 
 **Closing an account.** The primary device publishes a signed closure entry in P3, so contacts' apps
 stop sending to it and nobody can reuse the account.

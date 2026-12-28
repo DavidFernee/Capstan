@@ -53,7 +53,8 @@ and the trusted base is the same.
 ## Not built
 
 The server's side (one answer for every id), delivery secrets, groups, check words after an invitation
-is used, sending an invitation to a listed organization, and keeping invitations over a restart.
+is used, sending an invitation to a listed organization (designed in
+`research/aldis/drafts/p01-p07-p09-p13-remaining-protocols.md`), and keeping invitations over a restart.
 
 ## Tests
 
