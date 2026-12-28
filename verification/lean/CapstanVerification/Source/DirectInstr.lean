@@ -89,7 +89,6 @@ structure Setting.Good (S : Setting) : Prop where
   regs : ∀ f ∈ S.fs, f.types.length ≤ Direct.slots S.P
   slots : Direct.slots S.P ≤ 256
   name : ∀ f ∈ S.fs, Latin f.name ∧ f.name.length ≤ 2 ^ 30
-  reason : ∀ f ∈ S.fs, ∀ r ∈ f.code, Latin r.reason ∧ r.reason.length ≤ 2 ^ 30
 
 /-- The variables outside the loop over the functions. -/
 def Setting.env (S : Setting) : Env :=
@@ -509,13 +508,39 @@ theorem instr_branch (I : At S k a pc q f r) (op : r.op = 12) {l : Nat} (hl' : r
   fin'
   op_done
 
+theorem reason_latin {s : String} (H : Ccam.reasonOk s = true) : Latin s ∧ s.length ≤ 64 := by
+  unfold Ccam.reasonOk at H
+  have le : ∀ {a b : Char}, a ≤ b → a.toNat ≤ b.toNat := fun h => h
+  split at H
+  · cases H
+  · rename_i c cs e
+    simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, Bool.or_eq_true, beq_iff_eq] at H
+    obtain ⟨⟨⟨-, h2⟩, h3⟩, h4⟩ := H
+    constructor
+    · intro x hx
+      rw [e] at hx
+      rcases List.mem_cons.1 hx with rfl | hx
+      · exact Nat.lt_of_le_of_lt (le h2) (by decide)
+      · rcases h4 x hx with (⟨-, h⟩ | ⟨-, h⟩) | rfl
+        · exact Nat.lt_of_le_of_lt (le h) (by decide)
+        · exact Nat.lt_of_le_of_lt (le h) (by decide)
+        · decide
+    · show s.toList.length ≤ 64
+      rw [e, List.length_cons]; omega
+
 theorem instr_trap (I : At S k a pc q f r) (op : r.op = 15) : Steps S k a pc q f r (.trap r.reason) := by
   have hk : KindOk (.trap 8 k f.name r.reason) := by
     have h1 := (List.getElem?_eq_some_iff.1 I.here).1
     have h2 := base_ge S.fs _ (Nat.le_refl _)
     have h3 := I.good.total
     have h4 := I.good.name f (List.mem_of_getElem? I.here)
-    have h5 := I.good.reason f (List.mem_of_getElem? I.here) r (List.mem_of_getElem? I.code)
+    have h5 : Latin r.reason ∧ r.reason.length ≤ 2 ^ 30 := by
+      have h6 := (I.good.ok.bodies f (List.mem_of_getElem? I.here)).single.instrs r.static
+        (List.mem_map.2 ⟨r, List.mem_of_getElem? I.code, rfl⟩)
+      rw [RawInstr.static, if_neg (by omega)] at h6
+      have h7 : Ccam.reasonOk r.reason = true := by
+        unfold InstrGood at h6; simp only [op] at h6; simpa using h6
+      exact ⟨(reason_latin h7).1, by have := (reason_latin h7).2; omega⟩
     exact ⟨by decide, by omega, h4.1, h5.1, h4.2, h5.2⟩
   op_start
   refine step_skip (by op_is) ?_

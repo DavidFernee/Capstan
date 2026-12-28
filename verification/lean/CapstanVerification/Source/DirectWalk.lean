@@ -277,7 +277,7 @@ theorem walk_ok {h : Heap} {a fl g : Nat} {q : Places} {f : RawFunc} {vs : List 
 /-- **The profile.** If `ccam_direct_profile` accepts a function, no path reads a register before something wrote it. -/
 theorem profile_ok {h : Heap} {a : Nat} {q : Places} {f : RawFunc} (I : FuncIs h a q f) (B : BodyOk fs f)
     (h18 : ∀ r ∈ f.code, r.op ≠ 18) (hp : 0 ≤ f.params ∧ f.params ≤ f.types.length) (n : Nat) :
-    Ok (callN program n "ccam_direct_profile" [.ref a] h) fun x => Grows h x.2 ∧ (x.1 = .str "" → Initialised (decodeFunc f)) := by
+    Ok (callN program n "ccam_direct_profile" [.ref a] h) fun x => Grows h x.2 ∧ ∃ s, x.1 = .str s ∧ (s = "" → Initialised (decodeFunc f)) := by
   refine ok_call_more (g := ccam_direct_profile) 1 rfl rfl (fun n hn => ?_) n
   have hn0 : 1 ≤ n := hn
   simp only [ccam_direct_profile]
@@ -299,13 +299,13 @@ theorem profile_ok {h : Heap} {a : Nat} {q : Places} {f : RawFunc} (I : FuncIs h
   · refine (walk_ok (I.grow (N.grows.trans H.1)) v1 (v2.grow H.1) B hn0).mono ?_
     rintro ⟨fl, e, h2⟩ H2
     rcases H2 with ⟨rfl, H2⟩ | ⟨rfl, h5, H2, H3⟩
-    · exact .inl ⟨_, rfl, fun _ => ⟨N.grows.trans (H.1.trans H2), fun e => absurd e (by simp)⟩⟩
+    · exact .inl ⟨_, rfl, fun _ => ⟨N.grows.trans (H.1.trans H2), _, rfl, fun e => absurd e (by decide)⟩⟩
     · refine .inr ⟨.inl rfl, h5, H.1.trans H2, fun g' h3 h4 => ?_⟩
       by_cases e : g' < g
       · exact H.2 g' h3 e
       · obtain rfl : g' = g := by omega
         exact H3
   · run_ok []
-    exact ⟨N.grows.trans H.1, quiet_initialised v1 v3 (fun g h3 h4 => H.2 g h3 h4) hp.1⟩
+    exact ⟨N.grows.trans H.1, _, rfl, fun _ => quiet_initialised v1 v3 (fun g h3 h4 => H.2 g h3 h4) hp.1⟩
 
 end CapstanVerification.Source

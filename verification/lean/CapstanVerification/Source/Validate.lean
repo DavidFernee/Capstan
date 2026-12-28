@@ -15,6 +15,7 @@ def RawInstr.static (r : RawInstr) : RawInstr := if r.op = 17 then { r with op :
 
 structure HeadOk (f : RawFunc) : Prop where
   name : f.name ≠ ""
+  nameLen : f.name.length ≤ 1024
   params : 0 ≤ f.params ∧ f.params ≤ f.types.length
   ret : f.ret = 1 ∨ f.ret = 2 ∨ f.ret = 3
 
@@ -281,7 +282,7 @@ theorem multi_ok {fl : Nat} {fas : List Nat} {fs : List RawFunc} {entry : Int} {
     have F := F0.grow G
     rw [Int.toNat_ofNat] at hf F
     run_ok [index_map .ref 0 (P.grow G).list, hi, Int.toNat_ofNat, F.name, error_run _ hn, g_max_function_name_bytes hn]
-    refine ⟨fun _ => verdict_error G _ _, fun hl => ⟨fun _ => verdict_error G _ _, fun _ => ?_⟩⟩
+    refine ⟨fun _ => verdict_error G _ _, fun hl => ⟨fun _ => verdict_error G _ _, fun hnl => ?_⟩⟩
     refine ok_loop (fun e h' => h' = h1 ∧ ∃ j : Int, e = ("byte_index", .int j) :: ("name_bytes", .int f.name.length) ::
       ("fn", .ref (fas.getD i 0)) :: env i a b c o) ?_ _ _ _ ⟨rfl, 0, rfl⟩
     rintro _ h1 ⟨rfl, j, rfl⟩
@@ -297,7 +298,7 @@ theorem multi_ok {fl : Nat} {fas : List Nat} {fs : List RawFunc} {entry : Int} {
     refine ⟨fun _ _ => ⟨fun _ => verdict_error G _ _, fun _ _ => ⟨fun _ => verdict_error G _ _, fun hd =>
       ⟨fun _ => bad _ _, fun hp => ⟨fun _ => bad _ _, fun hr => ⟨fun _ => bad _ _, fun _ _ => ⟨fun _ => bad _ _, fun _ _ _ =>
       ⟨fun _ => bad _ _, fun _ _ => ?_⟩⟩⟩⟩⟩⟩⟩, ?_⟩
-    · have H' := H.next hf ⟨fun e => hl (by rw [e]; rfl), by omega, by omega⟩ hd (.int 1)
+    · have H' := H.next hf ⟨fun e => hl (by rw [e]; rfl), by omega, by omega, by omega⟩ hd (.int 1)
       generalize (set kvs f.name (.int 1)).getD (kvs ++ [(f.name, .int 1)]) = kvs' at H' ⊢
       have hm' : (h1.set h.length (Obj.map kvs'))[h.length]? = some (.map kvs') := holds_set hm _
       have G' := G2 (.map kvs')
