@@ -1,6 +1,6 @@
 // Keel athletes: own face. The front of anybody's head, made whole from the usual face (`lib/face_table`) and what is theirs.
 //
-//   own_face(looks,pulls,fat,woman)       a `FaceSheet` for `sheeted`: how far out the skin is and what colour, every way from a place inside the head
+//   own_face(looks,pulls,fat,woman,shadow)       a `FaceSheet` for `sheeted`: how far out the skin is and what colour, every way from a place inside the head
 //
 // The usual face is a mean of many people's, so it has all that a face has, in the right places. What makes it somebody's is laid over it in this order:
 //   1. their `Shaping`, as `lib/folk` drew it: each number moves the marks about one feature, both sides alike (`shaped_`)
@@ -120,6 +120,7 @@ void face_coloured_(FacePaper_ p,Looks_ k,bool open,int smile){int dark=m_clamp(
     p.about(1,0,0,20,15,1000,1000,850,870);p.about(129,0,0,8,8,600,1000,850,870);p.about(358,0,0,8,8,600,1000,850,870);p.about(50,0,0,31,24,1000,1000,915,935);p.about(280,0,0,31,24,1000,1000,915,935);p.about(175,0,0,24,15,1000,1000,945,955);
     p.line(marks_of(LIDS_),true,true,110,920,870,890,0);p.line(marks_of(LIDS_LEFT_),true,true,110,920,870,890,0);
     p.line(marks_of("33 247 30 29 27 28 56 190 133 173 157 158 159 160 161 246"),true,true,30,930,840,860,0);p.line(marks_of("263 467 260 259 257 258 286 414 362 398 384 385 386 387 388 466"),true,true,30,930,840,860,0);
+    p.line(marks_of("244 112 26 22 23 24 110 25"),false,false,84,905,870,905,0);p.line(marks_of("464 341 256 252 253 254 339 255"),false,false,84,905,870,905,0);          // the hollow under each eye, where the skin is thinnest
     p.line(marks_of("33 247 30 29 27 28 56 190"),false,false,26,1000,1000,1000,230);p.line(marks_of("263 467 260 259 257 258 286 414"),false,false,26,1000,1000,1000,230);
     int age=m_clamp(130+kept(k,k.life.smiles)*3+smile*3,130,560);p.line(marks_of("129 203 206 216 212"),false,false,70,1000,1000,1000,age);p.line(marks_of("358 423 426 436 432"),false,false,70,1000,1000,1000,age);
     p.line(marks_of("61 146 91 181 84 17 314 405 321 375 291 409 270 269 267 0 37 39 40 185"),true,true,18,900-dark*40/1000,660+dark*80/1000,740+dark*60/1000,0);
@@ -129,6 +130,14 @@ void face_coloured_(FacePaper_ p,Looks_ k,bool open,int smile){int dark=m_clamp(
     p.line(marks_of("33 246 161 160 159 158 157 173 133"),false,false,25,200,160,160,0);p.line(marks_of("263 466 388 387 386 385 384 398 362"),false,false,25,200,160,160,0);
     p.line(marks_of("33 7 163 144 145 153 154 155"),false,false,12,840,800,820,0);p.line(marks_of("263 249 390 373 374 380 381 382"),false,false,12,840,800,820,0);
 }
+// A shaven jaw: the roots of a beard, seen through the skin, grey it, and the red of the lips stands out against it. Most about the mouth and chin; fair hair and deep skin show it less.
+void shaven_(FacePaper_ p,Looks_ k,int shadow){int much=m_clamp(shadow,0,900)*(1000-m_clamp((k.hide.melanin-90)*1000/160,0,1000)*55/100)/1000;int r=1000-much*41/100;int g=1000-much*38/100;int b=1000-much*33/100;
+    FaceRing_ low=p.through(marks_of("132 58 172 136 150 149 176 148 152 377 400 378 379 365 397 288 361 416 434 432 422 424 335 406 313 18 83 182 106 204 202 212 214 192"));FaceRing_ up=p.through(marks_of("186 92 165 167 164 393 391 322 410 409 270 269 267 0 37 39 40 185"));
+    FaceRing_ lips=p.through(marks_of("61 146 91 181 84 17 314 405 321 375 291 409 270 269 267 0 37 39 40 185"));int x0=p.px[132]/16-20;int x1=p.px[361]/16+20;int y0=p.py[152]/16-20;int y1=p.py[164]/16+20;int mid=(p.px[61]+p.px[291])/2;int wide=m_max((p.px[291]-p.px[61])*11/10,1);
+    for(int j=m_max(y0,0);j<m_min(y1,p.wide);j+=1){for(int i=m_max(x0,0);i<m_min(x1,p.wide);i+=1){int d=low.off(true,i*16,j*16);int d2=up.off(true,i*16,j*16);int w=m_clamp((190-d)*3,0,1000);w=m_max(w,m_clamp((80-d2)*10,0,1000));if(w>0){w=w*w/1000*(3000-2*w)/1000*m_clamp((lips.off(true,i*16,j*16)+6)*50,0,1000)/1000;}if(w==0){continue;}
+        int x=m_abs(i*16-mid);w=w*(1000-m_clamp((x-wide/2)*650/wide,0,650))/1000;w=w*(1000+(soft(i*16,j*16,20)-512)*420/512+(soft(i*16+9000,j*16,260)-512)*200/512)/1000;p.tint(j*p.wide+i,m_clamp(w,0,1300)*1024/1000,r,g,b,0);}}}
+// No skin is one colour: the blood under it lies in patches, some the size of a coin and some of a lentil.
+void blotched_(FacePaper_ p,int seed){int s=(seed%97)*5000+90000;for(int j=0;j<p.wide;j+=1){for(int i=0;i<p.wide;i+=1){int red=(soft(i*16+s,j*16,760)-512)*17/512+(soft(i*16+s,j*16+70000,170)-512)*20/512+(soft(i*16+s,j*16+140000,44)-512)*22/512;int pale=(soft(i*16+s+70000,j*16,360)-512)*11/512;p.tint(j*p.wide+i,1024,1000+pale-red/5,1000+pale-red,1000+pale-red*9/10,0);}}}
 const string UPPER_LINE_="78 191 80 81 82 13 312 311 310 415 308";
 const string LOWER_LINE_="78 95 88 178 87 14 317 402 318 324 308";
 const string LOWER_LIP_="95 88 178 87 14 317 402 318 324 96 89 179 86 15 316 403 319 325 77 90 180 85 16 315 404 320 307 146 91 181 84 17 314 405 321 375";
@@ -168,9 +177,9 @@ Marked_ marked_(Looks_ k,Pulls pull,int fat,bool woman){FaceMesh_ m=new FaceMesh
     // The lips meet.
     List<int> meet=marks_of("13 14 82 87 312 317 81 178 311 402 80 88 310 318 191 95 415 324");for(int i=0;i<meet.len();i+=2){int a=meet[i]*3;int b=meet[i+1]*3;for(int c=0;c<3;c+=1){int mid=(m.at[a+c]+m.at[b+c])/2;m.at[a+c]=mid;m.at[b+c]=mid;}int a1=a+1;m.at[a1]=m.at[a1]+26;int b1=b+1;m.at[b1]=m.at[b1]-26;}
     return new Marked_{m:m,right:right,left:left};}
-export FaceSheet own_face(Looks_ k,Pulls pull,int fat,bool woman){Marked_ all_=marked_(k,pull,fat,woman);FaceMesh_ m=all_.m;P3 right=all_.right;P3 left=all_.left;
+export FaceSheet own_face(Looks_ k,Pulls pull,int fat,bool woman,int shadow){Marked_ all_=marked_(k,pull,fat,woman);FaceMesh_ m=all_.m;P3 right=all_.right;P3 left=all_.left;
     bool open=mouth_opened_(m,pull);FaceMesh_ gap=new FaceMesh_{at:m.at,of_:new List<int>()};if(open){m=lips_apart_(m,gap);}FaceMesh_ f=face_finer_(face_finer_(face_finer_(m)));int w=FACE_WIDE;int n=w*w;FacePaper_ p=new FacePaper_{wide:w,far:new List<int>(n,0),r:new List<int>(n,4096),g:new List<int>(n,4096),b:new List<int>(n,4096),px:new List<int>(),py:new List<int>()};List<int> there=new List<int>(n,0);laid_flat_(f,p,there);if(open){laid_flat_(face_finer_(face_finer_(face_finer_(gap))),p,there);}jaw_rounded_(p,there,marks_of("172 136 150 149 176 148 152 377 400 378 379 365 397"));
-    face_coloured_(p,k,open,pull.mean(AU_SMILE));
+    face_coloured_(p,k,open,pull.mean(AU_SMILE));if(!woman&&shadow>0){shaven_(p,k,shadow);}blotched_(p,k.seed);
     List<int> outer=marks_of("10 338 297 332 284 251 389 356 454 323 361 288 397 365 379 378 400 377 152 148 176 149 150 136 172 58 132 93 234 127 162 21 54 103 67 109");FaceRing_ edge_=p.through(outer);FaceRing_ lr=smooth_ring_(p,marks_of(LIDS_));FaceRing_ ll=smooth_ring_(p,marks_of(LIDS_LEFT_));
     List<int> inner=marks_of("78 95 88 178 87 14 317 402 318 324 308 415 310 311 312 13 82 81 80 191");FaceRing_ lm=smooth_ring_(p,inner);FaceSheet o=new FaceSheet{wide:w,open:open,brow:new List<int>(),eyes:new List<P3>(),a:new List<int>(),b:new List<int>()};o.eyes.push(p3(right.x*PER_MM/MARK_,right.y*PER_MM/MARK_,right.z*PER_MM/MARK_));o.eyes.push(p3(left.x*PER_MM/MARK_,left.y*PER_MM/MARK_,left.z*PER_MM/MARK_));
     List<int> bl=marks_of("107 66 105 63 70 55 65 52 53 46 336 296 334 293 300 285 295 282 283 276");List<int> lift=marks_of("0 0 8 30 52 0 0 12 42 64");for(int i=0;i<bl.len();i+=1){o.brow.push(p.px[bl[i]]);o.brow.push(p.py[bl[i]]+lift[i%10]);}          // the marks run down past the brow's end: most brows end level with where they start

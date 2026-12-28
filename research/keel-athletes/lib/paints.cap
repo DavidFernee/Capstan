@@ -103,10 +103,15 @@ export void kit_look(Paints p,Look_ k,Strip_ c,Stock_ s,int gx,int gy,int gz,int
     int v=(soft3(gx,gy,gz,2400)-512)*50/512;times_(k,1000+v,1000+v,1000+v);k.bump=260;k.through=90;if(c.cloth==2){k.sheen=800;k.rough=800;k.through=40;}
 }
 // The sky, and what stands round the ground. The first look from the camera sees trees, a fence and a few people, all far out of focus.
+// Where a picture is taken: `c.backdrop=IN_A_ROOM` is a pale room with one tall window where c.sun is said to be; otherwise the open air.
+export const int IN_A_ROOM=1;
 export void heaven_(Camera_ c,int dx,int dy,int dz,int ox,int oy,int oz,bool first){
     int up=dy>>10;int toward=((dx>>10)*(c.sun.x>>10)+(dy>>10)*(c.sun.y>>10)+(dz>>10)*(c.sun.z>>10))>>10;
+    if(c.backdrop==IN_A_ROOM){int day=m_clamp((toward-420)*1024/420,0,1024);day=(day*day)>>10;int tall=m_clamp(up+1024,0,2048);c.r=300+tall*190/2048+day*720/1024;c.g=287+tall*190/2048+day*712/1024;c.b=268+tall*190/2048+day*720/1024;return;}
     if(up<0&&!first){c.r=105;c.g=165;c.b=62;return;}
-    int h=m_clamp(1024-up,0,1024);int h2=(h*h)>>10;h2=(h2*h2)>>10;c.r=128+h2*430/1024;c.g=235+h2*400/1024;c.b=500+h2*220/1024;if(toward>0){int q=(toward*toward)>>10;q=(q*q)>>10;q=(q*q)>>10;c.r+=q*560/1024;c.g+=q*500/1024;c.b+=q*400/1024;}
+    int h=m_clamp(1024-up,0,1024);int h2=(h*h)>>10;h2=(h2*h2)>>10;c.r=128+h2*430/1024;c.g=235+h2*400/1024;c.b=500+h2*220/1024;
+    // What lights people is no bluer than a clear sky is: 12,000 to 15,000 kelvin overhead (half as much red as blue, two thirds as much green), as bright as before.
+    if(!first){c.r=178+h2*380/1024;c.g=234+h2*401/1024;c.b=355+h2*365/1024;}if(toward>0){int q=(toward*toward)>>10;q=(q*q)>>10;q=(q*q)>>10;c.r+=q*560/1024;c.g+=q*500/1024;c.b+=q*400/1024;}
     if(!first){ // the trees all round hide the lowest sky from the sides
         if(up<130){c.r=c.r*3/10;c.g=c.g*4/10;c.b=c.b*25/100;}return;}
     int flat=m_max(whole_root_((dx>>4)*(dx>>4)+(dz>>4)*(dz>>4)),1);int t=(2700000*65536/flat);int x=ox+((dx*(t>>4))>>16);int z=oz+((dz*(t>>4))>>16);int y=oy+((dy*(t>>4))>>16);int a=(x*2+z*3)/2+40000000;int mm=y/PER_MM;

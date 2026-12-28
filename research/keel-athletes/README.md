@@ -168,7 +168,7 @@ Loose cloth does not swing when carried. `programs/borne_fit` found how far the 
 | `lib/tape` | A tailor's tape, for holding a body against published girths |
 | `lib/felt`, `lib/tailor`, `lib/shod` | Clothes cut round the body in a fitting room, then carried on it into the pose by extended position-based dynamics; shoes and socks |
 | `lib/tresses`, `lib/person_parts` | Hair by the strand, brows, lashes, beards; the colouring of skin and eyes |
-| `lib/camera`, `lib/paints`, `lib/oval` | Paths of light from a sun and sky, light spreading under skin, hair lit along its length, a lawn of real blades, balls and a bench |
+| `lib/camera`, `lib/paints`, `lib/oval` | Paths of light from a sun and sky, light spreading under skin, hair lit along its length, a lawn of real blades, balls and a bench. The sky that lights people is no bluer than daylight of 12,000 to 15,000 kelvin by the CIE's formula (which kelvin is our choice); `c.backdrop=IN_A_ROOM` is a pale room with one window where `c.sun` is, with no grass under it |
 | `lib/moves`, `lib/sports` | Movements through time, and the seventeen written so far |
 | `lib/gait` | Running, sprinting, stopping, setting off, turning and jumping, worked out step by step for one body |
 | `lib/pulls` | Which muscles are pulling at a moment of a movement, and how hard; after `$PHOTO`, as `$PULLS` |
