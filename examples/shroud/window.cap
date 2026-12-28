@@ -53,13 +53,14 @@ void update(Model m, Msg msg) {
 }
 
 int run(WaylandWindow w, Font font, Font bold, bool dark, int exit_after_ms, int width, int height) {
+    wayland_follow_scale(w);
     if (!wayland_open(w, "Shroud on Wayland", "dev.capstan.shroud.window", width, height)) {
         println("could not open a window: " + escape_log(w.error_text));
         return 1;
     }
     Theme theme = light_theme();
     if (dark) { theme = dark_theme(); }
-    Ui ui = new_ui(font, bold, theme, w.width, w.height, 256);
+    Ui ui = new_ui(font, bold, theme, w.width, w.height, w.scale);
     Model m = new Model{clicks: 0, subscribe: false, volume: 40, name: taint(""), status: ""};
     int started = wayland_now(w);
     bool dirty = true;
@@ -67,7 +68,7 @@ int run(WaylandWindow w, Font font, Font bold, bool dark, int exit_after_ms, int
     while (!w.closed && w.error == 0) {
         if (w.resized) {
             w.resized = false;
-            if (!ui.resize(w.width, w.height, 256)) { println("window size refused"); return 1; }
+            if (!ui.resize(w.width, w.height, w.scale)) { println("window size refused"); return 1; }
             dirty = true;
         }
         if (dirty) {
@@ -89,7 +90,7 @@ int run(WaylandWindow w, Font font, Font bold, bool dark, int exit_after_ms, int
         println("window failed: " + escape_log(w.error_text));
         return 1;
     }
-    println($"frames {frames}, clicks {m.clicks}, volume {m.volume}, subscribe {m.subscribe}");
+    println($"frames {frames}, clicks {m.clicks}, volume {m.volume}, subscribe {m.subscribe}, scale {w.scale}");
     wayland_close(w);
     return 0;
 }

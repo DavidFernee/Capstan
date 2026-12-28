@@ -9,6 +9,7 @@
      turn N, glide N the wheel, in steps, or two fingers, in points: up is more
      swallow         the button is let go, but AppKit tells nobody, as when a window is resized
      size W H        the user resizes the window
+     scale N         and moves it to a screen with N pixels for each point; it begins on one with MAC_SCALE
      away, back      another program's window is in front, or this one again
      key CODE FLAGS  a key
      close           the window's red button  */
@@ -71,8 +72,8 @@ static long f_spawn(int *pid, const char *path, struct actions **a, long *how, c
 /* ---- AppKit ---- */
 struct object { const char *kind; long at; uint8_t *bytes; long n, w, h, row; int type, x, y, code, flags; };
 static struct object the_app = {.kind = "app"}, the_window = {.kind = "window"}, the_view = {.kind = "view"}, the_layer = {.kind = "layer"},
-    the_colors = {.kind = "colors"}, the_raw = {.kind = "raw"}, the_date = {.kind = "date"}, the_event = {.kind = "event"};
-static struct { int loaded, policy, launched, made, shown, layered, pools, frames, visible, key, pressed, w, h, title; } ui;
+    the_colors = {.kind = "colors"}, the_raw = {.kind = "raw"}, the_date = {.kind = "date"}, the_event = {.kind = "event"}, the_screen = {.kind = "screen"};
+static struct { int loaded, policy, launched, made, shown, layered, pools, frames, visible, key, pressed, w, h, title, scale; } ui;
 static struct object *contents;
 static const char *step;
 static double until;
@@ -82,6 +83,7 @@ static double seconds(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, 
 static long f_dlopen(const char *path, long mode) {
     if (strcmp(path, "/System/Library/Frameworks/AppKit.framework/AppKit") || mode != 2) bad("dlopen()");
     if (getenv("MAC_NO_APPKIT")) return 0;
+    ui.scale = getenv("MAC_SCALE") ? atoi(getenv("MAC_SCALE")) : 1;
     ui.loaded = 1; ui.visible = 1; ui.key = 1;
     step = getenv("MAC_WINDOW") ? getenv("MAC_WINDOW") : "";
     return 1;
@@ -89,16 +91,16 @@ static long f_dlopen(const char *path, long mode) {
 static void loaded(void) { if (!ui.loaded) bad("AppKit is not loaded"); }
 static long f_class(const char *name) {
     static struct object of[8];
-    static const char *const names[] = {"NSApplication", "NSString", "NSDate", "NSWindow", "CALayer", "CATransaction", "NSEvent"};
+    static const char *const names[] = {"NSApplication", "NSString", "NSDate", "NSWindow", "CALayer", "CATransaction", "NSEvent", "NSScreen"};
     loaded();
-    for (int i = 0; i < 7; i++) if (!strcmp(name, names[i])) { of[i].kind = names[i]; return (long)&of[i]; }
+    for (int i = 0; i < 8; i++) if (!strcmp(name, names[i])) { of[i].kind = names[i]; return (long)&of[i]; }
     bad("a class that the stand-in does not have");
     return 0;
 }
 static long f_selector(const char *name) { loaded(); return (long)strdup(name); }
 static long f_pool_push(void) { return ++ui.pools; }
 static long f_pool_pop(long pool) { if (pool != ui.pools) bad("a pool that is not the last"); ui.pools--; return 0; }
-static long f_colors(void) { loaded(); return (long)&the_colors; }
+static long f_colors(struct object *name) { loaded(); if (strcmp((char *)name->bytes, "kCGColorSpaceSRGB")) bad("CGColorSpaceCreateWithName()"); return (long)&the_colors; }
 static struct object *make(const char *kind) { struct object *o = calloc(1, sizeof *o); o->kind = kind; objects++; return o; }
 static long f_data(long a, const uint8_t *p, long n) {
     struct object *o = make("data");
@@ -167,6 +169,7 @@ static struct object *next_event(double by) {
         else if (!strcmp(what, "key")) e->type = 10;
         else if (!strcmp(what, "close")) { e->type = 2; e->x = 20; e->y = -10; e->n = 7; }
         else if (!strcmp(what, "size")) { ui.w = a; ui.h = b; }
+        else if (!strcmp(what, "scale")) ui.scale = a;
         else if (!strcmp(what, "swallow")) ui.pressed = 0;
         else if (!strcmp(what, "away")) ui.key = 0;
         else if (!strcmp(what, "back")) ui.key = 1;
@@ -208,6 +211,8 @@ static long f_send_message(struct object *o, const char *selector, long a, long 
         ui.made = 1; ui.w = (int)w; ui.h = (int)h;
         return (long)&the_window;
     }
+    if (IS("NSScreen", "mainScreen")) return getenv("MAC_NO_SCREEN") ? 0 : (long)&the_screen;
+    if (IS("screen", "backingScaleFactor") || IS("window", "backingScaleFactor")) { fractions[0] = ui.scale; return 0; }
     if (IS("window", "contentView")) return (long)&the_view;
     if (IS("window", "setReleasedWhenClosed:")) { if (a) bad("a window that is gone when it is closed"); return 0; }
     if (IS("window", "setAcceptsMouseMovedEvents:")) return 0;
@@ -232,6 +237,6 @@ static long f_send_message(struct object *o, const char *selector, long a, long 
     {"posix_spawn_file_actions_destroy", f_actions_destroy, 0}, {"posix_spawnattr_init", f_attr_init, 0}, {"posix_spawnattr_destroy", f_attr_destroy, 0}, \
     {"posix_spawnattr_setflags", f_attr_flags, 0}, {"posix_spawn_file_actions_addopen", f_add_open, 0}, {"posix_spawn_file_actions_adddup2", f_add_dup2, 0}, \
     {"posix_spawn", f_spawn, 0}, {"dlopen", f_dlopen, 0}, {"objc_msgSend", f_send_message, 0}, {"objc_getClass", f_class, 0}, {"sel_registerName", f_selector, 0}, \
-    {"objc_autoreleasePoolPush", f_pool_push, 0}, {"objc_autoreleasePoolPop", f_pool_pop, 0}, {"CGColorSpaceCreateDeviceRGB", f_colors, 0}, \
+    {"objc_autoreleasePoolPush", f_pool_push, 0}, {"objc_autoreleasePoolPop", f_pool_pop, 0}, {"CGColorSpaceCreateWithName", f_colors, 0}, \
     {"CFDataCreate", f_data, 0}, {"CGDataProviderCreateWithCFData", f_provider, 0}, {"CGImageCreate", f_image, 0}, {"CGImageRelease", f_image_release, 0}, \
     {"CGDataProviderRelease", f_provider_release, 0}, {"CFRelease", f_data_release, 0}

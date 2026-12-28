@@ -22,7 +22,7 @@ cc -O2 -Iruntime window.c -o window && ./window
 | Layer | Where | Language |
 |---|---|---|
 | Example application (model, view, update, event loop) | `examples/shroud/window.cap` | Capstan |
-| Wayland client: message encoding, registry and binding, xdg-shell configure handshake, `wl_shm` buffers, pointer input, activation, resize, close | `lib/shroud/wayland_client.cap` | Capstan |
+| Wayland client: message encoding, registry and binding, xdg-shell configure handshake, `wl_shm` buffers, pointer input, activation, resize, close, whole-number scales | `lib/shroud/wayland_client.cap` | Capstan |
 | Wire framing and bounded argument decoding (existing) | `lib/shroud/wayland_wire.cap` | Capstan |
 | Stable error codes | `lib/shroud/host_errors.cap` | Capstan |
 | Host-I/O builtins, C backend: kernel entry and result marshalling only | `runtime/capstan_rt.h`, section "Host I/O for platform embedders" | C (trusted base, below) |
@@ -132,6 +132,11 @@ If Weston is installed, the same test also opens the window in a headless
 Weston and takes a real screenshot. CI does not install Weston yet, so there
 the scripted compositor is the gate. Compile-time rules are covered by
 `tests/reject/host_issuer_outside_main.cap` and `tests/diagnostics/host_handle_*.cap`.
+
+A program that calls `wayland_follow_scale(w)` before `wayland_open` gets a frame with as many pixels as the screen has,
+2 to 4 for each point, where the compositor offers `wl_compositor` 6 and says so (`preferred_buffer_scale`). `w.width` and
+`w.height` are then pixels, `w.scale` is what `new_ui` and `Ui.resize` take, and pointer events are in pixels too. The
+shared memory that `host_shm` allows must be enough for frames of that size. Without the call nothing changes.
 
 ## 5. Next
 

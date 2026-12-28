@@ -191,6 +191,10 @@ struct RtWin {
     List<int> frames;               // callbacks for the next frame
     int serial;
     int surface;
+    int compositor;                 // which version of it the program asked for
+    int scale;                      // pixels for each point that the screen has,
+    int scaled;                     // that the next frame has,
+    int drawn;                      // and that this one has
     int shell_surface;
     int toplevel;
     int pointer;
@@ -221,7 +225,7 @@ void rt_win_main() {
     // Whoever starts a program chooses its name. With rights that its starter lacks, it loads no AppKit.
     if (rt_mac_ask(2, 0) != 0) { rt_sys_exit(1); }
     RtWin s = new RtWin{got: "", out: "", files: new List<int>(), kinds: new List<int>(), pools: new Map<RtWinPool>(),
-        buffers: new Map<RtWinBuffer>(), frames: new List<int>(), serial: 0, surface: 0, shell_surface: 0, toplevel: 0,
+        buffers: new Map<RtWinBuffer>(), frames: new List<int>(), serial: 0, surface: 0, compositor: 0, scale: 1, scaled: 1, drawn: 1, shell_surface: 0, toplevel: 0,
         pointer: 0, attached: -1, configured: false, title: "", app: 0, mode: 0, window: 0, view: 0, layer: 0, colors: 0,
         w: 0, h: 0, active: false, closed: false, inside: false, x: 0, y: 0, held: false, wheel: 0, busy_until: 0};
     s.kinds.push(0);
@@ -253,10 +257,21 @@ bool rt_win_open(RtWin s) {
     if (s.app == 0) { return false; }
     rt_win_give(s.app, "setActivationPolicy:", 0);
     s.mode = rt_win_ask(rt_win_string("kCFRunLoopDefaultMode"), "retain");
-    s.colors = rt_win_call(19, 0, 0, 0, 0, 0, 0);
+    s.colors = rt_win_call(19, rt_win_string("kCGColorSpaceSRGB"), 0, 0, 0, 0, 0);
+    s.scale = rt_win_scale(rt_win_ask(rt_win_class("NSScreen"), "mainScreen"));
     rt_win_ask(s.app, "finishLaunching");
     rt_win_call(17, pool, 0, 0, 0, 0, 0);
     return s.mode != 0 && s.colors != 0;
+}
+
+// How many pixels a screen, or the screen that a window is on, has for each point: 2 on a Retina screen.
+int rt_win_scale(int object) {
+    if (object == 0) { return 1; }
+    rt_win_ask(object, "backingScaleFactor");
+    int scale = (rt_win_word(11) + 255) / 256;
+    if (scale < 1) { return 1; }
+    if (scale > 4) { return 4; }
+    return scale;
 }
 
 // ---- to the program
@@ -286,6 +301,11 @@ int rt_win_serial(RtWin s) {
 }
 
 int rt_win_time() { return rt_host_mono_ms() & 4294967295; }
+
+// wl_surface.preferred_buffer_scale
+void rt_win_dense(RtWin s) {
+    if (s.surface != 0 && s.compositor >= 6) { rt_win_event(s, s.surface, 2, rt_win_u32(s.scale)); }
+}
 
 void rt_win_configure(RtWin s, int w, int h) {
     if (s.toplevel == 0 || s.shell_surface == 0) { return; }
@@ -359,7 +379,7 @@ void rt_win_request(RtWin s, int id, int code, string p) {
         rt_win_gone(s, first);
     } else if (kind == 1 && code == 1) {
         rt_win_new(s, rt_win_arg(s, p, 0), 2);
-        rt_win_global(s, first, 1, "wl_compositor", 4);
+        rt_win_global(s, first, 1, "wl_compositor", 6);
         rt_win_global(s, first, 2, "wl_shm", 1);
         rt_win_global(s, first, 3, "xdg_wm_base", 1);
         rt_win_global(s, first, 4, "wl_seat", 4);
@@ -369,6 +389,7 @@ void rt_win_request(RtWin s, int id, int code, string p) {
         rt_win_new(s, rt_win_arg(s, p, 0), 8);
         if (s.surface != 0) { rt_win_wrong(s, id, "more than one surface"); }
         s.surface = first;
+        rt_win_dense(s);
     } else if (kind == 4 && code == 1) {
         rt_win_new(s, rt_win_arg(s, p, 0), 14);
     } else if (kind == 5 && code == 0) {
@@ -425,6 +446,7 @@ void rt_win_bind(RtWin s, string p) {
     if (name < 1 || name > 4 || length > 64) { rt_win_wrong(s, 1, "a request for what is not offered"); }
     int id = rt_win_arg(s, p, 2 + (length + 3) / 4 + 1);
     rt_win_new(s, id, 3 + name);
+    if (name == 1) { s.compositor = rt_win_arg(s, p, 2 + (length + 3) / 4); }
     if (name == 4) { rt_win_event(s, id, 0, rt_win_u32(1)); }           // a pointer, and nothing else
 }
 
@@ -441,12 +463,16 @@ void rt_win_surface(RtWin s, int id, int code, string p) {
         if (s.frames.len() > 64) { rt_win_wrong(s, id, "too many callbacks"); }
     } else if (code == 6) {
         rt_win_commit(s);
-    } else if (code > 9 || (code == 7 && rt_win_arg(s, p, 0) != 0) || (code == 8 && rt_win_arg(s, p, 0) != 1)) {
-        rt_win_wrong(s, id, "a surface that is turned or scaled");
+    } else if (code == 8) {                                             // set_buffer_scale
+        s.scaled = rt_win_signed(s, p, 0);
+        if (s.scaled < 1 || s.scaled > 4) { rt_win_wrong(s, id, "an unexpected scale"); }
+    } else if (code > 9 || (code == 7 && rt_win_arg(s, p, 0) != 0)) {
+        rt_win_wrong(s, id, "a surface that is turned");
     }
 }
 
 void rt_win_commit(RtWin s) {
+    s.drawn = s.scaled;
     if (s.attached > 0) {
         if (!s.configured) { rt_win_wrong(s, s.surface, "a frame before the first configure"); }
         if (let b = s.buffers.get(int_to_str(s.attached))) { rt_win_show(s, b); }
@@ -525,8 +551,9 @@ void rt_win_buffer(RtWin s, int pool_id, string p) {
 // ---- the window
 
 void rt_win_show(RtWin s, RtWinBuffer b) {
+    if (b.w % s.drawn != 0 || b.h % s.drawn != 0) { rt_win_wrong(s, s.surface, "a frame that does not fit its scale"); }
     if (s.closed) { return; }
-    if (s.window == 0) { rt_win_make(s, b.w, b.h); }
+    if (s.window == 0) { rt_win_make(s, b.w / s.drawn, b.h / s.drawn); }
     // A copy, so that the program may write the next frame there.
     int data = rt_win_call(20, 0, b.pool.at + b.from, b.row * b.h, 0, 0, 0);  // CFDataCreate
     int source = rt_win_call(21, data, 0, 0, 0, 0, 0);                    // CGDataProviderCreateWithCFData
@@ -574,6 +601,11 @@ void rt_win_look(RtWin s) {
     rt_win_ask(s.view, "frame");
     int w = rt_win_word(13) / 256;
     int h = rt_win_word(14) / 256;
+    int scale = rt_win_scale(s.window);                                 // it may be on another screen now
+    if (scale != s.scale) {
+        s.scale = scale;
+        rt_win_dense(s);
+    }
     bool active = rt_win_is(s.window, "isKeyWindow");
     if (w >= 1 && h >= 1 && w <= 16384 && h <= 16384 && (w != s.w || h != s.h || active != s.active)) {
         s.w = w;

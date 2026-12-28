@@ -78,7 +78,7 @@ a map of the pages they are in, for as long as that takes.
 ## Windows
 
 `host_display()` gives a program the same connection as on Linux, and the program speaks the same protocol, Wayland, over
-it: `lib/shroud/wayland_client.cap` and programs that use it are unchanged. macOS has no Wayland, so the runtime starts the
+it: `lib/shroud/wayland_client.cap` and programs that use it are the same on both. macOS has no Wayland, so the runtime starts the
 same executable once more as its **display part** (`lib/native/rt_mac_window.cap`, in Capstan). That is the other end of the
 connection: it does as much of a compositor's work as one window with a pointer needs, and shows each frame through AppKit.
 
@@ -92,8 +92,11 @@ connection: it does as much of a compositor's work as one window with a pointer 
   is called, so no address of a function is ever in memory that can be written.
 - A program that does not ask for `host_display()` has none of this in it.
 
-Not there yet: the keyboard (nor has the Linux client one), more than one window, and the full sharpness of a Retina
-screen: a frame has one pixel for each point and macOS enlarges it. Command-Q and Command-W close the window. While the
+On a Retina screen a program that calls `wayland_follow_scale` before it opens its window draws two pixels for each point,
+and is told when the window moves to another kind of screen. Without that call macOS enlarges the frame, which looks
+soft. Colours are sRGB.
+
+Not there yet: the keyboard (nor has the Linux client one) and more than one window. Command-Q and Command-W close the window. While the
 user drags an edge, the last frame is stretched. On a Mac it has
 been opened, drawn in and closed by the program itself; clicks, the wheel and a new size were tried only in the stand-in.
 
@@ -152,7 +155,7 @@ byte changed; `run`, `build`, `check` and `fmt` worked from it. `capstan run` of
 - `tests/mac/litmus.py`: the order of memory accesses that actors rely on. It shows something only on a real Mac.
 - `tests/mac/net.py`: the network clients of `tests/net` end as on Linux, against the same peers.
 - `tests/mac/window.py`: a Shroud program's frames reach AppKit pixel for pixel as they reach a compositor on Linux; a click,
-  the wheel, a new size and closing arrive; 16 wrong requests each end the display part, for the right reason; and shared
+  the wheel, a new size and closing arrive; 18 wrong requests each end the display part, for the right reason; and shared
   memory holds what was written, at offsets on both sides of a page's edge. AppKit is a stand-in too (`tests/mac/window.h`).
 - `tests/mac/launch.py`: the two launchers pass the same.
 - `tests/mac/install.py`: the install script and `capstan`, with programs for this machine in place of the Mac's.

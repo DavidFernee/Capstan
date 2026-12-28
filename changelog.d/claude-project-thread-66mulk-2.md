@@ -6,3 +6,5 @@
 - Native programs for a Mac open a window (`host_display`), with the same code as on Linux. A second process of the same
   program shows it, so Apple's AppKit is never loaded into the program itself (`docs/NATIVE-MACOS.md`, "Windows"; in a
   stand-in for macOS so far). A native program for a Mac now refuses nothing that one for Linux has.
+- Shroud windows are sharp on dense screens, on a Mac and on Linux, in programs that call `wayland_follow_scale` and draw at
+  `w.scale`. Without that call nothing changes.

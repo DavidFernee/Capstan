@@ -30,7 +30,7 @@ EVENTS = "\n".join(("1 2688 5248 0", "1 7808 10368 0", "2 7808 10368 0", "1 6412
 WRONG = ["", "a request to no object", "a pool without its memory", "a pool larger than its memory", "a buffer outside its pool", "a buffer outside its pool",
          "a buffer outside its pool", "no such buffer", "an object with an unexpected number", "a frame before the first configure",
          "a request that is not known here", "a malformed request", "a pool larger than its memory", "a buffer outside its pool", "an unknown format",
-         "a request that is too short", "more than one window"]
+         "a request that is too short", "more than one window", "an unexpected scale", "a frame that does not fit its scale"]
 SHARED = """int main() {
     if (let auth = host_shm(65536)) {
         if (let m = shm_create(auth, 65536)) {
@@ -138,6 +138,17 @@ def check(root, capstanc, tmp):
     status, said, compositor = wayland_host.run_scenario(here, "resize")
     if [f for f in frames if f[0] == 500][0] != [f for f in compositor.frames if f[0] == 500][0]:
         return "the frame of the new size is not the one a Wayland compositor gets"
+    # A screen with two pixels for each point, and then another with one.
+    status, said, compositor = wayland_host.run_scenario(here, "sharp")
+    if status != 0 or not compositor.frames or compositor.frames[0][:2] != (1280, 960):
+        return "a dense screen on Linux: it ended with %d and said %r" % (status, said)
+    x, y = wayland_host.find_accent(compositor.frames[0])
+    status, said, frames, _ = w.show(mac, "frame 1;move %d %d;down %d %d;up %d %d;frame 2;scale 1;wait 1500;close" % ((x // 2, y // 2) * 3), MAC_SCALE="2")
+    if status != 0 or "clicks 1," not in said or frames[0] != compositor.frames[0] or frames[-1][:2] != (640, 480):
+        return "a dense screen: it ended with %d, frames of %r, and said %r" % (status, [f[:2] for f in frames], said)
+    status, said, frames, _ = w.show(mac, "frame 1;close", MAC_NO_SCREEN="1")
+    if status != 0 or not frames or frames[0][:2] != (640, 480):
+        return "without a screen: it ended with %d and said %r" % (status, said)
     status, said, _, _ = w.show(mac, "frame 1", "--exit-after", "1500")
     if status != 0 or "clicks 0" not in said:
         return "closed by the program: it ended with %d and said %r" % (status, said)
@@ -189,7 +200,7 @@ def main():
         return 3
     with tempfile.TemporaryDirectory() as tmp:
         problem = check(root, capstanc, tmp)
-    print(problem or "windows on a Mac: a Shroud program's frames are the very ones a Wayland compositor gets; a click, the wheel, a new size and closing "
+    print(problem or "windows on a Mac: a Shroud program's frames are the very ones a Wayland compositor gets; a click, the wheel, a new size, a dense screen and closing "
           "arrive, and %d wrong requests end the display; without a socket, a second process or AppKit it has no display; shared memory holds what was written at %d offsets" % (len(WRONG) - 1, len(OFFSETS)))
     return 1 if problem else 0
 
