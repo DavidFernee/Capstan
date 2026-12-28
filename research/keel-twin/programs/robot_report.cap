@@ -1,0 +1,40 @@
+// What the twins of the demining machines say, as tables: how fast each works by the model and by its makers, and how long each takes over the same hectare.
+//   robot_report
+int main() {
+    println("| Machine | Soil | Model, m2/h | Claimed, m2/h | Out by, % | Speed, mm/s | Turns a minute | Held back by |");
+    println("|---|---|---|---|---|---|---|---|");
+    for (int i = 0; i < CLEARERS; i += 1) {
+        Clearer m = clearer(i);
+        for (int s = 0; s < SOILS; s += 1) {
+            Pace p = flails(m, digging(s), 200);
+            string says = "not published";
+            string out = "";
+            if (claimed(m, s) > 0) {
+                says = $"{claimed(m, s)}";
+                out = $"{(p.area - claimed(m, s)) * 100 / claimed(m, s)}";
+            }
+            println($"| {m.name} | {digging(s).name} | {p.area} | {says} | {out} | {p.speed} | {p.turns} | {p.held} |");
+        }
+    }
+    println("");
+    println("| Machine | Soil | Hours for a hectare | m2/h over all | Fuel, litres | Working | Turning | Fuel stops and hammers |");
+    println("|---|---|---|---|---|---|---|---|");
+    for (int i = 0; i < CLEAR_DRAWN; i += 1) {
+        for (int s = 0; s < SOILS; s += 1) {
+            Shift a = beats(clearer(i), s, 200);
+            println($"| {clearer(i).name} | {digging(s).name} | {a.minutes / 60}.{a.minutes % 60 / 6} | {a.rate} | {a.litres} | {a.working} min | {a.moving} min | {a.tending} min |");
+        }
+    }
+    println("");
+    println("| Robot with the library's arm | Signals | Hours for a hectare | m2/h over all | Searching | Uncovering | Moving | Changing batteries | Batteries |");
+    println("|---|---|---|---|---|---|---|---|---|");
+    for (int i = 0; i < SEARCHERS; i += 1) {
+        for (int k = 0; k < 2; k += 1) {
+            Shift a = searches(searcher(i), HECTARE_SIGNALS * k);
+            println($"| {searcher(i).name} | {HECTARE_SIGNALS * k} | {a.minutes / 60} | {a.rate / 10}.{a.rate % 10} | {a.working / 60} h | {a.signals / 60} h | {a.moving / 60} h | {a.tending / 60} h | {a.fills} |");
+        }
+    }
+    println("");
+    println($"walking costs {stride_cost()} J for a tonne and a metre; so Spot would walk {walks_for(searcher(SEARCH_SPOT), 1600)} minutes at 1.6 m/s and ANYmal {walks_for(searcher(SEARCH_ANYMAL), 750)} at 0.75");
+    return 0;
+}

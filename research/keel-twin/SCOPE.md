@@ -24,6 +24,8 @@ A real ship's data needs her owner's written agreement, and stays out of this re
 
 Names and pennant numbers identify the ships. No badge or crest is drawn, with one exception: an aircraft may wear Australia's national marking, the kangaroo roundel, drawn here freehand (at David's request, 25 December 2026). Squadron badges stay out, and a serial must be one no real aircraft has. Nothing may suggest that the Navy made or approved this.
 
+**Demining machines and search robots** (`robots/`) come from openly published makers' and humanitarian sources, and photographs of them are looked at, not copied. No logo or name is drawn. Nothing is said of their armour, of blast, or of how a mine or fuze works, and no step of disarming is shown: what lies in a field is a signal and nothing more. Some of the machines are used by armies; they too are worked with in-game physics only.
+
 **Road vehicles** are civil and most of the above does not touch them. Their own limits: no maker's styling or badge, no service's livery, no real number plate, nothing on defeating locks or safety equipment, and no advice on loading or repair.
 
 ## Airliners and airports

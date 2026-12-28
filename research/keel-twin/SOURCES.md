@@ -162,3 +162,22 @@ Looked up on 25 December 2026.
 
 - Many of the older A320s and A321s have been given sharklets. All are drawn with fences.
 - Published heights differ between sources by up to 20 cm for the same type, because they depend on loading.
+
+## Demining machines
+
+Read on 27 December 2026. Facts only; photographs were looked at in a browser and none kept.
+
+| Used for | Source |
+|---|---|
+| MV-4, Bozena 4 and 5, Aardvark Mk 4, Digger 2, Samson 300, Minemill: size, tool, power, fuel, rates in three soils | GICHD, *Mechanical Demining Equipment Catalogue* [2010](https://www.files.ethz.ch/isn/112492/MDE-Catalogue-2010.pdf) and [2008](https://www.files.ethz.ch/isn/55807/MDE-Catalogue.pdf) |
+| MV-4: climb and depth | [Maker's sheet, 2020](https://dok-ing.hr/docs/MV-4_2020.pdf) |
+| Bozena 4 and 5: size, weight, turns, proportions from the side | [Bozena 4](https://www.bozena.eu/portfolio/bozena-4/?lang=en) and Bozena 5, the maker's pages |
+| D-250 | [Maker's leaflet](https://trachselwald.ch/fileadmin/user_upload/Schule_Heimisbach/Bilder/Minenraeumer_D-250.pdf); GICHD's online catalogue. The flail's size and turns are supposed |
+| GCS-200 | [Maker's page](https://gcs.ch/solutions/gcs-200); [Army Technology](https://www.army-technology.com/projects/gcs-200-unmanned-explosive-ordnance-disposal-eod-platform/); GICHD's online catalogue. The flail's size and turns are supposed |
+| Aardvark: weight, speed at work, height | [US Army trial, October 2001](https://core.ac.uk/download/346453609.pdf). Length, pressure and climb: GICHD's page for the related Mk 4H |
+| What it costs to cut soil | [A paper on the design of flails](https://iptek.its.ac.id/index.php/ijmeir/article/downloadSuppFile/4755/523): 25, 95 and 175 kN/m2 for soil classes I to III |
+| How far a flail may go on in one turn, 15 to 30 mm | [A paper on the heavier MV-20](https://www.academia.edu/123409299/Development_of_a_heavy_demining_machine) |
+| How long hammers last, follow-up by another method | GICHD, [*A Handbook of Mechanical Demining*](https://gichd.org/fileadmin/uploads/gichd/Publications/MechDem-Handbook-2009.pdf), 2009 |
+| Spot | [Specifications](https://support.bostondynamics.com/articles/Knowledge/Spot-Specifications-49916) and [sheet](https://bostondynamics.com/wp-content/uploads/2020/05/spot-spec-sheet.pdf) |
+| ANYmal, B2, Husky A200 | [ANYbotics](https://www.anybotics.com/anymal-technical-specifications.pdf); [Unitree](https://www.unitree.com/b2); [Clearpath](https://docs.clearpathrobotics.com/docs_robots/outdoor_robots/husky/a200/user_manual_husky) |
+| The arm: 42 seconds a strip, 5 minutes a signal | Measured by our own robot library's simulation (#1366), interim figures of 27 December 2026 |

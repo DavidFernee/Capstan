@@ -1,0 +1,183 @@
+// One minefield, four ways to work it, a frame at a time: the robot library's arm, a wheeled robot and a legged one with the same arm, and a flail machine.
+//   robot_film WHICH FIRST LAST STEP SAMPLES ACROSS       writes f00000.png ...      FIRST, LAST, STEP: thousandths of a second, to 12000
+//   WHICH 0 the MV-4, 1 the library's robot, 2 Husky, 3 Spot, each from a camera of its own; 4 all of them together
+//
+// In real time, at the speeds the twins work at (robots/rotor, robots/hectare) and the library's arm (0.3 m/s, rows 5 cm apart), each inside its lane (robots/inlane). Nothing lies in the
+// ground here and nothing goes off: what is shown is how they go about it. Nobody is in the picture: people keep
+// well away while a flail works, and all four are worked from a distance.
+const int FILM_SHUTTER = 40;                           // thousandths of a second
+int film_number(Tainted a, int most) {
+    for (int i = 0; i <= most; i += 1) { if (a == $"{i}") { return i; } }
+    return -1;
+}
+// Ground that a flail has been through: lumps lying close, from here to there.
+Soup film_tilled(Country g, int z, int half, int x0, int x1) {
+    Soup s = soup();
+    int step = 46;
+    for (int i = x0 / step; i < x1 / step; i += 1) {
+        for (int k = -half / step; k <= half / step; k += 1) {
+            int seed = k + 400;
+            int x = i * step + dice(i + 5000, seed) * 40 / 1023;
+            int w = z + k * step + dice(seed, i + 5000) * 40 / 1023;
+            int r = 14 + dice(i + 7000, seed) * dice(i + 9000, seed) / 1023 * 44 / 1023;
+            P3 o = p3(x, g.height(x, w) + r / 4, w);
+            int rgb = shade_by(0x5E4433, 78 + dice(seed, i + 8000) * 40 / 1023);
+            int a = dice(i + 6000, seed) * 4;
+            P3 top = p_add(o, 0, r * 8 / 10, 0);
+            for (int q = 0; q < 5; q += 1) {
+                int b = a + q * 819;
+                int c = b + 819;
+                tri(s, 0, CLOTH, rgb, top, 0, 0, p_add(o, r * m_cos(b & 4095) / 16384, -r / 3, r * m_sin(b & 4095) / 16384), 0, 0,
+                    p_add(o, r * m_cos(c & 4095) / 16384, -r / 3, r * m_sin(c & 4095) / 16384), 0, 0);
+            }
+        }
+    }
+    return s;
+}
+// White tape lying on the ground along both sides of a lane, just outside what may be used, with low red-topped pegs through it. Low, so that from
+// above it hides nothing, and nobody has to guess whether a wheel is over it.
+void film_lane(Soup s, Country g, int which) {
+    for (int side = -1; side <= 1; side += 2) {
+        int near = lane_z(which) + (lane_tape(which) + 2) * side;
+        int far = near + 44 * side;
+        for (int i = -40; i < 40; i += 1) {
+            int x = i * 200;
+            int y = x + 200;
+            quad(s, 0, CLOTH, 0xE6E6E0, p3(x, g.height(x, near) + 9, near), p3(y, g.height(y, near) + 9, near),
+                p3(y, g.height(y, far) + 9, far), p3(x, g.height(x, far) + 9, far), 0, 0, 9, 9);
+        }
+        for (int i = -4; i <= 4; i += 1) {
+            int w = near + 22 * side;
+            P3 o = p3(i * 2000, g.height(i * 2000, w), w);
+            tube(s, PAINT, 0xE8E8E4, p_add(o, 0, -30, 0), p_add(o, 0, 70, 0), 12, 12, 10, true);
+            tube(s, PAINT, 0xC01A14, p_add(o, 0, 70, 0), p_add(o, 0, 120, 0), 13, 13, 10, true);
+        }
+    }
+}
+// Grass, but none in the lanes: whole blades, by where their first corner is.
+Soup film_grass(Country g, int from, int to) {
+    Soup all_ = strewn(g, from, to, 30000);
+    Soup s = soup();
+    List<int> t = all_.t;
+    s.next = all_.next;
+    for (int k = 0; k < t.len(); k += 18) {
+        int z = t[k + 5];
+        bool lane = false;
+        for (int i = 0; i < 4; i += 1) { if (m_abs(z - lane_z(i)) < lane_tape(i) + 90) { lane = true; } }
+        if (lane && m_abs(t[k + 3]) < 9000) { continue; }
+        for (int j = 0; j < 18; j += 1) { s.t.push(t[k + j]); }
+    }
+    return s;
+}
+// What moves, at this moment: its own scenes, and some of the places they reach.
+void film_adds(List<Spin> moving, List<P3> places, Country g, int which, int t) {
+    if (which > 0) {
+        Worker k = in_lane(g, which, t);
+        for (int i = 0; i < k.parts.len(); i += 1) { places_of(places, k.parts[i], 5); }
+        if (let s = scene(k.parts)) { moving.push(spin(s, p3(0, 0, 0), p3(0, 16384, 0), p3(16384, 0, 0), 0, 0)); }
+        return;
+    }
+    Pace p = flails(clearer(CLEAR_MV4), digging(SOIL_LIGHT), 200);
+    Worker k = in_lane(g, FIELD_FLAIL, t);
+    List<Soup> earth = new List<Soup>();
+    earth.push(film_tilled(g, lane_z(FIELD_FLAIL), 880, k.axle.x + 60, 2600));
+    for (int i = 0; i < k.parts.len(); i += 1) { places_of(places, k.parts[i], 9); }
+    places_of(places, earth[0], 9);
+    if (let s = scene(k.parts)) {
+        Spin m = spin(s, p3(0, 0, 0), p3(0, 16384, 0), p3(16384, 0, 0), 0, 0);
+        m.slide = -p.speed * FILM_SHUTTER / 1000;
+        moving.push(m);
+    }
+    if (let s = scene(earth)) { moving.push(spin(s, p3(0, 0, 0), p3(0, 16384, 0), p3(16384, 0, 0), 0, 0)); }
+    List<Soup> one = new List<Soup>();
+    one.push(k.flail);
+    int turn = 65536 * p.turns / 60;                                                   // a second
+    if (let s = scene(one)) {
+        moving.push(spin(s, k.axle, p3(0, 0, 16384), p3(16384, 0, 0), turn * FILM_SHUTTER / 1000, (turn * t / 1000) & 65535));
+    }
+}
+// The dust it raises: it hangs over the flail and drifts away behind.
+void film_dust(List<Puff> dust, Country g, int t) {
+    Pace p = flails(clearer(CLEAR_MV4), digging(SOIL_LIGHT), 200);
+    int life = 2600;
+    for (int i = 0; i < 26; i += 1) {
+        int born = i * 100;
+        int age = (t + life - born) % life;
+        int then = t - age;
+        int x = 2600 - 1504 - 750 - p.speed * then / 1000 - 300 + dice(i, then / 100 + 50) * 500 / 1023 + age * 45 / 100;
+        int z = lane_z(FIELD_FLAIL) - 900 + dice(i + 90, then / 100 + 50) * 1800 / 1023 + age * 8 / 100;
+        int size = 240 + age * 45 / 100;
+        dust.push(new Puff{at_: p3(x, g.height(x, z) + size * 6 / 10 + age * 12 / 100, z), size: size,
+            deep: 230 * (life - age) / life * m_min(age, 300) / 300});
+    }
+}
+int main() {
+    List<Tainted> a = args(6, 6, 40);
+    if (a.len() < 6) { return 2; }
+    int which = film_number(a[0], 4);
+    int from = film_number(a[1], 12000);
+    int last = film_number(a[2], 12000);
+    int by = film_number(a[3], 2000);
+    int n = film_number(a[4], 128);
+    int wide = film_number(a[5], 1360);
+    if (which < 0 || from < 0 || last < from || by < 1 || n < 1 || wide < 320) { return 2; }
+    if (let dir = host_start_directory("write,create")) {
+        Country g = land(sea(700, 900), 60000, 330);
+        List<Soup> still = new List<Soup>();
+        for (int i = 0; i < 5; i += 1) { still.push(film_grass(g, i * 560, i * 560 + 560)); }
+        for (int i = 0; i < 4; i += 1) {
+            still.push(scrub(g, i * 26, i * 26 + 26));
+            still.push(scrub(g, 1000 + i * 90, 1090 + i * 90));
+        }
+        Soup lanes = soup();
+        for (int i = 0; i < 4; i += 1) { film_lane(lanes, g, i); }
+        still.push(lanes);
+        still.push(film_tilled(g, lane_z(FIELD_FLAIL), 880, 2600, 9000));
+        P3 e = p3(-5600, 2900, lane_z(FIELD_FLAIL) - 4300);
+        P3 to = p3(500, 520, lane_z(FIELD_FLAIL));
+        int fov = 560;
+        if (which == 1) {
+            e = p3(-2600, 1850, lane_z(FIELD_LIBRARY) - 1350);
+            to = p3(-400, 220, lane_z(FIELD_LIBRARY));
+        }
+        if (which == 2) {
+            e = p3(-2900, 2000, lane_z(FIELD_HUSKY) - 1500);
+            to = p3(-420, 200, lane_z(FIELD_HUSKY));
+        }
+        if (which == 3) {
+            e = p3(-2700, 1950, lane_z(FIELD_SPOT) - 1500);
+            to = p3(-330, 260, lane_z(FIELD_SPOT));
+        }
+        if (which == 4) {
+            e = p3(-6000, 4000, -7000);
+            to = p3(300, 200, -500);
+        }
+        e.y = e.y + g.height(e.x, e.z);
+        P3 sun = p3(-6200, 7000, -10500);
+        if (let s = scene(still)) {
+            Eye y = ashore(s, heaven(p_unit(sun), 330, 330), g);
+            y.pattern = 7300;
+            y.age = 500;
+            Lens q = lens(e, to, fov, wide, wide * 9 / 16 / 8 * 8);
+            Film m = film(y, q, n * 3, sun);
+            for (int t = from; t <= last; t += by) {
+                List<Spin> moving = new List<Spin>();
+                List<P3> places = new List<P3>();
+                List<Puff> dust = new List<Puff>();
+                for (int k = 0; k < 4; k += 1) { if (which == k || which == 4) { film_adds(moving, places, g, k, t); } }
+                if (which == 0 || which == 4) { film_dust(dust, g, t); }
+                Pixmap p = m.frame(moving, places, dust, n);
+                bool ok = false;
+                if (let name = validate_name($"f{t / 10000}{t / 1000 % 10}{t / 100 % 10}{t / 10 % 10}{t % 10}.png")) {
+                    ok = png_write(dir, name, p);
+                }
+                if (!ok) { return 4; }
+                println($"{t}: {m.share()}%");
+            }
+            return 0;
+        }
+        println("no scene");
+        return 3;
+    }
+    return 4;
+}

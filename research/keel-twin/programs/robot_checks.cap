@@ -1,0 +1,101 @@
+// Checks of how the demining machines and robots work: the model of a flail against what makers claim, and Keel's engine against sums done by hand.
+int robot_failed(string name, bool ok, string said) {
+    if (ok) {
+        println("PASS: " + name + ": " + said);
+        return 0;
+    }
+    println("FAIL: " + name + ": " + said);
+    return 1;
+}
+int main() {
+    int bad = 0;
+    int n = 0;
+    // 1. The model of a flail, in which nothing was fitted, against every rate its makers or the catalogue claim. This is a measurement, not a check that is
+    // passed: a third of the rates are missed by more than 35 per cent, mostly in heavy soil, where the model lets small machines go too fast.
+    int near = 0;
+    int all = 0;
+    for (int i = 0; i < CLEARERS; i += 1) {
+        for (int s = 0; s < SOILS; s += 1) {
+            Clearer m = clearer(i);
+            if (claimed(m, s) == 0) { continue; }
+            all += 1;
+            Pace p = flails(m, digging(s), 200);
+            int out = (p.area - claimed(m, s)) * 100 / claimed(m, s);
+            if (robot_apart(p.area, claimed(m, s)) * 100 <= claimed(m, s) * 35) { near += 1; } else {
+                println($"      {m.name} in {digging(s).name} soil is out by {out} per cent");
+            }
+        }
+    }
+    println($"MEASURED: flails against claims: {near} of {all} rates within 35 per cent; the {all - near} above are not");
+    // 2. A flail never goes on by more than its bite for each turn, nor asks for more power than reaches it.
+    bool kept = true;
+    for (int i = 0; i < CLEARERS; i += 1) {
+        for (int s = 0; s < SOILS; s += 1) {
+            Clearer m = clearer(i);
+            Digging d = digging(s);
+            Pace p = flails(m, d, 200);
+            if (p.speed * 60 > d.bite * p.turns + 60 || p.turns > m.quickest) { kept = false; }
+        }
+    }
+    bad += robot_failed("bite and turns", kept,
+        "no machine goes on by more than its bite a turn, or turns faster than is published");
+    n += 1;
+    // 3. In the engine: on level ground a machine goes as fast as its tracks do, and stays upright.
+    Clearer m = clearer(CLEAR_MV4);
+    World w = world(240);
+    Crawler c = crawler(w, m, 0, 70);
+    c.drives(350);
+    w.load();
+    w.run(120);
+    int first = c.gone();
+    w.run(480);
+    int went = c.gone() - first;
+    bad += robot_failed("drives level", robot_apart(went, 700) <= 35 && c.upright() > 995,
+        $"{went} mm in two seconds at 350 mm/s, 700 by hand");
+    n += 1;
+    // 4. A machine that has the power slides when a slope is steeper than its grip: atan 0.7 is 35.0 degrees.
+    int most = steepest(m, 70, 32, 38);
+    bad += robot_failed("climbs", most == 34 || most == 35,
+        $"{most} degrees with a grip of 0.7, 35.0 by hand; the maker prints {m.climbs}");
+    n += 1;
+    // 5. One track forward and one back: it turns where it stands.
+    World v = world(240);
+    Crawler t = crawler(v, m, 0, 70);
+    t.steers(-300, 300);
+    v.load();
+    v.run(480);
+    bad += robot_failed("turns on the spot", robot_apart(t.heading(), 0) > 200 && t.gone() < 150 && t.gone() > -150,
+        $"its heading has turned {t.heading()} thousandths of a radian in two seconds, and it has moved {t.gone()} mm");
+    n += 1;
+    // 6. At speed the chains stand straight out, as their pull is hundreds of times their weight.
+    Whirl h = whirl(m, 800, 960);
+    for (int q = 1; q <= 7; q += 1) {
+        h.turns_at(q * 100);
+        h.runs(480);
+    }
+    h.runs(960);
+    int tip = tip_speed(m.across, 700) * (m.across / 2 - 40) / (m.across / 2);
+    bad += robot_failed("chains stand out", h.reach() >= m.across / 2 - 50,
+        $"the hammers' middles are {h.reach()} mm out, {m.across / 2 - 40} if straight");
+    bad += robot_failed("hammers' speed", robot_apart(h.flies(), tip) * 100 <= tip * 3,
+        $"{h.flies()} mm/s, {tip} by hand");
+    n += 2;
+    // 7. A light clod is thrown faster than a heavy one, and none faster than an unyielding hammer could: under its own speed, for soil that does not spring.
+    int light = clod_leaves(m, 690, 800, 100);
+    int even = clod_leaves(m, 690, 800, 800);
+    bad += robot_failed("a clod leaves", light > even && light <= 1000 && even > 450,
+        $"{light} and {even} thousandths of the hammer's speed, for 100 g and for 800 g");
+    n += 1;
+    // 8. The same hectare: the parts of a shift add up, and signals only ever make a search slower.
+    bool adds = true;
+    for (int i = 0; i < SEARCHERS; i += 1) {
+        Shift a = searches(searcher(i), 0);
+        Shift b = searches(searcher(i), HECTARE_SIGNALS);
+        if (b.rate >= a.rate || robot_apart(b.moving + b.working + b.signals + b.tending, b.minutes) > 4) { adds = false; }
+    }
+    bad += robot_failed("a hectare adds up", adds, "for all four robots");
+    n += 1;
+    println($"{n - bad} passed, {bad} failed");
+    if (bad > 0) { return 1; }
+    return 0;
+}

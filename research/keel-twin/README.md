@@ -218,6 +218,33 @@ Bushmaster, Hawkei, Boxer and Abrams, fully laden, each standing on its own spri
 - **Rolling:** all four can be pictured moving at a steady 12 m/s. Each wheel turns by exactly the ground that passes under it, and a check requires that it does not slip. The Abrams' tracks run: each link goes straight along the runs and round the idler and sprocket, and stays within 25 mm of the true line of the track (31 mm is the most its length allows). The camera travels with her, so ground and grass blur. The springs do not move meanwhile.
 - **Not yet:** steering, braking, acceleration and bouncing over bumps belong to the physics engine, which is to be built separately.
 
+## Demining machines and search robots
+
+Six machines that beat the ground ahead of a clearance team (DOK-ING MV-4, Bozena 4 and 5, Digger D-250, GCS-200, Aardvark Mk 4) and four small robots that could carry a detector (Spot, ANYmal, Unitree B2, Husky A200), in `robots/`. Three more machines are there only to test the model.
+
+| File | What it holds |
+|---|---|
+| `robots/register` | Published figures, each with who printed it; what had to be supposed is named |
+| `robots/rotor` | How fast a flail can go, from its size, its engine and the soil |
+| `robots/going` | The same machines in [Keel's engine](../keel-physics/README.md): driving, climbing, turning, chains swinging, a clod being struck |
+| `robots/hectare` | A hundred metres by a hundred, worked by each in turn with its turns, fuel, batteries and worn hammers |
+| `robots/looks`, `robots/walkers` | Their outsides. `worker(i, how)` gives any of them, to be stood in a field |
+| `robots/inlane` | Where four of them are at each moment on one minefield, each inside its own lane |
+
+**What it says.** Sizes: all ten are drawn within a hundredth or 15 mm of what is published. A machine with a grip of 0.7 climbs 34 degrees in the engine, where atan 0.7 is 35.0. Chains stand straight out at 700 turns a minute, their hammers at 29.6 m/s against 30.1 by hand.
+
+**How well the flail model does: moderately.** Nothing in it was fitted. Of 22 rates that makers or the catalogue claim, it comes within 35 per cent of 14. In heavy soil it lets small machines go far too fast (Digger 2 by 278 per cent), and it gives the Bozena 5 less than half of its claim in light soil, which would need a bite of 61 mm a turn. Hand sums against some of the claims were done before it was written.
+
+**The same hectare**, light soil, 200 mm deep: from 6.1 hours (D-250) to 7.7 (Aardvark), or 1,290 to 1,630 m2 an hour over all. The small robots with [the robot library's](../keel-robot/README.md) arm search 10 to 11 m2 an hour where nothing is found, and 9.1 to 10.1 with 900 signals in the hectare, each taking the arm about 7 minutes. The arm sets that pace and not the robot: it alone would do 12.8.
+
+**Nothing leaves its lane.** A searched lane is 1 m wide. Whatever touches the ground stays within it, on ground already searched; the detector goes 10 cm past each edge; the tape lies 4 cm outside that, and nothing crosses or touches it. `programs/robot_lane_checks` holds every corner of the four machines to that at every tenth of a second of the film (14 pass). A Husky is 0.67 m broad and cannot turn in such a lane. So it keeps to the middle and its arm reaches both edges from there: the arm's lengths allow it, though the robot library's own arm works from two places side by side, as the legged robots do here by stepping across. An earlier film had Husky turning, and its wheels left the lane.
+
+**These two rates are not alike.** Ground a flail has been over is not cleared until another method has been over it too. A flail gets it ready; it does not finish it.
+
+**Supposed:** that these robots could carry that arm; 10 minutes to change a battery, with charged ones waiting; a flail's lanes overlapping by 300 mm, a minute to turn, 20 to refuel; the ground level, dry and open. Rain, stones, slopes, plants, breakdowns, and the people who must check are left out, so real rates are lower: Croatian projects ran 20 to 35 per cent below tests. ANYmal walks 221 minutes in the model and 90 to 120 as published, so the model of walking is too kind to it.
+
+`robot_report` prints every table, `robot_photo WHICH ...` draws any of them, and `robot_film` shows four at work on one minefield.
+
 ## Road vehicles
 
 ![All eighteen in a car park](images/road-fleet.jpg)

@@ -1,0 +1,578 @@
+// Digital twins: robots/looks. The outside of six demining machines, drawn from their published sizes. Made with land/plates and land/running.
+//
+//   Worker k=machine(CLEAR_MV4,WHIRL_HANGS);   k.length k.broad k.height   as drawn, mm      k.stands(country)      scene(k.parts)
+//   k.stands_at(country,x,z,turned)      with its middle there, turned so many 1/4096 of a circle from facing minus x
+//   WHIRL_FLIES: its chains straight out, as Keel's engine finds them at speed (robots/going)
+//
+// Length, breadth and height are published (robots/register), as are the tool's size and the number of hammers. The tracks' width follows from the
+// published weight and pressure on the ground. Every shape between is by eye from photographs, which were looked at and not copied.
+// No name, badge or marking is drawn, and nothing is said about armour. Bozena 4's side view follows the proportions of its maker's own published drawing.
+//
+// Centimetres in the tables, as land/plates has them: x aft from the front of the machine, so its tool lies at less than nought; y up; z out to a side.
+export const int WHIRL_HANGS = 0;
+export const int WHIRL_FLIES = 1;
+export const int WHIRL_APART = 2;                      // straight out, and kept apart about its own axle, to be turned by render/spin
+export struct Worker {
+    List<Soup> parts;                                  // the machine; its tool; aerials and such, which are not measured
+    int length; int broad; int height;                 // of the machine without its tool, mm
+    int over;                                          // with it
+    int foot;                                          // half the distance between its tracks or feet, mm
+    Soup flail; P3 axle;                               // with WHIRL_APART: the flail about its own axle, and where that is
+    void stands(Country g) { self.stands_at(g, 0, 0, 0); }
+    // Put down there, tilted as the ground under it lies.
+    void stands_at(Country g, int px, int pz, int turned) {
+        int half = self.length / 2;
+        int z = self.foot;
+        int c = m_cos(turned & 4095);
+        int e = m_sin(turned & 4095);
+        List<int> h = new List<int>();
+        for (int i = 0; i < 4; i += 1) {
+            int fx = half * 2 / 3 * (i / 2 * 2 - 1);
+            int fz = z * (i % 2 * 2 - 1);
+            h.push(g.height(px + (fx * c - fz * e) / 16384, pz + (fx * e + fz * c) / 16384));
+        }
+        int nose = (h[2] + h[3] - h[0] - h[1]) * 2048 / robot_more(half * 4 / 3, 1);
+        int lean = (h[1] + h[3] - h[0] - h[2]) * 2048 / robot_more(z * 2, 1);
+        int lift = (h[0] + h[1] + h[2] + h[3]) / 4;
+        for (int k = 0; k < self.parts.len(); k += 1) {
+            Soup s = self.parts[k];
+            List<int> t = s.t;
+            for (int o = 3; o < t.len(); o += 18) {
+                for (int j = 0; j < 3; j += 1) {
+                    int q = o + j * 5;
+                    int x = t[q] - half;
+                    int w = t[q + 2];
+                    t[q + 1] = t[q + 1] + lift + (nose * x + lean * w) / 4096;
+                    t[q] = px + (x * c - w * e) / 16384;
+                    t[q + 2] = pz + (x * e + w * c) / 16384;
+                }
+            }
+        }
+        int ax = self.axle.x - half;
+        self.axle = p3(px + ax * c / 16384, self.axle.y + lift + nose * ax / 4096, pz + ax * e / 16384);
+    }
+}
+// The size of what is in a soup: least and most corner.
+export List<P3> robot_bounds(Soup s) {
+    P3 lo = p3(MAX_POS, MAX_POS, MAX_POS);
+    P3 hi = p3(-MAX_POS, -MAX_POS, -MAX_POS);
+    List<int> t = s.t;
+    for (int k = 3; k < t.len(); k += 18) {
+        for (int j = 0; j < 3; j += 1) {
+            int o = k + j * 5;
+            lo = p3(m_min(lo.x, t[o]), m_min(lo.y, t[o + 1]), m_min(lo.z, t[o + 2]));
+            hi = p3(m_max(hi.x, t[o]), m_max(hi.y, t[o + 1]), m_max(hi.z, t[o + 2]));
+        }
+    }
+    List<P3> l = new List<P3>();
+    l.push(lo);
+    l.push(hi);
+    return l;
+}
+// Two tracks. Rollers: x, y and radius of each, mm, from the front one along the ground and back over the top.
+struct Tracks {
+    List<P3> rollers;
+    int middle;
+    int wide;
+    int pitch;
+    int rgb;
+    Beater flail;
+}
+// The same belt, begun so far along, so that its links have moved on by that much.
+Belt robot_belt_on(Belt b, int past) {
+    int d = past % robot_more(b.long_, 1);
+    if (d < 0) { d += b.long_; }
+    P3 start = b.at(d);
+    int i = b.piece(d);
+    int n = b.path.len();
+    List<P3> path = new List<P3>();
+    List<int> on = new List<int>();
+    path.push(start);
+    on.push(b.on[i]);
+    for (int k = 1; k <= n; k += 1) {
+        path.push(b.path[(i + k) % n]);
+        on.push(b.on[(i + k) % n]);
+    }
+    return new Belt{path: path, on: on, rollers: b.rollers, long_: b.long_};
+}
+// past: how far the machine has gone forward, mm.
+void robot_tracks(Soup s, Tracks t, int past) {
+    List<P3> skinned = new List<P3>();
+    for (int i = 0; i < t.rollers.len(); i += 1) { skinned.push(p_add(t.rollers[i], 0, 0, 44)); }
+    Belt b = robot_belt_on(belt_round(skinned, 14), past);
+    for (int side = -1; side <= 1; side += 2) {
+        int _n = b.lay(s, t.middle * side, t.wide, t.pitch);
+        for (int i = 0; i < t.rollers.len(); i += 1) {
+            P3 r = t.rollers[i];
+            P3 o = p3(r.x, r.y, t.middle * side);
+            turned_z(s, ARMOUR, t.rgb, o, nums("0 -1000 700 -1000 760 -800 1000 -760 1000 760 760 800 700 1000 300 1000 260 1300 0 1300"), r.z, t.wide * 30 / 100 * side, 32);
+            for (int k = 0; k < 6; k += 1) {
+                P3 e = round_z_(o, k * 4096 / 6 + i * 300 - past * 652 / robot_more(r.z + 88, 1), r.z * 50 / 100, t.wide * 30 / 100 * side);
+                tube(s, METAL, 0x55534E, e, p_add(e, 0, 0, 16 * side), 13, 12, 6, true);
+            }
+        }
+    }
+}
+// The frame between a track's two ends, which hides most of its wheels.
+void robot_track_frame(Plates p, int x0, int x1, int y0, int y1, int z) {
+    p.cut(z, 4, $"{x0} {y0 + 6} {x0 + 14} {y1} {x1 - 14} {y1} {x1} {y0 + 6} {x1 - 10} {y0} {x0 + 10} {y0}");
+    p.bolts(x0 + 16, y1 - 4, z, x1 - 16, y1 - 4, z, 9);
+}
+// A sheet right across, bent along a line of places x y x y, cm.
+void robot_sheet(Plates p, string line, int half, int thick) {
+    List<int> q = nums(line);
+    for (int i = 0; i + 3 < q.len(); i += 2) {
+        P3 a = p3(q[i] * 10, q[i + 1] * 10, half * 10);
+        P3 b = p3(q[i + 2] * 10, q[i + 3] * 10, half * 10);
+        P3 u = p_unit(p_sub(b, a));
+        P3 a1 = p_add(a, -u.y * thick / 16384, u.x * thick / 16384, 0);
+        P3 b1 = p_add(b, -u.y * thick / 16384, u.x * thick / 16384, 0);
+        P3 c = p3(b.x, b.y, -b.z);
+        P3 d = p3(a.x, a.y, -a.z);
+        P3 c1 = p3(b1.x, b1.y, -b1.z);
+        P3 d1 = p3(a1.x, a1.y, -a1.z);
+        p.plate(a, b, c, d);
+        p.plate(a1, b1, c1, d1);
+        p.plate(a, b, b1, a1);
+        p.plate(d, c, c1, d1);
+        p.plate(a, a1, d1, d);
+        p.plate(b, b1, c1, c);
+        p.weld(a, d);
+        p.weld(b, c);
+    }
+}
+// A place so far, mm, along a direction.
+export P3 robot_off(P3 a, P3 o, int d) { return p_add(a, o.x * d / 16384, o.y * d / 16384, o.z * d / 16384); }
+// One link of chain: a ring drawn out long, of round bar.
+void robot_link(Soup s, P3 a, P3 b, bool turned, int bar, int rgb) {
+    P3 u = p_unit(p_sub(b, a));
+    P3 v = p3(0, 0, 16384);
+    if (turned) { v = p3(u.y, -u.x, 0); }
+    int w = bar * 13 / 10;
+    P3 a0 = robot_off(a, v, w);
+    P3 a1 = robot_off(a, v, -w);
+    P3 b0 = robot_off(b, v, w);
+    P3 b1 = robot_off(b, v, -w);
+    P3 a2 = robot_off(a, u, -bar * 12 / 10);
+    P3 b2 = robot_off(b, u, bar * 12 / 10);
+    int r = bar / 2;
+    tube(s, METAL, rgb, a0, b0, r, r, 6, false);
+    tube(s, METAL, rgb, a1, b1, r, r, 6, false);
+    tube(s, METAL, rgb, a0, a2, r, r, 5, false);
+    tube(s, METAL, rgb, a1, a2, r, r, 5, false);
+    tube(s, METAL, rgb, b0, b2, r, r, 5, false);
+    tube(s, METAL, rgb, b1, b2, r, r, 5, false);
+}
+// A flail: where its axle is, its size from tip to tip, how much of its width has hammers, its drum, and what hangs on it. mm.
+export struct Beater {
+    P3 axle;
+    int across;
+    int wide;
+    int drum;
+    int hammers;
+    int head;
+    int paint;
+    int steel;
+    Beater about(P3 o) {
+        return new Beater{axle: o, across: self.across, wide: self.wide, drum: self.drum, hammers: self.hammers,
+            head: self.head, paint: self.paint, steel: self.steel};
+    }
+}
+export void robot_beater(Soup s, Beater f, int how) {
+    int half = f.wide / 2;
+    turned_z(s, ARMOUR, f.paint, f.axle, nums("0 -1040 700 -1040 700 -1000 1000 -1000 1000 1000 700 1000 700 1040 0 1040"), f.drum, half, 36);
+    int long_ = f.across / 2 - f.drum;
+    for (int i = 0; i < f.hammers; i += 1) {
+        int z = -half + half * (i * 2 + 1) / f.hammers;
+        int a = (i * 1493 + 200) & 4095;                                              // so that no two neighbours strike together
+        P3 root = round_z_(f.axle, a, f.drum + 14, z);
+        box(s, ARMOUR, f.paint, round_z_(f.axle, a, f.drum + 6, z), 26, 26, 16);
+        // The way the chain lies: straight out at speed; at rest, down over the drum's side and then straight down.
+        List<P3> way = new List<P3>();
+        way.push(root);
+        int step = 54;
+        int done = 0;
+        int angle = a;
+        bool falls = false;
+        P3 at_ = root;
+        while (done + step <= long_ - f.head) {
+            if (how == WHIRL_FLIES) {
+                at_ = round_z_(f.axle, a, f.drum + 14 + done + step, z);
+            } else {
+                if (!falls && angle < 2048 && angle > 0) {
+                    int turn = step * 652 / (f.drum + 14);
+                    if (angle < 1024) { angle -= turn; } else { angle += turn; }
+                    at_ = round_z_(f.axle, angle & 4095, f.drum + 22, z);
+                    if (angle <= 0 || angle >= 2048) { falls = true; }
+                } else {
+                    falls = true;
+                    at_ = p_add(at_, 0, -step, 0);
+                }
+            }
+            way.push(at_);
+            done += step;
+        }
+        for (int k = 0; k + 1 < way.len(); k += 1) { robot_link(s, way[k], way[k + 1], k % 2 == 1, 15, f.steel); }
+        P3 u = p3(0, -16384, 0);
+        if (how == WHIRL_FLIES) { u = p_unit(p_sub(way[way.len() - 1], p3(f.axle.x, f.axle.y, z))); }
+        P3 h0 = robot_off(way[way.len() - 1], u, 12);
+        P3 h1 = robot_off(h0, u, f.head);
+        tube(s, METAL, f.steel, h0, p_mix(h0, h1, 40, 100), 17, 30, 12, true);
+        tube(s, METAL, shade_by(f.steel, 120), p_mix(h0, h1, 40, 100), h1, 40, 36, 14, true);
+    }
+}
+// A ram: its barrel, its bright rod and an eye at each end.
+void robot_ram(Soup s, P3 a, P3 b, int r, int rgb) {
+    tube(s, ARMOUR, rgb, a, p_mix(a, b, 58, 100), r, r, 16, true);
+    tube(s, METAL, 0xC8CCCE, p_mix(a, b, 58, 100), b, r * 55 / 100, r * 55 / 100, 14, false);
+    tube(s, METAL, 0x3A3A37, p_add(a, 0, 0, -r), p_add(a, 0, 0, r), r * 11 / 10, r * 11 / 10, 14, true);
+    tube(s, METAL, 0x3A3A37, p_add(b, 0, 0, -r), p_add(b, 0, 0, r), r, r, 14, true);
+}
+// A black hose from place to place, x y z, cm.
+void robot_hose(Soup s, string line, int r) {
+    List<int> q = nums(line);
+    List<P3> c = new List<P3>();
+    for (int i = 0; i + 2 < q.len(); i += 3) { c.push(p3(q[i] * 10, q[i + 1] * 10, q[i + 2] * 10)); }
+    List<P3> m = smooth_path(c, 10);
+    for (int i = 0; i + 1 < m.len(); i += 1) { tube(s, CLOTH, 0x141414, m[i], m[i + 1], r, r, 9, false); }
+}
+// A beacon and a camera on a short mast.
+export void robot_mast(Soup s, P3 o, int high, bool amber) {
+    tube(s, ARMOUR, 0x24262A, o, p_add(o, 0, high * 45 / 100, 0), 26, 22, 12, true);
+    P3 c = p_add(o, 0, high * 70 / 100, 0);
+    box(s, CLOTH, 0x191A1C, c, 70, high * 24 / 100, 55);
+    tube(s, GLASS, 0x0B0E12, p_add(c, -70, 0, 0), p_add(c, -84, 0, 0), high * 14 / 100, high * 13 / 100, 18, true);
+    if (amber) { tube(s, GLASS, 0xC86A10, p_add(o, 170, 0, 0), p_add(o, 170, 95, 0), 42, 34, 16, true); }
+}
+// Slots cut in a side, as dark bars a little proud of it: from x0 to x1, one above the other.
+void robot_slots(Plates p, int x0, int x1, int y0, int y1, int z, int n) {
+    for (int s = -1; s <= 1; s += 2) {
+        for (int i = 0; i < n; i += 1) {
+            int y = y0 * 10 + (y1 - y0) * 10 * i / robot_more(n - 1, 1);
+            box(p.body, CLOTH, 0x101110, p3((x0 + x1) * 5, y, (z * 10 + 3) * s), (x1 - x0) * 5, 11, 5);
+        }
+    }
+}
+// How wide each track must be for the published weight to press as hard as is published over so much length, mm.
+export int track_broad(Clearer m, int contact) {
+    return m.kg * 100 / robot_more(m.press, 1) * 100 / 2 / robot_more(contact, 1);
+}
+
+// A low body between long tracks, a flat back, and a wide open scoop for its flail.
+Tracks shape_mv4(Plates p, Plates t, Clearer m) {
+    p.hull("4 40 40 58 42 60 58 84 60 94 56 96 0;58 28 42 60 44 62 74 106 75 122 62 126 0;150 26 42 60 44 62 75 112 76 129 62 132 0;286 30 42 60 44 62 75 112 76 127 62 130 0;300 42 42 60 44 62 72 108 73 118 60 120 0");
+    p.chest(96, 130, -34, 276, 139, 34);
+    p.chest(118, 139, -20, 176, 144, 20);
+    p.hatch(214, 137, 0, 21);
+    p.bolts(66, 66, 75, 290, 66, 75, 14);
+    p.bar(110, 134, 40, 270, 135, 40, 12);
+    robot_slots(p, 236, 286, 84, 104, 76, 6);
+    p.louvres(299, 66, 104, -50, 50, 7);
+    robot_track_frame(p, 40, 262, 14, 44, 70);
+    p.rgb = 0x8E1712;
+    p.chest(180, 60, 60, 200, 66, 76);
+    p.chest(80, 60, 60, 100, 66, 76);
+    // The scoop: cheeks, a back that leans over the flail, and the rail that goes before it.
+    t.cut(98, 4, "10 92 -6 104 -44 116 -84 62 -92 30 -60 16 -20 30");
+    t.cut(98, 6, "-84 62 -92 30 -166 44 -166 50");
+    robot_sheet(t, "-14 34 -20 66 -34 96 -46 114 -72 124", 97, 14);
+    t.bar(-166, 47, 0, -166, 47, 98, 30);
+    t.cut(66, 7, "26 96 14 104 -30 70 -24 52 -8 54");
+    t.bolts(-20, 84, 98, -70, 60, 98, 6);
+    for (int s = -1; s <= 1; s += 2) { robot_ram(t.body, p3(260, 1120, 420 * s), p3(-220, 900, 420 * s), 52, 0x2B2C2A); }
+    robot_hose(t.extras, "30 104 20 -4 128 24 -34 104 26", 17);
+    robot_hose(t.extras, "30 104 28 -2 122 33 -34 100 34", 17);
+    Beater flail = new Beater{axle: p3(-750, 505, 0), across: m.across, wide: m.width, drum: 118, hammers: m.hammers,
+        head: 96, paint: 0x1D1D1E, steel: 0x37342F};
+    robot_mast(p.body, p3(2140, 1300, 0), 132, false);
+    p.aerial(268, 130, 48, 90);
+    int wide = track_broad(m, 2140);
+    return new Tracks{rollers: robot_rollers("250 330 200 480 150 140 830 150 140 1180 150 140 1530 150 140 1880 150 140 2230 150 140 2740 320 215"), middle: 751 - wide / 2, wide: wide, pitch: 118, rgb: 0x2A2A2B, flail: flail};
+}
+List<P3> robot_rollers(string t) {
+    List<int> q = nums(t);
+    List<P3> l = new List<P3>();
+    // The tables give each place where the belt's middle runs; its links are 88 mm thick with their pads, so it stands that much up.
+    for (int i = 0; i + 2 < q.len(); i += 3) { l.push(p3(q[i], q[i + 1] + 44, q[i + 2] - 44)); }
+    return l;
+}
+// A small loader on two big wheels a side with tracks over them; a round back that falls to the nose, and two arms along its sides.
+Tracks shape_bozena4(Plates p, Plates t, Clearer m) {
+    p.hull("17 62 34 80 36 96 40 100 42 104 38 106 0;50 50 38 92 40 97 60 140 60 150 50 153 0;90 46 38 92 40 97 64 178 62 190 50 193 0;130 46 38 92 40 97 66 194 63 206 50 209 0;172 46 38 92 40 97 66 201 63 212 50 215 0;238 48 38 92 40 97 66 194 63 206 50 209 0;284 60 40 92 42 97 66 188 64 200 50 203 0;330 66 40 92 42 97 66 130 66 142 60 144 0");
+    // the box at its tail, and the louvres of the cooler above
+    p.chest(283, 60, -70, 329, 138, 70);
+    for (int k = 0; k < 8; k += 1) { p.rod_(296 + k * 4, 190 - k * 6, -58, 296 + k * 4, 190 - k * 6, 58); }
+    p.mesh(329, 70, 130, 52);
+    robot_slots(p, 250, 274, 168, 190, 66, 5);
+    robot_slots(p, 176, 236, 118, 150, 66, 8);
+    p.chest(148, 212, -26, 196, 218, 26);
+    p.bent_tube("140 212 40 156 224 40 182 224 40 200 212 40", 15, 0x3A3E30, 0);
+    // arms
+    p.cut(82, 9, "176 168 178 150 60 98 40 86 30 96 36 114 58 120");
+    p.cut(82, 9, "58 118 60 98 16 26 2 28 4 50 34 104");
+    for (int s = -1; s <= 1; s += 2) {
+        for (int k = 0; k < 3; k += 1) {
+            tube(p.body, CLOTH, 0x111210, p3(1420 - k * 180, 1430 - k * 78, 821 * s), p3(1420 - k * 180, 1430 - k * 78, 828 * s), 48, 48, 22,
+                true);
+        }
+        tube(p.body, METAL, 0x3A3A37, p3(1680, 1580, 660 * s), p3(1680, 1580, 850 * s), 46, 46, 18, true);
+        robot_ram(p.body, p3(1560, 1010, 740 * s), p3(520, 1010, 740 * s), 48, 0x3A3E30);
+        robot_ram(p.body, p3(460, 1240, 700 * s), p3(80, 640, 700 * s), 40, 0x3A3E30);
+    }
+    p.chest(10, 62, -72, 20, 74, 72);
+    p.hatch(228, 207, 0, 20);
+    p.lamp(18, 92, 26, 7);
+    p.cut(98, 26, "18 98 26 106 244 106 262 96 244 100 26 100");
+    // the flail: two long cheeks, a cupped blade behind it, a hood, and skids
+    t.chest(-6, 34, -30, 6, 74, 30);
+    t.cut(118, 0, "-40 60 -40 30 -196 30 -210 46 -196 62");
+    t.cut(142, 24, "-44 66 -52 58 -52 36 -44 26 -190 26 -204 36 -204 56 -190 66");
+    robot_sheet(t, "-44 30 -40 60 -46 84 -60 108 -76 118", 117, 12);
+    robot_sheet(t, "-84 62 -92 92 -112 116 -142 122", 112, 12);
+    t.cut(140, 5, "-70 26 -82 6 -150 6 -176 14 -186 26");
+    t.bolts(-60, 60, 142, -186, 60, 142, 9);
+    for (int s = -1; s <= 1; s += 2) { robot_ram(t.body, p3(-760, 720, 1090 * s), p3(-1060, 1110, 1090 * s), 30, 0x3A3E30); }
+    robot_hose(t.extras, "16 70 18 -14 112 20 -50 88 22", 17);
+    robot_hose(t.extras, "16 70 26 -14 104 28 -50 84 30", 17);
+    Beater flail = new Beater{axle: p3(-1950, 760, 0), across: m.across, wide: m.width, drum: 145,
+        hammers: m.hammers, head: 110, paint: 0x3A3E30, steel: 0x3C362E};
+    p.aerial(300, 196, 50, 100);
+    int wide = track_broad(m, 1900);
+    return new Tracks{rollers: robot_rollers("670 412 412 1910 412 412"), middle: 978 - wide / 2, wide: wide,
+        pitch: 138, rgb: 0x4C5140, flail: flail};
+}
+// Longer and lower behind: three wheels a side under one track, the engine at the tail, and a tall curved back.
+Tracks shape_bozena5(Plates p, Plates t, Clearer m) {
+    p.hull("22 70 40 96 42 110 50 116 50 122 46 124 0;60 56 46 108 48 116 72 154 72 164 60 168 0;104 54 46 112 48 118 78 196 76 208 60 212 0;150 54 46 112 48 118 80 218 77 231 60 234 0;206 54 46 112 48 118 80 220 77 234 60 237 0;250 54 46 112 48 118 80 176 80 188 66 192 0;262 54 46 112 48 118 82 156 82 166 72 169 0;440 58 46 112 48 118 82 152 82 163 72 166 0;503 74 46 104 48 112 78 134 78 144 66 146 0");
+    p.chest(256, 166, 14, 306, 216, 74);
+    for (int k = 0; k < 6; k += 1) { p.bar(258, 172 + k * 7, 75, 304, 172 + k * 7, 75, 11); }
+    robot_slots(p, 330, 420, 126, 150, 82, 6);
+    p.louvres(502, 84, 136, -58, 58, 8);
+    p.hatch(380, 166, 0, 26);
+    p.hatch(346, 166, -46, 14);
+    p.bolts(264, 122, 82, 440, 122, 82, 14);
+    p.chest(160, 236, -30, 200, 239, 30);
+    p.cut(97, 12, "212 206 220 186 80 100 54 84 40 96 46 122 76 132");
+    p.cut(97, 12, "76 130 80 100 20 30 4 32 6 58 48 118");
+    for (int s = -1; s <= 1; s += 2) {
+        tube(p.body, METAL, 0x3A3A37, p3(2100, 1950, 800 * s), p3(2100, 1950, 1000 * s), 56, 56, 18, true);
+        robot_ram(p.body, p3(1900, 1230, 900 * s), p3(700, 1130, 900 * s), 58, 0x33372B);
+        robot_ram(p.body, p3(600, 1400, 850 * s), p3(100, 720, 850 * s), 48, 0x33372B);
+    }
+    p.chest(12, 66, -90, 24, 82, 90);
+    p.lamp(24, 108, 30, 8);
+    // the flail
+    t.chest(-8, 40, -40, 8, 92, 40);
+    t.cut(172, 30, "-50 92 -62 82 -62 52 -50 40 -250 40 -272 54 -272 80 -250 92");
+    robot_sheet(t, "-48 44 -44 84 -54 118 -74 146 -96 158", 141, 14);
+    robot_sheet(t, "-90 88 -98 130 -118 164 -156 186", 138, 14);
+    t.cut(170, 6, "-86 40 -100 8 -196 6 -238 20 -250 40");
+    t.cut(170, 6, "-250 92 -272 80 -292 30 -286 12 -262 40");
+    t.bolts(-70, 86, 172, -244, 86, 172, 12);
+    for (int k = -3; k <= 3; k += 1) { t.rod_(-54, 118, k * 40, -100, 132, k * 40); }
+    robot_hose(t.extras, "20 90 22 -16 138 26 -56 110 28", 20);
+    robot_hose(t.extras, "20 90 32 -16 130 36 -56 104 38", 20);
+    Beater flail = new Beater{axle: p3(-2560, 940, 0), across: m.across, wide: m.width, drum: 170,
+        hammers: m.hammers, head: 128, paint: 0x33372B, steel: 0x3A342C};
+    robot_mast(t.extras, p3(1820, 2390, 0), 150, false);
+    p.aerial(470, 150, 60, 110);
+    int wide = track_broad(m, 3000);
+    return new Tracks{rollers: robot_rollers("820 476 476 2100 476 476 3380 476 476"), middle: 1186 - wide / 2,
+        wide: wide, pitch: 150, rgb: 0x4A4F3E, flail: flail};
+}
+// A white shell of flat facets over a grey body on long tracks, humped where its two arms begin.
+Tracks shape_d250(Plates p, Plates t, Clearer m) {
+    p.rgb = 0x5B6064;
+    p.hull("16 46 44 66 46 70 60 84 62 92 56 94 0;60 34 46 66 48 70 82 92 83 100 70 102 0;400 34 46 66 48 70 82 98 83 106 70 108 0;452 48 46 66 48 70 78 98 80 104 66 106 0");
+    robot_track_frame(p, 58, 390, 16, 48, 78);
+    p.rgb = 0xD9DAD6;
+    p.hull("40 90 50 96 54 102 52 108 46 112 30 114 0;110 98 66 108 70 120 66 136 58 146 36 148 0;176 104 72 116 76 140 72 172 60 184 36 187 0;236 104 72 116 76 140 72 188 58 200 34 203 0;286 104 74 116 78 140 72 166 62 178 38 181 0;300 104 78 116 82 150 82 164 72 168 40 169 0;440 104 78 116 82 150 82 162 72 166 40 167 0;455 108 70 118 76 144 76 154 66 157 36 158 0");
+    // arms from the hump, down past the nose
+    p.cut(60, 15, "250 184 258 160 196 142 92 92 78 104 176 172");
+    p.cut(60, 15, "96 116 92 90 38 66 4 74 6 88 40 96");
+    for (int s = -1; s <= 1; s += 2) {
+        tube(p.body, METAL, 0x44474A, p3(2320, 1690, 420 * s), p3(2320, 1690, 640 * s), 58, 58, 20, true);
+        robot_ram(p.body, p3(1700, 1080, 520 * s), p3(660, 960, 520 * s), 55, 0x3B3F42);
+    }
+    robot_slots(p, 318, 420, 122, 152, 82, 8);
+    p.louvres(454, 112, 150, -60, 60, 7);
+    p.hatch(370, 167, 0, 26);
+    p.bolts(306, 112, 82, 436, 112, 82, 12);
+    p.lamp(112, 128, 46, 7);
+    p.chest(326, 168, 30, 350, 176, 60);
+    // the flail's grey frame, with an open grating over it
+    t.rgb = 0x5B6064;
+    t.cut(108, 5, "8 98 -10 106 -66 92 -128 54 -134 20 -100 8 -84 24 -40 26 0 60");
+    t.cut(108, 9, "-88 22 -100 8 -150 6 -158 14 -130 26");
+    robot_sheet(t, "-6 52 -14 78 -34 98", 107, 14);
+    for (int k = 0; k < 12; k += 1) { t.rod_(-34 - k * 7, 98 + k * 2, -106, -34 - k * 7, 98 + k * 2, 106); }
+    for (int k = -6; k <= 6; k += 1) { t.rod_(-34, 99, k * 17, -111, 121, k * 17); }
+    t.bar(-112, 121, 0, -112, 121, 107, 22);
+    t.cut(108, 4, "-34 96 -112 124 -112 116 -40 88");
+    t.bolts(-12, 96, 108, -118, 56, 108, 8);
+    robot_hose(t.extras, "60 104 16 14 128 18 -30 96 20", 19);
+    robot_hose(t.extras, "60 104 26 14 122 28 -30 94 30", 19);
+    Beater flail = new Beater{axle: p3(-880, 560, 0), across: m.across, wide: m.width, drum: 150, hammers: 42,
+        head: 120, paint: 0xA8231B, steel: 0x9C2A20};
+    p.aerial(430, 166, 50, 100);
+    int wide = track_broad(m, 3080);
+    return new Tracks{rollers: robot_rollers("445 380 250 760 140 140 1130 140 140 1500 140 140 1870 140 140 2240 140 140 2610 140 140 2980 140 140 3350 140 140 3700 140 140 4010 390 260"), middle: 831 - wide / 2, wide: wide, pitch: 134, rgb: 0x3F4447, flail: flail};
+}
+// A long square box with a sloping face, and a tall frame that leans over its flail.
+Tracks shape_gcs200(Plates p, Plates t, Clearer m) {
+    p.hull("12 44 48 70 50 74 62 88 64 94 58 96 0;44 36 50 70 52 74 80 110 80 118 68 121 0;118 34 50 70 52 74 86 146 84 158 70 161 0;168 34 50 70 52 74 86 160 84 172 70 175 0;396 34 50 70 52 74 86 160 84 172 70 175 0;418 46 50 70 52 74 82 152 80 164 66 166 0");
+    // ribs on the face, a door, the cooler's louvres at the tail
+    for (int k = 0; k < 9; k += 1) { p.bar(50 + k * 8, 90, 82, 78 + k * 8, 140, 85, 9); }
+    p.door(180, 84, 290, 162);
+    robot_slots(p, 306, 390, 88, 154, 86, 13);
+    p.louvres(417, 80, 150, -62, 62, 11);
+    p.hatch(236, 175, 0, 26);
+    p.hatch(330, 175, 34, 22);
+    p.bolts(60, 78, 82, 400, 78, 86, 16);
+    p.chest(120, 172, -34, 150, 181, 34);
+    robot_track_frame(p, 60, 356, 18, 46, 86);
+    p.lamp(30, 112, 40, 7);
+    robot_mast(p.body, p3(1360, 1800, 0), 216, true);
+    p.cut(60, 10, "76 92 70 64 14 42 3 48 4 62 40 84");
+    for (int s = -1; s <= 1; s += 2) { robot_ram(t.body, p3(560, 1080, 420 * s), p3(-60, 760, 420 * s), 52, 0x33302A); }
+    // the flail's head
+    t.rgb = 0xA8946E;
+    t.cut(113, 6, "0 92 -8 34 -60 22 -112 24 -122 44 -96 84 -56 112 -14 116");
+    robot_sheet(t, "-4 36 -8 92 -22 116 -62 118", 112, 16);
+    t.cut(100, 8, "-14 114 -26 116 -78 176 -72 180 -58 178");
+    t.cut(36, 8, "-14 114 -26 116 -78 176 -72 180 -58 178");
+    t.bar(-74, 177, 0, -74, 177, 100, 34);
+    t.bar(-46, 146, 0, -46, 146, 100, 20);
+    t.cut(113, 10, "-60 24 -112 24 -120 8 -70 6 -50 14");
+    t.bolts(-16, 40, 113, -100, 34, 113, 8);
+    t.rgb = 0x26272A;
+    t.chest(-6, 48, -44, 8, 92, 44);
+    robot_hose(t.extras, "44 118 -30 4 150 -26 -20 100 -20", 19);
+    robot_hose(t.extras, "44 118 -20 6 142 -16 -20 96 -10", 19);
+    robot_hose(t.extras, "44 118 26 4 148 22 -20 98 18", 19);
+    Beater flail = new Beater{axle: p3(-720, 660, 0), across: m.across, wide: m.width, drum: 160, hammers: 44,
+        head: 120, paint: 0x232427, steel: 0x33302C};
+    p.aerial(390, 175, 60, 110);
+    p.aerial(390, 175, -60, 110);
+    int wide = track_broad(m, 2760);
+    return new Tracks{rollers: robot_rollers("455 390 250 760 140 140 1120 140 140 1480 140 140 1840 140 140 2200 140 140 2560 140 140 2920 140 140 3260 140 140 3640 400 260"), middle: 896 - wide / 2, wide: wide, pitch: 134, rgb: 0x9A8864, flail: flail};
+}
+// A half-track: tracks under the engine, wheels under the cab, which looks along its whole length at the flail.
+Tracks shape_aardvark(Plates p, Plates t, Clearer m) {
+    p.rgb = 0xD5D6D2;
+    p.hull("8 74 40 86 42 94 46 104 46 112 40 114 0;40 62 50 100 54 108 56 140 56 150 46 152 0;150 60 50 100 54 108 58 168 58 178 48 180 0;330 60 50 100 54 108 58 172 58 182 48 184 0;440 66 50 100 54 108 58 150 58 160 48 162 0");
+    p.chest(92, 178, -36, 158, 214, 36);
+    for (int k = 0; k < 7; k += 1) { p.rod_(91, 184 + k * 4, -34, 91, 184 + k * 4, 34); }
+    robot_slots(p, 120, 220, 128, 160, 58, 6);
+    p.chest(230, 116, 58, 330, 150, 84);
+    p.bar(180, 184, 34, 200, 236, 34, 34);
+    // the cab
+    p.prism("428 92 428 0 603 0 603 92", 110, 250, 0);
+    p.shape("424 0 424 96 603 96 603 0", "436 0 436 90 603 90 603 0", 118, 306);
+    p.chest(424, 306, -98, 603, 320, 98);
+    robot_panes(p.body);
+    p.chest(470, 70, 60, 590, 112, 96);
+    for (int s = -1; s <= 1; s += 2) {
+        road_wheel(p.body, p3(5160, 600, 1020 * s), 600, 360, 290, s, 300 + 170 * s);
+        tube(p.body, ARMOUR, 0x8E908C, p3(5160, 600, 0), p3(5160, 600, 900 * s), 90, 80, 16, true);
+        box(p.body, ARMOUR, 0xC4C5C1, p3(5160, 1250, 1020 * s), 620, 14, 190);
+    }
+    p.rgb = 0x8E908C;
+    robot_track_frame(p, 78, 330, 20, 66, 112);
+    // the flail: a long frame, its cheeks, two feet and an open deflector
+    t.rgb = 0xD5D6D2;
+    t.cut(62, 12, "66 118 66 92 -150 84 -166 96 -150 112");
+    t.chest(-150, 84, -150, -128, 116, 150);
+    t.cut(178, 16, "-126 118 -126 82 -262 84 -278 100 -262 118");
+    robot_sheet(t, "-128 100 -138 132 -160 162", 150, 14);
+    for (int k = 0; k < 9; k += 1) { t.rod_(-160 - k * 9, 162 + k * 7, -150, -160 - k * 9, 162 + k * 7, 150); }
+    for (int k = -5; k <= 5; k += 1) { t.rod_(-160, 162, k * 30, -232, 218, k * 30); }
+    t.cut(170, 12, "-170 84 -170 10 -186 10 -186 84");
+    t.cut(178, 30, "-140 12 -146 2 -226 2 -236 12");
+    for (int s = -1; s <= 1; s += 2) { robot_ram(t.body, p3(420, 1330, 480 * s), p3(-900, 1130, 480 * s), 56, 0xB8BAB6); }
+    robot_hose(t.extras, "30 114 10 -30 140 16 -130 118 24", 19);
+    robot_hose(t.extras, "30 114 -10 -30 136 -12 -130 118 -18", 19);
+    Beater flail = new Beater{axle: p3(-2680, 1190, 0), across: m.across, wide: m.width, drum: 140,
+        hammers: m.hammers, head: 100, paint: 0xC4C5C1, steel: 0x4C4A46};
+    p.aerial(580, 320, 80, 120);
+    // The wheels take a share that nobody has printed; the tracks' width is by eye.
+    return new Tracks{rollers: robot_rollers("530 820 270 1080 170 150 1450 170 150 1820 170 150 2190 170 150 2560 170 150 2930 170 150 3270 520 300 2000 900 90"), middle: 890, wide: 460, pitch: 170, rgb: 0x8E908C, flail: flail};
+}
+// Dark heavy panes round the Aardvark's cab.
+void robot_panes(Soup s) {
+    for (int side = -1; side <= 1; side += 2) {
+        quad(s, 0, GLASS, 0x10171A, p3(4290, 2080, 120 * side), p3(4290, 2080, 780 * side), p3(4350, 2860, 740 * side),
+            p3(4350, 2860, 120 * side), 0, 0, 9, 9);
+        quad(s, 0, GLASS, 0x10171A, p3(4700, 2080, 948 * side), p3(5500, 2080, 948 * side), p3(5500, 2800, 922 * side),
+            p3(4760, 2800, 922 * side), 0, 0, 9, 9);
+        for (int k = 0; k < 5; k += 1) {
+            tube(s, ARMOUR, 0x9A9C98, p3(4275 + k * 15, 2150 + k * 165, 110 * side), p3(4275 + k * 15, 2150 + k * 165, 790 * side), 9, 9, 6,
+                true);
+        }
+        for (int k = 0; k < 7; k += 1) {
+            tube(s, ARMOUR, 0x9A9C98, p3(4780 + k * 110, 2060, 962 * side), p3(4780 + k * 110, 2820, 936 * side), 9, 9, 6, true);
+        }
+    }
+}
+// How the six are painted here: colours these machines have been seen in.
+int robot_paint(int i) {
+    if (i == CLEAR_MV4) { return 0xA81B15; }
+    if (i == CLEAR_BOZENA4) { return 0x565B45; }
+    if (i == CLEAR_BOZENA5) { return 0x4B503D; }
+    if (i == CLEAR_GCS200) { return 0xA8946E; }
+    return 0xD5D6D2;
+}
+void robot_lower(Soup s, int down) {
+    List<int> t = s.t;
+    for (int o = 4; o < t.len(); o += 18) {
+        for (int j = 0; j < 3; j += 1) { t[o + j * 5] = t[o + j * 5] - down; }
+    }
+}
+export void robot_plain(Soup s) {
+    List<int> t = s.t;
+    for (int k = 0; k < t.len(); k += 18) {
+        if (t[k + 1] == ARMOUR) { t[k + 1] = PAINT; }
+    }
+}
+export Worker machine(int i, int how) { return machine_gone(i, how, 0, 0); }
+// Gone forward so far on its tracks, with its tool let down by so much, mm.
+export Worker machine_gone(int i, int how, int past, int down) {
+    Clearer m = clearer(i);
+    Plates p = plates(robot_paint(i));
+    Plates t = plates(robot_paint(i));
+    Tracks k = new Tracks{rollers: new List<P3>(), middle: 0, wide: 0, pitch: 100, rgb: 0,
+        flail: new Beater{axle: p3(0, 0, 0), across: 1000, wide: 100, drum: 100, hammers: 1, head: 100, paint: 0, steel: 0}};
+    if (i == CLEAR_MV4) { k = shape_mv4(p, t, m); }
+    if (i == CLEAR_BOZENA4) { k = shape_bozena4(p, t, m); }
+    if (i == CLEAR_BOZENA5) { k = shape_bozena5(p, t, m); }
+    if (i == CLEAR_D250) { k = shape_d250(p, t, m); }
+    if (i == CLEAR_GCS200) { k = shape_gcs200(p, t, m); }
+    if (i == CLEAR_AARDVARK) { k = shape_aardvark(p, t, m); }
+    robot_tracks(p.body, k, past);
+    Soup apart = soup();
+    if (how == WHIRL_APART) {
+        robot_beater(apart, k.flail.about(p3(0, 0, 0)), WHIRL_FLIES);
+        robot_plain(apart);
+        axle_up(apart);
+    } else {
+        robot_beater(t.body, k.flail, how);
+    }
+    // land/plates paints in a soldier's broken pattern; these are one colour all over.
+    robot_plain(p.body);
+    robot_plain(t.body);
+    List<P3> b = robot_bounds(p.body);
+    List<P3> c = robot_bounds(t.body);
+    int broad = b[1].z - b[0].z;
+    if (i == CLEAR_AARDVARK) { broad = m_max(broad, c[1].z - c[0].z); }                // its published breadth is over the flail
+    List<Soup> parts = new List<Soup>();
+    parts.push(p.body);
+    parts.push(t.body);
+    parts.push(p.extras);
+    parts.push(t.extras);
+    if (down != 0) {
+        robot_lower(t.body, down);
+        robot_lower(t.extras, down);
+    }
+    return new Worker{parts: parts, flail: apart, axle: p_add(k.flail.axle, 0, -down, 0), length: b[1].x - b[0].x,
+        broad: broad, height: b[1].y - b[0].y, over: b[1].x - m_min(b[0].x, c[0].x), foot: k.middle};
+}

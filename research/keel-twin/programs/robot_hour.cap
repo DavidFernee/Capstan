@@ -1,0 +1,39 @@
+// One hour on one minefield, for a picture: how much ground each has been over, ten seconds at a time. Light soil; 9 signals in every 100 m2.
+//   robot_hour        prints: second, then for the MV-4, the library's arm, Husky and Spot the tenths of a m2 behind each; then signals each of the last three has uncovered
+// From the same rates as robots/hectare, in one stretch: nobody needs fuel, a battery or a hammer within the hour. The library's arm is charged with no driving, as its own
+// simulation has none.
+int main() {
+    Clearer m = clearer(CLEAR_MV4);
+    Pace p = flails(m, digging(SOIL_LIGHT), 200);
+    int lane = HECTARE_SIDE * 1000 / p.speed;                                          // seconds along it
+    for (int t = 0; t <= 3600; t += 10) {
+        int whole = t / (lane + 60);
+        int part = robot_less(t % (lane + 60), lane);
+        int beaten = (whole * HECTARE_SIDE * 1000 + part * p.speed) / 100 * (m.width - 300) / 1000;
+        string line = $"{t},{beaten}";
+        string found = "";
+        for (int i = 0; i < 3; i += 1) {
+            int strip = ARM_STRIP_SECONDS;
+            if (i == 1) { strip += robot_shifts(searcher(SEARCH_HUSKY)); }
+            if (i == 2) { strip += robot_shifts(searcher(SEARCH_SPOT)); }
+            // The first signal lies half as far on as one is from the next: 5.55 m2, then one every 11.1.
+            int left = t;
+            int strips = 0;
+            int signals = 0;
+            while (left >= strip) {
+                left -= strip;
+                strips += 1;
+                if (strips * ARM_STRIP_MM * 9 / 1000 >= signals * 100 + 50) {
+                    if (left < ARM_SIGNAL_SECONDS) { left = 0; } else {
+                        left -= ARM_SIGNAL_SECONDS;
+                        signals += 1;
+                    }
+                }
+            }
+            line += $",{strips * ARM_STRIP_MM / 100}";
+            found += $",{signals}";
+        }
+        println(line + found);
+    }
+    return 0;
+}
