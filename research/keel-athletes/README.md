@@ -210,6 +210,8 @@ Stance p = a.stance();
 
 They move only when something allows it. Only a foot on the ground pushes (`keel-physics/lib/footing.cap`). A foot leaves once their weight is over the other, lands where it will catch them and within a leg's reach, and stays where it landed. They turn by stepping round. Nobody stands still: they breathe, sway, shift their weight, look about and now and then move a foot. What would make them fall they do not do, or not yet. Pushed too hard they fall, and `falls()` says so.
 
+`lib/gestures.cap` (`$GESTURES`, after `$MOVING $FOOTWORK`) is what they do with their hands and heads as they stand: talk, tell, shrug, look at a phone, fold their arms, wave, clap and eight more. `gesturing(body, stance, gesture(GESTURE_TALKS), ms, hand, who)` puts one on top of however they stand. `gesture_checks` holds that each comes back to where it began, stays within what a body can do, and has no jump in it. How far and how fast each goes was set by eye, not measured.
+
 `afoot_checks`, eight people, 208 checks, all passing:
 
 | What | Here | Measured in people |

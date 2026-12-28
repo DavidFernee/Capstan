@@ -5,3 +5,6 @@
   planted foot slides in it, and nobody is moved but by their own steps.
   Every Keel person stands at ease in their own way unless a program says otherwise, and `keel_on_foot`
   (`research/keel/doors/walkers.cap`) sends one somewhere in a line.
+  People who stand have fifteen things to do with their hands (`keel-athletes/lib/gestures.cap`), talk in
+  turns and look at what goes past. A page finds its walls from what it draws (`keel-people/web/crowd.js`),
+  so nobody walks through a stall that was moved. The file of movements is now version 2.
