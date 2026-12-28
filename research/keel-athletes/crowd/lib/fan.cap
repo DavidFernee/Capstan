@@ -59,7 +59,7 @@ Sit_ sit_as_(Physique b,int how,int gaze,int seed,bool neat){
     P3 l=p3(0,0,0);P3 r=p3(0,0,0);int nod=9;int curl=330;if(how==LEANING){nod=4;}if(how==CHIN_IN_HAND){nod=8;}if(how==ON_PHONE){nod=24;}
     // In a skirt the knees stay together and both feet go to one side.
     if(how==CROSSED&&neat){fl.x+=95;fr.x+=95;fl.z-=40;fr.z-=40;}else if(how==CROSSED){fr=p3(120,250,out_+90);fl=p3(90,88,out_-60);}
-    if(how==ARMS_UP){l=p3(205,ch.y+590,ch.z+120);r=p3(-198,ch.y+605,ch.z+100);curl=160;nod=-2;}
+    if(how==ARMS_UP){l=p3(225,ch.y+575,ch.z+95);r=p3(-218,ch.y+590,ch.z+75);curl=160;nod=-2;}
     if(on_feet(how)){int up_=88+k*b.legs/1000-60;int sway=chance_of_(seed,48,40)-20;P3 hip=p3(sway,up_,60);ch=p3(0,up_+spine-90,70);fl=p3(125,88,62);fr=p3(-122,88,38);int z=chance_of_(seed,49,90);lean=2;nod=13;
         if(how==CHEERING){l=p3(210-z,ch.y+560+z/3,ch.z+80+z);r=p3(-215+z/2,ch.y+570,ch.z+50+chance_of_(seed,51,90));hip.y=up_-chance_of_(seed,52,50);nod=4;curl=300;}
         if(how==FIST_UP){r=p3(-185,ch.y+470,ch.z+170+z);l=p3(150,ch.y-100+z,ch.z+230);curl=1000;nod=6;}
@@ -90,7 +90,7 @@ export Rig in_seat_wearing(Physique b,int how,int step,int gaze,int seed,Worn we
     if(how==LEANING){int best=1<<30;int lean=w.lean;for(int k=16;k<=52;k+=4){w.lean=k;Rig q=seated_by_(b,w,p,how,gaze,seed,neat);int off=knees_want(b,q,wear);if(off<best){best=off;lean=k;}}w.lean=lean;}
     Rig r=seated_by_(b,w,p,how,gaze,seed,neat);int part=step*1024/(MOMENTS-1);if(how==CLAPPING){part=(WHOLE+turn_cosine_(step*WHOLE_TURN/MOMENTS))/2048;}
     Held? cup=none;if(let l=arms_for(b,r,how,part,seed,wear)){cup=l.cup;for(int turn=0;turn<3;turn+=1){if(turn>0){r=put_down_(b,w,p);}for(int s=0;s<2;s+=1){Arm_ g=l.l[s];Bend_ m=bend_to_(r.upper[s].o,g.wrist,r.arm,r.forearm,one_long(g.elbow));p.upper_arm(s,m.one.x/16,m.one.y/16,m.one.z/16);p.forearm(s,m.two.x/16,m.two.y/16,m.two.z/16);p.hand(s,g.along.x/16,g.along.y/16,g.along.z/16);p.palm(s,g.palm.x/16,g.palm.y/16,g.palm.z/16);p.fingers(s,g.curl,140,m_min(g.curl,520));}}}
-    else{for(int s=0;s<2;s+=1){int a=1-2*s;P3 hint=p3(a*WHOLE/2,-WHOLE,-WHOLE/3);if(how!=FIST_UP||s==1){hint=p3(a*WHOLE/4,-WHOLE/4,WHOLE*9/10);}Bend_ m=bend_to_(r.upper[s].o,mm_at_(w.hand[s]),r.arm,r.forearm,one_long(hint));p.upper_arm(s,m.one.x/16,m.one.y/16,m.one.z/16);p.forearm(s,m.two.x/16,m.two.y/16,m.two.z/16);P3 to=one_long(m.two);P3 h=p3(to.x/10000,to.y/10000,to.z/10000);P3 inward=p3(-a*100,-20,0);
+    else{for(int s=0;s<2;s+=1){int a=1-2*s;P3 hint=p3(a*WHOLE/2,-WHOLE,-WHOLE/3);if(how!=FIST_UP||s==1){hint=p3(a*WHOLE,-WHOLE/4,WHOLE*3/10);}Bend_ m=bend_to_(r.upper[s].o,mm_at_(w.hand[s]),r.arm,r.forearm,one_long(hint));p.upper_arm(s,m.one.x/16,m.one.y/16,m.one.z/16);p.forearm(s,m.two.x/16,m.two.y/16,m.two.z/16);P3 to=one_long(m.two);P3 h=p3(to.x/10000,to.y/10000,to.z/10000);P3 inward=p3(-a*100,-20,0);
         if(how!=FIST_UP&&w.hand[s].y*PER_MM>r.upper[s].o.y){h.y+=60;inward=p3(-a*40,0,100);}p.hand(s,h.x,h.y,h.z);p.palm(s,inward.x,inward.y,inward.z);p.fingers(s,w.curl,140,m_min(w.curl,520));}}
     r=put_down_(b,w,p);if(let c=cup){r.held.push(c);}lay_fingers(b,r);return r;}
 Rig put_down_(Physique b,Sit_ w,Stance p){P3 hip=mm_at_(w.hip);Rig r=boned(b,p);r.shift(hip.x-r.pelvis.o.x,hip.y-r.pelvis.o.y,hip.z-r.pelvis.o.z);return r;}
