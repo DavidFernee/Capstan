@@ -104,6 +104,8 @@ export struct Vp9Head {
     ByteInt second;
     ByteInt colours;
     Tainted bool full;          // samples use all of 0 to 255
+    Tainted bool tells;         // the header says how many bits a sample has: profile 2
+    Tainted bool deep;          // ten bits, not eight
     ByteInt next;               // how long the part with chances is
 }
 
@@ -126,7 +128,8 @@ export struct Vp9 {
     ByteBuffer uses;            // the places of the three pictures this frame uses
     ByteBuffer places;          // for each of 8 places, the number of the picture there, and 1 more
     ByteBuffer shapes;          // width and height of each picture
-    ByteBuffer frames;          // nine pictures, each wide_room by high_room and its colours
+    ByteBuffer frames;          // nine pictures, each wide_room by high_room and its colours, all of samples as deep.cap keeps them
+    Tainted bool deep;          // whether those have ten bits
     ByteInt wide_room;
     ByteInt high_room;
     ByteInt cells;              // how many squares there is room for in each half of the next two
@@ -150,7 +153,7 @@ Vp9Head vp9_no_head() {
         again: false, which: 0, key: false, shown: false, strict: false, alone: false, refresh: 0, width: 1, height: 1, cols: 1, rows: 1,
         eighths: false, filter: 0, keeps: false, steady: false, context: 0, level: 0, sharp: 0, varies: false, step: 0, step_first: 0,
         step_colour_first: 0, step_colour: 0, lossless: false, segments: false, segment_map: false, segment_guess: false,
-        segment_plain: false, tiles_across: 0, tiles_down: 0, size_mode: 0, pairs: 0, fixed: 0, first: 0, second: 0, colours: 0, full: false, next: 0
+        segment_plain: false, tiles_across: 0, tiles_down: 0, size_mode: 0, pairs: 0, fixed: 0, first: 0, second: 0, colours: 0, full: false, tells: false, deep: false, next: 0
     };
 }
 
@@ -159,7 +162,7 @@ export Vp9 vp9_new() {
     return new Vp9{
         small: vp9_small_tables(), wide: vp9_wide_tables(), chances: video_room(10240, 0), counts: video_room(VP9_COUNTS * 4, 0),
         kept: video_room(160, 0), segment_chances: video_room(16, 255), sums: video_room(64, 0), levels: video_room(64, 0), against: video_room(4, 0), uses: video_room(4, 0),
-        places: video_room(8, 0), shapes: video_room(80, 0), frames: byte_buffer(0), wide_room: 0, high_room: 0,
+        places: video_room(8, 0), shapes: video_room(80, 0), frames: byte_buffer(0), deep: false, wide_room: 0, high_room: 0,
         cells: 0, squares: byte_buffer(0), squares_now: 0, squares_before: 0, maps: byte_buffer(0), maps_now: 0, maps_before: 0,
         last_width: 0, last_height: 0, last_shown: false, last_key: false, same_motion: false, started: false, head: vp9_no_head()
     };
@@ -201,12 +204,23 @@ string vp9_sync(PlainBits b) {
     return "";
 }
 
-string vp9_key_start(Vp9 d, PlainBits b) {
-    string why = vp9_sync(b);
-    if (why != "") { return why; }
+// How many bits a sample has, and how colours were made.
+string vp9_colours(Vp9 d, PlainBits b) {
+    d.head.deep = d.head.tells;
+    if (d.head.tells) {
+        if (plain_bits(b, 1) == 1) { return "not_supported"; }      // twelve bits
+    }
     d.head.colours = plain_bits(b, 3) & 7;
     if (d.head.colours == 7) { return "not_supported"; }
     d.head.full = plain_bits(b, 1) == 1;
+    return "";
+}
+
+string vp9_key_start(Vp9 d, PlainBits b) {
+    string why = vp9_sync(b);
+    if (why != "") { return why; }
+    why = vp9_colours(d, b);
+    if (why != "") { return why; }
     why = vp9_read_size(d, b);
     if (why != "") { return why; }
     vp9_skip_shown_size(b);
@@ -217,6 +231,11 @@ string vp9_key_start(Vp9 d, PlainBits b) {
 string vp9_alone_start(Vp9 d, PlainBits b) {
     string why = vp9_sync(b);
     if (why != "") { return why; }
+    d.head.deep = false;
+    if (d.head.tells) {
+        why = vp9_colours(d, b);
+        if (why != "") { return why; }
+    }
     d.head.refresh = plain_bits(b, 8) & 255;
     why = vp9_read_size(d, b);
     if (why != "") { return why; }
@@ -226,6 +245,8 @@ string vp9_alone_start(Vp9 d, PlainBits b) {
 
 // The three pictures a frame uses, its size, which may be one of theirs, and how motion is spelled.
 string vp9_moved_start(Vp9 d, PlainBits b) {
+    if (d.head.tells != d.deep) { return "bad_header"; }      // it can only build on pictures of its own kind
+    d.head.deep = d.deep;
     d.head.refresh = plain_bits(b, 8) & 255;
     for (int i = 0; i < 3; i += 1) {
         video_set(d.uses, i + 1, plain_bits(b, 3));
@@ -378,7 +399,8 @@ export string vp9_head(Vp9 d, PlainBits b) {
     if (plain_bits(b, 2) != 2) { return "bad_header"; }
     ByteInt low = plain_bits(b, 1);
     ByteInt high = plain_bits(b, 1);
-    if (low == 1 || high == 1) { return "not_supported"; }      // only eight bits, and colours at half size
+    if (low == 1) { return "not_supported"; }       // only colours at half size
+    d.head.tells = high == 1;
     d.head.again = plain_bits(b, 1) == 1;
     if (d.head.again) { d.head.which = plain_bits(b, 3) & 7; return ""; }
     d.last_key = d.head.key;

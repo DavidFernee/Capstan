@@ -4,6 +4,7 @@
 // how the block after it was made, and on how much the samples on both sides differ.
 
 import "video.cap";
+import "deep.cap";
 import "vp9_tables.cap";
 import "vp9_head.cap";
 import "vp9_block.cap";
@@ -114,6 +115,85 @@ void smooth_line(ByteBuffer frames, ByteInt at, ByteInt step, ByteInt level, Byt
     video_narrow(frames, at, step, video_far(p1, p0) > most || video_far(q1, q0) > most);
 }
 
+// The same for a picture of ten bits a sample, where a difference counts from 4 on.
+//! needs -1099511627776 <= at, at <= 1099511627776, 0 <= step, step <= 65536, 0 <= p3, p3 <= 1023, 0 <= p2, p2 <= 1023, 0 <= p1, p1 <= 1023, 0 <= p0, p0 <= 1023
+//! needs 0 <= q0, q0 <= 1023, 0 <= q1, q1 <= 1023, 0 <= q2, q2 <= 1023, 0 <= q3, q3 <= 1023
+Tainted bool smooth_deep_wide(ByteBuffer frames, ByteInt at, ByteInt step, ByteInt p3, ByteInt p2, ByteInt p1, ByteInt p0, ByteInt q0, ByteInt q1, ByteInt q2, ByteInt q3) {
+    ByteInt p4 = deep_at(frames, at - 5 * step, true);
+    ByteInt q4 = deep_at(frames, at + 4 * step, true);
+    if (video_far(p4, p0) > 4 || video_far(q4, q0) > 4) { return false; }
+    ByteInt p5 = deep_at(frames, at - 6 * step, true);
+    ByteInt q5 = deep_at(frames, at + 5 * step, true);
+    if (video_far(p5, p0) > 4 || video_far(q5, q0) > 4) { return false; }
+    ByteInt p6 = deep_at(frames, at - 7 * step, true);
+    ByteInt q6 = deep_at(frames, at + 6 * step, true);
+    if (video_far(p6, p0) > 4 || video_far(q6, q0) > 4) { return false; }
+    ByteInt p7 = deep_at(frames, at - 8 * step, true);
+    ByteInt q7 = deep_at(frames, at + 7 * step, true);
+    if (video_far(p7, p0) > 4 || video_far(q7, q0) > 4) { return false; }
+    // From one sample to the next, the first of the fifteen goes and one more comes, and another counts twice.
+    // A sum is never more than 16,376.
+    ByteInt s6 = 7 * p7 + 2 * p6 + p5 + p4 + p3 + p2 + p1 + p0 + q0 + 8;
+    ByteInt s5 = (s6 + p5 + q1 - p6 - p7) & 16383;
+    ByteInt s4 = (s5 + p4 + q2 - p5 - p7) & 16383;
+    ByteInt s3 = (s4 + p3 + q3 - p4 - p7) & 16383;
+    ByteInt s2 = (s3 + p2 + q4 - p3 - p7) & 16383;
+    ByteInt s1 = (s2 + p1 + q5 - p2 - p7) & 16383;
+    ByteInt s0 = (s1 + p0 + q6 - p1 - p7) & 16383;
+    ByteInt t0 = (s0 + q0 + q7 - p0 - p7) & 16383;
+    ByteInt t1 = (t0 + q1 + q7 - q0 - p6) & 16383;
+    ByteInt t2 = (t1 + q2 + q7 - q1 - p5) & 16383;
+    ByteInt t3 = (t2 + q3 + q7 - q2 - p4) & 16383;
+    ByteInt t4 = (t3 + q4 + q7 - q3 - p3) & 16383;
+    ByteInt t5 = (t4 + q5 + q7 - q4 - p2) & 16383;
+    ByteInt t6 = (t5 + q6 + q7 - q5 - p1) & 16383;
+    deep_set(frames, at - 7 * step, (s6 >>> 4) & 1023, true);
+    deep_set(frames, at - 6 * step, (s5 >>> 4) & 1023, true);
+    deep_set(frames, at - 5 * step, (s4 >>> 4) & 1023, true);
+    deep_set(frames, at - 4 * step, (s3 >>> 4) & 1023, true);
+    deep_set(frames, at - 3 * step, (s2 >>> 4) & 1023, true);
+    deep_set(frames, at - 2 * step, (s1 >>> 4) & 1023, true);
+    deep_set(frames, at - step, (s0 >>> 4) & 1023, true);
+    deep_set(frames, at, (t0 >>> 4) & 1023, true);
+    deep_set(frames, at + step, (t1 >>> 4) & 1023, true);
+    deep_set(frames, at + 2 * step, (t2 >>> 4) & 1023, true);
+    deep_set(frames, at + 3 * step, (t3 >>> 4) & 1023, true);
+    deep_set(frames, at + 4 * step, (t4 >>> 4) & 1023, true);
+    deep_set(frames, at + 5 * step, (t5 >>> 4) & 1023, true);
+    deep_set(frames, at + 6 * step, (t6 >>> 4) & 1023, true);
+    return true;
+}
+
+// smooth_line for a picture of ten bits a sample: every limit is four times as large.
+//! needs -1099511627776 <= at, at <= 1099511627776, 0 <= step, step <= 65536, 1 <= level, level <= 63, 0 <= sharp, sharp <= 7, 0 <= size, size <= 2
+void smooth_deep_line(ByteBuffer frames, ByteInt at, ByteInt step, ByteInt level, ByteInt sharp, ByteInt size) {
+    ByteInt limit = level;
+    if (sharp > 4) { limit = level >>> 2; } else if (sharp > 0) { limit = level >>> 1; }
+    if (sharp > 0 && limit > 9 - sharp) { limit = 9 - sharp; }
+    if (limit < 1) { limit = 1; }
+    limit = limit * 4;
+    ByteInt p0 = deep_at(frames, at - step, true);
+    ByteInt q0 = deep_at(frames, at, true);
+    ByteInt p1 = deep_at(frames, at - 2 * step, true);
+    ByteInt q1 = deep_at(frames, at + step, true);
+    if (video_far(p0, q0) * 2 + (video_far(p1, q1) >>> 1) > 8 * (level + 2) + limit) { return; }
+    ByteInt p2 = deep_at(frames, at - 3 * step, true);
+    ByteInt q2 = deep_at(frames, at + 2 * step, true);
+    ByteInt p3 = deep_at(frames, at - 4 * step, true);
+    ByteInt q3 = deep_at(frames, at + 3 * step, true);
+    if (video_far(p1, p0) > limit || video_far(q1, q0) > limit || video_far(p2, p1) > limit || video_far(q2, q1) > limit) { return; }
+    if (video_far(p3, p2) > limit || video_far(q3, q2) > limit) { return; }
+    if (size > 0) {
+        if (video_far(p1, p0) <= 4 && video_far(q1, q0) <= 4 && video_far(p2, p0) <= 4 && video_far(q2, q0) <= 4 && video_far(p3, p0) <= 4 && video_far(q3, q0) <= 4) {
+            if (size == 2) { if (smooth_deep_wide(frames, at, step, p3, p2, p1, p0, q0, q1, q2, q3)) { return; } }
+            deep_middle(frames, at, step, p3, p2, p1, p0, q0, q1, q2, q3);
+            return;
+        }
+    }
+    ByteInt most = (level >>> 4) * 4;
+    deep_narrow(frames, at, step, video_far(p1, p0) > most || video_far(q1, q0) > most);
+}
+
 // Four or eight samples' length of an edge, all beside one square. x and y are where it begins in the picture, in samples of brightness;
 // edge is how many quarters of 8 it is from the large square's side.
 //! needs 0 <= base, base <= 2147483648, 0 <= part, part <= 1, 0 <= x, x <= 32768, 0 <= y, y <= 32768, 0 <= edge, edge <= 15, 0 <= long, long <= 8
@@ -156,6 +236,10 @@ void smooth_piece(Vp9 d, ByteInt base, int part, Tainted bool down, ByteInt x, B
     ByteInt step = 1;
     ByteInt next = stride;
     if (down) { step = stride; next = 1; }
+    if (d.deep) {
+        for (int i = 0; i < 8 && i < long; i += 1) { smooth_deep_line(d.frames, at + i * next, step, level, d.head.sharp, turn); }
+        return;
+    }
     for (int i = 0; i < 8 && i < long; i += 1) { smooth_line(d.frames, at + i * next, step, level, d.head.sharp, turn); }
 }
 

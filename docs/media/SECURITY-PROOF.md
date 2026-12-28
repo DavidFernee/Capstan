@@ -67,7 +67,7 @@ which claims hold and for which decoder.
    A note may also set limits on every item a list holds; then each write to that list is shown to keep it.
 4. The reading uses 17 laws of arithmetic: how large a product, a quotient, a remainder, a shift or the
    bits of two numbers can be. Each is proved in general form in the same file.
-5. `tests/hol_halyard_mutants.py` breaks the decoders on purpose in 256 ways, one at a time (a check left
+5. `tests/hol_halyard_mutants.py` breaks the decoders on purpose in 263 ways, one at a time (a check left
    out, a limit one too high, a loop that stands still). Each must be refused, or the test fails.
 
 A decoder's functions are read one at a time. Each states what it needs and what it gives back; every
@@ -76,7 +76,7 @@ caller is shown to give it what it needs. A function that calls itself is refuse
 **What is trusted.** The proof kernel checks the statements. It does not check that they are the right
 statements: that is the reading, about 1,900 lines of Python. The reading decides which operations can
 fail, follows the paths and loops, multiplies out products and puts numbers into the 17 laws. A mistake
-there could leave out a statement that is needed. The 256 broken decoders and the damaged files are the
+there could leave out a statement that is needed. The 263 broken decoders and the damaged files are the
 evidence that it does not; they are not a proof.
 
 ## Where it stands
@@ -91,16 +91,16 @@ evidence that it does not; they are not a proof.
 | GIF, first picture (`gif_read.cap`) | proved | in part | in part | by the reading | in part | checked each time |
 | FLAC music (`flac_read.cap`) | proved | in part | in part | by the reading | in part | checked each time |
 | Writing the clean copy (`pack.cap`, `png_write.cap`, `jpeg_write.cap`, `flac_write.cap`, `rebuild.cap`) | proved | in part | in part | by the reading | - | - |
-| VP9 film (`video.cap`, `plain_bits.cap`, `vp9_*.cap`) | proved | in part | in part | by the reading | in part | not yet |
+| VP9 film (`video.cap`, `plain_bits.cap`, `deep.cap`, `vp9_*.cap`) | proved | in part | in part | by the reading | in part | not yet |
 | AV1 film (`av1_*.cap`, `deep.cap`) | proved | in part | in part | by the reading | in part | not yet |
 | Opus, the sound in film (`opus_*.cap`, `voice_*.cap`) | proved | in part | in part | by the reading | - | not yet |
 | WebM, in pieces as it arrives (`webm_read.cap`), the player (`film.cap`) and its pace (`pace.cap`) | proved | in part | in part | by the reading | - | not yet |
 | The stand-ins for a codec that is left out (`left_out/`) | not yet | not yet | not yet | not yet | not yet | - |
 | WAV, BMP, MP4 structure (November's code) | not yet | not yet | not yet | not yet | not yet | not yet |
 
-- **HP-1** covers 1,181 functions, all that `deadeye_still`, `deadeye_still_size`, `halyard_inflate`,
+- **HP-1** covers 1,194 functions, all that `deadeye_still`, `deadeye_still_size`, `halyard_inflate`,
   the three `shanty_flac` functions, the `vp9_`, `av1_`, `opus_`, `webm_`, `film_` and `pace_` calls can reach, and the writers behind
-  `halyard_rebuild_picture` and `halyard_rebuild_music`: 13,560 different statements. It takes for granted that there is memory for the lists and buffers.
+  `halyard_rebuild_picture` and `halyard_rebuild_music`: 13,707 different statements. It takes for granted that there is memory for the lists and buffers.
 - **HP-2, in part.** Proved: what is unpacked from a PNG is exactly as long as was agreed, no buffer passes 1 GiB, and
   no picture has more than 67,108,864 pixels. Not proved: that the caller's own smaller limit holds (the
   code checks it), and how long the lists of codes grow.
@@ -145,7 +145,16 @@ out of the decoder so that the damage reached the rest of it; none stopped it.
 VP9 against libvpx on about 120 made clips (one and two directions, hidden pictures, tiles, sizes that change, segments,
 lossless), every sample exact, and about 15,000 damaged clips decoded side by side. None stopped the decoder. About one in a
 thousand came out different: numbers that pass 16 bits, which the format forbids and where decoders may differ. When the
-guessing and smoothing were rewritten to be faster, 134 of these clips and 1,500 damaged ones gave the same pictures as before, byte for byte. AV1 against dav1d on 78 made clips from three encoders (libaom, SVT-AV1 and rav1e): one and two directions, pictures bent, scaled,
+guessing and smoothing were rewritten to be faster, 134 of these clips and 1,500 damaged ones gave the same pictures as before, byte for byte.
+
+VP9 is read with 8 or 10 bits a sample (profiles 0 and 2). For 10 bits, 46 more made clips and one film that changes between the two
+gave the same samples as libvpx, and about 1,600 films put together from damaged 8 and 10 bit packets did not stop the decoder.
+The makers of libvpx publish test films with sums for each picture. Of the 305 tried, 293 agree in every picture; only one of those has
+10 bits. The other 12 are refused: 11 have pictures above Halyard's limit on size, and one has 12 bits a sample. These films found a
+mistake that the made clips had not: after a picture was shown a second time, the next one could be put together wrongly. It is
+mended, and has a test. The films are not kept here. That is not a full conformance suite, and none was run.
+
+AV1 against dav1d on 78 made clips from three encoders (libaom, SVT-AV1 and rav1e): one and two directions, pictures bent, scaled,
 mended and restored, film grain, screens with few colours, tiles, sizes that change, and grey film. Every sample was exact. About 2,000 damaged
 clips were decoded one after another, and none stopped the decoder.
 

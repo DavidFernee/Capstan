@@ -15,7 +15,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 P, I, N, J, G, F = "lib/halyard/picture.cap", "lib/halyard/inflate.cap", "lib/halyard/png_read.cap", "lib/halyard/jpeg_read.cap", "lib/halyard/gif_read.cap", "lib/halyard/flac_read.cap"
 K, W, M, R = "lib/halyard/pack.cap", "lib/halyard/png_write.cap", "lib/halyard/flac_write.cap", "lib/halyard/rebuild.cap"
 V = "lib/halyard/jpeg_write.cap"
-C, B9, H9, G9, K9, S9, R9, W9 = ("lib/halyard/" + n + ".cap" for n in ("video", "vp9_bits", "vp9_head", "vp9_guess", "vp9_block", "vp9_smooth", "vp9_read", "webm_read"))
+C, B9, H9, T9, G9, K9, S9, R9, W9 = ("lib/halyard/" + n + ".cap" for n in ("video", "vp9_bits", "vp9_head", "vp9_turn", "vp9_guess", "vp9_block", "vp9_smooth", "vp9_read", "webm_read"))
 TO, BO, SO, DO, UO, NO, AO = ("lib/halyard/opus_" + n + ".cap" for n in ("tables", "bits", "shape", "bands", "share", "tones", "read"))
 PB, FC = "lib/halyard/plain_bits.cap", "lib/halyard/film_colour.cap"
 L9, Y9 = "lib/halyard/film.cap", "lib/halyard/pace.cap"
@@ -157,7 +157,7 @@ BREAKS = [
     ("filling that never ends", B9, "        b.count += 8;\n", "        b.count += 0;\n"),
     ("a film's picture larger than any may be", H9, "    if (width > VP9_MOST_SIDE || height > VP9_MOST_SIDE) { return \"too_large\"; }\n", ""),
     ("a chance divided by nothing counted", H9, "if (all < 1) { video_set", "if (all < 0) { video_set"),
-    ("an average of no samples", G9, "    if (n < 1) { return 128; }\n", ""),
+    ("an average of no samples", G9, "    if (n < 1) { return 128 << deep_more(w.deep); }\n", ""),
     ("motion scaled from a picture of no size", K9, "if (from < 0 || from > HALYARD_MOST_BYTES || step_x > 80 || step_y > 80", "if (from < 0 || from > HALYARD_MOST_BYTES || step_y > 80"),
     ("motion from as far as a file likes", K9, "    if (start_x > HALYARD_MOST_BYTES || ", "    if ("),
     ("a kind of block there is not", K9, "    if (size > 12) { return true; }\n", ""),
@@ -229,6 +229,13 @@ BREAKS = [
     ("a row of threes past the end of their list", G9, "int row = i * 22;", "int row = i * 23;"),
     ("a list too short for the threes", G9, "threes: three_room(1584)", "threes: three_room(1500)"),
     ("three samples of which one is more than a byte", G9, "return (low | (over * 255)) & (((v >>> 19) & THREE_ONES) * 255);", "return low | (over * 255);"),
+    ("three samples of ten bits at once with a sum too large for a number", G9, "const int THREE_TEN_HALVES = 540502839492313152;", "const int THREE_TEN_HALVES = 9223372036854775807;"),
+    ("three samples of which one is more than ten bits", G9, "return (low | (over * 1023)) & (((v >>> 19) & THREE_ONES) * 1023);", "return low | (over * 1023);"),
+    ("ten bits, and a weight as large as a file likes", G9, "        return;\n    }\n    ByteInt ta = ((t.a + 16) & 31) - 16;", "        return;\n    }\n    ByteInt ta = t.a * HALYARD_MOST_BYTES;"),
+    ("a row of threes of ten bits past the end of their list", G9, "for (int j = 0; j < 22 && j * 3 < wide; j += 1) { threes[row + j] = deep_three", "for (int j = 0; j < 23 && j * 3 < wide; j += 1) { threes[row + j] = deep_three"),
+    ("the upper half of a film's number as large as a file likes", T9, "video_between(-2, 1, video_signed(coefficients, DEEP_TOPS + i * wide + j))", "video_signed(coefficients, DEEP_TOPS + i * wide + j)"),
+    ("a film's numbers kept in more bits than there are", T9, "const int TURN_HALF_DEEP = 524288;", "const int TURN_HALF_DEEP = 1048576;"),
+    ("a column of a film's block longer than its list", T9, "for (int i = 0; i < 32 && i < wide; i += 1) { x.t[i] = same; }", "for (int i = 0; i < 33 && i < wide + 1; i += 1) { x.t[i] = same; }"),
     ("a row of colours further than a number goes", FC, "0 <= line, line <= 1099511627776, 0 <= colour", "0 <= colour"),
     ("a dot written past the end", FC, "at > out.len() - 4", "at > out.len()"),
     ("a second row further than a number goes", FC, "0 <= wide, wide <= 16384, 0 <= colour", "0 <= colour"),

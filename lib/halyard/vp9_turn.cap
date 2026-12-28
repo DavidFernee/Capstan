@@ -1,26 +1,32 @@
 // Halyard: turns VP9's coefficients back into differences between samples (the published specification, section 8.7).
 //
 // Every number between two steps is kept in two bytes, as the specification says a good file's always
-// fit. A bad file's wrap round, which spoils its picture and nothing else.
+// fit, or in 20 bits if the samples have ten, where 18 are enough. A bad file's wrap round, which spoils its
+// picture and nothing else.
 
 import "video.cap";
+import "deep.cap";
 
-//! always t.len() == 32, s.len() == 16, work.len() == 1024
-//! items t -32768 <= item, item <= 32767
-//! items s -1073741824 <= item, item <= 1073741824
-//! items work -32768 <= item, item <= 32767
+const int TURN_HALF = 32768;            // half of what two bytes can tell apart
+const int TURN_HALF_DEEP = 524288;      // and of 20 bits
+
+//! always t.len() == 32, s.len() == 16, work.len() == 1024, 32768 <= half, half <= 524288
+//! items t -524288 <= item, item <= 524287
+//! items s -17179869184 <= item, item <= 17179869184
+//! items work -524288 <= item, item <= 524287
 export struct Vp9Turns {
     List<ByteInt> t;        // the row or column being turned
     List<ByteInt> s;
     List<ByteInt> work;     // the block, 32 to a row
+    ByteInt half;           // how far numbers go below 0
 }
 
 export Vp9Turns vp9_turns() {
-    //! items t -32768 <= item, item <= 32767
+    //! items t -524288 <= item, item <= 524287
     List<ByteInt> t = new List<ByteInt>();
-    //! items s -1073741824 <= item, item <= 1073741824
+    //! items s -17179869184 <= item, item <= 17179869184
     List<ByteInt> s = new List<ByteInt>();
-    //! items work -32768 <= item, item <= 32767
+    //! items work -524288 <= item, item <= 524287
     List<ByteInt> work = new List<ByteInt>();
     //! keeps t.len() == i
     for (int i = 0; i < 32; i += 1) { t.push(0); }
@@ -28,10 +34,15 @@ export Vp9Turns vp9_turns() {
     for (int i = 0; i < 16; i += 1) { s.push(0); }
     //! keeps work.len() == i
     for (int i = 0; i < 1024; i += 1) { work.push(0); }
-    return new Vp9Turns{t: t, s: s, work: work};
+    return new Vp9Turns{t: t, s: s, work: work, half: TURN_HALF};
 }
 
 // ---- steps ----------------------------------------------------------------------------
+
+// v as so many bits keep it: from -half to half - 1.
+//! needs 32768 <= half, half <= 524288, -4611686018427387904 <= v, v <= 4611686018427387904
+//! gives -524288 <= result, result <= 524287
+ByteInt turn_kept(ByteInt v, ByteInt half) { return ((v + half) & (half * 2 - 1)) - half; }
 
 //! needs 0 <= a, a <= 31, 0 <= b, b <= 31
 void vp9_swap(Vp9Turns x, int a, int b) {
@@ -43,19 +54,21 @@ void vp9_swap(Vp9Turns x, int a, int b) {
 // Two numbers become their sum and difference.
 //! needs 0 <= a, a <= 31, 0 <= b, b <= 31
 void vp9_mix(Vp9Turns x, int a, int b) {
+    ByteInt half = x.half;
     ByteInt v = x.t[a];
     ByteInt w = x.t[b];
-    x.t[a] = video_kept(v + w);
-    x.t[b] = video_kept(v - w);
+    x.t[a] = turn_kept(v + w, half);
+    x.t[b] = turn_kept(v - w, half);
 }
 
 // Two numbers become two weighted sums of them, in units of 1/16384.
 //! needs 0 <= a, a <= 31, 0 <= b, b <= 31, -16384 <= p, p <= 16384, -16384 <= q, q <= 16384, -16384 <= r, r <= 16384, -16384 <= u, u <= 16384
 void vp9_turn(Vp9Turns x, int a, int b, int p, int q, int r, int u) {
+    ByteInt half = x.half;
     ByteInt v = x.t[a];
     ByteInt w = x.t[b];
-    x.t[a] = video_kept((v * p + w * q + 8192) >> 14);
-    x.t[b] = video_kept((v * r + w * u + 8192) >> 14);
+    x.t[a] = turn_kept((v * p + w * q + 8192) >> 14, half);
+    x.t[b] = turn_kept((v * r + w * u + 8192) >> 14, half);
 }
 
 // The same two steps with the sums kept whole in between.
@@ -69,10 +82,11 @@ void vp9_turn_far(Vp9Turns x, int a, int b, int p, int q, int r, int u) {
 
 //! needs 0 <= a, a <= 15, 0 <= b, b <= 15
 void vp9_mix_far(Vp9Turns x, int a, int b) {
+    ByteInt half = x.half;
     ByteInt v = x.s[a];
     ByteInt w = x.s[b];
-    x.t[a] = video_kept((v + w + 8192) >> 14);
-    x.t[b] = video_kept((v - w + 8192) >> 14);
+    x.t[a] = turn_kept((v + w + 8192) >> 14, half);
+    x.t[b] = turn_kept((v - w + 8192) >> 14, half);
 }
 
 // ---- cosines and sines ----------------------------------------------------------------
@@ -207,7 +221,7 @@ void vp9_cosines32(Vp9Turns x) {
 // 8 numbers by sines.
 void vp9_sines8(Vp9Turns x) {
     for (int i = 0; i < 8; i += 1) { x.s[i] = x.t[i]; }
-    for (int i = 0; i < 4; i += 1) { x.t[2 * i] = video_kept(x.s[7 - 2 * i]); x.t[2 * i + 1] = video_kept(x.s[2 * i]); }
+    for (int i = 0; i < 4; i += 1) { x.t[2 * i] = turn_kept(x.s[7 - 2 * i], x.half); x.t[2 * i + 1] = turn_kept(x.s[2 * i], x.half); }
     vp9_turn_far(x, 0, 1, 16305, 1606, 1606, -16305);
     vp9_turn_far(x, 2, 3, 14449, 7723, 7723, -14449);
     vp9_turn_far(x, 4, 5, 10394, 12665, 12665, -10394);
@@ -225,20 +239,20 @@ void vp9_sines8(Vp9Turns x) {
     vp9_turn(x, 2, 3, 11585, 11585, 11585, -11585);
     vp9_turn(x, 6, 7, 11585, 11585, 11585, -11585);
     for (int i = 0; i < 8; i += 1) { x.s[i] = x.t[i]; }
-    x.t[0] = video_kept(x.s[0]);
-    x.t[1] = video_kept(-x.s[4]);
-    x.t[2] = video_kept(x.s[6]);
-    x.t[3] = video_kept(-x.s[2]);
-    x.t[4] = video_kept(x.s[3]);
-    x.t[5] = video_kept(-x.s[7]);
-    x.t[6] = video_kept(x.s[5]);
-    x.t[7] = video_kept(-x.s[1]);
+    x.t[0] = turn_kept(x.s[0], x.half);
+    x.t[1] = turn_kept(-x.s[4], x.half);
+    x.t[2] = turn_kept(x.s[6], x.half);
+    x.t[3] = turn_kept(-x.s[2], x.half);
+    x.t[4] = turn_kept(x.s[3], x.half);
+    x.t[5] = turn_kept(-x.s[7], x.half);
+    x.t[6] = turn_kept(x.s[5], x.half);
+    x.t[7] = turn_kept(-x.s[1], x.half);
 }
 
 // 16 numbers by sines.
 void vp9_sines16(Vp9Turns x) {
     for (int i = 0; i < 16; i += 1) { x.s[i] = x.t[i]; }
-    for (int i = 0; i < 8; i += 1) { x.t[2 * i] = video_kept(x.s[15 - 2 * i]); x.t[2 * i + 1] = video_kept(x.s[2 * i]); }
+    for (int i = 0; i < 8; i += 1) { x.t[2 * i] = turn_kept(x.s[15 - 2 * i], x.half); x.t[2 * i + 1] = turn_kept(x.s[2 * i], x.half); }
     vp9_turn_far(x, 0, 1, 16364, 804, 804, -16364);
     vp9_turn_far(x, 2, 3, 15893, 3981, 3981, -15893);
     vp9_turn_far(x, 4, 5, 14811, 7005, 7005, -14811);
@@ -284,22 +298,22 @@ void vp9_sines16(Vp9Turns x) {
     vp9_turn(x, 10, 11, 11585, 11585, -11585, 11585);
     vp9_turn(x, 14, 15, -11585, -11585, 11585, -11585);
     for (int i = 0; i < 16; i += 1) { x.s[i] = x.t[i]; }
-    x.t[0] = video_kept(x.s[0]);
-    x.t[1] = video_kept(-x.s[8]);
-    x.t[2] = video_kept(x.s[12]);
-    x.t[3] = video_kept(-x.s[4]);
-    x.t[4] = video_kept(x.s[6]);
-    x.t[5] = video_kept(x.s[14]);
-    x.t[6] = video_kept(x.s[10]);
-    x.t[7] = video_kept(x.s[2]);
-    x.t[8] = video_kept(x.s[3]);
-    x.t[9] = video_kept(x.s[11]);
-    x.t[10] = video_kept(x.s[15]);
-    x.t[11] = video_kept(x.s[7]);
-    x.t[12] = video_kept(x.s[5]);
-    x.t[13] = video_kept(-x.s[13]);
-    x.t[14] = video_kept(x.s[9]);
-    x.t[15] = video_kept(-x.s[1]);
+    x.t[0] = turn_kept(x.s[0], x.half);
+    x.t[1] = turn_kept(-x.s[8], x.half);
+    x.t[2] = turn_kept(x.s[12], x.half);
+    x.t[3] = turn_kept(-x.s[4], x.half);
+    x.t[4] = turn_kept(x.s[6], x.half);
+    x.t[5] = turn_kept(x.s[14], x.half);
+    x.t[6] = turn_kept(x.s[10], x.half);
+    x.t[7] = turn_kept(x.s[2], x.half);
+    x.t[8] = turn_kept(x.s[3], x.half);
+    x.t[9] = turn_kept(x.s[11], x.half);
+    x.t[10] = turn_kept(x.s[15], x.half);
+    x.t[11] = turn_kept(x.s[7], x.half);
+    x.t[12] = turn_kept(x.s[5], x.half);
+    x.t[13] = turn_kept(-x.s[13], x.half);
+    x.t[14] = turn_kept(x.s[9], x.half);
+    x.t[15] = turn_kept(-x.s[1], x.half);
 }
 
 // Four numbers by sines.
@@ -310,12 +324,12 @@ void vp9_sines4(Vp9Turns x) {
     ByteInt d = x.t[3];
     ByteInt first = a * 5283 + c * 15212 + d * 9929;
     ByteInt second = a * 9929 - c * 5283 - d * 15212;
-    ByteInt third = video_kept(a - c + d) * 13377;
+    ByteInt third = turn_kept(a - c + d, x.half) * 13377;
     ByteInt fourth = b * 13377;
-    x.t[0] = video_kept((first + fourth + 8192) >> 14);
-    x.t[1] = video_kept((second + fourth + 8192) >> 14);
-    x.t[2] = video_kept((third + 8192) >> 14);
-    x.t[3] = video_kept((first + second - fourth + 8192) >> 14);
+    x.t[0] = turn_kept((first + fourth + 8192) >> 14, x.half);
+    x.t[1] = turn_kept((second + fourth + 8192) >> 14, x.half);
+    x.t[2] = turn_kept((third + 8192) >> 14, x.half);
+    x.t[3] = turn_kept((first + second - fourth + 8192) >> 14, x.half);
 }
 
 // Four numbers by sums alone, for files that lose nothing.
@@ -330,10 +344,10 @@ void vp9_sums4(Vp9Turns x, int shift) {
     ByteInt e = (a - d) >> 1;
     b = e - b;
     c = e - c;
-    x.t[0] = video_kept(a - b);
-    x.t[1] = video_kept(b);
-    x.t[2] = video_kept(c);
-    x.t[3] = video_kept(d + c);
+    x.t[0] = turn_kept(a - b, x.half);
+    x.t[1] = turn_kept(b, x.half);
+    x.t[2] = turn_kept(c, x.half);
+    x.t[3] = turn_kept(d + c, x.half);
 }
 
 //! needs 0 <= size, size <= 3
@@ -350,40 +364,64 @@ void vp9_turn_line(Vp9Turns x, ByteInt size, Tainted bool sines) {
 
 // ---- a block --------------------------------------------------------------------------
 
-// The rows of a block of coefficients, two bytes each. Those from `rows` on are all 0, and what was read is cleared.
+// The rows of a block of coefficients, two bytes each, and the upper halves of deep ones from DEEP_TOPS on. Those from `rows` on are all 0, and what was read is cleared.
 //! needs 0 <= size, size <= 3, 0 <= kind, kind <= 3
-void vp9_turn_rows(Vp9Turns x, ByteBuffer coefficients, ByteInt size, ByteInt kind, Tainted bool sums, ByteInt rows) {
+void vp9_turn_rows(Vp9Turns x, ByteBuffer coefficients, ByteInt size, ByteInt kind, Tainted bool sums, ByteInt rows, Tainted bool deep) {
     ByteInt wide = 4 << size;
     for (int i = 0; i < 32 && i < rows; i += 1) {
         for (int j = 0; j < 32 && j < wide; j += 1) {
-            x.t[j] = video_signed(coefficients, i * wide + j);
+            ByteInt v = video_signed(coefficients, i * wide + j);
             video_set_wide(coefficients, i * wide + j, 0);
+            if (deep) {
+                v = (v & 65535) + video_between(-2, 1, video_signed(coefficients, DEEP_TOPS + i * wide + j)) * 65536;
+                video_set_wide(coefficients, DEEP_TOPS + i * wide + j, 0);
+            }
+            x.t[j] = v;
         }
         if (sums) { vp9_sums4(x, 2); } else { vp9_turn_line(x, size, kind >= 2); }
         for (int j = 0; j < 32 && j < wide; j += 1) { x.work[i * 32 + j] = x.t[j]; }
     }
 }
 
+// Turns column j, of which only the first `rows` numbers may not be 0.
+//! needs 0 <= j, j <= 31, 0 <= size, size <= 3
+void turn_down(Vp9Turns x, int j, ByteInt wide, ByteInt rows, ByteInt size, Tainted bool sums, Tainted bool sines) {
+    for (int i = 0; i < 32 && i < wide; i += 1) {
+        ByteInt v = 0;
+        if (i < rows) { v = x.work[i * 32 + j]; }
+        x.t[i] = v;
+    }
+    if (sums) { vp9_sums4(x, 0); } else { vp9_turn_line(x, size, sines); }
+}
+
+// Adds the column that was turned to the samples from `at` down.
+//! needs -1099511627776 <= at, at <= 2199023255552, 0 <= stride, stride <= 65536, 0 <= shift, shift <= 6, 0 <= half, half <= 32
+void turn_put(Vp9Turns x, ByteBuffer frames, ByteInt at, ByteInt stride, ByteInt wide, ByteInt half, ByteInt shift, Tainted bool deep) {
+    if (deep) {
+        for (int i = 0; i < 32 && i < wide; i += 1) { deep_dot(frames, at + i * stride, deep_at(frames, at + i * stride, true) + ((x.t[i] + half) >> shift), true); }
+        return;
+    }
+    for (int i = 0; i < 32 && i < wide; i += 1) { video_dot(frames, at + i * stride, video_at(frames, at + i * stride) + ((x.t[i] + half) >> shift)); }
+}
+
 // Adds what a block of coefficients stands for to the samples from `place` on. kind is 0 to 3: sines down for
 // 1 and 3, sines across for 2 and 3. Only its first `rows` rows have anything in them.
 //! needs 0 <= size, size <= 3, 0 <= kind, kind <= 3, -1099511627776 <= place, place <= 1099511627776, 0 <= stride, stride <= 65536
-export void vp9_add_block(Vp9Turns x, ByteBuffer coefficients, ByteInt size, ByteInt kind, Tainted bool sums, ByteInt rows, ByteBuffer frames, ByteInt place, ByteInt stride) {
-    vp9_turn_rows(x, coefficients, size, kind, sums, rows);
+export void vp9_add_block(Vp9Turns x, ByteBuffer coefficients, ByteInt size, ByteInt kind, Tainted bool sums, ByteInt rows, ByteBuffer frames, ByteInt place, ByteInt stride, Tainted bool deep) {
+    x.half = TURN_HALF;
+    if (deep) { x.half = TURN_HALF_DEEP; }
+    vp9_turn_rows(x, coefficients, size, kind, sums, rows, deep);
     ByteInt wide = 4 << size;
     ByteInt shift = size + 4;
     if (shift > 6) { shift = 6; }
     if (sums) { shift = 0; }
     ByteInt half = (1 << shift) >>> 1;
     for (int j = 0; j < 32 && j < wide; j += 1) {
-        for (int i = 0; i < 32 && i < wide; i += 1) {
-            ByteInt v = 0;
-            if (i < rows) { v = x.work[i * 32 + j]; }
-            x.t[i] = v;
-        }
-        if (sums) { vp9_sums4(x, 0); } else { vp9_turn_line(x, size, kind == 1 || kind == 3); }
-        for (int i = 0; i < 32 && i < wide; i += 1) {
-            ByteInt at = place + i * stride + j;
-            video_dot(frames, at, video_at(frames, at) + ((x.t[i] + half) >> shift));
-        }
+        if (rows == 1 && !sums && (kind == 0 || kind == 2)) {
+            // Cosines of a column with nothing but its first number are that number all the way down.
+            ByteInt same = turn_kept((x.work[j] * 11585 + 8192) >> 14, x.half);
+            for (int i = 0; i < 32 && i < wide; i += 1) { x.t[i] = same; }
+        } else { turn_down(x, j, wide, rows, size, sums, kind == 1 || kind == 3); }
+        turn_put(x, frames, place + j, stride, wide, half, shift, deep);
     }
 }

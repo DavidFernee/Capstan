@@ -147,7 +147,7 @@ void film_tell(Film film) {
 Tainted bool film_stands_alone(Film film, Bytes packet) {
     if (film.is_newer) { return av1_stands_alone(film.newer, packet); }
     if (packet.len() < 1) { return false; }
-    return (packet.at(0) & 0xFC) == 0x80;
+    return (packet.at(0) & 0xEC) == 0x80;       // either kind of picture that is read, eight bits or ten
 }
 
 // Leaves out pictures from here until one that needs no others, which takes hardly any time. The sound goes on. It
@@ -383,6 +383,38 @@ test "a film's sound comes with its pictures, goes on without a gap, and ends wh
     }
     assert(film_has_sound(film) && film_sound_why(film) == "" && film_speakers(film) == 1);
     assert(pictures == 2 && right == want.len() - 1 && moments == 9600);
+}
+
+// An invented film of three plain pictures with ten bits a sample, written by an independent program.
+List<string> film_test_deep_rows() {
+    List<string> v = new List<string>();
+    v.push("1a45dfa39f4286810142f7810142f2810442f381084282847765626d42878102428581021853806701000000000001e2114d9b74ba4dbb8b53ab841549a96653ac81a14dbb8b53ab841654ae6b53ac81c64dbb8c53ab841254c36753ac8201134dbb8c53ab841c53bb6b53ac8201");
+    v.push("ccec010000000000005900000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001549a966a02ad7b1830f42");
+    v.push("404d80844c6176665741844c6176664489884082c000000000001654ae6bc8ae010000000000003fd7810173c58800000000000000019c810022b59c83756e648881008685565f56503983810123e383840bebc200e090b08140ba81309a810255b08455b981011254c367d47373");
+    v.push("d163c08b63c588000000000000000167c89c45a387454e434f44455244878f4c617663206c69627670782d76703967c8a145a3884455524154494f4e44879330303a30303a30302e363030303030303030001f43b675dbe78100a3ac81000080924983420001f8017b001c120e0c");
+    v.push("4900001860000013bff42000023ffffffa2bcfffffffe1ce8000a3938100c800960040929c00540000032000005470a39381019000960040929c0052e0000320000054701c53bb6b91bb8fb38100b78af78101f182016cf08103");
+    return v;
+}
+
+test "a film whose VP9 pictures have ten bits a sample plays from its first picture" {
+    List<string> rows = film_test_deep_rows();
+    ByteBuffer data = byte_buffer(0);
+    for (int i = 0; i < rows.len(); i += 1) { data.append(halyard_test_bytes(rows[i])); }
+    Film film = film_open();
+    assert(film_push(film, data.freeze()));
+    film_end(film);
+    ByteBuffer dots = byte_buffer(0);
+    int pictures = 0;
+    for (int i = 0; i < 50; i += 1) {
+        if (film_next(film) == FILM_PICTURE) {
+            pictures += 1;
+            film_rgba(film, dots);
+            // An independent decoder and program say 192, 95, 48.
+            assert(film_width(film) == 64 && film_height(film) == 48 && dots.len() == 12288);
+            assert(video_far(dots.at(0), 192) <= 1 && video_far(dots.at(1), 95) <= 1 && video_far(dots.at(2), 48) <= 1);
+        }
+    }
+    assert(pictures == 3 && film_why(film) == "");
 }
 
 test "a film whose sound is a voice plays with it" {

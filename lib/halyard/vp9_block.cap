@@ -6,6 +6,7 @@
 
 import "pack.cap";
 import "video.cap";
+import "deep.cap";
 import "vp9_tables.cap";
 import "vp9_bits.cap";
 import "vp9_head.cap";
@@ -75,7 +76,7 @@ export struct Vp9Tile {
 export Vp9Tile vp9_tile() {
     Vp9 d = vp9_new();
     return new Vp9Tile{
-        d: d, b: vp9_bits(), x: vp9_turns(), w: vp9_bench(), coefficients: video_room(2048, 0), energy: video_room(1024, 0), steps: video_room(64, 0),
+        d: d, b: vp9_bits(), x: vp9_turns(), w: vp9_bench(), coefficients: video_room(6144, 0), energy: video_room(1024, 0), steps: video_room(64, 0),
         above_marks: video_room(12480, 0), left_marks: video_room(48, 0), above_parts: video_room(2112, 0), left_parts: video_room(8, 0),
         above_guess: video_room(2112, 0), left_guess: video_room(8, 0), modes: video_room(4, 0), motion: video_room(32, 0), best: video_room(24, 0),
         base: 0, from: 0, to: 0, row: 0, col: 0, size: 0, across: 1, down: 1, segment: 0, skip: 0, turn: 0, moved: 0, mode: 0, colour_mode: 0,
@@ -90,7 +91,8 @@ export void vp9_begin(Vp9Tile t, ByteInt base) {
     video_fill(t.above_marks, 0, 12480, 0);
     video_fill(t.above_parts, 0, 2112, 0);
     video_fill(t.above_guess, 0, 2112, 0);
-    video_fill(t.coefficients, 0, 2048, 0);
+    video_fill(t.coefficients, 0, 6144, 0);
+    t.w.deep = t.d.deep;
     t.base = base;
     t.segment = 0;
     t.broken = false;
@@ -771,6 +773,8 @@ ByteInt vp9_extra(Vp9Tile t, int kind) {
     int n = kind;
     if (kind == 6) { n = 14; }
     ByteInt v = 0;
+    // Two more at the front of the largest, if samples have ten bits.
+    if (kind == 6 && t.d.deep) { v = vp9_bool(t.b, 255) * 2; v += vp9_bool(t.b, 255); }
     //! keeps 0 <= v, v <= 65535
     for (int i = 0; i < n; i += 1) { v = ((v * 2) & 65535) | vp9_bool(t.b, video_at(t.d.small, VP9_EXTRA + (kind - 1) * 14 + i)); }
     return v;
@@ -858,7 +862,8 @@ void vp9_put_coefficient(Vp9Tile t, int plane, ByteInt turn, int c, ByteInt at, 
     ByteInt v = size * video_wide(t.steps, step);
     if (turn == 3) { v = v >>> 1; }
     if (vp9_bool(t.b, 128) == 1) { v = -v; }
-    video_set_wide(t.coefficients, at, v);
+    if (t.d.deep) { v = video_between(-131072, 131071, v); video_set_wide(t.coefficients, DEEP_TOPS + at, v >> 16); }
+    video_set_wide(t.coefficients, at, v & 65535);
 }
 
 // Reads one block of coefficients, multiplied out. Gives how many of its rows have any, or 0.
@@ -967,7 +972,7 @@ void vp9_piece(Vp9Tile t, int plane, ByteInt turn, ByteInt x, ByteInt y, ByteInt
     ByteInt rows = vp9_coefficients(t, plane, turn, kind, vp9_about_added(t, plane, col, row, n, right, bottom));
     if (rows > 0) {
         t.added = true;
-        vp9_add_block(t.x, t.coefficients, turn, kind, t.d.head.lossless, rows, t.d.frames, place, stride);
+        vp9_add_block(t.x, t.coefficients, turn, kind, t.d.head.lossless, rows, t.d.frames, place, stride, t.d.deep);
         vp9_mark(t, plane, col, row, n, 1);
     } else {
         vp9_mark(t, plane, col, row, n, 0);

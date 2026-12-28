@@ -1,6 +1,6 @@
-// Halyard: decodes VP9 film (the published specification, version 0.6, profile 0), one packet at a time.
+// Halyard: decodes VP9 film (the published specification, version 0.6, profiles 0 and 2), one packet at a time.
 //
-// Eight bits a sample and colours at half size, which is how film on the web is made. A film may change
+// Eight or ten bits a sample and colours at half size, which is how film on the web is made. A film may change
 // size, up to VP9_MOST_SIDE a side. Every place in the pictures it remembers goes through video.cap, so what a
 // file says can spoil the picture and nothing else.
 
@@ -8,6 +8,7 @@ import "picture.cap";
 import "inflate.cap";
 import "pack.cap";
 import "video.cap";
+import "deep.cap";
 import "vp9_tables.cap";
 import "vp9_bits.cap";
 import "vp9_head.cap";
@@ -17,6 +18,15 @@ import "film_colour.cap";
 
 const int VP9_MOST_ROOM = 16777216;     // samples of brightness in a picture's room
 const int VP9_PICTURES = 9;             // one for each place that keeps one, and the one being made
+
+// Forgets every picture if this frame's samples are of another kind than those there are.
+void vp9_begin_depth(Vp9 d) {
+    if (d.deep == d.head.deep) { return; }
+    d.deep = d.head.deep;
+    d.wide_room = 0;
+    d.high_room = 0;
+    video_fill(d.places, 0, 8, 0);
+}
 
 // Makes room for pictures of this size. Those that are kept move to where they belong in the larger room.
 //! needs 1 <= width, width <= 16384, 1 <= height, height <= 16384
@@ -30,7 +40,7 @@ string vp9_make_room(Vp9 d, ByteInt width, ByteInt height) {
     if (high < old_high) { high = old_high; }
     ByteInt all = wide * high;
     if (all > VP9_MOST_ROOM) { return "too_large"; }
-    ByteInt need = (all + (all >>> 1)) * VP9_PICTURES;
+    ByteInt need = (all + (all >>> 1)) * VP9_PICTURES * deep_bytes(d.deep);
     video_grow(d.frames, need);
     ByteInt old = old_wide * old_high;
     // From the last sample to the first, so that none is written over before it has moved.
@@ -39,9 +49,9 @@ string vp9_make_room(Vp9 d, ByteInt width, ByteInt height) {
     for (int i = VP9_PICTURES; i > 0; i -= 1) {
         ByteInt from = (old + (old >>> 1)) * (i - 1);
         ByteInt to = (all + (all >>> 1)) * (i - 1);
-        vp9_move(d.frames, from + old + (old >>> 2), old_wide >>> 1, to + all + (all >>> 2), wide >>> 1, old_high >>> 1);
-        vp9_move(d.frames, from + old, old_wide >>> 1, to + all, wide >>> 1, old_high >>> 1);
-        vp9_move(d.frames, from, old_wide, to, wide, old_high);
+        vp9_move(d.frames, from + old + (old >>> 2), old_wide >>> 1, to + all + (all >>> 2), wide >>> 1, old_high >>> 1, d.deep);
+        vp9_move(d.frames, from + old, old_wide >>> 1, to + all, wide >>> 1, old_high >>> 1, d.deep);
+        vp9_move(d.frames, from, old_wide, to, wide, old_high, d.deep);
     }
     d.wide_room = wide;
     d.high_room = high;
@@ -50,7 +60,7 @@ string vp9_make_room(Vp9 d, ByteInt width, ByteInt height) {
 
 // Moves `high` rows of `wide` samples on in the buffer, to rows that are at least as long.
 //! needs 0 <= at, at <= 4294967296, 0 <= wide, wide <= 16384, 0 <= to, to <= 4294967296, 0 <= stride, stride <= 16384, 0 <= high, high <= 16384
-void vp9_move(ByteBuffer frames, ByteInt at, ByteInt wide, ByteInt to, ByteInt stride, ByteInt high) {
+void vp9_move(ByteBuffer frames, ByteInt at, ByteInt wide, ByteInt to, ByteInt stride, ByteInt high, Tainted bool deep) {
     //! keeps 0 <= i, i <= high
     //! falls i
     for (ByteInt i = high; i > 0; i -= 1) {
@@ -58,7 +68,7 @@ void vp9_move(ByteBuffer frames, ByteInt at, ByteInt wide, ByteInt to, ByteInt s
         ByteInt b = to + (i - 1) * stride;
         //! keeps 0 <= j, j <= wide
         //! falls j
-        for (ByteInt j = wide; j > 0; j -= 1) { video_set(frames, b + j - 1, video_at(frames, a + j - 1)); }
+        for (ByteInt j = wide; j > 0; j -= 1) { deep_set(frames, b + j - 1, deep_at(frames, a + j - 1, deep), deep); }
     }
 }
 
@@ -99,6 +109,9 @@ void vp9_settle(Vp9 d) {
 
 // How much each segment's coefficients are multiplied by.
 void vp9_steps_of(Vp9 d, Vp9Tile t) {
+    int dc = VP9_DC;
+    int ac = VP9_AC;
+    if (d.deep) { dc = VP9_DC_TEN; ac = VP9_AC_TEN; }
     for (int i = 0; i < 8; i += 1) {
         ByteInt step = d.head.step;
         if (vp9_segment_has(d, i, 0)) {
@@ -106,10 +119,10 @@ void vp9_steps_of(Vp9 d, Vp9Tile t) {
             if (!d.head.segment_plain) { step += d.head.step; }
             step = video_between(0, 255, step);
         }
-        video_set_wide(t.steps, i * 4, video_wide(d.wide, VP9_DC + video_between(0, 255, step + d.head.step_first)));
-        video_set_wide(t.steps, i * 4 + 1, video_wide(d.wide, VP9_AC + step));
-        video_set_wide(t.steps, i * 4 + 2, video_wide(d.wide, VP9_DC + video_between(0, 255, step + d.head.step_colour_first)));
-        video_set_wide(t.steps, i * 4 + 3, video_wide(d.wide, VP9_AC + video_between(0, 255, step + d.head.step_colour)));
+        video_set_wide(t.steps, i * 4, video_wide(d.wide, dc + video_between(0, 255, step + d.head.step_first)));
+        video_set_wide(t.steps, i * 4 + 1, video_wide(d.wide, ac + step));
+        video_set_wide(t.steps, i * 4 + 2, video_wide(d.wide, dc + video_between(0, 255, step + d.head.step_colour_first)));
+        video_set_wide(t.steps, i * 4 + 3, video_wide(d.wide, ac + video_between(0, 255, step + d.head.step_colour)));
     }
 }
 
@@ -195,7 +208,6 @@ string vp9_show_again(Vp9Film film) {
     film.picture = p;
     film.width = width;
     film.height = height;
-    d.last_shown = true;
     return "";
 }
 
@@ -212,6 +224,7 @@ string vp9_frame(Vp9Film film, Bytes data, ByteInt at, ByteInt end) {
     ByteInt rest = first + d.head.next;
     if (first > end || rest > end || end > data.len()) { return "truncated"; }
     if (d.head.width * d.head.height > VIDEO_MOST_PIXELS) { return "too_large"; }
+    vp9_begin_depth(d);
     why = vp9_make_room(d, d.head.width, d.head.height);
     if (why != "") { return why; }
     vp9_settle(d);
@@ -305,12 +318,12 @@ export void vp9_film_rgba_half(Vp9Film film, ByteBuffer out) { vp9_colour(film, 
 void vp9_colour(Vp9Film film, ByteBuffer out, bool half) {
     Vp9 d = film.tile.d;
     ByteInt all = d.wide_room * d.high_room;
-    colour_picture(film.parts, d.frames, out, film.picture * (all + (all >>> 1)), all, d.wide_room, film.width, film.height, d.head.colours, d.head.full, half, false);
+    colour_picture(film.parts, d.frames, out, film.picture * (all + (all >>> 1)), all, d.wide_room, film.width, film.height, d.head.colours, d.head.full, half, d.deep);
 }
 
 // ---- tests ----------------------------------------------------------------------------
 //
-// Two invented clips of 80 by 56 samples, written by an independent encoder. What every picture must be is
+// Three invented clips of 80 by 56 samples, written by an independent encoder. What every picture must be is
 // from an independent decoder, as the Adler-32 of its three planes.
 
 List<string> vp9_test_learns() {
@@ -339,6 +352,21 @@ List<string> vp9_test_hides() {
     return v;
 }
 
+// Ten bits a sample. The third and last packets each show a kept picture again.
+List<string> vp9_test_ten() {
+    List<string> v = new List<string>();
+    v.push("9249834200027801bb091c120e0c7d0000c87caff4f40e9e059bfb37c3ecbdbda6cb75801af7b9dbc200007f537ecf82bb9501163c2e73a90468dbf18c23d7db346c679aef73055627949d4c3a7582fdb16155faa29fa23da008d5d78e27f8581794fb9aa654d8d26e5f3e36e1007a7fedfa6043911fe95cf648bffffe43280a19549f9fd242e6caf6a9e640962a0e93af7edc70da8f0540430560f036da24e6648317d43646d280f088a7072e30eb6a7a4abe20136f6000cce74c0c7aa0d5ea7143928e68f3447fd118e031271b400a3b7b01a73848e1a53048543c01d94819ca56ed24918a3b984c8fd013bc14003eddcddf5fb2dfba9547b4197776f5988cf68529bd2a3a96331086ee7d8801428f37d9a67496ad08c2245b52eac8d6ab7e417319b81ef0f24a8e796eefbbd7f76d7d16a5fc2a8686ec3346a0ff649be9e533fa6ebe5a4068cf721155d53e4b57ccd5fc55b54427f4f6b6f14a14a6c1995fc68c4b11b69f73df2323b6231dff6afdc481b338a5dcc061242004dd563b703648bf6ff0f6f986122fbde42d99245b5e8e5810d0075d6ce6f21e6990fa126cee5f64cacdc116448e0afb6dbfa9e20c8a1f0e3874a69cd2f0ed77c2a8187997f8465719ea61d63da39ffbe778c025a485ad5e9e7fe6341d5ccbe7a69cfe267b2fe977448838ca039474fa1bb96fcd4fef71fe7bbfd9b0bf36bed85af9d83eecf372743052600aaaaa8647173a778d06990ca6a8352cce0974f9f1fbcc652951da19b76620c6910eba0d6e18fd83121a4fda30e8c723966dcfaac00091c30f33778e6f397d0309113dd76fe32927047413ac9056676e0ea7a3479ef80fae489202aa61d6a4e98f1cf1f871131b5b152595eb4c45d6c8b58ef24453a8ceeca12901bb0c98e5035a9faa600fcf23984399fee571fb8bd803aae6bf1977789fe32c21332daf56bee9730e1bfec6b8ac3399ee7f34c9bd7fce5ad60457b48c87242838de893cef739c553bd977dacd51b182c6f4f6786c92758a1daade29477d7817e84386a4a61505309313ce2703a9b14c2d35dd65599176780acdc8b9689700694224d935efe77b62ae0610c5eae92be4105758e9ab7ede23d0b9f7d9dcabfaecf898cb2e8094348f6f823b8900");
+    v.push("940080497a60a440001c7caf061a2b5fd5804040555f80007fc589f52669663fc283e55388fedca6b60a28cbd697fd9c8eb37d3a5eea68c4d0071eb5d7512a5c21fdb88042bb6ce79a1c0f88124bb7ee15b4ffb842a2296d0206f3a6aabef2a9aca6df2888946d8b04e385d2839d7a58c8d1824da1452d69f75325264bf3cc8a1f4dc5f55e3cc095e9d6473cfcb9c9d59038e9cd899e3e09ccaefa28635ec937d9dbef632119e1f089170849ebccf6d85d63545215e70d86ecb9c33c34a99edec6d1f36e2312e83d4b775ba4b4abd0aeb84fe919ba9a06e7109f47d05790fffc4daeccedfd4e5b69342c21140ae93bd4d7773a62c9fe70c3d13a8acd0bd4c5111be8cd2252d3eb1ee18812f0e7ca9fa1373ce62175a2dce9560fe741cd360a23845381b75be0263b7688a7a1503a3adb5ee5ae8a3ecd61767418cc84569b7a2901fce58b78fa57a075dfca541a6665bdd4c2b0ea93c1a21f6fa58bec29ae726b82df6883271a5c590deba639c7d55109694c86213a3ec290bd1d14830c2fea4dee2e518d7d94871f4aab1fe6fef1768be000753adac8c25a59a9643948");
+    v.push("9a");
+    v.push("9600409671016800000c6000007af476ec07fd86051301eae7697c2691bd3c946150e372bdbe747bfea567b3b39b1acd69d0cd0b4b633404515967c400");
+    v.push("960040961c305a0000037000007a62d2baa74a555230bb3b86d185d3204cceef0cfa14017eb5c1d5ae09f28a7ce6e79dc000");
+    v.push("9600409671616800000c0000007d86ad7ce2c949b0ac76886ef474f4b93cf28eaa00");
+    v.push("960040960c485a0000032000006058451c9ce7ecb100");
+    v.push("960100921c005a0000032000006d452f00");
+    v.push("940040857b10a240001a7a1e00e83f99ebd601154100007b7eea836e1919584dd5c4723a90fa6462925fd1f883f83d349c1417776253d8c98e19956012a895cba041493c581a414291fa0fa777a2740f5ced44dcd6391c58b390f24232a7ef67ca3476b430c594cfa45a65f11911523d2af4cf16e0f8602e0d53f603249310b27b055e142ade2bdfff7a25534d9f37ee89db9cd118cfd77c2c28dfed35d8575bd698ab74cb2086ea4f18a2ca5ba672c82ae3298b129b09efe0ec4e8a0ab5de94d4f2f67d7f360a21cf33cb90dcb4793348a5f3dfecf6bf316d1ef3f184a8f87b00dda3818f09f9d8f5c887e74ec4207e4fd05e173670d29de9d04da5eca4bf15109b4a539d984e1db4d795636a2bbe97dda335d593bd7cbd00e884063a96be90fd7b93eab62f46ae4b38d6e0a77016141f77ffec054befadfc19fd7c8cf2ff0d761e050709ada3d1bffffc13f1271c3fc98758ff6445b4fed6b67a17280b82a44662d974c3c127048323849d490b039e0d36d6fd4d65f0cccb22344385f4bd99c38b48f1a6ab706c4b378071ba0c91420d050ee100");
+    return v;
+}
+
 // The Adler-32 of the picture to show, or 0 for none.
 ByteInt vp9_test_sum(Vp9Film film) {
     Vp9 d = film.tile.d;
@@ -351,15 +379,20 @@ ByteInt vp9_test_sum(Vp9Film film) {
         ByteInt from = base;
         if (plane > 0) { from = base + all + (plane - 1) * (all >>> 2); }
         for (ByteInt y = 0; y < ((film.height + part) >>> part); y += 1) {
-            for (ByteInt x = 0; x < ((film.width + part) >>> part); x += 1) { planes.push(video_at(d.frames, from + y * (d.wide_room >>> part) + x)); }
+            for (ByteInt x = 0; x < ((film.width + part) >>> part); x += 1) {
+                ByteInt v = deep_at(d.frames, from + y * (d.wide_room >>> part) + x, d.deep);
+                planes.push(v & 255);
+                if (d.deep) { planes.push(v >>> 8); }
+            }
         }
     }
     return halyard_adler32(planes.freeze());
 }
 
 // Whether the clip's pictures have these sums, in order, each as its two halves.
-bool vp9_test_right(List<string> clip, List<int> sums) {
-    Vp9Film film = vp9_film();
+bool vp9_test_right(List<string> clip, List<int> sums) { return vp9_test_follows(vp9_film(), clip, sums); }
+
+bool vp9_test_follows(Vp9Film film, List<string> clip, List<int> sums) {
     int next = 0;
     for (int i = 0; i < clip.len(); i += 1) {
         if (vp9_packet(film, halyard_test_bytes(clip[i])) != "") { return false; }
@@ -375,8 +408,28 @@ test "VP9 frames that learn from one another, hidden ones too, open exactly" { a
 
 test "VP9 frames that use no others and are shown later open exactly" { assert(vp9_test_right(vp9_test_hides(), halyard_numbers("35037 51189 17778 50105 2174 51294 45064 46103 45470 47646 45064 46103 44514 49293"))); }
 
+test "VP9 frames of ten bits open exactly, also after a picture is shown again" { assert(vp9_test_right(vp9_test_ten(), halyard_numbers("7283 60522 25705 56232 24104 64785 947 61152 40007 56022 57374 59418 25705 56232"))); }
+
+test "a VP9 film may change between eight and ten bits only where a picture uses no others" {
+    Vp9Film film = vp9_film();
+    List<string> ten = vp9_test_ten();
+    List<string> eight = vp9_test_learns();
+    List<int> ten_sums = halyard_numbers("7283 60522 25705 56232 24104 64785 947 61152 40007 56022 57374 59418 25705 56232");
+    List<int> eight_sums = halyard_numbers("33585 49383 46855 46505 5980 46642 38022 44364 21055 43961 46808 42558 13240 41311 8691 39324");
+    assert(vp9_test_follows(film, ten, ten_sums));
+    assert(vp9_packet(film, halyard_test_bytes(eight[1])) != "");
+    assert(vp9_test_follows(film, eight, eight_sums));
+    assert(vp9_packet(film, halyard_test_bytes(ten[1])) != "");
+    assert(vp9_test_follows(film, ten, ten_sums));
+}
+
 test "a VP9 clip cut short or changed anywhere never stops the program" {
-    List<string> clip = vp9_test_hides();
+    assert(vp9_test_damage(vp9_test_hides()) > 20);
+    assert(vp9_test_damage(vp9_test_ten()) > 20);
+}
+
+// How many packets are refused when the clip is cut short and changed in 24 ways.
+int vp9_test_damage(List<string> clip) {
     int refused = 0;
     for (int round = 0; round < 24; round += 1) {
         Vp9Film film = vp9_film();
@@ -391,7 +444,7 @@ test "a VP9 clip cut short or changed anywhere never stops the program" {
             vp9_film_rgba(film, rgba);
         }
     }
-    assert(refused > 20);
+    return refused;
 }
 
 test "a VP9 picture comes out in red, green and blue" {
@@ -402,10 +455,19 @@ test "a VP9 picture comes out in red, green and blue" {
     assert(vp9_packet(film, halyard_test_bytes(vp9_test_learns()[0])) == "");
     vp9_film_rgba(film, rgba);
     assert(rgba.len() == 80 * 56 * 4 && rgba.at(3) == 255);
+    ByteBuffer deep = byte_buffer(0);
+    assert(vp9_packet(film, halyard_test_bytes(vp9_test_ten()[0])) == "");
+    vp9_film_rgba(film, deep);
+    assert(deep.len() == 80 * 56 * 4 && deep.at(3) == 255);
 }
 
 test "VP9 refuses a picture larger than it will make room for" {
     // A key frame's header that says 16384 by 16384.
     assert(vp9_packet(vp9_film(), halyard_test_bytes("824983420fffcfffc000000000000000")) == "too_large");
     assert(vp9_packet(vp9_film(), bytes("")) == "truncated");
+}
+
+test "VP9 refuses twelve bits a sample" {
+    // The ten bit clip's first bytes, with the bit after the sync code set.
+    assert(vp9_packet(vp9_film(), halyard_test_bytes("9249834280027801bb091c120e0c7d0000c87caff4f40e9e059bfb37c3ecbdbda6cb75801af7b9db")) == "not_supported");
 }
