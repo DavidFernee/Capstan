@@ -1,14 +1,14 @@
 # Bosun's Locker: the transactional core, v0.1
 
 **Status:** built as a library, in memory or in a directory; draft for review
-**Code:** `lib/bosun/locker.cap` **Tests:** `tests/bosun/`
+**Code:** `lib/bosun/locker.cap`, `lib/bosun/locker_keeper.cap` **Tests:** `tests/bosun/`
 **Parents:** [architecture](BOSUNS-LOCKER-ARCHITECTURE.md), [transaction semantics](TRANSACTION-HISTORY-SEMANTICS.md), [construction safety](BOSUN-CONSTRUCTION-SAFETY.md)
 
 This is the first working part of Bosun's Locker: typed tables, strictly serializable
 transactions, and a sealed log from which a database is opened again, kept in memory or in a
 directory on disk. It is a new module. It does not build on the BL1 storage prototype (`lib/bosun/storage.cap`), whose values can be forged.
 
-It is **not yet a production database**: see the limits in section 7.
+It is **not yet a production database**: see the limits in section 8.
 
 ## 1. Using it
 
@@ -41,8 +41,9 @@ database in a directory of its own, given as a `Directory` with the rights read,
 list. `locker_create()` and `locker_open()` keep it in memory. Everything else is the same.
 
 `t.get(accounts.place(7))` and `t.scan(accounts.between(1, 100), 20)` read; `accounts.row()` and
-`accounts.rows()` turn what they give into rows. `locker_view(l)` reads one committed state with no
-transaction.
+`accounts.rows()` turn what they give into rows. `accounts.rest(range, last)` is the part of
+a range after a key, to go on with a list; it never leaves the range, whatever `last` is.
+`locker_view(l)` reads one committed state with no transaction.
 
 ## 2. What cannot be written
 
@@ -57,7 +58,9 @@ program that tries does not compile, and `tests/bosun/reject/` holds one that tr
 | Writing outside a transaction or through a view | No such operation exists | Compiler |
 | Forging a transaction or a cell; reaching the state or the key | The types are opaque | Compiler |
 | Ignoring whether a commit took effect, or that it may be unknown | An enum result cannot be dropped, and a match names every case | Compiler |
-| A disk of the program's own making, which says a commit is kept when it is not | Only a `Directory` is accepted | Compiler |
+| A disk of the program's own making, which says a commit is kept when it is not | Only a `Directory` is accepted. With several actors, see section 6 | Compiler |
+| Two threads using one open database | It is opaque, so no message can carry it | Compiler |
+| An actor that waits for the disk, and with it every actor on its thread | `locker_commit()` may wait, so no behaviour can call it | Compiler |
 | Writing the database's data to disk unsealed | Only sealed frames reach the disk | No such interface |
 | Two programs writing one database at once | The second to open it ends the first | Check at commit |
 | Trusting stored text | Text comes back as `Tainted` | Compiler |
@@ -72,7 +75,7 @@ program that tries does not compile, and `tests/bosun/reject/` holds one that tr
 
 Six of these are run-time checks. A row's values are only known when the program runs, and so is
 whether an operation reached a limit, so the two about rows and halves stay, as does the one about another program. The other three are fixed by how the
-program is written, and could be compile errors with language changes (section 6).
+program is written, and could be compile errors with language changes (section 7).
 
 ## 3. Isolation
 
@@ -153,6 +156,15 @@ The database is the highest start and the commits after it.
 name only if the name is free, and flushes the directory. So a commit's file is whole or not there,
 and `locker_open_in()` never gives `Torn`. `Applied` is said only after all of that.
 
+**A program killed before the flush.** What the next program sees need not be on the disk: the name
+of a commit or of a shortened log can be there while its directory was never flushed, because the
+program that made it was killed in between. A power cut would then take back a commit that the next
+program had already shown, or leave the removal of the old files but not the start that replaces
+them. So an opening flushes `starts` and `commits` after it has read them, and before it removes
+anything or answers, by making and removing `flush.log` there. Making a database does the same in
+the directory that holds the three, with a directory named `flush`. A crash may leave either, and
+the next flush removes it.
+
 **A failure.** An error can come after the file has its name, so an error does not say that the
 commit is not there. The answer is then `Unknown`, and that `Locker` takes no more commits. Opening
 the database again shows which it was.
@@ -178,14 +190,80 @@ shortened after 4,096 commits, to keep the number of files down.
   moment and replaced. Every commit reported as applied must be there, with no update lost.
 
 Nine faults put into the module on purpose (such as looking for the claim before the commit, removing
-the old files first, or allowing files to be written over) are each caught by one or both. No test
-cuts the power: that a flushed file survives it is what the file system and the disk promise.
+the old files first, or allowing files to be written over) are each caught by one or both.
 
-## 6. What has to wait
+`tests/bosun/power_cut.py` (Linux only) records every system call by which real programs change the
+directory, and works out what a power cut after each could leave. It takes no more for granted than
+POSIX does: what was written to a file, and each change of a name, is on the disk only once the file
+or the directory was flushed, and before that may be there or not, in any combination. Programs are
+also killed at each moment when something was not flushed, with another program after them, and the
+opening of a database that a cut left is itself cut. Each of the some 3,300 different results (without section 6) must
+open, with every commit that was reported or shown, and take another commit. It passes with the C
+and the native back end. It found the fault that the flush at opening now closes: a commit or the
+whole database could be lost when a program was killed between the name and the flush, another opened
+the database, and then the power went. Six faults put in on purpose (each of the three flushes left
+out, a file or a directory not flushed by the runtime, old files removed before the flush) are each
+caught.
+
+This plays the disk; no real machine was switched off. That a flushed file survives is what the file
+system and the drive promise. After a flush that failed, Linux may report the next one as good
+although the data is gone, and nothing here can tell.
+
+## 6. Several threads
+
+One actor owns the `Locker`, and the others ask it by message. The language decides most of this. An
+open `Locker` cannot be sent, so it stays with one owner. No actor may wait (CWE-833), but opening a
+database does, so the owner is actor Main, whose constructor may wait before it starts any other
+actor. Saving must not wait either, so Main starts a `LockerKeeper`, an actor with a `Directory` of
+its own for the same place, which writes the files.
+
+| Main | |
+|---|---|
+| `locker_save(t)` in place of `locker_commit(t)` | decides at once, and gives `Waiting(ticket, position)`, `Conflict`, `Busy` or `Refused` |
+| `locker_work(l)` | what to send to the keeper; none while it still has some |
+| `locker_saved(l, answer)` | `Saved(ticket)`: every ticket up to this one is on the disk. `Stopped(ticket, maybe, reason)`: every ticket up to `ticket` is; nobody can tell of those up to `maybe`; the rest did not take effect, and this `Locker` takes no more |
+| `locker_unsent(l)` | the message was refused: the next `locker_work()` gives the same again |
+| `locker_save_shorter(l)` | `locker_shorten()` without waiting |
+
+`lib/bosun/locker_keeper.cap` begins with an example, and `tests/bosun/locker_keeper_program.cap` is
+a whole program. Main cannot be sent messages, since nobody has a link to it: it asks each actor for
+its next request, and the request is the answer.
+
+**What is seen when.** A transaction sees what was saved and what still waits, so transactions go on
+while the disk works, and those of one behaviour never conflict. But nobody else is to be told of
+what waits: `locker_view()` and `locker_position()` leave it out, and a transaction that only read
+gets a ticket too, because what it read may still be waiting. Files are saved in order, and if one
+fails, none after it is saved. So a ticket that is saved never rests on one that is not.
+
+**The keeper** takes the steps of section 5: the commit's file, then a look at the claim. Before a
+shortened log it looks at the claim again, and only then writes the start and removes what it
+replaces. Given a directory that is not the database's, it saves nothing, as the claim is not there.
+
+**What a program could still do.** The work and the keeper's answer pass through Main, so they are
+types that a program can make. A program written to do so could answer itself, and be told that a
+commit is saved when it is not. It cannot happen by mistake, since each answer must carry the random
+number of its work, and no input can cause it. Forgetting to send the work or to look at the answer
+means that nothing is ever said to be saved. To close this, the language would need a value that only
+one module can make and that can be sent.
+
+**What it does not do.** The transactions themselves run one after another in Main. What runs at the
+same time is everything the other actors do, and the disk. Only actor Main can own a database, also
+one in memory, because making the key's module waits for randomness.
+
+**Evidence, not proof.** `check.py` runs up to 24 actors on one database, with one to four threads and
+different orders of messages. Ten times such a program is killed while it works, and four times
+another program opens the database meanwhile. Everything that an actor was told must be there, no
+update may be lost, and nothing may be told that the other program did not find. `power_cut.py` cuts
+the power at each point of such a program, kills it, and reports each of its changes to the disk in
+turn as failed. Together with section 5's that makes some 8,200 different disks, which all open with
+every commit that was told. Faults put in on purpose are each caught: answering before the files are
+written, ignoring a failed write or a lost claim, removing the old files first, showing what is not
+saved, and taking an old answer for a new one.
+
+## 7. What has to wait
 
 | Missing | Needs | Waits for |
 |---|---|---|
-| **Several threads** | One actor that owns the Locker. An open Locker is for one thread | Concurrency (v0.7) |
 | **Reading one table's result as another's, refused by the compiler** | Methods with their own type parameters, or parameters that borrow a linear value, so that `get` can say which row type it gives | Language |
 | **Two designs of one type, or a late table, refused by the compiler** | A way to say that a type is used for one value only, or to return a linear value together with another without a type written for each case | Language |
 | **Authority per table and per row** | Grants on tables. Today whoever holds the `Locker` and a table's handle may read and write it, and a `sensitive struct` has not been tried as a row | Design with the authorisation rules; partly possible as a library |
@@ -195,7 +273,7 @@ Possible now, as a library, in this order: secondary indexes and
 unique columns, changing a table's columns (migration), a way to ask whether a commit whose answer
 was lost took effect, and typed joins.
 
-## 7. Limits
+## 8. Limits
 
 - One transaction: 10,000 keys and rows, and 1 MiB of changes. One row: 64 KiB. One key: 255 bytes.
   All rows: 8 MiB, after which only commits that do not add to them are accepted. The log: 16 MiB.

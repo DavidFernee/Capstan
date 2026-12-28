@@ -1,9 +1,13 @@
-// One of several programs that use one database in a real directory at once; check.py starts them,
-// kills some, and compares what they reported with what the database holds.
+// The database in a real directory. check.py runs several of these at once, kills some, and compares
+// what they reported with what the database holds; power_cut.py does so with what a power cut leaves.
 //
 //   DIR make            make the database
 //   DIR work ROW ROUNDS commit the rows after ROW, one at a time; print "applied ROW COUNT" for each
 //   DIR show            print every row and the position
+//   DIR short ROW COMMITS show, then commit the rows after ROW, shortening the log after the third
+//   DIR recover         DIR/images holds directories whose names end in a position. In each: open the
+//                       database, which must be at that position or later (after "-new", make it if
+//                       it is not there), show it, commit a row, shorten the log, open and show again
 // Every commit also adds one to row 0, so that a lost update shows as two rows with one count.
 
 SeachestAeadKey shared_key(SeachestModule m) {
@@ -101,17 +105,88 @@ void work(Bank b, Directory home, int last, int rounds) {
     line("finished");
 }
 
+void show_open(Bank b, Locker<Books> l) {
+    line($"position {locker_position<Books>(l)}");
+    match (b.accounts.rows(locker_view(l).scan(b.accounts.all(), 10000))) {
+        case Rows(rows, more) {
+            for (int i = 0; i < rows.len(); i += 1) { println($"row {rows[i].id} {rows[i].balance}"); }
+            if (more) { println("more"); }
+        }
+        case Refused(why) { println("refused " + why); }
+    }
+    flush();
+}
+
 void show(Bank b, Directory home) {
-    if (let l = opened(b, home, 0)) {
-        line($"position {locker_position<Books>(l)}");
-        match (b.accounts.rows(locker_view(l).scan(b.accounts.all(), 10000))) {
-            case Rows(rows, more) {
-                for (int i = 0; i < rows.len(); i += 1) { println($"row {rows[i].id} {rows[i].balance}"); }
-                if (more) { println("more"); }
-            }
-            case Refused(why) { println("refused " + why); }
+    if (let l = opened(b, home, 0)) { show_open(b, l); }
+}
+
+bool shortened(Locker<Books> l) {
+    match (locker_shorten(l)) {
+        case Done(_bytes) { return true; }
+        case Refused(why) {
+            line("refused " + why);
+            return false;
         }
     }
+}
+
+void short(Bank b, Directory home, int last, int commits) {
+    if (let l = opened(b, home, 0)) {
+        show_open(b, l);
+        bool going = true;
+        int row = last;
+        for (int k = 1; k <= commits && going; k += 1) {
+            row = one_more(row);
+            going = step(b, l, row);
+            if (going && k == 3) { going = shortened(l); }
+        }
+    }
+}
+
+void make(Bank b, Directory home) {
+    match (locker_create_in(b.crypto, b.key, b.design, home)) {
+        case Ready(_l) { line("made"); }
+        case Refused(why) { line("refused " + why); }
+    }
+}
+
+void recover_one(Bank b, Directory home, int at_least, bool may_make) {
+    if (may_make) {
+        match (locker_open_in(b.crypto, b.key, b.design, home, 0)) {
+            case Ready(_l) {}
+            case Torn(_l, _lost) { line("torn"); }
+            case Refused(_why) { make(b, home); }
+        }
+    }
+    if (let l = opened(b, home, at_least)) {
+        show_open(b, l);
+        if (step(b, l, 900000) && shortened(l)) { show(b, home); }
+    }
+}
+
+void recover(Bank b, Directory home) {
+    if (let images = dir_sub(home, "images", "read,write,create,list")) {
+        if (let names = dir_list(home, "images", 100000)) {
+            for (int i = 0; i < names.len(); i += 1) {
+                if (let p = validate_path(names[i])) {
+                    string name = $"{p}";
+                    line("image " + name);
+                    bool may_make = name.len() > 4 && name.slice(name.len() - 4, name.len()) == "-new";
+                    int at_least = 0;
+                    if (!may_make) { at_least = number(text_part(names[i], 7, names[i].len())); }
+                    if (let one = dir_sub(images, p, "read,write,create,list")) {
+                        recover_one(b, one, at_least, may_make);
+                    } else {
+                        line("no directory");
+                    }
+                }
+            }
+            line("end");
+            return;
+        }
+    }
+    line("no images");
 }
 
 int main() {
@@ -120,12 +195,13 @@ int main() {
     Bank b = bank_with_key(|SeachestModule m| -> SeachestAeadKey { return shared_key(m); });
     if (let home = host_arg_directory(0, "read,write,create,list")) {
         if (a[1] == "make") {
-            match (locker_create_in(b.crypto, b.key, b.design, home)) {
-                case Ready(_l) { line("made"); }
-                case Refused(why) { line("refused " + why); }
-            }
+            make(b, home);
         } else if (a[1] == "work" && a.len() == 4) {
             work(b, home, number(a[2]), number(a[3]));
+        } else if (a[1] == "short" && a.len() == 4) {
+            short(b, home, number(a[2]), number(a[3]));
+        } else if (a[1] == "recover") {
+            recover(b, home);
         } else {
             show(b, home);
         }

@@ -455,6 +455,16 @@ int main() {
     return 0;
 }
 """
+# The same with frames of a call, whose keys no program can make here: the check does not know that there are none.
+FRAMING = SEALING.replace("struct Way {", """Tainted unframed(SeachestModule m, SeachestFrameReceiver r, List<Tainted int> frame) {
+    match (seachest_frame_open(m, r, none_bound(), frame)) { case Ok(p, _a) { return text_of(p); } case Error(_w) { return taint(""); } }
+}
+List<Tainted int> framed(SeachestModule m, SeachestFrameSender s, Tainted t) {
+    match (seachest_frame_seal(m, s, none_bound(), letters_of(t))) { case Ok(b, _a) { return b; } case Error(_w) { return none_bound(); } }
+}
+struct Way {""")
+FRAMES = ("List<SeachestFrameSender> from = new List<SeachestFrameSender>(); List<SeachestFrameReceiver> to = new List<SeachestFrameReceiver>(); "
+          "for (int i = 0; i < from.len(); i += 1) { Tainted got = unframed(m, to[i], framed(m, from[i], {})); {} }")
 PICKED = ("List<List<Tainted int>> all = new List<List<Tainted int>>(); for (int i = 0; i < 10; i += 1) { all.push(sealed(m, k, taint(int_to_str(i)))); } "
           "println(escape_log(opened(m, k, all[{}])));")
 PUSHED = ("SeachestBytes r = seachest_random(m, 4); match (r) { case Ok(b, _x) { b.push({}); } case Error(_w) { } } "
@@ -498,6 +508,9 @@ LIBRARIES = {
     "what input gave, sealed and opened": (SEACHEST, SEALING, "println(escape_log(opened(m, k, sealed(m, k, line))));", ""),
     "input sealed and opened, then multiplied": (SEACHEST, SEALING, "if (let n = validate_int(opened(m, k, sealed(m, k, line)))) { println(int_to_str(n * 7)); }", DERIVED),
     "a letter's number, sealed and opened": (SEACHEST, SEALING, "match (seachest_aead_open(m, k, none_bound(), sealed(m, k, line))) { case Ok(p, _q) { println(escape_log(to_text(p[0]))); } case Error(_w) { } }", DERIVED),
+    "a frame of a call, opened": (SEACHEST, FRAMING, FRAMES.replace("{}", "line", 1).replace("{}", "println(escape_log(got));"), ""),
+    "a frame of a call, opened, then multiplied": (SEACHEST, FRAMING, FRAMES.replace("{}", "line", 1).replace("{}", "if (let n = validate_int(got)) { println(int_to_str(n * 7)); }"), DERIVED),
+    "a sum in a frame of a call": (SEACHEST, FRAMING, FRAMES.replace("{}", "taint(int_to_str(v * 7))", 1).replace("{}", "println(escape_log(got));"), DERIVED),
     "a sum, sealed and opened": (SEACHEST, SEALING, "println(escape_log(opened(m, k, sealed(m, k, taint(int_to_str(v * 7))))));", DERIVED),
     "one of ten sealed digits, picked by input": (SEACHEST, SEALING, PICKED.replace("{}", "v"), ""),
     "one of ten sealed digits, picked by a computed number": (SEACHEST, SEALING, PICKED.replace("{}", "v * 7 % 10"), DERIVED),
