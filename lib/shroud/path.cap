@@ -221,6 +221,22 @@ export struct Segments {
     }
 }
 
+// The box round a path's points, control points included. Neither a line nor a curve leaves it.
+export Rect path_points_box(Path p) {
+    if (p.pts.len() < 2) { return rect(0, 0, 0, 0); }
+    Tainted int x0 = p.pts[0];
+    Tainted int y0 = p.pts[1];
+    Tainted int x1 = x0;
+    Tainted int y1 = y0;
+    for (int i = 2; i + 1 < p.pts.len(); i += 2) {
+        x0 = min_in(x0, p.pts[i]);
+        x1 = max_in(x1, p.pts[i]);
+        y0 = min_in(y0, p.pts[i + 1]);
+        y1 = max_in(y1, p.pts[i + 1]);
+    }
+    return rect(x0, y0, x1 - x0, y1 - y0);
+}
+
 export Segments new_segments() {
     return new Segments{x0: new List<Tainted int>(), y0: new List<Tainted int>(), x1: new List<Tainted int>(), y1: new List<Tainted int>()};
 }

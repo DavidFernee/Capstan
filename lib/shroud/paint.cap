@@ -4,13 +4,13 @@
 // theme and their state (hovered, pressed, focused, disabled) from the Ui. The
 // keyboard focus ring is drawn only after keyboard use, as on every desktop platform.
 
-export void paint_tree(Ui ui, Canvas cv, Laid l) {
+export void paint_tree<M>(Ui<M> ui, Canvas cv, Laid<M> l) {
     paint_node(ui, cv, l, ui.theme.window);
 }
 
 // `under` is the colour this view is drawn on, so text contrast can be checked.
-void paint_node(Ui ui, Canvas cv, Laid l, Tainted int under) {
-    View v = l.v;
+void paint_node<M>(Ui<M> ui, Canvas cv, Laid<M> l, Tainted int under) {
+    View<M> v = l.v;
     Theme t = ui.theme;
     Rect f = l.frame;
     Tainted int bg_here = under;
@@ -67,19 +67,19 @@ void paint_node(Ui ui, Canvas cv, Laid l, Tainted int under) {
     }
 }
 
-Insets scaled_pad(Ui ui, View v) {
+Insets scaled_pad<M>(Ui<M> ui, View<M> v) {
     return new Insets{left: dp(ui, v.pad.left), top: dp(ui, v.pad.top), right: dp(ui, v.pad.right), bottom: dp(ui, v.pad.bottom)};
 }
 
 // Records text that fails WCAG 2.2's 4.5:1 contrast for the accessibility report.
-void note_contrast(Ui ui, Laid l, Tainted int fg, Tainted int bg) {
+void note_contrast<M>(Ui<M> ui, Laid<M> l, Tainted int fg, Tainted int bg) {
     if (l.cps.len() == 0 || l.v.disabled || ch_a(fg) < 255) { return; }
-    Tainted int c = contrast_x100(fg, bg);
+    Tainted int c = contrast_with(ui.light_table, fg, bg);
     if (c < 450) { ui.problems.push($"text \"{l.v.text}\" ({l.id}) has contrast {c / 100}.{pad2(c % 100)}:1; WCAG 2.2 needs 4.5:1"); }
 }
 
 // Draws l's wrapped lines inside box, aligned as the view asks, vertically centred.
-void paint_lines(Ui ui, Canvas cv, Laid l, Rect box, Tainted int color) {
+void paint_lines<M>(Ui<M> ui, Canvas cv, Laid<M> l, Rect box, Tainted int color) {
     Font font = font_of(ui, l.v);
     Tainted int size = text_size_of(ui, l.v);
     Tainted int lh = font_line_height(font, size);
@@ -95,8 +95,8 @@ void paint_lines(Ui ui, Canvas cv, Laid l, Rect box, Tainted int color) {
     }
 }
 
-void paint_button(Ui ui, Canvas cv, Laid l, Tainted int under) {
-    View v = l.v;
+void paint_button<M>(Ui<M> ui, Canvas cv, Laid<M> l, Tainted int under) {
+    View<M> v = l.v;
     Theme t = ui.theme;
     Rect f = l.frame;
     Tainted int r = dp_or(ui, v.radius, t.radius);
@@ -139,8 +139,8 @@ void paint_button(Ui ui, Canvas cv, Laid l, Tainted int under) {
     note_contrast(ui, l, fg, behind);
 }
 
-void paint_toggle(Ui ui, Canvas cv, Laid l, Tainted int under) {
-    View v = l.v;
+void paint_toggle<M>(Ui<M> ui, Canvas cv, Laid<M> l, Tainted int under) {
+    View<M> v = l.v;
     Theme t = ui.theme;
     Rect f = l.frame.inset(scaled_pad(ui, v));
     Tainted bool on = v.num != 0;
@@ -199,7 +199,7 @@ void paint_toggle(Ui ui, Canvas cv, Laid l, Tainted int under) {
     }
 }
 
-void paint_check_mark(Ui ui, Canvas cv, Rect b, Tainted int color) {
+void paint_check_mark<M>(Ui<M> ui, Canvas cv, Rect b, Tainted int color) {
     // A tick drawn as a thick polyline: two quadrilaterals.
     Tainted int u = b.w / 20;
     Path p = new_path();
@@ -208,8 +208,8 @@ void paint_check_mark(Ui ui, Canvas cv, Rect b, Tainted int color) {
     cv.fill_path(p, solid(color), FILL_NONZERO);
 }
 
-void paint_field(Ui ui, Canvas cv, Laid l) {
-    View v = l.v;
+void paint_field<M>(Ui<M> ui, Canvas cv, Laid<M> l) {
+    View<M> v = l.v;
     Theme t = ui.theme;
     Rect f = l.frame;
     bool focused = ui.focus == l.id;
@@ -218,8 +218,12 @@ void paint_field(Ui ui, Canvas cv, Laid l) {
     if (ui.hover == l.id && !focused) { fill = t.surface_hover; }
     if (v.disabled) { fill = t.surface_disabled; }
     cv.fill_round_rect(f, r, solid(fill));
-    cv.stroke_round_rect(f, r, dp(ui, 1), solid(t.border));
-    if (focused) { cv.fill_rect(rect(f.x + r, f.bottom() - dp(ui, 2), f.w - 2 * r, dp(ui, 2)), solid(t.accent)); }
+    // The field being typed in has an accent outline, unless the focus ring already surrounds it.
+    if (focused && !ui.focus_visible) {
+        cv.stroke_round_rect(f, r, dp(ui, 2), solid(t.accent));
+    } else {
+        cv.stroke_round_rect(f, r, dp(ui, 1), solid(t.border));
+    }
     Rect box = f.inset(scaled_pad(ui, v));
     Font font = font_of(ui, v);
     Tainted int size = text_size_of(ui, v);
@@ -249,13 +253,13 @@ void paint_field(Ui ui, Canvas cv, Laid l) {
 }
 
 // The caret's position counted in code points, for drawing.
-Tainted int caret_codepoint(Ui ui, Laid l) {
+Tainted int caret_codepoint<M>(Ui<M> ui, Laid<M> l) {
     Tainted int byte = field_caret(ui, l.id, l.v.value);
     return untrusted_codepoints(part_of(l.v.value, 0, byte)).len();
 }
 
-void paint_slider(Ui ui, Canvas cv, Laid l) {
-    View v = l.v;
+void paint_slider<M>(Ui<M> ui, Canvas cv, Laid<M> l) {
+    View<M> v = l.v;
     Theme t = ui.theme;
     Rect f = l.frame.inset(scaled_pad(ui, v));
     Tainted int thumb = dp(ui, 20);

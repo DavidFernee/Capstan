@@ -1,0 +1,117 @@
+// Draws made-up scenes with Shroud's rasteriser and prints a sum of the pixels of each.
+//
+// tests/shroud/check.py compares the sums with raster_scenes.expected, which was made before
+// the rasteriser learned to lay down runs of pixels at once. So the quicker ways of drawing
+// must give the pixels that working out each one by itself gave: solid colours and gradients,
+// both fill rules, upright and slanted sides, clips, opacity, and shapes partly out of view.
+
+const int SCENE_W = 96;
+const int SCENE_H = 72;
+const int SCENES = 1500;
+
+struct Dice {
+    int state;
+
+    // 0 up to n, not including n.
+    int roll(int n) {
+        self.state = (self.state * 1103515245 + 12345) & 0x7FFFFFFF;
+        return (self.state >> 8) % n;
+    }
+
+    int between(int lo, int hi) { return lo + self.roll(hi - lo + 1); }
+}
+
+// A place along an axis: in or a little out of view, and often on a whole pixel.
+int spot(Dice d, int side) {
+    int v = d.between(-12 * FX, (side + 12) * FX);
+    if (d.roll(3) == 0) { v = (v / FX) * FX; }
+    return v;
+}
+
+int some_color(Dice d) {
+    int alpha = 255;
+    if (d.roll(2) == 0) { alpha = d.roll(256); }
+    return (alpha << 24) | d.roll(0x1000000);
+}
+
+Paint some_paint(Dice d) {
+    int k = d.roll(4);
+    if (k < 2) { return solid(some_color(d)); }
+    int x0 = spot(d, SCENE_W);
+    int x1 = x0;
+    if (k == 3) { x1 = spot(d, SCENE_W); }
+    return linear_gradient(x0, spot(d, SCENE_H), some_color(d), x1, spot(d, SCENE_H), some_color(d));
+}
+
+Path some_path(Dice d) {
+    Path p = new_path();
+    int k = d.roll(4);
+    if (k == 0) {
+        // Upright sides only, in one or more loops that may overlap.
+        int loops = d.between(1, 4);
+        for (int i = 0; i < loops; i += 1) {
+            int x0 = spot(d, SCENE_W);
+            int x1 = spot(d, SCENE_W);
+            int y0 = spot(d, SCENE_H);
+            int y1 = spot(d, SCENE_H);
+            p.move_to(x0, y0).line_to(x1, y0).line_to(x1, y1).line_to(x0, y1).close();
+        }
+        return p;
+    }
+    if (k == 1) { return path_round_rect(rect(spot(d, SCENE_W), spot(d, SCENE_H), d.roll(80 * FX), d.roll(60 * FX)), d.roll(20 * FX)); }
+    if (k == 2) { return path_round_rect_ring(rect(spot(d, SCENE_W), spot(d, SCENE_H), d.roll(80 * FX), d.roll(60 * FX)), d.roll(20 * FX), d.roll(4 * FX)); }
+    int points = d.between(3, 40);
+    p.move_to(spot(d, SCENE_W), spot(d, SCENE_H));
+    for (int i = 1; i < points; i += 1) { p.line_to(spot(d, SCENE_W), spot(d, SCENE_H)); }
+    p.close();
+    return p;
+}
+
+void draw_something(Canvas cv, Dice d) {
+    int k = d.roll(6);
+    if (k == 0) {
+        cv.push_clip(rect(spot(d, SCENE_W), spot(d, SCENE_H), d.roll(90 * FX), d.roll(70 * FX)));
+        return;
+    }
+    if (k == 1) {
+        cv.pop_clip();
+        cv.opacity = 255;
+        if (d.roll(3) == 0) { cv.opacity = d.roll(256); }
+        return;
+    }
+    if (k == 2) {
+        cv.fill_rect(rect(spot(d, SCENE_W), spot(d, SCENE_H), d.roll(90 * FX), d.roll(70 * FX)), some_paint(d));
+        return;
+    }
+    if (k == 3) {
+        int w = d.between(1, 20);
+        int h = d.between(1, 20);
+        List<Tainted int> alpha = new List<Tainted int>();
+        for (int i = 0; i < w * h; i += 1) {
+            int a = d.roll(400);
+            if (a > 255) { a = 255 * (a & 1); }
+            alpha.push(a);
+        }
+        cv.draw_mask(alpha, w, h, d.between(-20, SCENE_W), d.between(-20, SCENE_H), some_paint(d));
+        return;
+    }
+    cv.fill_path(some_path(d), some_paint(d), d.roll(2));
+}
+
+int main() {
+    Dice d = new Dice{state: 28122026};
+    for (int scene = 0; scene < SCENES; scene += 1) {
+        Pixmap pm = new_pixmap(SCENE_W, SCENE_H);
+        pm.clear(some_color(d));
+        // Half of the scenes are drawn straight on to the pixels, half through a display list.
+        Canvas cv = new_canvas(pm);
+        if (scene % 2 == 1) { cv = new_recording_canvas(pm); }
+        int steps = d.between(1, 12);
+        for (int i = 0; i < steps; i += 1) { draw_something(cv, d); }
+        if (scene % 2 == 1) { execute_display_list(finish_display_list(cv), pm); }
+        Tainted int sum = 0;
+        for (int i = 0; i < pm.px.len(); i += 1) { sum = (sum * 31 + pm.px[i]) % 1000000007; }
+        println($"{scene} {sum}");
+    }
+    return 0;
+}

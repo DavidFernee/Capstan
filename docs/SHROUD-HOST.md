@@ -104,7 +104,7 @@ Additional requirements:
 - Normalize key repeat deliberately. Repeated navigation/editing keys may be supported; repeated activation keys must not accidentally produce multiple destructive activations.
 - Deliver committed text separately from key events. Do not synthesize text by interpreting keycodes in Shroud or in Anchor.
 - S0 has no composition/pre-edit API. An embedder must not claim complete IME support by sending each composition update as committed `EV_TEXT`. S2 must add explicit composition state, candidate-window geometry and commit/cancel semantics before full CJK/Indic input is advertised.
-- S0 has no clipboard or selection API. Do not implement copy/paste by injecting privileged text or by reading/writing the clipboard behind the application's back. Clipboard support needs an explicit, permission-aware API and secure-field policy.
+- S0 has no clipboard or selection API. Do not implement copy/paste by injecting privileged text or by reading/writing the clipboard behind the application's back. Clipboard support needs an explicit, permission-aware API.
 - Coalesce high-frequency pointer motion only when doing so preserves the final position and does not drop button transitions, wheel events, key events or committed text.
 
 ## 7. Focus, activation and lifecycle
@@ -124,7 +124,6 @@ The S0 `a11y_tree()`/JSON output provides roles, names, values, states and bound
 S1's platform bridge must:
 - expose native accessible objects whose role, name, value, disabled/checked/focused state and bounds derive from the same Shroud view/layout state used for painting and input;
 - use Shroud's single approved accessibility presentation model, aligned with the logical-text/source-map and security-annotation policy in `docs/SHROUD-UNICODE-TEXT-DESIGN.md`; the host must not independently re-sanitise, reorder or reintroduce raw control characters; secret values remain excluded;
-- keep password values undisclosed, including through notifications, debug logs and platform value interfaces;
 - map native accessibility actions back through the same Shroud event/action path, with the same disabled, guarded and focus checks as pointer/keyboard input;
 - notify assistive technology when the tree, focus, value, checked state or bounds change, without exposing stale nodes after rebuild/destruction;
 - maintain stable native object identity only where Shroud identity is unique and valid; report duplicate-key diagnostics rather than merging unrelated accessible nodes;
@@ -140,7 +139,7 @@ A JSON snapshot alone is not a substitute for UI Automation, NSAccessibility or 
 | Frame/input coherence | Dispatch only against the last successfully rendered frame; discard stale queued input after surface loss/resize | That the compositor displayed the frame or that no other window obscured it |
 | Event routing | Route every input through `Ui.handle`; preserve down/up/cancel provenance and coordinates | That OS input is genuine rather than injected by accessibility tools, automation or malware |
 | Text safety | Preserve `Tainted` on committed user text and Shroud sanitisation in accessibility output | That arbitrary application-provided trusted labels are truthful |
-| Password privacy | Never copy password values into host logs, accessibility values, clipboard or diagnostics | Protection from screen capture, process memory inspection or malicious host software |
+| No passwords | Shroud has no password field; an embedder must not add one or offer a platform password control in its place | A program that asks for a password in an ordinary text field |
 | Native accessibility | Mirror Shroud semantics and enforce the same action checks | Full assistive-technology equivalence without platform testing |
 
 Native overlays, malicious accessibility clients, remote-control software, OS-level input injection, screen capture and deceptive content drawn by the application remain outside the protection boundary of the headless S0 core. The embedder reduces specific attack surfaces; it cannot establish trusted display hardware or prove user intent.
@@ -178,7 +177,7 @@ An S1 backend is not ready until it demonstrates:
 - [ ] Key repeat, text commit, focus loss and window deactivation have deterministic tests.
 - [ ] Frame buffers obey copy/lease lifetime and premultiplied ARGB semantics.
 - [ ] Surface loss and resize cannot present stale frames or dispatch stale queued events.
-- [ ] Native accessibility names/values use sanitised text; password values remain hidden.
+- [ ] Native accessibility names/values use sanitised text.
 - [ ] Accessibility actions re-enter Shroud's checked event path.
 - [ ] Native resources are released on normal close and every injected failure path.
 - [ ] Real-platform smoke tests and supported screen-reader tests are recorded per OS.

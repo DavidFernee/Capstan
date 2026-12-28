@@ -12,7 +12,7 @@ the archive's own hashes, every file in it with its hashes, the tools needed to 
 dependencies: only the platform C library. There are no third-party libraries fetched at build
 time, and the SBOM says so (CycloneDX composition "complete"). Two pieces of third-party material
 are in the archive, each listed with its own licence and version (see VENDORED): subsets of the
-DejaVu fonts used by the Shroud GUI library (lib/shroud/fonts/), which are data, and
+Figtree fonts used by the Shroud GUI library (lib/shroud/fonts/), which are data, and
 fortify-headers (third_party/fortify-headers/), header-only C that tools/capstan-cc puts before
 musl's headers so that every program on Linux is built with _FORTIFY_SOURCE.
 
@@ -41,8 +41,8 @@ LICENSE = "Apache-2.0"
 # Third-party material included in the source archive: (path prefix, name, version, SPDX licence,
 # origin). Each file under the prefix carries the licence in both SBOMs.
 VENDORED = [
-    ("lib/shroud/fonts/", "DejaVu Sans and DejaVu Sans Bold, Latin subsets (fonts, data only)", "2.37",
-     "Bitstream-Vera", "https://dejavu-fonts.github.io/"),
+    ("lib/shroud/fonts/", "Figtree Medium and Figtree Bold, Latin subsets (fonts, data only)", "2.002",
+     "OFL-1.1", "https://github.com/erikdkennedy/figtree"),
     ("third_party/fortify-headers/", "fortify-headers (header-only _FORTIFY_SOURCE for musl, as Alpine Linux ships it; "
      "tag 3.0.2, commit e7c86620bb0c0f8b868d3e4c8dcdebeeffb99631; file hashes in its VENDORED.json)", "3.0.2",
      "0BSD", "https://github.com/jvoisin/fortify-headers"),

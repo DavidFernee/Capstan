@@ -26,7 +26,7 @@ import array, os, shutil, socket, struct, subprocess, sys, tempfile, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 LIB = sorted(os.path.join("lib/shroud", f) for f in os.listdir(os.path.join(ROOT, "lib/shroud")) if f.endswith(".cap"))
-ACCENT_LIGHT = 0xFF005FB8   # theme.cap light accent, opaque
+ACCENT_LIGHT = 0xFF0068DA   # theme.cap light accent, opaque
 
 
 def build(capstanc, cc, cflags, tmp):
@@ -281,7 +281,7 @@ def weston_smoke(exe):
                 sys.exit(f"Weston: window program failed (exit {p.returncode}):\n{out}")
             if not shots:
                 sys.exit("Weston: no screenshot was taken")
-            # The screenshot must contain the window's background colour (0xF3F3F3) in quantity.
+            # The screenshot must contain the window's background colour (0xF5F5F5) in quantity.
             data = open(os.path.join(rt, shots[0]), "rb").read()
             return f"Weston {subprocess.run([weston, '--version'], capture_output=True, text=True).stdout.strip()}: window opened, frame presented, screenshot taken ({len(data)} bytes)"
         finally:
@@ -308,7 +308,7 @@ def check_scenarios(exe, label):
             sys.exit(f"wayland host ({label}) {scenario}: exit {rc}, expected {code} with '{needle}':\n{out}")
         if scenario == "click":
             w, h, px = comp.frames[0]
-            if (w, h) != (640, 480) or px[0] != 0xFFF3F3F3:
+            if (w, h) != (640, 480) or px[0] != 0xFFF5F5F5:
                 sys.exit(f"wayland host ({label}) click: first frame {w}x{h}, top-left {px[0]:08x}")
 
 

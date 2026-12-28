@@ -1,56 +1,72 @@
 // Unit regressions for cumulative frame text/metadata preflight.
+data enum Act { Continue, Value, Field, Action }
+
+impl ActionName<Act> for Act {
+    string name(Act self) {
+        match (self) {
+            case Continue { return "continue"; }
+            case Value { return "value"; }
+            case Field { return "field"; }
+            case Action { return "action"; }
+        }
+    }
+}
+
 string repeat_ascii(int n) {
     List<string> parts = new List<string>();
     for (int i = 0; i < n; i += 1) { parts.push("x"); }
     return join(parts, "");
 }
 
-View nested_view(int depth) {
-    if (depth == 0) { return text(""); }
-    return column().add(nested_view(depth - 1));
+View<Act> nested_view(int depth) {
+    Views<Act> make = views<Act>();
+    if (depth == 0) { return make.text(""); }
+    return make.column().add(nested_view(depth - 1));
 }
 
 int main() {
+    Views<Act> make = views<Act>();
     List<Tainted int> budget = new List<Tainted int>();
     budget.push(0);
     if (!frame_text_budget_add(budget, MAX_FRAME_TEXT_BYTES)) { return 1; }
     if (frame_text_budget_add(budget, 1)) { return 2; }
     if (!frame_text_budget_add(budget, 0)) { return 3; }
 
-    View ordinary = column()
-        .add(text("Capstan"))
-        .add(button("Continue", "continue").label("Continue"));
+    View<Act> ordinary = make.column()
+        .add(make.text("Capstan"))
+        .add(make.button("Continue", Act.Continue).label("Continue"));
     if (!frame_text_budget_valid(ordinary)) { return 4; }
 
     // A single widget may use the full existing per-value text allowance.
     string max_widget = repeat_ascii(MAX_TEXT_BYTES);
-    if (!frame_text_budget_valid(text(max_widget))) { return 5; }
+    if (!frame_text_budget_valid(make.text(max_widget))) { return 5; }
 
     // Per-value text and Tainted field limits are rejected in preflight.
     string oversized = repeat_ascii(MAX_TEXT_BYTES) + "!";
-    if (frame_text_budget_valid(text(oversized))) { return 13; }
-    if (frame_text_budget_valid(text_field("value", taint(oversized), "hint"))) { return 14; }
-    if (frame_text_budget_valid(button(oversized, "action"))) { return 15; }
-    if (frame_text_budget_valid(text_field("value", taint(""), oversized))) { return 16; }
-    if (frame_text_budget_valid(button("ok", "action").label(oversized))) { return 19; }
+    if (frame_text_budget_valid(make.text(oversized))) { return 13; }
+    if (frame_text_budget_valid(make.text_field(Act.Value, taint(oversized), "hint"))) { return 14; }
+    if (frame_text_budget_valid(make.button(oversized, Act.Action))) { return 15; }
+    if (frame_text_budget_valid(make.text_field(Act.Value, taint(""), oversized))) { return 16; }
+    View<Act> labelled = make.button("ok", Act.Action).label(oversized);
+    if (frame_text_budget_valid(labelled)) { return 19; }
 
     // Programmatic initial field values must obey the same limit as user edits.
     string max_field = repeat_ascii(MAX_FIELD_BYTES);
-    if (!frame_text_budget_valid(text_field("field", taint(max_field), "hint"))) { return 17; }
-    if (frame_text_budget_valid(text_field("field", taint(max_field + "!"), "hint"))) { return 18; }
+    if (!frame_text_budget_valid(make.text_field(Act.Field, taint(max_field), "hint"))) { return 17; }
+    if (frame_text_budget_valid(make.text_field(Act.Field, taint(max_field + "!"), "hint"))) { return 18; }
 
     // Two individually valid maximum-size values exactly fill the frame budget.
     string half = repeat_ascii(MAX_TEXT_BYTES);
-    View exact = column().add(text(half)).add(text(half));
+    View<Act> exact = make.column().add(make.text(half)).add(make.text(half));
     if (!frame_text_budget_valid(exact)) { return 6; }
 
     // One additional byte exceeds the aggregate limit.
-    View aggregate = column().add(text(half)).add(text(half)).add(text("x"));
+    View<Act> aggregate = make.column().add(make.text(half)).add(make.text(half)).add(make.text("x"));
     if (frame_text_budget_valid(aggregate)) { return 7; }
 
     // Metadata is included, not just painted text.
     string large = repeat_ascii(MAX_TEXT_BYTES);
-    View metadata = box().key(large).hint(large).label("x");
+    View<Act> metadata = make.box().key(large).hint(large).label("x");
     if (frame_text_budget_valid(metadata)) { return 8; }
 
     if (frame_text_budget_valid(nested_view(MAX_DEPTH + 1))) { return 9; }
@@ -58,16 +74,16 @@ int main() {
     List<Tainted int> view_count = new List<Tainted int>();
     view_count.push(0);
     view_count.push(MAX_VIEWS - 1);
-    if (!preflight_frame_view(text(""), view_count, 0)) { return 10; }
+    if (!preflight_frame_view(make.text(""), view_count, 0)) { return 10; }
 
     List<Tainted int> too_many_views = new List<Tainted int>();
     too_many_views.push(0);
     too_many_views.push(MAX_VIEWS);
-    if (preflight_frame_view(text(""), too_many_views, 0)) { return 11; }
+    if (preflight_frame_view(make.text(""), too_many_views, 0)) { return 11; }
 
-    // View values can share mutable child lists; a cycle must stop at MAX_DEPTH.
-    View cycle_a = column();
-    View cycle_b = column().add(cycle_a);
+    // View<Act> values can share mutable child lists; a cycle must stop at MAX_DEPTH.
+    View<Act> cycle_a = make.column();
+    View<Act> cycle_b = make.column().add(cycle_a);
     cycle_a.add(cycle_b);
     if (frame_text_budget_valid(cycle_a)) { return 12; }
 

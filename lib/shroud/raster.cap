@@ -40,7 +40,8 @@ export struct Pixmap {
 
     void clear(Tainted int color) {
         Tainted int p = premultiply(color);
-        for (int i = 0; i < self.px.len(); i += 1) { self.px[i] = p; }
+        List<Tainted int> px = self.px;
+        for (int i = 0; i < px.len(); i += 1) { px[i] = p; }
     }
 }
 
@@ -49,9 +50,7 @@ export Pixmap new_pixmap(Tainted int w, Tainted int h) {
         println("shroud: pixmap size out of range");
         exit(101);
     }
-    List<Tainted int> px = new List<Tainted int>();
-    for (int i = 0; i < w * h; i += 1) { px.push(0); }
-    return new Pixmap{w: w, h: h, px: px};
+    return new Pixmap{w: w, h: h, px: new List<Tainted int>(w * h, 0)};
 }
 
 // ---- paint -------------------------------------------------------------------------
@@ -129,6 +128,9 @@ export struct Canvas {
 
     Rect clip() { return self.clips[self.clips.len() - 1]; }
 
+    // The pixels a fill may change: the clip, and never beyond the pixmap.
+    Rect drawable() { return self.clip().intersect(rect(0, 0, self.pm.w, self.pm.h)); }
+
     // Clips to r (in FX), rounded outward to whole pixels, within the current clip.
     void push_clip(Rect r) {
         Tainted int x0 = fx_floor(r.x);
@@ -147,6 +149,12 @@ export struct Canvas {
         self.clips.push(rect(left, top, max_in(0, right - left), max_in(0, bottom - top)));
     }
 
+    // Whether nothing in the box from (x0, y0) to (x1, y1), in FX, can reach a pixel of the clip.
+    Tainted bool clipped_away(Tainted int x0, Tainted int y0, Tainted int x1, Tainted int y1) {
+        Rect c = self.clip();
+        return c.w <= 0 || c.h <= 0 || x1 <= c.x * FX || y1 <= c.y * FX || x0 >= c.right() * FX || y0 >= c.bottom() * FX;
+    }
+
     void pop_clip() {
         if (self.clips.len() > 1) {
             if (let _dropped = self.clips.pop()) {}
@@ -154,6 +162,10 @@ export struct Canvas {
     }
 
     void fill_path(Path p, Paint paint, Tainted int rule) {
+        // What lies outside the clip leaves no trace, so it is neither flattened nor recorded: a
+        // long scrolled page costs only what shows. A curve stays in the box of its own points.
+        Rect box = path_points_box(p);
+        if (self.clipped_away(box.x, box.y, box.right(), box.bottom())) { return; }
         // Validate all callers before flatten() can index malformed point streams
         // or allocate unbounded parallel segment arrays.
         int upper_bound = path_flatten_segment_bound(p);
@@ -181,20 +193,42 @@ export struct Canvas {
     // Axis-aligned rectangles are most of an interface, so they have their own path:
     // exact fractional coverage at the edges, no scanline sampling.
     void fill_rect(Rect r, Paint paint) {
+        if (self.clipped_away(r.x, r.y, r.right(), r.bottom())) { return; }
         if (self.recording) {
+            // Only the part near the clip is recorded, so a very tall view that scrolls stays
+            // within the coordinates a command may have.
+            Rect c = self.clip();
+            Rect shown = r.intersect(rect((c.x - 1) * FX, (c.y - 1) * FX, (c.w + 2) * FX, (c.h + 2) * FX));
             DisplayCommand cmd = new DisplayCommand{
-                kind: DISPLAY_RECT, bounds: r, clip: self.clip(),
+                kind: DISPLAY_RECT, bounds: shown, clip: self.clip(),
                 paint: paint, rule: FILL_NONZERO, segments: none, mask_alpha: none, mask_w: 0, mask_h: 0,
                 x: 0, y: 0, coverage: 0, opacity: self.opacity
             };
             display_list_append(self, cmd, 0, 0);
             return;
         }
-        Rect c = self.clip();
+        Rect c = self.drawable();
         Tainted int px0 = max_in(fx_floor(r.x), c.x);
         Tainted int py0 = max_in(fx_floor(r.y), c.y);
         Tainted int px1 = min_in(fx_ceil(r.right()), c.right());
         Tainted int py1 = min_in(fx_ceil(r.bottom()), c.bottom());
+        if (paint.kind == PAINT_SOLID) {
+            // Pixels covered from side to side are alike along a line, and so are laid down as one run.
+            Tainted int in0 = max_in(px0, fx_ceil(r.x));
+            Tainted int in1 = min_in(px1, fx_floor(r.right()));
+            for (Tainted int y = py0; y < py1; y += 1) {
+                Tainted int cov_y = overlap(r.y, r.bottom(), y * FX);
+                Tainted int x = px0;
+                while (x < px1) {
+                    Tainted int to = x + 1;
+                    if (x == in0 && x < in1) { to = in1; }
+                    Tainted int cov = cov_y * overlap(r.x, r.right(), x * FX);
+                    cover_run(self.pm, x, to, y, laid_color(self, paint.color, (cov * 255 + 32768) >> 16));
+                    x = to;
+                }
+            }
+            return;
+        }
         for (Tainted int y = py0; y < py1; y += 1) {
             Tainted int cov_y = overlap(r.y, r.bottom(), y * FX);
             for (Tainted int x = px0; x < px1; x += 1) {
@@ -245,8 +279,7 @@ export struct Canvas {
             }
             // Snapshot cached glyph pixels into frame-owned storage. A later font
             // cache eviction/rebuild must not change an already-recorded frame.
-            List<Tainted int> mask_copy = new List<Tainted int>();
-            for (int i = 0; i < alpha.len(); i += 1) { mask_copy.push(alpha[i]); }
+            List<Tainted int> mask_copy = display_alpha_copy(alpha);
             DisplayCommand cmd = new DisplayCommand{
                 kind: DISPLAY_MASK, bounds: rect(0, 0, 0, 0), clip: c,
                 paint: paint, rule: FILL_NONZERO, segments: none, mask_alpha: mask_copy,
@@ -256,10 +289,32 @@ export struct Canvas {
             display_list_append(self, cmd, alpha.len(), alpha.len() * 8);
             return;
         }
+        c = self.drawable();
         Tainted int x0 = max_in(x, c.x);
         Tainted int x1 = min_in(x + width, c.right());
         Tainted int y0 = max_in(y, c.y);
         Tainted int y1 = min_in(y + height, c.bottom());
+        if (paint.kind == PAINT_SOLID) {
+            // Neighbouring pixels of a letter often have the same alpha, so what that puts down is
+            // worked out again only when it changes.
+            List<Tainted int> px = self.pm.px;
+            Tainted int last = 0;
+            Tainted int src = 0;
+            for (Tainted int yy = y0; yy < y1; yy += 1) {
+                Tainted int row = (yy - y) * width - x;
+                Tainted int line = yy * self.pm.w;
+                for (Tainted int xx = x0; xx < x1; xx += 1) {
+                    Tainted int a = alpha[row + xx];
+                    if (a == 0) { continue; }
+                    if (a != last) {
+                        last = a;
+                        src = laid_color(self, paint.color, a);
+                    }
+                    px[line + xx] = over_premul(src, px[line + xx]);
+                }
+            }
+            return;
+        }
         for (Tainted int yy = y0; yy < y1; yy += 1) {
             Tainted int row = (yy - y) * width;
             for (Tainted int xx = x0; xx < x1; xx += 1) {
@@ -357,8 +412,8 @@ export void display_list_append(Canvas cv, DisplayCommand cmd, Tainted int paylo
 // Capstan Lists are mutable values; copying only DisplayCommand structs would leave
 // path segments and glyph alpha shared with the recorder.
 List<Tainted int> display_alpha_copy(List<Tainted int> source) {
-    List<Tainted int> copy = new List<Tainted int>();
-    for (int i = 0; i < source.len(); i += 1) { copy.push(source[i]); }
+    List<Tainted int> copy = new List<Tainted int>(source.len(), 0);
+    for (int i = 0; i < source.len(); i += 1) { copy[i] = source[i]; }
     return copy;
 }
 
@@ -603,17 +658,44 @@ export bool display_list_valid(DisplayList dl, Pixmap pm) {
 
 // Execute the same immutable commands through the reference integer rasteriser.
 export void execute_display_list(DisplayList dl, Pixmap pm) {
+    require_display_list(dl, pm);
+    // Render into a private surface. Any later allocation/runtime failure can
+    // stop execution without leaving a partially rendered caller-visible frame.
+    Pixmap scratch = new Pixmap{w: pm.w, h: pm.h, px: display_alpha_copy(pm.px)};
+    run_display_list(dl, scratch);
+    // Commit only after every command has completed successfully.
+    for (int pixel = 0; pixel < pm.px.len(); pixel += 1) {
+        pm.px[pixel] = scratch.px[pixel];
+    }
+}
+
+// The same for a whole new frame on a plain background, drawn on `spare`, a surface of the same
+// size that nobody sees. What pm showed is not needed, so no pixel is copied in, and at the end
+// the two change places instead of being copied. As above, pm changes only once every command
+// has completed.
+export void execute_frame(DisplayList dl, Pixmap pm, Pixmap spare, Tainted int background) {
+    require_display_list(dl, pm);
+    if (spare.w != pm.w || spare.h != pm.h || spare.px.len() != pm.px.len()) {
+        println("shroud: the spare surface is not the size of the frame");
+        exit(101);
+    }
+    spare.clear(background);
+    run_display_list(dl, spare);
+    List<Tainted int> finished = spare.px;
+    spare.px = pm.px;
+    pm.px = finished;
+}
+
+void require_display_list(DisplayList dl, Pixmap pm) {
     if (!display_list_valid(dl, pm)) {
         println("shroud: invalid or over-budget display list");
         exit(101);
     }
-    // Render into a private surface. Any later allocation/runtime failure can
-    // stop execution without leaving a partially rendered caller-visible frame.
-    Pixmap scratch = new_pixmap(pm.w, pm.h);
-    for (int pixel = 0; pixel < pm.px.len(); pixel += 1) {
-        scratch.px[pixel] = pm.px[pixel];
-    }
-    Canvas cv = new_canvas(scratch);
+}
+
+// Draws the commands of a display list that has been validated for a surface of pm's size.
+void run_display_list(DisplayList dl, Pixmap pm) {
+    Canvas cv = new_canvas(pm);
     for (int i = 0; i < dl.commands.len(); i += 1) {
         DisplayCommand cmd = dl.commands[i];
         cv.clips = new List<Rect>();
@@ -642,10 +724,6 @@ export void execute_display_list(DisplayList dl, Pixmap pm) {
             exit(101);
         }
     }
-    // Commit only after every command has completed successfully.
-    for (int pixel = 0; pixel < pm.px.len(); pixel += 1) {
-        pm.px[pixel] = scratch.px[pixel];
-    }
 }
 
 // How much of the pixel [p, p + FX) lies in [a, b), in FX.
@@ -666,71 +744,138 @@ Tainted int paint_at(Paint paint, Tainted int x, Tainted int y) {
     return mix_in(paint.color, paint.c1, mul_div(clamp_in(dot, 0, len2), 255, len2));
 }
 
+// What one pixel of `color` puts down when `coverage` of 255 of it is covered, premultiplied.
+Tainted int laid_color(Canvas cv, Tainted int color, Tainted int coverage) {
+    return scale_px(premultiply(color), div255(clamp_in(coverage, 0, 255) * clamp_in(cv.opacity, 0, 255)));
+}
+
+// Lays src, which laid_color() made, on pixels x0 up to x1 of line y. They must be drawable.
+void cover_run(Pixmap pm, Tainted int x0, Tainted int x1, Tainted int y, Tainted int src) {
+    List<Tainted int> px = pm.px;
+    Tainted int to = y * pm.w + x1;
+    Tainted int alpha = ch_a(src);
+    if (alpha == 0) { return; }
+    if (alpha == 255) {
+        for (Tainted int i = y * pm.w + x0; i < to; i += 1) { px[i] = src; }
+        return;
+    }
+    // Pixels that were alike stay alike, and most runs lie on one colour.
+    Tainted int before = -1;
+    Tainted int after = 0;
+    for (Tainted int i = y * pm.w + x0; i < to; i += 1) {
+        Tainted int under = px[i];
+        if (under != before) {
+            before = under;
+            after = over_premul(src, under);
+        }
+        px[i] = after;
+    }
+}
+
+// The same with a colour that covers `coverage` of 255 of each, on lines y0 up to y1.
+void cover_rows(Canvas cv, Tainted int color, Tainted int coverage, Tainted int x0, Tainted int x1, Tainted int y0, Tainted int y1) {
+    if (coverage == 0 || x0 >= x1) { return; }
+    Tainted int src = laid_color(cv, color, coverage);
+    for (Tainted int y = y0; y < y1; y += 1) { cover_run(cv.pm, x0, x1, y, src); }
+}
+
 // ---- scanline fill -----------------------------------------------------------------
 
 export void fill_segments(Canvas cv, Segments s, Paint paint, Tainted int rule) {
     Tainted int n = s.x0.len();
     if (n == 0) { return; }
     // Orient every segment downwards, remembering its winding direction.
-    List<Tainted int> ex0 = new List<Tainted int>();
-    List<Tainted int> ey0 = new List<Tainted int>();
-    List<Tainted int> ex1 = new List<Tainted int>();
-    List<Tainted int> ey1 = new List<Tainted int>();
-    List<int> dir = new List<int>();
+    List<Tainted int> ex0 = new List<Tainted int>(n, 0);
+    List<Tainted int> ey0 = new List<Tainted int>(n, 0);
+    List<Tainted int> ex1 = new List<Tainted int>(n, 0);
+    List<Tainted int> ey1 = new List<Tainted int>(n, 0);
+    List<Tainted int> dir = new List<Tainted int>(n, 1);
     Tainted int minx = UNBOUNDED;
     Tainted int miny = UNBOUNDED;
     Tainted int maxx = -UNBOUNDED;
     Tainted int maxy = -UNBOUNDED;
     for (int i = 0; i < n; i += 1) {
         if (s.y0[i] < s.y1[i]) {
-            ex0.push(s.x0[i]); ey0.push(s.y0[i]); ex1.push(s.x1[i]); ey1.push(s.y1[i]); dir.push(1);
+            ex0[i] = s.x0[i];
+            ey0[i] = s.y0[i];
+            ex1[i] = s.x1[i];
+            ey1[i] = s.y1[i];
         } else {
-            ex0.push(s.x1[i]); ey0.push(s.y1[i]); ex1.push(s.x0[i]); ey1.push(s.y0[i]); dir.push(-1);
+            ex0[i] = s.x1[i];
+            ey0[i] = s.y1[i];
+            ex1[i] = s.x0[i];
+            ey1[i] = s.y0[i];
+            dir[i] = -1;
         }
         minx = min_in(minx, min_in(s.x0[i], s.x1[i]));
         maxx = max_in(maxx, max_in(s.x0[i], s.x1[i]));
         miny = min_in(miny, min_in(s.y0[i], s.y1[i]));
         maxy = max_in(maxy, max_in(s.y0[i], s.y1[i]));
     }
-    Rect c = cv.clip();
+    Rect c = cv.drawable();
     Tainted int px0 = max_in(fx_floor(minx), c.x);
     Tainted int px1 = min_in(fx_ceil(maxx), c.right());
     Tainted int py0 = max_in(fx_floor(miny), c.y);
     Tainted int py1 = min_in(fx_ceil(maxy), c.bottom());
     if (px0 >= px1 || py0 >= py1) { return; }
     Tainted int width = px1 - px0;
-    List<Tainted int> cov = new List<Tainted int>();
-    List<Tainted int> diff = new List<Tainted int>();
-    for (int k = 0; k <= width; k += 1) {
-        cov.push(0);
-        diff.push(0);
-    }
-    List<int> row = new List<int>();                         // segments that touch the current row
-    List<Tainted int> keys = new List<Tainted int>();        // crossings of one sub-scanline
+    List<Tainted int> cov = new List<Tainted int>(width + 1, 0);
+    List<Tainted int> diff = new List<Tainted int>(width + 1, 0);
+    List<Tainted int> row = new List<Tainted int>(n, 0);     // its first `touching`: segments that touch the current row
+    List<Tainted int> keys = new List<Tainted int>(n, 0);    // its first `found`: crossings of one sub-scanline
     Tainted int lo_x = px0 * FX;
     Tainted int hi_x = px1 * FX;
-    for (Tainted int y = py0; y < py1; y += 1) {
+    bool one_color = paint.kind == PAINT_SOLID;
+    // A gradient straight down has one colour along each line.
+    Tainted bool level = one_color || paint.x0 == paint.x1;
+    Tainted int color = paint.color;
+    Tainted int last = 0;                                    // the coverage of the pixels being gathered
+    Tainted int y = py0;
+    while (y < py1) {
         Tainted int top = y * FX;
         Tainted int bot = top + FX;
-        row = new List<int>();
+        Tainted int touching = 0;
+        // Where every side runs straight down through the whole row, its sub-scanlines are all
+        // the same and one stands for them. The rows below are the same too, until a side ends
+        // or another starts: `down` is the first that may differ.
+        Tainted bool upright = true;
+        Tainted int down = py1;
         for (int e = 0; e < n; e += 1) {
-            if (ey0[e] < bot && ey1[e] > top) { row.push(e); }
+            if (ey0[e] >= bot) {
+                down = min_in(down, fx_floor(ey0[e]));
+            } else if (ey1[e] > top) {
+                row[touching] = e;
+                touching += 1;
+                if (ex0[e] != ex1[e] || ey0[e] > top || ey1[e] < bot) { upright = false; }
+                down = min_in(down, fx_floor(ey1[e]));
+            }
         }
-        if (row.len() == 0) { continue; }
-        for (int sub = 0; sub < SUBSAMPLES; sub += 1) {
+        if (touching == 0) {
+            y = max_in(down, y + 1);
+            continue;
+        }
+        if (!upright || !one_color || down <= y) { down = y + 1; }
+        if (level && !one_color) { color = paint_at(paint, px0, y); }
+        Tainted int samples = SUBSAMPLES;
+        if (upright) { samples = 1; }
+        Tainted int weight = SUBSAMPLES / samples;
+        Tainted int found = 0;
+        for (Tainted int sub = 0; sub < samples; sub += 1) {
             Tainted int sy = top + sub * SUB_STEP + SUB_STEP / 2;
-            keys = new List<Tainted int>();
-            for (int r = 0; r < row.len(); r += 1) {
-                int ei = row[r];
+            found = 0;
+            for (Tainted int r = 0; r < touching; r += 1) {
+                Tainted int ei = row[r];
                 if (ey0[ei] <= sy && sy < ey1[ei]) {
-                    Tainted int x = ex0[ei] + mul_div(sy - ey0[ei], ex1[ei] - ex0[ei], ey1[ei] - ey0[ei]);
+                    Tainted int x = ex0[ei];
+                    if (ex1[ei] != x) { x += mul_div(sy - ey0[ei], ex1[ei] - x, ey1[ei] - ey0[ei]); }
                     // Sort key: x in the high bits, direction (0 down-left, 2 up) in the low two.
-                    keys.push(x * 4 + dir[ei] + 1);
+                    keys[found] = x * 4 + dir[ei] + 1;
+                    found += 1;
                 }
             }
-            keys.sort();
+            order_crossings(keys, found);
             Tainted int wind = 0;
-            for (int q = 0; q + 1 < keys.len(); q += 1) {
+            for (Tainted int q = 0; q + 1 < found; q += 1) {
                 wind += (keys[q] & 3) - 1;
                 Tainted bool inside = wind != 0;
                 if (rule == FILL_EVENODD) { inside = (wind & 1) != 0; }
@@ -741,16 +886,62 @@ export void fill_segments(Canvas cv, Segments s, Paint paint, Tainted int rule) 
                 }
             }
         }
+        // Pixels covered alike are gathered from `start` on and laid down together.
         Tainted int run = 0;
-        for (int x2 = 0; x2 < width; x2 += 1) {
+        Tainted int next = 0;
+        Tainted int start = 0;
+        Tainted int x2 = 0;
+        last = 0;
+        while (x2 < width) {
+            Tainted int to = x2 + 1;
+            if (upright && level) {
+                // Only the pixel a side falls in and the one after it can differ from their
+                // neighbours: between them lies a run that is covered alike.
+                while (next < found && fx_floor(clamp_in(keys[next] >> 2, lo_x, hi_x) - lo_x) + 1 < x2) { next += 1; }
+                Tainted int side = width;
+                if (next < found) { side = fx_floor(clamp_in(keys[next] >> 2, lo_x, hi_x) - lo_x); }
+                to = max_in(to, side);
+            }
             run += diff[x2];
-            Tainted int total = cov[x2] + run;
-            if (total > 0) { cv.blend(px0 + x2, y, paint, (min_in(total, FULL_COVER) * 255 + FULL_COVER / 2) / FULL_COVER); }
-            cov[x2] = 0;
-            diff[x2] = 0;
+            Tainted int total = (cov[x2] + run) * weight;
+            if (cov[x2] != 0) { cov[x2] = 0; }
+            if (diff[x2] != 0) { diff[x2] = 0; }
+            Tainted int cover = 0;
+            if (total > 0) { cover = (min_in(total, FULL_COVER) * 255 + FULL_COVER / 2) / FULL_COVER; }
+            if (!level) {
+                cv.blend(px0 + x2, y, paint, cover);
+            } else if (cover != last) {
+                cover_rows(cv, color, last, px0 + start, px0 + x2, y, down);
+                last = cover;
+                start = x2;
+            }
+            x2 = to;
         }
+        if (level) { cover_rows(cv, color, last, px0 + start, px1, y, down); }
         diff[width] = 0;
         cov[width] = 0;
+        y = down;
+    }
+}
+
+// Sorts the first n crossings. There are two or four as a rule; a path made to have many is
+// sorted in n log n steps, so its cost can't be made quadratic (CWE-407).
+void order_crossings(List<Tainted int> keys, Tainted int n) {
+    if (n > 16) {
+        List<Tainted int> many = new List<Tainted int>(n, 0);
+        for (Tainted int i = 0; i < n; i += 1) { many[i] = keys[i]; }
+        many.sort();
+        for (Tainted int i = 0; i < n; i += 1) { keys[i] = many[i]; }
+        return;
+    }
+    for (Tainted int i = 1; i < n; i += 1) {
+        Tainted int v = keys[i];
+        Tainted int j = i;
+        while (j > 0 && keys[j - 1] > v) {
+            keys[j] = keys[j - 1];
+            j -= 1;
+        }
+        keys[j] = v;
     }
 }
 

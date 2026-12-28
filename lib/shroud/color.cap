@@ -55,6 +55,19 @@ export Tainted int over(Tainted int src, Tainted int dst) {
     return (a << 24) | (r << 16) | (g << 8) | b;
 }
 
+// over(), for a src that premultiply() or scale_px() made, two channels at a time: no channel of
+// such a colour is more than its alpha, so no sum passes 255 and none reaches the next channel.
+export Tainted int over_premul(Tainted int src, Tainted int dst) {
+    Tainted int ia = 255 - ch_a(src);
+    if (ia == 0) { return src; }
+    if (ia == 255) { return dst; }
+    Tainted int rb = (dst & 0xFF00FF) * ia + 0x800080;
+    Tainted int ag = ((dst >> 8) & 0xFF00FF) * ia + 0x800080;
+    rb = ((rb + ((rb >> 8) & 0xFF00FF)) >> 8) & 0xFF00FF;
+    ag = (ag + ((ag >> 8) & 0xFF00FF)) & 0xFF00FF00;
+    return src + (rb | ag);
+}
+
 // A premultiplied colour scaled by coverage / 255.
 export Tainted int scale_px(Tainted int p, Tainted int coverage) {
     if (coverage >= 255) { return p; }
@@ -87,7 +100,7 @@ export Tainted int mix_in(Tainted int a, Tainted int b, Tainted int t) {
 // contrast with its background is below 4.5:1 (WCAG 2.2 success criterion 1.4.3).
 
 // sRGB byte to linear light, in millionths (the IEC 61966-2-1 transfer function).
-List<int> srgb_linear_table() {
+export List<int> srgb_linear_table() {
     List<int> t = new List<int>();
     t.push(0); t.push(304); t.push(607); t.push(911); t.push(1214); t.push(1518); t.push(1821); t.push(2125);
     t.push(2428); t.push(2732); t.push(3035); t.push(3347); t.push(3677); t.push(4025); t.push(4391); t.push(4777);
@@ -131,8 +144,10 @@ Tainted int luminance(List<int> lin, Tainted int c) {
 }
 
 // The contrast ratio of two opaque colours, times 100 (450 means 4.5:1).
-export Tainted int contrast_x100(Tainted int fg, Tainted int bg) {
-    List<int> lin = srgb_linear_table();
+export Tainted int contrast_x100(Tainted int fg, Tainted int bg) { return contrast_with(srgb_linear_table(), fg, bg); }
+
+// The same with the table from srgb_linear_table(), for whoever compares many colours.
+export Tainted int contrast_with(List<int> lin, Tainted int fg, Tainted int bg) {
     Tainted int la = luminance(lin, fg) + 50000;
     Tainted int lb = luminance(lin, bg) + 50000;
     if (la < lb) { return (lb * 100) / la; }

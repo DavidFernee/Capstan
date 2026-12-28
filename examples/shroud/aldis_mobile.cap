@@ -4,52 +4,72 @@ struct AldisMobile {
     Tainted draft;
 }
 
-View aldis_mobile_view(AldisMobile m) {
-    View v = column().spacing(12).padding(16).align(ALIGN_START, ALIGN_STRETCH);
-    v.add(text("Aldis").font_size(24).bold());
-    v.add(text("Prototype - no secure session"));
-    v.add(divider());
+// Everything a person can ask of this program. The compiler refuses a button whose action is not
+// one of these, and an update that leaves one out.
+data enum Act { Inbox, Conversation, Identity, Calls, Files, Draft }
+
+impl ActionName<Act> for Act {
+    string name(Act self) {
+        match (self) {
+            case Inbox { return "inbox"; }
+            case Conversation { return "conversation"; }
+            case Identity { return "identity"; }
+            case Calls { return "calls"; }
+            case Files { return "files"; }
+            case Draft { return "draft"; }
+        }
+    }
+}
+
+View<Act> aldis_mobile_view(AldisMobile m) {
+    Views<Act> make = views<Act>();
+    View<Act> v = make.column().spacing(12).padding(16).align(ALIGN_START, ALIGN_STRETCH);
+    v.add(make.text("Aldis").font_size(24).bold());
+    v.add(make.text("Prototype - no secure session"));
+    v.add(make.divider());
     if (m.screen == 0) {
-        v.add(text("Conversations").font_size(20).bold());
-        v.add(button("Emma - Design review", "conversation").key("conversation"));
+        v.add(make.text("Conversations").font_size(20).bold());
+        v.add(make.button("Emma - Design review", Act.Conversation).key("conversation"));
     }
     if (m.screen == 1) {
-        v.add(button("Back", "inbox").key("back"));
-        v.add(text("Emma - sample contact").bold());
-        v.add(text("Identity not verified"));
-        v.add(user_text(taint("The build completed successfully.")));
-        v.add(text_field("draft", m.draft, "Message").key("draft").label("Message"));
-        v.add(text("Sending is unavailable in this prototype."));
+        v.add(make.button("Back", Act.Inbox).key("back"));
+        v.add(make.text("Emma - sample contact").bold());
+        v.add(make.text("Identity not verified"));
+        v.add(make.user_text(taint("The build completed successfully.")));
+        v.add(make.text_field(Act.Draft, m.draft, "Message").key("draft").label("Message"));
+        v.add(make.text("Sending is unavailable in this prototype."));
     }
     if (m.screen == 2) {
-        v.add(text("Identity and devices").font_size(20).bold());
-        v.add(text("No identity or keys configured."));
+        v.add(make.text("Identity and devices").font_size(20).bold());
+        v.add(make.text("No identity or keys configured."));
     }
     if (m.screen == 3) {
-        v.add(text("Calls").font_size(20).bold());
-        v.add(text("Media permissions and transport not connected."));
+        v.add(make.text("Calls").font_size(20).bold());
+        v.add(make.text("Media permissions and transport not connected."));
     }
     if (m.screen == 4) {
-        v.add(text("Files").font_size(20).bold());
-        v.add(text("No transfers. File admission not connected."));
+        v.add(make.text("Files").font_size(20).bold());
+        v.add(make.text("No transfers. File admission not connected."));
     }
-    v.add(spacer());
-    v.add(divider());
-    v.add(row().spacing(4)
-        .add(button("Chats", "inbox").key("nav-chats"))
-        .add(button("ID", "identity").key("nav-id"))
-        .add(button("Calls", "calls").key("nav-calls"))
-        .add(button("Files", "files").key("nav-files")));
+    v.add(make.spacer());
+    v.add(make.divider());
+    v.add(make.row().spacing(4)
+        .add(make.button("Chats", Act.Inbox).key("nav-chats"))
+        .add(make.button("ID", Act.Identity).key("nav-id"))
+        .add(make.button("Calls", Act.Calls).key("nav-calls"))
+        .add(make.button("Files", Act.Files).key("nav-files")));
     return v;
 }
 
-void aldis_mobile_update(AldisMobile m, Msg msg) {
-    if (msg.action == "inbox") { m.screen = 0; }
-    if (msg.action == "conversation") { m.screen = 1; }
-    if (msg.action == "identity") { m.screen = 2; }
-    if (msg.action == "calls") { m.screen = 3; }
-    if (msg.action == "files") { m.screen = 4; }
-    if (msg.action == "draft" && m.screen == 1) { m.draft = msg.text; }
+void aldis_mobile_update(AldisMobile m, Msg<Act> msg) {
+    match (msg.action) {
+        case Inbox { m.screen = 0; }
+        case Conversation { m.screen = 1; }
+        case Identity { m.screen = 2; }
+        case Calls { m.screen = 3; }
+        case Files { m.screen = 4; }
+        case Draft { if (m.screen == 1) { m.draft = msg.text; } }
+    }
 }
 
 int main() {
@@ -58,11 +78,11 @@ int main() {
         // The output directory: the operator's argument, or the start directory (SINK-TYPES-PATHS-V0.1).
         Directory? out = none;
         if (a.len() > 0) { out = host_arg_directory(0, "write,create"); } else { out = host_start_directory("write,create"); }
-        if (let r = dir_read(cwd, "lib/shroud/fonts/DejaVuSans-Latin.ttf", 16777216)) {
-            if (let b = dir_read(cwd, "lib/shroud/fonts/DejaVuSans-Bold-Latin.ttf", 16777216)) {
+        if (let r = dir_read(cwd, "lib/shroud/fonts/Figtree-Medium-Latin.ttf", 16777216)) {
+            if (let b = dir_read(cwd, "lib/shroud/fonts/Figtree-Bold-Latin.ttf", 16777216)) {
                 if (let f = font_load(r)) {
                     if (let fb = font_load(b)) {
-                        Ui ui = new_ui(f, fb, light_theme(), 390, 780, 256);
+                        Ui<Act> ui = new_ui<Act>(f, fb, light_theme(), 390, 780, 256);
                         AldisMobile m = new AldisMobile{screen: 0, draft: taint("")};
                         for (int i = 0; i < 5; i += 1) {
                             m.screen = i;

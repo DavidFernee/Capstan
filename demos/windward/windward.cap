@@ -175,38 +175,53 @@ int key_color(int n) {
     return 0x394781;
 }
 
-View tab(string name, int id, int width, bool on) {
-    View b = button(name,int_to_str(id)).key($"tab-{id}").width(width);
+// Everything a visitor can ask of the guide: one of the two ships, or a page about the one shown.
+data enum Act { Enterprize, AlmaDoepel, Page(int number) }
+
+impl ActionName<Act> for Act {
+    string name(Act self) {
+        match (self) {
+            case Enterprize { return "enterprize"; }
+            case AlmaDoepel { return "alma-doepel"; }
+            case Page(number) { return $"page-{number}"; }
+        }
+    }
+}
+
+View<Act> tab(string name, int id, Act action, int width, bool on) {
+    Views<Act> make = views<Act>();
+    View<Act> b = make.button(name, action).key($"tab-{id}").width(width);
     if (on) { b.accent(); }
     return b;
 }
 
-View guide(int k) {
+View<Act> guide(int k) {
+    Views<Act> make = views<Act>();
     int m = k % 6;
     Plate p = plate(k);
-    View page = column().padding(30).spacing(20).align(ALIGN_START,ALIGN_STRETCH);
-    page.add(row().height(44).spacing(10).align(ALIGN_START,ALIGN_CENTER)
-        .add(text("Windward").font_size(31).bold())
-        .add(text("  /  PORT PHILLIP").foreground(hex_rgb(0x246765)).bold())
-        .add(spacer()).add(tab("Enterprize",6,146,k<6)).add(tab("Alma Doepel",7,146,k>=6)));
-    View nav = row().spacing(8);
+    View<Act> page = make.column().padding(30).spacing(20).align(ALIGN_START,ALIGN_STRETCH);
+    page.add(make.row().height(44).spacing(10).align(ALIGN_START,ALIGN_CENTER)
+        .add(make.text("Windward").font_size(31).bold())
+        .add(make.text("  /  PORT PHILLIP").foreground(hex_rgb(0x246765)).bold())
+        .add(make.spacer()).add(tab("Enterprize",6,Act.Enterprize,146,k<6)).add(tab("Alma Doepel",7,Act.AlmaDoepel,146,k>=6)));
+    View<Act> nav = make.row().spacing(8);
     for (int i = 0; i < 6; i += 1) {
-        nav.add(tab(plate_name(i),i,170,m==i));
+        nav.add(tab(plate_name(i),i,Act.Page(i),170,m==i));
     }
     page.add(nav);
-    View info = column().width(324).spacing(10).align(ALIGN_START,ALIGN_STRETCH);
-    info.add(text(p.title).font_size(29).bold());
-    info.add(text(p.intro).font_size(17));
-    info.add(divider());
+    View<Act> info = make.column().width(324).spacing(10).align(ALIGN_START,ALIGN_STRETCH);
+    info.add(make.text(p.title).font_size(29).bold());
+    info.add(make.text(p.intro).font_size(17));
+    info.add(make.divider());
     for (int j = 0; j < 3; j += 1) {
-        info.add(text($"0{j+1}   " + p.names[j]).bold().font_size(17).foreground(hex_rgb(key_color(j+1))));
-        info.add(text(p.notes[j]).font_size(16));
+        info.add(make.text($"0{j+1}   " + p.names[j]).bold().font_size(17).foreground(hex_rgb(key_color(j+1))));
+        info.add(make.text(p.notes[j]).font_size(16));
     }
-    page.add(row().spacing(26).align(ALIGN_START,ALIGN_CENTER)
-        .add(box().width(710).height(480).label("Schooner in profile, bow left")).add(info));
+    page.add(make.row().spacing(26).align(ALIGN_START,ALIGN_CENTER)
+        .add(make.box().width(710).height(480).label("Schooner in profile, bow left")).add(info));
     string note = "Illustrative sail plan   /   Selected sails shown. Square yards are turned towards the viewer.";
     if (m >= 4) { note = "Schematic rigging   /   Line positions are illustrative. Consult the ship's own rigging plan for exact leads."; }
-    page.add(text(note).font_size(15).foreground(hex_rgb(0x246765)));
+    page.add(make.text(note).font_size(15).foreground(hex_rgb(0x246765)));
     return page;
 }
 
@@ -379,16 +394,16 @@ void rig(Canvas c, Font f, int k) {
     }
 }
 
-int selected(int k, string action) {
-    if (action == "6") { return k % 6; }
-    if (action == "7") { return 6 + k % 6; }
-    for (int i = 0; i < 6; i += 1) {
-        if (action == int_to_str(i)) { return (k/6)*6+i; }
+int selected(int k, Act action) {
+    match (action) {
+        case Enterprize { return k % 6; }
+        case AlmaDoepel { return 6 + k % 6; }
+        case Page(number) { return (k / 6) * 6 + number; }
     }
-    return k;
 }
+
 // Exercise the same keyed controls as the window before exporting the guide.
-bool check_controls(Ui ui) {
+bool check_controls(Ui<Act> ui) {
     int k = 0;
     for (int i = 1; i <= 14; i += 1) {
         int target = i % 6;
@@ -402,9 +417,9 @@ bool check_controls(Ui ui) {
             if (let n = find_laid(root,$"tab-{target}")) {
                 Tainted int x = n.frame.x + n.frame.w/2;
                 Tainted int y = n.frame.y + n.frame.h/2;
-                List<Msg> moved = ui.handle(pointer_event(EV_POINTER_MOVE,x,y,t+5));
-                List<Msg> down = ui.handle(pointer_event(EV_POINTER_DOWN,x,y,t+10));
-                List<Msg> up = ui.handle(pointer_event(EV_POINTER_UP,x,y,t+90));
+                List<Msg<Act>> moved = ui.handle(pointer_event(EV_POINTER_MOVE,x,y,t+5));
+                List<Msg<Act>> down = ui.handle(pointer_event(EV_POINTER_DOWN,x,y,t+10));
+                List<Msg<Act>> up = ui.handle(pointer_event(EV_POINTER_UP,x,y,t+90));
                 if (moved.len() != 0 || down.len() != 0 || up.len() != 1) { return false; }
                 k = selected(k,up[0].action);
                 if (k != expected) { return false; }
@@ -415,8 +430,9 @@ bool check_controls(Ui ui) {
 }
 
 int show_guide(WaylandWindow w, Font f, Font bold) {
+    Views<Act> make = views<Act>();
     if (!wayland_open(w, "Windward", "dev.capstan.windward", 1120, 714)) { return 1; }
-    Ui ui = new_ui(f,bold,sea_theme(),w.width,w.height,256);
+    Ui<Act> ui = new_ui<Act>(f,bold,sea_theme(),w.width,w.height,256);
     int k = 0;
     bool dirty = true;
     while (!w.closed && w.error == 0) {
@@ -427,7 +443,7 @@ int show_guide(WaylandWindow w, Font f, Font bold) {
         }
         if (dirty) {
             if (w.width < 1120 || w.height < 714) {
-                ui.render(column().padding(16).add(text("Enlarge to 1120 x 714 to see the sail plan.")),wayland_now(w));
+                ui.render(make.column().padding(16).add(make.text("Enlarge to 1120 x 714 to see the sail plan.")),wayland_now(w));
             } else {
                 ui.render(guide(k),wayland_now(w));
                 rig(new_canvas(ui.pixmap),bold,k);
@@ -436,7 +452,7 @@ int show_guide(WaylandWindow w, Font f, Font bold) {
         }
         List<Event> events = wayland_poll(w,16);
         for (int i = 0; i < events.len(); i += 1) {
-            List<Msg> msgs = ui.handle(events[i]);
+            List<Msg<Act>> msgs = ui.handle(events[i]);
             for (int j = 0; j < msgs.len(); j += 1) { k = selected(k,msgs[j].action); }
             dirty = true;
         }
@@ -450,15 +466,15 @@ int main() {
     if (let cwd = host_start_directory("read")) {
         Font? regular = none;
         Font? bold = none;
-        if (let r = dir_read(cwd,"lib/shroud/fonts/DejaVuSans-Latin.ttf",16777216)) { regular = font_load(r); }
-        if (let b = dir_read(cwd,"lib/shroud/fonts/DejaVuSans-Bold-Latin.ttf",16777216)) { bold = font_load(b); }
+        if (let r = dir_read(cwd,"lib/shroud/fonts/Figtree-Medium-Latin.ttf",16777216)) { regular = font_load(r); }
+        if (let b = dir_read(cwd,"lib/shroud/fonts/Figtree-Bold-Latin.ttf",16777216)) { bold = font_load(b); }
         if (let f = regular) {
             if (let fb = bold) {
                 List<Tainted> a = args(1,4096,4096);
                 if (a.len() == 1) {
                     if (let out = host_arg_directory(0,"write,create")) {
-                        Ui ui = new_ui(f,fb,sea_theme(),1120,714,256);
-                        if (!check_controls(new_ui(f,fb,sea_theme(),1120,714,256))) {
+                        Ui<Act> ui = new_ui<Act>(f,fb,sea_theme(),1120,714,256);
+                        if (!check_controls(new_ui<Act>(f,fb,sea_theme(),1120,714,256))) {
                             println("Control check failed.");
                             return 1;
                         }

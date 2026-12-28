@@ -1,19 +1,19 @@
 // Shroud: views.
 //
 // An interface is described as a value, rebuilt from the application's state each
-// time it changes, as in SwiftUI, Flutter and Elm. Views are built with functions and
-// refined with modifiers, which can be chained:
+// time it changes, as in SwiftUI, Flutter and Elm. Views are made by a Views<M>, where M is
+// the program's own list of actions, and refined with modifiers, which can be chained:
 //
-//     column().spacing(12)
-//         .add(text("Patients").font_size(20).bold())
-//         .add(text_field("search", model.query, "Search").grow(1))
-//         .add(button("Admit", "admit").accent())
+//     Views<Act> make = views<Act>();
+//     make.column().spacing(12)
+//         .add(make.text("Patients").font_size(20).bold())
+//         .add(make.text_field(Act.Search, model.query, "Search").grow(1))
+//         .add(make.button("Admit", Act.Admit).accent())
 //
 // Widgets never call back into the application. Instead an interaction produces a
-// message (Msg) naming an action, and the application's update code decides what it
-// means. Until Capstan has generics (v0.5), an action is a string and the payload an
-// int or untrusted text; with generics, View<M> will carry the application's own
-// message type, checked by the compiler.
+// message (Msg<M>) holding one of those actions, and the application's update code decides
+// what it means with a `match`, which the compiler refuses if an action is left out. A
+// misspelled action, or one of another program, doesn't compile either.
 //
 // Every text a user types arrives as Tainted, so the compiler makes the application
 // validate it before it can be used as trusted data. No other toolkit does this.
@@ -50,13 +50,17 @@ export const int STYLE_DANGER = 3;
 export const int NO_COLOR = -1;
 export const int AUTO = -1;
 
-export struct View {
+export struct View<M> {
     int kind;
     string text;            // trusted text: labels, captions
     Tainted value;          // untrusted text: what a user typed
     bool has_value;         // text shows `value`, not `text`
-    List<View> kids;
-    string action;                  // the message this view sends
+    List<View<M>> kids;
+    List<fn(int) -> View<M>> row_maker;   // a long list: how to make a row, called for those that show
+    int row_count;
+    int row_height;
+    M? action;                      // what this view asks the program to do, if anything
+    string action_name;             // its name, to notice when it changes (see guarded())
     Tainted int num;                // checkbox/switch/radio state (0/1), slider and progress value
     Tainted int lo;
     Tainted int hi;
@@ -64,7 +68,6 @@ export struct View {
     string key;             // identity across rebuilds; "" means its position
     string label;           // accessible name, if different from `text`
     string hint;            // placeholder in a text field; accessible description
-    bool secure;            // a password field: shown as dots, never copied, never read aloud
     Tainted bool disabled;
     bool guard;             // ignore activation just after appearing or moving (CWE-1021)
     int style;
@@ -93,177 +96,177 @@ export struct View {
     Tainted int lines;              // most lines a text shows; AUTO for no limit
 
     // ---- composition ----
-    View add(View child) {
+    View<M> add(View<M> child) {
         self.kids.push(child);
         return self;
     }
 
-    View add_all(List<View> children) {
+    View<M> add_all(List<View<M>> children) {
         for (int i = 0; i < children.len(); i += 1) { self.kids.push(children[i]); }
         return self;
     }
 
     // ---- identity and accessibility ----
-    View key(string k) {
+    View<M> key(string k) {
         self.key = k;
         return self;
     }
 
-    View label(string name) {
+    View<M> label(string name) {
         self.label = name;
         return self;
     }
 
-    View hint(string h) {
+    View<M> hint(string h) {
         self.hint = h;
         return self;
     }
 
-    View disabled(Tainted bool d) {
+    View<M> disabled(Tainted bool d) {
         self.disabled = d;
         return self;
     }
 
     // Ignores clicks and key presses for a moment after the control appears or moves,
     // so a user cannot be tricked into activating it (clickjacking, CWE-1021).
-    View guarded() {
+    View<M> guarded() {
         self.guard = true;
         return self;
     }
 
     // ---- layout ----
-    View padding(Tainted int all) {
+    View<M> padding(Tainted int all) {
         self.pad = insets_all(all);
         return self;
     }
 
-    View padding_xy(Tainted int x, Tainted int y) {
+    View<M> padding_xy(Tainted int x, Tainted int y) {
         self.pad = insets_xy(x, y);
         return self;
     }
 
-    View padding_each(Tainted int left, Tainted int top, Tainted int right, Tainted int bottom) {
+    View<M> padding_each(Tainted int left, Tainted int top, Tainted int right, Tainted int bottom) {
         self.pad = new Insets{left: left, top: top, right: right, bottom: bottom};
         return self;
     }
 
-    View spacing(Tainted int s) {
+    View<M> spacing(Tainted int s) {
         self.spacing = s;
         return self;
     }
 
-    View align(Tainted int main, Tainted int cross) {
+    View<M> align(Tainted int main, Tainted int cross) {
         self.main_align = main;
         self.cross_align = cross;
         return self;
     }
 
-    View align_self(Tainted int a) {
+    View<M> align_self(Tainted int a) {
         self.self_align = a;
         return self;
     }
 
-    View frame(Tainted int w, Tainted int h) {
+    View<M> frame(Tainted int w, Tainted int h) {
         self.width = w;
         self.height = h;
         return self;
     }
 
-    View width(Tainted int w) {
+    View<M> width(Tainted int w) {
         self.width = w;
         return self;
     }
 
-    View height(Tainted int h) {
+    View<M> height(Tainted int h) {
         self.height = h;
         return self;
     }
 
-    View min_width(Tainted int w) {
+    View<M> min_width(Tainted int w) {
         self.min_w = w;
         return self;
     }
 
-    View max_width(Tainted int w) {
+    View<M> max_width(Tainted int w) {
         self.max_w = w;
         return self;
     }
 
-    View min_height(Tainted int h) {
+    View<M> min_height(Tainted int h) {
         self.min_h = h;
         return self;
     }
 
-    View max_height(Tainted int h) {
+    View<M> max_height(Tainted int h) {
         self.max_h = h;
         return self;
     }
 
-    View grow(Tainted int g) {
+    View<M> grow(Tainted int g) {
         self.grow = g;
         return self;
     }
 
     // ---- appearance ----
-    View background(Tainted int color) {
+    View<M> background(Tainted int color) {
         self.bg = color;
         return self;
     }
 
-    View foreground(Tainted int color) {
+    View<M> foreground(Tainted int color) {
         self.fg = color;
         return self;
     }
 
-    View corner_radius(Tainted int r) {
+    View<M> corner_radius(Tainted int r) {
         self.radius = r;
         return self;
     }
 
-    View border(Tainted int w, Tainted int color) {
+    View<M> border(Tainted int w, Tainted int color) {
         self.border = w;
         self.border_color = color;
         return self;
     }
 
-    View font_size(Tainted int s) {
+    View<M> font_size(Tainted int s) {
         self.font_size = s;
         return self;
     }
 
-    View bold() {
+    View<M> bold() {
         self.bold = true;
         return self;
     }
 
-    View text_align(Tainted int a) {
+    View<M> text_align(Tainted int a) {
         self.text_align = a;
         return self;
     }
 
-    View max_lines(Tainted int n) {
+    View<M> max_lines(Tainted int n) {
         self.lines = n;
         return self;
     }
 
-    View accent() {
+    View<M> accent() {
         self.style = STYLE_ACCENT;
         return self;
     }
 
-    View subtle() {
+    View<M> subtle() {
         self.style = STYLE_SUBTLE;
         return self;
     }
 
     // A destructive action: drawn in the danger colour, and guarded against clickjacking.
-    View danger() {
+    View<M> danger() {
         self.style = STYLE_DANGER;
         self.guard = true;
         return self;
     }
 
-    View range(Tainted int lo, Tainted int hi, Tainted int step) {
+    View<M> range(Tainted int lo, Tainted int hi, Tainted int step) {
         self.lo = lo;
         self.hi = hi;
         self.step = step;
@@ -279,131 +282,177 @@ export struct View {
     }
 }
 
-View make_view(int kind) {
-    return new View{kind: kind, text: "", value: taint(""), has_value: false, kids: new List<View>(), action: "", num: 0, lo: 0, hi: 100, step: 1, key: "", label: "", hint: "", secure: false, disabled: false, guard: false, style: STYLE_STANDARD, pad: insets_all(0), spacing: 0, main_align: ALIGN_START, cross_align: ALIGN_START, self_align: AUTO, width: AUTO, height: AUTO, min_w: AUTO, max_w: AUTO, min_h: AUTO, max_h: AUTO, grow: 0, bg: NO_COLOR, fg: NO_COLOR, radius: AUTO, border: AUTO, border_color: NO_COLOR, font_size: AUTO, bold: false, text_align: ALIGN_START, lines: AUTO};
+View<M> make_view<M>(int kind) {
+    return new View<M>{kind: kind, text: "", value: taint(""), has_value: false, kids: new List<View<M>>(), row_maker: new List<fn(int) -> View<M>>(), row_count: 0, row_height: 0, action: none, action_name: "", num: 0, lo: 0, hi: 100, step: 1, key: "", label: "", hint: "", disabled: false, guard: false, style: STYLE_STANDARD, pad: insets_all(0), spacing: 0, main_align: ALIGN_START, cross_align: ALIGN_START, self_align: AUTO, width: AUTO, height: AUTO, min_w: AUTO, max_w: AUTO, min_h: AUTO, max_h: AUTO, grow: 0, bg: NO_COLOR, fg: NO_COLOR, radius: AUTO, border: AUTO, border_color: NO_COLOR, font_size: AUTO, bold: false, text_align: ALIGN_START, lines: AUTO};
 }
 
 // ---- views -----------------------------------------------------------------------------
 
-export View text(string s) {
-    View v = make_view(K_TEXT);
-    v.text = s;
-    return v;
+// A program lists its own actions as an enum, and names each of them:
+//
+//     data enum Act { Search, Admit }
+//     impl ActionName<Act> for Act {
+//         string name(Act self) {
+//             match (self) {
+//                 case Search { return "search"; }
+//                 case Admit { return "admit"; }
+//             }
+//         }
+//     }
+//
+// The name is never shown. Shroud compares it to notice that a guarded control now does
+// something else, so two actions must not share one. `data` says that an action is a value to
+// pass about, not a result that must be read at once. An action may carry a number of the
+// program's own, such as Open(int row), whose name should then hold it.
+export interface ActionName<M> { string name(M self); }
+
+// The actions of a program that only shows things and has no controls: views<NoAction>().
+export data enum NoAction { Nothing }
+
+impl ActionName<NoAction> for NoAction {
+    string name(NoAction self) { return "nothing"; }
 }
 
-// Text that came from outside the program. Characters that would disguise it are
-// shown as a visible mark (see text.cap).
-export View user_text(Tainted s) {
-    View v = make_view(K_TEXT);
-    v.value = s;
-    v.has_value = true;
-    return v;
-}
-
-export View button(string title, string action) {
-    View v = make_view(K_BUTTON);
-    v.text = title;
+// A view that asks the program to do `action`.
+View<M> acting_view<M: ActionName<M>>(int kind, M action) {
+    View<M> v = make_view<M>(kind);
     v.action = action;
-    v.pad = insets_xy(12, 5);
-    v.text_align = ALIGN_CENTER;
+    v.action_name = action.name();
     return v;
 }
 
-export View row() {
-    View v = make_view(K_ROW);
-    v.cross_align = ALIGN_CENTER;
-    return v;
+// Makes the views of one program, whose actions are of type M. The compiler then checks every
+// action: one that is misspelled, or of another program, is an error where the view is made.
+export struct Views<M: ActionName<M>> {
+    View<M> text(string s) {
+        View<M> v = make_view<M>(K_TEXT);
+        v.text = s;
+        return v;
+    }
+
+    // Text that came from outside the program. Characters that would disguise it are
+    // shown as a visible mark (see text.cap).
+    View<M> user_text(Tainted s) {
+        View<M> v = make_view<M>(K_TEXT);
+        v.value = s;
+        v.has_value = true;
+        return v;
+    }
+
+    View<M> button(string title, M action) {
+        View<M> v = acting_view(K_BUTTON, action);
+        v.text = title;
+        v.pad = insets_xy(12, 5);
+        v.text_align = ALIGN_CENTER;
+        return v;
+    }
+
+    View<M> row() {
+        View<M> v = make_view<M>(K_ROW);
+        v.cross_align = ALIGN_CENTER;
+        return v;
+    }
+
+    View<M> column() { return make_view<M>(K_COLUMN); }
+
+    // Children drawn on top of one another, the last on top.
+    View<M> stack() { return make_view<M>(K_STACK); }
+
+    View<M> spacer() {
+        View<M> v = make_view<M>(K_SPACER);
+        v.grow = 1;
+        return v;
+    }
+
+    View<M> checkbox(string title, Tainted bool checked, M action) {
+        View<M> v = acting_view(K_CHECKBOX, action);
+        v.text = title;
+        if (checked) { v.num = 1; }
+        return v;
+    }
+
+    View<M> radio(string title, Tainted bool selected, M action, Tainted int value) {
+        View<M> v = acting_view(K_RADIO, action);
+        v.text = title;
+        v.lo = value;
+        if (selected) { v.num = 1; }
+        return v;
+    }
+
+    View<M> toggle_switch(string title, Tainted bool on, M action) {
+        View<M> v = acting_view(K_SWITCH, action);
+        v.text = title;
+        if (on) { v.num = 1; }
+        return v;
+    }
+
+    // A single-line text field. `action` is sent with the new text whenever it changes,
+    // and with value 1 when the user presses Enter.
+    View<M> text_field(M action, Tainted current, string placeholder) {
+        View<M> v = acting_view(K_TEXT_FIELD, action);
+        v.value = current;
+        v.has_value = true;
+        v.hint = placeholder;
+        v.pad = insets_xy(10, 0);
+        return v;
+    }
+
+    View<M> slider(Tainted int value, Tainted int lo, Tainted int hi, M action) {
+        View<M> v = acting_view(K_SLIDER, action);
+        v.num = clamp_in(value, lo, hi);
+        v.lo = lo;
+        v.hi = hi;
+        return v;
+    }
+
+    View<M> progress_bar(Tainted int value, Tainted int lo, Tainted int hi) {
+        View<M> v = make_view<M>(K_PROGRESS);
+        v.num = clamp_in(value, lo, hi);
+        v.lo = lo;
+        v.hi = hi;
+        return v;
+    }
+
+    View<M> divider() { return make_view<M>(K_DIVIDER); }
+
+    // A plain rectangle: a colour swatch, a card, a background.
+    View<M> box() { return make_view<M>(K_BOX); }
+
+    // Shows its child at full height and scrolls it vertically.
+    View<M> scroll(View<M> child) {
+        View<M> v = make_view<M>(K_SCROLL);
+        v.kids.push(child);
+        return v;
+    }
+
+    // Scrolls `count` rows, each `height` dp high. row(i) makes row i, and is asked only for the
+    // rows that show and one on each side, so a list of thousands costs what a screenful does.
+    // Give what a row holds a key() made from its own identity, such as a record's number.
+    View<M> long_list(int count, int height, fn(int) -> View<M> row) {
+        if (count < 0 || count > MAX_LIST_ROWS || height < 1 || height > MAX_ROW_HEIGHT) {
+            println("shroud: a long list has too many rows, or rows of no sensible height");
+            exit(101);
+        }
+        View<M> v = make_view<M>(K_SCROLL);
+        v.row_maker.push(row);
+        v.row_count = count;
+        v.row_height = height;
+        return v;
+    }
 }
 
-export View column() { return make_view(K_COLUMN); }
+// The most rows a long list may have, and the tallest they may be, in dp.
+export const int MAX_LIST_ROWS = 1000000;
+const int MAX_ROW_HEIGHT = 16384;
 
-// Children drawn on top of one another, the last on top.
-export View stack() { return make_view(K_STACK); }
-
-export View spacer() {
-    View v = make_view(K_SPACER);
-    v.grow = 1;
-    return v;
-}
-
-export View checkbox(string title, Tainted bool checked, string action) {
-    View v = make_view(K_CHECKBOX);
-    v.text = title;
-    v.action = action;
-    if (checked) { v.num = 1; }
-    return v;
-}
-
-export View radio(string title, Tainted bool selected, string action, Tainted int value) {
-    View v = make_view(K_RADIO);
-    v.text = title;
-    v.action = action;
-    v.lo = value;
-    if (selected) { v.num = 1; }
-    return v;
-}
-
-export View toggle_switch(string title, Tainted bool on, string action) {
-    View v = make_view(K_SWITCH);
-    v.text = title;
-    v.action = action;
-    if (on) { v.num = 1; }
-    return v;
-}
-
-// A single-line text field. `action` is sent with the new text whenever it changes,
-// and with value 1 when the user presses Enter.
-export View text_field(string action, Tainted current, string placeholder) {
-    View v = make_view(K_TEXT_FIELD);
-    v.action = action;
-    v.value = current;
-    v.has_value = true;
-    v.hint = placeholder;
-    v.pad = insets_xy(10, 0);
-    return v;
-}
-
-// A password field: dots on screen, no copying, and screen readers announce only its length.
-export View password_field(string action, Tainted current, string placeholder) {
-    View v = text_field(action, current, placeholder);
-    v.secure = true;
-    return v;
-}
-
-export View slider(Tainted int value, Tainted int lo, Tainted int hi, string action) {
-    View v = make_view(K_SLIDER);
-    v.num = clamp_in(value, lo, hi);
-    v.lo = lo;
-    v.hi = hi;
-    v.action = action;
-    return v;
-}
-
-export View progress_bar(Tainted int value, Tainted int lo, Tainted int hi) {
-    View v = make_view(K_PROGRESS);
-    v.num = clamp_in(value, lo, hi);
-    v.lo = lo;
-    v.hi = hi;
-    return v;
-}
-
-export View divider() { return make_view(K_DIVIDER); }
-
-// A plain rectangle: a colour swatch, a card, a background.
-export View box() { return make_view(K_BOX); }
-
-// Shows its child at full height and scrolls it vertically.
-export View scroll(View child) {
-    View v = make_view(K_SCROLL);
-    v.kids.push(child);
-    return v;
-}
+// The maker of views for the actions M: `Views<Act> make = views<Act>();`.
+export Views<M> views<M: ActionName<M>>() { return new Views<M>{}; }
 
 // ---- messages ------------------------------------------------------------------------
 
 // What an interaction asks the application to do.
-export struct Msg {
-    string action;
+export struct Msg<M> {
+    M action;
     Tainted int value;
     Tainted text;
 }

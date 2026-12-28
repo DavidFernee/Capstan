@@ -227,8 +227,17 @@ export Tainted int draw_glyphs(Canvas cv, Font f, Tainted int size, List<Tainted
     Tainted int pen = x;
     Tainted int by = fx_round(baseline);
     Paint paint = solid(color);
+    // A line far above or below what shows is only measured. No letter of a sound font reaches
+    // four times its size from its line, and glyph_mask() refuses larger ones.
+    Rect c = cv.clip();
+    Tainted int reach = 4 * fx_ceil(size) + 64;
+    Tainted bool unseen = by + reach < c.y || by - reach > c.bottom();
     for (Tainted int i = from; i < to; i += 1) {
         Tainted int g = glyph_for(f, cps[i]);
+        if (unseen) {
+            pen += glyph_advance(f, g, size);
+            continue;
+        }
         Tainted int phase = (pen & 255) >> 6;
         GlyphMask m = glyph_mask(f, g, size, phase);
         Tainted int gx = (pen >> 8) + m.left;

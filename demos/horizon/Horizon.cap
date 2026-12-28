@@ -57,28 +57,45 @@ Theme sea_theme() {
     return t;
 }
 
-View guide(int k, int angle) {
+// Everything a visitor can ask of the guide.
+data enum Act { Sail(int number), TurnLeft, TurnRight, Broadside, Bow, Reset }
+
+impl ActionName<Act> for Act {
+    string name(Act self) {
+        match (self) {
+            case Sail(number) { return $"sail-{number}"; }
+            case TurnLeft { return "left"; }
+            case TurnRight { return "right"; }
+            case Broadside { return "side"; }
+            case Bow { return "bow"; }
+            case Reset { return "reset"; }
+        }
+    }
+}
+
+View<Act> guide(int k, int angle) {
+    Views<Act> make = views<Act>();
     int teal = hex_rgb(0x90CFD6);
-    View page = column().padding(30).spacing(20).align(ALIGN_START, ALIGN_STRETCH);
-    page.add(row().height(44).align(ALIGN_BETWEEN, ALIGN_CENTER)
-        .add(text("Windward").font_size(34).bold())
-        .add(text("KEEL    /    TOPSAIL SCHOONER     •     HORIZON").foreground(teal).bold()));
-    View nav = row().spacing(8);
+    View<Act> page = make.column().padding(30).spacing(20).align(ALIGN_START, ALIGN_STRETCH);
+    page.add(make.row().height(44).align(ALIGN_BETWEEN, ALIGN_CENTER)
+        .add(make.text("Windward").font_size(34).bold())
+        .add(make.text("KEEL    /    TOPSAIL SCHOONER     •     HORIZON").foreground(teal).bold()));
+    View<Act> nav = make.row().spacing(8);
     for (int i = 0; i < 6; i += 1) {
-        View b = button(sail_name(i), int_to_str(i)).key($"sail-{i}").width(170);
+        View<Act> b = make.button(sail_name(i), Act.Sail(i)).key($"sail-{i}").width(170);
         if (k == i) { b.accent(); }
         nav.add(b);
     }
     page.add(nav);
-    View info = column().width(312).spacing(15).align(ALIGN_START, ALIGN_STRETCH);
-    info.add(text($"0{k+1}    /    " + sail_type(k)).font_size(14).bold().foreground(hex_rgb(0xFFAE6A)));
-    info.add(text(sail_name(k)).font_size(32).bold());
-    info.add(text(sail_body(k)).font_size(18));
-    info.add(divider());
-    info.add(text("ON DECK").font_size(14).bold().foreground(teal));
-    info.add(text(sail_tip(k)).font_size(17));
-    page.add(row().spacing(28).add(box().width(720).height(500).label("Rotatable three-dimensional schooner")).add(info));
-    page.add(row().spacing(10).align(ALIGN_START,ALIGN_CENTER).add(button("Turn left","left").key("left")).add(button("Turn right","right").key("right")).add(button("Broadside","side").key("side")).add(button("Bow","bow").key("bow")).add(button("Reset","reset").key("reset")).add(spacer()).add(text($"ORBIT   {angle*225/10}.{angle*225%10} deg").bold().foreground(teal)));
+    View<Act> info = make.column().width(312).spacing(15).align(ALIGN_START, ALIGN_STRETCH);
+    info.add(make.text($"0{k+1}    /    " + sail_type(k)).font_size(14).bold().foreground(hex_rgb(0xFFAE6A)));
+    info.add(make.text(sail_name(k)).font_size(32).bold());
+    info.add(make.text(sail_body(k)).font_size(18));
+    info.add(make.divider());
+    info.add(make.text("ON DECK").font_size(14).bold().foreground(teal));
+    info.add(make.text(sail_tip(k)).font_size(17));
+    page.add(make.row().spacing(28).add(make.box().width(720).height(500).label("Rotatable three-dimensional schooner")).add(info));
+    page.add(make.row().spacing(10).align(ALIGN_START,ALIGN_CENTER).add(make.button("Turn left",Act.TurnLeft).key("left")).add(make.button("Turn right",Act.TurnRight).key("right")).add(make.button("Broadside",Act.Broadside).key("side")).add(make.button("Bow",Act.Bow).key("bow")).add(make.button("Reset",Act.Reset).key("reset")).add(make.spacer()).add(make.text($"ORBIT   {angle*225/10}.{angle*225%10} deg").bold().foreground(teal)));
     return page;
 }
 
@@ -560,23 +577,27 @@ Pixmap draw_ship(Vessel v,Pixmap sky,Pixmap target,int k,int angle) {
     }
     return pm;
 }
-int turn(int angle,string action) {
-    if (action=="left") { return (angle+15)%16; }
-    if (action=="right") { return (angle+1)%16; }
-    if (action=="bow") { return 4; }
-    if (action=="side") { return 0; }
-    if (action=="reset") { return 1; }
-    return angle;
-}
-int selected(int k, string action) {
-    for (int i = 0; i < 6; i += 1) {
-        if (action == int_to_str(i)) { return i; }
+// The angle and the sail after an action.
+int turn(int angle, Act action) {
+    match (action) {
+        case Sail(_number) { return angle; }
+        case TurnLeft { return (angle + 15) % 16; }
+        case TurnRight { return (angle + 1) % 16; }
+        case Broadside { return 0; }
+        case Bow { return 4; }
+        case Reset { return 1; }
     }
-    return k;
+}
+
+int selected(int k, Act action) {
+    match (action) {
+        case Sail(number) { return number; }
+        else { return k; }
+    }
 }
 
 // Exercise the same keyed controls as the window before exporting the guide.
-bool check_controls(Ui ui) {
+bool check_controls(Ui<Act> ui) {
     int angle = 1; int k = 0;
     for (int i = 1; i <= 12; i += 1) {
         int target = i % 6;
@@ -595,9 +616,9 @@ bool check_controls(Ui ui) {
             if (let n = find_laid(root,id)) {
                 int x = own(n.frame.x + n.frame.w/2);
                 int y = own(n.frame.y + n.frame.h/2);
-                List<Msg> moved = ui.handle(pointer_event(EV_POINTER_MOVE,x,y,t+5));
-                List<Msg> down = ui.handle(pointer_event(EV_POINTER_DOWN,x,y,t+10));
-                List<Msg> up = ui.handle(pointer_event(EV_POINTER_UP,x,y,t+90));
+                List<Msg<Act>> moved = ui.handle(pointer_event(EV_POINTER_MOVE,x,y,t+5));
+                List<Msg<Act>> down = ui.handle(pointer_event(EV_POINTER_DOWN,x,y,t+10));
+                List<Msg<Act>> up = ui.handle(pointer_event(EV_POINTER_UP,x,y,t+90));
                 if (moved.len() != 0 || down.len() != 0 || up.len() != 1) { return false; }
                 k = selected(k,up[0].action);
                 angle = turn(angle,up[0].action);
@@ -609,8 +630,9 @@ bool check_controls(Ui ui) {
 }
 
 int show_guide(Vessel v, Pixmap sky, WaylandWindow w, Font f, Font bold) {
+    Views<Act> make = views<Act>();
     if (!wayland_open(w, "Windward", "dev.capstan.windward", 1120, 748)) { return 1; }
-    Ui ui = new_ui(f,bold,sea_theme(),w.width,w.height,256);
+    Ui<Act> ui = new_ui<Act>(f,bold,sea_theme(),w.width,w.height,256);
     int angle = 1; int k = 0;
     bool dirty = true;
     while (!w.closed && w.error == 0) {
@@ -621,7 +643,7 @@ int show_guide(Vessel v, Pixmap sky, WaylandWindow w, Font f, Font bold) {
         }
         if (dirty) {
             if (w.width < 1120 || w.height < 748) {
-                ui.render(column().padding(16).add(text("Enlarge to 1120 x 748 to see the sail plan.")),wayland_now(w));
+                ui.render(make.column().padding(16).add(make.text("Enlarge to 1120 x 748 to see the sail plan.")),wayland_now(w));
             } else {
                 ui.render(guide(k,angle),wayland_now(w));
                 Pixmap _rendered=draw_ship(v,sky,ui.pixmap,k,angle);
@@ -630,7 +652,7 @@ int show_guide(Vessel v, Pixmap sky, WaylandWindow w, Font f, Font bold) {
         }
         List<Event> events = wayland_poll(w,16);
         for (int i = 0; i < events.len(); i += 1) {
-            List<Msg> msgs = ui.handle(events[i]);
+            List<Msg<Act>> msgs = ui.handle(events[i]);
             for (int j = 0; j < msgs.len(); j += 1) { k = selected(k,msgs[j].action); angle = turn(angle,msgs[j].action); }
             dirty = true;
         }
@@ -664,16 +686,16 @@ int main() {
     if (let cwd = host_start_directory("read")) {
         Font? regular = none;
         Font? bold = none;
-        if (let r = dir_read(cwd,"lib/shroud/fonts/DejaVuSans-Latin.ttf",16777216)) { regular = font_load(r); }
-        if (let b = dir_read(cwd,"lib/shroud/fonts/DejaVuSans-Bold-Latin.ttf",16777216)) { bold = font_load(b); }
+        if (let r = dir_read(cwd,"lib/shroud/fonts/Figtree-Medium-Latin.ttf",16777216)) { regular = font_load(r); }
+        if (let b = dir_read(cwd,"lib/shroud/fonts/Figtree-Bold-Latin.ttf",16777216)) { bold = font_load(b); }
         if (let f = regular) {
             if (let fb = bold) {
                 List<Tainted> a = args(1,4096,4096);
                 if (a.len() == 1) {
                     if (let out = host_arg_directory(0,"write,create")) {
-                        Ui ui = new_ui(f,fb,sea_theme(),1120,748,256);
+                        Ui<Act> ui = new_ui<Act>(f,fb,sea_theme(),1120,748,256);
                         if (!check_depth()) { println("Depth test failed."); return 1; }
-                        if (!check_controls(new_ui(f,fb,sea_theme(),1120,748,256))) {
+                        if (!check_controls(new_ui<Act>(f,fb,sea_theme(),1120,748,256))) {
                             println("Control check failed.");
                             return 1;
                         }
