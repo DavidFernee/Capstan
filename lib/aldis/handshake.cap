@@ -52,8 +52,12 @@ export struct AldisP4Pending {
     List<Tainted int> first;        // the first P5 message, still to be decrypted
     List<Tainted int> replay_tag;   // SHA-384(EK_A || ct), recorded on acceptance if PQLR was used
     AldisPrekey spk;                // Bob's signed prekey that Alice named: the ratchet's first DHs
+    AldisAdmission admission;       // the invitation it came under, used up on acceptance
     bool accepted;                  // aldis_p4_accept took it: its session is a conversation
 }
+
+// Only the owner's own app sees this: aldis_contacts_receive tells nobody anything.
+export const string ALDIS_NOT_INVITED = "P1: this invitation has been used or withdrawn";
 
 export enum AldisInitiateResult { Ok(AldisP4Initiated s), Error(string reason) }
 export enum AldisReceiveResult { Ok(AldisP4Pending p), Error(string reason) }
@@ -243,9 +247,10 @@ const string ALDIS_OWN_EXPIRED = "P4: the message names a prekey that expired to
 // A rotated-away SPK or PQLR still answers until then. The returned
 // peer identity (pending.pub.alice) must still be checked against key transparency by the
 // caller, and the session exists only once pending.first decrypts (aldis_p4_accept).
-export AldisReceiveResult aldis_p4_receive(SeachestModule m, AldisPrekeyStore store, List<Tainted int> msg, int now) {
+export AldisReceiveResult aldis_p4_receive(SeachestModule m, AldisPrekeyStore store, AldisAdmission admission, int now) {
+    if (!aldis_admission_stands(admission)) { return AldisReceiveResult.Error(ALDIS_NOT_INVITED); }
     if (store.spent) { return AldisReceiveResult.Error(ALDIS_STORE_SPENT); }
-    AldisReader outer = aldis_reader(msg);
+    AldisReader outer = aldis_reader(aldis_admission_message(admission));
     List<Tainted int> body = aldis_take(outer, ALDIS_TAG_P4_INIT, 1, ALDIS_MAX_FIELD);
     if (!aldis_done(outer)) { return AldisReceiveResult.Error("P4: malformed initial message"); }
     AldisReader r = aldis_reader(body);
@@ -314,13 +319,13 @@ export AldisReceiveResult aldis_p4_receive(SeachestModule m, AldisPrekeyStore st
     }
     if (last_resort && seen.len() >= ALDIS_MAX_SEEN) { return AldisReceiveResult.Error(ALDIS_SEEN_FULL); }
     AldisP4Public pub = new AldisP4Public{alice: alice, bob: store.owner.pub, spk: spk.rec, opk: opk_rec, pq: pq.rec, ek: ek, ct: ct};
-    return aldis_p4_receive_derive(m, store, pub, spk, opk_key, pq.key, first, replay_tag);
+    return aldis_p4_receive_derive(m, store, admission, pub, spk, opk_key, pq.key, first, replay_tag);
 }
 
-private AldisReceiveResult aldis_p4_receive_derive(SeachestModule m, AldisPrekeyStore store, AldisP4Public pub, AldisPrekey spk, SeachestKemKey? opk_key, SeachestKemKey pq_key, List<Tainted int> first, List<Tainted int> replay_tag) {
+private AldisReceiveResult aldis_p4_receive_derive(SeachestModule m, AldisPrekeyStore store, AldisAdmission admission, AldisP4Public pub, AldisPrekey spk, SeachestKemKey? opk_key, SeachestKemKey pq_key, List<Tainted int> first, List<Tainted int> replay_tag) {
     match (seachest_session_open(m)) {
         case Ok(session, _s) {
-            AldisReceiveResult out = aldis_p4_receive_with(aldis_work(m, session), store, pub, spk, opk_key, pq_key, first, replay_tag);
+            AldisReceiveResult out = aldis_p4_receive_with(aldis_work(m, session), store, admission, pub, spk, opk_key, pq_key, first, replay_tag);
             match (out) {
                 case Ok(_done) {}
                 case Error(_why) { seachest_session_close(session); }
@@ -331,7 +336,7 @@ private AldisReceiveResult aldis_p4_receive_derive(SeachestModule m, AldisPrekey
     }
 }
 
-private AldisReceiveResult aldis_p4_receive_with(AldisWork w, AldisPrekeyStore store, AldisP4Public pub, AldisPrekey spk, SeachestKemKey? opk_key, SeachestKemKey pq_key, List<Tainted int> first, List<Tainted int> replay_tag) {
+private AldisReceiveResult aldis_p4_receive_with(AldisWork w, AldisPrekeyStore store, AldisAdmission admission, AldisP4Public pub, AldisPrekey spk, SeachestKemKey? opk_key, SeachestKemKey pq_key, List<Tainted int> first, List<Tainted int> replay_tag) {
     List<AldisSecret> dh = new List<AldisSecret>();
     string bad = aldis_p4_agree(w, spk.key, pub.alice.dh.key, ALDIS_LABEL_P4_DH1, dh);
     if (bad == "") { bad = aldis_p4_agree(w, store.owner.dh, pub.ek, ALDIS_LABEL_P4_DH2, dh); }
@@ -348,7 +353,7 @@ private AldisReceiveResult aldis_p4_receive_with(AldisWork w, AldisPrekeyStore s
             match (aldis_sha384(w.m, aldis_p4_transcript(pub))) {
                 case Ok(th) {
                     match (aldis_p4_finish(w, dh, shared, th)) {
-                        case Ok(sk) { return AldisReceiveResult.Ok(new AldisP4Pending{work: w, sk: sk, th: th, pub: pub, first: first, replay_tag: replay_tag, spk: spk, accepted: false}); }
+                        case Ok(sk) { return AldisReceiveResult.Ok(new AldisP4Pending{work: w, sk: sk, th: th, pub: pub, first: first, replay_tag: replay_tag, spk: spk, admission: admission, accepted: false}); }
                         case Error(why) { return AldisReceiveResult.Error(why); }
                     }
                 }
@@ -384,6 +389,7 @@ private Tainted bool aldis_has_prekey(List<AldisPrekey> keys, Tainted int id) {
 // only after that decryption succeeds: before then nothing has changed, so a forged message burns
 // nothing.
 export AldisAcceptResult aldis_p4_accept(AldisPrekeyStore store, AldisP4Pending pending) {
+    if (!aldis_admission_stands(pending.admission)) { return AldisAcceptResult.Error(ALDIS_NOT_INVITED); }
     if (store.spent) { return AldisAcceptResult.Error(ALDIS_STORE_SPENT); }
     if (let o = pending.pub.opk) {
         if (!aldis_has_prekey(store.opks, o.id)) { return AldisAcceptResult.Error("P4: the one-time prekey has been used"); }
@@ -437,5 +443,6 @@ export AldisAcceptResult aldis_p4_accept(AldisPrekeyStore store, AldisP4Pending 
     }
     store.spent = true;
     pending.accepted = true;
+    aldis_admission_use(pending.admission);
     return AldisAcceptResult.Ok(new AldisPrekeyStore{owner: store.owner, spk: store.spk, opks: opks, pqopks: pqopks, pqlr: store.pqlr, pqlr_seen: pqlr_seen, old_spks: store.old_spks, old_pqlrs: old_pqlrs, late: store.late, next_id: store.next_id, spent: false});
 }

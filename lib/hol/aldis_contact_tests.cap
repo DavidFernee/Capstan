@@ -1,0 +1,27 @@
+// Aldis P1's invitation state machine (lib/aldis/contact_state.cap): its bodies in cap_sem, proved from
+// EXEC. docs/architecture/ALDIS-CONTACT.md lists these theorems and what they mean.
+
+import "aldis_contact.cap";
+
+test "Aldis P1 invitations: nobody becomes a contact without one, and each opens once" {
+    AldisContactProof k = aldis_contact();
+    // each body returns the specification's value for every input, never stops on a check, and leaves the store unchanged
+    assert(hol_thm_string_opt(k.next_exec) == " |- (! (\\n. (! (\\st. ((((EXEC (SUC (SUC (SUC (SUC (SUC (SUC n))))))) CONTACT_NEXT_BODY) st) = ((, (SUC 0)) ((, st) ((KNEXT (st 0)) (st 1)))))))))");
+    assert(hol_thm_string_opt(k.may_exec) == " |- (! (\\n. (! (\\st. ((((EXEC (SUC (SUC n))) CONTACT_MAY_BODY) st) = ((, (SUC 0)) ((, st) (KMAY (st 0)))))))))");
+    // one step: nothing but this device's own invitation (3) moves somebody who was not invited
+    assert(hol_thm_string_opt(k.uninvited_step) == " |- (! (\\e. ((==> (~ (e = (n2w (BIT1 (BIT1 0)))))) (((KNEXT (n2w 0)) e) = (n2w 0)))))");
+    // a contact is made only by a knock (1) while an invitation is out (1)
+    assert(hol_thm_string_opt(k.only_knock_meets) == " |- (! (\\s. (! (\\e. ((==> ((/\\ (~ (s = (n2w (BIT0 (BIT1 0)))))) (((KNEXT s) e) = (n2w (BIT0 (BIT1 0)))))) ((/\\ (s = (n2w 1))) (e = (n2w 1))))))))");
+    // an invitation used, withdrawn or expired never changes again
+    assert(hol_thm_string_opt(k.closed_step) == " |- (! (\\s. (! (\\e. ((==> ((/\\ (~ (s = (n2w 0)))) (~ (s = (n2w 1))))) (((KNEXT s) e) = s))))))");
+    // a first message may be read only while an invitation is out
+    assert(hol_thm_string_opt(k.may_iff) == " |- (! (\\s. (((KMAY s) = (n2w 1)) = (s = (n2w 1)))))");
+    // runs over a list of events
+    assert(hol_thm_string_opt(k.run_spec) == " |- ((/\\ ((KRUN NIL) = (\\s. s))) (! (\\h. (! (\\t. ((KRUN ((CONS h) t)) = (\\s. ((KRUN t) ((KNEXT s) h)))))))))");
+    assert(hol_thm_string_opt(k.noinv_spec) == " |- ((/\\ ((NOINV NIL) = T)) (! (\\h. (! (\\t. ((NOINV ((CONS h) t)) = ((/\\ (~ (h = (n2w (BIT1 (BIT1 0)))))) (NOINV t))))))))");
+    // whole runs: without an invitation nobody becomes a contact, whatever arrives and however often, and no first message may be read
+    assert(hol_thm_string_opt(k.uninvited_run) == " |- (! (\\l. ((==> (NOINV l)) (((KRUN l) (n2w 0)) = (n2w 0)))))");
+    assert(hol_thm_string_opt(k.uninvited_run_shut) == " |- (! (\\es. ((==> (NOINV es)) ((/\\ (~ ((KMAY ((KRUN es) (n2w 0))) = (n2w 1)))) (~ (((KRUN es) (n2w 0)) = (n2w (BIT0 (BIT1 0)))))))))");
+    // whole runs: an invitation that has closed stays closed
+    assert(hol_thm_string_opt(k.closed_run) == " |- (! (\\s. (! (\\l. ((==> ((/\\ (~ (s = (n2w 0)))) (~ (s = (n2w 1))))) (((KRUN l) s) = s))))))");
+}

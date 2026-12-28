@@ -56,7 +56,7 @@ Pair pair(SeachestModule m) {
     AldisPrekeyStore store = new_store(m);
     match (aldis_session_initiate(m, alice, bundle(store, 0, 0), T0, aldis_text("hello"))) {
         case Ok(a, msg) {
-            match (aldis_session_respond(m, store, msg, T0, 0)) {
+            match (aldis_session_respond(m, store, test_admit(m, store, msg, T0), T0, 0)) {
                 case Ok(store2, b, peer, pt) {
                     if (!aldis_same(pt, aldis_text("hello"))) { fail("initial plaintext"); }
                     if (!aldis_same(peer.sig_pub, alice.pub.sig_pub)) { fail("peer identity"); }
@@ -371,21 +371,21 @@ test "a session exists only after its first message authenticates (P4 through P5
     match (aldis_session_initiate(m, alice, bundle(store, 0, 0), T0, aldis_text("first"))) {
         case Ok(_a, msg) {
             // The last bytes are the first message's GCM tag: its header opens, its body does not.
-            match (aldis_session_respond(m, store, flip(msg, msg.len() - 2), T0, 0)) {
+            match (aldis_session_respond(m, store, test_admit(m, store, flip(msg, msg.len() - 2), T0), T0, 0)) {
                 case Ok(_s, _b, _peer, _pt) { assert(false); }
                 case Error(why) { assert(why == "P5: the message does not authenticate"); }
             }
             // A changed header byte: nothing opens it.
-            match (aldis_session_respond(m, store, flip(msg, msg.len() - 200), T0, 0)) {
+            match (aldis_session_respond(m, store, test_admit(m, store, flip(msg, msg.len() - 200), T0), T0, 0)) {
                 case Ok(_s, _b, _peer, _pt) { assert(false); }
                 case Error(_why) { assert(true); }
             }
             assert(store.opks.len() == 2 && store.pqopks.len() == 2);
-            match (aldis_session_respond(m, store, msg, T0, 0)) {
+            match (aldis_session_respond(m, store, test_admit(m, store, msg, T0), T0, 0)) {
                 case Ok(s2, _b, _peer, pt) {
                     assert(aldis_same(pt, aldis_text("first")));
                     assert(s2.opks.len() == 1 && s2.pqopks.len() == 1);
-                    match (aldis_session_respond(m, s2, msg, T0, 0)) {
+                    match (aldis_session_respond(m, s2, test_admit(m, s2, msg, T0), T0, 0)) {
                         case Ok(_s3, _b3, _p3, _pt3) { assert(false); }
                         case Error(why) { assert(why == "P4: unknown or already-used one-time prekey"); }
                     }
@@ -523,7 +523,7 @@ test "Bob's signed prekey outlives the session's first ratchet step: it is share
     AldisIdentity carol = identity(m, 7);
     match (aldis_session_initiate(m, carol, bundle(p.store, 0, 0), T0, aldis_text("hello from Carol"))) {
         case Ok(_c, msg) {
-            match (aldis_session_respond(m, p.store, msg, T0, 0)) {
+            match (aldis_session_respond(m, p.store, test_admit(m, p.store, msg, T0), T0, 0)) {
                 case Ok(_s, _b, _peer, pt) { assert(aldis_same(pt, aldis_text("hello from Carol"))); }
                 case Error(_why) { assert(false); }
             }
@@ -540,7 +540,7 @@ test "a conversation started on prekeys since rotated away goes on, even once th
         case Ok(a, first) {
             match (aldis_prekeys_rotate(m, old, 0, 0, T0, LATER)) {
                 case Ok(store) {
-                    match (aldis_session_respond(m, store, first, T0, 0)) {
+                    match (aldis_session_respond(m, store, test_admit(m, store, first, T0), T0, 0)) {
                         case Ok(after, b, _peer, pt) {
                             assert(aldis_same(pt, aldis_text("on its way")));
                             // Past answering: the next rotation erases the signed prekey this session began on.

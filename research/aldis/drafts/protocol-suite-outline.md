@@ -49,7 +49,7 @@ design rule and, where possible, a proved property.
 | Calls connected without consent | In 2019 a modified caller could send a "connect" message that made Signal for Android answer an incoming call unprompted (CVE-2019-17191) ([Project Zero](https://projectzero.google/2021/01/the-state-of-state-machines.html)) | P8: the call state machine is proved: no media leaves the device before the user accepts, and no media is parsed before then either |
 | KEM re-encapsulation and key-encoding confusion | Formal analysis of PQXDH in ProVerif and CryptoVerif found the protocol needed an extra KEM binding property, and that loose key encodings allowed DH and KEM keys to be confused ([Bhargavan et al., USENIX Security 2024](https://www.usenix.org/conference/usenixsecurity24/presentation/bhargavan)) | P4: every public key and KEM ciphertext is bound into the transcript; encodings are typed and disjoint; the proof comes before the deployment |
 | Phone-number identity | Accounts are anchored to phone numbers, exposing users to SIM swaps and linking identity to a number | P1: identity is a key; no phone number is required |
-| Contact discovery on Intel SGX | Discovery relies on a trusted enclave with a long history of side-channel attacks | P1: no address-book upload; contacts are added by username, QR code in person, or invitation |
+| Contact discovery on Intel SGX | Discovery relies on a trusted enclave with a long history of side-channel attacks | P1: no address-book upload; contacts are added only by a one-time invitation |
 | Desktop HTML injection (2018) | Message rendering in the Electron desktop client allowed script injection | No web technology in the client; Capstan's native UI and protected-by-default output close the class |
 | Desktop keys at rest | The desktop database key was stored readable on disk; state-linked groups later stole database files from Windows and Android | P10: keys encrypted under a key the phone's security chip protects; database encrypted under it |
 | Wrong person in a group | In March 2025 a journalist was added in error to a US officials' group chat | P6: membership changes are prominent; groups may carry a classification label that warns about, or blocks, unverified members |
@@ -82,7 +82,7 @@ already know.
 
 | # | Protocol | What it does | Starts from | Properties to prove |
 | --- | --- | --- | --- | --- |
-| P1 | Identity and registration | An account is a hybrid identity key pair; optional username; no phone number or address book | Signal usernames, Threema IDs | Uniqueness of identity; registration leaks no contacts |
+| P1 | Identity and registration | An account is a hybrid identity key pair; no username, phone number or address book | Signal usernames, Threema IDs | Uniqueness of identity; registration leaks no contacts |
 | P2 | Device linking | Adds a device only after approval on an existing device, a waiting period and a notice to all devices; signed device list | Signal linked devices, with the phishing route removed | No device joins without an existing device's explicit consent |
 | P3 | Key transparency | Public, append-only log of identity and device keys; clients audit it; in-person QR verification | CONIKS, WhatsApp and Google key transparency | A server that swaps a key is detected |
 | P4 | Session setup | Asynchronous hybrid handshake: P-384 ECDH plus ML-KEM-1024, prekeys signed with ECDSA and ML-DSA | PQXDH, with its binding fixes built in | Secrecy, mutual authentication, forward secrecy, harvest-now-decrypt-later resistance |
@@ -144,7 +144,8 @@ Proving) or CPP.
 - [ ] Desktop clients at launch, or iOS and Android only?
 - [ ] Who runs the servers and relays, and under which jurisdiction?
 - [ ] Does Seachest already have ML-KEM-1024 and ML-DSA-87?
-- [ ] Without phone numbers, spam control is harder: accept invitation-only contact for strangers?
+- [x] Without phone numbers, spam control is harder. Decided 27 December 2026: contact is by one-time
+  invitation only, with no message requests from strangers (P1).
 - [ ] Is spyware detection part of this project, or kept separate?
 
 ## Sources

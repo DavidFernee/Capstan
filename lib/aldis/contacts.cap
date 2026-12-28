@@ -1,0 +1,126 @@
+// Aldis P1: what an app uses to invite people and to be invited (invitation.cap has the parts).
+//
+//   AldisContacts holds a device's prekeys and the invitations it has out. There is no setting that
+//   lets in anybody else, and nothing to show about anybody else: a message that comes under no
+//   invitation is AldisArrival.Nothing, whatever it was.
+
+export opaque struct AldisContacts {
+    SeachestModule m;
+    AldisPrekeyStore store;
+    List<AldisInvitation> invitations;
+    // The highest ids of the one-time prekeys put in an invitation so far, of each kind.
+    Tainted int offered_opk;
+    Tainted int offered_pq;
+}
+
+// More open invitations than this is not a person inviting people.
+const int ALDIS_MAX_INVITATIONS = 100;
+
+export AldisContacts aldis_contacts_new(SeachestModule m, AldisPrekeyStore store) {
+    return new AldisContacts{m: m, store: store, invitations: new List<AldisInvitation>(), offered_opk: -1, offered_pq: -1};
+}
+
+// The first of these one-time keys that no invitation has offered, or -1. Ids only grow.
+private int aldis_contacts_unoffered(List<AldisPrekey> keys, Tainted int offered) {
+    for (int i = 0; i < keys.len(); i += 1) {
+        if (keys[i].rec.id > offered) { return i; }
+    }
+    return -1;
+}
+
+private void aldis_contacts_tidy(AldisContacts c, int now) {
+    List<AldisInvitation> out = new List<AldisInvitation>();
+    for (int i = 0; i < c.invitations.len(); i += 1) {
+        if (aldis_invitation_is_open(c.invitations[i], now)) { out.push(c.invitations[i]); }
+    }
+    c.invitations = out;
+}
+
+// Invite one person. Each invitation offers one-time prekeys of its own, never those of another.
+export AldisInvitationResult aldis_contacts_invite(AldisContacts c, int now, int lasts) {
+    aldis_contacts_tidy(c, now);
+    if (c.invitations.len() >= ALDIS_MAX_INVITATIONS) { return AldisInvitationResult.Error("P1: too many invitations are out"); }
+    int opk = aldis_contacts_unoffered(c.store.opks, c.offered_opk);
+    int pq = aldis_contacts_unoffered(c.store.pqopks, c.offered_pq);
+    if (opk < 0 || pq < 0) { return AldisInvitationResult.Error("P1: no one-time prekeys left to offer: make more (aldis_contacts_rotate)"); }
+    match (aldis_bundle_from_store(c.store, opk, pq)) {
+        case Ok(bundle) {
+            AldisInvitationResult out = aldis_invitation_new(c.m, bundle, now, lasts);
+            match (out) {
+                case Ok(invitation, _code, _parcel) {
+                    c.invitations.push(invitation);
+                    c.offered_opk = c.store.opks[opk].rec.id;
+                    c.offered_pq = c.store.pqopks[pq].rec.id;
+                }
+                case Error(_why) {}
+            }
+            return out;
+        }
+        case Error(why) { return AldisInvitationResult.Error(why); }
+    }
+}
+
+// The invitations still out, for the owner's list.
+export List<AldisInvitation> aldis_contacts_open(AldisContacts c, int now) {
+    aldis_contacts_tidy(c, now);
+    List<AldisInvitation> out = new List<AldisInvitation>();
+    for (int i = 0; i < c.invitations.len(); i += 1) { out.push(c.invitations[i]); }
+    return out;
+}
+
+// Weekly rotation, and more one-time prekeys to invite people with (prekeys.cap). "" or why not.
+export string aldis_contacts_rotate(AldisContacts c, int one_time, int now, int expiry) {
+    match (aldis_prekeys_rotate(c.m, c.store, one_time, one_time, now, expiry)) {
+        case Ok(store) {
+            c.store = store;
+            return "";
+        }
+        case Error(why) { return why; }
+    }
+}
+
+// What a message that belongs to no conversation turned out to be.
+export enum AldisArrival {
+    // Somebody used an invitation: the conversation, who they are (to be checked against key
+    // transparency, and by the two people), and the first thing they said.
+    Contact(AldisSession session, AldisPublicIdentity peer, List<Tainted int> plaintext),
+    // Nothing for the owner, and nothing to tell the sender. There is deliberately no reason here.
+    Nothing
+}
+
+export AldisArrival aldis_contacts_receive(AldisContacts c, List<Tainted int> message, int now, int online) {
+    for (int i = 0; i < c.invitations.len(); i += 1) {
+        if (let admission = aldis_invitation_open(c.m, c.invitations[i], message, now)) {
+            match (aldis_session_respond(c.m, c.store, admission, now, online)) {
+                case Ok(store, session, peer, plaintext) {
+                    c.store = store;
+                    return AldisArrival.Contact(session, peer, plaintext);
+                }
+                case Error(_why) { return AldisArrival.Nothing; }
+            }
+        }
+    }
+    return AldisArrival.Nothing;
+}
+
+// Take up somebody's invitation: the parcel is what the server keeps under aldis_invited_id. The
+// message to send back carries the plaintext and works once.
+export AldisInitiateSessionResult aldis_contacts_join(SeachestModule m, AldisIdentity me, AldisInvited invited, List<Tainted int> parcel, int now, List<Tainted int> plaintext) {
+    match (aldis_invitation_bundle(m, invited, parcel)) {
+        case Ok(bundle) {
+            match (aldis_session_initiate(m, me, bundle, now, plaintext)) {
+                case Ok(session, message) {
+                    match (aldis_invitation_knock(m, invited, message)) {
+                        case Ok(knock) { return AldisInitiateSessionResult.Ok(session, knock); }
+                        case Error(why) {
+                            aldis_session_close(session);
+                            return AldisInitiateSessionResult.Error(why);
+                        }
+                    }
+                }
+                case Error(why) { return AldisInitiateSessionResult.Error(why); }
+            }
+        }
+        case Error(why) { return AldisInitiateSessionResult.Error(why); }
+    }
+}

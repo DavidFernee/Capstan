@@ -64,9 +64,26 @@ Beside the whole stack sit the protections for a phone at risk: storage and wipe
 ## Identity, devices and key transparency (P1, P2, P3)
 
 **P1, identity.** An account is a key pair and nothing else: no phone number, email or address book.
-Usernames are optional and found only by exact match. To make mass sign-up expensive, each new
-phone solves a proof-of-work puzzle that runs quietly in the background during setup; everyone
-solves it, with no invitation shortcut. A stranger's first message arrives as a text-only request.
+To make mass sign-up expensive, each new phone solves a proof-of-work puzzle that runs quietly in the
+background during setup; everyone solves it, with no invitation shortcut.
+
+**Only people you accept can reach you.** This is a rule of the protocol, not a setting, so there is
+nothing to turn off. Nobody can write to you, call you, add you to a group, or ask to, unless you
+invited them.
+
+- You hand one person an invitation: a square code to scan, or words to send some other way. It works
+  once and ends after 7 days, or another time you choose up to 30, and you can take it back.
+- It carries a random 16-byte id, a 32-byte secret, its end time and the fingerprint of your identity
+  key. Your prekey bundle waits on the server sealed under that secret, so the server cannot tell whose
+  it is, and whoever holds the invitation knows the keys inside are yours.
+- Their first message is sealed under the same secret. Your phone tries nothing else on a message that
+  belongs to no conversation: without an invitation it is dropped before its contents are parsed. You
+  are shown nothing, not even a count, and the sender is told nothing.
+- There is no directory. Nobody can look up a name, a username or a key to find out whether you use
+  Aldis, and the server must give one answer to every message it does not deliver, whatever the reason.
+- An invitation proves who had the code, not who they are. If it was copied on the way, whoever used it
+  first got in and the right person finds it spent. So the two compare check words afterwards, and
+  either can remove the other.
 
 **P2, device linking.** Built to make the 2025 QR-code phishing against Signal impossible:
 
@@ -224,7 +241,8 @@ Censorship resistance (P12) is measured, not proved.
 **Decided:** HOL-family proofs (HOL4 so far); ASD-approved algorithms only, with no downgrade path;
 ML-KEM refresh every 50 messages or 24 hours; 30-day late-message window, with field mode up to 180
 days; relays for every call; emergency wipe; write-once newsroom archives; custodian numbers chosen
-by each journalist; background proof of work with no invitation shortcut.
+by each journalist; background proof of work with no invitation shortcut; contact only by one-time
+invitation, with no message requests and no way to look people up (27 December 2026).
 
 **Open:**
 

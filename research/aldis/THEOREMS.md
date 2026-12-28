@@ -23,6 +23,8 @@ implementation; **Symbolic + code** needs both. HOL4 theorem names are `theory: 
 | --- | --- | --- | --- | --- | --- |
 | P1.1 | No identifier required | Registration completes with nothing but key material and a proof of work | Code | Not started | |
 | P1.2 | Account ownership | No entry for an account reaches the log without its identity key's signature | Symbolic | Proved | aldisDevices: P1_2_account_ownership |
+| P1.3 | Contact only by invitation | Without the owner's own invitation, no sequence of messages makes anybody a contact or has a first message read | Code | In progress | Capstan HOL kernel, not HOL4: `lib/hol/aldis_contact.cap`, uninvited_run_shut (the state machine) |
+| P1.4 | One invitation, one person | An invitation that was used, withdrawn or has ended lets nobody in | Code | In progress | Capstan HOL kernel: closed_run (the state machine) |
 | P2.1 | Consent | No device is added unless the user confirmed matching check phrases on the primary device | Symbolic + code | In progress | aldisDevices: P2_1_consent |
 | P2.2 | No outside entry | The linking state is reachable only from the settings action, never from a scanned code, link or message | Code | Not started | |
 | P2.3 | No man in the middle | If the phrases match, the two devices share the link key and the server learned nothing it can use | Computational | Proved | aldisIntegrity: P2_3_no_mitm |

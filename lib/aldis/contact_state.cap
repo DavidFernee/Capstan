@@ -1,0 +1,64 @@
+// Aldis P1: the life of an invitation (research/aldis/SPECIFICATION.md P1), the only way anybody
+// becomes able to write to or call this device.
+//
+// States and events are integer codes, so that the two functions below stay inside the subset of
+// Capstan that the HOL kernel's semantics covers, as call_state.cap's do (lib/hol/aldis_contact.cap
+// proves what is claimed here about them).
+//
+//     state   CONTACT_NONE 0, CONTACT_INVITED 1 (an invitation is out), CONTACT_MET 2 (it was used:
+//             a conversation exists), CONTACT_ENDED 3 (withdrawn or expired)
+//     event   from the network: CONTACT_EV_KNOCK 1 (a first message sealed under the invitation,
+//             whose own first message then opened), CONTACT_EV_OTHER 2 (anything else)
+//             from this device: CONTACT_EV_INVITE 3, CONTACT_EV_WITHDRAW 4, CONTACT_EV_EXPIRE 5
+//
+//     None    --invite-->   Invited        (the only way out of None: the network has none)
+//     Invited --knock-->    Met
+//     Invited --withdraw--> Ended
+//     Invited --expire-->   Ended
+//
+// Every other pair, including unknown codes, leaves the state unchanged: an invitation is used once,
+// and one that was used, withdrawn or has expired never opens again. The bodies use literals because
+// the proved subset has no globals; the tests check that constants and literals agree.
+
+export const int CONTACT_NONE = 0;
+export const int CONTACT_INVITED = 1;
+export const int CONTACT_MET = 2;
+export const int CONTACT_ENDED = 3;
+
+export const int CONTACT_EV_KNOCK = 1;
+export const int CONTACT_EV_OTHER = 2;
+export const int CONTACT_EV_INVITE = 3;
+export const int CONTACT_EV_WITHDRAW = 4;
+export const int CONTACT_EV_EXPIRE = 5;
+
+// The next state. Total: a pair that is not a transition above gives back the state unchanged.
+export int contact_next(int state, int event) {
+    if (state == 0) {
+        if (event == 3) {
+            return 1;
+        } else {
+            return state;
+        }
+    } else if (state == 1) {
+        if (event == 1) {
+            return 2;
+        } else if (event == 4) {
+            return 3;
+        } else if (event == 5) {
+            return 3;
+        } else {
+            return state;
+        }
+    } else {
+        return state;
+    }
+}
+
+// 1 when a first message may be read at all: only while an invitation is out. 0 otherwise.
+export int contact_may_knock(int state) {
+    if (state == 1) {
+        return 1;
+    } else {
+        return 0;
+    }
+}

@@ -53,29 +53,29 @@ export struct AldisCall {
     Thm? consent_run_media;
 }
 
-HolTerm act(AldisCall a, string s) { return atm(a.ctx, s); }
+export HolTerm act(AldisCall a, string s) { return atm(a.ctx, s); }
 
-string ac_sucs(int k, string n) {
+export string ac_sucs(int k, string n) {
     string s = n;
     for (int i = 0; i < k; i += 1) { s = "SUC (" + s + ")"; }
     return s;
 }
 
-List<string> ac_names(string a, string b) {
+export List<string> ac_names(string a, string b) {
     List<string> out = new List<string>();
     out.push(a);
     if (b.len() > 0) { out.push(b); }
     return out;
 }
 
-List<HolType> ac_tys(HolType a, HolType? b) {
+export List<HolType> ac_tys(HolType a, HolType? b) {
     List<HolType> out = new List<HolType>();
     out.push(a);
     if (let x = b) { out.push(x); }
     return out;
 }
 
-Thm? ac_def(AldisCall a, string name, string body) {
+export Thm? ac_def(AldisCall a, string name, string body) {
     Thm? d = hol_new_definition(name, act(a, body));
     ctx_add_const(a.ctx, name, defined(d));
     return d;
@@ -104,13 +104,13 @@ Thm? ac_by_cases(AldisCall a, HolTerm v, HolTerm goal, List<Thm> rules) {
 
 // The bodies of call_next, call_media_allowed and call_connect_allowed, as tools/e2e_tree.cap
 // writes them: parameter state is variable 0 and event variable 1.
-string ac_ret(string e) { return "(RETURN " + e + ")"; }
+export string ac_ret(string e) { return "(RETURN " + e + ")"; }
 
-string ac_if(string c, string a, string b) { return "(IF " + c + " " + a + " " + b + ")"; }
+export string ac_if(string c, string a, string b) { return "(IF " + c + " " + a + " " + b + ")"; }
 
-string ac_eq(int x, int k) { return "(EQE (VAR " + int_to_str(x) + ") (LIT (n2w " + int_to_str(k) + ")))"; }
+export string ac_eq(int x, int k) { return "(EQE (VAR " + int_to_str(x) + ") (LIT (n2w " + int_to_str(k) + ")))"; }
 
-string ac_lit(int k) { return ac_ret("(LIT (n2w " + int_to_str(k) + "))"); }
+export string ac_lit(int k) { return ac_ret("(LIT (n2w " + int_to_str(k) + "))"); }
 
 export string ac_next_tree() {
     string st = ac_ret("(VAR 0)");
@@ -126,9 +126,9 @@ export string ac_media_tree() { return ac_if(ac_eq(0, 3), ac_lit(1), ac_lit(0));
 export string ac_connect_tree() { return ac_if(ac_eq(0, 2), ac_lit(1), ac_if(ac_eq(0, 3), ac_lit(1), ac_lit(0))); }
 
 // The same functions on words, as the specification: CNEXT s e, CMEDIA s and CCONNECT s.
-string ac_c(string c, string a, string b) { return "(COND (" + c + ") " + a + " " + b + ")"; }
+export string ac_c(string c, string a, string b) { return "(COND (" + c + ") " + a + " " + b + ")"; }
 
-string ac_w(int k) { return "(n2w " + int_to_str(k) + ")"; }
+export string ac_w(int k) { return "(n2w " + int_to_str(k) + ")"; }
 
 string ac_next_spec() {
     string idle = ac_c("e = " + ac_w(1), ac_w(1), "s");
@@ -227,7 +227,7 @@ void ac_bodies(AldisCall a) {
 
 // |- !n st. EXEC (SUC^k n) BODY st = (1, (st, SPEC ...)): the body returns the specification's
 // value, leaves the store as it was, and never stops on a check or runs out of fuel.
-Thm? ac_exec(AldisCall a, string body, Thm? body_def, Thm? spec_def, string value, int k) {
+export Thm? ac_exec(AldisCall a, string body, Thm? body_def, Thm? spec_def, string value, int k) {
     List<Thm> r = new List<Thm>();
     add_all(r, a.rw);
     add_all(r, thms(body_def, spec_def, none, none));
@@ -349,7 +349,7 @@ Thm? ac_cases(List<Thm> rules, HolTerm goal, int depth) {
 }
 
 // |- goal, with no hypotheses, by ac_cases.
-Thm? ac_prove(AldisCall a, List<Thm> rules, HolTerm goal) {
+export Thm? ac_prove(AldisCall a, List<Thm> rules, HolTerm goal) {
     Thm? th = ac_cases(rules, goal, 0);
     if (let t = th) {
         if (hol_hyp_count(t) == 0 && hol_tm_eq(hol_concl(t), goal)) { return th; }
@@ -358,7 +358,7 @@ Thm? ac_prove(AldisCall a, List<Thm> rules, HolTerm goal) {
     return none;
 }
 
-Thm? ac_forall(AldisCall a, string vars, Thm? th) {
+export Thm? ac_forall(AldisCall a, string vars, Thm? th) {
     Thm? out = th;
     Tokens toks = tokenize(vars);
     for (int i = toks.toks.len() - 1; i >= 0; i -= 1) { out = gen(act(a, toks.toks[i]), out); }
@@ -478,7 +478,7 @@ export struct AldisCallE2E {
     Thm? connect_native_accepted;
 }
 
-HolTerm aet(AldisCallE2E e, string s) { return atm(e.ctx, s); }
+export HolTerm aet(AldisCallE2E e, string s) { return atm(e.ctx, s); }
 
 export AldisCallE2E aldis_call_e2e() { return aldis_call_e2e_from(fn_correct()); }
 
@@ -529,7 +529,7 @@ void ac_add_conjs(List<Thm> out, Thm? th) {
 
 // |- OKS BODY 0 nv 1: the body is well formed, its variables are below nv and its expressions
 // push at most once.
-Thm? ac_oks(AldisCallE2E e, string body, Thm? body_def, string nv) {
+export Thm? ac_oks(AldisCallE2E e, string body, Thm? body_def, string nv) {
     CompileS x = e.g.q.x;
     CompileE c = x.c;
     List<Thm> r = new List<Thm>();
@@ -559,7 +559,7 @@ Thm? ac_oks(AldisCallE2E e, string body, Thm? body_def, string nv) {
 // stack, the native code reaches ret with rax holding the specification's value of the slots it
 // was entered with, rsp and rbp restored and memory outside the frame unchanged; it never reaches
 // the overflow panic.
-Thm? ac_native(AldisCallE2E e, string body, Thm? oks, Thm? exec, string nv, int k) {
+export Thm? ac_native(AldisCallE2E e, string body, Thm? oks, Thm? exec, string nv, int k) {
     FnCorrect g = e.g;
     string n = ac_sucs(k, "n");
     Thm? t6 = int_inst("nv d", int_tms(e.ctx, nv + "; 1"), spec_all(spec(aet(e, body), spec(aet(e, n), g.fn_ok))));
@@ -590,7 +590,7 @@ HolTerm ac_ante(Thm? th) {
 //     AT ==> PC ==> STACK ==> ?m. code (PC (RUNM m code s)) = I_RET /\ REGS (RUNM m code s) 0 = F a [b] /\ ...
 // and |- !s [e]. H ==> Q (F s [e]) (or |- !s. Q (F s), with no H), prove
 //     AT ==> PC ==> STACK ==> H[a, b] ==> ?m. code (PC (RUNM m code s)) = I_RET /\ Q (REGS (RUNM m code s) 0)
-Thm? ac_native_prop(Thm? native, Thm? prop, int nargs) {
+export Thm? ac_native_prop(Thm? native, Thm? prop, int nargs) {
     HolTerm at = ac_ante(native);
     Thm? n1 = undisch(native);
     HolTerm pc = ac_ante(n1);

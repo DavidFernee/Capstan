@@ -1,0 +1,154 @@
+// Aldis P1's invitation state machine (lib/aldis/contact_state.cap), proved from the semantics of the
+// Capstan subset and carried to x86-64 by theorem 6, with the proof procedures of aldis_call.cap.
+// docs/architecture/ALDIS-CONTACT.md states what is proved and what is not.
+//
+// Untrusted, like the other libraries: every theorem comes from the kernel's rules.
+
+import "aldis_call.cap";
+
+export struct AldisContactProof {
+    AldisCall a;
+    Thm? next_body_def;
+    Thm? may_body_def;
+    Thm? next_def;
+    Thm? may_def;
+    Thm? next_exec;
+    Thm? may_exec;
+    Thm? uninvited_step;
+    Thm? only_knock_meets;
+    Thm? closed_step;
+    Thm? may_iff;
+    Thm? run_spec;
+    Thm? noinv_spec;
+    Thm? uninvited_run;
+    Thm? uninvited_run_shut;
+    Thm? closed_run;
+}
+
+// The bodies of contact_next and contact_may_knock, as tools/e2e_tree.cap writes them: parameter
+// state is variable 0 and event variable 1.
+export string ak_next_tree() {
+    string st = ac_ret("(VAR 0)");
+    string none_ = ac_if(ac_eq(1, 3), ac_lit(1), st);
+    string invited = ac_if(ac_eq(1, 1), ac_lit(2), ac_if(ac_eq(1, 4), ac_lit(3), ac_if(ac_eq(1, 5), ac_lit(3), st)));
+    return ac_if(ac_eq(0, 0), none_, ac_if(ac_eq(0, 1), invited, st));
+}
+
+export string ak_may_tree() { return ac_if(ac_eq(0, 1), ac_lit(1), ac_lit(0)); }
+
+string ak_next_spec() {
+    string none_ = ac_c("e = " + ac_w(3), ac_w(1), "s");
+    string invited = ac_c("e = " + ac_w(1), ac_w(2), ac_c("e = " + ac_w(4), ac_w(3), ac_c("e = " + ac_w(5), ac_w(3), "s")));
+    return "\\s e. " + ac_c("s = " + ac_w(0), none_, ac_c("s = " + ac_w(1), invited, "s"));
+}
+
+export AldisContactProof aldis_contact_from(AldisCall a) {
+    AldisContactProof k = new AldisContactProof{a: a, next_body_def: none, may_body_def: none, next_def: none, may_def: none, next_exec: none, may_exec: none, uninvited_step: none, only_knock_meets: none, closed_step: none, may_iff: none, run_spec: none, noinv_spec: none, uninvited_run: none, uninvited_run_shut: none, closed_run: none};
+    k.next_body_def = ac_def(a, "CONTACT_NEXT_BODY", ak_next_tree());
+    k.may_body_def = ac_def(a, "CONTACT_MAY_BODY", ak_may_tree());
+    k.next_def = ac_def(a, "KNEXT", ak_next_spec());
+    k.may_def = ac_def(a, "KMAY", "\\s. " + ac_c("s = " + ac_w(1), ac_w(1), ac_w(0)));
+    k.next_exec = ac_exec(a, "CONTACT_NEXT_BODY", k.next_body_def, k.next_def, "KNEXT (st 0) (st 1)", 6);
+    k.may_exec = ac_exec(a, "CONTACT_MAY_BODY", k.may_body_def, k.may_def, "KMAY (st 0)", 2);
+    List<Thm> r = new List<Thm>();
+    add_all(r, a.prw);
+    add_all(r, thms(k.next_def, k.may_def, none, none));
+    // Whatever arrives, someone who was not invited stays nobody.
+    k.uninvited_step = ac_forall(a, "e", ac_prove(a, r, act(a, "~(e = n2w 3) ==> KNEXT (n2w 0) e = n2w 0")));
+    // A contact is made only by a knock while an invitation is out.
+    k.only_knock_meets = ac_forall(a, "s e", ac_prove(a, r, act(a, "~(s = n2w 2) /\\ KNEXT s e = n2w 2 ==> s = n2w 1 /\\ e = n2w 1")));
+    // Used, withdrawn or expired: nothing changes it again.
+    k.closed_step = ac_forall(a, "s e", ac_prove(a, r, act(a, "~(s = n2w 0) /\\ ~(s = n2w 1) ==> KNEXT s e = s")));
+    k.may_iff = ac_forall(a, "s", ac_prove(a, r, act(a, "(KMAY s = n2w 1) = (s = n2w 1)")));
+    ak_runs(k, r);
+    return k;
+}
+
+export AldisContactProof aldis_contact() { return aldis_contact_from(aldis_call()); }
+
+// Runs over a list of events: KRUN es s is the state after feeding es to contact_next from s, and
+// NOINV es says that no event in es is this device's own invitation (3).
+void ak_runs(AldisContactProof k, List<Thm> props) {
+    AldisCall a = k.a;
+    HolContext ctx = a.ctx;
+    HolType word = hol_type_of(act(a, "n2w 0"));
+    List<string> ab = ac_names("A", "B");
+    Thm? rw = cs_inst_tys(ab, ac_tys(word, hol_ty_fun(word, word)), a.lr.recursion);
+    k.run_spec = new_spec(ctx, "KRUN", rewrite_rule(new List<Thm>(), spec(act(a, "\\g h t. \\s. g (KNEXT s h)"), spec(act(a, "\\s. s"), rw))));
+    Thm? rb = cs_inst_tys(ab, ac_tys(word, hol_ty_bool()), a.lr.recursion);
+    k.noinv_spec = new_spec(ctx, "NOINV", rewrite_rule(new List<Thm>(), spec(act(a, "\\y h t. ~(h = n2w 3) /\\ y"), spec(act(a, "T"), rb))));
+    List<Thm> r = new List<Thm>();
+    add_all(r, a.cs.sv.it.lt.nm.et.dt.ot.simps);
+    add_all(r, thms(conjunct1(k.run_spec), conjunct2(k.run_spec), conjunct1(k.noinv_spec), conjunct2(k.noinv_spec)));
+    HolTerm h = act(a, "h");
+    HolTerm t = act(a, "t");
+    // NOINV es ==> KRUN es 0 = 0, by list induction
+    Thm? ind = ak_induction(a, "NOINV es ==> KRUN es (n2w 0) = n2w 0");
+    Thm? base = disch(act(a, "NOINV NIL"), rw_prove(r, act(a, "KRUN NIL (n2w 0) = n2w 0")));
+    HolTerm ih = act(a, "NOINV t ==> KRUN t (n2w 0) = n2w 0");
+    // under ~(h = 3): KRUN (CONS h t) 0 = KRUN t (KNEXT 0 h) = KRUN t 0
+    HolTerm hyp = act(a, "NOINV (CONS h t)");
+    Thm? both = eq_mp(rewrite_with(r, hyp), hol_assume(hyp));
+    Thm? one = mp(spec(h, k.uninvited_step), conjunct1(both));
+    List<Thm> r2 = new List<Thm>();
+    add_all(r2, r);
+    add_all(r2, thms(one, mp(hol_assume(ih), conjunct2(both)), none, none));
+    Thm? step = gen(h, gen(t, disch(ih, disch(hyp, rw_prove(r2, act(a, "KRUN (CONS h t) (n2w 0) = n2w 0"))))));
+    k.uninvited_run = mp(ind, conj(base, step));
+    // so no first message may even be read at the end of such a run
+    Thm? shut = ac_prove(a, props, act(a, "~(KMAY (n2w 0) = n2w 1) /\\ ~(n2w 0 = n2w 2)"));
+    HolTerm none_ = act(a, "NOINV es");
+    Thm? at = mp(spec(act(a, "es"), k.uninvited_run), hol_assume(none_));
+    k.uninvited_run_shut = gen(act(a, "es"), disch(none_, rw_ak(a, at, shut)));
+    // ~(s = 0) /\ ~(s = 1) ==> KRUN es s = s
+    HolTerm s = act(a, "s");
+    HolTerm shut_s = act(a, "~(s = n2w 0) /\\ ~(s = n2w 1)");
+    Thm? ind2 = ak_induction(a, "~(s = n2w 0) /\\ ~(s = n2w 1) ==> KRUN es s = s");
+    Thm? base2 = disch(shut_s, rw_prove(r, act(a, "KRUN NIL s = s")));
+    HolTerm ih2 = act(a, "~(s = n2w 0) /\\ ~(s = n2w 1) ==> KRUN t s = s");
+    List<Thm> r3 = new List<Thm>();
+    add_all(r3, r);
+    add_all(r3, thms(mp(spec(h, spec(s, k.closed_step)), hol_assume(shut_s)), mp(hol_assume(ih2), hol_assume(shut_s)), none, none));
+    Thm? step2 = gen(h, gen(t, disch(ih2, disch(shut_s, rw_prove(r3, act(a, "KRUN (CONS h t) s = s"))))));
+    k.closed_run = gen(s, mp(ind2, conj(base2, step2)));
+}
+
+Thm? ak_induction(AldisCall a, string p) {
+    HolType word = hol_type_of(act(a, "n2w 0"));
+    return rewrite_rule(new List<Thm>(), spec(act(a, "\\es. " + p), cs_inst_tys(ac_names("A", ""), ac_tys(word, none), a.lr.lt.induction)));
+}
+
+// From |- KRUN es 0 = 0 and |- ~(KMAY 0 = 1) /\ ~(0 = 2): the same of KRUN es 0.
+Thm? rw_ak(AldisCall a, Thm? at, Thm? shut) {
+    List<Thm> r = thms(at, none, none, none);
+    return eq_mp(sym(rewrite_with(r, act(a, "~(KMAY (KRUN es (n2w 0)) = n2w 1) /\\ ~(KRUN es (n2w 0) = n2w 2)"))), shut);
+}
+
+// ---- Theorem 6, instantiated: the native code of each function ---------------------------------
+
+export struct AldisContactE2E {
+    AldisContactProof k;
+    AldisCallE2E e;
+    Thm? next_oks;
+    Thm? may_oks;
+    Thm? next_native;
+    Thm? may_native;
+    Thm? next_native_closed;
+    Thm? may_native_invited;
+}
+
+export AldisContactE2E aldis_contact_e2e() {
+    AldisCallE2E e = aldis_call_e2e();
+    AldisContactProof k = aldis_contact_from(e.a);
+    List<string> names = new List<string>();
+    names.push("CONTACT_NEXT_BODY");
+    names.push("CONTACT_MAY_BODY");
+    names.push("KNEXT");
+    names.push("KMAY");
+    for (int i = 0; i < names.len(); i += 1) { ctx_add_const(e.ctx, names[i], const_named(e.a.ctx, names[i])); }
+    Thm? next_oks = ac_oks(e, "CONTACT_NEXT_BODY", k.next_body_def, "2");
+    Thm? may_oks = ac_oks(e, "CONTACT_MAY_BODY", k.may_body_def, "1");
+    Thm? next_native = ac_native(e, "CONTACT_NEXT_BODY", next_oks, k.next_exec, "2", 6);
+    Thm? may_native = ac_native(e, "CONTACT_MAY_BODY", may_oks, k.may_exec, "1", 2);
+    return new AldisContactE2E{k: k, e: e, next_oks: next_oks, may_oks: may_oks, next_native: next_native, may_native: may_native, next_native_closed: ac_native_prop(next_native, k.closed_step, 2), may_native_invited: ac_native_prop(may_native, k.may_iff, 1)};
+}

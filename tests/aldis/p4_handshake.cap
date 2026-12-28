@@ -85,7 +85,7 @@ bool opens_first(SeachestModule m, AldisP4Pending p, string text) {
 }
 
 AldisP4Pending receive(SeachestModule m, AldisPrekeyStore s, List<Tainted int> msg) {
-    match (aldis_p4_receive(m, s, msg, NOW)) {
+    match (aldis_p4_receive(m, s, test_admit(m, s, msg, NOW), NOW)) {
         case Ok(p) { return p; }
         case Error(why) {
             fail(why);
@@ -96,7 +96,7 @@ AldisP4Pending receive(SeachestModule m, AldisPrekeyStore s, List<Tainted int> m
 
 // The refusal's reason, or "ACCEPTED" if Bob derived a pending session.
 string refusal(SeachestModule m, AldisPrekeyStore s, List<Tainted int> msg) {
-    match (aldis_p4_receive(m, s, msg, NOW)) {
+    match (aldis_p4_receive(m, s, test_admit(m, s, msg, NOW), NOW)) {
         case Ok(_p) { return "ACCEPTED"; }
         case Error(why) { return why; }
     }
@@ -248,7 +248,7 @@ string store_refusal(AldisStoreResult r) {
 }
 
 string refusal_at(SeachestModule m, AldisPrekeyStore s, List<Tainted int> msg, int now) {
-    match (aldis_p4_receive(m, s, msg, now)) {
+    match (aldis_p4_receive(m, s, test_admit(m, s, msg, now), now)) {
         case Ok(p) {
             aldis_p4_reject(p);
             return "ACCEPTED";
@@ -458,7 +458,7 @@ test "Bob refuses malformed, tampered and unknown-key initial messages, and chan
     assert(refusal(m, bob, top_bit) == "P4: malformed initial message");
     assert(bob.opks.len() == 2 && bob.pqopks.len() == 2 && bob.pqlr_seen.len() == 0);
     // Expired: Alice's identity records are checked at Bob's current time.
-    match (aldis_p4_receive(m, bob, msg, LATER)) {
+    match (aldis_p4_receive(m, bob, test_admit(m, bob, msg, LATER), LATER)) {
         case Ok(_p) { assert(false); }
         case Error(why) { assert(why == "P4: a key has expired"); }
     }

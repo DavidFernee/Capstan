@@ -1,0 +1,309 @@
+// Aldis P1: nobody reaches this device without an invitation from its owner, and each invitation
+// lets in one person once (lib/aldis/invitation.cap, contacts.cap, contact_state.cap).
+
+const int T0 = 1800000000;
+const int LATER = 1900000000;
+const int DAY = 86400;
+
+List<Tainted int> pat(int n, int v) {
+    List<Tainted int> out = new List<Tainted int>();
+    for (int i = 0; i < n; i += 1) { out.push((v + 7 * i) & 0xFF); }
+    return out;
+}
+
+void fail(string why) {
+    println("FAIL " + why);
+    exit(1);
+}
+
+SeachestModule module() { return seachest_open_known_answer_test(pat(48, 51), pat(16, 52)); }
+
+AldisIdentity identity(SeachestModule m, int base) {
+    match (aldis_identity_new(m, base, base + 1, LATER)) {
+        case Ok(id) { return id; }
+        case Error(why) { fail(why); }
+    }
+    return identity(m, base);
+}
+
+AldisContacts contacts(SeachestModule m, int one_time) {
+    match (aldis_prekeys_new(m, identity(m, 50), 100, one_time, one_time, LATER)) {
+        case Ok(s) { return aldis_contacts_new(m, s); }
+        case Error(why) { fail(why); }
+    }
+    return contacts(m, one_time);
+}
+
+struct Invite {
+    AldisInvitation invitation;
+    List<Tainted int> code;
+    List<Tainted int> parcel;
+}
+
+Invite invite(AldisContacts c) {
+    match (aldis_contacts_invite(c, T0, ALDIS_INVITATION_DEFAULT)) {
+        case Ok(i, code, parcel) { return new Invite{invitation: i, code: code, parcel: parcel}; }
+        case Error(why) { fail(why); }
+    }
+    return invite(c);
+}
+
+AldisInvited read_code(SeachestModule m, List<Tainted int> code) {
+    match (aldis_invitation_read(m, code, T0)) {
+        case Ok(i) { return i; }
+        case Error(why) { fail(why); }
+    }
+    return read_code(m, code);
+}
+
+struct Joined {
+    AldisSession session;
+    List<Tainted int> knock;
+}
+
+Joined join_with(SeachestModule m, AldisIdentity me, Invite i, string text) {
+    match (aldis_contacts_join(m, me, read_code(m, i.code), i.parcel, T0, aldis_text(text))) {
+        case Ok(s, knock) { return new Joined{session: s, knock: knock}; }
+        case Error(why) { fail(why); }
+    }
+    return join_with(m, me, i, text);
+}
+
+bool nothing(AldisContacts c, List<Tainted int> message, int now) {
+    match (aldis_contacts_receive(c, message, now, 0)) {
+        case Contact(_s, _peer, _pt) { return false; }
+        case Nothing { return true; }
+    }
+}
+
+List<Tainted int> flip(List<Tainted int> a, Tainted int at) {
+    List<Tainted int> out = aldis_copy(a);
+    out[at] = out[at] ^ 1;
+    return out;
+}
+
+test "an invited person gets through once, and the two can then write to each other" {
+    SeachestModule m = module();
+    AldisContacts bob = contacts(m, 2);
+    AldisIdentity alice = identity(m, 1);
+    Invite i = invite(bob);
+    assert(aldis_contacts_open(bob, T0).len() == 1);
+    Joined a = join_with(m, alice, i, "hello");
+    match (aldis_contacts_receive(bob, a.knock, T0, 0)) {
+        case Contact(s, peer, pt) {
+            assert(aldis_same(pt, aldis_text("hello")));
+            assert(aldis_same(peer.sig_pub, alice.pub.sig_pub));
+            match (aldis_encrypt(m, s, aldis_text("hello yourself"), T0)) {
+                case Ok(_s2, reply) {
+                    match (aldis_decrypt(m, a.session, reply, T0, 0)) {
+                        case Ok(_a2, got) { assert(aldis_same(got, aldis_text("hello yourself"))); }
+                        case Error(why) { fail(why); }
+                    }
+                }
+                case Error(why) { fail(why); }
+            }
+        }
+        case Nothing { assert(false); }
+    }
+    // Used: the same message again, or another from the same code, is nothing.
+    assert(aldis_contacts_open(bob, T0).len() == 0);
+    assert(nothing(bob, a.knock, T0));
+    assert(nothing(bob, join_with(m, identity(m, 7), i, "me too").knock, T0));
+}
+
+test "a stranger is nothing, whatever they send" {
+    SeachestModule m = module();
+    AldisContacts bob = contacts(m, 2);
+    Invite i = invite(bob);
+    // Mallory somehow has Bob's bundle, so can make a perfect P4 message. It is not a knock.
+    match (aldis_invitation_bundle(m, read_code(m, i.code), i.parcel)) {
+        case Ok(bundle) {
+            match (aldis_session_initiate(m, identity(m, 7), bundle, T0, aldis_text("buy now"))) {
+                case Ok(_s, bare) {
+                    assert(nothing(bob, bare, T0));
+                    // Sealed under an invitation of Mallory's own, and under that with Bob's invitation's name.
+                    Invite own = invite(contacts(m, 1));
+                    match (aldis_invitation_knock(m, read_code(m, own.code), bare)) {
+                        case Ok(knock) {
+                            assert(nothing(bob, knock, T0));
+                            List<Tainted int> renamed = aldis_copy(knock);
+                            List<Tainted int> id = aldis_invitation_id(i.invitation);
+                            for (int k = 0; k < id.len(); k += 1) { renamed[10 + k] = id[k]; }
+                            assert(nothing(bob, renamed, T0));
+                        }
+                        case Error(why) { fail(why); }
+                    }
+                }
+                case Error(why) { fail(why); }
+            }
+        }
+        case Error(why) { fail(why); }
+    }
+    assert(nothing(bob, new List<Tainted int>(), T0));
+    assert(nothing(bob, i.parcel, T0));
+    assert(nothing(bob, i.code, T0));
+    // None of that used the invitation up.
+    assert(aldis_contacts_open(bob, T0).len() == 1);
+    assert(!nothing(bob, join_with(m, identity(m, 1), i, "hello").knock, T0));
+}
+
+test "a changed knock is nothing and uses nothing up" {
+    SeachestModule m = module();
+    AldisContacts bob = contacts(m, 1);
+    Invite i = invite(bob);
+    Joined a = join_with(m, identity(m, 1), i, "hello");
+    assert(nothing(bob, flip(a.knock, 0), T0));
+    assert(nothing(bob, flip(a.knock, 12), T0));
+    assert(nothing(bob, flip(a.knock, 60), T0));
+    assert(nothing(bob, flip(a.knock, a.knock.len() - 1), T0));
+    assert(!nothing(bob, a.knock, T0));
+}
+
+test "a knock whose own first message does not open leaves the invitation out" {
+    SeachestModule m = module();
+    AldisContacts bob = contacts(m, 1);
+    Invite i = invite(bob);
+    AldisInvited guest = read_code(m, i.code);
+    match (aldis_invitation_bundle(m, guest, i.parcel)) {
+        case Ok(bundle) {
+            match (aldis_session_initiate(m, identity(m, 1), bundle, T0, aldis_text("hello"))) {
+                case Ok(_s, message) {
+                    match (aldis_invitation_knock(m, guest, flip(message, message.len() - 2))) {
+                        case Ok(bad) { assert(nothing(bob, bad, T0)); }
+                        case Error(why) { fail(why); }
+                    }
+                    match (aldis_invitation_knock(m, guest, message)) {
+                        case Ok(good) { assert(!nothing(bob, good, T0)); }
+                        case Error(why) { fail(why); }
+                    }
+                }
+                case Error(why) { fail(why); }
+            }
+        }
+        case Error(why) { fail(why); }
+    }
+}
+
+test "an invitation taken back, or past its end, lets nobody in" {
+    SeachestModule m = module();
+    AldisContacts bob = contacts(m, 2);
+    Invite one = invite(bob);
+    Invite two = invite(bob);
+    Joined a = join_with(m, identity(m, 1), one, "hello");
+    Joined b = join_with(m, identity(m, 7), two, "hello");
+    aldis_invitation_withdraw(one.invitation);
+    assert(nothing(bob, a.knock, T0));
+    assert(nothing(bob, b.knock, T0 + ALDIS_INVITATION_DEFAULT));
+    // Once found past its end it stays closed, even if the clock is set back.
+    assert(nothing(bob, b.knock, T0));
+    assert(aldis_contacts_open(bob, T0).len() == 0);
+    match (aldis_invitation_read(m, two.code, T0 + ALDIS_INVITATION_DEFAULT)) {
+        case Ok(_i) { assert(false); }
+        case Error(why) { assert(why == "P1: this invitation has ended"); }
+    }
+}
+
+test "two messages let in under one invitation: only the first accepted becomes a conversation" {
+    SeachestModule m = module();
+    match (aldis_prekeys_new(m, identity(m, 50), 100, 2, 2, LATER)) {
+        case Ok(store) {
+            match (aldis_bundle_from_store(store, 0, 0)) {
+                case Ok(bundle) {
+                    match (aldis_invitation_new(m, bundle, T0, DAY)) {
+                        case Ok(invitation, code, parcel) {
+                            Invite i = new Invite{invitation: invitation, code: code, parcel: parcel};
+                            Joined a = join_with(m, identity(m, 1), i, "first");
+                            Joined b = join_with(m, identity(m, 7), i, "second");
+                            if (let first = aldis_invitation_open(m, invitation, a.knock, T0)) {
+                                if (let second = aldis_invitation_open(m, invitation, b.knock, T0)) {
+                                    match (aldis_session_respond(m, store, first, T0, 0)) {
+                                        case Ok(after, _s, _peer, _pt) {
+                                            match (aldis_session_respond(m, after, second, T0, 0)) {
+                                                case Ok(_a, _s2, _p2, _pt2) { assert(false); }
+                                                case Error(why) { assert(why == ALDIS_NOT_INVITED); }
+                                            }
+                                        }
+                                        case Error(why) { fail(why); }
+                                    }
+                                } else { assert(false); }
+                            } else { assert(false); }
+                        }
+                        case Error(why) { fail(why); }
+                    }
+                }
+                case Error(why) { fail(why); }
+            }
+        }
+        case Error(why) { fail(why); }
+    }
+}
+
+test "each invitation offers one-time prekeys of its own, and none is made without them" {
+    SeachestModule m = module();
+    AldisContacts bob = contacts(m, 2);
+    Invite one = invite(bob);
+    aldis_invitation_withdraw(one.invitation);
+    Invite two = invite(bob);
+    match (aldis_invitation_bundle(m, read_code(m, one.code), one.parcel)) {
+        case Ok(a) {
+            match (aldis_invitation_bundle(m, read_code(m, two.code), two.parcel)) {
+                case Ok(b) { assert(a.pq.id != b.pq.id && a.pq.role == ALDIS_TAG_PQOPK); }
+                case Error(why) { fail(why); }
+            }
+        }
+        case Error(why) { fail(why); }
+    }
+    match (aldis_contacts_invite(bob, T0, DAY)) {
+        case Ok(_i, _code, _parcel) { assert(false); }
+        case Error(_why) { assert(true); }
+    }
+    assert(aldis_contacts_rotate(bob, 1, T0, LATER) == "");
+    // An invitation already out goes on working after a rotation.
+    assert(!nothing(bob, join_with(m, identity(m, 1), two, "hello").knock, T0));
+    assert(!nothing(bob, join_with(m, identity(m, 7), invite(bob), "hello").knock, T0));
+}
+
+test "a guest refuses a parcel that is not the inviter's" {
+    SeachestModule m = module();
+    Invite i = invite(contacts(m, 1));
+    AldisInvited guest = read_code(m, i.code);
+    match (aldis_invitation_bundle(m, guest, flip(i.parcel, 100))) {
+        case Ok(_b) { assert(false); }
+        case Error(why) { assert(why == "P1: this parcel does not belong to the invitation"); }
+    }
+    // The code's fingerprint changed, as if the secret had leaked and another's keys were sealed under it.
+    match (aldis_invitation_bundle(m, read_code(m, flip(i.code, i.code.len() - 1)), i.parcel)) {
+        case Ok(_b) { assert(false); }
+        case Error(why) { assert(why == "P1: these are not the inviter's keys"); }
+    }
+    match (aldis_invitation_read(m, flip(i.code, 0), T0)) {
+        case Ok(_i) { assert(false); }
+        case Error(why) { assert(why == "P1: not an invitation"); }
+    }
+}
+
+test "an invitation lasts between a second and 30 days" {
+    SeachestModule m = module();
+    AldisContacts bob = contacts(m, 1);
+    match (aldis_contacts_invite(bob, T0, 31 * DAY)) {
+        case Ok(_i, _code, _parcel) { assert(false); }
+        case Error(why) { assert(why == "P1: an invitation lasts at most 30 days"); }
+    }
+    match (aldis_contacts_invite(bob, T0, 0)) {
+        case Ok(_i, _code, _parcel) { assert(false); }
+        case Error(_why) { assert(true); }
+    }
+}
+
+test "the state machine: only the owner's invitation leads to a contact, and it opens once" {
+    for (int s = -1; s < 6; s += 1) {
+        for (int e = -1; e < 8; e += 1) {
+            int want = s;
+            if (s == CONTACT_NONE && e == CONTACT_EV_INVITE) { want = CONTACT_INVITED; }
+            if (s == CONTACT_INVITED && e == CONTACT_EV_KNOCK) { want = CONTACT_MET; }
+            if (s == CONTACT_INVITED && (e == CONTACT_EV_WITHDRAW || e == CONTACT_EV_EXPIRE)) { want = CONTACT_ENDED; }
+            assert(contact_next(s, e) == want);
+        }
+        assert((contact_may_knock(s) == 1) == (s == CONTACT_INVITED));
+    }
+}

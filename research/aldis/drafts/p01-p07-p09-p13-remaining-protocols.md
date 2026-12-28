@@ -38,16 +38,93 @@ users as a short word list and a QR code.
 4. The server allocates a mailbox and adds the account to the key transparency log (P3). The phone
    confirms its own entry before the account is usable.
 
-**Usernames.** Optional, unique, and changeable. A username is found only by exact match, never by
-search or suggestion, and is mapped to the account in P3 so the server cannot redirect it.
+**Names.** The name a person goes by is part of their encrypted profile (P7), which only contacts can
+read. There are no usernames to look up: an exact-match lookup tells anybody who tries a name whether
+it is in use.
 
-**Finding people.** By username, by scanning a QR code in person, or by an invitation link (P6 rules
-apply). The address book is never uploaded, so the Intel SGX contact-discovery service Signal relies
-on is not needed.
+**Finding people.** Only by an invitation, handed over in person as a QR code or sent some other way.
+The address book is never uploaded, so the Intel SGX contact-discovery service Signal relies on is not
+needed.
 
-**Strangers.** A first message from someone not in your contacts arrives as a request: text only, no
-images, files or link previews, and no read receipt until you accept. Accounts that send many
-requests are slowed down by further proof-of-work.
+**Strangers.** Decided by David on 27 December 2026: "You won't be able to be contacted by untrusted
+people unless you specifically request." The invitation is the request. There are no message requests,
+and no setting that allows them.
+
+**Invitations** (`lib/aldis/invitation.cap`, `contacts.cap`). With `id` 16 random bytes and `s` 32:
+
+```
+code   = enc(INVITATION, "Aldis-v1-P1-invitation" || id || s || end time || SHA-384(IKsig))
+parcel = AES-256-GCM(s, ad = "Aldis-v1-P1-parcel" || id, prekey bundle)      left with the server, under id
+knock  = enc(KNOCK, id || AES-256-GCM(s, ad = "Aldis-v1-P1-knock" || id, P4 initial message))
+```
+
+1. The bundle in a parcel holds one-time prekeys that no other invitation has offered. If none are
+   left the phone makes more; it never falls back to the last-resort key.
+2. The guest refuses a parcel whose identity key does not have the fingerprint in the code, then checks
+   the bundle as P4 says.
+3. The inviter opens a knock only under an invitation that is still out. The invitation is used up when
+   the knock's own first P5 message has opened, at the same moment as the one-time prekeys. A damaged
+   or forged knock uses up nothing.
+4. A knock that fails anywhere gives the app one answer, "nothing", with no reason to show or to leak.
+
+**What the server must do** (not built: there is no server yet). Hold a parcel under its id until it is
+fetched or ends. Accept a knock for any id at all and answer the same way whether or not it exists.
+Never offer a bundle by account.
+
+**What this does not hide.** Whoever holds a live invitation knows the inviter exists: that is its
+purpose. The server sees that some id had a parcel, a fetch and a knock, and with P12's relays not whose
+they were. A person with your phone, or a contact who tells others about you, is outside this.
+
+**Organizations.** Designed, not built. An organization on Schooner's signed list can't write to anybody
+because it is listed. The owner chooses it, and the phone then sends it an invitation that only it can use.
+
+*In the list.* Each organization's entry carries the SHA-384 fingerprint of its IKsig, and a letterbox: its
+address, an ECDH P-384 key and an ML-KEM-1024 key, a number for the pair and an end date, signed by that
+IKsig. The letterbox takes invitations and nothing else. The list itself is signed by two people and every
+issue is published. A phone refuses an issue that is older than the one it holds, or past its end date.
+
+*Choosing.* With `F` the listed fingerprint and `n` the letterbox's number:
+
+```
+1. new identity keys, used for this organization only
+2. code     = an ordinary invitation from those keys, kept on the phone as usable by F alone
+3. dh       = ECDH(new ephemeral key E, letterbox ECDH key);   (ct, ss) = ML-KEM.Encap(letterbox KEM key)
+   k        = HKDF-SHA384(salt = 0^48, dh || ss, "Aldis-v1-P1-letterbox" || F || n || E || ct)
+   envelope = n || E || ct || AES-256-GCM(k, ad = "Aldis-v1-P1-letterbox" || F || n || E || ct, code)
+4. the envelope goes to the letterbox, through P12's relays; every envelope has the same length
+5. the organization opens it, checks the parcel as any guest does, and knocks
+6. the phone opens the knock only if the identity that signed the initial message inside has fingerprint F
+```
+
+| Attack | What happens |
+|---|---|
+| Someone reads the envelope on its way, now or with a quantum computer later | They need both of the letterbox's private keys |
+| The letterbox's keys are stolen | The thief can spoil an invitation or see that one was sent. They can't become the contact: step 6 needs the organization's IKsig |
+| The organization passes the invitation on | Useless to anybody else, by step 6 |
+| Two organizations compare the people who chose them | The keys share nothing. What a person tells them, or an address on the internet, still can |
+| The server swaps the letterbox for its own | The entry is signed inside the list, so the phone refuses it |
+| The organization's IKsig is stolen | The thief is the organization until the list drops it. Phones then end the conversation |
+| The list gives an organization a new IKsig | Nothing moves over by itself: phones end the old conversation and ask the owner to choose again |
+
+Step 6 is the difference from an invitation between people, which proves who had the code and not who they
+are. Here the phone knows beforehand whose key to expect, so it refuses everybody else's.
+
+*Removing it.* The owner takes it off, or the list does: the conversation ends, and so does an invitation
+still out. It can't write again until the owner chooses it again. The keys of step 1 are erased.
+
+*When the phone's list is past its end date*, after weeks offline for example, the phone can't know who has
+been taken off. So nothing from an organization rings or is shown, and none can be chosen, until a newer
+issue arrives. The conversations are kept, not ended: what came in the meantime is shown if the
+organization is still listed, and a notice whose own end time has passed is not.
+
+*What it does not do.* It doesn't tell the organization which customer this is; the owner says so in the
+conversation, or not at all. Anybody can put an envelope in a letterbox, so an organization must stand being
+flooded with them. The identity of step 1 is in no log (P3), since nobody but the organization has any use
+for it, and the organization keeps the fingerprint its first invitation gave it.
+
+*To settle when it is built.* How long a letterbox's keys last (proposed: 30 days, and erased after another
+30, the longest an invitation lives). How the organization's own staff and machines share the conversation
+(P2). A proof in the state machine that a knock from another key is the same event as noise.
 
 **Closing an account.** The primary device publishes a signed closure entry in P3, so contacts' apps
 stop sending to it and nobody can reuse the account.
@@ -61,7 +138,8 @@ network, and states plainly what remains visible.
 **Sealed sending.** The sender's identity travels only inside the encrypted envelope. To stop
 anonymous spam, each account holds a delivery secret that it shares only with its contacts, inside
 their encrypted sessions. The server keeps a SHA-384 hash of it and accepts an anonymous message
-only with the matching secret. A stranger's message request (P1) instead carries a proof of work.
+only with the matching secret. A knock (P1) is accepted for any invitation id, with one answer for all of
+them. Removing a contact replaces the delivery secret and gives the new one to everybody else.
 
 **Separate connections.** Phones fetch their own mail over one connection and send over a different,
 unauthenticated one, both through P12's relays. The server cannot tie a sent message to the sender's
@@ -313,6 +391,8 @@ The secret desk syncs only in person, over a cable, so it needs no network conne
 | # | Property | Statement |
 | --- | --- | --- |
 | P1.1 | No identifier required | Registration completes with nothing but key material and a proof of work |
+| P1.3 | Contact only by invitation | Without the owner's own invitation, no sequence of messages makes anybody a contact or has a first message read |
+| P1.4 | One invitation, one person | An invitation that was used, withdrawn or has ended lets nobody in |
 | P1.2 | Account ownership | No entry for an account reaches the log without its identity key's signature |
 | P7.1 | Sender anonymity | Given relayed connections, the server cannot link a sealed message to its sender's account |
 | P7.2 | Size hiding | Messages of different lengths within one size bucket are indistinguishable to the server |
