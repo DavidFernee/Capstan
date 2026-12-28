@@ -56,7 +56,7 @@ A context changes files at its own level only. It reads lower ones. No request t
 - It is a new context, made after the person is checked again on the trusted path. A context that exists never gains a level, so programs
   that are already open go on seeing what they saw.
 - A program can be given less than the sign-in, never more. An assistant's task has a ceiling of its own
-  ([agents](RFC-schooner-agents.md) §3).
+  ([agents](RFC-schooner-agents.md) §4).
 - Leaving the higher level ends its context, with every program, folder and file that was opened in it.
 - A person who isn't cleared, and a level above the machine's own, get the same refusal. The menu lists the same levels for everybody.
 
