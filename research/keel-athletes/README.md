@@ -204,7 +204,7 @@ What it cost before rules 5 to 8 came in, on one core through the C back end, fo
 | `lib/tape` | A tailor's tape, for holding a body against published girths |
 | `lib/felt`, `lib/tailor`, `lib/shod` | Clothes cut round the body in a fitting room, then carried on it into the pose by extended position-based dynamics; shoes and socks |
 | `lib/tresses`, `lib/person_parts` | Hair by the strand, brows, lashes, beards; the colouring of skin and eyes |
-| `lib/camera`, `lib/paints`, `lib/oval` | Paths of light from a sun and sky, light spreading under skin, hair lit along its length, a lawn of real blades, balls and a bench |
+| `lib/camera`, `lib/paints`, `lib/oval` | Paths of light from a sun and sky, light spreading under skin, hair lit along its length, a lawn of real blades, balls and a bench. The sky that lights people is no bluer than daylight of 12,000 to 15,000 kelvin by the CIE's formula (which kelvin is our choice); `c.backdrop=IN_A_ROOM` is a pale room with one window where `c.sun` is, with no grass under it |
 | `lib/moves`, `lib/sports` | Movements through time, and the seventeen written so far |
 | `lib/gait` | Running, sprinting, stopping, setting off, turning and jumping, worked out step by step for one body |
 | `lib/pulls` | Which muscles are pulling at a moment of a movement, and how hard; after `$PHOTO`, as `$PULLS` |
@@ -519,7 +519,7 @@ On 28 December 2026 whole finished heads, with their skin and hair on, were meas
 | Nose, height | 59.6 / 56.4 | 52.0 / 50.9 | 52.0 (4.1) / 48.2 (3.8) |
 | Nose, how far it stands out | 22.5 / 22.1 | 20.9 / 20.4 | 21.1 (2.7) / 19.8 (2.7) |
 | Nose, breadth | 37.2 / 33.3 | 36.6 / 33.7 | 36.6 (4.1) / 33.2 (3.9) |
-| Mouth, breadth | 48.4 / 47.1 | 48.9 / 49.2 | 51.1 (4.2) / 48.0 (4.0) |
+| Mouth, breadth | 48.4 / 47.1 | 50.9 / 48.1 | 51.1 (4.2) / 48.0 (4.0) |
 | Cheekbones, breadth | 141.0 / 134.6 | 143.9 / 134.4 | 143.5 (6.9) / 135.1 (6.5) |
 | Between the pupils | 60.3 / 58.7 | 64.3 / 61.3 | 64.5 (3.6) / 61.9 (3.5) |
 
@@ -532,7 +532,7 @@ differ from each other, so these are printed and not judged. Ears were measured 
 | Root of the nose to the hairline | 78.4 / 78.4 | 72.1 / 67.9 | Kenyans 72.2 / 67.5; white North Americans 67.1 / 63.0 |
 | Base of the nose to the chin | 77.6 / 72.2 | 73.2 / 65.9 | Kenyans 76.4 / 69.5; white North Americans 72.6 / 64.3 |
 | Base of the nose to the red of the lip | 9.9 / 11.8 | 15.2 / 13.6 | Spaniards 15.5 / 13.5 |
-| Jaw, corner to corner | 113.0 / 97.7 | 116.8 / 98.2 | United States 120.4 / 110.1; Spaniards 113.5 / 107.6; Kenyans 106.6 / 96.8; white North Americans 105.6 / 94.5 |
+| Jaw, corner to corner, half way between marks 58 and 172 | not measured there | 119.4 / 108.3 | United States 120.4 / 110.1; Spaniards 113.5 / 107.6; Kenyans 106.6 / 96.8; white North Americans 105.6 / 94.5 |
 | Between the eyes | 34.2 / 32.9 | 36.0 / 33.5 | 31.4 to 38.5, by group |
 | Outer corner to outer corner | 95.9 / 93.7 | 95.1 / 91.9 | Kenyans 98.2 / 94.4; white North Americans 91.2 / 87.8; south Indians 97.2 / 91.8 |
 | An eye, how far it opens | 11.5 / 12.3 | 10.3 / 11.0 | south Indians 11.1 / 11.5 |

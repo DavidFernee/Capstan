@@ -42,4 +42,7 @@
   measured in each part of the world, where before they hardly differed, and eyes are as long as people's. Brows are single fine hairs with skin between them.
   Finished heads are held to published surveys of real people, and a check keeps them there: faces and noses are
   shorter, foreheads lower, skulls broader, pupils further apart, and feet a quarter broader, with shoes to fit.
+  Skin in shade is no longer purple, for the sky that lights it was bluer than a real one; pictures can be taken in a
+  room as well as out of doors; shaven jaws are grey, ears redder, and no skin is one even colour. The corners of jaws
+  are held to a survey too, and eyes in a room are dark and mirror its window.
   `research/keel-athletes/`, Capstan only. The language is unchanged.
