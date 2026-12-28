@@ -1,0 +1,36 @@
+// Checks of the scenario runner: that it repeats, keeps its books, and does what its rules say. That a run is like a real fire is another matter: see programs/records and programs/berlin.
+//   scenario_checks        reads scenario.csv (scenarios/factory.csv is meant), and tables.txt if it is there
+struct Tally { int good;int bad;void check(string what,bool ok){if(ok){self.good+=1;}else{self.bad+=1;println($"FAILED: {what}");}} }
+bool near_(int a,int b,int in_1000){int d=a-b;if(d<0){d=-d;}return d*1000<=b*in_1000;}
+bool alike_(Outcome a,Outcome b){return a.area==b.area&&a.water==b.water&&a.flow==b.flow&&a.hold==b.hold&&a.out==b.out&&a.dry==b.dry&&a.generator==b.generator&&a.diesel==b.diesel&&a.flame==b.flame&&a.trucks==b.trucks;}
+int main(){Tally z=new Tally{good:0,bad:0};if(let dir=host_start_directory("read")){if(let t=dir_read(dir,"scenario.csv",SCENARIO_MOST)){if(let s=scenario(t)){
+    // the same seed, the same run; other seeds, other runs
+    Bank k=bank(s);if(let w=dir_read(dir,"tables.txt",TABLES_MOST)){z.check("the buildings worked out before can be read",read_down(k,w));}int same=0;int other=0;for(int i=1;i<=20;i+=1){Outcome a=callout(s.draw(i),k);if(alike_(a,callout(s.draw(i),k))){same+=1;}if(!alike_(a,callout(s.draw(i+1),k))){other+=1;}}z.check("a seed repeats",same==20);z.check("seeds differ",other==20);
+    // values drawn stay in range, and average where a triangle's do
+    s.set(TANK,1000,1200,2600);int sum=0;bool in_=true;for(int i=0;i<20000;i+=1){int v=s.one(TANK,chance_of(i,TANK));sum+=v;if(v<1000||v>2600){in_=false;}}z.check("draws stay between low and high",in_);z.check("draws average (low+mid+high)/3",near_(sum/20000,1600,5));
+    s.set(FIRST_TRUCKS,2,3,4);int threes=0;for(int i=0;i<20000;i+=1){if(s.one(FIRST_TRUCKS,chance_of(i,FIRST_TRUCKS))==3){threes+=1;}}z.check($"2 to 4 trucks are 3 three times in four: {threes}",near_(threes,15000,20));
+    // two figures of one run have nothing to do with each other
+    s.set(FOUND,17,284,4700);int waited=0;int shorter=0;for(int i=0;i<20000;i+=1){int v=s.one(FOUND,chance_of(i,FOUND));waited+=v;if(v<284){shorter+=1;}}z.check($"fires are found after 9.1 min on average, as London's were: {waited/20000} s",near_(waited/20000,546,60));z.check($"and half of them within the likeliest time: {shorter}",near_(shorter,10000,30));
+    int both=0;for(int i=0;i<20000;i+=1){if((chance_of(i,GROWS)<524288)==(chance_of(i,FOUND)<524288)){both+=1;}}z.check("figures are drawn apart",near_(both,10000,30));
+    // a fire nobody fights, in a hall too big and open to feel its own smoke: 1 MW at `grows`, four times that at twice the time
+    s.set(WIND,0,0,0);s.set(HIDDEN,0,0,0);s.set(GROWS,300,300,300);s.set(HEAT,500,500,500);s.set(FUEL,1180,1180,1180);s.set(CATCHES,1000,1000,1000);s.set(OPENINGS,100,100,100);s.set(CELL,2000,2000,2000);s.set(FLOOR,2000,2000,2000);Bank big=bank(s);Premises h=premises(s.draw(1),big);int one=0;int two=0;
+    for(int i=1;i<=120;i+=1){h.step(0);if(i==60){one=q_to(h.burnt(),100);}if(i==120){two=q_to(h.burnt(),100);}}
+    // it starts a quarter of a metre wide each way, which puts it 94 s ahead
+    z.check($"1 MW, 2 m2, at 300 s from nought: {one}",near_(one,200*394/300*394/300,60));z.check($"grows as the square of time: {two}",near_(two,200*694/300*694/300,60));
+    z.check("the edge's speed",near_(edge_speed(500,300),2660,5));
+    // goods that catch easily all go at once: flashover. Then the fire runs out of fuel
+    s.set(CATCHES,12,12,12);s.set(CELL,150,150,150);s.set(FLOOR,400,400,400);s.set(WALL_HOLDS,30,30,30);Bank small=bank(s);Premises r=premises(s.draw(1),small);int breaks=-1;int all_in=-1;for(int i=0;i<5760;i+=1){r.step(0);if(all_in<0&&r.full[0]>=0){all_in=r.now;}if(breaks<0&&r.burnt()>q_int(151)){breaks=r.now;}}
+    z.check($"the room is all alight sooner than its edge could walk: {all_in} s",all_in>0&&all_in<2700);z.check($"the fire wall holds its half hour: {breaks-all_in} s",breaks-all_in>=1800&&breaks-all_in<1900);z.check($"the rest goes too, and no more: {q_to(r.burnt(),1)} m2",near_(q_to(r.burnt(),1),400,5)&&r.parts.len()==3);z.check("and the fire burns itself out",r.burning()<Q_ONE);
+    s.set(STAYS,1000,1000,1000);s.set(ITEM,4,4,4);Premises it=premises(s.draw(1),small);for(int i=0;i<1440;i+=1){it.step(0);}z.check("a fire that stays on 4 m2 burns 4 m2",near_(q_to(it.burnt(),100),400,20));s.set(STAYS,0,0,0);
+    // water: enough puts it out, a trickle does not
+    s.set(CELL,400,400,400);s.set(REACH,100,100,100);Bank one_=bank(s);Premises w=premises(s.draw(1),one_);Premises dry=premises(s.draw(1),one_);for(int i=0;i<120;i+=1){w.step(0);dry.step(0);}for(int i=0;i<120;i+=1){w.step(100);dry.step(1);}z.check("20 L/s puts out a small fire",w.burning()<Q_ONE/20);z.check("a fifth of a litre a second does not",dry.burning()>Q_ONE);
+    s.set(HIDDEN,1000,1000,1000);s.set(HIDES,300,300,300);s.set(UNCOVER,600,600,600);Premises hid=premises(s.draw(1),one_);for(int i=0;i<120;i+=1){hid.step(0);}for(int i=0;i<30;i+=1){hid.step(100);}bool burns=hid.burning()>=Q_ONE/20;for(int i=0;i<120;i+=1){hid.step(100);}z.check("hidden fire burns on until it is uncovered, then goes out",burns&&hid.burning()<Q_ONE/20);s.set(HIDDEN,0,0,0);
+    // a hose at its rated flow where the pump can push it, less where it cannot
+    s.set(JET_FLOW,475,475,475);s.set(HOSE_RUN,60,60,60);s.set(HOSE_BENDS,1000,1000,1000);s.set(PUMP_PRESSURE,1000,1000,1000);z.check("60 m of 45 mm hose gives 475 L/min at 10 bar",jet_gives(s.draw(1))==475);s.set(PUMP_PRESSURE,700,700,700);z.check($"and less at 7: {jet_gives(s.draw(1))}",near_(jet_gives(s.draw(1)),414,10));
+    // books: with no hydrant and no more trucks, no more water is used than was brought
+    s.set(TANK,1500,1500,1500);s.set(HYDRANTS,0,0,0);s.set(FIRST_TRUCKS,2,2,2);s.set(MOST_TRUCKS,2,2,2);bool kept=true;bool all_=false;for(int i=1;i<=20;i+=1){Outcome o=callout(s.draw(i),one_);if(o.water>3000){kept=false;}if(o.water>=2990){all_=true;}}z.check("no more water than was brought",kept);z.check("and all of it can be used",all_);
+    // Berlin's rating: 80 kWh in 65 minutes at 2,000 L/min and 10 bar
+    s.set(PUMP_PRESSURE,1000,1000,1000);s.set(RATED_POWER,73846,73846,73846);s.set(IDLE,9000,9000,9000);z.check("Berlin's rated pumping",near_(pump_watts(s.draw(1),2000,0)*65/60,80000,2));z.check("standing still costs the idle load",pump_watts(s.draw(1),0,0)==9000);
+    // a table laid over another puts its figures in place of what was there
+    if(let again=scenario(t)){bool laid=s.change(t);for(int f=0;f<FIGURES;f+=1){if(s.low[f]!=again.low[f]||s.mid[f]!=again.mid[f]||s.high[f]!=again.high[f]){laid=false;}}z.check("a table laid over another takes its place",laid);}
+    println($"{z.good} checks passed, {z.bad} failed");if(z.bad>0){return 1;}return 0;}println("the table was refused");return 3;}println("no scenario.csv here");return 3;}return 4;}

@@ -1,0 +1,18 @@
+// The electric truck's energy beside Berlin's eleven recorded calls (final report on its electric fire truck, tables 8 to 18).
+//   berlin
+// Energy = 0.9 kWh a km (a guess from her weight, not fitted) + PUMP kWh a minute pumping + STAND kWh a minute standing. PUMP and STAND are fitted by least squares
+// to the first three calls of any length on the battery alone (8, 14 and 17). The other eight are only scored. The report does not say how much
+// water flowed, which is the largest unknown here. We had read all eleven before writing this, so it is not a blind test.
+struct Call { int id;int km;int minutes;int pump;int generator;int from;int to; }      // km x 10, thousandths of charge
+int main(){List<Call> l=new List<Call>();List<int> a=new List<int>();logged_(a,8,20,83,66,0,995,550);logged_(a,9,45,120,74,12,840,355);logged_(a,10,139,155,103,14,935,320);logged_(a,11,200,270,145,104,810,655);logged_(a,12,268,74,9,0,760,220);logged_(a,13,14,121,108,7,990,225);logged_(a,14,54,94,64,0,910,230);logged_(a,15,308,421,135,228,980,850);logged_(a,16,32,157,138,46,990,740);logged_(a,17,66,106,76,0,1000,200);logged_(a,18,40,37,19,0,1000,840);
+    for(int i=0;i<a.len();i+=7){l.push(new Call{id:a[i],km:a[i+1],minutes:a[i+2],pump:a[i+3],generator:a[i+4],from:a[i+5],to:a[i+6]});}
+    // Wh throughout; one thousandth of charge is 100 Wh of the 100 kWh that can be used
+    int pp=0;int ps=0;int ss=0;int py=0;int sy=0;for(int i=0;i<l.len();i+=1){Call c=l[i];if(c.id==8||c.id==14||c.id==17){int p=c.pump;int s=c.minutes-c.pump;int y=(c.from-c.to)*100-c.km*90;pp+=p*p;ps+=p*s;ss+=s*s;py+=p*y;sy+=s*y;}}
+    int det=pp*ss-ps*ps;int pump=(py*ss-sy*ps)/det;int stand=(sy*pp-py*ps)/det;println($"fitted: {pump*60} W pumping, {stand*60} W standing. Berlin's rated pumping, 80 kWh in 65 minutes, is {80000*60/65} W");
+    int right=0;int asked=0;int off=0;int n=0;
+    for(int i=0;i<l.len();i+=1){Call c=l[i];int need=c.km*90+c.pump*pump+(c.minutes-c.pump)*stand;int had=(c.from-200)*100;bool fit=c.id==8||c.id==14||c.id==17;string how="scored";if(fit){how="fitted";}
+        if(c.generator==0){int used=(c.from-c.to)*100;println($"call {c.id} ({how}): {need/1000} kWh, recorded {used/1000}");if(!fit){n+=1;int e=need-used;if(e<0){e=-e;}off+=e*100/used;}}
+        else{bool runs=need>had;asked+=1;string say="the battery would have done, but the generator ran";if(runs){right+=1;say="the generator is needed, and it ran";}println($"call {c.id} ({how}): {need/1000} kWh against {had/1000} above the generator's mark: {say} ({c.generator} min)");}}
+    println("At Berlin's rated pumping all the time, 9 kW standing and 0.9 kWh a km, nothing fitted, a call should never use more than this:");for(int i=0;i<l.len();i+=1){Call c=l[i];if(c.generator>0){continue;}int most=c.km*90+c.pump*80000/65+(c.minutes-c.pump)*150;int used=(c.from-c.to)*100;string how="kept";if(used>most){how="BROKEN: driving or standing costs more than we think";}println($"call {c.id}: at most {most/1000} kWh, recorded {used/1000}: {how}");}
+    println($"scored: {n} calls on the battery alone, {off/n}% out on average; generator foreseen in {right} of {asked}");return 0;}
+void logged_(List<int> a,int id,int km,int minutes,int pump,int generator,int from,int to){a.push(id);a.push(km);a.push(minutes);a.push(pump);a.push(generator);a.push(from);a.push(to);}

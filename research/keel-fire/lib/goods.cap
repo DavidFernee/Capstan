@@ -1,0 +1,106 @@
+// Keel fire: goods. Things that catch, burn and are put out inside a building: how the fire walks across them, jumps to the next, and what water does.
+//
+//   Contents c=contents(b);                                              what stands in the rooms of an Inside
+//   Goods g=c.put(hall,qn(10,1),qn(6,1),qn(20,1),qn(12,1),timber_stock());    room, corner x and y, long, wide (m), what it is
+//   g.light(qn(10,1),qn(6,1));                                            where it starts, from that corner
+//   g.hose=qn(5,1);                                                       litres a second landing on what burns, for as long as you like
+//   c.step(Q_ONE);  c.burning()  m2;  c.burnt()  m2;  c.heat()  kW;  c.flames()  m
+//
+// SIMULATION ONLY. Not for deciding how to fight a real fire.
+//
+// Each lot of goods is a flat rectangle of fuel. The fire's edge walks outwards in a circle from where it was lit, clipped to the rectangle, and each
+// spot burns until its fuel is spent, so a big fire leaves a burnt out middle behind it. Heat shining down from the smoke makes the edge walk faster:
+//   speed  =  walks / (1 - heat falling / takes) squared        (Quintiere: the heat needed to bring the surface ahead up to catching)
+// As the heat falling nears `takes` everything catches almost at once, which is what flashover is. Nothing else here says "flashover".
+// Water takes heat out of the burning surface, as in water.cap; the smoke and the flames give it back.
+export struct Fuel { string name;
+    int rate;                 // kW from each m2 of floor covered, burning in open air
+    int load;                 // MJ in each m2 of floor covered
+    int walks;                // m/s the edge moves with nothing shining on it
+    int takes;                // kW/m2 falling on it that sets it alight
+    int feels;                // kW more from each m2 for every kW/m2 that falls on it
+    int faces;                // m2 of burning surface over each m2 of floor
+    int reach;                // the share of water aimed at it that boils on what burns, 0 to 1
+    int shines;int soot; }    // shares of its heat that shine away, and of its weight that turn to soot
+export Fuel fuel(string name,int rate,int load,int um,int takes,int feels,int faces10,int reach){return new Fuel{name:name,rate:q_int(rate),load:q_int(load),walks:qn(um,1000000),takes:q_int(takes),feels:qn(feels,10),faces:qn(faces10,10),reach:part(reach),shines:part(300),soot:part(15)};}
+export struct Goods { Fuel of;int room;int x;int y;int long;int wide;int base;
+    int at_x;int at_y;int edge;int back;                              // where it was lit, from the corner; how far the edge has walked, and the burnt out middle: m, under 0 before it is lit
+    bool line;                                                        // lit all along the side where x is nought, and walking away from it
+    int alight;int reached;int out;int spent;int fed;                 // m2 burning, ever reached, put out by water, burnt away; MJ burnt so far by the spot lit first
+    List<int> edges;List<int> feds;int behind;                        // where the edge was, and what had burnt by then
+    List<int> areas;
+    int hides;                                                        // 0 to 1 of what burns that no water reaches, behind or under goods; lower it as crews get in and turn things over. 0 unless you set it: no published share was found
+    int hose;int litres;int skill;                                    // litres a second landing; so far; how many times the least flow it is worked at
+    int warm;int kw;Burner burner;                                    // kW/m2 the surface ahead has felt of late; heat it gives now
+    void light(int at_x,int at_y){if(self.edge<0){self.at_x=at_x;self.at_y=at_y;self.edge=Q_ONE/4;}}
+    void light_side(){self.line=true;self.light(0,self.wide/2);}
+    int all(){return q_mul(self.long,self.wide);}
+    // m2 of the rectangle within r of where it was lit.
+    int within(int r){
+        if(r<=0){return 0;}if(self.line){return q_mul(q_min(r,self.long),self.wide);}
+        if(r<=q_min(q_min(self.at_x,self.long-self.at_x),q_min(self.at_y,self.wide-self.at_y))){return q_mul(r,r)*355/113;}if(r>=self.far()){return self.all();}
+        // worked out once at each of 48 distances, and read between them as a circle grows, by the square
+        int gap=self.far()/48;int k=r/gap;while(self.areas.len()<=k+1){self.areas.push(self.cut(gap*self.areas.len()));}int low=self.areas[k];
+        return low+q_mul(self.areas[k+1]-low,q_div(q_mul(r,r)-q_mul(gap*k,gap*k),q_mul(gap,gap)*(2*k+1)));}
+    int cut(int r){int left=q_max(self.at_x-r,0);int right=q_min(self.at_x+r,self.long);int up=self.wide-self.at_y;int sum=0;int step=(right-left)/24;
+        for(int i=0;i<24;i+=1){int d=left+step*i+step/2-self.at_x;int h=q_sqrt(q_max(q_mul(r,r)-q_mul(d,d),0));sum+=q_min(h,self.at_y)+q_min(h,up);}
+        return q_min(q_mul(sum,step),self.all());}
+    // kW/m2 on the floor just ahead of the edge from flame too tall for the room, which turns and runs along under the ceiling.
+    int spills(int high){if(self.alight<=0){return 0;}int deep=across(self.alight);if(self.line){deep=q_min(deep,self.edge-self.back);}int tall=flame_high(self.kw,deep);if(tall<=high){return 0;}
+        return q_div(q_mul3(self.kw,self.of.shines,Q_ONE-q_div(high,tall)),q_mul(deep,deep)/4+q_mul(high,high))*100/1257;}
+    int far(){if(self.line){return self.long;}int a=q_max(self.at_x,self.long-self.at_x);int b=q_max(self.at_y,self.wide-self.at_y);return q_sqrt(q_mul(a,a)+q_mul(b,b));}
+    // One step, with `falls` kW/m2 shining on it and `air` 0 to 1 of the oxygen it wants.
+    void step(int falls,int air,int dt){Fuel f=self.of;
+        self.warm+=q_mul(falls-self.warm,q_min(dt/60,Q_ONE));
+        if(self.edge<0){if(self.warm>f.takes){self.light(self.long/2,self.wide/2);}else{return;}}
+        int per=q_mul(f.rate,air)+q_mul(f.feels,falls);self.fed+=q_mul(per,dt)/1000;
+        if(self.alight>0&&self.edge<self.far()){int room=q_max(Q_ONE-q_div(self.warm,f.takes),Q_ONE/20);int live=q_div(self.alight,q_max(self.reached-self.spent,self.alight));
+            self.edge+=q_mul(q_div(q_mul(f.walks,dt),q_mul(room,room)),live);}
+        self.edges.push(self.edge);self.feds.push(self.fed);
+        while(self.behind<self.feds.len()&&self.fed-self.feds[self.behind]>=f.load){self.back=self.edges[self.behind];self.behind+=1;}
+        int was=q_max(self.reached-self.spent,Q_ONE/100);int now_spent=self.within(self.back);self.reached=self.within(self.edge);
+        self.out=q_max(self.out-q_mul(self.out,q_div(now_spent-self.spent,was)),0);self.spent=now_spent;int left=q_max(self.reached-self.spent,0);
+        // Water: what it takes, less what the fire gives back where it lands. Where nobody is pouring, great heat lights it again.
+        int held=q_mul(q_int(HELD),f.faces);int given=q_mul(q_int(GIVEN_MW)/1000,f.faces)+falls;
+        int open=q_mul(left,Q_ONE-self.hides);
+        if(self.hose>0){self.litres+=q_mul(self.hose,dt);int takes_=q_mul3(self.hose,f.reach,q_int(TAKES));int foot=q_min(q_div(takes_,given*self.skill),q_max(open-self.out,0));self.out+=q_mul(q_div(q_max(takes_-q_mul(foot,given),0),held),dt);}
+        else{if(falls>f.takes){self.out-=q_mul3(self.out,q_div(falls-f.takes,held),dt);}}
+        self.out=q_clamp(self.out,0,open);self.alight=left-self.out;if(self.alight<Q_ONE/1000){self.alight=0;}
+        self.kw=q_mul(self.alight,per);}
+}
+export Goods goods_(int room,int x,int y,int long,int wide,Fuel of,Burner u){return new Goods{of:of,room:room,x:x,y:y,long:long,wide:wide,base:0,line:false,at_x:0,at_y:0,edge:-1,back:0,alight:0,reached:0,out:0,spent:0,fed:0,edges:new List<int>(),feds:new List<int>(),behind:0,areas:new List<int>(),hides:0,hose:0,litres:0,skill:4,warm:0,kw:0,burner:u};}
+export struct Contents { Inside b;List<Goods> goods;List<Beam> beams;
+    Goods put(int room,int x,int y,int long,int wide,Fuel of){Burner u=self.b.burner(room,0,Q_ONE,OPEN_FLOOR,of.shines,of.soot);u.live=0;
+        Goods g=goods_(room,x,y,long,wide,of,u);self.goods.push(g);return g;}
+    // Bare steel holding up the roof: `mm` is its weight of steel over its heated face (thin sheet 1, light beams 4 to 8, heavy ones 15 or more). When it reaches `gives` C the opening `gap` opens.
+    Beam beam(int room,int mm,int gives,int gap){Beam m=new Beam{room:room,mm:q_int(mm),gives:q_int(gives),gap:gap,hot:self.b.outside,down:-1};if(gap>=0){self.b.gaps[gap].open=0;}self.beams.push(m);return m;}
+    int burning(){int a=0;for(int i=0;i<self.goods.len();i+=1){a+=self.goods[i].alight;}return a;}
+    int burnt(){int a=0;for(int i=0;i<self.goods.len();i+=1){a+=self.goods[i].reached;}return a;}
+    int heat(){int a=0;for(int i=0;i<self.b.rooms.len();i+=1){a+=self.b.rooms[i].fire;}return a;}              // kW burning inside; b.blazing is fuel that leaves unburnt and may flame outside
+    int flames(){int most=0;for(int i=0;i<self.goods.len();i+=1){Goods g=self.goods[i];if(g.alight>0){most=q_max(most,flame_high(g.kw,across(g.alight)));}}return most;}
+    void step(int dt){
+        for(int i=0;i<self.goods.len();i+=1){Goods g=self.goods[i];FireRoom r=self.b.rooms[g.room];int falls=r.shine+g.spills(r.high)+shone_on(self.goods,i,r.high);
+            int air=q_clamp(q_div(q_div(r.low.air,r.low.kg)-qn(11,100),qn(9,100)),0,Q_ONE);
+            g.step(falls,air,dt);g.burner.live=g.kw;g.burner.across=q_max(across(g.alight),Q_ONE/5);}
+        self.b.step(dt);
+        for(int i=0;i<self.beams.len();i+=1){self.beams[i].warm(self.b,self.goods,dt);if(self.beams[i].down>=0&&self.beams[i].gap>=0){self.b.gaps[self.beams[i].gap].open=Q_ONE;}}}
+}
+// kW/m2 on goods not yet alight from the flames of the others in the room, each taken as an upright line as tall as its flame, shining all round:
+// near it that falls off with the distance, far from it with the distance squared. Nothing is nearer than the flame's own edge.
+export int shone_on(List<Goods> goods,int i,int high){
+    Goods g=goods[i];if(g.edge>=0){return 0;}int falls=0;
+    for(int j=0;j<goods.len();j+=1){Goods o=goods[j];if(o.room!=g.room||o.kw<=0||j==i){continue;}
+        int cx=o.x+o.at_x;int cy=o.y+o.at_y;int dx=q_max(q_max(g.x-cx,cx-g.x-g.long),0);int dy=q_max(q_max(g.y-cy,cy-g.y-g.wide),0);int wide=across(o.alight);int away=q_max(q_sqrt(q_mul(dx,dx)+q_mul(dy,dy)),q_max(wide/2,Q_ONE/10));
+        int tall=q_max(flame_high(o.kw,wide),Q_ONE/10);int seen=q_min(tall,high);
+        falls+=q_mul(q_div(q_mul(o.kw,o.of.shines),q_mul(tall,away))*100/628,q_div(seen,q_sqrt(q_mul(seen,seen)+4*q_mul(away,away))));}
+    return falls;}
+export int across(int area){return q_sqrt(area*1273/1000);}
+export struct Beam { int room;int mm;int gives;int gap;int hot;int down;             // hot: K; down: the second it gave way, or under 0
+    // Heated by the smoke, or by the hottest gas right over a fire if that is hotter (Alpert 1972).
+    void warm(Inside b,List<Goods> goods,int dt){
+        FireRoom r=b.rooms[self.room];self.warm_by(r.t_up(),r.fire,r.high,goods,dt,b.time);}
+    void warm_by(int smoke,int fire,int high,List<Goods> goods,int dt,int time){
+        int gas=smoke;for(int i=0;i<goods.len();i+=1){Goods g=goods[i];if(g.room==self.room&&g.kw>Q_ONE*50){gas=q_max(gas,q_min(smoke+q_div(q_mul(qn(169,10),q_exp(q_ln(q_min(g.kw,q_max(fire,Q_ONE)))*2/3)),q_exp(q_ln(high)*5/3)),q_int(1300)));}}
+        int in_=q_mul(qn(25,1000),gas-self.hot)+(glow(gas)-glow(self.hot))*7/10;self.hot+=q_div(q_mul(in_,dt)*1000,q_mul(self.mm,q_int(7850*6/10)));if(self.down<0&&self.hot-ZERO_C>=self.gives){self.down=q_to(time,1);}}
+}
+export Contents contents(Inside b){return new Contents{b:b,goods:new List<Goods>(),beams:new List<Beam>()};}

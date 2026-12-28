@@ -1,0 +1,36 @@
+// Keel scenario: records. What published records of real building fires say of a fire that burnt as much, beside what the model did.
+//
+//   Beside b=beside(outcomes,100,300);        the middle run of those that burnt 100 to 299 m2; each figure is a percentage of the record's
+//
+//   London, 307 fires that were not homes, 1994 to 1997 (Sardqvist, Lund report 7003): 61 A^0.57 L/min; 0.11 A^1.1 m3; 1.88 A^0.52 min of water
+//   Great Britain, 402 fires of 1970 past the first room (Fire Research Report 5, 1974): ln(L/s) = -1.486 + 0.5996 ln(sq ft), taking the logs as natural
+//   Chicago, 134 fires (Labes 1968, in Fire Research Note 803): 1.24 A^0.664 L/s; held in 1.66 A^0.559 min.   Britain (Thomas 1959, there too): 3.3 A^0.5 min
+export struct Beside { int runs;int london_flow;int london_water;int london_time;int britain_flow;int chicago_flow;int chicago_hold;int thomas_hold; }
+int power_(int times,int area,int to){return q_mul(times,q_exp(q_mul(q_ln(q_int(area)),to)));}
+int mid_of_(List<int> l){int n=l.len();for(int gap=n/2;gap>0;gap=gap/2){for(int i=gap;i<n;i+=1){int v=l[i];int j=i;while(j>=gap&&l[j-gap]>v){l[j]=l[j-gap];j-=gap;}l[j]=v;}}if(n==0){return -1;}return l[n/2];}
+export Beside beside(List<Outcome> l,int from,int to){
+    List<int> lf=new List<int>();List<int> lw=new List<int>();List<int> lt=new List<int>();List<int> bf=new List<int>();List<int> cf=new List<int>();List<int> ch=new List<int>();List<int> th=new List<int>();
+    for(int i=0;i<l.len();i+=1){Outcome o=l[i];int m=o.area;if(o.out<0||m<from||m>=to){continue;}
+        // the flow is all the water over all the time it was at work, as London's is
+        int flow=q_div(q_int(o.water)*6000,q_int(m_most_(o.out,60)));int held=q_div(q_int(o.hold*100),q_int(60));int worked=q_div(q_int(o.out*100),q_int(60));int early=q_int(o.flow)*100;
+        lf.push(q_to(q_div(flow,power_(q_int(61),m,qn(57,100))),1));lw.push(q_to(q_div(q_int(o.water)/10,power_(qn(11,100),m,qn(11,10))),1));lt.push(q_to(q_div(worked,power_(qn(188,100),m,qn(52,100))),1));
+        bf.push(q_to(q_div(early,q_mul(q_int(60),q_exp(qn(-1486,1000)+q_mul(q_ln(q_int(m)*10764/1000),qn(5996,10000))))),1));cf.push(q_to(q_div(early,power_(qn(744,10),m,qn(664,1000))),1));
+        ch.push(q_to(q_div(held,power_(qn(166,100),m,qn(559,1000))),1));th.push(q_to(q_div(held,power_(qn(33,10),m,qn(5,10))),1));}
+    return new Beside{runs:lf.len(),london_flow:mid_of_(lf),london_water:mid_of_(lw),london_time:mid_of_(lt),britain_flow:mid_of_(bf),chicago_flow:mid_of_(cf),chicago_hold:mid_of_(ch),thomas_hold:mid_of_(th)};}
+// London's stages (the same report, tables 4 and figure 40): how the fires went, not how much water they took. Nothing was set by these.
+//   share that did not grow after discovery, about 50 in 100 (289 fires); after the brigade arrived, about 75 in 100
+//   average area when found 3.2 m2, when the brigade came 10.0, at the end 24.0 (standard deviation 113), so most were small: compare sizes like with like
+//   averages: first water to spread stopped 7.4 min (152 fires); spread stopped to flames out 13.3 min (238); flames out to fire dead 40.3 min (236)
+export struct Stages { int runs;int still_found;int still_arrival;int stop;int flames;int dead;int on_item;int in_room;int found;int came;int area;int stop_mid;int flames_mid;int dead_mid; }      // shares in 100; times in tenths of a minute; average m2 when found, when the brigade came and at the end
+export Stages stages(List<Outcome> l,int from,int to){int n=0;int a=0;int b=0;int s=0;int f=0;int d=0;int it=0;int ro=0;int af=0;int aa=0;int ae=0;List<int> ls=new List<int>();List<int> lf=new List<int>();List<int> ld=new List<int>();
+    // "did not grow": by less than a tenth, since a report gives round numbers
+    for(int i=0;i<l.len();i+=1){Outcome o=l[i];if(o.out<0||o.flames_out<0||o.area<from||o.area>=to){continue;}n+=1;af+=o.at_found;aa+=o.at_arrival;ae+=o.area;if(o.kept==1){it+=1;}if(o.kept==2){ro+=1;}if(o.area*10<=o.at_found*11){a+=1;}if(o.area*10<=o.at_arrival*11){b+=1;}ls.push(o.stopped);lf.push(o.flames_out-o.stopped);ld.push(o.out-o.flames_out);s+=o.stopped;f+=o.flames_out-o.stopped;d+=o.out-o.flames_out;}
+    int m=m_most_(n,1);return new Stages{runs:n,still_found:a*100/m,still_arrival:b*100/m,stop:s/m/6,flames:f/m/6,dead:d/m/6,on_item:it*100/m,in_room:ro*100/m,found:af/m,came:aa/m,area:ae/m,stop_mid:m_most_(mid_of_(ls),0)/6,flames_mid:m_most_(mid_of_(lf),0)/6,dead_mid:m_most_(mid_of_(ld),0)/6};}
+// England's fires in buildings that were not homes, sheds left out, the odd years from 2011/12 to 2025/26: 99,308 fires (records/england-odd.csv). In 1,000: burnt up to 5 m2, 6 to 10, 11 to 20 ... over 1,000.
+export List<int> england_areas(){List<int> l=new List<int>();l.push(750);l.push(82);l.push(54);l.push(44);l.push(25);l.push(16);l.push(13);l.push(7);l.push(8);return l;}
+export List<int> area_ends(){List<int> l=new List<int>();l.push(5);l.push(10);l.push(20);l.push(50);l.push(100);l.push(200);l.push(500);l.push(1000);l.push(VALUE_MOST);return l;}
+export List<int> areas_of(List<Outcome> l){List<int> ends=area_ends();List<int> n=new List<int>(ends.len(),0);for(int i=0;i<l.len();i+=1){int b=0;while(l[i].area>ends[b]){b+=1;}n[b]+=1;}for(int b=0;b<n.len();b+=1){n[b]=n[b]*1000/m_most_(l.len(),1);}return n;}
+// The crews' side of the same fires, by the area burnt (`sent_for` was set by the vehicles): in 100, those with four vehicles or more, seven or more, and more than two hours from arrival to the end.
+export struct Crews { int runs;int four;int seven;int long; }
+export Crews crews_of(List<Outcome> l,int above,int to){int n=0;int a=0;int b=0;int c=0;for(int i=0;i<l.len();i+=1){Outcome o=l[i];if(o.area<=above||o.area>to){continue;}n+=1;if(o.trucks>=4){a+=1;}if(o.trucks>=7){b+=1;}if(o.scene>7200||o.out<0){c+=1;}}int m=m_most_(n,1);return new Crews{runs:n,four:a*100/m,seven:b*100/m,long:c*100/m};}
+export List<int> england_crews(){List<int> l=new List<int>();l.push(18);l.push(2);l.push(14);l.push(37);l.push(10);l.push(41);l.push(49);l.push(20);l.push(57);l.push(62);l.push(31);l.push(70);l.push(76);l.push(48);l.push(83);l.push(85);l.push(61);l.push(90);l.push(92);l.push(75);l.push(91);l.push(96);l.push(85);l.push(94);l.push(97);l.push(93);l.push(93);return l;}
