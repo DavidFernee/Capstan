@@ -195,6 +195,9 @@ What it cost before rules 5 to 8 came in, on one core through the C back end, fo
 | `lib/own_face` | The front of anybody's head as a fine mesh: the mean face of `lib/face_table`, moved by what is theirs, where they are from, what they weigh and what they feel, made smooth and coloured |
 | `lib/face_table` | That mean face: the 468 marks of MediaPipe's canonical face (Google, Apache License 2.0), at measured sizes |
 | `lib/sheet` | How such a face lies on the shared head, and how the skull and hair follow it, so that there is no seam |
+| `lib/whiskers`, `lib/no_whiskers` | Beard and stubble that grow out of such a face; in the plain form stubble is painted on and nobody has a beard |
+| `lib/cloth_near` | What is near what among clothes that move, and how close knit shares its pull; for `lib/creases` and `lib/cloth_moving` |
+| `lib/balls`, `lib/no_balls` | What each kind of ball looks like; the plain form is for people who have none |
 | `lib/palms` | The hand everybody wears, which is Keel's own, [`research/keel-hands`](../keel-hands/lib/worn.cap): its bones, pads, creases and nails, put on the wrist, and closed on whatever is held |
 | `lib/thews`, `lib/neck` | The 26 muscles of a neck and which way each turns it; a head that only they can move, and somebody minding where it looks |
 | `lib/outline`, `lib/easel` | The line of chin and throat, measured; and plain clay, for looking at a shape |

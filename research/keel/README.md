@@ -109,6 +109,7 @@ Capstan has no inheritance yet, so each **holds** the one before it. A game asks
 
 - **Some libraries cannot share a program.** The compiler takes 250,000 pieces of a program and no more. `keel build` leaves out what a program never uses when it is too large, which helps, but drawing a whole person comes near that alone, so `people` does not fit with
   `physics` or `furniture`. `people-still` is the same people without what lets them move from picture to picture, and fits beside `physics` once the physics branch (41a95dbc2 or later) is joined, which gives up the names the two shared. `movement`, which draws nobody, fits with more. Other pairs give two things the same name, `movement` and `physics` among them; `keel together` says which names.
+- **Plain forms.** A library's card can say `plain: balls whiskers`: it then has `lib/no_balls` and `lib/no_whiskers` in place of the full files, which leaves a program more room.
 - **Not every library is here.** Those marked `*` in `keel list` are on branches of their own.
 
 [STYLE.md](STYLE.md) says how a library is made friendly, for whoever is writing one.
