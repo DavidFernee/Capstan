@@ -1,0 +1,46 @@
+// Aldis P8: known answers for a call's media keys and the packets sealed under them. Seachest
+// draws each sender's key id itself, so the known answers run the other way: tests/aldis/check.py's
+// Python model derives the two keys and seals a packet under each, and Aldis must open it.
+
+List<Tainted int> pat(int n, int v) {
+    List<Tainted int> out = new List<Tainted int>();
+    for (int i = 0; i < n; i += 1) { out.push((v + 7 * i) & 0xFF); }
+    return out;
+}
+
+const string KAT_P8_CALLER = "01f04142434445464748612cf6a80602833b56dab979d676983e248421299ecb2b6a1bb84ec98899";
+const string KAT_P8_CALLEE = "02f8515253545556575809368b62911b55364a80156dcd1bcfbe027fce871451d3be1f0bcc49641399d973";
+
+bool opens(SeachestModule m, AldisSecret key, string packet, string want) {
+    List<Tainted int> bytes = test_unhex(packet);
+    match (seachest_frame_receiver(m, key.secret)) {
+        case Ok(receiver, _a) {
+            match (seachest_frame_open(m, receiver, aldis_call_metadata(bytes[0]), aldis_slice(bytes, 1, bytes.len()))) {
+                case Ok(media, _b) { return aldis_same(media, aldis_text(want)); }
+                case Error(_why) { return false; }
+            }
+        }
+        case Error(_why) { return false; }
+    }
+}
+
+test "P8 media keys: the caller's and the callee's, from the call's secrets and its transcript" {
+    SeachestModule m = seachest_open_known_answer_test(pat(48, 25), pat(16, 26));
+    AldisWork w = test_work(m);
+    AldisSecret dh = test_got(test_secret(w, SeachestUsage.Shared, pat(48, 20)));
+    AldisSecret ss = test_got(test_secret(w, SeachestUsage.Shared, pat(32, 21)));
+    AldisSecret xk = test_got(test_secret(w, SeachestUsage.Root, pat(48, 22)));
+    match (aldis_call_media_keys(w, dh, ss, xk, pat(300, 23), pat(200, 24))) {
+        case Ok(keys) {
+            assert(opens(m, keys[0], KAT_P8_CALLER, "caller's voice"));
+            assert(opens(m, keys[1], KAT_P8_CALLEE, "callee's picture"));
+            assert(!opens(m, keys[1], KAT_P8_CALLER, "caller's voice"));
+        }
+        case Error(_why) { assert(false); }
+    }
+    // Another Accept gives other keys.
+    match (aldis_call_media_keys(w, dh, ss, xk, pat(300, 23), pat(200, 25))) {
+        case Ok(keys) { assert(!opens(m, keys[0], KAT_P8_CALLER, "caller's voice")); }
+        case Error(_why) { assert(false); }
+    }
+}
