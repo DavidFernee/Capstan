@@ -1458,8 +1458,9 @@ security key; Shackle (`lib/shackle`) is the library for it, and is not finished
   is refused, and the address of an `<iframe>`, `<embed>` or `<object>` must be relative, `http:`
   or `https:` (CWE-79).
 - **What this does not stop.** A program can still compare two texts of its own, so it can
-  write its own password check, and a literal `<script>` can build any field when the page runs.
-  The compiler cannot know what a text means to a person.
+  write its own password check, and a literal `<script>`, or a literal link or form address
+  that starts with `javascript:`, can build any field when the page runs. The compiler
+  cannot know what a text means to a person.
 
 ## Secret comparison
 

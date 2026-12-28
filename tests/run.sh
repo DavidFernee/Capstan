@@ -2230,7 +2230,7 @@ if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
     native_same cry -- hash "$tmp/cry.in" || { bad "native hash" "differs from the C build"; cfail=1; }
     # crypto.cap prints each line's record before its verdicts: one made by each build, checked by the other.
     printf 'correct horse' >"$tmp/cry.one"
-    nrec="$("$tmp/cry.n" hash "$tmp/cry.one")"; crec="$("$tmp/cry.c" hash "$tmp/cry.one")"; nrec="${nrec%% *}"; crec="${crec%% *}"
+    nrec="$("${LAUNCH[@]}" "$tmp/cry.n" hash "$tmp/cry.one")"; crec="$("${LAUNCH[@]}" "$tmp/cry.c" hash "$tmp/cry.one")"; nrec="${nrec%% *}"; crec="${crec%% *}"
     [[ "$("$tmp/cry.c" verify "correct horse" "$nrec")" == "true" && "$("$tmp/cry.c" verify "Correct horse" "$nrec")" == "false" ]] || { bad "native hash" "C build does not verify the native record"; cfail=1; }
     [[ "$("$tmp/cry.n" verify "correct horse" "$crec")" == "true" && "$("$tmp/cry.n" verify "Correct horse" "$crec")" == "false" ]] || { bad "native hash_verify" "native build does not verify the C record"; cfail=1; }
     (( cfail )) || ok "crypto: hashes identical; records made by each build verify in the other"
