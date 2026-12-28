@@ -1,0 +1,21 @@
+// expect: CWE-20
+// spec: types.tainted types.html
+// Only LogText is encoded by the compiler. Everywhere else untrusted input still needs its
+// encoder, and text of another format still needs an explicit escape_log() before the terminal.
+int main() {
+    Tainted user = taint("<b>");
+    Html h = user;
+    h += user;
+    CsvText c = user;
+    c += user;
+    string s = user;
+    LogText t = user;
+    s = t;
+    h = t;
+    println(escape_html(user));
+    println(escape_csv(user));
+    List<Tainted> raw = new List<Tainted>();
+    List<LogText> logs = raw;
+    println(s);
+    return 0;
+}

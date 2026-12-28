@@ -1,0 +1,17 @@
+// expect: CWE-20
+// spec: types.tainted
+// The program's own text in a join with untrusted text is still the program's own: input may not
+// choose, again and again, a literal that the encoder would have changed (IMPLICIT-FLOW-V0.1 R4).
+int main() {
+    Tainted user = taint("bob");
+    Bytes b = bytes_of_text(user);
+    LogText out = "";
+    for (int i = 0; i < 3; i += 1) {
+        if (b.at(i) == 98) {
+            print("\n" + user);
+            out += "\n" + user;
+        }
+    }
+    println(out);
+    return 0;
+}

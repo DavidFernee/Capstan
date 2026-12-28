@@ -8,7 +8,8 @@
 // `capstanc check` reports: same lines, columns, CWE codes and messages.
 //
 // Supported: initialize, initialized, shutdown, exit, textDocument/didOpen,
-// didChange (full and incremental), didClose, and textDocument/publishDiagnostics.
+// didChange (full and incremental), didClose, textDocument/publishDiagnostics, and
+// textDocument/semanticTokens/full, which marks untrusted values.
 // Each CWE code links to its description at cwe.mitre.org.
 //
 // Everything the editor sends is untrusted. It arrives as Tainted and stays Tainted:
@@ -649,6 +650,8 @@ export struct Doc {
     Tainted uri;
     Tainted text;
     int version;
+    List<int> marks;       // untrusted names and where the compiler escapes them, packed by mark_key
+    bool marked;           // whether the last check got as far as types
 }
 
 struct Server {
@@ -822,6 +825,132 @@ void w_range(List<string> out, Server srv, Tainted text, List<int> starts, int l
     w_lit(out, "}");
 }
 
+// ---- untrusted values -------------------------------------------------------------------
+
+// What textDocument/semanticTokens says of a name: its value is untrusted, or the compiler itself
+// escapes it here for a screen or a log (log_encode() in the checker), or both.
+const int MARK_UNTRUSTED = 1;
+const int MARK_ESCAPED = 2;
+const int MARK_REACH = 1024;       // how far along its line a node's name is looked for
+
+// Whether a type is untrusted or holds something that is: Tainted, Tainted int, List<Tainted>, Tainted?.
+bool holds_untrusted(Type t, int depth) {
+    if (t.k == TY_TAINT || is_labelled(t)) { return true; }
+    if (depth > 16) { return false; }
+    for (int i = 0; i < t.args.len(); i += 1) { if (holds_untrusted(t.args[i], depth + 1)) { return true; } }
+    return false;
+}
+
+// Line, column and marks in one number, so that sorting puts them in the order the protocol wants.
+int mark_key(int line, int col, int marks) { return (line << 32) | (col << 4) | marks; }
+
+// The column of the word `name` on a line, at or after col, or 0. Columns count from 1.
+int name_col(Tainted text, List<int> starts, int line, int col, string name, bool exact) {
+    if (line < 1 || line > starts.len() || col < 1 || name == "") { return 0; }
+    int ls = starts[line - 1];
+    Tainted int le = line_end(text, starts, line - 1);
+    // The word stands close to its node; without a bound, one long line of nodes whose words are
+    // not found would be read again for each of them.
+    if (le > ls + col - 1 + MARK_REACH) { le = ls + col - 1 + MARK_REACH; }
+    int at = ls + col - 1;
+    while (at + name.len() <= le) {
+        if (lsp_has_at(text, at, name) && (at == ls || !ident_byte(text.at(at - 1))) && (at + name.len() == le || !ident_byte(text.at(at + name.len())))) { return at - ls + 1; }
+        if (exact) { return 0; }
+        at += 1;
+    }
+    return 0;
+}
+
+// Every name in the document (file 0) whose value the checker found untrusted: variables, fields,
+// parameters, declarations, and calls that give something untrusted. A node the compiler made for
+// itself has no such word at its place and is left out.
+List<int> untrusted_marks(List<Node> decls, Tainted text) {
+    List<int> starts = line_starts(text);
+    List<int> found = new List<int>();
+    List<Node> pending = new List<Node>();
+    List<bool> escaped = new List<bool>();
+    for (int i = 0; i < decls.len(); i += 1) {
+        if (decls[i].file == 0) { pending.push(decls[i]); escaped.push(false); }
+    }
+    while (pending.len() > 0) {
+        Node n = pending[pending.len() - 1];
+        pending.pop();
+        bool escapes = escaped[escaped.len() - 1];
+        escaped.pop();
+        // escape_log() in the tree and not in the text is the compiler's own.
+        bool own = n.k == N_CALL && n.s == "escape_log" && n.kids.len() == 1 && name_col(text, starts, n.line, n.col, n.s, true) == 0;
+        // An interpolation hole and an element of a list stand between that call and the name it is
+        // about; the digits of a number need no escaping, so a number is never marked as escaped.
+        bool through = escapes && (n.k == N_INDEX || (n.k == N_CALL && n.s == "to_text" && name_col(text, starts, n.line, n.col, n.s, true) == 0));
+        for (int k = 0; k < n.kids.len(); k += 1) {
+            pending.push(n.kids[k]);
+            escaped.push((own || (through && k == 0)) && !is_labelled(ty_of(n.kids[k])));
+        }
+        if (n.k == N_IF && n.n == 1 && n.file == 0 && n.kids.len() > 0 && holds_untrusted(ty_of(n.kids[0]), 0)) {
+            // if (let name = value): the name is declared by the statement.
+            int let_col = name_col(text, starts, n.line, n.col, n.s2, false);
+            if (let_col > 0) { found.push(mark_key(n.line, let_col, MARK_UNTRUSTED)); }
+        }
+        if (own || n.file != 0 || !holds_untrusted(ty_of(n), 0)) { continue; }
+        bool named = n.k == N_VAR || n.k == N_CALL;
+        bool made = n.k == N_DECL || n.k == N_PARAM || n.k == N_FIELD || n.k == N_GETF || n.k == N_METHOD;
+        if (!named && !made) { continue; }
+        int col = name_col(text, starts, n.line, n.col, n.s, named);
+        if (col == 0) { continue; }
+        int marks = MARK_UNTRUSTED;
+        if (escapes) { marks = MARK_UNTRUSTED | MARK_ESCAPED; }
+        found.push(mark_key(n.line, col, marks));
+    }
+    found.sort();
+    return found;
+}
+
+// The answer to textDocument/semanticTokens/full: five numbers for each name, as the protocol has them
+// (lines and characters from the one before, length, type, marks), or null when the last check stopped
+// before types.
+void on_semantic_tokens(Server srv, Json id, Json params) {
+    if (let uri = j_str(j_obj(params, "textDocument"), "uri")) {
+        int i = doc_index(srv, uri);
+        if (i >= 0) {
+            Doc doc = srv.docs[i];
+            if (!doc.marked) { reply_result(srv.so, id, "null"); return; }
+            List<int> starts = line_starts(doc.text);
+            List<string> out = new List<string>();
+            w_lit(out, "{\"data\":[");
+            int last_line = 0;
+            Tainted int last_char = 0;
+            bool first = true;
+            for (int k = 0; k < doc.marks.len(); k += 1) {
+                int key = doc.marks[k];
+                // The same name can be marked twice: the later has every mark of the one before.
+                if (k + 1 < doc.marks.len() && (doc.marks[k + 1] >> 4) == (key >> 4)) { continue; }
+                int line = (key >> 32) - 1;
+                int ls = starts[line];
+                int at = ls + ((key >> 4) & 268435455) - 1;
+                Tainted int end = at;
+                while (end < doc.text.len() && ident_byte(doc.text.at(end))) { end += 1; }
+                Tainted int start = units(srv, doc.text, ls, at);
+                if (line != last_line) { last_char = 0; }
+                if (!first) { w_lit(out, ","); }
+                first = false;
+                w_int(out, line - last_line);
+                w_lit(out, ",");
+                w_int(out, start - last_char);
+                w_lit(out, ",");
+                w_int(out, units(srv, doc.text, at, end));
+                w_lit(out, ",0,");
+                w_int(out, key & 15);
+                last_line = line;
+                last_char = start;
+            }
+            w_lit(out, "]}");
+            reply_result(srv.so, id, join(out, ""));
+            return;
+        }
+    }
+    reply_error(srv.so, id, E_INVALID_PARAMS, taint("textDocument/semanticTokens/full needs the uri of an open document"));
+}
+
 // ---- checking -------------------------------------------------------------------------
 
 // The CWE or CAP code of a diagnostic: its code, or a trailing "[CWE-N]" in the message.
@@ -989,6 +1118,8 @@ void w_diag(List<string> out, Server srv, Tainted text, List<int> starts, Diag d
 
 // Check one document with the compiler's front end, as `capstanc check` would.
 Ctx check_doc(Server srv, Doc doc, List<string> names, List<int> at_line, List<int> at_col) {
+    doc.marks = new List<int>();
+    doc.marked = false;
     Ctx ctx = new Ctx{files: new List<string>(), sources: new List<Tainted>(), diags: new List<Diag>(), release: srv.release, strict: srv.strict, keep_checks: false, seachest_tests: false};
     CompileBudget budget = new_compile_budget();
     List<Node> decls = new List<Node>();
@@ -1135,6 +1266,8 @@ Ctx check_doc(Server srv, Doc doc, List<string> names, List<int> at_line, List<i
         c.privileged_named = named;
         c.net_ipv4 = srv.net_ipv4;
         check_program(c, decls, has_main);
+        doc.marks = untrusted_marks(decls, doc.text);
+        doc.marked = true;
     }
     return ctx;
 }
@@ -1206,7 +1339,8 @@ void on_initialize(Server srv, Json id, Json params) {
     List<string> r = new List<string>();
     w_lit(r, "{\"capabilities\":{\"positionEncoding\":");
     if (srv.utf8) { w_lit(r, "\"utf-8\""); } else { w_lit(r, "\"utf-16\""); }
-    w_lit(r, ",\"textDocumentSync\":{\"openClose\":true,\"change\":1}},");
+    w_lit(r, ",\"textDocumentSync\":{\"openClose\":true,\"change\":1},");
+    w_lit(r, "\"semanticTokensProvider\":{\"legend\":{\"tokenTypes\":[\"variable\"],\"tokenModifiers\":[\"untrusted\",\"escaped\"]},\"full\":true}},");
     w_lit(r, "\"serverInfo\":{\"name\":\"capstan-lsp\",\"version\":\"" + LSP_VERSION + "\"}}");
     reply_result(srv.so, id, join(r, ""));
     if (j_bool(opts, "privilegedTests") && !test_toolchain()) {
@@ -1231,7 +1365,7 @@ void on_did_open(Server srv, Json params) {
             int version = 0;
             if (let v = j_int(td, "version")) { version = v; }
             int i = doc_index(srv, uri);
-            Doc doc = new Doc{uri: uri, text: text, version: version};
+            Doc doc = new Doc{uri: uri, text: text, version: version, marks: new List<int>(), marked: false};
             if (!room_for(srv, i, text.len())) {
                 log_message(srv.so, 1, "capstan-lsp: open documents would exceed " + int_to_str(MAX_TOTAL_TEXT) + " bytes; not checking " + uri);
                 return;
@@ -1392,6 +1526,8 @@ void dispatch(Server srv, Tainted body) {
             } else if (method == "shutdown") {
                 srv.state = S_SHUTDOWN;
                 reply_result(srv.so, id, "null");
+            } else if (method == "textDocument/semanticTokens/full") {
+                on_semantic_tokens(srv, id, params);
             } else {
                 reply_error(srv.so, id, E_METHOD_NOT_FOUND, "method not found: " + method);
             }

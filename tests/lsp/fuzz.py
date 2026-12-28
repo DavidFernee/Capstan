@@ -26,7 +26,7 @@ from client import Server, frame, read_frames, FramingError  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 METHODS = ["initialize", "initialized", "shutdown", "textDocument/didOpen", "textDocument/didChange",
-           "textDocument/didClose", "textDocument/didSave", "textDocument/hover", "textDocument/definition",
+           "textDocument/didClose", "textDocument/didSave", "textDocument/hover", "textDocument/definition", "textDocument/semanticTokens/full",
            "$/cancelRequest", "$/setTrace", "workspace/didChangeConfiguration", "", "é", "x" * 300]
 KEYS = ["jsonrpc", "id", "method", "params", "textDocument", "uri", "text", "version", "contentChanges",
         "range", "start", "end", "line", "character", "capabilities", "general", "positionEncodings",

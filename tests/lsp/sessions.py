@@ -12,6 +12,8 @@
    --strict and --release through initializationOptions, and JSON-RPC errors for
    malformed JSON, invalid requests, unknown methods, bad framing and oversized messages,
    each followed by a request that must still be answered.
+3. Untrusted values: textDocument/semanticTokens/full marks each name that holds input, and
+   those the compiler escapes for a terminal or a log.
 """
 # spec: tools.lsp
 import json, os, re, subprocess, sys, tempfile
@@ -480,10 +482,67 @@ def protocol(exe):
     finish(s, "malformed")
 
 
+# Untrusted values (textDocument/semanticTokens/full): line, name, and "!" where the compiler escapes it.
+MARKED = '''struct Rec { Tainted who; int n; }
+Tainted pass_on(Tainted v) { return v; }
+LogText line(Tainted who) { return "for " + who; }
+int main() {
+    if (let user = read_line(80)) {
+        println("é😀 hello " + user);
+        println($"é {user}: {user.len()}");
+        Tainted int n = user.len();
+        println($"{n}");
+        println(escape_log(user));
+        Rec r = new Rec{who: user, n: 3};
+        println(r.who);
+        LogText t = line(user);
+        t += pass_on(user);
+        List<Tainted> all = args(3, 100, 300);
+        println(all[0]);
+        string own = "x";
+        println(own + int_to_str(r.n));
+        println(t);
+    }
+    return 0;
+}
+'''
+MARKS = """1 who, 2 v, 2 v, 3 who, 3 who!, 5 user, 5 read_line, 6 user!, 7 user!, 7 user, 7 len, 8 n, 8 user, 8 len,
+9 n, 10 user, 11 user, 12 who!, 13 user, 14 pass_on!, 14 user, 15 all, 15 args, 16 all!"""
+
+
+def marks(exe):
+    uri = "file:///virtual/marks.cap"
+    for utf8 in (False, True):
+        s, r = session(exe, utf8=utf8)
+        legend = r["result"]["capabilities"]["semanticTokensProvider"]["legend"]
+        check(legend == {"tokenTypes": ["variable"], "tokenModifiers": ["untrusted", "escaped"]}, "marks: legend %r" % legend)
+
+        def ask(id, text, of=uri):
+            if text is not None:
+                s.notify("textDocument/didOpen", {"textDocument": {"uri": uri, "version": 1, "text": text}})
+                publish_for(s, uri)
+            s.request(id, "textDocument/semanticTokens/full", {"textDocument": {"uri": of}})
+            return s.recv_until(lambda m: m.get("id") == id)[0]
+        data = ask(20, MARKED)["result"]["data"]
+        enc, width = ("utf-8", 1) if utf8 else ("utf-16-le", 2)
+        got, line, char = [], 0, 0
+        for down, along, length, kind, bits in zip(*[iter(data)] * 5):
+            line, char = line + down, along if down else char + along
+            name = MARKED.split("\n")[line].encode(enc)[char * width:(char + length) * width].decode(enc)
+            check(kind == 0 and bits in (1, 3), "marks: type %r, bits %r" % (kind, bits))
+            got.append("%d %s%s" % (line + 1, name, "!" if bits == 3 else ""))
+        check(got == MARKS.replace("\n", " ").split(", "), "marks (utf8=%s): %s" % (utf8, ", ".join(got)))
+        check(ask(21, "int main() { return ")["result"] is None, "marks: null for a file that does not parse")
+        check(ask(22, "int main() { return 0; }\n")["result"] == {"data": []}, "marks: none in a file without input")
+        check(ask(23, None, "file:///virtual/closed.cap")["error"]["code"] == -32602, "marks: a document that is not open")
+        finish(s, "marks")
+
+
 def main():
     exe = os.path.abspath(sys.argv[1])
     agreed, total = agreement(exe)
     protocol(exe)
+    marks(exe)
     if failures:
         for f in failures[:30]:
             print("  " + f)

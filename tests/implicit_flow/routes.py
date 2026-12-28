@@ -9,7 +9,9 @@ route this test compiles three programs:
 
 - the route declared with plain `int`: refused where the labelled number is stored;
 - the route declared with `Tainted int`, its text given to each sink: refused at the sink;
-- the same with escape_log() before println(): accepted, which shows that the route is written right.
+- the same given to println(), with and without escape_log(): accepted, which shows that the route is
+  written right. The compiler encodes what println() writes, so it is no way out; tests/accept/
+  untrusted_log_text.cap shows the encoding.
 
 Usage: routes.py <capstanc> <repository root>
 """
@@ -38,7 +40,7 @@ ROUTES = {
 }
 # sink -> (its call, what its refusal says about the label)
 SINKS = {
-    "println": ("println(char_str(out));", "untrusted input passed to println()"),
+    "string": ("string s = char_str(out); println(s);", "untrusted input (Tainted) used as a trusted string"),
     "stdout_write": ("if (let o = host_stdout()) { println(int_to_str(stdout_write(o, char_str(out)))); }", "untrusted input (Tainted)"),
     "run": ('run("ls", char_str(out));', "untrusted input cannot be an argument of run()"),
     "Html": ('Html h = "<p>" + char_str(out) + "</p>"; println(escape_log(h));', "untrusted input must pass through the matching context escaper"),
@@ -68,6 +70,7 @@ def main():
         jobs.append((route, "plain int", program("int", "println(int_to_str(out));"), "found Tainted int"))
         for sink, (call, refusal) in SINKS.items():
             jobs.append((route, sink, program("Tainted int", call), refusal))
+        jobs.append((route, "printed", program("Tainted int", "println(char_str(out));"), None))
         jobs.append((route, "escaped", program("Tainted int", "println(escape_log(char_str(out)));"), None))
     errors = []
     with tempfile.TemporaryDirectory() as work:
@@ -82,7 +85,7 @@ def main():
             results = list(pool.map(check, enumerate(jobs)))
     for (route, what, _, want), (code, said) in zip(jobs, results):
         if want is None and code != 0:
-            errors.append("%s: refused even with escape_log(): %s" % (route, said[:300]))
+            errors.append("%s: %s: refused, though the terminal is encoded for: %s" % (route, what, said[:300]))
         elif want is not None and code == 0:
             errors.append("%s, %s: a byte of input passes without its label" % (route, what))
         elif want is not None and want not in said:
@@ -90,7 +93,7 @@ def main():
     if errors:
         print("\n".join("FAIL " + e for e in errors))
         return 1
-    print("implicit flow: %d routes for a byte of input (the nine of #991 and three more) are refused as plain numbers and at each of %d sinks, and accepted escaped" % (len(ROUTES), len(SINKS)))
+    print("implicit flow: %d routes for a byte of input (the nine of #991 and three more) are refused as plain numbers and at each of %d sinks, and accepted by println()" % (len(ROUTES), len(SINKS)))
     return 0
 
 
