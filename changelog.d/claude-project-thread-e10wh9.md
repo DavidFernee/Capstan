@@ -10,3 +10,5 @@
   `keel current` says whether a copy has the newest people before anybody draws a picture with them, and `keel bodies`
   lists whoever still draws skin of their own instead of asking for a person, who is always properly dressed.
   A team's kit is a list of the shared plain garments (`KeelKit`), and a program too large for the compiler leaves out what it never uses.
+  Everybody now has a measured face of their own. Clothes keep out of bodies and each other, and skirts swing, by themselves for anybody who
+  moves. Suits, dancewear, cycling clothes, the light horse uniform of 1917, rowers' singlets and wetsuits go on any body.
