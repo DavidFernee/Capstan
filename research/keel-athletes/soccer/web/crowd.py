@@ -12,7 +12,7 @@ from multiprocessing import Pool
 from PIL import Image
 FIG, OUT = sys.argv[1:3]
 MOMENTS = 6; KEEP = {4, 8, 10, 11, 12}          # clapping, arms up, getting up, cheering and a fist up have six moments, the rest one
-CW, CH, SS, HIGH, WIDE, PAD = 80, 112, 3, 2080, 1360, 60          # a picture; how much finer it is worked out; what it takes in, mm; how far below the feet it starts
+CW, CH, SS, HIGH, WIDE, PAD = 80, 112, 3, 2400, 1360, 60          # a picture; how much finer it is worked out; what it takes in, mm; how far below the feet it starts
 # what they do, at which moment, looking which way (0 to 4, 2 straight on), with which face
 POSES = ((0, 0, 2, 1), (1, 0, 1, 0), (2, 0, 3, 0), (3, 0, 2, 1), (14, 0, 2, 6), (5, 0, 2, 2), (4, 0, 2, 2), (4, 3, 2, 2), (8, 2, 2, 4), (11, 2, 2, 4), (9, 0, 2, 2), (13, 0, 2, 5))
 SIDES, DOWNWARD, RUNG = (0, 55, 110, 180), 12, 1
