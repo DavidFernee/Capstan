@@ -121,7 +121,9 @@ def run_fed(args, env, given, limit, place):
             try:
                 for part in (data[3:9], data[9:]):
                     time.sleep(0.01)
-                    f.write(part)
+                    part = memoryview(part)
+                    while part:    # one write to a pipe may take less than all of it
+                        part = part[f.write(part):]
             except BrokenPipeError:
                 pass    # the program ended without reading it
             f.close()

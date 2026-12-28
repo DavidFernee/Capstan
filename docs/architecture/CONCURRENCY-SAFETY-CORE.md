@@ -1,6 +1,6 @@
 # Capstan concurrency safety core
 
-**Status:** architecture proposal for review; no concurrency runtime is claimed to exist  
+**Status:** architecture proposal from November 2026, for tasks and channels; superseded by [actors](CONCURRENCY-ACTORS-V1.md) (decisions D1–D29)  
 **Target:** v0.7 language and runtime workstream  
 **Related:** [design map](../DESIGN-MAP.md), [C-free execution](C-FREE-EXECUTION.md), [runtime boundary inventory](C-FREE-RUNTIME-BOUNDARY-INVENTORY.md), [CCAM](CCAM.md), [coordination issue #80](https://github.com/DavidFernee/Capstan/issues/80), [concurrency issue #229](https://github.com/DavidFernee/Capstan/issues/229)
 

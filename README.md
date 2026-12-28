@@ -254,8 +254,10 @@ with `?`. Since then: ignoring a result (an enum, or a type holding one) is an e
 contents are untrusted, and every file operation takes a directory handle and a checked
 path, never a string; and `main`'s exit status outside 0..255 is a failed check (CWE-681).
 It is **not yet production-ready**: `sql_query()` and `run()` are
-demonstration sinks that print rather than execute, and there is no concurrency yet
-(the actor design is decided but not implemented). The C backend is the default; the native backend compiles the whole
+demonstration sinks that print rather than execute. Concurrency is by actors, which share no mutable
+memory and never wait for one another; both backends run them on several threads, and their
+surface is not yet stable ([the rules](docs/architecture/CONCURRENCY-ACTORS-V1.md)).
+The C backend is the default; the native backend compiles the whole
 language and the compiler itself without a C compiler, and becomes the default once the
 compiler is proved correct. The proofs cover model compilers for a first subset of the
 language and must not be read as an end-to-end proof of the production compiler. The

@@ -1,6 +1,6 @@
 # Concurrency threat model and elimination requirements
 
-**Status:** normative design extension proposed for review; not an implementation or proof  
+**Status:** requirements proposed for review; not itself an implementation or proof. Section 3.1 says where actors, on `main` since 27 December 2026, stand against them  
 **Applies to:** the Capstan safe concurrency profile  
 **Parent design:** [Concurrency safety core](CONCURRENCY-SAFETY-CORE.md)  
 **Coordination:** [issue #229](https://github.com/DavidFernee/Capstan/issues/229)
@@ -76,6 +76,57 @@ The classifications below are requirements, not claims that Capstan currently pr
 | Foreign-thread entry and FFI races | Explicit boundary wrapper, ownership transfer and ABI contract | Raw foreign thread entry forbidden in safe profile |
 | Fault-induced partial state transitions | Transactional state updates, rollback/commit protocol and fault injection | No partially published state on typed failure |
 | Nondeterministic data corruption from unsafe library code | Verified library contracts and capability boundary | Unverified libraries are outside the safe assurance claim |
+
+### 3.1 Where actors stand
+
+As of 28 December 2026, `main` at `828a6848`. Actors ([the rules](CONCURRENCY-ACTORS-V1.md)) replaced the
+tasks, channels and locks that this document was written for, so some classes have no counterpart.
+The step names are those of the [plan](../proposals/CONCURRENCY-IMPLEMENTATION-PLAN.md).
+
+- **Inexpressible:** no program the compiler accepts can exhibit the class, if the checker and the
+  runtime follow the rules.
+- **Safe stop:** the program stops before the harm. An attacker who can cause it still ends the program.
+- **Not claimed:** nothing is promised.
+
+That the checker and the runtimes follow the rules is tested, not proved. "Proved" means proved in HOL
+about a model of the rules. This is a statement of status, not the evidence ledger of section 6, which
+is not filled: under section 8, actors are not yet in the verified safe profile.
+
+| Class | Status | Why |
+|---|---|---|
+| Data races | Inexpressible | Actors share no memory but string literals, which never change. An actor's state is reachable only from its own handlers, which run one at a time (proved: G1, G2) |
+| Use-after-free, dangling references | Inexpressible | No heap refers into another (proved: G1); within a heap, the collector |
+| Double free, close or completion | Inexpressible | Credits, replies, links and budgets are used up exactly once; a host handle cannot be closed twice |
+| Use-after-scope | Inexpressible | A message is a copy, and `self` cannot leave the actor |
+| Container invalidation | Inexpressible between actors | No container is shared. Within an actor the sequential rules apply |
+| Torn shared state | Inexpressible | No mutable state is shared |
+| Memory ordering | Inexpressible in programs | Programs have no atomics. One lock guards the runtime's queues; it is checked with ThreadSanitizer in C and with litmus tests natively, on x86-64 only |
+| ABA, unsafe reclamation | Inexpressible in programs | No atomics or raw pointers. The runtime has no lock-free structure |
+| Lock order, self-deadlock, lock held across a wait | Inexpressible | Actors have no use for locks. Lockables remain for sequential and kernel code, under their own rules |
+| Lost wake-ups | Inexpressible in programs | Programs do not wait. The runtime's own wake-up rules are checked in every state of a small model (G3) |
+| Waiter leaks | Inexpressible | An answer has a slot kept for it, given back exactly once |
+| Message loss, duplication, reordering | Inexpressible | A send is accepted or refused, and the refusal must be handled (credits proved: G2). Messages from one actor to another keep their order |
+| Races on close | Inexpressible | A send to a stopped actor is a refusal |
+| Cancellation, skipped cleanup | Inexpressible | There is no cancellation. `stop()` requires that every linear value is used up |
+| Callback after destruction | Inexpressible | An answer to a stopped actor is dropped by the runtime, and its operations are ended or finished without it |
+| Reentrancy | Inexpressible | A handler cannot call a behaviour |
+| Deadlock | Inexpressible, but for one case that is a safe stop | Nothing waits. An actor may keep a `Reply` for ever: the program then stops with an error when it would end, but one that never becomes quiet does not notice |
+| Starvation | Inexpressible, if the system runs every worker | Batches and step budgets are bounded, and each ready actor gets its turn (proved: G3) |
+| Livelock, retry storms | Inexpressible without outside input; otherwise a safe stop | Hops run out (proved: G4). A handler that loops for ever is stopped by its step budget; the compiler does not refuse it, since termination checking is not on `main` |
+| Priority inversion | Inexpressible | There are no priorities |
+| Exhaustion of tasks, threads, queues | Inexpressible | Spawns need a budget, sends need a credit, and the number of threads is bounded. Stack overflow is a safe stop |
+| Memory exhaustion | Refusal, or a safe stop | Room for a message is promised before it is sent, so a sender causes only refusals. An actor that allocates past its own quota stops the program |
+| Cleanup stalls | Inexpressible | There are no finalizers |
+| Scheduler shutdown | Safe stop | Any trap stops the whole program |
+| Blocked workers | Inexpressible | Calls that wait are refused in actors, except in Main's constructor before its first spawn. File operations run on a free worker or a thread for them |
+| Leaks between actors | Not claimed | Labels are kept in messages, but a refusal tells the sender whether the receiver is full or stopped |
+| Timing, cache, power, speculation | Not claimed | |
+| TOCTOU | Inexpressible for actor state | For files and the network, the rules of their handles apply |
+| Logical races | Not claimed | No other message is handled in the middle of a handler; what the messages mean together is the program's own protocol |
+| Interrupts, DMA, MMIO | Outside actors | Kernel work |
+| Foreign threads | Inexpressible | Only the runtime starts threads |
+| Partial state after a fault | Inexpressible for sends and spawns | A refused send or spawn changes nothing and hands its values back. Tests refuse each in turn |
+| Unsafe library code | Not applicable to Capstan libraries | They are checked like any program. The actor runtime itself is trusted, and tested |
 
 ## 4. Liveness is a separately specified property
 
@@ -169,6 +220,6 @@ Any failed or missing gate downgrades the feature to experimental or makes it un
 
 ## 9. Explicit non-claims
 
-This specification does not assert that current Capstan code implements these controls. It does not claim universal elimination of all concurrency bugs in arbitrary programs, all logical errors, all denial of service, all timing channels, or defects in the compiler, operating system, hardware or external components.
+Outside section 3.1, this specification does not assert that current Capstan code implements these controls. It does not claim universal elimination of all concurrency bugs in arbitrary programs, all logical errors, all denial of service, all timing channels, or defects in the compiler, operating system, hardware or external components.
 
 The enforceable promise is narrower and stronger: Capstan will not grant a safe-profile guarantee without a precise property, explicit assumptions, and evidence for the exact implementation and target. Where a vulnerability class cannot be excluded generally, the corresponding operation or assurance claim is restricted rather than silently accepted.
