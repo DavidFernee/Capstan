@@ -1,0 +1,1 @@
+- Research prototype: Keel's materials library has a row of bolts along a plank: how they share a pull, and what weak or loose ones cost.

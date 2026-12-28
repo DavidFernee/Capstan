@@ -1,0 +1,33 @@
+// People measured as a survey measures them, on the finished skin and hair, beside 3,997 people at work in the United States.     survey FIRST COUNT
+// Head breadth and length, and the tape round it over the brow; from the root of the nose to the chin, and to the base of the nose; how far the nose stands out, and how wide it is; the mouth; the cheekbones;
+// and between the pupils. Each average must lie within one standard deviation of theirs (Z. Zhuang and B. Bradtmiller, 2005, table VI). Everybody is as tall as the average there.
+// The rest is printed and not judged: other surveys took it, of fewer people, and they differ (README, "Held to surveys").
+int from_text_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+int caliper_(List<int> m,int a,int b){int e=0;for(int k=0;k<3;k+=1){int d=m[a*3+k]-m[b*3+k];e+=d*d;}return whole_root_(e);}
+int long_side_(int a,int b){return whole_root_(a*a+b*b);}
+struct Survey_ { List<string> names;List<int> usual;List<int> spread;List<int> sum;List<int> many;
+    void asks(string name,int man,int by,int woman,int by2){self.names.push(name);self.usual.push(man);self.usual.push(woman);self.spread.push(by);self.spread.push(by2);self.sum.push(0);self.sum.push(0);}
+}
+Survey_ survey_(){Survey_ s=new Survey_{names:new List<string>(),usual:new List<int>(),spread:new List<int>(),sum:new List<int>(),many:new List<int>(2,0)};
+    s.asks("head, breadth",1530,60,1468,56);s.asks("head, length",1973,74,1875,72);s.asks("head, round",5757,171,5549,178);s.asks("nose's root to chin",1227,70,1134,61);s.asks("nose, height",520,41,482,38);s.asks("nose, how far out",211,27,198,27);
+    s.asks("nose, breadth",366,41,332,39);s.asks("mouth",511,42,480,40);s.asks("cheekbones",1435,69,1351,65);s.asks("pupils",645,36,619,35);
+    s.asks("brow to hairline",0,0,0,0);s.asks("nose's root to hairline",0,0,0,0);s.asks("base of nose to chin",0,0,0,0);s.asks("base of nose to lip",0,0,0,0);s.asks("jaw's corners",0,0,0,0);s.asks("inner corners of the eyes",0,0,0,0);s.asks("outer corners",0,0,0,0);s.asks("an eye, length",0,0,0,0);s.asks("an eye, opening",0,0,0,0);return s;}
+// The corner of the jaw lies half way between two of the marks, 58 and 172: at the lower one alone the jaw has already begun to run in to the chin.
+List<int> measured_(int who,Paints p){int home=who%PLACES;bool she=who%2==1;int age=20+who*11%40;Physique b=adult_of(Grown.Man,1754,78,age);if(she){b=adult_of(Grown.Woman,1625,63,age);}
+    Athlete a=person_from(b.trained(550),who*7+3,home,p);b=a.b;a.l.smile=0;a.l.open=0;Rig r=rigged(b,standing_pose());Clay q=body_clay(b,r);OwnSkin own=hide_of(b,a.l.seed,r);Sculptor s=headed(q,b,r,a.l,a.mane_());
+    Hair_of h=barbered(a.cut,a.hair,a.grey,1,a.l.seed);if(let mine=a.hairdo){h=mine;}
+    // coarser than for a picture, which moves no measure by half a millimetre
+    Cast face=head_skin(q,r,s.u,72,PER_MM);paint_head(face,s,0,SHAVED,0);roots_painted(face,s,h.cut_,h.brows,0);int fat=face_fat(b,a.l.seed);List<int> m=own_marks(s.face.who,s.face.p,fat,b.woman);for(int i=0;i<m.len();i+=1){m[i]=m[i]*s.u/PER_MM*10/256;}
+    Faced f=with_new_face(face,s,own,0,fat,b.woman,0,0,4000);List<int> v=new List<int>();for(int i=0;i<f.head.f.pos.len();i+=3){P3 e=s.f.back(place_at(f.head.f.pos,i));v.push(e.x*10/PER_MM);v.push(e.y*10/PER_MM);v.push(e.z*10/PER_MM);}
+    int brow=m[28];int out_=m[29];int left=0;int right=0;int line=9999;int line_z=0;int far=0;int far_y=0;int far_z=0;
+    for(int i=0;i<v.len();i+=3){int x=v[i];int y=v[i+1];int z=v[i+2];if(y>600){left=m_max(left,x);right=m_min(right,x);}if(m_abs(x)<100&&y>-200){int d=long_side_(y-brow,z-out_);if(d>far){far=d;far_y=y;far_z=z;}}
+        if(z>300&&m_abs(x)<60&&y>brow+250&&f.head.f.grain[i+2]>300&&y<line){line=y;line_z=z;}}
+    // the tape lies in the plane through the brow and the place furthest behind it
+    List<int> reach=new List<int>(64,0);for(int i=0;i<v.len();i+=3){int z=v[i+2];int level=brow+(far_y-brow)*(out_-z)/m_max(out_-far_z,1);if(m_abs(v[i+1]-level)>=25||v[i+1]<=150){continue;}for(int k=0;k<64;k+=1){int c=turn_cosine_(k*WHOLE_TURN/64)>>10;int e=turn_sine_(k*WHOLE_TURN/64)>>10;reach[k]=m_max(reach[k],(v[i]*c+(z+200)*e)>>10);}}
+    int round=0;for(int k=0;k<64;k+=1){round+=reach[k];}int root=168;if(m[20]<m[506]){root=6;}int wide=0;List<int> bone=new List<int>();bone.push(127);bone.push(356);bone.push(234);bone.push(454);bone.push(227);bone.push(447);bone.push(116);bone.push(345);bone.push(93);bone.push(323);for(int i=0;i<10;i+=2){wide=m_max(wide,m_abs(m[bone[i]*3]-m[bone[i+1]*3]));}
+    List<int> o=new List<int>();o.push(left-right);o.push(far);o.push(round*6283/64000);o.push(caliper_(m,root,152));o.push(caliper_(m,root,2));o.push(caliper_(m,2,4));o.push(caliper_(m,48,278));o.push(caliper_(m,61,291));o.push(wide);o.push(m_abs(f.front.eyes[0].x-f.front.eyes[1].x)*s.u/PER_MM*10/PER_MM);
+    o.push(long_side_(line-brow,line_z-out_));o.push(long_side_(line-m[root*3+1],line_z-m[root*3+2]));o.push(caliper_(m,2,152));o.push(caliper_(m,2,0));o.push((caliper_(m,58,288)+caliper_(m,172,397))/2);o.push(caliper_(m,133,362));o.push(caliper_(m,33,263));o.push(caliper_(m,33,133));o.push(caliper_(m,159,145));return o;}
+int main(){List<Tainted> l=args(2,8,60);if(l.len()!=2){return 2;}int first=from_text_(l[0],3000);int count=from_text_(l[1],3000);if(first<0||count<2){return 2;}
+    Survey_ s=survey_();Paints p=paints();for(int who=first;who<first+count;who+=1){int sex=who%2;s.many[sex]=s.many[sex]+1;List<int> o=measured_(who,p);for(int k=0;k<o.len();k+=1){s.sum[k*2+sex]=s.sum[k*2+sex]+o[k];}}
+    bool good=true;for(int k=0;k<s.names.len();k+=1){string t=s.names[k];for(int sex=0;sex<2;sex+=1){int mean=s.sum[k*2+sex]/s.many[sex];string who="men";if(sex==1){who="women";}t=$"{t}; {who} {mean/10}.{mean%10}";int by=s.spread[k*2+sex];if(by==0){continue;}int usual=s.usual[k*2+sex];t=$"{t} (surveyed {usual/10}.{usual%10}, spread {by/10}.{by%10})";if(m_abs(mean-usual)>by){good=false;t=$"FAIL: {t}";}}println(t);}
+    if(!good){return 1;}println($"PASS: {count} finished heads, {s.names.len()} measures, ten of them within one standard deviation of 3,997 people's");return 0;}

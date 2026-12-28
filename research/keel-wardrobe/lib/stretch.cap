@@ -1,0 +1,86 @@
+// Keel wardrobe: stretch. Close-fitting knitted clothes for ballet, yoga, Pilates and the gym, made as garments and not as painted skin.
+//
+//   Underwear w=leotard(LeotardKind.LongSleeved).coloured(0x22252E,0,0);      an ordinary piece of lib/underwear, worn and cut as those are
+//   Sewn s=underwear_on(w,b);   a.worn.push(s);   dress_in(...);                 cut to somebody and carried into a pose
+//   Carved c=sewn_stretch(w,s,b,cloth,felt,none,0);                                finished: its edges doubled over elastic, its own seams, and a place on the cloth for every corner
+//
+// WHAT TELLS CLOTH FROM SKIN, as close photographs of dancers and swimwear show: its edges stand a millimetre and more off the skin and cast a line of shade; a hem is
+// two layers thick and ends in a step with stitches along it; the knit runs down each piece and turns at the seams; it goes straight over hollows; and where it is
+// drawn over something round it thins and pales. lib/stretch_look says how the four cloths take light.
+//
+// The corners are 1/32 mm; grain gives, for each, how far across the piece and down it, and how far from the nearest edge, 1/32 mm on the cloth as it was cut. Part 0 and the parts
+// after it with `extra` STRETCH_PIECE and more are the cloth, one for each piece and each tenth it is stretched by; the last has the turned edges.
+export enum LeotardKind { Camisole, Tank, CapSleeved, LongSleeved, Unitard }
+export enum StretchCloth { CottonJersey, Nylon, Ribbed, Satin }
+export const int STRETCH_KNIT=62;                 // how lib/stretch_look knows them: 62 cotton jersey, 63 nylon with elastane, 64 ribbed, 65 satin
+export int stretch_paint(StretchCloth k){match(k){case CottonJersey {return 62;}case Nylon {return 63;}case Ribbed {return 64;}case Satin {return 65;}}}
+export Fabric stretch_fabric(StretchCloth k){match(k){case CottonJersey {return jersey().weighing(210);}case Nylon {return power_knit();}case Ribbed {return jersey().weighing(240);}case Satin {return swim_knit();}}}
+export Underwear stretch_of(Underwear w,StretchCloth k){return w.in_cloth(stretch_fabric(k),stretch_paint(k));}
+Underwear stretch_(string name,Holds? h,Covers? c,StretchCloth k){return stretch_of(under_(name,power_knit(),220,h,c),k);}
+export Underwear leotard(LeotardKind k){match(k){
+    case Camisole {return stretch_("camisole leotard",bra_cut_(46,92,8,-28,0,13,BackKind.Straight,980),brief_cut_(0,62,60,0),StretchCloth.Nylon);}
+    case Tank {return stretch_("tank leotard",bra_cut_(58,104,14,10,0,38,BackKind.Straight,980),brief_cut_(0,55,40,0),StretchCloth.CottonJersey);}
+    case CapSleeved {return stretch_("cap-sleeved leotard",yoke_cut_(62,40,0,130),brief_cut_(0,55,40,0),StretchCloth.CottonJersey);}
+    case LongSleeved {return stretch_("long-sleeved leotard",yoke_cut_(58,30,0,560),brief_cut_(0,55,40,0),StretchCloth.Nylon);}
+    case Unitard {return stretch_("unitard",yoke_cut_(70,50,0,130),brief_cut_(0,0,0,850),StretchCloth.Nylon);}}}
+export Underwear tights(){return stretch_("tights",none,brief_cut_(120,0,0,1000),StretchCloth.Nylon);}
+// Footless, to above the ankle, with a broad waistband that comes up to the navel.
+export Underwear leggings(){return stretch_("leggings",none,brief_cut_(165,0,0,830),StretchCloth.Nylon);}
+// A dancer's, a man's: cotton, to the ankle, worn over a dance belt that nothing here takes off.
+export Underwear mens_leggings(){return stretch_("men's leggings",none,brief_cut_(110,0,0,860),StretchCloth.CottonJersey);}
+export Underwear cycling_shorts(){return stretch_("close shorts",none,brief_cut_(150,0,0,240),StretchCloth.Nylon);}
+// One smooth form from side to side, with a broad band under it.
+export Underwear exercise_bra(){return stretch_("sports bra",bra_cut_(78,110,12,2,46,34,BackKind.Racer,1000),none,StretchCloth.Nylon);}
+export Underwear crop_top(){return stretch_("crop top",bra_cut_(72,106,14,8,95,32,BackKind.Straight,1000),none,StretchCloth.Ribbed);}
+// To the hips, over a bra.
+export Underwear close_tank(){return stretch_("close tank top",bra_cut_(66,108,16,24,225,34,BackKind.Straight,1000),none,StretchCloth.CottonJersey);}
+export Underwear close_tee(){return stretch_("close T-shirt",yoke_cut_(96,88,235,190),none,StretchCloth.CottonJersey);}
+// ---- made up ----
+export const int STRETCH_PIECE=2000;              // a part's `extra`: this, and 0 the body, 1 and 2 the sleeves, 3 and 4 the legs; 100 more for the turned edge
+const int HEM=8*PER_MM;const int WAISTBAND=34*PER_MM;const int LAYER=26;const int UNDER=80;const int SNUG=48;      // how deep a hem is, and a waistband; how thick one layer is, a little more than it measures so that it shows
+int stretch_arc_(int x,int z,int radius){int l=m_max(whole_root_(x*x+z*z),1);int c=z*16384/l;int lo=0;int hi=WHOLE_TURN/2;for(int i=0;i<14;i+=1){int m=(lo+hi)/2;if((turn_cosine_(m)>>6)>c){lo=m;}else{hi=m;}}int a=lo*6283/WHOLE_TURN*radius/1000;if(x<0){a=-a;}return a;}
+struct Piecing_ { Rig r;At_ p;int per;int fork;int sx;bool sleeves;bool legs;
+    int which(P3 at_){P3 q=self.p.back(at_);if(self.legs&&q.y< -self.fork){if(q.x>0){return 3;}return 4;}if(self.sleeves){for(int i=0;i<2;i+=1){P3 u=self.r.upper[i].back(at_);if(u.y< -34*self.per&&(self.r.chest.back(at_).x>0)==(i==0)&&m_abs(self.r.chest.back(at_).x)>self.sx-14*self.per){return 1+i;}}}return 0;}
+    // Across and down a piece, in the round it was cut in. `down` for limbs is from the joint.
+    P3 lies(P3 at_,int k){if(k==0){P3 q=self.p.back(at_);return p3(stretch_arc_(q.x,q.z,150*self.per),q.y,150*self.per);}
+        if(k<3){P3 u=self.r.upper[k-1].back(at_);P3 f=self.r.fore[k-1].back(at_);if(f.y<0){return p3(stretch_arc_(f.x,f.z,42*self.per),f.y-self.r.arm,42*self.per);}return p3(stretch_arc_(u.x,u.z,46*self.per),u.y,46*self.per);}
+        P3 u=self.r.thigh[k-3].back(at_);P3 f=self.r.shin[k-3].back(at_);if(f.y<0){return p3(stretch_arc_(f.x,f.z,56*self.per),f.y-self.r.leg,56*self.per);}return p3(stretch_arc_(u.x,u.z,80*self.per),u.y,80*self.per);}
+}
+int stretch_apart_(List<int> l,int a,int b){int x=l[a*3]-l[b*3];int y=l[a*3+1]-l[b*3+1];int z=l[a*3+2]-l[b*3+2];return whole_root_(x*x+y*y+z*z);}
+// Twice the area of a triangle, in quarter mm by quarter mm.
+int stretch_area_(List<int> l,int a,int b,int c){int ux=l[b*3]-l[a*3];int uy=l[b*3+1]-l[a*3+1];int uz=l[b*3+2]-l[a*3+2];int vx=l[c*3]-l[a*3];int vy=l[c*3+1]-l[a*3+1];int vz=l[c*3+2]-l[a*3+2];int x=uy*vz-uz*vy;int y=uz*vx-ux*vz;int z=ux*vy-uy*vx;return whole_root_(x*x+y*y+z*z);}
+// The finished garment. kit: its colours, from Paints.kit, with `cloth` from stretch_paint; f: the body it is on; beneath: what is worn under it; most_: in about so many corners, for a film or a live page, or 0 for all
+// there are: 9000 for a leotard and 14000 for tights still look like cloth across a room.
+export Carved sewn_stretch(Underwear w,Sewn s,Physique b,int kit,Felt f,Glade? beneath,int most_){Carved a=s.sewn(kit,false,f,beneath,most_>0);int per=PER_MM*(b.tall*1000/1750)/1000;Rig r=s.fit;At_ p=r.pelvis;
+    // Only its own surface: the thin roll the tailor puts round every edge is left out, for a hem takes its place.
+    List<int> tri=new List<int>();int most=0;for(int t=0;t<a.of_.len();t+=1){if(a.of_[t]!=0){continue;}for(int e=0;e<3;e+=1){tri.push(a.tri[t*3+e]);most=m_max(most,a.tri[t*3+e]);}}int n=most+1;
+    List<int> pos=new List<int>();List<int> flat=new List<int>();for(int i=0;i<n;i+=1){P3 c=p.put(a.grain[i*3]*b.tall/1750,a.grain[i*3+1]*b.tall/1750,a.grain[i*3+2]*b.tall/1750);put3_(flat,c.x,c.y,c.z);for(int k=0;k<3;k+=1){pos.push(a.pos[i*3+k]);}}
+    // How far each corner is from the nearest edge, along the cloth, as far as a waistband is deep; and whether that edge is the waist.
+    Table_ seen=pairs_(tri.len()*2);for(int t=0;t<tri.len();t+=1){int i=tri[t];int j=tri[t-t%3+(t+1)%3];int lo=m_min(i,j);int hi=m_max(i,j);seen.put(lo,hi,m_max(seen.find(lo,hi),0)+1);}
+    bool belted=false;if(let _c=w.low){belted=true;if(let _h=w.top){belted=false;}}int high=0;if(let c=w.low){high=(c.waist-30)*per;}
+    int far=60*PER_MM;List<int> in_=new List<int>(n,far);List<bool> waist=new List<bool>(n,false);List<int> rim=new List<int>();
+    for(int t=0;t<tri.len();t+=1){int i=tri[t];int j=tri[t-t%3+(t+1)%3];if(seen.find(m_min(i,j),m_max(i,j))!=1){continue;}rim.push(i);rim.push(j);in_[i]=0;in_[j]=0;if(belted&&p.back(p3(flat[i*3],flat[i*3+1],flat[i*3+2])).y>high){waist[i]=true;waist[j]=true;}}
+    for(int pass=0;pass<60;pass+=1){bool more=false;for(int t=0;t<tri.len();t+=1){int i=tri[t];int j=tri[t-t%3+(t+1)%3];int lo=i;int hi=j;if(in_[j]<in_[i]){lo=j;hi=i;}if(in_[lo]>=WAISTBAND+3*PER_MM){continue;}int d=in_[lo]+stretch_apart_(flat,i,j);if(d<in_[hi]){in_[hi]=d;waist[hi]=waist[lo];more=true;}}if(!more){break;}}
+    // Beside the armpit it draws in to the body again, however the arms are held: elastic does that, and nothing else holds that corner down. A piece told to lie further off, over a bra, stays so.
+    if(let h=w.top){if(h.sleeve==0){for(int i=0;i<n;i+=1){int side=m_clamp((m_abs(flat[i*3]-p.o.x)/per-85)*1024/35,0,1024);if(side==0||flat[i*3+1]<r.chest.o.y-60*per){continue;}for(int k=0;k<5;k+=1){f.feel(pos[i*3],pos[i*3+1],pos[i*3+2]);int over=f.d-SNUG-m_max(s.off-70,0);if(over<=0){break;}int l=m_max(whole_root_(f.gx*f.gx+f.gy*f.gy+f.gz*f.gz),64);int go=m_min(over,12*PER_MM)*side/1024;pos[i*3]=pos[i*3]-f.gx*go/l;pos[i*3+1]=pos[i*3+1]-f.gy*go/l;pos[i*3+2]=pos[i*3+2]-f.gz*go/l;}}}}
+    // Two layers at a hem, and its cloth a layer off the skin besides: the edge stands clear, and the hem ends in a step a millimetre wide.
+    List<int> nor=slopes_(pos,tri);for(int i=0;i<n;i+=1){int deep=HEM;if(waist[i]){deep=WAISTBAND;}int out=0;if(in_[i]<deep+PER_MM){out=LAYER*m_clamp(deep+PER_MM-in_[i],0,PER_MM)/PER_MM;}if(in_[i]<PER_MM){out-=(PER_MM-in_[i])*8/PER_MM;}for(int k=0;k<3;k+=1){pos[i*3+k]=pos[i*3+k]+nor[i*3+k]*out/16384;}}
+    nor=slopes_(pos,tri);
+    // It lies over whatever is worn beneath, a waistband with its two layers too, half a millimetre clear.
+    // Its neighbours are raised with a corner, or the edge of a waistband beneath would come through between two of them.
+    if(let g=beneath){List<int> up=new List<int>(n,0);for(int i=0;i<n;i+=1){int x=nor[i*3]*64;int y=nor[i*3+1]*64;int z=nor[i*3+2]*64;g.nearest(pos[i*3]-((x*UNDER)>>20),pos[i*3+1]-((y*UNDER)>>20),pos[i*3+2]-((z*UNDER)>>20),x,y,z,UNDER*2);if(g.hit>=0){up[i]=m_max(g.at_+LAYER*3/4-UNDER,0);}}
+        List<int> most_up=new List<int>(n,0);for(int t=0;t<tri.len();t+=3){int m=m_max(up[tri[t]],m_max(up[tri[t+1]],up[tri[t+2]]));for(int e=0;e<3;e+=1){most_up[tri[t+e]]=m_max(most_up[tri[t+e]],m);}}
+        for(int i=0;i<n;i+=1){for(int k=0;k<3;k+=1){pos[i*3+k]=pos[i*3+k]+nor[i*3+k]*most_up[i]/16384;}}nor=slopes_(pos,tri);}
+    // The pieces, each with a place on it for every corner. What crosses the line behind, where a piece's two sides meet, goes on past it.
+    int fork=95*per;bool legs=false;bool sleeves=false;if(let c=w.low){legs=c.down>0;}if(let h=w.top){sleeves=h.sleeve>0;}Piecing_ q=new Piecing_{r:r,p:p,per:per,fork:fork,sx:b.shoulder*b.tall/2000*PER_MM,sleeves:sleeves,legs:legs};
+    if(most_>0){List<int> kind=new List<int>();for(int i=0;i<n;i+=1){int deep=HEM;if(waist[i]){deep=WAISTBAND;}int own_=q.which(p3(flat[i*3],flat[i*3+1],flat[i*3+2]))*2;if(in_[i]<deep){own_+=1;}kind.push(own_);}
+        Fewer less_=fewer_of(pos,tri,kind,most_);tri=new List<int>();for(int t=0;t<less_.tri.len();t+=1){tri.push(less_.from[less_.tri[t]]);}
+        rim=new List<int>();seen=pairs_(tri.len()*2);for(int pass=0;pass<2;pass+=1){for(int t=0;t<tri.len();t+=1){int i=tri[t];int j=tri[t-t%3+(t+1)%3];int lo=m_min(i,j);int hi=m_max(i,j);if(pass==0){seen.put(lo,hi,m_max(seen.find(lo,hi),0)+1);}else{if(seen.find(lo,hi)==1){rim.push(i);rim.push(j);}}}}}
+    Carved o=carved();List<int> part=new List<int>(5*16,-1);Table_ own=pairs_(tri.len()*2);
+    for(int t=0;t<tri.len();t+=3){int i0=tri[t];int i1=tri[t+1];int i2=tri[t+2];P3 mid=p3((flat[i0*3]+flat[i1*3]+flat[i2*3])/3,(flat[i0*3+1]+flat[i1*3+1]+flat[i2*3+1])/3,(flat[i0*3+2]+flat[i1*3+2]+flat[i2*3+2])/3);int k=q.which(mid);int middle=q.lies(mid,k).x;
+        int now=stretch_area_(pos,i0,i1,i2);int was=m_max(stretch_area_(flat,i0,i1,i2),1);int wide=m_clamp((now*1000/was-800)/60,0,15);int slot=k*16+wide;if(part[slot]<0){part[slot]=o.part(OF_CLOTH,kit,800+wide*60);o.parts[part[slot]].extra=STRETCH_PIECE+k;}
+        List<int> v=new List<int>();for(int e=0;e<3;e+=1){int i=tri[t+e];P3 l=q.lies(p3(flat[i*3],flat[i*3+1],flat[i*3+2]),k);int u=l.x;int past=0;int round=l.z*6283/1000;if(u-middle>round/2){u-=round;past=1;}if(middle-u>round/2){u+=round;past=2;}int x=own.find(i,k*3+past);if(x<0){x=o.pos.len()/3;own.put(i,k*3+past,x);for(int c=0;c<3;c+=1){o.pos.push(pos[i*3+c]);o.nor.push(nor[i*3+c]);}int edge=in_[i];if(waist[i]){edge+=100*PER_MM;}put3_(o.grain,u*PER_MM/per,l.y*PER_MM/per,edge);}v.push(x);}o.face_(part[slot],v[0],v[1],v[2],false);}
+    // The turned edge: from the outside of the hem back under it, so that it has a thickness.
+    int fold=o.part(OF_CLOTH,kit,1000);o.parts[fold].extra=STRETCH_PIECE+100;Table_ low=pairs_(rim.len());for(int e=0;e<rim.len();e+=2){List<int> v=new List<int>();for(int c=0;c<2;c+=1){int i=rim[e+c];int x=low.find(i,1);if(x<0){x=o.pos.len()/3;low.put(i,1,x);for(int ring=0;ring<2;ring+=1){int d=ring*(LAYER*3/2);for(int k=0;k<3;k+=1){o.pos.push(pos[i*3+k]-nor[i*3+k]*d/16384);o.nor.push(nor[i*3+k]*(2-ring)/2);}put3_(o.grain,0,0,ring);}}v.push(x);}
+        o.face_(fold,v[1],v[0],v[0]+1,true);o.face_(fold,v[1],v[0]+1,v[1]+1,true);}
+    size_up(o);return o;}

@@ -25,9 +25,9 @@ export const int GROWN=18;
 export opaque struct Adult { int held; int years(){return m_max(self.held,GROWN);} }
 export Adult adult(int years){return new Adult{held:m_clamp(years,GROWN,105)};}
 export struct Build {
-    int tall;int leg;int arm;int broad;int hips;int fat;int muscle;int bust;int belly;int uneven;int thigh;int calf;int bow;int frame;int neck;Adult age;
-    int trunk(){return m_clamp(100+(self.fat-100)*9/10+(self.muscle-100)*3/10,80,155);}
-    int limb(){return m_clamp(100+(self.fat-100)*7/10+(self.muscle-100)*3/10,76,145);}
+    int tall;int leg;int arm;int broad;int hips;int fat;int muscle;int bust;int belly;int uneven;int thigh;int calf;int bow;int frame;int neck;Adult age;Shaped shape;
+    int trunk(){return m_clamp(100+(self.fat-100)*9/10+(self.muscle-100)*3/10,80,240);}
+    int limb(){return m_clamp(100+(self.fat-100)*7/10+(self.muscle-100)*3/10,76,195);}
     int sinew(){return m_clamp(100+(self.fat-100)*2/10+(self.muscle-100),72,150);}
     // The waist against the ribs, in percent, and how loosely trousers hang below the hip.
     int waist(){if(self.bust>0){return m_clamp(88-(self.hips-108)/3+(self.fat-100)/5+self.belly/60,80,104);}return m_clamp(101+(self.fat-100)/8,94,112);}
@@ -47,7 +47,18 @@ export struct Build {
     int hand_wide(){return 883*self.frame/100;}
     int boot_long(){return self.tall*1650/1000;}
 }
-export Build build_(int tall,int leg,int arm,int broad,int hips,int fat,int muscle,int bust,int belly,int uneven,int thigh,int calf,int bow,int frame,int neck,int age){return new Build{tall:tall,leg:leg,arm:arm,broad:broad,hips:hips,fat:fat,muscle:muscle,bust:bust,belly:belly,uneven:uneven,thigh:thigh,calf:calf,bow:bow,frame:frame,neck:neck,age:adult(age)};}
+export Build build_(int tall,int leg,int arm,int broad,int hips,int fat,int muscle,int bust,int belly,int uneven,int thigh,int calf,int bow,int frame,int neck,int age){return new Build{tall:tall,leg:leg,arm:arm,broad:broad,hips:hips,fat:fat,muscle:muscle,bust:bust,belly:belly,uneven:uneven,thigh:thigh,calf:calf,bow:bow,frame:frame,neck:neck,age:adult(age),shape:as_it_comes()};}
+// ---- how a woman's bust is made, and what may have happened to it ----
+// Left alone, how it is set, how high and how full above come from own(), so that no two are alike. Or they can be said: 0 to 1023 each.
+//   set_    0 close together, 1023 wide apart        high    0 low, 1023 high        round_  0 long and full below, 1023 round and full above
+// left, right: percent of the size that bust says. 0 is a side that has been taken off, and the chest is flat there. months: with child, 0 to 9.
+export struct Shaped { int set_;int high;int round_;int left;int right;int months; }
+Shaped as_it_comes(){return new Shaped{set_:-1,high:-1,round_:-1,left:100,right:100,months:0};}
+export Build shaped(Build b,int set_,int high,int round_){b.shape.set_=m_clamp(set_,-1,1023);b.shape.high=m_clamp(high,-1,1023);b.shape.round_=m_clamp(round_,-1,1023);return b;}
+export Build uneven_bust(Build b,int left,int right){b.shape.left=m_clamp(left,0,150);b.shape.right=m_clamp(right,0,150);return b;}
+export Build expecting(Build b,int months){b.shape.months=m_clamp(months,0,9);return b;}
+// The number that was said, or this body's own.
+export int said(int which,int own_){if(which<0){return own_;}return which;}
 export Build usual(){return build_(1770,100,100,100,100,100,100,0,0,0,100,100,0,100,100,30);}
 // A stream of choices that depends only on its seed.
 export struct Luck {

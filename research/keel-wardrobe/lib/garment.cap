@@ -1,0 +1,143 @@
+// Keel wardrobe: garment. What every plain garment has in common, whatever kind it is.
+//
+//   PlainGarment g=polo().coloured(0x203A5C,0xFFFFFF,0xFFFFFF).undone(2);        from lib/shirts, trousers, skirts, jackets, socks, gloves or headwear
+//   g.in_cloth(linen(),POPLIN)    g.looser(4)    g.long_(700)                   each gives the same garment back
+//   Loose l=shirt_alone(g,mens(SizeLetter.L));                                  by itself, cut round a standard body of that size, which is then taken away
+//   Loose l=shirt_alone_for(g,b);                                               by itself, cut to somebody
+//
+// SIZE. A letter stands for a standard adult: how tall and how heavy. A shoe goes by the length of the foot, a bra by band and cup, so a size has room for those as well. Cutting to a person needs no size.
+// The letters are ours, set by eye from what shops usually mean by them, and follow no maker's table.
+//
+// WOMEN always keep at least a bra and close shorts on under whatever they wear: the shared people come so, and nothing here takes either off.
+// mm, kg; foot: mm; band: mm round under the bust; cup: 0 A, 1 B and so on
+export struct GarmentSize {
+    int tall;
+    int kg;
+    bool woman;
+    int foot;
+    int band;
+    int cup;
+}
+export enum SizeLetter { XXS, XS, S, M, L, XL, XXL, XXXL }
+int size_step_(SizeLetter l) {
+    if (l == SizeLetter.XXS) { return -3; }
+    if (l == SizeLetter.XS) { return -2; }
+    if (l == SizeLetter.S) { return -1; }
+    if (l == SizeLetter.M) { return 0; }
+    if (l == SizeLetter.L) { return 1; }
+    if (l == SizeLetter.XL) { return 2; }
+    if (l == SizeLetter.XXL) { return 3; }
+    return 4;
+}
+export GarmentSize mens(SizeLetter l) {
+    int k = size_step_(l);
+    return new GarmentSize{tall: 1785 + k * 22, kg: 79 + k * 10 + m_max(k, 0) * k, woman: false, foot: 268 + k * 6, band: 0,
+        cup: 0};
+}
+export GarmentSize womens(SizeLetter l) {
+    int k = size_step_(l);
+    return new GarmentSize{tall: 1660 + k * 18, kg: 64 + k * 8 + m_max(k, 0) * k, woman: true, foot: 241 + k * 5, band: 750 + k * 50,
+        cup: 1 + m_max(k, 0) / 2};
+}
+// Somebody of that size: as big round as they weigh.
+export Physique standing_in(GarmentSize s) {
+    Grown k = Grown.Man;
+    if (s.woman) { k = Grown.Woman; }
+    return weighed(adult_of(k, s.tall, s.kg, 35).trained(450));
+}
+// cut: for what is pulled on; front, front_woman: a man's cut and a woman's, for what opens down the front. paint, pattern: which cloth of the painter's it is drawn in, and how it is laid out. ink: up to three colours.
+export struct PlainGarment {
+    string name;
+    Fabric cloth;
+    int paint;
+    int pattern;
+    List<int> ink;
+    Pattern cut;
+    ShirtCut? front;
+    ShirtCut? front_woman;
+    int open;
+    int least;
+    int made;
+    int most;
+    int number;
+    bool tuck;
+    PlainGarment in_cloth(Fabric f, int paint) {
+        self.cloth = f;
+        self.paint = paint;
+        self.most = mostly_made_of(f);
+        return self;
+    }
+    PlainGarment coloured(int a, int b, int c) {
+        self.ink.clear();
+        self.ink.push(a);
+        self.ink.push(b);
+        self.ink.push(c);
+        return self;
+    }
+    // mm further off the body, or nearer if under nought; between 4 and 40 in all.
+    PlainGarment looser(int mm) {
+        self.cut.ease = m_clamp(self.cut.ease + mm, 4, 40);
+        if (let w = self.front) { w.ease = m_clamp(w.ease + mm, 4, 40); }
+        if (let w = self.front_woman) { w.ease = m_clamp(w.ease + mm, 4, 40); }
+        return self;
+    }
+    // How far a skirt or dress comes down from the hip joints, or a leg: mm on somebody of 1750, 100 to 860.
+    PlainGarment long_(int mm) {
+        int down = m_clamp(mm, 100, 860);
+        if (self.cut.kind != CutKind.Legs) { self.cut.hem = -down; }
+        self.cut.leg = down;
+        return self;
+    }
+    // Buttons undone from the top, 0 to 7. A polo has at least one.
+    PlainGarment undone(int n) { self.open = m_clamp(n, self.least, BUTTONS); return self; }
+    // Slim, regular or relaxed, whatever it is. Asked for once: a second time adds to the first.
+    PlainGarment fit(Fit f) {
+        if (let w = self.front) { self.front = cut_as(w, f); }
+        if (let w = self.front_woman) { self.front_woman = cut_as(w, f); }
+        if (f == Fit.Slim) { self.cut.ease = m_max(self.cut.ease - 4, 4); }
+        if (f == Fit.Relaxed) { self.cut.ease = m_min(self.cut.ease + 8, 40); }
+        return self;
+    }
+    // What has short sleeves and buttons, with long ones.
+    PlainGarment long_sleeves() {
+        if (let w = self.front) { w.brief = false; }
+        if (let w = self.front_woman) { w.brief = false; }
+        return self;
+    }
+    PlainGarment collar_up() {
+        if (let w = self.front) { w.up = true; }
+        if (let w = self.front_woman) { w.up = true; }
+        return self;
+    }
+    // Worn inside the trousers or skirt.
+    PlainGarment tucked() { self.tuck = true; return self; }
+    // The number on its back, 0 for none. Only what lib/sports makes shows one.
+    PlainGarment numbered(int n) { self.number = m_clamp(n, 0, 99); return self; }
+    // How far a zip is down, mm, 0 to 700.
+    PlainGarment unzipped(int mm) { self.open = m_clamp(mm, 0, 700); return self; }
+    // open: how many buttons are undone from the top, or how many mm a zip is down. least: the fewest buttons undone. made: what seams, hems, pockets, waistband and buttons add to its weight, thousandths. most: how far its threads may be drawn, thousandths
+}
+// The cut of what opens down the front, for a woman or a man; none for what is pulled on.
+export ShirtCut? front_of(PlainGarment g, bool woman) {
+    if (woman) { return g.front_woman; }
+    return g.front;
+}
+// Whether it opens down the front.
+export bool opens(PlainGarment g) {
+    if (let w = g.front) { return w.ease >= 0; }
+    return false;
+}
+export PlainGarment plain_garment(string name, Fabric cloth, int paint, Pattern cut) {
+    List<int> c = new List<int>();
+    c.push(0xD8D6CE);
+    c.push(0x2A3444);
+    c.push(0x9A3B34);
+    return new PlainGarment{name: name, cloth: cloth, paint: paint, pattern: 0, ink: c, cut: cut, front: none,
+        front_woman: none, open: 0, least: 0, made: 60, most: mostly_made_of(cloth), number: 0, tuck: false};
+}
+// How far a cloth may be drawn before it is held: a knit a long way, a woven cloth hardly at all. Set by us.
+export int mostly_made_of(Fabric f) {
+    if (f.firm < 700) { return 1350; }
+    if (f.firm < 4000) { return 1120; }
+    return 1040;
+}
