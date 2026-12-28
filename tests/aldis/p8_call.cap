@@ -1,0 +1,368 @@
+// Aldis P8: calls end to end over a real conversation. The offer, the answer and the end travel
+// as the plaintexts of P5 messages, as they must; media goes between the two calls directly.
+
+const int NOW = 1800000000;
+const int LATER = 1900000000;
+
+List<Tainted int> pat(int n, int v) {
+    List<Tainted int> out = new List<Tainted int>();
+    for (int i = 0; i < n; i += 1) { out.push((v + 7 * i) & 0xFF); }
+    return out;
+}
+
+void stop(string why) {
+    println("FAIL " + why);
+    exit(1);
+}
+
+struct Pair {
+    AldisSession alice;
+    AldisSession bob;
+}
+
+AldisIdentity identity(SeachestModule m, int base) {
+    match (aldis_identity_new(m, base, base + 1, LATER)) {
+        case Ok(id) { return id; }
+        case Error(why) {
+            println("FAIL " + why);
+            exit(1);
+        }
+    }
+}
+
+Pair pair(SeachestModule m, int base) {
+    match (aldis_prekeys_new(m, identity(m, base + 10), base + 20, 1, 1, LATER)) {
+        case Ok(store) {
+            match (aldis_bundle_from_store(store, 0, 0)) {
+                case Ok(b) {
+                    match (aldis_session_initiate(m, identity(m, base), b, NOW, aldis_text("hello"))) {
+                        case Ok(a, first) {
+                            match (aldis_session_respond(m, store, first, NOW, 0)) {
+                                case Ok(_store, bob, _peer, _pt) { return new Pair{alice: a, bob: bob}; }
+                                case Error(why) { stop(why); }
+                            }
+                        }
+                        case Error(why) { stop(why); }
+                    }
+                }
+                case Error(why) { stop(why); }
+            }
+        }
+        case Error(why) { stop(why); }
+    }
+    return pair(m, base);
+}
+
+// One plaintext from one side of the conversation to the other, through the ratchet.
+List<Tainted int> to_bob(SeachestModule m, Pair p, List<Tainted int> plaintext) {
+    match (aldis_encrypt(m, p.alice, plaintext, NOW)) {
+        case Ok(a, msg) {
+            p.alice = a;
+            match (aldis_decrypt(m, p.bob, msg, NOW, 0)) {
+                case Ok(b, pt) {
+                    p.bob = b;
+                    return pt;
+                }
+                case Error(why) { stop(why); }
+            }
+        }
+        case Error(why) { stop(why); }
+    }
+    return plaintext;
+}
+
+List<Tainted int> to_alice(SeachestModule m, Pair p, List<Tainted int> plaintext) {
+    match (aldis_encrypt(m, p.bob, plaintext, NOW)) {
+        case Ok(b, msg) {
+            p.bob = b;
+            match (aldis_decrypt(m, p.alice, msg, NOW, 0)) {
+                case Ok(a, pt) {
+                    p.alice = a;
+                    return pt;
+                }
+                case Error(why) { stop(why); }
+            }
+        }
+        case Error(why) { stop(why); }
+    }
+    return plaintext;
+}
+
+struct Placed {
+    AldisPlacedCall call;
+    List<Tainted int> offer;
+}
+
+Placed place(SeachestModule m, AldisSession s) {
+    match (aldis_call_place(m, s)) {
+        case Ok(call, offer) { return new Placed{call: call, offer: offer}; }
+        case Error(why) {
+            println("FAIL " + why);
+            exit(1);
+        }
+    }
+}
+
+AldisRingingCall ring(SeachestModule m, AldisSession s, List<Tainted int> offer) {
+    match (aldis_call_ring(m, s, offer)) {
+        case Ok(call) { return call; }
+        case Error(why) {
+            println("FAIL " + why);
+            exit(1);
+        }
+    }
+}
+
+struct Accepted {
+    AldisCall call;
+    List<Tainted int> accept;
+}
+
+Accepted accept(AldisRingingCall call) {
+    match (aldis_call_accept(call)) {
+        case Ok(begun, message) { return new Accepted{call: begun, accept: message}; }
+        case Error(why) {
+            println("FAIL " + why);
+            exit(1);
+        }
+    }
+}
+
+AldisCall answered(AldisPlacedCall call, List<Tainted int> message) {
+    match (aldis_call_answered(call, message)) {
+        case Ok(begun) { return begun; }
+        case Error(why) {
+            println("FAIL " + why);
+            exit(1);
+        }
+    }
+}
+
+string answer_refusal(AldisPlacedCall call, List<Tainted int> message) {
+    match (aldis_call_answered(call, message)) {
+        case Ok(_begun) { return "ACCEPTED"; }
+        case Error(why) { return why; }
+    }
+}
+
+string accept_refusal(AldisRingingCall call) {
+    match (aldis_call_accept(call)) {
+        case Ok(_begun, _message) { return "ACCEPTED"; }
+        case Error(why) { return why; }
+    }
+}
+
+string ring_refusal(SeachestModule m, AldisSession s, List<Tainted int> offer) {
+    match (aldis_call_ring(m, s, offer)) {
+        case Ok(_call) { return "ACCEPTED"; }
+        case Error(why) { return why; }
+    }
+}
+
+// Both ends of a call the callee, Bob, has accepted, with the media path up.
+struct Line {
+    AldisCall alice;
+    AldisCall bob;
+}
+
+Line line(SeachestModule m, Pair p) {
+    Placed placed = place(m, p.alice);
+    // First, since it replaces p.bob.
+    List<Tainted int> offer = to_bob(m, p, placed.offer);
+    Accepted got = accept(ring(m, p.bob, offer));
+    Line l = new Line{alice: answered(placed.call, to_alice(m, p, got.accept)), bob: got.call};
+    if (!aldis_call_connected(l.alice) || !aldis_call_connected(l.bob)) { stop("not connected"); }
+    return l;
+}
+
+List<Tainted int> speak(AldisCall call, string words) {
+    match (aldis_call_send_audio(call, aldis_text(words))) {
+        case Ok(packet) { return packet; }
+        case Error(why) {
+            println("FAIL " + why);
+            exit(1);
+        }
+    }
+}
+
+string send_refusal(AldisBytes r) {
+    match (r) {
+        case Ok(_packet) { return "SENT"; }
+        case Error(why) { return why; }
+    }
+}
+
+bool hears(AldisCall call, List<Tainted int> packet, string words) {
+    match (aldis_call_receive(call, packet)) {
+        case Ok(video, media) {
+            if (video) { return false; }
+            return aldis_same(media, aldis_text(words));
+        }
+        case Error(_why) { return false; }
+    }
+}
+
+string receive_refusal(AldisCall call, List<Tainted int> packet) {
+    match (aldis_call_receive(call, packet)) {
+        case Ok(_video, _media) { return "ACCEPTED"; }
+        case Error(why) { return why; }
+    }
+}
+
+List<Tainted int> flip(List<Tainted int> a, Tainted int at) {
+    List<Tainted int> out = aldis_copy(a);
+    out[at] = out[at] ^ 1;
+    return out;
+}
+
+test "a call: offer, accept, voice both ways, hang up, and nothing afterwards" {
+    SeachestModule m = seachest_open_known_answer_test(pat(48, 81), pat(16, 82));
+    Pair p = pair(m, 100);
+    Line l = line(m, p);
+    assert(hears(l.bob, speak(l.alice, "can you hear me"), "can you hear me"));
+    assert(hears(l.alice, speak(l.bob, "yes"), "yes"));
+    List<Tainted int> late = speak(l.alice, "one more thing");
+    List<Tainted int> end = to_bob(m, p, aldis_call_hang_up(l.alice));
+    assert(aldis_call_ended(l.bob, end));
+    assert(receive_refusal(l.bob, late) == "P8: this call is over");
+    assert(send_refusal(aldis_call_send_audio(l.alice, aldis_text("x"))) == "P8: no media may be sent now");
+    assert(send_refusal(aldis_call_send_audio(l.bob, aldis_text("x"))) == "P8: no media may be sent now");
+    assert(!aldis_call_connected(l.bob));
+    // The conversation goes on, and carries the next call, with keys of its own.
+    Line second = line(m, p);
+    assert(hears(second.bob, speak(second.alice, "again"), "again"));
+    assert(receive_refusal(second.bob, late) == "P8: the frame is from another sender");
+}
+
+test "a ringing call becomes a call only once, and only while it rings" {
+    SeachestModule m = seachest_open_known_answer_test(pat(48, 83), pat(16, 84));
+    Pair p = pair(m, 100);
+    AldisRingingCall once = ring(m, p.bob, place(m, p.alice).offer);
+    assert(aldis_call_is_ringing(once));
+    Accepted _got = accept(once);
+    assert(accept_refusal(once) == "P8: this call is not ringing");
+    AldisRingingCall timed_out = ring(m, p.bob, place(m, p.alice).offer);
+    aldis_call_timeout(timed_out);
+    assert(accept_refusal(timed_out) == "P8: this call is not ringing");
+    Placed declined = place(m, p.alice);
+    AldisRingingCall no = ring(m, p.bob, declined.offer);
+    List<Tainted int> end = aldis_call_decline(no);
+    assert(accept_refusal(no) == "P8: this call is not ringing");
+    assert(aldis_call_declined(declined.call, end));
+    assert(!aldis_call_declined(declined.call, end));
+    Placed given_up = place(m, p.alice);
+    AldisRingingCall stopped = ring(m, p.bob, given_up.offer);
+    assert(aldis_call_cancelled(stopped, aldis_call_cancel(given_up.call)));
+    assert(accept_refusal(stopped) == "P8: this call is not ringing");
+}
+
+test "a message for one call never affects another (P8.4)" {
+    SeachestModule m = seachest_open_known_answer_test(pat(48, 85), pat(16, 86));
+    Pair p = pair(m, 100);
+    Placed first = place(m, p.alice);
+    Placed second = place(m, p.alice);
+    AldisRingingCall ringing = ring(m, p.bob, second.offer);
+    assert(!aldis_call_cancelled(ringing, aldis_call_cancel(first.call)));
+    assert(aldis_call_is_ringing(ringing));
+    Placed third = place(m, p.alice);
+    Accepted got = accept(ringing);
+    assert(answer_refusal(third.call, got.accept) == "P8: the Accept is for another call");
+    assert(!aldis_call_declined(third.call, aldis_call_hang_up(got.call)));
+    // The refusals changed nothing: each call still completes.
+    Accepted other = accept(ring(m, p.bob, third.offer));
+    AldisCall talking = answered(third.call, other.accept);
+    AldisCall _also = answered(second.call, got.accept);
+    assert(aldis_call_connected(talking) && aldis_call_connected(other.call));
+    assert(!aldis_call_ended(talking, aldis_call_hang_up(got.call)));
+    assert(hears(talking, speak(other.call, "still here"), "still here"));
+}
+
+test "the camera is off until the user turns it on in that call (P8.8)" {
+    SeachestModule m = seachest_open_known_answer_test(pat(48, 87), pat(16, 88));
+    Pair p = pair(m, 100);
+    Line l = line(m, p);
+    assert(send_refusal(aldis_call_send_video(l.bob, pat(1200, 3))) == "P8: the camera is off in this call");
+    aldis_call_camera(l.bob, true);
+    match (aldis_call_send_video(l.bob, pat(1200, 3))) {
+        case Ok(packet) {
+            // A relay cannot pass video off as sound.
+            List<Tainted int> relabelled = aldis_copy(packet);
+            relabelled[0] = 1;
+            assert(receive_refusal(l.alice, relabelled) == "P8: the frame does not authenticate");
+            match (aldis_call_receive(l.alice, packet)) {
+                case Ok(video, media) {
+                    assert(video);
+                    assert(aldis_same(media, pat(1200, 3)));
+                }
+                case Error(_why) { assert(false); }
+            }
+        }
+        case Error(_why) { assert(false); }
+    }
+    aldis_call_camera(l.bob, false);
+    assert(send_refusal(aldis_call_send_video(l.bob, pat(1200, 3))) == "P8: the camera is off in this call");
+    // The next call starts with it off again.
+    aldis_call_camera(l.alice, true);
+    Line next = line(m, p);
+    assert(send_refusal(aldis_call_send_video(next.alice, pat(10, 3))) == "P8: the camera is off in this call");
+}
+
+test "media: no sending before the path is up; lost and late frames are fine; changed, repeated and reflected ones are refused" {
+    SeachestModule m = seachest_open_known_answer_test(pat(48, 89), pat(16, 90));
+    Pair p = pair(m, 100);
+    Placed placed = place(m, p.alice);
+    Accepted got = accept(ring(m, p.bob, placed.offer));
+    assert(send_refusal(aldis_call_send_audio(got.call, aldis_text("x"))) == "P8: no media may be sent now");
+    AldisCall alice = answered(placed.call, got.accept);
+    assert(aldis_call_connected(alice) && aldis_call_connected(got.call));
+    List<List<Tainted int>> sent = new List<List<Tainted int>>();
+    for (int i = 0; i < 12; i += 1) { sent.push(speak(alice, "frame " + int_to_str(i))); }
+    assert(receive_refusal(got.call, flip(sent[0], 30)) == "P8: the frame does not authenticate");
+    assert(hears(got.call, sent[9], "frame 9"));
+    assert(hears(got.call, sent[2], "frame 2"));
+    assert(hears(got.call, sent[11], "frame 11"));
+    assert(receive_refusal(got.call, sent[2]) == "P8: the frame was already received");
+    assert(receive_refusal(got.call, sent[9]) == "P8: the frame was already received");
+    for (int k = 0; k < sent[3].len(); k += 1) { assert(receive_refusal(got.call, flip(sent[3], k)) != "ACCEPTED"); }
+    assert(hears(got.call, sent[3], "frame 3"));
+    assert(receive_refusal(alice, sent[4]) == "P8: the frame does not authenticate");
+    assert(receive_refusal(got.call, new List<Tainted int>()) == "P8: malformed frame");
+    assert(receive_refusal(got.call, pat(5, 1)) == "P8: malformed frame");
+}
+
+test "an answer or offer from another conversation gives no shared key" {
+    SeachestModule m = seachest_open_known_answer_test(pat(48, 91), pat(16, 92));
+    Pair p = pair(m, 100);
+    Pair q = pair(m, 200);
+    // Alice's offer to Bob is shown in the other conversation, and answered there.
+    Placed placed = place(m, p.alice);
+    Accepted elsewhere = accept(ring(m, q.bob, placed.offer));
+    AldisCall alice = answered(placed.call, elsewhere.accept);
+    assert(aldis_call_connected(alice) && aldis_call_connected(elsewhere.call));
+    assert(receive_refusal(elsewhere.call, speak(alice, "secret")) == "P8: the frame does not authenticate");
+}
+
+test "malformed and invalid signalling is refused" {
+    SeachestModule m = seachest_open_known_answer_test(pat(48, 93), pat(16, 94));
+    Pair p = pair(m, 100);
+    Placed placed = place(m, p.alice);
+    assert(ring_refusal(m, p.bob, aldis_text("hello")) == "P8: malformed Offer");
+    assert(ring_refusal(m, p.bob, aldis_slice(placed.offer, 0, placed.offer.len() - 1)) == "P8: malformed Offer");
+    assert(ring_refusal(m, p.bob, aldis_concat(placed.offer, pat(1, 1))) == "P8: malformed Offer");
+    // Tag, length, label field, id field, then the point's own field header: byte 60 is in the point.
+    AldisRingingCall bad_point = ring(m, p.bob, flip(placed.offer, 60));
+    assert(accept_refusal(bad_point) == "P8: ECDH P-384 key agreement refused: invalid public key: invalid public key");
+    assert(!aldis_call_is_ringing(bad_point));
+    Accepted got = accept(ring(m, p.bob, placed.offer));
+    assert(answer_refusal(placed.call, placed.offer) == "P8: malformed Accept");
+    assert(answer_refusal(placed.call, aldis_slice(got.accept, 0, 40)) == "P8: malformed Accept");
+    AldisCall _fine = answered(placed.call, got.accept);
+    assert(answer_refusal(placed.call, got.accept) == "P8: this call is not waiting for an answer");
+    // A spent session starts and rings nothing.
+    AldisSession old = p.alice;
+    List<Tainted int> _pt = to_bob(m, p, aldis_text("x"));
+    match (aldis_call_place(m, old)) {
+        case Ok(_call, _offer) { assert(false); }
+        case Error(why) { assert(why == "P8: this session has been replaced by a newer one"); }
+    }
+}

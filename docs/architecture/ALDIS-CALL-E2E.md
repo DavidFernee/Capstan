@@ -129,10 +129,11 @@ kernel's rules.
   are proved in HOL over `CNEXT`, which the native code computes by level 2; the loop that feeds
   events (the caller) is not in the proved code.
 - **Call ids (P8.4)** and **the media path itself (P8.2's "no packet parsed")** are outside these
-  functions: `call_connect_allowed` is the gate the media code must consult, but that it does is
-  not proved here.
+  functions. `lib/aldis/call.cap` compares the ids and consults `call_connect_allowed` and
+  `call_media_allowed` before it opens or seals a frame, and holds no keys before Accept. That is
+  tested (`tests/aldis/p8_call.cap`), not proved.
 - **Replay and CI.** `aldis_call_tests.cap` and `aldis_call_e2e_tests.cap` are not yet in `HOL_LIBS`
-  in `tests/run.sh`, nor in the independent replay (`replay.cap`), and `call_state_corpus.py` is not
-  yet run by `tests/run.sh`; those files belong to other lanes (requested on #25). The corpus
+  in `tests/run.sh`, nor in the independent replay (`replay.cap`); those files belong to other lanes
+  (requested on #25). `call_state_corpus.py` is run by `tests/run.sh`. The corpus
   programs themselves are already picked up by `e2e_tv.py`, which takes every file in
   `tests/native/e2e/`.
