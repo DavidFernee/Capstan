@@ -49,3 +49,4 @@ import CapstanVerification.Compiler.Example
 import CapstanVerification.Source.OneFrame
 import CapstanVerification.Source.Emitter
 import CapstanVerification.Compiler.Direct.Example
+import CapstanVerification.Source.DirectTop

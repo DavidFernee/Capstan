@@ -56,8 +56,8 @@ limit below.
 ## The direct route, down to the program file
 
 `verification/ccam_direct_elf.cap` writes a Linux program file itself, without an assembler or a linker.
-The files in `Compiler/Direct/` follow it to the bytes. `elf P o` is a Lean copy of it, and the theorems say
-what a process started from that file does.
+The files in `Compiler/Direct/` follow it to the bytes. `elf P o` is the file for the program `P`, described in
+Lean, and these theorems say what a process started from it does.
 
 | Theorem | Statement |
 |---|---|
@@ -80,9 +80,32 @@ is a four-byte distance. The hypotheses are:
 * the file is loaded as Linux loads it (`Started`), with 3,184 bytes free below the stack pointer. The other
   registers, the flags and the stack's contents may be anything.
 
+**The backend's own source writes that file.** `ccam_direct_elf.cap` and the files it uses for number
+fields, distances, linking and the header (`native_binary_fields.cap`, `native_rel32.cap`,
+`native_link_model.cap`, `native_elf64.cap`) are read into Lean as syntax trees, and
+`Source/DirectTop.lean` joins the two halves:
+
+> Given records that hold a CCAM v0.1 program, whenever `ccam_direct_elf_with_record` returns and answers
+> `ok`: the program is valid, and a process started from the bytes it gives ends with the outcome and the
+> number of steps that CCAM gives, and in no other way.
+
+| Theorem | Statement |
+|---|---|
+| `direct_backend_correct` | The statement above. |
+| `direct_ok` | If the answer is `ok`, the program is valid and one the backend may take, and the bytes are `elf P o`. |
+| `profile_ok` | A function that `ccam_direct_profile` accepts never reads a register before it is written, on any path. |
+| `round_ok`, `func_ok` | One turn of the loop over the instructions, or over the functions, writes the code of that instruction or function, with every label where `elf` has it. |
+| `link_ok` | If the linker succeeds, the labels have different numbers and every distance leads to its label. |
+| `elf_image_ok` | The header is right for the length of the code. |
+
+It assumes three things of the records: no `EMIT_BYTES`, 64-bit constants, and function names whose
+characters are single bytes, because Lean's reading of the source takes text as characters where Capstan
+has bytes. Trap reasons need no such assumption: the validator checks them.
+
 Its limits, beside those below:
 
-* **`elf` is a copy.** That `ccam_direct_elf.cap` gives the bytes of `elf` is tested, not proved yet.
+* **If it returns.** The theorem says what an answer of `ok` means. That the backend always returns, and
+  that it takes every program that it should, is tested, not proved.
 * **The start-up check.** The command line puts a check of the process in front of the program
   (`tools/ccam_startup_x64.hex`) and starts there. The theorem is about the file without it.
 * **The model of the processor and of Linux.** Both are readings of their manuals. `write` may refuse, or take

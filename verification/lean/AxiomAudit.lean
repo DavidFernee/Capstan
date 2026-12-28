@@ -45,6 +45,7 @@ import CapstanVerification.Compiler.Example
 import CapstanVerification.Compiler.Direct.Example
 import CapstanVerification.Source.OneFrame
 import CapstanVerification.Source.Emitter
+import CapstanVerification.Source.DirectTop
 
 
 #print axioms CredentialConfinement.integrity_excludes_credentials
@@ -663,3 +664,15 @@ import CapstanVerification.Source.Emitter
 #print axioms CapstanVerification.Compiler.Direct.factorial_taken
 #print axioms CapstanVerification.Compiler.Direct.factorial_file
 #print axioms CapstanVerification.Compiler.Direct.started_exists
+#print axioms CapstanVerification.Source.direct_backend_correct
+#print axioms CapstanVerification.Source.direct_ok
+#print axioms CapstanVerification.Source.tail_ok
+#print axioms CapstanVerification.Source.profile_ok
+#print axioms CapstanVerification.Source.direct_checks_ok
+#print axioms CapstanVerification.Source.sizes_ok
+#print axioms CapstanVerification.Source.link_ok
+#print axioms CapstanVerification.Source.elf_image_ok
+#print axioms CapstanVerification.Source.func_ok
+#print axioms CapstanVerification.Source.round_ok
+#print axioms CapstanVerification.Source.reason_latin
+#print axioms CapstanVerification.Source.decode_call

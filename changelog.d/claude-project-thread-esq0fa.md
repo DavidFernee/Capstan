@@ -2,9 +2,10 @@
   CCAM v0.1 to x86-64 is correct for every valid program, with every trap and the step and depth
   limits, and that its code never faults. The code generator's own Capstan source
   (`verification/ccam_native_x64.cap`) is read into Lean and proved to write that compiler's assembly,
-  whenever it returns; a new test compares whole files. A second theorem goes down to the bytes of the
-  program file that the direct backend writes: a process started from it always ends with the result, trap and
-  step count that the program means. That backend's source is compared with the proved copy by tests.
+  whenever it returns; a new test compares whole files. A second theorem goes from the source of the
+  direct backend (`verification/ccam_direct_elf.cap`), which needs no assembler or linker, to the running
+  process: whenever it answers `ok`, a process started from the bytes it gives ends with the result, trap and
+  step count that the program means.
   `docs/architecture/LEAN-COMPILER-PROOF.md` states what is and is not covered.
 - **Lean proof that the CCAM evaluator follows the model.** The evaluator's own Capstan source
   (`verification/ccam_core.cap`, `verification/ccam_calls.cap`) is read into Lean as syntax trees, and

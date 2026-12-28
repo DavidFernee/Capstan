@@ -52,7 +52,7 @@ theorem Trail.quiet {f vs g M W c} (H : Trail f vs g M W c) (hc : W.length ≤ c
     exact H.done k p (by omega) hk⟩
 
 /-- What the profile shows is what the theorem about the backend asks for. -/
-theorem quiet_initialised {f : RawFunc} {vs : List Flow5} (hv : vs.length = f.code.length)
+theorem quiet_initialised {f : RawFunc} {vs : List Flow5}
     (F : ∀ (k : Nat) r v, f.code[k]? = some r → vs[k]? = some v → FlowIs f k r v)
     (H : ∀ g : Nat, f.params ≤ g → g < f.types.length → Quiet f vs g) (hp : 0 ≤ f.params) : Initialised (decodeFunc f) := by
   intro g h1 h2 pc i hu hi
@@ -306,6 +306,6 @@ theorem profile_ok {h : Heap} {a : Nat} {q : Places} {f : RawFunc} (I : FuncIs h
       · obtain rfl : g' = g := by omega
         exact H3
   · run_ok []
-    exact ⟨N.grows.trans H.1, _, rfl, fun _ => quiet_initialised v1 v3 (fun g h3 h4 => H.2 g h3 h4) hp.1⟩
+    exact ⟨N.grows.trans H.1, _, rfl, fun _ => quiet_initialised v3 (fun g h3 h4 => H.2 g h3 h4) hp.1⟩
 
 end CapstanVerification.Source

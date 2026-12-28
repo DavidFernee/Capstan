@@ -61,6 +61,13 @@ MUTATIONS = [
      "if (!seen[site.instruction_index]) {"),
     ("verification/ccam_native_x64.cap", "    jo .Lcap_trap_overflow", "    jc .Lcap_trap_overflow"),
     ("verification/ccam_native_x64.cap", "(register_count + register_index + 1) * 8", "(register_count + register_index) * 8"),
+    # The direct backend, its checks, its linker and its header.
+    ("verification/ccam_direct_elf.cap", "code.push(132 + reg * 8);", "code.push(68 + reg * 8);"),
+    ("verification/ccam_direct_elf.cap", "int fuel = overflow + 2;", "int fuel = overflow + 3;"),
+    ("verification/ccam_direct_elf.cap", "ccam_direct_visit(work, seen, ins.next_first);", "ccam_direct_visit(work, seen, 0);"),
+    ("verification/ccam_direct_elf.cap", "const int CCAM_DIRECT_CALL_REGISTERS = 15;", "const int CCAM_DIRECT_CALL_REGISTERS = 16;"),
+    ("verification/native_link_model.cap", "native_rel32_encode(field + 4, target)", "native_rel32_encode(field, target)"),
+    ("verification/native_elf64.cap", "native_elf_field(output, 2, 2);", "native_elf_field(output, 3, 2);"),
 ]
 
 

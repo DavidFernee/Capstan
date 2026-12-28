@@ -168,17 +168,17 @@ theorem sizes_ok (P : ProgIs h fl as fs) {ef : Nat} {entry steps : Int} {rec c b
 
 /-! ### The second loop: no call of the entry, no register read too early -/
 
-structure Checked (fs : List RawFunc) (entry : Int) (h0 : Heap) (i : Nat) (h : Heap) : Prop where
+structure Allowed (fs : List RawFunc) (entry : Int) (h0 : Heap) (i : Nat) (h : Heap) : Prop where
   grows : Grows h0 h
   sites : ∀ (k : Nat) f, k < i → fs[k]? = some f → ∀ s ∈ f.sites, s.callee ≠ entry
   init : ∀ (k : Nat) f, k < i → fs[k]? = some f → Initialised (decodeFunc f)
 
-theorem checks_ok {h1 : Heap} (P : ProgIs h1 fl as fs) (G : Grows h h1) (O : ProgOk fs entry) (hp : Plain fs) {n : Nat}
+theorem direct_checks_ok {h1 : Heap} (P : ProgIs h1 fl as fs) (G : Grows h h1) (O : ProgOk fs entry) (hp : Plain fs) {n : Nat}
     {good : List Byte → Prop} {rest : List Stmt} {env : Env} (e1 : get env "functions" = some (.ref fl)) (e2 : get env "entry" = some (.int entry))
-    (H : ∀ h', Checked fs entry h1 fs.length h' → Ok (execs (globVal program n) (callN program n) n rest env h') (Returned (Gives h good))) :
+    (H : ∀ h', Allowed fs entry h1 fs.length h' → Ok (execs (globVal program n) (callN program n) n rest env h') (Returned (Gives h good))) :
     Ok (execs (globVal program n) (callN program n) n ((ccam_direct_elf_with_record.body.getD 13 .cont) :: rest) env h1) (Returned (Gives h good)) := by
   simp only [ccam_direct_elf_with_record, List.getD_cons_succ, List.getD_cons_zero]
-  refine step_for fs.length (Checked fs entry h1) ⟨.refl _, by omega, by omega⟩ (fun i h' hi C => ?_) (fun i h' hi C => ?_) (fun h' C => H h' C)
+  refine step_for fs.length (Allowed fs entry h1) ⟨.refl _, by omega, by omega⟩ (fun i h' hi C => ?_) (fun i h' hi C => ?_) (fun h' C => H h' C)
   · ev [e1, (P.grow C.grows).list, List.length_map, P.length]; simp
   have hi' : i < as.length := by have := P.length; omega
   obtain ⟨f, q, hf, F0⟩ := P.at (i := i) (by omega)
@@ -268,7 +268,7 @@ theorem direct_ok (P : ProgIs h fl as fs) (hp : Plain fs) (hl : ∀ f ∈ fs, La
   refine ok_call_more (g := ccam_direct_elf_with_record) 1 rfl rfl (fun n hn => ?_) n
   have hn0 : 0 < n := hn
   have first := @sizes_ok h fl as fs P
-  have second := @checks_ok h fl as fs
+  have second := @direct_checks_ok h fl as fs
   have third := @tail_ok
   simp only [tailStmts, ccam_direct_elf_with_record, List.getD_cons_succ, List.getD_cons_zero, List.drop_succ_cons, List.drop_zero] at first second third ⊢
   by_cases h0 : steps < 0 ∨ steps > 10000000

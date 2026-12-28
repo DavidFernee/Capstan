@@ -43,7 +43,7 @@ right. Time, power and side channels are outside the claim.
 | Source to CCAM | nothing | a placement relation for a subset, not yet the lowering's own function ([CCAM-CORRESPONDENCE.md](CCAM-CORRESPONDENCE.md)) |
 | CCAM v0.1 to x86-64 instructions | every valid program ([LEAN-COMPILER-PROOF.md](LEAN-COMPILER-PROOF.md)) | expressions, statements and one function of an earlier source subset (theorems 1 to 6) |
 | The scalar emitter's own code (`ccam_native_x64.cap`) | its source writes the assembly of the proved compiler, given that it returns; `_start` and the exit code as text only | tested, not proved |
-| CCAM v0.1 to the bytes of a program file (`ccam_direct_elf.cap`) | every valid program that the backend takes: the process ends with the result that the program means. About a copy of the backend, compared byte for byte by tests | nothing |
+| CCAM v0.1 to the bytes of a program file (`ccam_direct_elf.cap`) | whenever the backend's own source returns `ok`, a process started from its bytes ends with the result that the program means, for every valid program ([LEAN-COMPILER-PROOF.md](LEAN-COMPILER-PROOF.md)) | nothing |
 | Instructions to bytes | for that backend, by its own decoder | the encoding of the model's code; for one function of one program the bytes are proved equal to the production compiler's ([the record](../../verification/artifacts/a871/EVIDENCE.json)) |
 | Memory, strings, structs, lists, the collector | models of parts, joined to no compiler | nothing |
 | Actors, files, network | nothing | nothing |
@@ -57,7 +57,7 @@ that is proved today.
 |---|---|---|---|---|
 | 0 | The machine code record is about today's compiler, and a check keeps it so | nothing | done with this page | Lean proofs |
 | 1 | The scalar emitter's own source (`verification/ccam_native_x64.cap`) gives what the proved `compile` gives | nothing | done: `emitter_correct`, given that the emitter returns | Lean proofs |
-| 2 | The direct route (`verification/ccam_direct_elf.cap`) down to the bytes of the file: decoding, `_start`, the result record, the exit status. It needs no assembler or linker | 1's method; contracts I03 and I06 | M. The bytes are proved to do what the program means (`elf_correct`); that the source writes those bytes is left | Lean proofs |
+| 2 | The direct route (`verification/ccam_direct_elf.cap`) down to the bytes of the file: decoding, `_start`, the result record, the exit status. It needs no assembler or linker | 1's method; contracts I03 and I06 | done: `direct_backend_correct`, given that the backend returns. The start-up check that the command line adds is left | Lean proofs |
 | 3 | The reader of CCAM files gives the program that the file says, and the validator always returns | the G2 thread's decoder | S | Lean proofs, with G2 |
 | 4 | The scalar lowering's own source keeps the meaning. With 1 to 3: **a theorem from scalar source to a running file** | a Lean meaning for scalar source, compared with HOL's | M | Lean proofs |
 | 5 | A Lean meaning for all of CCAM v0.2-M, tied to its evaluator as v0.1's is | the profile being frozen (step 2 of the [migration plan](CCAM-V02-MIGRATION-PLAN.md), #1398) | L | Lean proofs, reviewed by CCAM |
@@ -67,7 +67,7 @@ that is proved today.
 | 9 | Actors, files and network, each against its own versioned profile | those profiles, not yet written | L | later |
 | 10 | The lexer, parser and checker (S1), and the compiler compiled by itself (S5) | 6 and 8 | L | later |
 
-Steps 1 to 4 need nothing from step 7, so they start now. Steps 5 and 6 can start while step 7 is
+Steps 1 to 4 need nothing from step 7; 1 and 2 are done. Steps 5 and 6 can start while step 7 is
 built. Step 8 cannot: proving today's direct path would be thrown away when step 7 replaces it.
 
 **HOL.** A claim that the production compiler is proved needs the theorem of record in HOL (D1), and
