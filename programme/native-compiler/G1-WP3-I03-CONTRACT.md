@@ -5,9 +5,10 @@
   G1 action plan (`G1-ACTION-PLAN.md`); David's decisions Q1–Q5 on the questions it raised are
   written in (§13; the record is `G1-OPEN-DECISIONS-PROPOSED.md`). It becomes frozen when the
   acknowledgements in §13 are recorded; until then nothing here is normative. Still unmet: the
-  acknowledgements, and the conditions of `G1-DECISION-RECORD.md` §6, among them integration
-  train 4 merged to `main`, since §4.2, §7 and §8 now describe its start-up check [G1-C4, David,
-  23 December 2026]. David answered §14's R2 and R3 on 23 December 2026 (G1-C5 and G1-C4; §14.6).
+  acknowledgements, and the conditions of `G1-DECISION-RECORD.md` §6. One of those is now met:
+  integration train 4, whose start-up check §4.2, §7 and §8 describe [G1-C4, David, 23 December
+  2026], merged to `main` on 25 December 2026 (UTC, `dfc764e2`), and the citations were re-checked
+  at `main` `8625c498` (`G1-POST-MERGE-CITATIONS.md`). David answered §14's R2 and R3 on 23 December 2026 (G1-C5 and G1-C4; §14.6).
   It is stacked logically on WP1 (I02,
   `G1-WP1-I02-CONTRACT.md`): the program whose result is reported is a validated I02 v0.1.0
   program.
@@ -152,9 +153,10 @@ Within I03, status 76 and status 104 each have this one meaning. Status 77 belon
 mode and is not part of I03.
 
 The `value` of an integer return is CCAM's 64-bit `Halt` value; it is not a process status, and
-a record-mode process exits 0 whatever it is. For a program lowered from source, the exit-status
-rule of I01 §4 (CWE-681) is applied by the checker on this route as on every other
-[G1-C3, David, 23 December 2026].
+a record-mode process exits 0 whatever it is. The exit-status rule of I01 §4 (CWE-681) therefore
+does not apply on this route: it binds the routes that turn `main`'s value into a process status,
+and here nothing is narrowed. A program lowered from source whose `main` returns 256 reports
+`Halt(256)`. No `exit_status` trap code is added (G1-C12 is withdrawn) [G1-C3 reading (ii); reconciled 27 December 2026].
 
 ### 4.3 The platform kind is reserved (decision D-G1-2)
 
@@ -620,7 +622,7 @@ gaps (F01 restricted producer, accepted by Q2; F02 no launcher; F03 harness sink
 checks), none of which G1 requires to be closed. David answered R2 and R3 on 23
 December 2026 (G1-C5, G1-C4), and the text now carries both in v0.1.0. It can be acknowledged as
 frozen at I03 v0.1.0 once (a) integration train 4 has merged to `main`, because §4.2, §7 and §8
-describe its platform prologue, and (b) the §13 rows are acknowledged by David or an outside
+describe its platform prologue (met 25 December 2026, UTC), and (b) the §13 rows are acknowledged by David or an outside
 reviewer he engages (`G1-DECISION-RECORD.md` §6).
 
 ### 14.6 Decisions of 23 December 2026
@@ -630,7 +632,7 @@ contract:
 
 | Decision | Findings disposed of | Where applied |
 | --- | --- | --- |
-| G1-C3 (the exit-status rule on every route) | none here; it bears on the record's `value` | §4.2, last paragraph |
+| G1-C3, reading (ii) (the exit-status rule on every route that makes a process status; this route makes none), with G1-C12 withdrawn | none here; it bears on the record's `value` | §4.2, last paragraph (which carried reading (i) until 27 December 2026) |
 | G1-C4 (the start-up check is a fixed platform prologue outside the program's effect set; status 104 a start-up refusal with no record) | R3; the X03 row of §14.4 | §4.2; §4.3; §5.4; §6; §7; §8; §9.3 (T05, M18) |
 | G1-C5 (I03 v0.1.0 is the test toolchain's evidence interface; the launcher's descriptors go to G2 with X07) | R2; R4 | §1; §8 |
 | G1-C8 (open ledger parts are G2 obligations, each blocking the G2 gate) | R4; the X07 and X10 rows of §14.4 | §5.3; §8; §14.4 |

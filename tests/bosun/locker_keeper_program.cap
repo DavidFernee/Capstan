@@ -1,0 +1,301 @@
+// One database in a real directory, used by several actors at once. check.py runs, kills and counts
+// these; power_cut.py cuts the power.
+//
+//   DIR N TELLERS ROUNDS SHORTER   TELLERS actors ask for ROUNDS transactions each, on the database in
+//                                  DIR. Two of three add row N * 1000 + 1, 2, ... and one to row 0;
+//                                  the third only reads row 0. After every SHORTER commits the log is
+//                                  shortened (never if 0)
+//
+// A behaviour cannot print, so whoever asked is told by a file in DIR/told, once the ticket is saved:
+// "applied-ROW-COUNT-POSITION.log" or "read-NUMBER-COUNT.log"; "finished-N.log" says that all is done.
+// The status is 0, 3 if the Locker stopped, or 9 if something is wrong.
+import std "actors";
+
+SeachestAeadKey shared_key(SeachestModule m) {
+    // Only for this test, as in locker_disk_program.cap.
+    match (seachest_aead_key_import(m, new List<Tainted int>(32, 7))) {
+        case Ok(k, _approved) { return k; }
+        case Error(why) {
+            println("no key: " + why);
+            exit(1);
+        }
+    }
+}
+
+int number(Tainted t) {
+    if (let n = validate_int(t)) {
+        if (n >= 0 && n <= 10000) { return n; }
+    }
+    println("not a number");
+    exit(2);
+}
+
+// What a teller wants next.
+enum Wish { Add, Read, Nothing, Wrong }
+
+const int TELLER_HEAP = 1048576;
+
+actor struct Teller {
+    int left;
+    int seen;
+
+    new (int rounds) {
+        self.left = rounds;
+        self.seen = 0;
+    }
+
+    // `count` is what the last wish that was granted found in row 0; it never goes down.
+    behaviour next(int count, Reply<Wish> reply) {
+        if (count < self.seen) {
+            reply.answer(Wish.Wrong);
+        } else if (self.left == 0) {
+            reply.answer(Wish.Nothing);
+        } else {
+            self.seen = count;
+            self.left -= 1;
+            if (self.left % 3 == 1) { reply.answer(Wish.Read); } else { reply.answer(Wish.Add); }
+        }
+    }
+}
+
+struct Promised { int ticket; string file; int count; }
+
+actor struct Main limits { mailbox: 64, replies: 128, io: 128, heap: 1 << 28, steps: 1 << 40 } {
+    Bank bank;
+    Locker<Books> db;
+    Directory there;
+    Pool<LockerKeeper> keeper;     // one, or none if it could not be started
+    Pool<Teller> tellers;
+    List<Promised> promised;
+    int number;
+    int row;
+    int reads;
+    int shorter;
+    int open;      // tellers that still want something
+    int telling;   // files in told/ under way
+    bool ending;
+
+    new (Budget budget) {
+        List<Tainted> a = args(5, 4096, 16384);
+        if (a.len() != 5) { exit(2); }
+        SeachestModule m = seachest_open();
+        Bank b = bank_of(m, shared_key(m));
+        self.bank = b;
+        self.number = number(a[1]);
+        self.shorter = number(a[4]);
+        self.row = self.number * 1000;
+        self.reads = 0;
+        self.promised = new List<Promised>();
+        self.telling = 0;
+        self.ending = false;
+        Directory here = given(host_arg_directory(0, "read,write,create,list"));
+        self.there = given(host_arg_directory(0, "read,write,create,list"));
+        self.db = opened(b, here);
+        int rounds = number(a[3]);
+        int count = number(a[2]);
+        self.open = count;
+        Pool<LockerKeeper> keeper = pool_new<LockerKeeper>();
+        if (let place = host_arg_directory(0, "read,write,create,list")) {
+            if (let part = budget.take_for(LockerKeeper)) {
+                match (spawn LockerKeeper(place) with part) {
+                    case Spawned(link) { keeper = pool_add<LockerKeeper>(keeper, link); }
+                    case Refused(back, _kept, _why) { back.give_back(); }
+                }
+            }
+        }
+        self.keeper = keeper;
+        self.tellers = tellers_for(budget.take(count, count * TELLER_HEAP, count * 4), count, rounds);
+        budget.give_back();
+        for (int i = 0; i < count; i += 1) { self.ask(0); }
+    }
+
+    void wrong() { set_exit_status(9); }
+
+    void ask(int count) {
+        match (pool_next(self.tellers)) {
+            case Ready(p, credit) {
+                self.tellers = p;
+                match (credit.next(count, reply_to(asked))) {
+                    case Sent {}
+                    case Refused(back, kept, _why) {
+                        back.give_back();
+                        kept.release();
+                        self.wrong();
+                    }
+                }
+            }
+            case Busy(p) {
+                self.tellers = p;
+                self.wrong();
+            }
+        }
+    }
+
+    behaviour asked(Answer<Wish> a) {
+        match (a) {
+            case Value(wish) {
+                match (wish) {
+                    case Add { self.transact(true); }
+                    case Read { self.transact(false); }
+                    case Nothing {
+                        self.open -= 1;
+                        self.maybe_finished();
+                    }
+                    case Wrong { self.wrong(); }
+                }
+            }
+            case Refused(_why) { self.wrong(); }
+        }
+        self.push();
+    }
+
+    void transact(bool add) {
+        LockerTxn<Books> t = locker_begin(self.db);
+        int count = bank_balance(self.bank, t.get(self.bank.accounts.place(0)));
+        if (count < 0) { count = 0; }
+        if (add) {
+            count += 1;
+            self.row += 1;
+            t.put(bank_entry(self.bank, 0, count));
+            t.put(bank_entry(self.bank, self.row, count));
+        }
+        match (locker_save(t)) {
+            case Waiting(ticket, position) {
+                if (position != count) { self.wrong(); }
+                string file = $"told/applied-{self.row}-{count}-{position}.log";
+                if (!add) {
+                    self.reads += 1;
+                    file = $"told/read-{self.reads}-{count}.log";
+                }
+                self.promised.push(new Promised{ticket: ticket, file: file, count: count});
+                if (add && self.shorter > 0 && position % self.shorter == 0) { self.shorten(); }
+            }
+            case Refused(_why) { if (!self.ending) { self.wrong(); } }
+            case Applied(_position) { self.wrong(); }
+            case Conflict { self.wrong(); }
+            case Busy { self.wrong(); }
+        }
+    }
+
+    void shorten() {
+        match (locker_save_shorter(self.db)) {
+            case Waiting(_ticket, _position) {}
+            case Refused(_why) { self.wrong(); }
+            case Applied(_position) { self.wrong(); }
+            case Conflict { self.wrong(); }
+            case Busy { self.wrong(); }
+        }
+    }
+
+    void push() {
+        match (pool_next(self.keeper)) {
+            case Ready(p, credit) {
+                self.keeper = p;
+                self.send(credit);
+            }
+            case Busy(p) { self.keeper = p; } // it still has some, and will answer
+        }
+    }
+
+    void send(Credit<LockerKeeper> credit) {
+        if (let work = locker_work(self.db)) {
+            match (credit.save(work, reply_to(saved))) {
+                case Sent {}
+                case Refused(back, kept, _why) {
+                    back.give_back();
+                    kept.release();
+                    locker_unsent(self.db);
+                    self.wrong();
+                }
+            }
+        } else {
+            credit.give_back();
+        }
+    }
+
+    behaviour saved(Answer<LockerReceipt> a) {
+        match (locker_saved(self.db, a)) {
+            case Saved(ticket) { self.tell(ticket); }
+            case Stopped(ticket, _maybe, _why) {
+                self.ending = true;
+                self.tell(ticket);
+                set_exit_status(3);
+            }
+            case Nothing { self.wrong(); }
+        }
+        // Nobody can see a commit before it is saved.
+        if (bank_balance(self.bank, locker_view(self.db).get(self.bank.accounts.place(0))) > locker_position(self.db)) { self.wrong(); }
+        self.push();
+    }
+
+    void tell(int ticket) {
+        List<Promised> left = new List<Promised>();
+        for (int i = 0; i < self.promised.len(); i += 1) {
+            Promised p = self.promised[i];
+            if (p.ticket > ticket) {
+                left.push(p);
+                continue;
+            }
+            self.write(p.file);
+            if (!self.ending) { self.ask(p.count); }
+        }
+        self.promised = left;
+    }
+
+    void write(string file) {
+        if (let p = validate_path(file)) {
+            if (start_dir_write_log(self.there, p, escape_log(taint("")), reply_to(told)) == StartOutcome.Started) {
+                self.telling += 1;
+                return;
+            }
+        }
+        self.wrong();
+    }
+
+    behaviour told(Answer<int> a) {
+        match (a) {
+            case Value(error) { if (error != 0) { self.wrong(); } }
+            case Refused(_why) { self.wrong(); }
+        }
+        self.telling -= 1;
+        self.maybe_finished();
+    }
+
+    void maybe_finished() {
+        if (self.open == 0 && self.telling == 0 && !self.ending) {
+            self.ending = true;
+            self.write($"told/finished-{self.number}.log");
+        }
+    }
+}
+
+Directory given(Directory? d) {
+    if (let found = d) { return found; }
+    println("no directory");
+    exit(1);
+}
+
+Locker<Books> opened(Bank b, Directory home) {
+    match (locker_open_in(b.crypto, b.key, b.design, home, 0)) {
+        case Ready(l) { return l; }
+        case Torn(_l, _lost) { println("torn"); }
+        case Refused(why) { println("refused " + why); }
+    }
+    exit(4);
+}
+
+Pool<Teller> tellers_for(Budget? all, int count, int rounds) {
+    Pool<Teller> p = pool_new<Teller>();
+    if (let budget = all) {
+        for (int i = 0; i < count; i += 1) {
+            if (let part = budget.take(1, TELLER_HEAP, 4)) {
+                match (spawn Teller(rounds) with part) {
+                    case Spawned(link) { p = pool_add<Teller>(p, link); }
+                    case Refused(back, _kept, _why) { back.give_back(); }
+                }
+            }
+        }
+        budget.give_back();
+    }
+    return p;
+}

@@ -432,25 +432,16 @@ capability policy, and an independently checkable evidence artefact.
 
 ### Concurrency and resource-safety programme
 
-Concurrency is an active research and design stream, not an integrated language guarantee.
-PR #239 specified a race-free structured-concurrency core, PR #254 added a Capstan-native
-bounded task/channel reference-machine prototype, and PR #248 integrated concurrency into the
-research programme (all merged 25 November 2026); issues #229 and #249 held their work queue.
-None of these establishes a shipped
-concurrency feature or a formal implementation guarantee.
+Concurrency is on `main` as actors (#1355, 27 December 2026), after David's decisions D1–D29 of
+10 December (#1044): per-actor heaps, deep copy across actors, no blocking, no `async`/`await` and
+no session types. The rules are in
+[CONCURRENCY-ACTORS-V1.md](architecture/CONCURRENCY-ACTORS-V1.md), and the roadmap entry for v0.7
+gives the current state. What is proved is about models of those rules; that the runtimes follow the
+models is tested, not proved.
 
-*Update, 10 December 2026:* David's decisions D1–D29 (recorded in PR #1044, not yet merged)
-replace the task/channel direction below with Pony-style actors: per-actor heaps, deep copy
-across actors, no blocking, no `async`/`await`, no session types, and termination checking
-(D16, PR #1049). The roadmap entry for v0.7 gives the current state. The paragraph below is kept
-as the earlier direction.
-
-The first concurrency slice should prefer structured task lifetimes, ownership transfer,
-bounded channels, explicit cancellation and deterministic scheduling. It must define
-failure propagation, task completion, channel closure, queue limits and aggregate resource
-accounting. Race freedom is not deadlock freedom; structured concurrency is not a proof
-of progress. Locks, atomics and more general shared-memory concurrency follow only after
-the minimal model and its invariants are stable.
+This replaces an earlier direction, structured tasks with bounded channels (#239, #248 and #254,
+merged 25 November 2026). Its task and channel models remain in the test run until a separate change
+retires them.
 
 ### Dependency and integration rule
 
@@ -474,9 +465,8 @@ integration tests. Their presence in an open PR is not a completed milestone.
 v0.1 to v0.3 and v0.5 are implemented and integrated; v0.4 is mostly done. The rest of the
 versioned roadmap below (v0.6 to v1.0) remains a proposal except where an entry says a capability
 is implemented, tested and on `main`; an open pull request or branch is shown as *in progress* and
-is not a completed milestone. Concurrency is now designed as Pony-style actors (decisions D1–D29,
-#1044), but the versioned language feature remains proposed until its semantics, implementation
-and acceptance evidence are integrated. Kernel work, generational GC, web, package management, SMT
+is not a completed milestone. Concurrency, as actors, is on `main` (v0.7 below), and its surface is
+not yet stable. Kernel work, generational GC, web, package management, SMT
 policy proofs and optional backends each retain separate design and acceptance gates; none is
 implied by the C-free programme.
 
@@ -622,21 +612,28 @@ and [STDLIB-V06-PLAN.md](proposals/STDLIB-V06-PLAN.md).
   `std/num` (#964), `std/text` (#966), `std/encoding` (#967), `std/chronometer` (#975). In
   progress as drafts: `std/collections` #968, `std/json` #969, `std/path` #971, `std/fs` #981)*
 
-### v0.7 — Concurrency *(proposed; design decided, first slices on `main`)*
-*Status at 10 December 2026:* the plan changed by David's decisions D1–D29 of 10 December
-(recorded in the concurrency implementation plan, PR #1044, not yet merged): concurrency is
-**Pony-style actors** (D2), each with its own heap, handling one message at a time and never
-blocking, on an M:N scheduler; crossing an actor boundary is a deep copy (D1, D24); **no
-`async`/`await`** (D2, D20) and **no session types** (D4), because nothing blocks and a wait
-cycle cannot be written; mailbox exhaustion is made inexpressible with linear credits (D15, D18);
-a trap stops the whole program (D3); lockables stay only as kernel forms (D27). D16 adds
-**termination checking** language-wide (`decreases` measures, step and hop budgets), whose census
-and design are in PR #1049 (decisions T1–T10, 10 December) and whose first stage is on branch
-`lane/language/termination-syntax`. On `main`: the single-threaded Watch event loop (slice C1,
-#939), linear values in enum payloads and struct fields (A2, A3, #1051), and lockable fields
-checked through enum payloads (A1, #1048). Remaining: everything in #1044's pull-request chain:
-the actor checker rules, scheduler, per-actor heaps and mailboxes on both runtimes, stage 0
-refusing actors (D11), the model and proofs.
+### v0.7 — Concurrency *(actors on `main`; termination checking open)*
+*Status at 28 December 2026:* concurrency is **Pony-style actors**, by David's decisions D1–D29 of
+10 December ([the plan](proposals/CONCURRENCY-IMPLEMENTATION-PLAN.md), #1044;
+[the rules](architecture/CONCURRENCY-ACTORS-V1.md)). Each actor has its own heap, handles one message
+at a time and never blocks (D2); crossing an actor boundary is a deep copy (D1, D24); there is **no
+`async`/`await`** (D2, D20) and there are **no session types** (D4), because nothing blocks and a wait
+cycle cannot be written; an overfull mailbox cannot be written, because sending uses up a linear
+credit (D15, D18); a trap stops the whole program (D3); lockables stay only as kernel forms (D27).
+
+On `main` since 27 December (#1355), in both backends and on several threads: the actor checker rules,
+the actor heaps, mailboxes and scheduler, step and hop budgets, timers, standard input, files and the
+network, `std/actors`, stage 0 refusing actors (D11), a bounded reference machine, and HOL proofs
+about models of the rules. That the runtimes follow the models is tested, not proved. One lock guards
+every queue and mailbox, in place of D2's lock-free scheduler. That and a few other choices were made
+while building; they were accepted with the merge, not decided by David one by one, and can still
+change.
+
+Remaining: **termination checking** language-wide (D16: `decreases` measures; #1049, decisions T1–T10),
+of which `main` has none, so a handler that loops for ever is stopped by its step budget and not
+refused by the compiler; the starting limits, still to be measured on large programs; display events,
+when Shroud has a program with actors; and a memory-model case for ARM64, where actors must be refused
+until it exists.
 - ~~structured task lifetimes, ownership transfer and bounded channels as the first
   implementable concurrency subset~~ *(superseded by actors, D2; race freedom, cancellation,
   failure propagation, completion and progress remain separate properties with separate evidence
@@ -646,8 +643,7 @@ refusing actors (D11), the model and proofs.
   no user atomics in 1.0, D7; lockables and `lock_order` kept for the kernel only, D27)*
 - kernel-oriented forms remain a separate design stream (section 7, K1.2–K1.5)
 - ~~`async` I/O follows the capability and resource contracts~~ *(superseded: no `async`, D2;
-  I/O goes through the event loop or an I/O thread that answers with messages)*. No concurrency
-  guarantee is implied by the current language/runtime
+  an actor starts an operation and is answered with a message)*
 
 
 *Also in v0.7 (David, 11 December 2026):*

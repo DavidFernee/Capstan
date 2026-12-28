@@ -118,6 +118,7 @@ Tainted bool after(Tainted a, Tainted b) {
 
 LkDevice device(Disk d) {
     return new LkDevice{
+        real: none,
         make: |string at, string name, Tainted data| -> int { return disk_make(d, at + "/" + name, data); },
         read: |string path, int max| -> Tainted? { return disk_read(d, path, max); },
         list: |string at| -> List<Tainted>? { return disk_list(d, at); },
@@ -387,6 +388,7 @@ bool lives(Lifetime t) {
 
 LkDevice until_killed(Disk d, Lifetime t) {
     return new LkDevice{
+        real: none,
         make: |string at, string name, Tainted data| -> int {
         if (lives(t)) { return disk_make(d, at + "/" + name, data); }
         return -16;
@@ -547,4 +549,197 @@ test "the log is shortened by itself before its files are too many" {
     for (int i = 1; i <= 4100; i += 1) { assert(bank_put(b, l, 1, i) == i); }
     assert(w.disk.paths.len() == 6);
     assert(opens(w, 4100) == "1=4100;");
+}
+
+// --- Saving without waiting. The keeper itself is tested in real programs by check.py and
+// power_cut.py; here a stand-in for it saves what this file tells it to.
+
+// The ticket, or -1 Conflict, -2 Refused, -3 Busy, -4 Applied.
+int ticket_of(LockerSave s) {
+    match (s) {
+        case Waiting(ticket, _position) { return ticket; }
+        case Conflict { return -1; }
+        case Refused(_why) { return -2; }
+        case Busy { return -3; }
+        case Applied(_position) { return -4; }
+    }
+}
+
+int save_put(Bank b, Locker<Books> l, int id, int balance) {
+    LockerTxn<Books> t = locker_begin(l);
+    t.put(bank_entry(b, id, balance));
+    return ticket_of(locker_save(t));
+}
+
+int save_look(Bank b, Locker<Books> l, int id, int want) {
+    LockerTxn<Books> t = locker_begin(l);
+    need(bank_balance(b, t.get(b.accounts.place(id))) == want, "what a transaction sees");
+    return ticket_of(locker_save(t));
+}
+
+LockerWork work_of(Locker<Books> l) {
+    if (let w = locker_work(l)) { return w; }
+    println("failed: there is nothing to save");
+    exit(1);
+}
+
+bool idle(Locker<Books> l) {
+    if (let _w = locker_work(l)) { return false; }
+    return true;
+}
+
+// Save the first `n` files, and answer.
+LockerReceipt kept(Disk d, LockerWork w, int n, bool maybe, string failed) {
+    for (int i = 0; i < n; i += 1) {
+        LockerFile f = w.files[i];
+        if (f.path != "") { need(disk_make(d, f.path, f.text) == 0, "a file could not be made"); }
+        for (int j = 0; j < f.replaces.len(); j += 1) { need(disk_remove(d, f.replaces[j]) == 0, "a file could not be removed"); }
+        need(disk_find(d, w.claim) >= 0, "the claim");
+    }
+    return new LockerReceipt{batch: w.batch, done: n, maybe: maybe, failed: failed};
+}
+
+string heard(LockerSaved s) {
+    match (s) {
+        case Nothing { return "nothing"; }
+        case Saved(ticket) { return $"saved {ticket}"; }
+        case Stopped(ticket, maybe, _why) { return $"stopped {ticket} {maybe}"; }
+    }
+}
+
+test "what waits is seen by the next transaction, and by nobody else until it is saved" {
+    Bank b = bank_open();
+    World w = world(b, disk());
+    Locker<Books> l = created(b, w.disk);
+    assert(idle(l));
+    assert(save_put(b, l, 1, 10) == 1);
+    assert(save_look(b, l, 1, 10) == 2);
+    assert(save_put(b, l, 2, 20) == 3);
+    assert(bank_all(b, l) == "" && locker_position(l) == 0);
+    LockerWork first = work_of(l);
+    assert(first.files.len() == 3 && idle(l));
+    // More may be saved meanwhile. It goes with the next work.
+    assert(save_put(b, l, 1, 11) == 4);
+    LockerReceipt r = kept(w.disk, first, 3, false, "");
+    assert(bank_all(b, l) == "");
+    assert(heard(locker_receipt(l, r)) == "saved 3");
+    assert(bank_all(b, l) == "1=10;2=20;" && locker_position(l) == 2);
+    // The same answer again says nothing.
+    assert(heard(locker_receipt(l, r)) == "nothing");
+    LockerWork second = work_of(l);
+    assert(heard(locker_receipt(l, r)) == "nothing");
+    assert(heard(locker_receipt(l, kept(w.disk, second, 1, false, ""))) == "saved 4");
+    assert(bank_all(b, l) == "1=11;2=20;" && idle(l));
+    assert(opens(w, 3) == "1=11;2=20;");
+}
+
+test "work that could not be sent is given again, and an answer to the first is not taken for one to the second" {
+    Bank b = bank_open();
+    World w = world(b, disk());
+    Locker<Books> l = created(b, w.disk);
+    assert(save_put(b, l, 1, 10) == 1);
+    LockerWork lost = work_of(l);
+    locker_unsent(l);
+    LockerWork again = work_of(l);
+    assert(again.files.len() == 1 && again.files[0].path == lost.files[0].path);
+    assert(heard(locker_receipt(l, new LockerReceipt{batch: lost.batch, done: 1, maybe: false, failed: ""})) == "nothing");
+    assert(heard(locker_receipt(l, new LockerReceipt{batch: again.batch, done: 2, maybe: false, failed: ""})) == "nothing");
+    assert(bank_all(b, l) == "");
+    assert(heard(locker_receipt(l, kept(w.disk, again, 1, false, ""))) == "saved 1");
+}
+
+test "after a failure nothing more is saved, and only what was saved is told" {
+    for (int done = 0; done < 3; done += 1) {
+        Bank b = bank_open();
+        World w = world(b, disk());
+        Locker<Books> l = created(b, w.disk);
+        assert(save_put(b, l, 1, 10) == 1);
+        assert(save_put(b, l, 2, 20) == 2);
+        assert(save_put(b, l, 3, 30) == 3);
+        LockerWork work = work_of(l);
+        assert(save_put(b, l, 4, 40) == 4);
+        LockerReceipt r = kept(w.disk, work, done, done == 1, "the disk is full");
+        int maybe = done;
+        if (done == 1) { maybe = 2; }
+        assert(heard(locker_receipt(l, r)) == $"stopped {done} {maybe}");
+        assert(locker_position(l) == done && idle(l));
+        assert(save_put(b, l, 5, 50) == -2 && save_look(b, l, 1, 10) == -2 && bank_put(b, l, 5, 50) == -2);
+        assert(bank_all(b, l) == opens(w, done));
+    }
+}
+
+test "a keeper that stopped without an answer leaves all that it had unknown" {
+    Bank b = bank_open();
+    World w = world(b, disk());
+    Locker<Books> l = created(b, w.disk);
+    assert(heard(locker_no_receipt(l, "gone")) == "nothing");
+    assert(save_put(b, l, 1, 10) == 1);
+    assert(save_put(b, l, 2, 20) == 2);
+    LockerWork _work = work_of(l);
+    assert(save_put(b, l, 3, 30) == 3);
+    assert(heard(locker_no_receipt(l, "gone")) == "stopped 0 2");
+    assert(save_put(b, l, 4, 40) == -2);
+}
+
+test "a transaction that read what another has changed since conflicts, saved or not" {
+    Bank b = bank_open();
+    World w = world(b, disk());
+    Locker<Books> l = created(b, w.disk);
+    assert(save_put(b, l, 1, 10) == 1);
+    LockerTxn<Books> t = locker_begin(l);
+    assert(bank_balance(b, t.get(b.accounts.place(1))) == 10);
+    t.put(bank_entry(b, 2, 20));
+    assert(save_put(b, l, 1, 11) == 2);
+    assert(ticket_of(locker_save(t)) == -1);
+    // The calls that wait are refused while something waits to be saved.
+    assert(bank_put(b, l, 3, 30) == -2);
+    match (locker_shorten(l)) {
+        case Done(_bytes) { assert(false); }
+        case Refused(_why) {}
+    }
+    assert(heard(locker_receipt(l, kept(w.disk, work_of(l), 2, false, ""))) == "saved 2");
+    assert(bank_put(b, l, 3, 30) == 3);
+    assert(save_put(b, l, 4, 40) == 3);
+    assert(heard(locker_receipt(l, kept(w.disk, work_of(l), 1, false, ""))) == "saved 3");
+    assert(opens(w, 4) == "1=11;3=30;4=40;");
+}
+
+test "the log is shortened in its turn, when asked and by itself" {
+    Bank b = bank_open();
+    World w = world(b, disk());
+    Locker<Books> l = created(b, w.disk);
+    assert(save_put(b, l, 1, 10) == 1);
+    assert(save_put(b, l, 2, 20) == 2);
+    assert(ticket_of(locker_save_shorter(l)) == 3);
+    assert(ticket_of(locker_save_shorter(l)) == 4);
+    assert(save_put(b, l, 3, 30) == 5);
+    assert(heard(locker_receipt(l, kept(w.disk, work_of(l), 5, false, ""))) == "saved 5");
+    tidy(w.disk);
+    assert(opens(w, 3) == "1=10;2=20;3=30;");
+    Locker<Books> m = reopen_plain(w);
+    int ticket = 0;
+    for (int i = 1; i <= 4200; i += 1) {
+        ticket = save_put(b, m, 1, i);
+        if (ticket == -3) {
+            // Too much waits: save it, and the same transaction is taken.
+            assert(heard(locker_receipt(m, all_kept(w.disk, work_of(m)))) != "nothing");
+            ticket = save_put(b, m, 1, i);
+        }
+        assert(ticket > 0);
+    }
+    assert(heard(locker_receipt(m, all_kept(w.disk, work_of(m)))) == $"saved {ticket}");
+    tidy(w.disk);
+    assert(w.disk.paths.len() < 200 && opens(w, 4203) == "1=4200;2=20;3=30;");
+}
+
+LockerReceipt all_kept(Disk d, LockerWork w) { return kept(d, w, w.files.len(), false, ""); }
+
+Locker<Books> reopen_plain(World w) { return opened_on(w.bank, device(w.disk)); }
+
+test "in memory, a transaction is applied at once" {
+    Bank b = bank_open();
+    Locker<Books> l = bank_locker(b);
+    assert(save_put(b, l, 1, 10) == -4 && save_look(b, l, 1, 10) == -4);
+    assert(ticket_of(locker_save_shorter(l)) == -4);
+    assert(bank_all(b, l) == "1=10;" && locker_position(l) == 1 && idle(l));
 }

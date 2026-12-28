@@ -4,18 +4,18 @@
 export struct Books {}
 
 export struct Account {
-    int id;
-    Tainted owner;
-    int balance;
-    bool closed;
+    public int id;
+    public Tainted owner;
+    public int balance;
+    public bool closed;
 }
 
 export struct Bank {
-    SeachestModule crypto;
-    SeachestAeadKey key;
-    LockerDesign<Books> design;
-    LockerTable<Books, int, Account> accounts;
-    LockerTable<Books, Tainted, Account> by_owner;
+    public SeachestModule crypto;
+    public SeachestAeadKey key;
+    public LockerDesign<Books> design;
+    public LockerTable<Books, int, Account> accounts;
+    public LockerTable<Books, Tainted, Account> by_owner;
 }
 
 LockerTable<Books, K, Account> bank_table<K: LockerKeyed<K>>(LockerDesign<Books> d, const string name) {
@@ -49,10 +49,14 @@ export Bank bank_open() { return bank_with_key(|SeachestModule m| -> SeachestAea
 
 export Bank bank_with_key(fn(SeachestModule) -> SeachestAeadKey key) {
     SeachestModule m = seachest_open();
+    return bank_of(m, key(m));
+}
+
+export Bank bank_of(SeachestModule m, SeachestAeadKey key) {
     LockerDesign<Books> d = locker_design<Books>("bank");
     LockerTable<Books, int, Account> accounts = bank_table<int>(d, "accounts");
     LockerTable<Books, Tainted, Account> by_owner = bank_table<Tainted>(d, "by owner");
-    return new Bank{crypto: m, key: key(m), design: d, accounts: accounts, by_owner: by_owner};
+    return new Bank{crypto: m, key: key, design: d, accounts: accounts, by_owner: by_owner};
 }
 
 export Locker<Books> bank_locker(Bank b) {

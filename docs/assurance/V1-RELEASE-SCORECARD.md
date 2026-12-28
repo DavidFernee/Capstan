@@ -119,7 +119,7 @@ release commit. A gate with UNKNOWN evidence is not satisfied.
 | Threat model | Current, reviewed threat model; platforms, assumptions, TCB and exclusions enumerated | UNKNOWN | | |
 | CWE disposition | Every applicable atlas entry has an evidence state and owner; no silent omissions | UNKNOWN | | |
 | Memory and lifetime | Bounds, validity and lifetime guarantees cover all execution paths and external-memory boundaries | UNKNOWN | | |
-| Concurrency | Implemented sharing, locking, atomicity, teardown and cancellation rules are tested | UNKNOWN | | |
+| Concurrency | Implemented sharing, locking, atomicity, teardown and cancellation rules are tested, for actors included | UNKNOWN | Where the evidence is, not a result: [threat matrix §3.1](../architecture/CONCURRENCY-THREAT-MODEL-AND-ELIMINATION-MATRIX.md#31-where-actors-stand); `tests/actors/`, `tests/native/actors.py`, `tests/net/actors.py` | |
 | Input and resource safety | Input validation and CPU, memory, recursion, concurrency and I/O limits are enforced | UNKNOWN | | |
 | Authority and isolation | Capabilities/grants, identity binding, least privilege and isolation are tested | UNKNOWN | | |
 | Cryptography | Approved policy, known-answer/differential tests and independent cryptographic review | UNKNOWN | | |

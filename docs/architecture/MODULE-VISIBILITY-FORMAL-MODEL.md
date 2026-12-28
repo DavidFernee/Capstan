@@ -1,13 +1,13 @@
 # Module visibility judgement: formal policy slice
 
-This change adds a small Lean 4.19 model of the policy for the `private`
-struct-field and `opaque struct` features.
+This change adds a small Lean 4.19 model of the policy for struct-field visibility (a field is
+private unless marked `public`) and the `opaque struct` feature.
 
 It formalises:
 - field read, write and literal-initialisation decisions;
 - private fields being inaccessible outside their defining source module;
 - every field of an opaque type being inaccessible outside that module;
-- public, non-opaque fields retaining cross-module access;
+- fields marked `public`, of types that are not opaque, retaining cross-module access;
 - opaque values being constructible only inside their defining module.
 
 ## Evidence boundary
@@ -37,7 +37,7 @@ abstract inputs of this judgement:
 | `currentModule` for field writes | `check_stmt` checks an `N_ASSIGN` target through `check_expr`, so the target `N_GETF` node's `e.file` is consulted |
 | `currentModule` for field initialisation | `N_INIT` node's `init.file` |
 | `currentModule` for opaque construction | `N_NEW` expression node's `e.file` |
-| `fieldIsHidden` | `field_is_private`: field marker `fd.s2 == "private"` or containing struct marker `st.s3 == "opaque"` |
+| `fieldIsHidden` | `field_is_private`: no field marker `fd.s2 == "public"`, or containing struct marker `st.s3 == "opaque"` |
 
 The import loader in `compiler/main.cap` assigns each loaded path an integer
 index, passes it into `lex`, and stores it in `Ctx.files`; lexer/parser nodes

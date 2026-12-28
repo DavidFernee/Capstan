@@ -26,7 +26,7 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 
 INSIDE = """int_to_str char_str read_line args exit join url validate_ident validate_int escape_c escape_html
-escape_log unmark build_source_pins trust taint secret_eq hash hash_verify hash_password verify_password
+escape_log build_source_pins trust taint secret_eq hash hash_verify hash_password verify_password
 needs_rehash os_random_bytes seachest_fail_closed seachest_process_flags seachest_code_block
 seachest_code_digest seachest_clock_ns seachest_jitter_steps seachest_darwin seachest_test_build
 escape_csv c_ident c_digits c_string bytes bytes_of_text bytes_of_list byte_buffer Bytes ByteBuffer
@@ -40,7 +40,7 @@ net_status tcp_open net_bytes udp_open udp_receive host_arg_address assert""".sp
 
 # Removed from the language: naming one is an error whatever it is given.
 REMOVED = """read_file write_file write_html_file write_log_file write_csv_file workspace_open
-workspace_read_file workspace_close host_directory""".split()
+workspace_read_file workspace_close host_directory unmark""".split()
 
 # builtin -> its call with a computed string
 ENCODES = {"print": "print(made());", "println": "println(made());",

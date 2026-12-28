@@ -250,21 +250,34 @@ of the program, its input and the configured limits: `region_limit_exceeded` and
 `scratch_exhausted` in R; `object_limit`, `heap_limit`, `work_limit`, `temporary_limit` and
 `object_id_limit` in A.
 
-**The heap limit in G is an envelope**, that of CCAM v0.2-M (`docs/architecture/CCAM-V02-MANAGED.md`
-§7) [G1-C10, David, 23 December 2026]. The configuration declares a heap guarantee `G`, a number
-of bytes of reachable size. An allocation after which the reachable size is at most `G` must
-succeed. Above `G`, an allocation may stop at the heap limit (`heap_exhausted` in v0.2-M; status
-101 with CWE-400 in the native runtime, §6.4), and only an allocation may. So a program whose live
-data fits `G` never fails for memory, and running out is a defined stop at an allocation. Above
-`G` the outcome is deterministic for one implementation and one configuration, but it is not a
-portable function of the program: it may depend on the collection policy, and the C and native
-builds may differ near the limit.
+**The heap limit in G is an envelope, stated by size and count** [G1-C10, David, 23 December 2026;
+restated by G1-C15, David, 28 December 2026]. The configuration declares a heap limit `H` in bytes.
+Just before an allocation let `L` be the total size of the live blocks, `B` how many live blocks
+there are, and `s` the size of the block asked for. Each implementation states a function
+`need(L, B, s)`. **An allocation with `need(L, B, s) ≤ H` must succeed.** Otherwise it may stop at
+the heap limit (`heap_exhausted` in v0.2-M; status 101 with CWE-400 in the native runtime, §6.4),
+and only an allocation may. So a program that stays within `need` at every allocation never fails
+for memory, and running out is a defined stop at an allocation. Outside `need` the outcome is
+deterministic for one implementation and one configuration, but it is not a portable function of the
+program: it may depend on the collection policy, and the C and native builds may differ near the limit.
 
-**Relating `G` to the native heap limit** (`CAPSTAN_MAX_HEAP`, §7) is a **G2 obligation that
-blocks the G2 gate**: the native backend must state and justify, for its collector including the
-generational policy, the `G` that a configured heap limit guarantees (`CCAM-V02-MANAGED.md` §11
-item 3) [G1-C10, G1-C8, David, 23 December 2026]. Until that relation is stated, no native
-program may be described as having a heap guarantee.
+| Implementation | `need(L, B, s)` | Blocks are counted as |
+| --- | --- | --- |
+| CCAM v0.2-M (`docs/architecture/CCAM-V02-MANAGED.md` §7) | `L + s`, with `H` its heap guarantee `G` | its objects, by that section's sizes |
+| native runtime, `H` = `CAPSTAN_MAX_HEAP` | `L + B × max(4088, s − 8) + s` | the runtime's own blocks: 16 bytes of header and the contents rounded up to 8, at least 24, with up to 16 spare bytes |
+
+The count is needed because the native collector does not move objects: small live blocks can lie
+between dead ones and leave no gap that is large enough. An earlier text promised success by size
+alone. No runtime here keeps that near the limit: a program with 105 KB reachable stops under a limit
+of 4 MB. `HEAP-GUARANTEE.md` has the argument for the native formula, which covers the generational
+policy, the C runtime's formula (outside I04-G), and the test, `tests/gc/heap_guarantee.py`. The argument
+is by hand; no proof is claimed.
+
+Limits of the native statement: it is about the runtime's own blocks, and becomes one about CCAM's
+objects only when the backend lowers those one to one; it does not cover actors' heaps, which are
+outside v0.1.0; and if less than `CAPSTAN_MAX_HEAP` could be reserved, `H` is what was reserved and the
+stop is status 102 (F06a, below). Stating this relation was a **G2 obligation** (G1-C10, G1-C8). Its
+review is still owed, and until then no native program may be described as having a heap guarantee.
 
 None of these outcomes ever reports a failure of the host to provide backing, and a host failure
 is never reported under one of their names.
@@ -606,9 +619,9 @@ profile:
    it exists, then the native backend, instruction by instruction, including the error
    transitions.
 10. **Separation.** No statement proved about one profile is used for another (§4.1).
-11. **Heap envelope (G).** An allocation after which the reachable size is at most the guarantee
-    `G` succeeds, and only an allocation stops at the heap limit (§4.5) [G1-C10, David, 23
-    December 2026].
+11. **Heap envelope (G).** An allocation with `need(L, B, s) ≤ H` succeeds, and only an allocation
+    stops at the heap limit (§4.5) [G1-C10, David, 23 December 2026; G1-C15, David, 28 December
+    2026].
 
 Not applicable, with the reason: **I04-PA** has no theorem about when a physical failure occurs,
 because the host's allocator is outside the machine model; the obligations are only that it
@@ -757,7 +770,8 @@ that the code did not meet (Q5, F06a) is now on `main` with its vector, and the 
 vectors are G2 tasks under `G1-ACTION-PLAN.md` §1. The two contract changes that touched the
 meaning of I04-G, RG-1 (generational collection) and RG-2 (the heap envelope), and RG-3's second
 reference, were decided by David on 23 December 2026 (G1-C9, G1-C10) and are in the text of
-v0.1.0, so no new version is needed. The relation of the guarantee `G` to the native heap limit is
+v0.1.0, so no new version is needed. David restated the envelope by size and count on 28 December 2026
+(G1-C15, §4.5), before any freeze, so it is part of v0.1.0 too. The review of the native relation is
 a G2 obligation that blocks the G2 gate (G1-C10, G1-C8), not a condition of freezing. I04 can be
 acknowledged as frozen at v0.1.0 once the §13 rows are acknowledged by David or an outside
 reviewer he engages (`G1-DECISION-RECORD.md` §6).
@@ -793,6 +807,7 @@ contract:
 | G1-C8 (open ledger parts are G2 obligations, each blocking the G2 gate) | the X10 part of the ledger items | §4.5; ledger items |
 | G1-C9 (generational collection admitted within I04-G; the write barrier emitted by the compiler alone, in the trusted base) | RG-1 | §1; §5.1 item 4; §8; §10 item 8 |
 | G1-C10 (CCAM v0.2-M's heap envelope; the `G`-to-limit relation a G2 obligation; `ccam_m_eval.cap` a second reference) | RG-2; RG-3 in part | §1; §3.3; §4.5; §10 item 11 |
+| G1-C15 (28 December 2026: the envelope restated by live bytes, live blocks and the size asked for) | RG-2 | §4.5; §10 item 11 |
 
 RG-4 and RG-6 to RG-10 keep the dispositions given above. RG-3's further proposal, to record I04-A
 as the arena special case of v0.2-M §5, was not among the decisions and is not made.
