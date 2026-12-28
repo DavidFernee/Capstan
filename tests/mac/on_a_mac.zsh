@@ -1,9 +1,10 @@
 #!/bin/zsh -f
 # The check that only a Mac can make: tests/mac/bundle.py packs this with a program that says hello, the compiler, its
 # sources and the tests, and what each test must say. Nothing but what macOS ships with is used, nothing outside this
-# folder is written, and no network is used.
+# folder is written, and the only network is this machine's own (127.0.0.1 and ::1).
 #
-#   ./on_a_mac.zsh           each step says whether it passed; it stops at a step that the next ones need
+#   ./on_a_mac.zsh [TIMES]   each step says whether it passed; it stops at a step that the next ones need. What several
+#                            threads do at once is run TIMES times (20)
 emulate -R zsh
 cd -- "${0:A:h}" || exit 1
 export LC_ALL=C
@@ -25,7 +26,7 @@ one() {
 }
 if [[ ${1-} == --one ]]; then one $2; exit; fi
 
-typeset -i failed=0
+typeset -i failed=0 times=${1:-20}
 
 print -- "macOS $(sw_vers -productVersion) $(uname -m), $(sysctl -n hw.ncpu) cores"
 print -- "1. the file, as codesign reads it"
@@ -58,5 +59,29 @@ passed=$(print -r -- "$results" | grep -c '^ok$')
 all=$(print -l -- expected/*(:t) | wc -l)
 print -- "   $((passed)) of $((all)) pass"
 (( passed == all )) || failed+=1
+
+print -- "7. the order of memory accesses that threads rely on"
+for i in 1 2 3 4 5; do
+  said=$(./litmus 2>&1); code=$?
+  print -r -- "   ${said//$'\n'/, }"
+  case $code in
+    (0) print -- "   pass" ;;
+    (4) print -- "   FAIL: the threads never showed the order that the processor may choose, so this says nothing"; failed+=1 ;;
+    (*) print -- "   FAIL: ended with $code"; failed+=1 ;;
+  esac
+done
+
+print -- "8. actors and the network, $times times"
+if (cd more && perl run.pl $times | sed 's/^/   /'; exit $pipestatus[1]); then print -- "   pass"; else print -- "   FAIL"; failed+=1; fi
+
+print -- "9. shared memory, and a window for four seconds"
+for f in shared*(*); do
+  said=$(./$f 2>&1); code=$?
+  if [[ $said == 0 && $code == 0 ]]; then print -- "   pass: $f"; else print -r -- "   FAIL: $f ended with $code and said: $said"; failed+=1; fi
+done
+said=$(./window --exit-after 4000 2>&1); code=$?
+print -r -- "   ${said//$'\n'/, }"
+if [[ $code == 0 && $said == *"frames "[1-9]* ]]; then print -- "   pass, if you saw it"; else print -- "   FAIL: ended with $code"; failed+=1; fi
+
 print -- "faults: $failed"
 exit $(( failed > 0 ))

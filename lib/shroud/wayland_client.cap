@@ -9,7 +9,8 @@
 //
 // Scope of this slice: one toplevel window, full-frame presentation from the
 // software pixmap through two wl_shm buffers, pointer input, activation as
-// focus, resize and close. No keyboard yet (wl_keyboard sends its keymap as a
+// focus, resize and close, and on a dense screen, for a program that asks for
+// it (wayland_follow_scale), a frame with 2 to 4 pixels for each point. No keyboard yet (wl_keyboard sends its keymap as a
 // descriptor, which the host profile does not accept yet), no fractional
 // scaling, no decorations.
 const int WLC_DISPLAY_ID = 1;
@@ -19,6 +20,7 @@ const int WLC_SEND_TIMEOUT_MS = 2000;
 const int WLC_SHM_FORMAT_ARGB8888 = 0;
 const int WLC_BTN_LEFT = 272;           // linux/input-event-codes.h BTN_LEFT
 const int WLC_TOPLEVEL_ACTIVATED = 4;   // xdg_toplevel.state.activated
+const int WLC_MAX_DENSITY = 4;          // pixels for each point, each way
 const int WLC_WHEEL_STEP_FX = 2560;     // one wheel notch is 10 px (24.8 fixed)
 
 // Interfaces this client binds. The compositor's interface names are
@@ -56,9 +58,16 @@ export struct WaylandWindow {
     int surface_id;
     int xdg_surface_id;
     int toplevel_id;
-    Tainted int width;
+    Tainted int width;       // of the frame, in pixels
     Tainted int height;
-    Tainted int pending_w;
+    Tainted int scale;       // for new_ui() and Ui.resize(): 256 for each pixel in a point
+    bool follows_scale;
+    Tainted int preferred;    // pixels for each point: what the compositor would like,
+    Tainted int density;      // what the frame has,
+    Tainted int told_density; // and what the compositor was last told
+    Tainted int points_w;     // the acknowledged size, in points
+    Tainted int points_h;
+    Tainted int pending_w;    // the size to acknowledge next, in points
     Tainted int pending_h;
     bool pending_active;
     bool configured;     // the first xdg_surface.configure has been acknowledged
@@ -195,7 +204,9 @@ void wlc_on_global(WaylandWindow w, WaylandFrameHeader f) {
     int kind = wlc_interface_of(wl_part(w.inbuf, iface.data_offset, iface.data_offset + iface.length - 1));
     if (kind == WLC_IF_COMPOSITOR && w.compositor_id == 0 && version >= 4) {
         w.compositor_id = wlc_new_id(w);
-        wlc_bind(w, name, "wl_compositor", 4, w.compositor_id);
+        // From version 6 on the compositor says what scale it would like.
+        if (w.follows_scale) { wlc_bind(w, name, "wl_compositor", wlc_min(version, 6), w.compositor_id); }
+        else { wlc_bind(w, name, "wl_compositor", 4, w.compositor_id); }
     } else if (kind == WLC_IF_SHM && w.shm_id == 0) {
         w.shm_id = wlc_new_id(w);
         wlc_bind(w, name, "wl_shm", 1, w.shm_id);
@@ -207,6 +218,22 @@ void wlc_on_global(WaylandWindow w, WaylandFrameHeader f) {
         w.seat_name = name;
         wlc_bind(w, name, "wl_seat", wlc_min(version, 5), w.seat_id);
     }
+}
+
+// The frame's size in pixels, from the window's in points: as dense as the compositor would like, unless that is
+// more than a frame may have.
+void wlc_fit(WaylandWindow w) {
+    Tainted int d = w.preferred;
+    while (d > 1 && (w.points_w * d > WLC_MAX_SIDE || w.points_h * d > WLC_MAX_SIDE)) { d -= 1; }
+    if (d == w.density && w.points_w * d == w.width && w.points_h * d == w.height) { return; }
+    // The pointer has not moved, and the next event may be a press.
+    w.pointer_x = w.pointer_x / w.density * d;
+    w.pointer_y = w.pointer_y / w.density * d;
+    w.density = d;
+    w.scale = 256 * d;
+    w.width = w.points_w * d;
+    w.height = w.points_h * d;
+    w.resized = true;
 }
 
 int wlc_now(WaylandWindow w) {
@@ -224,16 +251,16 @@ void wlc_on_pointer(WaylandWindow w, WaylandFrameHeader f) {
     if (f.opcode == 0) {          // enter(serial, surface, x, y)
         if (wlc_word(w, f, at + 4) != w.surface_id) { return; }
         w.pointer_inside = true;
-        w.pointer_x = wlc_int(w, f, at + 8);
-        w.pointer_y = wlc_int(w, f, at + 12);
+        w.pointer_x = w.density * wlc_int(w, f, at + 8);
+        w.pointer_y = w.density * wlc_int(w, f, at + 12);
         w.events.push(pointer_event(EV_POINTER_MOVE, w.pointer_x, w.pointer_y, now));
     } else if (f.opcode == 1) {   // leave(serial, surface)
         if (w.pointer_inside) { w.events.push(new_event(EV_POINTER_LEAVE, now)); }
         w.pointer_inside = false;
     } else if (f.opcode == 2) {   // motion(time, x, y); event timestamps are not trusted
         if (!w.pointer_inside) { return; }
-        w.pointer_x = wlc_int(w, f, at + 4);
-        w.pointer_y = wlc_int(w, f, at + 8);
+        w.pointer_x = w.density * wlc_int(w, f, at + 4);
+        w.pointer_y = w.density * wlc_int(w, f, at + 8);
         w.events.push(pointer_event(EV_POINTER_MOVE, w.pointer_x, w.pointer_y, now));
     } else if (f.opcode == 3) {   // button(serial, time, button, state)
         if (!w.pointer_inside || wlc_word(w, f, at + 8) != WLC_BTN_LEFT) { return; }
@@ -271,11 +298,9 @@ void wlc_on_toplevel_configure(WaylandWindow w, WaylandFrameHeader f) {
 
 void wlc_apply_configure(WaylandWindow w, Tainted int serial) {
     if (!wlc_request1(w, w.xdg_surface_id, 4, serial)) { return; }   // ack_configure
-    if (w.pending_w != w.width || w.pending_h != w.height) {
-        w.width = w.pending_w;
-        w.height = w.pending_h;
-        w.resized = true;
-    }
+    w.points_w = w.pending_w;
+    w.points_h = w.pending_h;
+    wlc_fit(w);
     if (w.pending_active != w.active && w.configured) {
         int now = wlc_now(w);
         if (w.pending_active) { w.events.push(new_event(EV_FOCUS_GAINED, now)); }
@@ -306,6 +331,14 @@ void wlc_dispatch(WaylandWindow w, WaylandFrameHeader f) {
     if (id == w.sync_id && f.opcode == 0) { w.synced = true; return; }
     if (id == w.wm_base_id && f.opcode == 0) { wlc_request1(w, w.wm_base_id, 3, wlc_word(w, f, at)); return; }  // ping -> pong
     if (id == w.xdg_surface_id && f.opcode == 0) { wlc_apply_configure(w, wlc_word(w, f, at)); return; }
+    if (id == w.surface_id && id != 0 && f.opcode == 2 && w.follows_scale) {   // preferred_buffer_scale
+        Tainted int factor = wlc_int(w, f, at);
+        if (w.error != 0) { return; }
+        if (factor < 1) { wlc_fail(w, -100, taint("malformed wl_surface.preferred_buffer_scale")); return; }
+        w.preferred = wlc_min(factor, WLC_MAX_DENSITY);
+        wlc_fit(w);
+        return;
+    }
     if (id == w.toplevel_id && f.opcode == 0) { wlc_on_toplevel_configure(w, f); return; }
     if (id == w.toplevel_id && f.opcode == 1) { w.closed = true; return; }
     if (id == w.seat_id && id != 0 && f.opcode == 0) {
@@ -364,13 +397,19 @@ export WaylandWindow wayland_window(DisplayConnection conn, ShmAuthority shm, Mo
     return new WaylandWindow{conn: conn, shm_authority: shm, clock: clock, inbuf: taint(""), next_id: 2,
         registry_id: 0, sync_id: 0, synced: false, compositor_id: 0, shm_id: 0, wm_base_id: 0,
         seat_id: 0, seat_name: 0, pointer_id: 0, surface_id: 0, xdg_surface_id: 0, toplevel_id: 0,
-        width: 0, height: 0, pending_w: 0, pending_h: 0, pending_active: false, configured: false,
+        width: 0, height: 0, scale: 256, follows_scale: false, preferred: 1, density: 1, told_density: 1, points_w: 0, points_h: 0, pending_w: 0, pending_h: 0, pending_active: false, configured: false,
         active: false, resized: false, closed: false, error: 0, error_text: taint(""),
         pointer_x: 0, pointer_y: 0, pointer_inside: false,
         buffers: new List<WaylandBuffer>(), events: new List<Event>()};
 }
 
-// Open a toplevel window of the given size and wait for the compositor's first
+// Asks for as many pixels as the screen has, so that text and edges are sharp on a dense one. Call it before
+// wayland_open. The program must then draw at w.scale, and again whenever w.resized says so: w.width and w.height are
+// pixels, of which a point has w.scale / 256 each way. Without this call a point is a pixel, and a dense screen shows
+// the frame enlarged.
+export void wayland_follow_scale(WaylandWindow w) { w.follows_scale = true; }
+
+// Open a toplevel window of the given size in points and wait for the compositor's first
 // configure. Returns false (and sets w.error) if anything required is missing.
 export bool wayland_open(WaylandWindow w, string title, string app_id, int width, int height) {
     if (width < 1 || height < 1 || width > WLC_MAX_SIDE || height > WLC_MAX_SIDE) {
@@ -378,6 +417,8 @@ export bool wayland_open(WaylandWindow w, string title, string app_id, int width
     }
     w.width = width;
     w.height = height;
+    w.points_w = width;
+    w.points_h = height;
     w.pending_w = width;
     w.pending_h = height;
     w.registry_id = wlc_new_id(w);
@@ -467,6 +508,10 @@ export bool wayland_present(WaylandWindow w, Pixmap frame) {
         if (let mem = b.memory) {
             int r = shm_write_pixels(mem, 0, frame.px, 0, frame.w * frame.h);
             if (r < 0) { return wlc_fail(w, r, taint("could not write the frame: " + host_error_name(r))); }
+        }
+        if (w.density != w.told_density) {
+            wlc_request1(w, w.surface_id, 8, w.density);      // set_buffer_scale, from this commit on
+            w.told_density = w.density;
         }
         ByteBuffer attach = wlc_begin(w.surface_id, 1, 12);
         wlc_put_u32(attach, b.buffer_id);

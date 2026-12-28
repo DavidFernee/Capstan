@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Pack what a Mac needs to check the native backend for Macs by itself: see on_a_mac.zsh, which the pack runs.
 
-What each program must say is what it says on x86-64 here. The same sources make the same pack.
+What each program must say is what it says on x86-64 here. The same sources make the same pack. The programs with actors
+and a network connection are built here, as threads_and_network.py has them, and litmus.py's program for the order of
+memory accesses, Shroud's window and window.py's writes to shared memory.
 
-Usage: bundle.py ROOT CAPSTANC OUT.tar.gz SOURCE...    (the compiler's sources, as the Makefile's SRC)
+Usage: bundle.py ROOT CAPSTANC CAPSTANC-TEST OUT.tar.gz SOURCE...    (the compiler's sources, as the Makefile's SRC)
 """
 import gzip
 import io
@@ -14,6 +16,10 @@ import tarfile
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import threads_and_network                                                              # noqa: E402
+import window                                                                           # noqa: E402
+
 
 def run(*command, **more):
     done = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=300, **more)
@@ -21,7 +27,8 @@ def run(*command, **more):
 
 
 def main():
-    root, capstanc, out, sources = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2]), os.path.abspath(sys.argv[3]), sys.argv[4:]
+    root, capstanc, tester, out = (os.path.abspath(a) for a in sys.argv[1:5])
+    sources = sys.argv[5:]
     os.chdir(root)
     runtime = "lib/native/rt.cap"
     files = {}
@@ -37,12 +44,30 @@ def main():
         with open(tmp + "/hello.cap", "w") as f:
             f.write('int main() {\n    println("hello from Capstan");\n    return 7;\n}\n')
         add_file("tests/hello.cap", at=tmp + "/hello.cap")
-        for name, made in (("hello", [tmp + "/hello.cap"]), ("capstanc", sources)):
+        shared = []
+        for offset in window.OFFSETS:
+            shared.append(("shared%d" % offset, [tmp + "/shared%d.cap" % offset]))
+            with open(shared[-1][1][0], "w") as f:
+                f.write(window.SHARED.replace("OFFSET", str(offset)))
+        shroud = ["lib/shroud/" + f for f in sorted(os.listdir("lib/shroud")) if f.endswith(".cap")] + ["examples/shroud/window.cap"]
+        for name, made in [("hello", [tmp + "/hello.cap"]), ("capstanc", sources), ("window", shroud)] + shared:
             status, said = run(capstanc, "native", "--macos", "-o", tmp + "/" + name, "--rt", runtime, *made)
             if status != 0:
                 print(said.decode("utf-8", "replace"))
                 return 1
             add_file(name, 0o755, tmp + "/" + name)
+
+        status, said = run(sys.executable, "-I", "tests/mac/litmus.py", root, capstanc, "--pack", tmp + "/litmus")
+        if status != 0:
+            print(said.decode("utf-8", "replace"))
+            return 1
+        add_file("litmus", 0o755, tmp + "/litmus")
+        threads_and_network.make(tmp + "/more", capstanc, tester, True)
+        for at, _, names in os.walk(tmp + "/more"):
+            for f in names:
+                path = os.path.join(at, f)
+                add_file(os.path.relpath(path, tmp), 0o755 if at.endswith("/programs") else 0o644, path)
+        add_file("more/run.pl", at="tests/mac/threads_and_network.pl")
 
         def expected(name):
             made = tmp + "/" + name.replace("/", "_")
@@ -62,13 +87,15 @@ def main():
         with ThreadPoolExecutor(4) as pool:
             list(pool.map(expected, ["mac/registers.cap", "mac/collected.cap"] + [d + "/" + f for d in ("runtime", "accept") for f in sorted(os.listdir("tests/" + d)) if f.endswith(".cap")]))
     add("sources", "\n".join(sources).encode() + b"\n")
-    for name in sources + [runtime, "lib/native/rt_mac.cap"] + ["lib/seachest/" + f for f in sorted(os.listdir("lib/seachest")) if f.endswith(".cap")]:
+    for name in sources + [runtime, "lib/native/rt_mac.cap", "lib/native/rt_mac_window.cap"] + ["lib/seachest/" + f for f in sorted(os.listdir("lib/seachest")) if f.endswith(".cap")]:
         add_file(name)
     for d in ("accept", "runtime"):              # what the tests import from beside them
         for at, _, names in os.walk("tests/" + d):
             for f in names:
                 if at != "tests/" + d and f.endswith(".cap"):
                     add_file(os.path.join(at, f))
+    for font in ("DejaVuSans-Latin.ttf", "DejaVuSans-Bold-Latin.ttf"):
+        add_file("lib/shroud/fonts/" + font)
     add_file("bin/capstan-launch.zsh", 0o755)
     add_file("on_a_mac.zsh", 0o755, "tests/mac/on_a_mac.zsh")
     with open(out, "wb") as raw, gzip.GzipFile(filename="", fileobj=raw, mode="wb", mtime=0) as packed, tarfile.open(fileobj=packed, mode="w") as tar:

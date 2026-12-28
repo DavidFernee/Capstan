@@ -1586,7 +1586,7 @@ else bad "Helm H0-C boot" "$(tail -12 <<<"$out")"; fi
 
 section "Programs for a Mac: the file, its signature, and every test program in a stand-in for macOS"
 # These exit with 3 when the emulator, the C compiler for it or zsh is not installed: reported as deferred, not passed.
-for mac_test in "mac.py $ROOT $ROOT/build/capstanc" "mac.py $ROOT $ROOT/build/capstanc --compiler $(sed "s|$ROOT/||g" <<<"$SRC" | tr '\n' ' ')" "made_up.py $ROOT $ROOT/build/capstanc" "launch.py $ROOT" "install.py $ROOT"; do
+for mac_test in "mac.py $ROOT $ROOT/build/capstanc" "mac.py $ROOT $ROOT/build/capstanc --compiler $(sed "s|$ROOT/||g" <<<"$SRC" | tr '\n' ' ')" "made_up.py $ROOT $ROOT/build/capstanc" "window.py $ROOT $ROOT/build/capstanc" "net.py $ROOT $ROOT/build/capstanc-test" "actors.py $ROOT $ROOT/build/capstanc" "litmus.py $ROOT $ROOT/build/capstanc" "threads_and_network.py $ROOT $ROOT/build/capstanc $ROOT/build/capstanc-test" "as_native.py $ROOT tests/net/actors.py --mac CAPSTANC=$ROOT/build/capstanc CAPSTANC=$ROOT/build/capstanc-test" "as_native.py $ROOT tests/native/actor_heaps.py $ROOT CAPSTANC=$ROOT/build/capstanc WORK" "launch.py $ROOT" "install.py $ROOT"; do
   mac_status=0
   out="$($PY "$ROOT/tests/mac/"$mac_test 2>&1)" || mac_status=$?
   if (( mac_status == 0 )); then ok "$(tail -1 <<<"$out")"

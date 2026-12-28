@@ -4,7 +4,7 @@
 // replaces the one of the same name there; all else is that file's. Each says and refuses what the C runtime does on
 // a Mac (runtime/capstan_platform.h and runtime/capstan_rt.h), with the same words and the same status.
 //
-// The three functions marked INTRINSIC are declarations only, as in rt.cap: the compiler puts a call of libSystem in
+// The functions marked INTRINSIC are declarations only, as in rt.cap: the compiler puts a call of libSystem in
 // their place. Only the runtime can call them.
 
 // INTRINSIC: one question about this process, as a number:
@@ -12,6 +12,7 @@
 //   3 how many images it has     4 where image i's header is  5 how far image i was moved
 //   6 where the program's own header is
 //   7 the state of its signature, or -1                       8 whether image i is dyld itself, 1 or 0
+//   9 how far down the program's own stack this is, as an address
 int rt_mac_ask(int what, int i) { return what + i; }
 
 // INTRINSIC: the region of memory at or after `address`, `depth` maps down (mach_vm_region_recurse). In 8 bytes each
@@ -21,6 +22,9 @@ string rt_mac_region(string room, int address, int depth) { if (address + depth 
 
 // INTRINSIC: fstatfs(fd): the result in 8 bytes, then struct statfs, 2168 bytes.
 string rt_mac_statfs(int fd) { if (fd < 0) { return ""; } return ""; }
+
+// INTRINSIC: bytes [off, off + len) to shared memory at `at`, through a map of its pages: how many, or -errno.
+int rt_shm_put(int fd, string bytes, int off, int len, int at) { return fd + bytes.len() + off + len + at; }
 
 // ---- ASLR and DEP (cap_platform_program_check) ---------------------------------
 
@@ -311,3 +315,8 @@ void rt_mac_tests_end() {
     if (let _wanted = rt_env("CAPSTAN_TEST")) { rt_panic("CAPSTAN_TEST is not the number of a test", "CWE-1284", 0); }
     rt_end(0);
 }
+
+// ---- actors --------------------------------------------------------------------
+
+// The program's stack is not the one macOS gave it, which has the environment above it.
+int rt_actor_stack_room() { return rt_mac_ask(9, 0) - rt_word(RT_D_STACK_LIMIT); }

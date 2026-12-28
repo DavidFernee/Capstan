@@ -22,7 +22,6 @@ const int A_DATA = 27;
 const int A_STACK = 28;
 const int A_LINK = 30;
 const int A_ZERO = 31;
-const int A_KEEPS = 11;                     // how many registers hold variables: see keep_variables
 const int A_LOAD = 4181721088;              // ldr Xt, [Xn, number]
 const int A_STORE = 4177526784;             // str Xt, [Xn, number]
 const int A_T0 = 16;
@@ -627,8 +626,15 @@ export void arm_frame_jump_to(NGen g, int at, int lab) {
 // counted and kept under the function's name and their own.
 
 int a_keep(int i) {
-    if (i < 7) { return 20 + i; }
-    return 5 + i;
+    if (i < 6) { return 20 + i; }
+    if (i < 10) { return 6 + i; }
+    return 26;
+}
+
+// How many there are. In a program with actors x26 is taken (arm_words).
+int a_keeps(NGen g) {
+    if (g.actors) { return 10; }
+    return 11;
 }
 
 // The register, from 0, that holds what the frame has at disp, or -1.
@@ -692,7 +698,7 @@ export void keep_variables(NGen g, Node f) {
     g.keep = new Map<int>();
     count_names(g, names, f.kids[f.n], 1, "", new List<string>(), new List<string>());
     Map<int> chosen = new Map<int>();
-    for (int r = 0; r < A_KEEPS; r += 1) {
+    for (int r = 0; r < a_keeps(g); r += 1) {
         int best = -1;
         int most = 3;
         for (int i = 0; i < names.len(); i += 1) {
@@ -785,14 +791,36 @@ export void arm_kept(NGen g, int t, int word, bool take) {
 // The number of a register of native.cap.
 export int arm_number_of(int reg) { return a_reg(reg); }
 
-// If the word at [rdx] is rax, it becomes rcx; rax becomes the word that was there. Every processor with PAN has this.
-export void arm_cas(NGen g) {
-    arm_code(g, "c8e0fc41");       // casal x0, x1, [x2]
+// If the word at [base] is rax, it becomes src; rax becomes the word that was there. The flags do not say which.
+// Every processor with PAN has these. Each both acquires and releases (casal, ldaddal, swpal): what a thread wrote
+// before one of them is seen by a thread that then reads its result with another, as with x86-64's locked instructions.
+export void arm_cas_at(NGen g, int base, int src) {
+    a_word(g, 3370187776 | (a_reg(RAX) << 16) | (a_reg(base) << 5) | a_reg(src));      // casal x0, src, [base]
 }
 
-// The word at [rdx] and rcx change places.
-export void arm_swap(NGen g) {
-    arm_code(g, "f8e18041");       // swpal x1, x1, [x2]
+// The word at [base] and src change places.
+export void arm_swap_at(NGen g, int base, int src) {
+    a_word(g, 4175462400 | (a_reg(src) << 16) | (a_reg(base) << 5) | a_reg(src));      // swpal src, src, [base]
+}
+
+// The word at [base] becomes the sum, src the word that was there.
+export void arm_add_at(NGen g, int base, int src) {
+    a_word(g, 4175429632 | (a_reg(src) << 16) | (a_reg(base) << 5) | a_reg(src));      // ldaddal src, src, [base]
+}
+
+export void arm_fence(NGen g) { arm_code(g, "d5033bbf"); }      // dmb ish
+
+// In a program with actors x26 holds the address of this thread's fixed words.
+export void arm_words(NGen g, int reg) { a_mov(g, a_reg(reg), 26); }
+
+export void arm_set_words(NGen g, int reg) { a_mov(g, 26, a_reg(reg)); }
+
+// One less in the word at [base + disp], with the flags of that. Changes x16.
+export void arm_count_down(NGen g, int base, int disp) {
+    a_memory(g, A_LOAD, 8, 16, base, disp);
+    arm_code(g, "f1000610");       // subs x16, x16, 1
+    a_memory(g, A_STORE, 8, 16, base, disp);
+    arm_compared(g);
 }
 
 // The flags are a comparison's, from an instruction given by its digits.

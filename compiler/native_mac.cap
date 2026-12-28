@@ -23,7 +23,22 @@ const int MX_GUARD = 65536;                 // below the stack, memory that noth
 const int MX_STACK_LEAST = 524288;
 
 // The functions of libSystem, in the order of their addresses in the image (the "got").
-const string MX_IMPORTS = "_exit write read close open openat fstat fstatat __getdirentries64 mmap munmap mprotect fsync getrlimit sysctlbyname getentropy clock_gettime fcntl mkdirat unlinkat renameat linkat renameatx_np poll ftruncate pwrite __error getpid geteuid issetugid csops _dyld_image_count _dyld_get_image_header _dyld_get_image_vmaddr_slide _dyld_get_image_name _NSGetMachExecuteHeader strcmp mach_vm_region_recurse mach_task_self_ fstatfs";
+const string MX_IMPORTS = "_exit write read close open openat fstat fstatat __getdirentries64 mmap munmap mprotect fsync getrlimit sysctlbyname getentropy clock_gettime fcntl mkdirat unlinkat renameat linkat renameatx_np poll ftruncate pwrite __error getpid geteuid issetugid csops _dyld_image_count _dyld_get_image_header _dyld_get_image_vmaddr_slide _dyld_get_image_name _NSGetMachExecuteHeader strcmp mach_vm_region_recurse mach_task_self_ fstatfs socket connect setsockopt getsockopt send recvmsg shm_open shm_unlink";
+// ... and those that only a program with actors asks for. The last three are there from macOS 14.4 on.
+const string MX_IMPORTS_ACTORS = " pause kqueue kevent pthread_create pthread_detach pthread_exit os_sync_wait_on_address os_sync_wake_by_address_any os_sync_wake_by_address_all";
+// ... and those for a program with a window, which finds the functions of MX_WINDOW by their names.
+const string MX_IMPORTS_WINDOWS = " dlsym sendmsg";
+// What rt_mac_call can call, by number: lib/native/rt_mac_window.cap.
+const string MX_WINDOW = "objc_msgSend objc_getClass sel_registerName socketpair setsockopt mmap munmap _NSGetExecutablePath posix_spawn_file_actions_init posix_spawnattr_init posix_spawnattr_setflags posix_spawn_file_actions_addopen posix_spawn_file_actions_adddup2 posix_spawn posix_spawnattr_destroy posix_spawn_file_actions_destroy objc_autoreleasePoolPush objc_autoreleasePoolPop dlopen CGColorSpaceCreateWithName CFDataCreate CGDataProviderCreateWithCFData CGImageCreate CGImageRelease CGDataProviderRelease CFRelease";
+const int MX_WINDOW_WORDS = 528;            // of 8 bytes: what those calls take and give
+const int MX_SYSTEM = 851968;               // macOS 13
+const int MX_SYSTEM_ACTORS = 918528;        // macOS 14.4
+
+// Requests that Linux has nothing like: for the actor runtime, and rt_shm_put.
+export const int MAC_THREAD = 1000;         // rt_actor_thread
+export const int MAC_WAKE_READ = 1002;      // rt_actor_wake_read, and one more: rt_actor_wake_write
+
+const int MAC_SHM_PUT = 1004;
 
 const int MR0 = 0;                          // x0 to x5: the arguments of a function of libSystem
 const int MR1 = 1;
@@ -37,8 +52,9 @@ const int MK2 = 21;
 
 // Link where no ordinary number of a program is likely to be taken for an address, with the code at the start of
 // a page. Two such places, which must agree (linked_twice).
-export void mac_layout(NGen g, int layout) {
+export void mac_layout(NGen g, int layout, List<Node> decls) {
     g.mac = true;
+    for (int i = 0; i < decls.len(); i += 1) { if (asks_display(decls[i])) { g.windows = true; } }
     g.text_base = mac_far(11272192) + MX_PAGE - NX_HDR;          // 0x2b0000000000
     g.data_base = mac_far(22282240);                             // 0x550000000000
     if (layout == 4) {
@@ -51,12 +67,31 @@ export void mac_layout(NGen g, int layout) {
 int mac_far(int n) { return n * 4194304; }
 
 // The functions of rt.cap that are one request to Linux, and that rt_mac.cap has written out instead.
-export bool mac_has_own(string name) { return name == "rt_sys_openat2"; }
+export bool mac_has_own(string name) { return name == "rt_sys_openat2" || name == "rt_actor_stack_room"; }
 
-// What the language offers and this target does not have yet. Refused when the program is built.
-export bool mac_lacks(string builtin) {
-    return builtin == "host_display" || builtin == "host_shm" || builtin == "host_tcp" || builtin == "host_tcp4"
-        || builtin == "host_udp" || builtin == "host_udp4";
+bool asks_display(Node n) {
+    if (n.k == N_CALL && n.s == "host_display") { return true; }
+    for (int i = 0; i < n.kids.len(); i += 1) { if (asks_display(n.kids[i])) { return true; } }
+    return false;
+}
+
+// The functions of the runtime that only a program with a window has.
+export bool mac_only_windows(string name) {
+    return name == "rt_host_display" || name == "rt_mac_call" || (name.len() > 7 && name.slice(0, 7) == "rt_win_");
+}
+
+// Among the constants' places, which the program may write.
+export void mac_window_room(NGen g) {
+    d_align8(g);
+    g.own_words = d_here(g);
+    for (int i = 0; i < MX_WINDOW_WORDS; i += 1) { d64(g, 0); }
+}
+
+List<string> mac_imports(NGen g) {
+    string all = MX_IMPORTS;
+    if (g.actors) { all = all + MX_IMPORTS_ACTORS; }
+    if (g.windows) { all = all + MX_IMPORTS_WINDOWS; }
+    return mac_words(all);
 }
 
 List<string> mac_words(string s) {
@@ -90,7 +125,7 @@ void m_call(NGen g, string name) {
 
 // x16 = the address of what libSystem calls `name`
 void m_import(NGen g, string name) {
-    List<string> all = mac_words(MX_IMPORTS);
+    List<string> all = mac_imports(g);
     int at = -1;
     for (int i = 0; i < all.len(); i += 1) { if (all[i] == name) { at = i; } }
     if (at < 0) { arm_error(g, "an import"); }
@@ -194,6 +229,7 @@ export void emit_mac_syscalls(NGen g) {
     int failed = new_label(g);
     int over = new_label(g);
     int invalid = new_label(g);
+    int number = new_label(g);
     bind(g, rt_label(g, "ksys"));
     List<int> kept = new List<int>();
     for (int r = RCX; r <= 15; r += 1) { if (r != RSP && r != RBP) { kept.push(r); } }
@@ -362,6 +398,20 @@ export void emit_mac_syscalls(NGen g) {
     jcc_l(g, CC_E, known);
     alu_ri(g, 7, RSI, 1030);
     jcc_l(g, CC_E, again);
+    // F_ADD_SEALS: shared memory whose size was set keeps it, which is tried
+    int seals = new_label(g);
+    alu_ri(g, 7, RSI, 1033);
+    jcc_l(g, CC_NE, seals);
+    m_mov(g, MR0, RDI);
+    a_number(g, MR1, 1);
+    m_call(g, "ftruncate");
+    alu_ri(g, 0, RAX, 1);                       // refused is -1
+    arm_code(g, "93407c00");                    // sxtw x0, w0
+    alu_ri(g, 7, RAX, 0);
+    jcc_l(g, CC_E, over);
+    a_number(g, MR0, -1);                       // EPERM
+    jmp_l(g, over);
+    bind(g, seals);
     jmp_l(g, invalid);
     bind(g, again);
     a_number(g, MR1, 67);
@@ -417,6 +467,10 @@ export void emit_mac_syscalls(NGen g) {
     jmp_l(g, answer32);
     bind(g, next);
 
+    mac_network(g, answer32, answer, number, invalid);
+    mac_shared_memory(g, answer32, answer, failed, over);
+    if (g.actors) { mac_actors(g, answer32, answer, number, failed, over); }
+
     // exit_group: the program ends
     next = mac_case(g, 231);
     m_mov(g, MR0, RDI);
@@ -438,6 +492,7 @@ export void emit_mac_syscalls(NGen g) {
     bind(g, failed);
     m_call(g, "__error");
     arm_code(g, "b9400000");                    // ldr w0, [x0]
+    bind(g, number);
     int small = new_label(g);
     alu_ri(g, 7, RAX, 127);
     jcc_l(g, CC_BE, small);
@@ -449,6 +504,584 @@ export void emit_mac_syscalls(NGen g) {
     bind(g, over);
     for (int i = kept.len() - 1; i >= 0; i -= 1) { pop_r(g, kept[i]); }
     ret_i(g);
+    if (g.actors) { mac_thread_start(g); }
+}
+
+// The requests of the actor runtime (lib/native/rt.cap): threads, sleeping until a word changes, being woken from a
+// poll(), and how many processors there are.
+//
+// ARM processors may let one thread see another's stores in another order than they were made in, which x86-64's do
+// not. The runtime needs an order only where a thread reads what another wrote, and it does that only
+//   - with the lock on the world, or the output's: taken with casal or swpal, given up with swpal;
+//   - in a new thread, of what was there before it: pthread_create orders the two;
+//   - of a thread's ND_TID, once it is 0: stored with stlr and read with ldaddal.
+// Seachest's flags and calibration are single words, each changed with casal.
+void mac_actors(NGen g, int answer32, int answer, int number, int failed, int over) {
+    mac_same(g, 34, "pause", 1, answer32);
+
+    // a thread, with its fixed words at rdi, which are also the end of its stack. macOS gives it another stack, for libSystem.
+    int next = mac_case(g, MAC_THREAD);
+    m_mov(g, MK0, RDI);
+    a_number(g, 1, 1);
+    m_str(g, 1, MK0, ND_TID);
+    arm_code(g, "f81f027b");                    // stur x27, [x19, -16]
+    m_room(g, 16);
+    m_sp(g, MR0);
+    a_number(g, MR1, 0);
+    arm_lea(g, MR2, rt_label(g, "mac_thread"));
+    arm_code(g, "91001042");                    // add x2, x2, 4; not called by Capstan: past the push of a call
+    m_mov(g, MR3, MK0);
+    m_call(g, "pthread_create");
+    arm_code(g, "f94003e1");                    // ldr x1, [sp]
+    m_room_back(g, 16);
+    arm_code(g, "2a0003e0");                    // mov w0, w0
+    alu_ri(g, 7, RAX, 0);
+    jcc_l(g, CC_NE, number);                    // it says what is wrong itself
+    m_mov(g, MR0, 1);
+    m_call(g, "pthread_detach");
+    a_number(g, MR0, 1);
+    jmp_l(g, over);
+    bind(g, next);
+
+    // futex(word, FUTEX_WAIT or FUTEX_WAKE, value or how many): on its lower half. More than one is all of them, since
+    // whoever is woken looks again at what it waits for.
+    next = mac_case(g, 202);
+    int wake = new_label(g);
+    int all = new_label(g);
+    m_mov(g, MR0, RDI);
+    alu_ri(g, 4, RSI, 127);
+    jcc_l(g, CC_NE, wake);
+    arm_code(g, "2a0203e1");                    // mov w1, w2
+    a_number(g, MR2, 4);
+    a_number(g, MR3, 0);
+    m_call(g, "os_sync_wait_on_address");
+    jmp_l(g, answer32);
+    bind(g, wake);
+    a_number(g, MR1, 4);
+    alu_ri(g, 7, RDX, 1);
+    a_number(g, MR2, 0);
+    jcc_l(g, CC_NE, all);
+    m_call(g, "os_sync_wake_by_address_any");
+    jmp_l(g, answer32);
+    bind(g, all);
+    m_call(g, "os_sync_wake_by_address_all");
+    jmp_l(g, answer32);
+    bind(g, next);
+
+    // An eventfd: a kqueue with one event of the program's own, which poll() can wait for. No other program gets it.
+    next = mac_case(g, 290);
+    int lost = new_label(g);
+    m_call(g, "kqueue");
+    arm_code(g, "93407c00");                    // sxtw x0, w0
+    alu_ri(g, 7, RAX, 0);
+    jcc_l(g, CC_L, failed);
+    m_mov(g, MK0, MR0);
+    mac_event(g, 2228214, 0);                   // EVFILT_USER, EV_ADD | EV_CLEAR
+    mac_or(g, lost);
+    m_mov(g, MR0, MK0);
+    jmp_l(g, answer32);
+    bind(g, lost);
+    m_call(g, "__error");
+    arm_code(g, "b9400001");                    // ldr w1, [x0]
+    m_mov(g, MR0, MK0);
+    m_mov(g, MK0, 1);
+    m_call(g, "close");
+    m_mov(g, MR0, MK0);
+    jmp_l(g, number);
+    bind(g, next);
+
+    next = mac_case(g, MAC_WAKE_READ + 1);
+    m_mov(g, MK0, RDI);
+    mac_event(g, 65526, 16777216);              // EVFILT_USER; NOTE_TRIGGER
+    int eight = new_label(g);
+    mac_or(g, failed);
+    bind(g, eight);
+    a_number(g, MR0, 8);
+    jmp_l(g, over);
+    bind(g, next);
+
+    // Takes the event, if it was there, without waiting.
+    next = mac_case(g, MAC_WAKE_READ);
+    m_mov(g, MR0, RDI);
+    m_room(g, 48);
+    a_number(g, MR1, 0);
+    a_number(g, MR2, 0);
+    m_sp(g, MR3);
+    a_number(g, MR4, 1);
+    arm_code(g, "910083e5");                    // add x5, sp, 32
+    arm_code(g, "a9027fff");                    // stp xzr, xzr, [sp, 32]
+    m_call(g, "kevent");
+    m_room_back(g, 48);
+    alu_ri(g, 7, RAX, -1);
+    jcc_l(g, CC_E, failed);
+    jmp_l(g, eight);
+    bind(g, next);
+
+    // sched_getaffinity(0, 128, answer): a bit for each processor, 64 at most. macOS ties no program to some of them.
+    next = mac_case(g, 204);
+    int few = new_label(g);
+    m_mov(g, MK0, RDX);
+    m_room(g, 16);
+    a_number(g, 1, 4);
+    arm_code(g, "a90007ff");                    // stp xzr, x1, [sp]
+    mov_ri(g, RAX, d_string(g, "hw.logicalcpu"));
+    alu_ri(g, 0, RAX, 8);
+    m_sp(g, MR1);
+    arm_code(g, "910023e2");                    // add x2, sp, 8
+    a_number(g, MR3, 0);
+    a_number(g, MR4, 0);
+    m_call(g, "sysctlbyname");
+    arm_code(g, "f94003e1");                    // ldr x1, [sp]
+    m_room_back(g, 16);
+    mac_or(g, failed);
+    a_number(g, 2, -1);
+    alu_ri(g, 7, RCX, 64);
+    jcc_l(g, CC_AE, few);
+    arm_code(g, "9ac12042");                    // lsl x2, x2, x1
+    arm_code(g, "aa2203e2");                    // mvn x2, x2
+    bind(g, few);
+    m_str(g, 2, MK0, 0);
+    a_number(g, MR0, 8);
+    jmp_l(g, over);
+    bind(g, next);
+}
+
+// kevent() with one change of the event 0 of the queue in x19: its kind and flags, and what is asked of it.
+void mac_event(NGen g, int kind, int asked) {
+    m_room(g, 32);
+    a_number(g, 1, kind | (asked << 32));
+    arm_code(g, "a90007ff");                    // stp xzr, x1, [sp]
+    arm_code(g, "a9017fff");                    // stp xzr, xzr, [sp, 16]
+    m_mov(g, MR0, MK0);
+    m_sp(g, MR1);
+    a_number(g, MR2, 1);
+    a_number(g, MR3, 0);
+    a_number(g, MR4, 0);
+    a_number(g, MR5, 0);
+    m_call(g, "kevent");
+    m_room_back(g, 32);
+}
+
+// Where a new thread begins: x0 = its fixed words. x29 = 0 ends the frame chain the collector walks. When its work is done
+// it says so in ND_TID, which is the last it does with the program's memory, and wakes whoever waits for that.
+void mac_thread_start(NGen g) {
+    bind(g, rt_label(g, "mac_thread"));
+    g.flags = FLAGS_NONE;
+    arm_code(g, "f85f001b");                    // ldur x27, [x0, -16]
+    m_mov(g, 26, MR0);
+    arm_code(g, "9100001c");                    // add x28, x0, 0
+    m_mov(g, 29, 31);
+    call_l(g, fn_label(g, "rt_actor_worker_main"));
+    m_mov(g, MK0, 26);
+    alu_ri(g, 0, MK0, ND_TID);
+    arm_code(g, "c89ffe7f");                    // stlr xzr, [x19]
+    m_mov(g, MR0, MK0);
+    a_number(g, MR1, 4);
+    a_number(g, MR2, 0);
+    m_call(g, "os_sync_wake_by_address_all");
+    a_number(g, MR0, 0);
+    m_call(g, "pthread_exit");
+    stop_i(g);
+}
+
+// The requests of the network clients. The runtime makes them for one address each, which the program was given; what
+// it may ask is only what it does ask, and everything else is invalid. macOS cannot make a socket that already closes
+// itself, does not wait and raises no signal, so that is set before anyone else has it: a program starts no other.
+void mac_network(NGen g, int answer32, int answer, int number, int invalid) {
+    // socket(family, kind | SOCK_NONBLOCK | SOCK_CLOEXEC, 0)
+    int next = mac_case(g, 41);
+    int family = new_label(g);
+    int kind = new_label(g);
+    int bytes = new_label(g);
+    int none_made = new_label(g);
+    int undo = new_label(g);
+    a_number(g, MR0, MAC_INET6);
+    alu_ri(g, 7, RDI, 10);
+    jcc_l(g, CC_E, family);
+    a_number(g, MR0, 2);
+    alu_ri(g, 7, RDI, 2);
+    jcc_l(g, CC_NE, invalid);
+    bind(g, family);
+    m_mov(g, MR1, RSI);
+    alu_ri(g, 5, MR1, 526336);
+    alu_ri(g, 7, MR1, 1);                       // SOCK_STREAM
+    jcc_l(g, CC_E, kind);
+    alu_ri(g, 7, MR1, 2);                       // SOCK_DGRAM
+    jcc_l(g, CC_NE, invalid);
+    bind(g, kind);
+    m_room(g, 32);
+    m_str(g, MR1, 31, 16);
+    a_number(g, MR2, 0);
+    m_call(g, "socket");
+    arm_code(g, "93407c00");                    // sxtw x0, w0
+    alu_ri(g, 7, RAX, 0);
+    jcc_l(g, CC_L, none_made);
+    m_mov(g, MK0, MR0);
+    a_number(g, 1, 1);                          // FD_CLOEXEC
+    m_str(g, 1, 31, 0);
+    a_number(g, MR1, 2);                        // F_SETFD
+    m_call(g, "fcntl");
+    mac_or(g, undo);
+    m_mov(g, MR0, MK0);
+    a_number(g, 1, 4);                          // O_NONBLOCK
+    m_str(g, 1, 31, 0);
+    a_number(g, MR1, 4);                        // F_SETFL
+    m_call(g, "fcntl");
+    mac_or(g, undo);
+    mac_socket_option(g, 4130, 1, undo);        // SO_NOSIGPIPE
+    m_ldr(g, 1, 31, 16);
+    alu_ri(g, 7, RCX, 1);
+    jcc_l(g, CC_E, bytes);
+    mac_socket_option(g, 4097, 131072, undo);   // SO_SNDBUF: a datagram of more than 9216 bytes needs it
+    bind(g, bytes);
+    m_mov(g, MR0, MK0);
+    bind(g, none_made);
+    m_room_back(g, 32);
+    jmp_l(g, answer32);
+    bind(g, undo);
+    m_call(g, "__error");
+    arm_code(g, "b9400000");                    // ldr w0, [x0]
+    m_str(g, MR0, 31, 0);
+    m_mov(g, MR0, MK0);
+    m_call(g, "close");
+    m_ldr(g, MR0, 31, 0);
+    m_room_back(g, 32);
+    jmp_l(g, number);
+    bind(g, next);
+
+    // connect(socket, address, bytes): sockaddr_in6 or sockaddr_in, which begin with their length here
+    next = mac_case(g, 42);
+    int short_one = new_label(g);
+    int ready = new_label(g);
+    arm_code(g, "794000c1");                    // ldrh w1, [x6]
+    alu_ri(g, 7, RDX, 28);
+    jcc_l(g, CC_NE, short_one);
+    alu_ri(g, 7, RCX, 10);
+    jcc_l(g, CC_NE, invalid);
+    m_room(g, 32);
+    mac_words_across(g, 7);
+    a_number(g, 1, 28 + 256 * MAC_INET6);
+    jmp_l(g, ready);
+    bind(g, short_one);
+    alu_ri(g, 7, RDX, 16);
+    jcc_l(g, CC_NE, invalid);
+    alu_ri(g, 7, RCX, 2);
+    jcc_l(g, CC_NE, invalid);
+    m_room(g, 32);
+    mac_words_across(g, 4);
+    a_number(g, 1, 16 + 256 * 2);
+    bind(g, ready);
+    arm_code(g, "790003e1");                    // strh w1, [sp]
+    m_mov(g, MR0, RDI);
+    m_sp(g, MR1);
+    m_call(g, "connect");
+    m_room_back(g, 32);
+    jmp_l(g, answer32);
+    bind(g, next);
+
+    // getsockopt(socket, SOL_SOCKET, SO_ERROR, answer, its size): the answer is the number of an error too
+    next = mac_case(g, 55);
+    int none_there = new_label(g);
+    alu_ri(g, 7, RSI, 1);
+    jcc_l(g, CC_NE, invalid);
+    alu_ri(g, 7, RDX, 4);
+    jcc_l(g, CC_NE, invalid);
+    m_mov(g, MK0, R10);
+    m_room(g, 16);
+    a_number(g, 1, 4);
+    arm_code(g, "a90007ff");                    // stp xzr, x1, [sp]
+    m_mov(g, MR0, RDI);
+    a_number(g, MR1, 65535);                    // SOL_SOCKET
+    a_number(g, MR2, 4103);                     // SO_ERROR
+    m_sp(g, MR3);
+    arm_code(g, "910023e4");                    // add x4, sp, 8
+    m_call(g, "getsockopt");
+    arm_code(g, "b94003e1");                    // ldr w1, [sp]
+    m_room_back(g, 16);
+    m_str(g, 31, MK0, 0);
+    op_rr(g, 133, RCX, RCX);
+    jcc_l(g, CC_E, none_there);
+    // What went wrong with the connection is given as if this request had failed with it: the runtime takes either.
+    arm_code(g, "6b1f001f");                    // cmp w0, wzr
+    arm_compared(g);
+    jcc_l(g, CC_NE, none_there);
+    m_mov(g, MR0, RCX);
+    jmp_l(g, number);
+    bind(g, none_there);
+    jmp_l(g, answer32);
+    bind(g, next);
+
+    // sendmsg(socket, message, MSG_NOSIGNAL | MSG_DONTWAIT): one piece of bytes, and nothing beside it
+    next = mac_case(g, 46);
+    alu_ri(g, 7, RDX, 16448);
+    jcc_l(g, CC_NE, invalid);
+    if (g.windows) { mac_send_file(g, answer, invalid); }
+    mac_one_piece(g, invalid);
+    m_mov(g, MR0, RDI);
+    m_ldr(g, MR1, 12, 0);
+    m_ldr(g, MR2, 12, 8);
+    a_number(g, MR3, 128);                      // MSG_DONTWAIT
+    m_call(g, "send");
+    jmp_l(g, answer);
+    bind(g, next);
+
+    // recvmsg(socket, message, MSG_DONTWAIT | MSG_CMSG_CLOEXEC): the same, and whether more came than there was room for
+    next = mac_case(g, 47);
+    int whole = new_label(g);
+    alu_ri(g, 7, RDX, 1073741888);
+    jcc_l(g, CC_NE, invalid);
+    m_mov(g, MK0, RSI);
+    m_ldr(g, 12, RSI, 16);
+    m_room(g, 48);
+    arm_code(g, "a9007fff");                    // stp xzr, xzr, [sp]
+    m_str(g, 12, 31, 16);                       // msg_iov
+    a_number(g, 1, 1);
+    m_str(g, 1, 31, 24);                        // msg_iovlen
+    arm_code(g, "a9027fff");                    // stp xzr, xzr, [sp, 32]
+    if (g.windows) {
+        m_ldr(g, 1, MK0, 32);
+        m_str(g, 1, 31, 32);                    // msg_control
+        m_ldr(g, 1, MK0, 40);
+        m_str(g, 1, 31, 40);                    // msg_controllen
+    }
+    m_mov(g, MR0, RDI);
+    m_sp(g, MR1);
+    a_number(g, MR2, 128);                      // MSG_DONTWAIT
+    m_call(g, "recvmsg");
+    m_ldr(g, 2, 31, 40);                        // msg_controllen
+    arm_code(g, "b9402fe1");                    // ldr w1, [sp, 44]; msg_flags
+    m_room_back(g, 48);
+    m_str(g, 31, MK0, 40);                      // msg_controllen
+    if (g.windows) { mac_received_file(g); }
+    alu_ri(g, 4, RCX, 48);                      // MSG_TRUNC, MSG_CTRUNC
+    jcc_l(g, CC_E, whole);
+    a_number(g, 1, 32);
+    bind(g, whole);
+    m_str(g, 1, MK0, 48);
+    jmp_l(g, answer);
+    bind(g, next);
+}
+
+const int MAC_INET6 = 30;
+
+// sendmsg() with one file beside the bytes: the message at x6 as Linux has it. Without one it goes on after this.
+void mac_send_file(NGen g, int answer, int invalid) {
+    int plain = new_label(g);
+    m_ldr(g, 12, RSI, 32);
+    alu_ri(g, 7, 12, 0);
+    jcc_l(g, CC_E, plain);
+    m_ldr(g, 1, RSI, 24);
+    alu_ri(g, 7, RCX, 1);
+    jcc_l(g, CC_NE, invalid);
+    m_ldr(g, 1, 12, 0);
+    alu_ri(g, 7, RCX, 20);
+    jcc_l(g, CC_NE, invalid);
+    m_ldr(g, 13, 12, 16);
+    m_ldr(g, 12, RSI, 16);
+    m_room(g, 64);
+    arm_code(g, "a9007fff");                    // stp xzr, xzr, [sp]
+    m_str(g, 12, 31, 16);                       // msg_iov
+    a_number(g, 1, 1);
+    m_str(g, 1, 31, 24);                        // msg_iovlen
+    m_sp(g, 1);
+    alu_ri(g, 0, RCX, 48);
+    m_str(g, 1, 31, 32);                        // msg_control
+    a_number(g, 1, 16);
+    m_str(g, 1, 31, 40);                        // msg_controllen
+    a_number(g, 1, MAC_FILE_BESIDE);
+    m_str(g, 1, 31, 48);
+    a_number(g, 1, 1);                          // SCM_RIGHTS, and the file
+    arm_code(g, "aa0d8021");                    // orr x1, x1, x13, lsl 32
+    m_str(g, 1, 31, 56);
+    m_mov(g, MR0, RDI);
+    m_sp(g, MR1);
+    a_number(g, MR2, 128);                      // MSG_DONTWAIT
+    m_call(g, "sendmsg");
+    m_room_back(g, 64);
+    jmp_l(g, answer);
+    bind(g, plain);
+}
+
+const int MAC_FILE_BESIDE = 281470681743376;    // cmsg_len 16, SOL_SOCKET
+
+// After recvmsg(): x2 = how many bytes came beside the message at x19, and w1 = its flags. One file is told as Linux
+// tells it; anything else as if there had been no room for it.
+void mac_received_file(NGen g) {
+    int nothing = new_label(g);
+    int other = new_label(g);
+    arm_code(g, "2a0203e2");                    // mov w2, w2
+    alu_ri(g, 7, RDX, 0);
+    jcc_l(g, CC_E, nothing);
+    m_ldr(g, 12, MK0, 32);
+    alu_ri(g, 7, RDX, 16);
+    jcc_l(g, CC_NE, other);
+    m_ldr(g, 2, 12, 0);
+    a_number(g, 3, MAC_FILE_BESIDE);
+    arm_code(g, "eb03005f");                    // cmp x2, x3
+    arm_compared(g);
+    jcc_l(g, CC_NE, other);
+    m_ldr(g, 2, 12, 8);
+    arm_code(g, "d360fc43");                    // lsr x3, x2, 32
+    arm_code(g, "2a0203e2");                    // mov w2, w2
+    alu_ri(g, 7, RDX, 1);                       // SCM_RIGHTS
+    jcc_l(g, CC_NE, other);
+    m_str(g, 3, 12, 16);
+    a_number(g, 2, 20);
+    m_str(g, 2, 12, 0);
+    a_number(g, 2, 4294967297);
+    m_str(g, 2, 12, 8);
+    a_number(g, 2, 24);
+    m_str(g, 2, MK0, 40);
+    jmp_l(g, nothing);
+    bind(g, other);
+    alu_ri(g, 1, RCX, 32);
+    bind(g, nothing);
+}
+
+// Shared memory. macOS has no memory without a name, so it is made under one that nobody can guess (80 bits from
+// getentropy) and that is taken away before anything else happens. It is never a file, and its size can be set only
+// once: that is what sealing it is on Linux.
+void mac_shared_memory(NGen g, int answer32, int answer, int failed, int over) {
+    // memfd_create
+    int next = mac_case(g, 319);
+    int undo = new_label(g);
+    m_room(g, 48);
+    m_sp(g, MR0);
+    alu_ri(g, 0, MR0, 24);
+    a_number(g, MR1, 16);
+    m_call(g, "getentropy");
+    arm_code(g, "6b1f001f");                    // cmp w0, wzr
+    arm_compared(g);
+    int random = new_label(g);
+    jcc_l(g, CC_E, random);
+    m_room_back(g, 48);
+    jmp_l(g, failed);
+    bind(g, random);
+    a_number(g, 1, 7953766456068498223);        // "/capstan"
+    m_str(g, 1, 31, 16);
+    for (int at = 24; at < 40; at += 8) {       // five bits of each byte, as one of the 32 characters from A on
+        m_ldr(g, 0, 31, at);
+        a_number(g, 1, 2242545357980376863);
+        arm_code(g, "8a010000");                // and x0, x0, x1
+        a_number(g, 1, 4702111234474983745);
+        arm_code(g, "8b010000");                // add x0, x0, x1
+        m_str(g, 0, 31, at);
+    }
+    m_str(g, 31, 31, 40);
+    a_number(g, 1, 384);                        // for its owner alone
+    m_str(g, 1, 31, 0);
+    m_sp(g, MR0);
+    alu_ri(g, 0, MR0, 16);
+    a_number(g, MR1, 2562);                     // O_RDWR|O_CREAT|O_EXCL
+    m_call(g, "shm_open");
+    arm_code(g, "93407c13");                    // sxtw x19, w0
+    m_sp(g, MR0);
+    alu_ri(g, 0, MR0, 16);
+    int made = new_label(g);
+    alu_ri(g, 7, MK0, 0);
+    jcc_l(g, CC_GE, made);
+    m_room_back(g, 48);
+    jmp_l(g, failed);
+    bind(g, made);
+    m_call(g, "shm_unlink");
+    mac_or(g, undo);
+    a_number(g, 1, 1);                          // FD_CLOEXEC
+    m_str(g, 1, 31, 0);
+    m_mov(g, MR0, MK0);
+    a_number(g, MR1, 2);                        // F_SETFD
+    m_call(g, "fcntl");
+    mac_or(g, undo);
+    m_room_back(g, 48);
+    m_mov(g, MR0, MK0);
+    jmp_l(g, over);
+    bind(g, undo);
+    m_room_back(g, 48);
+    m_mov(g, MR0, MK0);
+    m_call(g, "close");
+    a_number(g, MR0, -5);                       // EIO
+    jmp_l(g, over);
+    bind(g, next);
+
+    // rt_shm_put(memory, bytes, how many, where): the pages there are mapped for as long as it takes. macOS cannot
+    // write to shared memory as to a file. What is past its end is not there to be mapped.
+    next = mac_case(g, MAC_SHM_PUT);
+    m_room(g, 48);
+    m_str(g, RSI, 31, 0);
+    m_str(g, RDX, 31, 8);
+    m_mov(g, 11, R10);
+    alu_ri(g, 4, 11, MX_PAGE - 1);
+    m_mov(g, 12, R10);
+    op_rr(g, 41, 12, 11);                     // in x5 it would be the frame: op_rr has x86-64's numbers
+    m_mov(g, MR5, 12);
+    m_mov(g, MR4, RDI);
+    m_mov(g, MR1, 11);
+    op_rr(g, 1, MR1, RDX);
+    m_str(g, 11, 31, 16);
+    m_str(g, MR1, 31, 24);
+    a_number(g, MR0, 0);
+    a_number(g, MR2, 3);                        // PROT_READ|PROT_WRITE
+    a_number(g, MR3, 1);                        // MAP_SHARED
+    m_call(g, "mmap");
+    int mapped = new_label(g);
+    alu_ri(g, 7, RAX, -1);
+    jcc_l(g, CC_NE, mapped);
+    m_room_back(g, 48);
+    jmp_l(g, failed);
+    bind(g, mapped);
+    m_mov(g, MK0, MR0);
+    m_ldr(g, 11, 31, 16);
+    m_mov(g, RDI, MR0);
+    op_rr(g, 1, RDI, 11);
+    m_ldr(g, RSI, 31, 0);
+    m_ldr(g, RCX, 31, 8);
+    rep_movsb(g);   // heap-copy: nonheap (shared memory)
+    m_mov(g, MR0, MK0);
+    m_ldr(g, MR1, 31, 24);
+    m_call(g, "munmap");
+    m_ldr(g, MR0, 31, 8);
+    m_room_back(g, 48);
+    jmp_l(g, answer);
+    bind(g, next);
+}
+
+
+// On to `other` unless the function of libSystem said 0.
+void mac_or(NGen g, int other) {
+    arm_code(g, "6b1f001f");                    // cmp w0, wzr
+    arm_compared(g);
+    jcc_l(g, CC_NE, other);
+}
+
+// An option of the socket in x19, with 8 bytes of room at [sp].
+void mac_socket_option(NGen g, int option, int value, int other) {
+    a_number(g, 1, value);
+    m_str(g, 1, 31, 0);
+    m_mov(g, MR0, MK0);
+    a_number(g, MR1, 65535);                    // SOL_SOCKET
+    a_number(g, MR2, option);
+    m_sp(g, MR3);
+    a_number(g, MR4, 4);
+    m_call(g, "setsockopt");
+    mac_or(g, other);
+}
+
+// n times 4 bytes from [x6] to [sp]
+void mac_words_across(NGen g, int n) {
+    for (int i = 0; i < n; i += 1) {
+        a_word(g, 3107979265 + 192 + (i << 10));           // ldr w1, [x6, 4 * i]
+        a_word(g, 3103785953 + (i << 10));                 // str w1, [sp, 4 * i]
+    }
+}
+
+// r12 = the one piece of the message at r6, which has nothing beside it.
+void mac_one_piece(NGen g, int invalid) {
+    m_ldr(g, 12, RSI, 24);
+    alu_ri(g, 7, 12, 1);
+    jcc_l(g, CC_NE, invalid);
+    m_ldr(g, 12, RSI, 32);
+    alu_ri(g, 7, 12, 0);
+    jcc_l(g, CC_NE, invalid);
+    m_ldr(g, 12, RSI, 16);
 }
 
 // The code for one request. What it returns is where the next begins.
@@ -629,15 +1262,43 @@ int mac_decimal(string s) {
 
 // ---- what lib/native/rt_mac.cap asks ----
 
-export bool is_mac_intrinsic(string name) { return name == "rt_mac_ask" || name == "rt_mac_region" || name == "rt_mac_statfs"; }
+export bool is_mac_intrinsic(string name) { return name == "rt_mac_ask" || name == "rt_mac_region" || name == "rt_mac_statfs" || name == "rt_shm_put" || name == "rt_mac_call"; }
 
 export void emit_mac_intrinsic(NGen g, string name) {
     prologue(g);
     for (int i = 0; i < 4; i += 1) { push_r(g, 12 + i); }       // variables of the caller's: libSystem may change them
-    if (name == "rt_mac_ask") {
+    if (name == "rt_shm_put") {
+        // (memory, bytes, from, how many, where)
+        load(g, RDI, RBP, arg_disp(0, 5));
+        load(g, RSI, RBP, arg_disp(1, 5));
+        alu_ri(g, 0, RSI, 8);
+        load(g, RCX, RBP, arg_disp(2, 5));
+        op_rr(g, 1, RSI, RCX);
+        load(g, RDX, RBP, arg_disp(3, 5));
+        load(g, R10, RBP, arg_disp(4, 5));
+        mov_ri(g, RAX, MAC_SHM_PUT);
+        call_l(g, rt_label(g, "ksys"));
+    } else if (name == "rt_mac_call") {
+        mac_window_call(g);
+    } else if (name == "rt_mac_ask") {
         // (what, i): rt_mac.cap names the questions
         int done = new_label(g);
         load(g, R8, RBP, arg_disp(0, 2));
+        if (g.windows) {
+            int more = new_label(g);
+            alu_ri(g, 7, R8, 10);                   // where the room for the window calls is
+            jcc_l(g, CC_NE, more);
+            mov_ri(g, RAX, g.own_words);
+            jmp_l(g, done);
+            bind(g, more);
+            more = new_label(g);
+            alu_ri(g, 7, R8, 11);                   // the environment
+            jcc_l(g, CC_NE, more);
+            shared_base(g, RDX);
+            load(g, RAX, RDX, ND_ENVP);
+            jmp_l(g, done);
+            bind(g, more);
+        }
         mac_ask(g, 0, "getpid", true, done);
         mac_ask(g, 1, "geteuid", true, done);
         mac_ask(g, 2, "issetugid", true, done);
@@ -662,6 +1323,12 @@ export void emit_mac_intrinsic(NGen g, string name) {
         a_number(g, RAX, -1);
         jcc_l(g, CC_NE, done);
         m_mov(g, RAX, RCX);
+        jmp_l(g, done);
+        bind(g, next);
+        next = new_label(g);
+        alu_ri(g, 7, R8, 9);
+        jcc_l(g, CC_NE, next);
+        mov_rr(g, RAX, RSP);
         jmp_l(g, done);
         bind(g, next);
         next = new_label(g);
@@ -728,6 +1395,52 @@ export void emit_mac_intrinsic(NGen g, string name) {
     }
     for (int i = 0; i < 4; i += 1) { load(g, 12 + i, RBP, -16 - 8 * i); }
     epilogue(g);
+}
+
+// Function `what` of MX_WINDOW, found by its name each time: the program's memory holds the address of none. Its
+// arguments and answers are in the room (rt_mac_window.cap).
+void mac_window_call(NGen g) {
+    List<string> all = mac_words(MX_WINDOW);
+    List<int> names = new List<int>();
+    for (int i = 0; i < all.len(); i += 1) { names.push(d_string(g, all[i])); }
+    d_align8(g);
+    int table = d_here(g);
+    for (int i = 0; i < names.len(); i += 1) { d64(g, names[i]); }
+    int done = new_label(g);
+    load(g, R8, RBP, arg_disp(0, 1));
+    a_number(g, RAX, 0);
+    alu_ri(g, 7, R8, names.len());
+    jcc_l(g, CC_AE, done);
+    mov_ri(g, RCX, table);
+    arm_code(g, "f8687821");                    // ldr x1, [x1, x8, lsl 3]
+    alu_ri(g, 0, RCX, 8);
+    a_number(g, MR0, -2);                       // RTLD_DEFAULT
+    m_call(g, "dlsym");
+    alu_ri(g, 7, RAX, 0);
+    jcc_l(g, CC_E, done);
+    m_mov(g, 17, RAX);
+    mov_ri(g, RAX, g.own_words);
+    m_mov(g, MK0, RAX);
+    m_room(g, 32);
+    for (int i = 0; i < 3; i += 1) {
+        m_ldr(g, 0, MK0, 64 + 8 * i);
+        m_str(g, 0, 31, 8 * i);
+    }
+    for (int i = 0; i < 4; i += 1) {
+        m_ldr(g, 0, MK0, 88 + 8 * i);
+        a_word(g, 2655182848 | i);              // scvtf d<i>, x0, 8
+    }
+    for (int i = 0; i < 8; i += 1) { m_ldr(g, i, MK0, 8 * i); }
+    arm_code(g, "d63f0220");                    // blr x17
+    g.flags = FLAGS_NONE;
+    m_str(g, 0, MK0, 0);
+    for (int i = 0; i < 4; i += 1) {
+        a_word(g, 2656624640 | (i << 5));       // fcvtzs x0, d<i>, 8
+        m_str(g, 0, MK0, 88 + 8 * i);
+    }
+    m_room_back(g, 32);
+    a_number(g, RAX, 1);
+    bind(g, done);
 }
 
 void mac_ask(NGen g, int number, string name, bool small, int done) {
@@ -831,7 +1544,7 @@ List<int> mac_header(NGen g, MacPlan p, List<int> id) {
     m_segment(c, "__TEXT", MX_BASE, p.got, 0, p.got, 5, 1, 0);
     m_section(c, "__text", "__TEXT", MX_BASE + MX_PAGE, g.code.len(), MX_PAGE, 2, 2147484672);
     m_segment(c, "__DATA_CONST", MX_BASE + p.got, MX_PAGE, p.got, MX_PAGE, 3, 1, 16);           // read-only once dyld is done
-    m_section(c, "__got", "__DATA_CONST", MX_BASE + p.got, 8 * mac_words(MX_IMPORTS).len(), p.got, 3, 0);
+    m_section(c, "__got", "__DATA_CONST", MX_BASE + p.got, 8 * mac_imports(g).len(), p.got, 3, 0);
     m_segment(c, "__DATA", MX_BASE + p.data, p.link - p.data, p.data, p.link - p.data, 3, 1, 0);
     m_section(c, "__data", "__DATA", MX_BASE + p.data, g.data.len(), p.data, 3, 0);
     // An empty part by this name: dyld then takes no libraries from the environment, whatever else holds.
@@ -858,11 +1571,13 @@ List<int> mac_header(NGen g, MacPlan p, List<int> id) {
     m32(c, 27);                              // LC_UUID
     m32(c, 24);
     for (int i = 0; i < 16; i += 1) { c.push(id[i]); }
-    m32(c, 50);                              // LC_BUILD_VERSION: macOS 13 or later
+    int system = MX_SYSTEM;
+    if (g.actors) { system = MX_SYSTEM_ACTORS; }
+    m32(c, 50);                              // LC_BUILD_VERSION: this macOS or later
     m32(c, 24);
     m32(c, 1);
-    m32(c, 851968);
-    m32(c, 851968);
+    m32(c, system);
+    m32(c, system);
     m32(c, 0);
     m32(c, 2147483688);                      // LC_MAIN
     m32(c, 24);
@@ -958,7 +1673,7 @@ export void mac_seal(NGen g, int data_start) {
 // The list that tells dyld where the addresses are (LC_DYLD_CHAINED_FIXUPS): the functions of libSystem in the got,
 // and the program's own addresses in its data. When `data` is a copy of the data, the addresses in it are written.
 List<int> mac_fixups(NGen g, MacPlan p, List<int> data) {
-    List<string> names = mac_words(MX_IMPORTS);
+    List<string> names = mac_imports(g);
     List<int> places = mac_places(g);
     int pages = m_up(g.data.len(), MX_PAGE) / MX_PAGE;
     List<int> starts = new List<int>(pages, 65535);          // DYLD_CHAINED_PTR_START_NONE
@@ -1172,7 +1887,7 @@ export string? native_mac(Checker c, List<Node> decls, int rt_file, string map_p
         while (file.len() < MX_PAGE) { file.push(0); }
         for (int i = 0; i < g.code.len(); i += 1) { file.push(g.code[i]); }
         while (file.len() < p.got) { file.push(0); }
-        List<string> names = mac_words(MX_IMPORTS);
+        List<string> names = mac_imports(g);
         for (int i = 0; i < names.len(); i += 1) {
             int next = 2;
             if (i + 1 == names.len()) { next = 0; }

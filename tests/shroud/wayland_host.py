@@ -9,6 +9,10 @@ descriptor passing and real memfd shared memory. Scenarios:
               pointer enter/motion/button on the accent button clicks it once;
               activation becomes focus; close ends the program cleanly
   resize      a configure with a new size produces a frame of that size
+  sharp       a compositor that would like two pixels for each point gets them, and a
+              click, told in points, arrives where it should
+  rescale     another scale in the middle of a configure keeps the acknowledged size, and
+              a click without a movement still arrives where it should
   fd          an unexpected descriptor from the compositor fails closed
   malformed   a malformed frame from the compositor fails closed
   error       wl_display.error fails closed
@@ -66,6 +70,7 @@ class Compositor:
         self.attached = None
         self.frames = []
         self.size = (0, 0)
+        self.scale = 1
 
     def send(self, data, fds=()):
         if fds:
@@ -108,7 +113,7 @@ class Compositor:
         if i == "wl_display" and op == 1:
             self.iface[u(0)] = "wl_registry"
             name = b"wl_comp\xffsitor" if self.scenario == "badname" else b"wl_compositor"
-            for n, (iface, ver) in enumerate([(name, 4), (b"wl_shm", 1), (b"xdg_wm_base", 2), (b"wl_seat", 7), (b"wl_output", 3)], 1):
+            for n, (iface, ver) in enumerate([(name, 6 if self.scenario in ("sharp", "rescale") else 4), (b"wl_shm", 1), (b"xdg_wm_base", 2), (b"wl_seat", 7), (b"wl_output", 3)], 1):
                 self.send(msg(u(0), 0, struct.pack("<I", n) + wstr(iface) + struct.pack("<I", ver)))
         elif i == "wl_display" and op == 0:
             self.send(msg(u(0), 0, struct.pack("<I", 1)) + msg(1, 1, struct.pack("<I", u(0))))
@@ -122,6 +127,8 @@ class Compositor:
         elif i == "wl_compositor" and op == 0:
             self.iface[u(0)] = "wl_surface"
             self.surface = u(0)
+            if self.scenario in ("sharp", "rescale"):
+                self.send(msg(u(0), 2, struct.pack("<i", 2)) + msg(u(0), 3, struct.pack("<I", 0)))   # preferred_buffer_scale, _transform
         elif i == "xdg_wm_base" and op == 2:
             self.iface[u(0)] = "xdg_surface"
             self.xdg_surface = u(0)
@@ -141,6 +148,8 @@ class Compositor:
             self.iface[u(0)] = "wl_buffer"
         elif i == "wl_surface" and op == 1:
             self.attached = u(0)
+        elif i == "wl_surface" and op == 8:
+            self.scale = u(0)
         elif i == "wl_surface" and op == 6:
             if self.attached is None:
                 if not self.frames and self.size == (0, 0):
@@ -214,10 +223,10 @@ def script(comp, scenario):
         if scenario == "badname":
             return
         raise AssertionError(f"{scenario}: no frame was presented")
-    if scenario == "click":
+    if scenario in ("click", "sharp"):
         at = find_accent(comp.frames[-1])
         assert at, "the Click me button is not in the frame"
-        x, y = at
+        x, y = at[0] // comp.scale, at[1] // comp.scale
         comp.send(msg(comp.pointer, 0, struct.pack("<II", comp.next_serial(), comp.surface) + fixed(x - 30) + fixed(y)))
         comp.send(msg(comp.pointer, 2, struct.pack("<I", 1) + fixed(x) + fixed(y)))
         comp.send(msg(comp.pointer, 3, struct.pack("<IIII", comp.next_serial(), 2, 272, 1)))
@@ -227,6 +236,18 @@ def script(comp, scenario):
         comp.configure(0, 0, active=False)   # deactivation: focus lost
         wait_for(comp, lambda: False, 0.5)
         comp.send(msg(comp.toplevel, 1))     # close
+    elif scenario == "rescale":
+        x, y = find_accent(comp.frames[-1])
+        comp.send(msg(comp.pointer, 0, struct.pack("<II", comp.next_serial(), comp.surface) + fixed(x // 2) + fixed(y // 2)))
+        # Another scale, in the middle of a configure: the new size does not count before it is acknowledged.
+        comp.send(msg(comp.toplevel, 0, struct.pack("<iiI", 700, 500, 0)) + msg(comp.surface, 2, struct.pack("<i", 1)))
+        assert wait_for(comp, lambda: comp.scale == 1 and comp.frames[-1][0] < 1280), "no frame of the new scale"
+        assert comp.frames[-1][:2] == (640, 480), f"a frame of a size that was not acknowledged: {comp.frames[-1][:2]}"
+        for state in (1, 0):                 # a press, where the pointer already was
+            comp.send(msg(comp.pointer, 3, struct.pack("<IIII", comp.next_serial(), 2, 272, state)))
+        comp.send(msg(comp.xdg_surface, 0, struct.pack("<I", comp.next_serial())))
+        assert wait_for(comp, lambda: comp.frames[-1][:2] == (700, 500)), "no frame of the new size"
+        comp.send(msg(comp.toplevel, 1))
     elif scenario == "resize":
         comp.configure(500, 300)
         wait_for(comp, lambda: comp.frames[-1][0] == 500)
@@ -248,6 +269,8 @@ def script(comp, scenario):
 EXPECT = {
     "click":     (0, "clicks 1"),
     "resize":    (0, "frames "),
+    "sharp":     (0, "clicks 1"),
+    "rescale":   (0, "clicks 1"),
     "fd":        (1, "protocol_violation"),
     "malformed": (1, "malformed frame"),
     "error":     (1, "protocol error 2"),
@@ -310,6 +333,8 @@ def check_scenarios(exe, label):
             w, h, px = comp.frames[0]
             if (w, h) != (640, 480) or px[0] != 0xFFF3F3F3:
                 sys.exit(f"wayland host ({label}) click: first frame {w}x{h}, top-left {px[0]:08x}")
+        if scenario == "sharp" and (comp.scale, comp.frames[0][:2]) != (2, (1280, 960)):
+            sys.exit(f"wayland host ({label}) sharp: scale {comp.scale}, first frame {comp.frames[0][:2]}")
 
 
 def main():
@@ -336,7 +361,7 @@ def main():
         print(r.stdout.strip())
         exe = build(capstanc, cc, cflags, tmp)
         check_scenarios(exe, "C backend")
-        summary = (f"wayland host: {len(EXPECT)} scripted-compositor scenarios (frame in wl_shm, pointer click, focus, resize, close; "
+        summary = (f"wayland host: {len(EXPECT)} scripted-compositor scenarios (frame in wl_shm, pointer click, focus, resize, a dense screen, close; "
                    "unexpected descriptor, malformed frame, display error, bad interface name and hang-up all fail closed)")
         # The native backend is checked only from the normal run: sanitizer flags do not apply to it.
         if not any(f.startswith("-fsanitize") for f in cflags):

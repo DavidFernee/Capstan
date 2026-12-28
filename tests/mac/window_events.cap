@@ -1,0 +1,20 @@
+// Built with lib/shroud by tests/mac/window.py: a window of 200 by 100, and each event that it gets, as numbers.
+void told(Event e) { println($"{e.kind} {e.x} {e.y} {e.delta}"); }
+
+int main() {
+    if (let conn = host_display()) { if (let shm = host_shm(1048576)) { if (let clock = host_clock()) {
+        WaylandWindow w = wayland_window(conn, shm, clock);
+        if (!wayland_open(w, "events", "dev.capstan.events", 200, 100)) { return 1; }
+        Pixmap red = new_pixmap(200, 100);
+        for (int i = 0; i < red.px.len(); i += 1) { red.px[i] = 4294901760; }
+        if (!wayland_present(w, red)) { return 2; }
+        while (!w.closed && w.error == 0) {
+            List<Event> events = wayland_poll(w, 100);
+            for (int i = 0; i < events.len(); i += 1) { told(events[i]); }
+        }
+        if (w.error != 0) { return 3; }
+        wayland_close(w);
+        return 0;
+    } } }
+    return 4;
+}

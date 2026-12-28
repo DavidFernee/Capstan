@@ -489,9 +489,9 @@ string program_file_name(int at) {
     return "";
 }
 
-// A Mac's part of the native runtime, lib/native/rt_mac.cap, is read as the end of lib/native/rt.cap. It declares some
-// of that file's functions again, in Apple's way, and a program for a Mac gets those: the last of each name. Nothing
-// else can replace a function: `part` is that one file.
+// A Mac's part of the native runtime, lib/native/rt_mac.cap and rt_mac_window.cap, is read as the end of
+// lib/native/rt.cap. It declares some of that file's functions again, in Apple's way, and a program for a Mac gets
+// those: the last of each name. Nothing else can replace a function: `part` is those files.
 List<Node> without_replaced(List<Node> part) {
     Map<int> last = new Map<int>();
     for (int i = 0; i < part.len(); i += 1) { if (part[i].k == N_FN) { last.set(part[i].s, i); } }
@@ -637,6 +637,11 @@ export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Sour
                 } else {
                     report(ctx, index, 0, true, "", "cannot read rt_mac.cap, which a program for a Mac needs beside this file");
                 }
+                if (let window = read_source(source_beside(here, "rt_mac_window.cap"), file_limit)) {
+                    src = src + window;
+                } else {
+                    report(ctx, index, 0, true, "", "cannot read rt_mac_window.cap, which a program for a Mac needs beside this file");
+                }
             }
             budget.source_bytes += src.len();
             ctx.sources.push(src);
@@ -729,8 +734,7 @@ export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Sour
     c.privileged_named = named_privileges;
     c.net_ipv4 = net_ipv4;
     c.share = share;
-    bool on_arm = arm || mac;
-    if (cmd == "native" && (kernel || on_arm || program_name != "")) { refuse_actors(ctx, decls, on_arm); }
+    if (cmd == "native" && (kernel || arm || program_name != "")) { refuse_actors(ctx, decls, arm); }
     check_program(c, decls, cmd == "build" || (cmd == "native" && !tests));
     print_diags(ctx);
     int errors = error_count(ctx);

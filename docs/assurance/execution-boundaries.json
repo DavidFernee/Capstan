@@ -4,11 +4,11 @@
   "production_path": [
     {
       "path": "compiler/main.cap",
-      "sha256": "43bdaf79aa10371dee74964a5018cae9faba6c194ecc940d6339461f565f78ae"
+      "sha256": "529e7b28035b18a2a73b509dc53bce28ab0313f0cc933bd3b137452e6c906b8a"
     },
     {
       "path": "compiler/checker.cap",
-      "sha256": "740819b8f97a72f1fb60ca3ac65685699ab06342919cfd04ef7330ac101fcbbc"
+      "sha256": "e4f70954a7576ce51bfeb8a79f3888a33d1cffa5d9e5b0aa3e8177b839079a29"
     },
     {
       "path": "compiler/codegen.cap",
@@ -28,11 +28,11 @@
     },
     {
       "path": "compiler/native.cap",
-      "sha256": "8be8ac7746929a9e8279278a85ca3aa887ac263b4ee1591c463abc0e1ce6ced7"
+      "sha256": "9b78ab2a387dc944ac9b79801edfc4db9655957d2188ccdd990c53d5fa728e59"
     },
     {
       "path": "lib/native/rt.cap",
-      "sha256": "e80f610caaca4eec4345291b1def59be41698c58dff8d3addfda0598ce145bac"
+      "sha256": "8da218da62b74531d424929b6aa28cb20df0ad6c00095f88607c91d656928c96"
     },
     {
       "path": "Makefile",
@@ -80,7 +80,7 @@
       "artifacts": [
         {
           "path": "compiler/checker.cap",
-          "sha256": "740819b8f97a72f1fb60ca3ac65685699ab06342919cfd04ef7330ac101fcbbc"
+          "sha256": "e4f70954a7576ce51bfeb8a79f3888a33d1cffa5d9e5b0aa3e8177b839079a29"
         },
         {
           "path": "docs/assurance/C-FREE-TYPE-SAFETY.md",
@@ -286,11 +286,11 @@
       "artifacts": [
         {
           "path": "compiler/native.cap",
-          "sha256": "8be8ac7746929a9e8279278a85ca3aa887ac263b4ee1591c463abc0e1ce6ced7"
+          "sha256": "9b78ab2a387dc944ac9b79801edfc4db9655957d2188ccdd990c53d5fa728e59"
         },
         {
           "path": "compiler/native_arm.cap",
-          "sha256": "a169ddeddbac7db1f34097624481e46073c6f306deb488b3f95ea8113b16b079"
+          "sha256": "20d3bbab093beb309a696079cf6dd236d63fc2cc7e4c9b31a709930c216404af"
         },
         {
           "path": "compiler/native_schooner_arm.cap",
@@ -302,11 +302,11 @@
         },
         {
           "path": "lib/native/rt.cap",
-          "sha256": "e80f610caaca4eec4345291b1def59be41698c58dff8d3addfda0598ce145bac"
+          "sha256": "8da218da62b74531d424929b6aa28cb20df0ad6c00095f88607c91d656928c96"
         },
         {
           "path": "docs/NATIVE-BACKEND.md",
-          "sha256": "0c27455510c6f433a78fb94db7a4d45bd42bffba63c5888f7bd5018c3d316eaa"
+          "sha256": "eab935d5ae67b7fce6e2baf203153d38fc96b824643609780451be38abd2c744"
         },
         {
           "path": "tests/native/features.cap",
@@ -370,7 +370,7 @@
         "Evidence is differential testing against the C backend (conformance programs, run-time checks, the compiler itself and its native fixpoint), not a proof of semantic correspondence. Within the CCAM scalar subset it is also tested against the CCAM evaluator on random programs (tests/native/ccam_fuzz.py).",
         "The precise collector (lib/native/rt.cap) is evidenced by differential stress testing (collection at every allocation, with freed blocks quarantined by CAPSTAN_GC_VERIFY so that a missed root is reported) and bounded-heap runs, not by a proof of root completeness or of its allocator and sweep invariants; its frame and safepoint maps are emitted by the same backend it trusts. Its raw memory accesses are confined to named functions that check each address against its region at run time, so a collector bug stops the program instead of corrupting memory (tests/native/checked_collector.py, which plants collector bugs); that is a run-time containment, not a proof that the checks never fire, and reads of the compiler's tables are checked against a lower bound only.",
         "The machine-code routines emitted by compiler/native.cap are part of the trusted computing base and have had no independent review. tools/native_check.cap independently validates each executable's image (segment permissions, layout, entry) and collector metadata tables, but not that the recorded roots are complete.",
-        "Programs with actors run on several threads. That the threads share nothing outside the lock on the actor runtime, and that x86-64 orders memory accesses as docs/NATIVE-BACKEND.md \"Actors\" relies on, is tested (tests/native/actors.py, tests/native/litmus.py), not proved.",
+        "Programs with actors run on several threads. That the threads share nothing outside the lock on the actor runtime, and that x86-64, and an ARM processor in a Mac, order memory accesses as docs/NATIVE-BACKEND.md \"Actors\" relies on, is tested (tests/native/actors.py, tests/native/litmus.py; tests/mac/actors.py, tests/mac/litmus.py), not proved. The two for a Mac run in an emulator, which cannot show the order of a real ARM processor.",
         "x86-64 Linux only; no macOS or Windows target. For Schooner alone it also writes 64-bit ARM code (compiler/native_arm.cap), evidenced by running programs on an emulated board beside their x86-64 builds (tests/helm/arm.py), not by a proof or on a real processor.",
         "The cryptographic builtins reuse lib/crypto.cap under an rt_c_ prefix; equality with lib/crypto.cap is tested, not structurally enforced. Constant-time comparison is by construction in the source, not verified at the machine-code level.",
         "The machine code that keeps Schooner's programs apart (compiler/native_schooner.cap and compiler/native_schooner_arm.cap: entering and leaving user mode, the interrupt gates, the timer, and a program's start) is trusted, hand-encoded and has had no independent review. It is evidenced by hostile programs on emulated processors (tests/helm/isolation.py), not on a real one, and tools/native_check.cap does not cover it."
@@ -406,7 +406,7 @@
         },
         {
           "path": "docs/SHROUD-LINUX-HOST.md",
-          "sha256": "ce0746718d567ef0ceb378ff5563efa76613e641f8fe28dd381bcff8713a785d"
+          "sha256": "25e202606f01fa8914c441ab26e79f0823bf54474e514e6267e028391e31200a"
         }
       ],
       "open": [
@@ -441,7 +441,7 @@
         },
         {
           "path": "compiler/native.cap",
-          "sha256": "8be8ac7746929a9e8279278a85ca3aa887ac263b4ee1591c463abc0e1ce6ced7"
+          "sha256": "9b78ab2a387dc944ac9b79801edfc4db9655957d2188ccdd990c53d5fa728e59"
         }
       ],
       "open": [

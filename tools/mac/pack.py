@@ -48,7 +48,7 @@ def main():
             add("libexec/" + name, tmp + "/" + name, 0o755)
     add("bin/capstan", "tools/mac/capstan.zsh", 0o755)
     add("bin/capstan-launch", "bin/capstan-launch.zsh", 0o755)
-    for name in ["lib/native/rt.cap", "lib/native/rt_mac.cap", "LICENSE", "NOTICE"] + ["lib/std/" + f for f in sorted(os.listdir("lib/std")) if f.endswith(".cap")]:
+    for name in ["lib/native/rt.cap", "lib/native/rt_mac.cap", "lib/native/rt_mac_window.cap", "LICENSE", "NOTICE"] + ["lib/std/" + f for f in sorted(os.listdir("lib/std")) if f.endswith(".cap")]:
         add(name, name)
     # what install.zsh knows an installed Capstan by
     files["capstan-pack"] = ("".join("%s  %s\n" % (hashlib.sha256(files[n][0]).hexdigest(), n) for n in sorted(files)).encode(), 0o644)

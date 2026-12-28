@@ -111,7 +111,7 @@ const int ND_ACTING = 5096;                // the record of the actor whose hand
 // Each thread of a program with actors has its own copy of all these words (words_base). These describe it:
 const int ND_SELF = 5104;                  // the copy's own address
 const int ND_WORKER = 5112;                // the record of the worker that runs on it
-const int ND_TID = 5120;                   // nonzero until the thread has ended: the kernel clears it
+export const int ND_TID = 5120;            // nonzero until the thread has ended: the kernel clears it
 const int ND_NATURAL = 5128;               // rt.cap RT_D_NATURAL: what ND_TRIGGER would be without ND_QUOTA
 const int ND_ROOT = 5136;                  // the one reference that keeps an actor's fields
 const int ND_HELD = 5144;                  // the streams it has given the runtime
@@ -233,6 +233,7 @@ export struct NGen {
     int within_end;          // the label after that body
     bool actors;             // the actor runtime is part of the program (nx_needs_actors)
     bool steps;              // the program declares an actor: its functions charge steps (nx_step)
+    bool windows;            // a program for a Mac that asks for host_display(): it has rt_mac_window.cap
 }
 
 // ---- bytes -------------------------------------------------------------------
@@ -536,6 +537,10 @@ export void imul_rr(NGen g, int dst, int src) {
 // lock cmpxchg [base], src: if the word is rax it becomes src; rax becomes the word that was there.
 // These three address memory without a displacement, so base must not be rsp, rbp, r12 or r13.
 void lock_cmpxchg(NGen g, int base, int src) {
+    if (g.arm) {
+        arm_cas_at(g, base, src);
+        return;
+    }
     nb(g, 240);
     rex(g, 1, src, 0, base);
     nb(g, 15);
@@ -545,6 +550,10 @@ void lock_cmpxchg(NGen g, int base, int src) {
 
 // lock xadd [base], src: the word becomes the sum, src the word that was there.
 void lock_xadd(NGen g, int base, int src) {
+    if (g.arm) {
+        arm_add_at(g, base, src);
+        return;
+    }
     nb(g, 240);
     rex(g, 1, src, 0, base);
     nb(g, 15);
@@ -554,6 +563,10 @@ void lock_xadd(NGen g, int base, int src) {
 
 // xchg [base], src: the processor locks this one without a prefix.
 void xchg_mr(NGen g, int base, int src) {
+    if (g.arm) {
+        arm_swap_at(g, base, src);
+        return;
+    }
     rex(g, 1, src, 0, base);
     nb(g, 135);
     modrm(g, 0, src, base);
@@ -563,10 +576,14 @@ void xchg_mr(NGen g, int base, int src) {
 export void shared_base(NGen g, int reg) { mov_ri(g, reg, g.data_base); }
 
 // reg = the address of the fixed words that this thread uses: one place, or in a program with actors
-// the thread's own copy, which begins at fs:[0] (emit_start, rt_actor_thread).
+// the thread's own copy, which begins at fs:[0], or on a Mac at x26 (emit_start, rt_actor_thread).
 export void words_base(NGen g, int reg) {
     if (!g.actors) {
         mov_ri(g, reg, g.data_base);
+        return;
+    }
+    if (g.arm) {
+        arm_words(g, reg);
         return;
     }
     nb(g, 100);                                 // mov reg, fs:[ND_SELF]
@@ -578,6 +595,10 @@ export void words_base(NGen g, int reg) {
 }
 
 void mfence(NGen g) {
+    if (g.arm) {
+        arm_fence(g);
+        return;
+    }
     nb(g, 15);
     nb(g, 174);
     nb(g, 240);
@@ -1514,6 +1535,7 @@ void emit_out_lock(NGen g) {
     mov_ri(g, RAX, 0);
     mov_ri(g, RCX, 1);
     lock_cmpxchg(g, RDI, RCX);
+    if (g.arm) { op_rr(g, 133, RAX, RAX); }     // it was 0; x86-64's instruction says so itself
     jcc_l(g, CC_E, have);
     bind(g, wait);
     mov_ri(g, RAX, 2);
@@ -1566,6 +1588,7 @@ void emit_out_lock(NGen g) {
     words_base(g, RCX);
     mov_ri(g, RAX, 0);
     lock_cmpxchg(g, RDI, RCX);
+    if (g.arm) { op_rr(g, 133, RAX, RAX); }     // it was 0; x86-64's instruction says so itself
     jcc_l(g, CC_E, first);
     op_rr(g, 57, RAX, RCX);
     jcc_l(g, CC_E, first);
@@ -1722,6 +1745,12 @@ void emit_output(NGen g) {
 // rt_actor_thread(words, top): a new thread with these fixed words and this end of its stack. It runs
 // rt_actor_worker_main and ends; ND_TID of its words is nonzero until then. The new thread's id, or -errno.
 void emit_actor_thread(NGen g) {
+    if (g.mac) {
+        load(g, RDI, RBP, arg_disp(0, 2));
+        mov_ri(g, RAX, MAC_THREAD);
+        syscall_i(g);
+        return;
+    }
     int parent = new_label(g);
     // CLONE_VM | FS | FILES | SIGHAND | THREAD | SYSVSEM | SETTLS | PARENT_SETTID | CHILD_CLEARTID
     mov_ri(g, RDI, 4001536);
@@ -2574,7 +2603,7 @@ void emit_intrinsic(NGen g, string name) {
         rep_movsb(g);                           // heap-copy: fresh (into a message on its way, in no heap, or a new block)
     } else if (name == "rt_actor_stdin_fill") {
         call_l(g, rt_label(g, "stdin_fill"));
-        mov_ri(g, RDX, NX_DATA_BASE);
+        shared_base(g, RDX);
         load(g, RAX, RDX, ND_INLEN);
     } else if (name == "rt_actor_guard") {
         // mprotect(a, n, PROT_NONE)
@@ -2594,8 +2623,10 @@ void emit_intrinsic(NGen g, string name) {
         load(g, RDI, RBP, arg_disp(0, 2));
         load(g, RSI, RBP, arg_disp(1, 2));
         mov_ri(g, RDX, 8);
-        mov_ri(g, RAX, 0);
-        if (name == "rt_actor_wake_write") { mov_ri(g, RAX, 1); }
+        int number = 0;
+        if (name == "rt_actor_wake_write") { number = 1; }
+        if (g.mac) { number += MAC_WAKE_READ; }
+        mov_ri(g, RAX, number);
         syscall_i(g);
     } else if (name == "rt_actor_cores") {
         // sched_getaffinity(0, 128, a): how many bytes it wrote.
@@ -3337,7 +3368,9 @@ export bool can_inline(NGen g, string name) {
     if (let n = g.small.get(name)) { return n > 0; }
     g.small.set(name, 0);                       // while it is measured: a function that leads back to itself is not small
     if (let f = g.c.fns.get(name)) {
-        if (f.k != N_FN || f.s2 != "" || f.kids.len() <= f.n || is_intrinsic(name) || is_mac_intrinsic(name)) { return false; }
+        // Of some the body is only a declaration, and their code is written elsewhere.
+        if (f.k != N_FN || f.s2 != "" || f.kids.len() <= f.n || is_intrinsic(name) || is_mac_intrinsic(name)
+            || nx_omitted(g, f) || is_runtime(f)) { return false; }
         if (!plain_type(ty_of(f))) { return false; }
         for (int i = 0; i < f.n; i += 1) { if (!plain_type(ty_of(f.kids[i]))) { return false; } }
         int nodes = small_nodes(g, f.kids[f.n]);
@@ -3410,6 +3443,7 @@ void nx_inline(NGen g, Node e, Node f) {
     Node body = f.kids[f.n];
     int last = body.kids.len() - 1;
     open_scope(g);
+    if (g.steps && f.file != g.rt_file) { nx_step(g, loc_of(f)); }      // as at the start of the function itself
     for (int i = 0; i <= last; i += 1) {
         Node s = body.kids[i];
         if (i == last && s.k == N_RETURN && s.kids.len() > 0) { gen_coerced(g, s.kids[0], g.ret); } else { nx_stmt(g, s); }
@@ -3426,10 +3460,6 @@ void nx_inline(NGen g, Node e, Node f) {
 
 void nx_call(NGen g, Node e) {
     string f = e.s;
-    if (g.mac && mac_lacks(f)) {
-        unsupported(g, e, f + "() on macOS");
-        return;
-    }
     string sb = seachest_builtin_fn(f);
     // The checker refuses a declaration named like a builtin (CWE-694, #800), so the second
     // test never fails; it stays as defence in depth.
@@ -3632,10 +3662,6 @@ bool nx_is_view(string f) {
 // (nx_call refuses any other caller). The bytes are those of lib/hol/x64atomic.cap: the address in
 // rdx, the operand in rcx. The result is the word that was there.
 void nx_atomic(NGen g, Node e, string f) {
-    if (g.arm && f != "rt_atomic_cas" && f != "rt_atomic_swap") {
-        unsupported(g, e, "this operation on memory that threads share");      // only actors use it, and there are none (refuse_actors)
-        return;
-    }
     if (f == "rt_atomic_fence") {
         mfence(g);
         return;
@@ -3649,10 +3675,10 @@ void nx_atomic(NGen g, Node e, string f) {
     if (f == "rt_atomic_cas") { tpop(g, RAX); }
     tpop(g, RDX);
     if (f == "rt_atomic_cas") {
-        if (g.arm) { arm_cas(g); } else { lock_cmpxchg(g, RDX, RCX); }
+        lock_cmpxchg(g, RDX, RCX);
         return;
     }
-    if (f == "rt_atomic_add") { lock_xadd(g, RDX, RCX); } else if (g.arm) { arm_swap(g); } else { xchg_mr(g, RDX, RCX); }
+    if (f == "rt_atomic_add") { lock_xadd(g, RDX, RCX); } else { xchg_mr(g, RDX, RCX); }
     mov_rr(g, RAX, RCX);
 }
 
@@ -4864,6 +4890,8 @@ void emit_start(NGen g, List<Node> decls, Map<int> types) {
     if (g.actors) {
         // This thread's copy of the words is the first one: fs = NX_DATA_BASE.
         store(g, RDX, ND_SELF, RDX);
+    }
+    if (g.actors && g.arm) { arm_set_words(g, RDX); } else if (g.actors) {
         mov_rr(g, RSI, RDX);
         mov_ri(g, RDI, 4098);                   // ARCH_SET_FS
         mov_ri(g, RAX, 158);                    // arch_prctl
@@ -5103,10 +5131,11 @@ void emit_start(NGen g, List<Node> decls, Map<int> types) {
     if (g.actors) {
         // Code that runs before any actor does is not limited.
         mov_ri(g, RAX, 9223372036854775807);
-        mov_ri(g, RDX, NX_DATA_BASE);
+        shared_base(g, RDX);
         store(g, RDX, ND_STEPS, RAX);
     }
     call_l(g, rt_label(g, "init_globals"));
+    if (g.windows) { call_l(g, fn_label(g, "rt_win_main")); }
     if (emit_mac_tests(g, decls)) { return; }
     if (g.steps) { nx_start_actors(g, types); } else { call_l(g, fn_label(g, "main")); }
     bool int_main = false;
@@ -5368,6 +5397,7 @@ export bool nx_omitted(NGen g, Node d) {
     if (d.k != N_FN || d.file != g.rt_file) { return false; }
     if (nx_is_atomic(d.s) || nx_is_view(d.s) || d.s == "rt_actor_host_desc" || d.s == "rt_actor_refs_desc" || d.s == "rt_actor_call") { return true; }
     if (d.s.len() > 9 && d.s.slice(0, 9) == "rt_actor_") { return !g.actors; }
+    if (g.mac && !g.windows && mac_only_windows(d.s)) { return true; }
     return !g.c.net_ipv4 && d.s.len() > 8 && d.s.slice(0, 8) == "rt_net4_";
 }
 
@@ -5416,9 +5446,9 @@ export NGen? native_link(Checker c, List<Node> decls, int rt_file, string map_pa
         program: false, rel_code: new List<int>(), rel_data: new List<int>(), own_words: 0,
         arm: arm, flags: FLAGS_NONE, joined: 0, called: new List<bool>(), mac: false,
         keep: new Map<int>(), kept_at: new List<int>(), kept_ref: new List<bool>(), put_away: new List<int>(),
-        small: new Map<int>(), within: "", within_end: 0, actors: false, steps: has_actors(decls)};
+        small: new Map<int>(), within: "", within_end: 0, actors: false, steps: has_actors(decls), windows: false};
     g.actors = nx_needs_actors(g, decls);
-    if (layout > 2) { mac_layout(g, layout); } else if (layout > 0) { moving_layout(g, layout); }
+    if (layout > 2) { mac_layout(g, layout, decls); } else if (layout > 0) { moving_layout(g, layout); }
     // Fixed words, then the 256 one-byte strings.
     for (int i = 0; i < ND_CHARS; i += 1) { db(g, 0); }
     for (int ch = 0; ch < 256; ch += 1) {
@@ -5463,6 +5493,7 @@ export NGen? native_link(Checker c, List<Node> decls, int rt_file, string map_pa
     // Everything after the constant slots is fixed at build time (literals, frame and
     // safepoint descriptors, the collector's tables), so the seal covers it all.
     if (g.program) { place_own_words(g); }
+    if (g.windows) { mac_window_room(g); }
     d_align8(g);
     int sealed_data_start = g.data.len();
     // Any Seachest function or constant: a Seachest file holding only constants still needs
@@ -5889,10 +5920,14 @@ NxActors nx_actor_tables(NGen g, List<Node> decls) {
 void nx_step(NGen g, int loc) {
     int left = new_label(g);
     words_base(g, R11);
-    rex(g, 1, 5, 0, R11);                       // sub qword [r11 + ND_STEPS], 1
-    nb(g, 131);
-    mem(g, 5, R11, ND_STEPS);
-    nb(g, 1);
+    if (g.arm) {
+        arm_count_down(g, R11, ND_STEPS);
+    } else {
+        rex(g, 1, 5, 0, R11);                   // sub qword [r11 + ND_STEPS], 1
+        nb(g, 131);
+        mem(g, 5, R11, ND_STEPS);
+        nb(g, 1);
+    }
     jcc_l(g, CC_GE, left);
     panic_with(g, "a handler ran for more steps than its actor allows", "CWE-834", loc, 0);
     bind(g, left);
