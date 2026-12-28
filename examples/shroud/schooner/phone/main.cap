@@ -1,0 +1,59 @@
+// Draws the four phone screens.   phone OUT FONTS WHICH
+
+const int STRIP_H = 211;
+
+Font? face_of(Directory d, string name) {
+    if (let p = validate_name(name + "-Latin.ttf")) {
+        if (let b = dir_read(d, p, 262144)) { return font_load(b); }
+    }
+    return none;
+}
+
+bool put_bands(Directory out, string name, Pixmap pm) {
+    for (int k = 0; k * STRIP_H < PH; k += 1) {
+        Pixmap strip = new_pixmap(PW * DOTS, STRIP_H * DOTS);
+        int start = k * STRIP_H * DOTS * PW * DOTS;
+        for (int i = 0; i < strip.px.len(); i += 1) { strip.px[i] = pm.px[start + i]; }
+        if (let p = validate_name($"{name}-{k}.png")) { if (!png_write(out, p, strip)) { return false; } }
+    }
+    return true;
+}
+
+// An afternoon, made by the rules themselves: four calls that stayed quiet and a notice that rang.
+Phone afternoon(int now) {
+    List<Party> l = new List<Party>();
+    l.push(new Party{name: "Sam Rivers", number: "0491570156", organization: false, accepted: true, chosen: false});
+    l.push(new Party{name: "Harbour Bank", number: "1800975707", organization: true, accepted: true, chosen: false});
+    Phone h = new_phone(l);
+    h.line_call(taint("0491570157"), now - 4 * HOUR);
+    h.line_call(taint(""), now - HOUR);
+    h.line_call(taint("0491570156"), now - 1500);
+    h.line_call(taint("1800975707"), now - 1320);
+    return h;
+}
+
+int main() {
+    List<Tainted> a = args(3, 4096, 8192);
+    List<string> names = new List<string>();
+    names.push("Figtree-Medium"); names.push("Figtree-Bold"); names.push("Newsreader-Text"); names.push("Newsreader-Display");
+    names.push("Spectral-Italic"); names.push("BarlowSemiCondensed-Medium"); names.push("BarlowSemiCondensed-SemiBold");
+    List<Font> fonts = new List<Font>();
+    if (let d = host_arg_directory(1, "read")) {
+        for (int i = 0; i < names.len(); i += 1) { if (let f = face_of(d, names[i])) { fonts.push(f); } }
+    }
+    if (fonts.len() != FONT_COUNT || a.len() != 3) { println("phone OUT FONTS WHICH: could not load the fonts"); return 1; }
+    int now = 1000000; Phone state = afternoon(now);
+    if (state.quiet.len() != 4 || state.notice(1, true, 1, now, now + 120, now) != RING_PROVED) { println("the rules don't match the pictures"); return 1; }
+    if (let out = host_arg_directory(0, "write,create")) {
+        Pixmap pm = new_pixmap(PW * DOTS, PH * DOTS); pm.clear(0xFF000000);
+        Handset h = new Handset{p: new Pen{cv: new_canvas(pm), fonts: fonts}, phone: state, now: now};
+        string name = "";
+        if (a[2] == "notice") { name = "notice"; screen_notice(h); }
+        if (a[2] == "calls") { name = "calls"; screen_calls(h); }
+        if (a[2] == "who") { name = "who"; screen_who(h); }
+        if (a[2] == "anyone") { name = "anyone"; screen_anyone(h); }
+        if (name == "") { println("no such screen"); return 1; }
+        if (put_bands(out, name, pm)) { return 0; }
+    }
+    println("could not write the picture"); return 1;
+}

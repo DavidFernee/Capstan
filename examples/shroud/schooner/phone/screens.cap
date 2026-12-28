@@ -1,0 +1,182 @@
+// Four phone screens for trusted calls, 390 by 844 points, drawn from the state calls.cap holds.
+// Stills: nothing here can be pressed. Every person, organization and number is invented; the numbers are ones the
+// ACMA keeps for fiction.
+
+export const int PW = 390;
+export const int PH = 844;
+const int DARK = 0xFF081820;
+const int LANTERN_ = 0xFFF2C878;
+const int PALE_ = 0xFFC9D8D6;
+const int INK = 0xFF10303C;
+const int SOFT = 0xFF48616B;
+const int LINE = 0xFFD9E1DF;
+const int PAPER = 0xFFFFFFFF;
+const int WASH = 0xFFF1F5F3;
+const int SAFE = 0xFF1E7F55;               // the shield's green: proved callers only
+const int SAFE_WASH = 0xFFE3F2EA;
+const int WARN = 0xFF9A4212;
+
+export struct Handset {
+    Pen p;
+    Phone phone;
+    int now;
+}
+
+// The system's own band. Programs can't draw here, so the shield can't be copied into it.
+void band(Pen p, string clock) {
+    p.area(0, 0, PW, 56, DARK);
+    p.area_t(0, 550, PW * 10, 10, LANTERN_);
+    p.say(clock, 24, 36, SANS_BOLD, 160, PAPER, AT_LEFT);
+    shield(p, 153, 21, 18, 0xFF5FD39A, DARK);
+    p.say("Proved only", 176, 36, SANS, 140, PALE_, AT_LEFT);
+    p.outline(338, 24, 26, 13, 4, 13, PALE_); p.area(341, 27, 16, 7, PALE_); p.area(365, 28, 2, 5, PALE_);
+}
+
+void shield(Pen p, int x, int y, int s, int color, int tick) {
+    p.fill(shape("M 120 16 Q 160 46 212 50 Q 220 162 120 226 Q 20 162 28 50 Q 80 46 120 16 Z", x * 10, y * 10, s * 1000 / 240), color);
+    int u = s * 10;
+    p.line(x * 10 + u * 78 / 240, y * 10 + u * 122 / 240, x * 10 + u * 108 / 240, y * 10 + u * 154 / 240, int_max(14, u / 11), tick);
+    p.line(x * 10 + u * 108 / 240, y * 10 + u * 154 / 240, x * 10 + u * 166 / 240, y * 10 + u * 86 / 240, int_max(14, u / 11), tick);
+}
+
+// A finger's ridges, for what needs a finger or a face.
+void finger(Pen p, int x, int y, int color) {
+    for (int i = 0; i < 4; i += 1) {
+        int r = 60 + i * 55;
+        for (int a = 180 - i * 6; a < 360 + i * 6; a += 12) {
+            p.line(x * 10 + r * cos_deg(a) / 4096, y * 10 + r * sin_deg(a) / 4096, x * 10 + r * cos_deg(a + 12) / 4096, y * 10 + r * sin_deg(a + 12) / 4096, 22, color);
+        }
+        int foot = 200 - i * 30;
+        p.line(x * 10 - r, y * 10, x * 10 - r - 6, y * 10 + foot, 22, color);
+        p.line(x * 10 + r, y * 10, x * 10 + r + 4, y * 10 + foot, 22, color);
+    }
+    p.line(x * 10, y * 10, x * 10, y * 10 + 200, 22, color);
+}
+
+void wide_button(Pen p, int x, int y, int w, string words, int fill, int ink) {
+    p.rounded(x, y, w, 52, 14, fill);
+    p.say(words, x + w / 2, y + 32, SANS_BOLD, 165, ink, AT_MIDDLE);
+}
+
+void face(Pen p, string letters, int x, int y, int r, int color) {
+    p.disc(x * 10, y * 10, r * 10, color);
+    p.say(letters, x, y + r * 36 / 100, SANS_BOLD, r * 95 / 10, PAPER, AT_MIDDLE);
+}
+
+void sea_behind(Pen p) {
+    Pixmap back = harbour(DUSK, PW * DOTS, PH * DOTS, DOTS * FX); Pixmap pm = p.cv.pm;
+    for (int i = 0; i < pm.px.len(); i += 1) { pm.px[i] = back.px[i]; }
+}
+
+void title(Pen p, string words) {
+    p.area(0, 56, PW, PH - 56, WASH);
+    p.say(words, 24, 108, SANS_BOLD, 300, INK, AT_LEFT);
+}
+
+// 1. An organization's notice, proved by its key. Answer rings the number on the phone's own list.
+export void screen_notice(Handset h) {
+    Pen p = h.p; sea_behind(p); band(p, "2:14");
+    Party who = h.phone.parties[1];
+    p.rounded(16, 400, 358, 420, 24, PAPER);
+    p.disc(1950, 4000, 500, PAPER); face(p, "HB", 195, 400, 44, 0xFF1F5C78);
+    p.say(who.name, 195, 482, SANS_BOLD, 270, INK, AT_MIDDLE);
+    p.say("wants to talk about a payment", 195, 510, SANS, 170, SOFT, AT_MIDDLE);
+    p.rounded(36, 532, 318, 46, 12, SAFE_WASH);
+    shield(p, 50, 544, 22, SAFE, PAPER);
+    p.say("Proved. You chose this bank on 3 May.", 82, 560, SANS, 145, SAFE, AT_LEFT);
+    p.prose("Nobody is on the line yet. Answer, and your phone rings the bank on its listed number.", 36, 606, 318, 21, SANS, 150, INK);
+    p.say("1800 975 707", 195, 664, SANS_BOLD, 200, INK, AT_MIDDLE);
+    wide_button(p, 36, 688, 318, "Answer", LANTERN_, INK);
+    wide_button(p, 36, 750, 318, "Not now", 0xFFE9EFED, INK);
+}
+
+void quiet_row(Pen p, int y, int sign, string first, string second, string act) {
+    icon(p, sign, 34, y + 18, 26, SOFT, BRASS);
+    p.say(first, 74, y + 28, SANS_BOLD, 160, INK, AT_LEFT);
+    p.say(second, 74, y + 49, SANS, 140, SOFT, AT_LEFT);
+    if (act != "") {
+        int w = clamp_words(p, act);
+        p.rounded(74, y + 60, w, 36, 10, 0xFFE9EFED);
+        p.say(act, 74 + w / 2, y + 83, SANS_BOLD, 140, INK, AT_MIDDLE);
+    }
+    if (act != "") { p.area(74, y + 107, 284, 1, LINE); }
+}
+int clamp_words(Pen p, string s) { return 24 + s.len() * 8; }
+
+// 2. What didn't ring. No sound, no count, and none of the caller's words: only when, and what number was shown.
+export void screen_calls(Handset h) {
+    Pen p = h.p; title(p, "Calls"); band(p, "2:20");
+    p.say("Calls that didn't ring", 24, 146, SANS_BOLD, 170, INK, AT_LEFT);
+    p.prose("Their numbers can be faked, so your phone stayed quiet. Ring back only from here: it uses the number on your own list.", 24, 170, 342, 20, SANS, 145, SOFT);
+    p.rounded(16, 238, 358, 394, 18, PAPER);
+    int y = 238;
+    for (int i = h.phone.quiet.len() - 1; i >= 0; i -= 1) {
+        Quiet q = h.phone.quiet[i];
+        if (q.like >= 0) {
+            Party who = h.phone.parties[q.like];
+            int sign = ICON_PERSON; string shows = $"Shows the number of {who.name}"; string when = "Not proved, 1:49 PM"; if (who.organization) { sign = ICON_HOUSE; when = "Not proved, 1:52 PM"; }
+            quiet_row(p, y, sign, shows, when, $"Ring {who.name}");
+        } else if (q.shown == "") {
+            quiet_row(p, y, ICON_HUSH, "No number shown", "3 times today, last at 1:40 PM", "I'm expecting a call");
+        } else {
+            quiet_row(p, y, ICON_HUSH, "A number you don't know", "0491 570 157, 11:05 AM", "");
+        }
+        y += 108;
+    }
+    p.say("Emergency", 24, 680, SANS_BOLD, 170, INK, AT_LEFT);
+    wide_button(p, 16, 696, 358, "Ring 000", 0xFFB3363B, PAPER);
+    p.say("Always works, even when the phone is locked.", 195, 772, SANS, 145, SOFT, AT_MIDDLE);
+}
+
+void rule_row(Pen p, int y, int sign, string first, string second, string state, bool on, bool last) {
+    icon(p, sign, 34, y + 20, 26, INK, BRASS);
+    p.say(first, 74, y + 30, SANS_BOLD, 160, INK, AT_LEFT);
+    p.say(second, 74, y + 51, SANS, 140, SOFT, AT_LEFT);
+    int color = SOFT; if (on) { color = SAFE; }
+    p.say(state, 358, y + 30, SANS_BOLD, 150, color, AT_RIGHT);
+    if (!last) { p.area(74, y + 71, 284, 1, LINE); }
+}
+
+// 3. The whole rule on one screen.
+export void screen_who(Handset h) {
+    Pen p = h.p; title(p, "Who can ring you"); band(p, "2:22");
+    p.rounded(16, 128, 358, 92, 18, SAFE_WASH);
+    shield(p, 32, 148, 50, SAFE, PAPER);
+    p.say("Proved callers only", 98, 168, SANS_BOLD, 190, SAFE, AT_LEFT);
+    p.say("A number by itself never rings.", 98, 192, SANS, 150, INK, AT_LEFT);
+    p.say("Can ring you", 24, 256, SANS_BOLD, 160, INK, AT_LEFT);
+    p.rounded(16, 270, 358, 143, 18, PAPER);
+    rule_row(p, 270, ICON_PEOPLE, "People you accepted", "Over Aldis, proved by their key", "12", true, false);
+    rule_row(p, 342, ICON_HOUSE, "Organizations you chose", "From the trusted list", "4", true, true);
+    p.say("Off until you open them", 24, 450, SANS_BOLD, 160, INK, AT_LEFT);
+    p.rounded(16, 464, 358, 215, 18, PAPER);
+    rule_row(p, 464, ICON_HISTORY, "I'm expecting a call", "Until it comes, 12 hours at most", "Off", false, false);
+    rule_row(p, 536, ICON_PERSON, "Numbers you choose", "They can be faked", "None", false, false);
+    rule_row(p, 608, ICON_EVERYTHING, "Calls from anyone", "Needs the administrator", "Off", false, true);
+    p.rounded(16, 700, 358, 84, 18, PAPER);
+    icon(p, ICON_CALL, 34, 728, 26, 0xFFB3363B, BRASS);
+    p.say("000 always works", 74, 736, SANS_BOLD, 160, INK, AT_LEFT);
+    p.say("So does every other call you make.", 74, 757, SANS, 140, SOFT, AT_LEFT);
+}
+
+// 4. Letting anyone ring: the system's own sheet, for the administrator's finger or face.
+export void screen_anyone(Handset h) {
+    screen_who(h); Pen p = h.p;
+    p.area(0, 56, PW, PH - 56, 0xB0081820);
+    p.rounded(0, 268, PW, 620, 26, DARK); p.rounded(6, 274, PW - 12, 620, 22, PAPER);
+    p.say("Let anyone ring you?", 28, 322, SANS_BOLD, 240, INK, AT_LEFT);
+    p.prose("Scammers and cold callers will get through, and can show any number. Aldis is not affected.", 28, 352, 334, 22, SANS, 155, INK);
+    p.say("It turns itself off after", 28, 440, SANS_BOLD, 155, INK, AT_LEFT);
+    int x = 28;
+    for (int i = 0; i < 3; i += 1) {
+        string words = "1 day"; if (i == 1) { words = "7 days"; } if (i == 2) { words = "30 days"; }
+        if (i == 0) { p.rounded(x, 454, 104, 46, 12, INK); p.say(words, x + 52, 483, SANS_BOLD, 155, PAPER, AT_MIDDLE); }
+        else { p.outline(x, 454, 104, 46, 12, 12, 0xFFB9C7C4); p.say(words, x + 52, 483, SANS, 155, INK, AT_MIDDLE); }
+        x += 115;
+    }
+    finger(p, 195, 566, INK);
+    p.say("Administrator, touch to allow", 195, 624, SANS_BOLD, 165, INK, AT_MIDDLE);
+    p.say("Fingerprint or face. There is no password.", 195, 648, SANS, 145, SOFT, AT_MIDDLE);
+    wide_button(p, 28, 676, 334, "Keep proved callers only", LANTERN_, INK);
+    p.say("One press turns it off again at any time.", 195, 758, SANS, 145, SOFT, AT_MIDDLE);
+}

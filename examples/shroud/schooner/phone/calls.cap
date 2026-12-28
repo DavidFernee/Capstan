@@ -1,0 +1,121 @@
+// Who can make a Schooner phone ring. Rules only: nothing here draws, and nothing here is a real phone.
+//
+// The number an ordinary phone call shows is chosen by the caller's own system, so it proves nothing.
+// By itself it never makes the phone ring, whosever number it is. What rings is a call or a notice
+// proved by a key, from someone the owner accepted. The owner can ask for more, and every such
+// opening is off to begin with and closes by itself or with one press.
+//
+// NOT SETTLED: how ambulance or police ringing back after a call to 000 get through. David is waiting to see
+// what can be agreed with them (27 December 2026). Until then such a call is quiet like any other, so nothing
+// built from this may be used as anybody's phone.
+//
+// Design: docs/schooner/RFC-schooner-phone-calls.md. Checks: calls_test.sh.
+
+export const int MINUTE = 60;
+export const int HOUR = 3600;
+export const int DAY = 86400;
+export const int NOTICE_FOR = 120;          // the longest a notice may last
+export const int EXPECT_FOR = 43200;        // the longest "I'm expecting a call" may last
+export const int ANYONE_DAYS = 30;          // the longest "Calls from anyone" may last
+export const int QUIET_KEPT = 200;
+
+// Why the phone rings, or that it doesn't. There is no value for "its number looks right".
+export const int QUIET = 0;
+export const int RING_PROVED = 1;           // a key proved who it is, and the owner accepted them
+export const int RING_EXPECTED = 2;         // the owner said a call was coming
+export const int RING_CHOSEN = 3;           // the owner chose this number, knowing it can be faked
+export const int RING_ANYONE = 4;           // the administrator let anyone ring
+
+export struct Party {
+    string name;
+    string number;              // for an organization, the published one on the signed list
+    bool organization;
+    bool accepted;              // by the owner: in Aldis, or by choosing the organization from the list
+    bool chosen;                // its bare number may ring: the owner's own choice, one number at a time
+}
+
+export struct Quiet { Tainted shown; int like; int at; }    // like: whose number it looks like, or -1
+
+export struct Phone {
+    List<Party> parties;
+    List<Quiet> quiet;
+    List<int> used;             // the notices seen in the last few minutes, and when each ends
+    List<int> used_ends;
+    int rang_000;               // when 000 was last rung, or -1: kept for the call-back rule, once there is one
+    int expect_until;           // 0 when nothing is expected
+    int anyone_until;           // 0 when off
+
+    // An ordinary phone call, with whatever number it shows, or none.
+    int line_call(Tainted shown, int now) {
+        if (now < self.expect_until) { return RING_EXPECTED; }
+        if (now < self.anyone_until) { return RING_ANYONE; }
+        int like = self.number_of(shown);
+        if (like >= 0 && self.parties[like].chosen) { return RING_CHOSEN; }
+        if (self.quiet.len() >= QUIET_KEPT) { self.quiet.remove_at(0); }
+        self.quiet.push(new Quiet{shown: shown, like: like, at: now});
+        return QUIET;
+    }
+
+    // A call over Aldis. `proved` is Aldis's own answer about the key, never the caller's word.
+    int aldis_call(int who, bool proved) {
+        if (!proved || who < 0 || who >= self.parties.len()) { return QUIET; }
+        if (!self.parties[who].accepted) { return QUIET; }
+        return RING_PROVED;
+    }
+
+    // "This organization wants to talk." Good once, for two minutes at most.
+    int notice(int who, bool proved, int once, int sent, int ends, int now) {
+        if (self.aldis_call(who, proved) == QUIET || !self.parties[who].organization) { return QUIET; }
+        if (sent > now || now >= ends || ends - sent > NOTICE_FOR) { return QUIET; }
+        for (int i = self.used.len() - 1; i >= 0; i -= 1) {
+            if (self.used_ends[i] <= now) { self.used.remove_at(i); self.used_ends.remove_at(i); continue; }
+            if (self.used[i] == once) { return QUIET; }
+        }
+        self.used.push(once); self.used_ends.push(ends);
+        return RING_PROVED;
+    }
+    // Answering a notice, or returning a quiet call, rings the number on the phone's own list. The notice has no
+    // number in it, and the number a quiet call showed is never rung.
+    string? number_to_ring(int who) {
+        if (who < 0 || who >= self.parties.len()) { return none; }
+        return self.parties[who].number;
+    }
+
+    // Every call out goes. 000 and 112 are looked at first, and nothing the phone holds can stop them.
+    bool dial(string number, int now) {
+        if (number == "000" || number == "112") { self.rang_000 = now; }
+        return true;
+    }
+
+    // What the owner asks for. Each needs the finger or face of the person named.
+    bool expect_call(bool owner, int now, int how_long) {
+        if (!owner || how_long <= 0 || how_long > EXPECT_FOR) { return false; }
+        self.expect_until = now + how_long;
+        return true;
+    }
+    void answered_expected() { self.expect_until = 0; }
+    bool choose_number(bool owner, int who, bool on) {
+        if (who < 0 || who >= self.parties.len() || (on && !owner)) { return false; }
+        self.parties[who].chosen = on;
+        return true;
+    }
+    bool allow_anyone(bool administrator, int now, int days) {
+        if (!administrator || days <= 0 || days > ANYONE_DAYS) { return false; }
+        self.anyone_until = now + days * DAY;
+        return true;
+    }
+    // One press, and no finger: closing is always easy.
+    void proved_only() {
+        self.expect_until = 0; self.anyone_until = 0;
+        for (int i = 0; i < self.parties.len(); i += 1) { self.parties[i].chosen = false; }
+    }
+
+    int number_of(Tainted shown) {
+        for (int i = 0; i < self.parties.len(); i += 1) { if (shown == self.parties[i].number) { return i; } }
+        return -1;
+    }
+}
+
+export Phone new_phone(List<Party> parties) {
+    return new Phone{parties: parties, quiet: new List<Quiet>(), used: new List<int>(), used_ends: new List<int>(), rang_000: -1, expect_until: 0, anyone_until: 0};
+}
