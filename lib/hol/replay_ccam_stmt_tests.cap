@@ -1,0 +1,102 @@
+// Run only in a logging build (see tests/run.sh), on its own. Replays the correspondence between
+// cap_sem and CCAM v0.1 (docs/architecture/CCAM-CORRESPONDENCE.md) through comparisons, statements,
+// the function, the lowering as functions, closed instances and the step limit, library by library, as replay_ccam_tests.cap does for integer expressions:
+// each stage's theorems are re-derived by the independent checker and sealed before the next
+// stage's proofs begin.
+
+import "seal_gen.cap";
+
+void rcs_stage(Checkpoint c, string name) {
+    println("replay " + name + ": " + int_to_str(checkpoint_certs(c)) + " certificates, " + int_to_str(checkpoint_steps(c)) + " steps, " + int_to_str(checkpoint_kept(c)) + " sub-proofs kept, " + int_to_str(checkpoint_failure_count(c)) + " rejected");
+    for (int i = 0; i < checkpoint_failure_count(c); i += 1) { println("  rejected " + checkpoint_failure(c, i)); }
+}
+
+test "replay library by library: cap_sem's comparisons, statements and function simulated by CCAM v0.1" {
+    assert(hol_logging());
+    Checkpoint c = checkpoint_new();
+    SvalTheory sv = sval_theory();
+    seal_SvalTheory(c, sv, "sval");
+    rcs_stage(c, "signed values");
+    CapSem cs = cap_sem_from(sv);
+    seal_CapSem(c, cs, "cap_sem");
+    rcs_stage(c, "the semantics of the subset");
+    Ccam m = ccam_theory_from(sv);
+    seal_Ccam(c, m, "ccam");
+    rcs_stage(c, "the CCAM v0.1 model");
+    CcamLower k = ccam_lower_from(cs, m);
+    seal_CcamLower(c, k, "ccam_lower");
+    rcs_stage(c, "integer expressions");
+    CcamCmp q = ccam_cmp_from(k);
+    seal_CcamCmp(c, q, "ccam_cmp");
+    rcs_stage(c, "comparisons");
+    // the statement proof is sealed part by part: it is the largest, and its proof records
+    // would otherwise all be held until its end
+    CcamStmt z = ccam_stmt_begin(q);
+    seal_CcamStmt(c, z, "ccam_stmt");
+    for (int part = 0; part < 3; part += 1) {
+        ccam_stmt_cases(z, part);
+        seal_CcamStmt(c, z, "ccam_stmt");
+        rcs_stage(c, "statements, part " + int_to_str(part + 1) + " of 3");
+    }
+    ccam_stmt_end(z);
+    seal_CcamStmt(c, z, "ccam_stmt");
+    rcs_stage(c, "statements");
+    CcamFn f = ccam_fn_from(z);
+    seal_CcamFn(c, f, "ccam_fn");
+    rcs_stage(c, "the function");
+    CcamLfun lf = ccam_lfun_from(k);
+    seal_CcamLfun(c, lf, "ccam_lfun");
+    rcs_stage(c, "the expression lowering as a function");
+    CcamLcmp lc = ccam_lcmp_from(lf, q);
+    seal_CcamLcmp(c, lc, "ccam_lcmp");
+    rcs_stage(c, "the comparison lowering as functions");
+    CcamLstmt ls = ccam_lstmt_from(lc, f);
+    seal_CcamLstmt(c, ls, "ccam_lstmt");
+    rcs_stage(c, "the statement lowering as functions");
+    CcamInst ci = ccam_inst_from(q);
+    seal_CcamInst(c, ci, "ccam_inst");
+    rcs_stage(c, "closed instances of expressions and comparisons");
+    CcamProg pr = ccam_prog_from(f);
+    seal_CcamProg(c, pr, "ccam_prog");
+    rcs_stage(c, "closed instances of a loop and a function");
+    CcamLimit li = ccam_limit_from(f);
+    seal_CcamLimit(c, li, "ccam_limit");
+    rcs_stage(c, "the step limit");
+    assert(checkpoint_failure_count(c) == 0);
+    if (let a = q.csim) {
+        assert(sealed(a));
+        assert(hol_hyp_count(a) == 0);
+    } else {
+        assert(false);
+    }
+    if (let a = z.ssim) {
+        assert(sealed(a));
+        assert(hol_hyp_count(a) == 0);
+    } else {
+        assert(false);
+    }
+    if (let a = f.fsim) {
+        assert(sealed(a));
+        assert(hol_hyp_count(a) == 0);
+    } else {
+        assert(false);
+    }
+    if (let a = ls.fsim_fn) {
+        assert(sealed(a));
+        assert(hol_hyp_count(a) == 0);
+    } else {
+        assert(false);
+    }
+    if (let a = pr.fsim_ret) {
+        assert(sealed(a));
+        assert(hol_hyp_count(a) == 0);
+    } else {
+        assert(false);
+    }
+    if (let a = li.flim) {
+        assert(sealed(a));
+        assert(hol_hyp_count(a) == 0);
+    } else {
+        assert(false);
+    }
+}
