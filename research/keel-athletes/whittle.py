@@ -57,17 +57,147 @@ CORNER = re.compile(r"\bp3\(([\w.]+)\[([^][,()]+)\],\1\[\2\+1\],\1\[\2\+2\]\)")
 
 TIMES = re.compile(r"(?<![\w.)\]*/%])(\d+)\*(\d+|PER_MM)\b(?!\.)")
 
+# Sums that are written out for left, up and front alike, and that lib/clay or keel-furniture's lib/carved has a name for. `P` and `Q` are two places, `K` and `W` two numbers.
+
+def alike(form):
+    """The pattern of `p3(...)` with `form` said three times, `.?` being .x, .y and .z."""
+    seen, said = set(), []
+    for axis in "xyz":
+        for part in re.split(r"(\b[PQKW]\b)", form.replace("?", axis)):
+            if part not in ("P", "Q", "K", "W"):
+                said.append(re.escape(part))
+            elif part in seen:
+                said.append(f"(?P={part})")
+            else:
+                seen.add(part)
+                said.append(f"(?P<{part}>" + (r"[a-z_][\w.]*(?:\[\w+\])?" if part in "PQ" else r"[\w.]+(?:\*[\w.]+)*" if part == "W" or "/K" not in form else r"[\w.]+") + ")")
+        said.append(",")
+    return re.compile(r"\bp3\(" + "".join(said[:-1]) + r"\)")
+
+
+SPELT = [(alike(form), name, by) for form, name, by in (
+    ("P.?-Q.?", "less", r"less(\g<P>,\g<Q>)"),
+    ("P.?+Q.?", "plus", r"plus(\g<P>,\g<Q>)"),
+    ("P.?+((Q.?*W)>>20)", "along_by", r"along_by(\g<P>,\g<Q>,\g<W>)"),
+    ("P.?+Q.?*W/K", "part_along", r"part_along(\g<P>,\g<Q>,\g<W>,\g<K>)"),
+    ("P.?-Q.?*W/K", "part_back", r"part_back(\g<P>,\g<Q>,\g<W>,\g<K>)"),
+    ("P.?-K", "all_up_by", r"all_up_by(\g<P>,-(\g<K>))"),
+    ("P.?+K", "all_up_by", r"all_up_by(\g<P>,\g<K>)"))]
+WAY = r"([a-z_][\w.]*(?:\[\w+\])?)"
+ROOTS = [(re.compile(rf"\bwhole_root_\({WAY}\*\1\+{WAY}\*\2\+{WAY}\*\3\)"), "root_of_squares", r"root_of_squares(\1,\2,\3)"),
+         (re.compile(rf"\bwhole_root_\({WAY}\*\1\+{WAY}\*\2\)"), "root_of_squares", r"root_of_squares(\1,\2,0)")]
+
 
 def shorter(text, corners):
-    """The same said in fewer parts: `a[i]=a[i]+b;` as `a[i]+=b;`, and three things that are said often by their names in lib/clay, if the program has it.
+    """The same said in fewer parts: `a[i]=a[i]+b;` as `a[i]+=b;`, and things that are said often by their names in lib/clay and lib/carved, if the program has them.
     A product of two plain numbers is worked out here, where nothing before it takes hold first."""
     known = {"PER_MM": 32}                                  # keel-furniture/lib/carved
     text = TIMES.sub(lambda m: str(int(m[1]) * int(known.get(m[2], m[2]))), text)
     text = AGAIN.sub(r"\1+=\2;", text)
     if corners:
-        for found, name, by in ((CORNER, "place_at(", r"place_at(\1,\2)"), (LONG, "size_of_way(", r"size_of_way(\1)"), (OWN, "own_mm(", r"own_mm(\1)")):
-            text = "\n".join(line if line.startswith("export") and f" {name}" in line else found.sub(by, line) for line in text.split("\n"))
+        for found, name, by in [(CORNER, "place_at", r"place_at(\1,\2)"), (LONG, "size_of_way", r"size_of_way(\1)"), (OWN, "own_mm", r"own_mm(\1)"), *ROOTS, *SPELT]:
+            text = "\n".join(line if line.startswith("export") and f" {name}(" in line else found.sub(by, line) for line in text.split("\n"))
+        text = "\n".join(line if "_mm(int per," in line else said_in_mm(line) for line in text.split("\n"))
     return text
+
+
+def said_in_mm(text):
+    """`.put(a*per,b*per,c*per)` as `.put_mm(per,a,b,c)`, and `.bar(p,q,a*per,b*per,c*per)` as `.bar_mm(per,p,q,a,b,c)`, where all of each is so many times `per`."""
+    out, at = [], 0
+    for m in re.finditer(r"\.(put|bar)\(", text):
+        if m.start() < at:                                  # inside one that is said already: it was seen to there
+            continue
+        given, depth, start, k = [], 0, m.end(), m.end()
+        while depth >= 0:
+            c = text[k]
+            depth += (c in "([{") - (c in ")]}")
+            if depth < 0 or (c == "," and depth == 0):
+                given.append(text[start:k])
+                start = k + 1
+            k += 1
+        first = 0 if m[1] == "put" else 2
+        if len(given) != first + 3:
+            continue
+        plain = [in_per(g) for g in given[first:]]
+        if None in plain or plain == ["0"] * 3:
+            continue
+        out.append(text[at:m.start()] + f".{m[1]}_mm(per," + ",".join([said_in_mm(g) for g in given[:first]] + plain) + ")")
+        at = k
+    return "".join(out) + text[at:]
+
+
+def in_per(said):
+    """What is multiplied by `per` in this, if all of it is."""
+    if said == "0":
+        return said
+    if not said.endswith("*per"):
+        return None
+    said, depth = said[:-4], 0
+    for i, c in enumerate(said):
+        depth += (c in "([{") - (c in ")]}")
+        if depth == 0 and i and c in "+-<>&|?=":
+            return None
+    return said
+
+
+CONSTANT = re.compile(r"\bconst int (\w+)\s*=\s*(-?\d+|0x[0-9A-Fa-f]+)\s*;")
+WORD = re.compile(r'//[^\n]*|"(?:\\.|[^"\\\n])*"|(?<![\w.])[A-Za-z_]\w*\b(?!\s*[(:])')
+
+
+def plain_numbers(texts):
+    """What each constant is that is a plain number."""
+    return {name: str(int(n, 0)) for text in texts for name, n in CONSTANT.findall(text)}
+
+
+def in_figures(text, numbers):
+    """Each such constant as its number, so that it need not be made. Not one below nothing, which is a sign and a number, nor what a comment, a string or a declaration calls by its name."""
+    def said(m):
+        n = numbers.get(m[0])
+        if n is None or n[0] == "-" or re.search(r"\b(?:int|string|bool|List<\w+>)\s+$", text[max(0, m.start() - 24):m.start()]):
+            return m[0]
+        return n
+    return WORD.sub(said, text)
+
+
+# A function that is nothing but a long list of things written out, as `named_styles` in keel-hair is: each made by one call, and changed by those after it.
+WRITTEN_OUT = re.compile(r"(export )?List<(\w+)> (\w+)\(\)\{\s*List<\2> l=new List<\2>\(\);((?:\s*(?://[^\n]*\n)?\s*l\.push\([^;]*\);)+)\s*return l;\s*\}")
+CALLS = re.compile(r"(\w+)\(([^()]*)\)")
+
+
+def as_words(text, numbers):
+    """Such a list as words that are read when it is asked for. The compiler counts every number of a list, and a string as one thing. `numbers` is what each plain constant is."""
+    def said(m):
+        rows = [CALLS.findall(row) for row in re.findall(r"l\.push\((.*)\);", m[4])]
+        if len(rows) < 40 or len({row[0][0] for row in rows}) > 1:
+            return m[0]
+        names, told, ways, yes = [], [], {}, set()
+        for row in rows:
+            for k, (call, handed_) in enumerate(row):
+                given = [g.strip() for g in re.findall(r'"[^"]*"|[^,"]+', handed_)]
+                if k == 0:
+                    if not re.fullmatch(r'"[^"\\|{]*"', given[0]):
+                        return m[0]
+                    names.append(given.pop(0)[1:-1])
+                    many = len(given)
+                way = (call, len(given))
+                if k:
+                    told.append(ways.setdefault(way, len(ways)))
+                for i, g in enumerate(given):
+                    if g in ("true", "false"):
+                        yes.add((way, i))
+                    n = {"true": "1", "false": "0"}.get(g, g if re.fullmatch(r"-?\d+", g) else numbers.get(g))
+                    if n is None:
+                        return m[0]
+                    told.append(int(n))
+            told.append(-1)
+        make = rows[0][0][0]
+        def handed_on(way, first):
+            return ",".join(f"w[i+{first + i}]" + ("!=0" if (way, i) in yes else "") for i in range(way[1]))
+        steps = "else ".join(f"if(o=={n}){{c=c.{way[0]}({handed_on(way, 1)});i+={way[1] + 1};}}" for way, n in ways.items())
+        reads = f"List<int> {m[3]}told_(string s){{List<int> l=new List<int>();int n=0;int way=1;for(int i=0;i<s.len();i+=1){{int c=s.at(i);if(c==32){{l.push(n*way);n=0;way=1;}}else if(c==45){{way=-1;}}else{{n=n*10+c-48;}}}}return l;}}\n"
+        return (reads + f'{m[1] or ""}List<{m[2]}> {m[3]}(){{List<{m[2]}> l=new List<{m[2]}>();List<int> w={m[3]}told_("{" ".join(map(str, told))} ");string s="{"|".join(names)}|";int from=0;'
+                f"for(int i=0;i<w.len();i+=1){{int to=from;while(s.at(to)!=124){{to+=1;}}{m[2]} c={make}(s.slice(from,to),{handed_on((make, many), 0)});from=to+1;i+={many};while(w[i]>=0){{int o=w[i];{steps}}}l.push(c);}}return l;}}")
+    return WRITTEN_OUT.sub(said, text)
 
 
 def said_in(toks):
@@ -179,7 +309,8 @@ def main():
     out, files = sys.argv[1], list(dict.fromkeys(sys.argv[2:]))
     texts = {f: open(f, encoding="utf-8").read() for f in files}
     corners = any(f.endswith("keel-athletes/lib/clay.cap") for f in files)
-    texts = {f: t if f.startswith("lib/") else shorter(t, corners) for f, t in texts.items()}
+    numbers = plain_numbers(texts.values())
+    texts = {f: t if f.startswith("lib/") else shorter(in_figures(as_words(t, numbers), numbers), corners) for f, t in texts.items()}
     cut = {f: list(pieces(texts[f])) for f in files}
     uses, theirs, spare = {}, {}, {f: [] for f in files}      # what each name uses; the methods of each struct; and where each method is
     todo = ["main("]

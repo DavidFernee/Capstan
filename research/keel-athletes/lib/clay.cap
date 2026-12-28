@@ -33,6 +33,7 @@ export struct Clay { List<int> b;List<int> knit;int group;int k;int tag;int flat
     void again(int group){self.group=group;}
     void round_(){self.flat=1024;}
     void flatten(P3 way,int to){self.fx=way.x;self.fy=way.y;self.fz=way.z;self.flat=to;}
+    void bar_mm(int per,P3 a,P3 b,int ra,int rb,int belly){self.bar(a,b,ra*per,rb*per,belly*per);}      // the same in millimetres of a body whose own are `per` long
     void bar(P3 a0,P3 b0,int ra,int rb,int belly){
         P3 a=p3(a0.x*FINE_,a0.y*FINE_,a0.z*FINE_);P3 b=p3(b0.x*FINE_,b0.y*FINE_,b0.z*FINE_);int by=FINE_*self.stout;ra=ra*by/1000;rb=rb*by/1000;belly=belly*by/1000;int kk=self.k*FINE_;List<int> l=self.b;int dx=b.x-a.x;int dy=b.y-a.y;int dz=b.z-a.z;l.push(a.x);l.push(a.y);l.push(a.z);l.push(dx);l.push(dy);l.push(dz);int ll=dx*dx+dy*dy+dz*dz;l.push(m_max(ll,1));l.push(ra);l.push(rb);l.push(belly);
         l.push(self.fx);l.push(self.fy);l.push(self.fz);l.push(self.flat);l.push(kk);self.wide[self.group]=m_max(self.wide[self.group],kk);l.push(self.group);l.push(self.tag);int s=1;if(self.cut){s=-1;}l.push(s);
@@ -116,6 +117,10 @@ export Clay clay(){Clay c=new Clay{b:new List<int>(),knit:new List<int>(),group:
 // Three numbers of a list as a place or a way; and a corner more on a skin, at a place and facing some way. What the corner's grain is, whoever calls says.
 export P3 place_at(List<int> l,int i){return p3(l[i],l[i+1],l[i+2]);}
 export int size_of_way(P3 v){return whole_root_(v.x*v.x+v.y*v.y+v.z*v.z);}
+export int root_of_squares(int x,int y,int z){return whole_root_(x*x+y*y+z*z);}
+export P3 all_up_by(P3 a,int k){return p3(a.x+k,a.y+k,a.z+k);}
+export P3 part_along(P3 a,P3 b,int n,int of_){return p3(a.x+b.x*n/of_,a.y+b.y*n/of_,a.z+b.z*n/of_);}
+export P3 part_back(P3 a,P3 b,int n,int of_){return p3(a.x-b.x*n/of_,a.y-b.y*n/of_,a.z-b.z*n/of_);}
 export int own_mm(Physique b){return PER_MM*(b.tall*1000/1750)/1000;}                       // a millimetre of somebody 1750 mm tall, on this body, 1/32 mm
 export void corner_at(Carved o,P3 at_,P3 way_){o.pos.push(at_.x);o.pos.push(at_.y);o.pos.push(at_.z);o.nor.push(way_.x>>6);o.nor.push(way_.y>>6);o.nor.push(way_.z>>6);}
 // Cuts a skin where g, one number a corner, passes zero, and keeps the side where it is below: a true edge, not a row of teeth.
