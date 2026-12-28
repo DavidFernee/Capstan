@@ -177,15 +177,15 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   - **An exported declaration exposes no private type** (`exported 'Pub' exposes the private type
     'Vault'; export it too, or keep 'Pub' private`). What is checked is everything another file
     can see of it: the result and parameter types of an exported function or policy; the type of
-    an exported constant; the fields of an exported struct; the parameter and result types of its
+    an exported constant; the `public` fields of an exported struct; the parameter and result types of its
     **methods**, which are exported with the struct (the error names the struct); the payloads of
     an exported enum; the method signatures of an exported interface; the bounds of the type
     parameters of any of these (`T: Hidden` exposes the interface `Hidden`); and the methods of an
     impl other files can select (its interface is exported and its header names no private type).
     A type is looked through, so `List<Vault>`, `Vault?`, `Map<Vault>`, `Box<Vault>` and
     `fn(Vault) -> int` all name `Vault`. Two things other files cannot reach may keep private
-    types: the fields of an `opaque` struct and a `private` field (their methods are still held
-    to the rule), and an impl whose type or interface arguments name a private type (no other file
+    types: a field that is not `public`, as no field of an `opaque` struct is (their methods are still
+    held to the rule), and an impl whose type or interface arguments name a private type (no other file
     can ask for it).
   - **Uses are checked as well as names.** Where a call or a constant is resolved, and where a
     value is used through its type (a method call, a field read or write, `new`, an enum value, a
@@ -222,14 +222,32 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   Seachest of a function the hash and password builtins compile to (`seachest_builtin_hash`,
   `seachest_builtin_hash_verify`, `seachest_builtin_hash_password`,
   `seachest_builtin_verify_password`, `seachest_builtin_needs_rehash`).
-- A struct field may be prefixed with `private`, for example
-  `struct Vault { private int key; int label; }`. A private field may be read, written or
-  initialised only by source code in the same defining file (module). Imported callers cannot
-  inspect it or supply it in a struct literal. The defining module can expose validated factory
-  functions and methods that return or operate on the opaque value. Fields remain public by
-  default for source compatibility; private methods and friend declarations are not supported.
+- **Field visibility.** A struct field is private to the file (module) that declares the struct
+  unless it is marked `public` (David's decision of 27 December 2026):
+  `export struct Vault { int key; public int label; }`. Only code in that file may read, write or
+  initialise a private field; anywhere else that is `error[CAP-PRIVATE]`, and the message says which
+  file may use the field and where the mark would go. `private` may be written to state the default
+  and means the same as no mark.
+  - A `public` field may be read **and changed** by every file that can name the struct. A file that
+    should only read a value is given a method or function that returns it.
+  - Another file can write `new S{...}` only if every field of `S` is public (and `S` is neither
+    `opaque` nor `linear`). Otherwise it calls a function of the module that makes one. The message for
+    a field left out says that `S` has private state and not what it is called, and a private field is
+    never suggested as the name that was meant.
+  - The rule is about files, so within one file no mark is needed. Tests in another file follow it as
+    any code does. A generic struct's fields belong to the file that declares the generic.
+  - Methods go where their struct goes and take no mark. An enum's payloads are part of its
+    variants: a file that can name the enum can match them, and construct them unless the enum is
+    `opaque`. No field of an `opaque` struct or of an actor can be public.
+  - A field's `public` is about files only. `public struct` is about authorisation: it says that a
+    value's contents may be served to anyone (R3), and opens no field to another file. Marking a
+    field `public` never allows its struct to be served. Either may be written without the other.
+  - A struct can be sent to another actor only if every field is public (see "sendable
+    classification").
+
   This is module encapsulation, not ownership or lifetime safety: a module's own code remains
-  responsible for preserving its private invariants.
+  responsible for preserving its private invariants. `tools/migrate/public_fields.py` moves an older
+  program over: it marks the fields that other files use, and only those.
 - `linear struct Ref { Obj obj; }` declares a resource that must be given back exactly once
   (K1.1): a reference count taken, a device enabled, a mapping or an interrupt requested. Every
   value of a linear struct must be released exactly once on every path, including early returns,
@@ -384,8 +402,8 @@ string s = first_of(names, "nobody");     // first_of<string>, inferred
   keeps its meaning (`Box<Tainted>` holds untrusted text, `Box<Secret>` a credential), a
   `Grant` cannot be stored through a type argument, a linear value only where it could be written
   directly (an enum payload, a linear struct's field; see linear structs), and the modifiers of a
-  generic struct (`sensitive`, `opaque`, `public`, `linear`, `lockable`, private fields) apply to
-  every instance. An instance belongs to the file that declares the generic, for `private`.
+  generic struct (`sensitive`, `opaque`, `public`, `linear`, `lockable`, the visibility of its fields) apply to
+  every instance. An instance belongs to the file that declares the generic, for that visibility.
 - **Checked once for every T.** Each generic is also checked with every type parameter standing
   for a type that supports only what all types support: it can be stored, passed, returned,
   wrapped in `T?` and kept in collections, but not combined with `+` or other operators, compared,
@@ -610,9 +628,9 @@ special rule. Anything not named below is NotSendable: the classification fails 
 | Class | On send | Types |
 |---|---|---|
 | Static | the receiver may be given the same value: it is immutable and has no identity | `int`, `bool`, `Tainted int`, `Tainted bool`, `ByteInt` (label kept), an enum none of whose variants has a payload, an optional of these; a string literal as an expression |
-| Copy | deep-copied into the receiver's heap; aliasing and cycles inside the value preserved | every plain or `public` struct, an enum with payloads, `List<T>`, `Map<T>`, `string`, `Tainted` (label kept), `Html`, `LogText`, `CsvText`, `Bytes`, `NetAddress` (an address and port, holding no resource; the authority is the `TcpAuthority` or `UdpAuthority` made from it), provided every reachable part is Static or Copy |
+| Copy | deep-copied into the receiver's heap; aliasing and cycles inside the value preserved | every plain or `public` struct whose fields are all marked `public`, an enum with payloads, `List<T>`, `Map<T>`, `string`, `Tainted` (label kept), `Html`, `LogText`, `CsvText`, `Bytes`, `NetAddress` (an address and port, holding no resource; the authority is the `TcpAuthority` or `UdpAuthority` made from it), provided every reachable part is Static or Copy |
 | Move | handed over by identity, never copied; the sender must give it up. The linear runtime objects below do so by being linear; a host handle or a `Secret` by the rules below | the host authorities and owned host handles (`Directory`, `Environment`, `TcpAuthority`, `UdpAuthority`, `TcpStream`, `UdpChannel`, `NetDeadline`, `ShmAuthority`, `SharedMemory`, `DisplayConnection`, `StandardOutput`, `MonotonicClock`, `BootClock`, `WallClock`); `Secret`; and an optional or enum value carrying one directly (`Directory?`, `Result<TcpStream, E>`, `Secret?`); the linear runtime objects `Credit`, `Link` and `Reply` ("actor links and messages", below), and `Budget` when it exists |
-| NotSendable | refused | `Grant<P>`; function values (a closure can capture references); lockable and linear structs; `opaque` structs (their module may rely on there being one value: a DRBG state, a key's use count, a key it zeroises); `sensitive` structs (their access rules do not yet extend to another actor); structs with a `private` field (an invariant of their module); every struct declared in Seachest; a struct or enum with a modifier this table does not name; a Move type reached through a struct, `List` or `Map` (another name for the container would keep the authority or the secret: a struct with a `Secret` field is NotSendable); any type containing one of these; any type this table does not name |
+| NotSendable | refused | `Grant<P>`; function values (a closure can capture references); lockable and linear structs; `opaque` structs (their module may rely on there being one value: a DRBG state, a key's use count, a key it zeroises); `sensitive` structs (their access rules do not yet extend to another actor); structs with a field not marked `public` (it may keep an invariant of their module); every struct declared in Seachest; a struct or enum with a modifier this table does not name; a Move type reached through a struct, `List` or `Map` (another name for the container would keep the authority or the secret: a struct with a `Secret` field is NotSendable); any type containing one of these; any type this table does not name |
 
 - **Strings (D24).** The type `string` is Copy: a string computed at run time lives in the heap of
   the actor that made it, and a type cannot say whether a value was computed. A string literal is
@@ -655,7 +673,7 @@ special rule. Anything not named below is NotSendable: the classification fails 
   reached through a struct, `List` or `Map` is NotSendable, because another name for the container
   would keep it; an optional or enum value carrying one directly (`Secret?`,
   `Result<Secret, E>`) is Move.
-- **Opaque and module state.** An `opaque` struct, a struct with a `private` field and every
+- **Opaque and module state.** An `opaque` struct, a struct with a private field (one not marked `public`) and every
   Seachest struct are NotSendable, and so is anything that reaches one by any path (a field, a
   `List` or `Map` element, an optional, an enum payload, a generic instance's argument). There is
   no opt-out marker for a value-like opaque type; one would be a design decision.
@@ -734,7 +752,7 @@ actor struct Counter {
 
 - **Form.** `actor struct Name { ... }` holds fields, one constructor `new(...)`, behaviours
   `behaviour name(...)` and methods. A constructor and a behaviour have no result. An actor has no
-  type parameters, and no part of it is marked `private`, because all of it is. `actor` and
+  type parameters, and no part of it is marked `private` or `public`, because all of it is private. `actor` and
   `behaviour` are not reserved words.
 - **No reference to an actor (CWE-567).** No type in the program may name an actor: not a variable,
   field, payload, parameter, result, type argument or function type. `new Counter{...}` is refused.

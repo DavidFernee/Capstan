@@ -1,0 +1,25 @@
+// spec: decl.struct
+// Fields are private to their file unless marked `public`: another file reads and changes the
+// public ones, builds a struct whose fields are all public, and uses the rest through functions.
+import "lib/field_marks.cap";
+
+struct Local {
+    int seen;       // used only in this file, so it needs no mark
+}
+
+int main() {
+    Account a = open_account("Ann");
+    a.add(5);
+    a.add(7);
+    a.owner = "Ann B.";
+    println(a.owner + " " + int_to_str(a.balance()) + " " + int_to_str(entry_count(a)));
+    Point p = new Point{x: 1, y: 2};
+    p.x += 10;
+    println(int_to_str(p.x + p.y));
+    Labelled<string> l = label("tag");
+    println(l.use() + l.value + int_to_str(l.used()));
+    Local s = new Local{seen: 1};
+    s.seen += 1;
+    println(int_to_str(s.seen));
+    return 0;
+}

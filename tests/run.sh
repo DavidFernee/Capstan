@@ -1609,6 +1609,7 @@ if out="$($PY "$ROOT/tests/unit/bytes_agree.py" "$C" 150 "${FUZZ_SEED:-1}" $BYN 
 # Python's Unicode data must be the pinned UCD 15.1.0 (Python 3.13); CI names that interpreter.
 if out="$("${CAPSTAN_UCD_PY:-python3}" -I "$ROOT/tests/unit/path_names_agree.py" "$ROOT" "$C" --native 2>&1 | tail -3)"; then ok "$out"; else bad "path names agreement" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/migrate_paths.py" "$ROOT" 2>&1 | tail -3)"; then ok "$out"; else bad "paths migration tool" "$out"; fi
+if out="$($PY "$ROOT/tests/unit/migrate_public_fields.py" "$C" 2>&1 | tail -20)" && [[ "$out" == tools/migrate/public_fields.py:* ]]; then ok "$out"; else bad "public fields migration tool" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/path_second_line.py" "$ROOT" "$C" 2>&1)"; then ok "$out"; else bad "runtime second line behind RelPath" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/lint_table.py" 2>&1)"; then ok "$out"; else bad "lint table" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/grant_reference.py" 2>&1)"; then ok "$out"; else bad "grant reference semantics" "$out"; fi
