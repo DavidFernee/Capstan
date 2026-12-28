@@ -1,0 +1,311 @@
+// Schooner's files by classification (lib/schooner/files.cap): what a sign-in sees, what it can't
+// find out, and what it can't change. Only exported functions are used.
+
+FileContext entered(FileStore store, FileLevel cleared, FileLevel level) {
+    match (files_enter(store, cleared, level)) {
+        case Entered(c) { return c; }
+        case Refused { println("FAIL not entered"); exit(1); }
+    }
+}
+
+bool refused(FileStore store, FileLevel cleared, FileLevel level) {
+    match (files_enter(store, cleared, level)) {
+        case Entered(_c) { return false; }
+        case Refused { return true; }
+    }
+}
+
+FileFolder into(FileFolder f, string name) {
+    match (files_folder(f, taint(name))) {
+        case Found(g) { return g; }
+        case Missing { println("FAIL no folder " + name); exit(1); }
+    }
+}
+
+FileItem item(FileFolder f, string name, FileLevel level) {
+    match (files_file(f, taint(name), level)) {
+        case Found(i) { return i; }
+        case Missing { println("FAIL no file " + name); exit(1); }
+    }
+}
+
+bool no_folder(FileFolder f, Tainted name) {
+    match (files_folder(f, name)) {
+        case Found(_g) { return false; }
+        case Missing { return true; }
+    }
+}
+
+bool no_file(FileFolder f, string name, FileLevel level) {
+    match (files_file(f, taint(name), level)) {
+        case Found(_i) { return false; }
+        case Missing { return true; }
+    }
+}
+
+List<Tainted int> filled(int n, int value) {
+    List<Tainted int> out = new List<Tainted int>();
+    for (int i = 0; i < n; i += 1) { out.push(value); }
+    return out;
+}
+
+string said(FilesChanged r) {
+    match (r) {
+        case Done { return "done"; }
+        case Missing { return "missing"; }
+        case Taken { return "taken"; }
+        case Lower { return "lower"; }
+        case NotEmpty { return "not empty"; }
+        case BadName { return "bad name"; }
+        case TooDeep { return "too deep"; }
+        case DiskFull { return "disk full"; }
+    }
+}
+
+FileItem made(FileContext c, string name, int size) {
+    if (said(files_create(files_top(c), taint(name), filled(size, 1), 1)) != "done") { println("FAIL not made " + name); }
+    return item(files_top(c), name, files_level(c));
+}
+
+// A list as text: every name with its level, size and time.
+Tainted shown(List<FileEntry> es) {
+    List<Tainted> parts = new List<Tainted>();
+    for (int i = 0; i < es.len(); i += 1) {
+        string kind = "";
+        if (es[i].folder) { kind = "/"; }
+        parts.push(es[i].name + kind + " " + file_level_name(es[i].level) + " " + int_to_str(es[i].size) + " " + int_to_str(es[i].changed));
+    }
+    return join(parts, "; ");
+}
+
+Tainted contents(FileItem f) {
+    match (files_read(f)) {
+        case Bytes(b) {
+            Tainted int sum = 0;
+            for (int i = 0; i < b.len(); i += 1) { sum = (sum * 31 + b[i]) % 1000003; }
+            return int_to_str(b.len()) + ":" + int_to_str(sum);
+        }
+        case Missing { return taint("missing"); }
+    }
+}
+
+// The same share for every level.
+FileShares even(int blocks) {
+    return new FileShares{non_classified: blocks, official_sensitive: blocks, protected_level: blocks, secret: blocks, top_secret: blocks};
+}
+
+const FileLevel OS = FileLevel.OfficialSensitive;
+const FileLevel P = FileLevel.Protected;
+const FileLevel S = FileLevel.Secret;
+
+test "a file above the sign-in's level is in no list, search or recent files, and is not found by name" {
+    FileStore store = files_new(S, even(1000));
+    FileContext low = entered(store, P, OS);
+    FileContext high = entered(store, P, P);
+    assert(said(files_create(files_top(low), taint("letter"), filled(3, 7), 10)) == "done");
+    assert(said(files_create(files_top(high), taint("plan"), filled(9, 7), 20)) == "done");
+    assert(said(files_create_folder(files_top(high), taint("Trip"), 21)) == "done");
+    assert(shown(files_list(files_top(low))) == "letter OFFICIAL: Sensitive 3 10");
+    assert(shown(files_recent(low, 10)) == "letter OFFICIAL: Sensitive 3 10");
+    assert(shown(files_search(low, taint("plan"))) == "");
+    assert(no_file(files_top(low), "plan", P) && no_file(files_top(low), "plan", OS));
+    assert(no_folder(files_top(low), taint("Trip")));
+    assert(said(files_remove(files_top(low), taint("plan"), P)) == "missing");
+    assert(said(files_rename(files_top(low), taint("plan"), P, taint("x"))) == "missing");
+    assert(shown(files_list(files_top(high))) == "letter OFFICIAL: Sensitive 3 10; plan PROTECTED 9 20; Trip/ PROTECTED 0 21");
+    assert(shown(files_recent(high, 1)) == "plan PROTECTED 9 20");
+}
+
+test "a name that only a higher shelf uses is free, and the higher sign-in then sees both files" {
+    FileStore store = files_new(S, even(1000));
+    FileContext low = entered(store, P, OS);
+    FileContext high = entered(store, P, P);
+    assert(said(files_create(files_top(high), taint("plan"), filled(2, 1), 1)) == "done");
+    assert(said(files_create(files_top(low), taint("plan"), filled(5, 2), 2)) == "done");
+    assert(said(files_create(files_top(low), taint("plan"), filled(5, 2), 3)) == "taken");
+    assert(shown(files_list(files_top(high))) == "plan OFFICIAL: Sensitive 5 2; plan PROTECTED 2 1");
+    assert(contents(item(files_top(high), "plan", P)) == "2:32");
+    assert(contents(item(files_top(low), "plan", OS)) == contents(item(files_top(high), "plan", OS)));
+}
+
+test "a higher sign-in reads lower files and changes none" {
+    FileStore store = files_new(S, even(1000));
+    FileContext low = entered(store, P, OS);
+    FileContext high = entered(store, P, P);
+    assert(said(files_create(files_top(low), taint("letter"), filled(3, 7), 10)) == "done");
+    FileItem f = item(files_top(high), "letter", OS);
+    assert(said(files_write(f, filled(4, 9), 11)) == "lower");
+    assert(said(files_remove(files_top(high), taint("letter"), OS)) == "lower");
+    assert(said(files_rename(files_top(high), taint("letter"), OS, taint("x"))) == "lower");
+    assert(shown(files_list(files_top(low))) == "letter OFFICIAL: Sensitive 3 10");
+}
+
+test "a folder that a lower sign-in removes says nothing of the higher files in it, and they stay" {
+    FileStore store = files_new(S, even(1000));
+    FileContext low = entered(store, P, OS);
+    FileContext high = entered(store, P, P);
+    assert(said(files_create_folder(files_top(low), taint("Trip"), 1)) == "done");
+    FileFolder seen = into(files_top(high), "Trip");
+    assert(said(files_create(seen, taint("route"), filled(8, 1), 2)) == "done");
+    assert(shown(files_list(into(files_top(low), "Trip"))) == "");
+    assert(said(files_remove(files_top(low), taint("Trip"), OS)) == "done");
+    assert(no_folder(files_top(low), taint("Trip")));
+    assert(shown(files_list(into(files_top(high), "Trip"))) == "route PROTECTED 8 2");
+    assert(said(files_create(files_top(low), taint("Mine"), filled(1, 1), 3)) == "done");
+    assert(said(files_remove(files_top(high), taint("Trip"), P)) == "not empty");
+}
+
+test "what is made in a folder of folders lies on the sign-in's own shelf, with the folders it needs" {
+    FileStore store = files_new(S, even(1000));
+    FileContext low = entered(store, P, OS);
+    FileContext high = entered(store, P, P);
+    assert(said(files_create_folder(files_top(low), taint("a"), 1)) == "done");
+    assert(said(files_create_folder(into(files_top(low), "a"), taint("b"), 1)) == "done");
+    FileFolder deep = into(into(files_top(high), "a"), "b");
+    assert(said(files_create(deep, taint("one"), filled(1, 1), 2)) == "done");
+    assert(said(files_create(deep, taint("two"), filled(1, 1), 3)) == "done");
+    assert(shown(files_list(files_top(high))) == "a/ OFFICIAL: Sensitive 0 1; a/ PROTECTED 0 2");
+    assert(shown(files_list(into(into(files_top(high), "a"), "b"))) == "one PROTECTED 1 2; two PROTECTED 1 3");
+}
+
+test "nobody enters above their clearance or the machine's level, and the refusals are alike" {
+    FileStore store = files_new(P, even(1000));
+    assert(refused(store, OS, P));
+    assert(refused(store, S, S));
+    assert(!refused(store, S, P));
+    assert(!refused(store, OS, FileLevel.NonClassified));
+}
+
+test "a program sees no more than its own ceiling, never more than the sign-in, and nothing after it ends" {
+    FileStore store = files_new(S, even(1000));
+    FileContext high = entered(store, S, S);
+    assert(said(files_create(files_top(high), taint("orders"), filled(1, 1), 1)) == "done");
+    FileContext agent = files_for_program(high, OS);
+    assert(shown(files_list(files_top(agent))) == "");
+    assert(files_create(files_top(agent), taint("notes"), filled(1, 1), 2) == FilesChanged.Done);
+    FileContext low = entered(store, S, OS);
+    FileContext greedy = files_for_program(low, S);
+    assert(file_level_name(files_level(greedy)) == "OFFICIAL: Sensitive");
+    FileFolder top = files_top(high);
+    FileItem f = item(top, "orders", S);
+    files_leave(high);
+    assert(shown(files_list(top)) == "" && contents(f) == "missing");
+    assert(shown(files_list(files_top(agent))) == "" && shown(files_recent(high, 5)) == "" && shown(files_search(high, taint(""))) == "");
+    assert(said(files_write(f, filled(1, 1), 3)) == "missing" && said(files_create(top, taint("x"), filled(1, 1), 3)) == "missing");
+    assert(shown(files_list(files_top(low))) == "notes OFFICIAL: Sensitive 1 2");
+}
+
+test "each level has a share of its own, and what is saved above changes nothing below" {
+    FileStore store = files_new(S, even(5));
+    FileContext low = entered(store, P, OS);
+    FileContext high = entered(store, P, P);
+    FileItem big = made(high, "big", 2048);
+    assert(files_space(high).used == 5 * 512 && files_space(high).share == 5 * 512);
+    assert(files_space(low).used == 0 && files_space(low).share == 5 * 512 && files_space(low).disk == 25 * 512);
+    assert(said(files_create(files_top(high), taint("more"), filled(0, 1), 2)) == "disk full");
+    assert(said(files_write(big, filled(2049, 1), 2)) == "disk full");
+    FileItem mine = made(low, "mine", 2048);
+    assert(said(files_write(mine, filled(2049, 1), 3)) == "disk full");
+    assert(said(files_write(big, filled(0, 1), 3)) == "done" && files_space(high).used == 512);
+    assert(files_space(low).used == 5 * 512);
+    assert(said(files_remove(files_top(low), taint("mine"), OS)) == "done" && files_space(low).used == 0);
+}
+
+test "names that are a way out, or no name, are refused" {
+    FileStore store = files_new(S, even(1000));
+    FileFolder top = files_top(entered(store, P, OS));
+    List<string> bad = new List<string>();
+    bad.push("");
+    bad.push(".");
+    bad.push("..");
+    bad.push("a/b");
+    bad.push("a\\b");
+    bad.push("a\nb");
+    for (int i = 0; i < bad.len(); i += 1) {
+        assert(said(files_create(top, taint(bad[i]), filled(1, 1), 1)) == "bad name");
+        assert(no_folder(top, taint(bad[i])));
+    }
+    assert(shown(files_list(top)) == "");
+}
+
+// --- Two machines that differ only above the level ---------------------------------------------
+
+struct Dice { int at; }
+
+int roll(Dice d, int sides) {
+    d.at = (d.at * 1103515245 + 12345) % 2147483648;
+    return d.at / 65536 % sides;
+}
+
+string one_of(int i) { return "abcde".slice(i, i + 1); }
+
+Tainted word(Dice d) { return taint(one_of(roll(d, 5))); }
+
+FileLevel any_level(Dice d) {
+    if (roll(d, 2) == 0) { return OS; }
+    if (roll(d, 2) == 0) { return P; }
+    if (roll(d, 2) == 0) { return S; }
+    return FileLevel.NonClassified;
+}
+
+// A folder reached by up to two steps, or the nearest that is there.
+FileFolder wander(FileContext c, Dice d) {
+    FileFolder f = files_top(c);
+    int steps = roll(d, 3);
+    for (int i = 0; i < steps; i += 1) {
+        match (files_folder(f, word(d))) {
+            case Found(g) { f = g; }
+            case Missing {}
+        }
+    }
+    return f;
+}
+
+// One thing done by a sign-in, and everything that it was told.
+Tainted act(FileContext c, Dice d, int now) {
+    FileFolder f = wander(c, d);
+    int what = roll(d, 9);
+    Tainted name = word(d);
+    int size = roll(d, 1200);
+    if (what < 2) { return taint(said(files_create(f, name, filled(size, now), now))); }
+    if (what == 2) { return taint(said(files_create_folder(f, name, now))); }
+    if (what == 3) { return taint(said(files_remove(f, name, any_level(d)))); }
+    if (what == 4) { return taint(said(files_rename(f, name, any_level(d), word(d)))); }
+    if (what == 5) { return shown(files_list(f)); }
+    if (what == 6) { return shown(files_search(c, name)); }
+    if (what == 7) { return shown(files_recent(c, 4)); }
+    match (files_file(f, name, any_level(d))) {
+        case Found(i) { return contents(i) + said(files_write(i, filled(size, now), now)) + contents(i); }
+        case Missing { return taint("missing"); }
+    }
+}
+
+test "whatever is done above, a lower sign-in is told the same, word for word" {
+    int told = 0;
+    int hidden = 0;
+    int full = 0;
+    for (int seed = 1; seed <= 60; seed += 1) {
+        FileStore quiet = files_new(S, even(12));
+        FileStore busy = files_new(S, even(12));
+        FileContext a = entered(quiet, S, OS);
+        FileContext b = entered(busy, S, OS);
+        FileContext p = entered(busy, S, P);
+        FileContext s = entered(busy, S, S);
+        Dice da = new Dice{at: seed};
+        Dice db = new Dice{at: seed};
+        Dice above = new Dice{at: seed + 7777};
+        for (int now = 1; now <= 80; now += 1) {
+            act(p, above, now);
+            act(s, above, now);
+            Tainted x = act(a, da, now);
+            Tainted y = act(b, db, now);
+            assert(x == y);
+            assert(files_space(a).used == files_space(b).used && files_space(a).disk == files_space(b).disk);
+            if (x == "disk full") { full += 1; }
+            told += 1;
+        }
+        assert(shown(files_search(a, taint(""))) == shown(files_search(b, taint(""))));
+        hidden += files_search(s, taint("")).len() - files_search(b, taint("")).len();
+    }
+    assert(told == 4800 && hidden > 100 && full > 100);
+}

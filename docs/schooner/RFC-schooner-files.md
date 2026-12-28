@@ -47,6 +47,9 @@ Programs read labels; only the storage service sets them, and only at creation. 
 object that inherits the source's classification and provenance (it may raise the classification,
 never lower it except through a declassifying service the policy names).
 
+A person or program sees only objects up to the level it is signed in at, and nothing says that there are others:
+[file visibility](RFC-schooner-file-visibility.md) (David, 28 December 2026).
+
 ## 4. Reading files safely
 
 The guarantee David set (SF1–SF4) is that no file can damage a program that reads it. This RFC adds

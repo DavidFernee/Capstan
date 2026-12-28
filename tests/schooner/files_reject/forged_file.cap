@@ -1,0 +1,13 @@
+// refused: FileItem
+void main() {
+    FileStore store = files_new(FileLevel.Secret, new FileShares{non_classified: 9, official_sensitive: 9, protected_level: 9, secret: 9, top_secret: 9});
+    match (files_enter(store, FileLevel.Protected, FileLevel.OfficialSensitive)) {
+        case Entered(c) {
+            match (files_read(new FileItem{who: c, level: 3, number: 1})) {
+                case Bytes(b) { println(int_to_str(b.len())); }
+                case Missing {}
+            }
+        }
+        case Refused {}
+    }
+}
