@@ -47,7 +47,8 @@ export const int AV1_Q_SEPARATE = 35;
 export const int AV1_Q_PRIMARIES = 36;
 export const int AV1_Q_POINT_OF = 37;        // for each of 32 ways to take a film of several layers
 export const int AV1_Q_POINT_MODEL = 69;
-export const int AV1_Q_ALL = 101;
+export const int AV1_Q_DEEP = 101;          // ten bits a sample, not eight
+export const int AV1_Q_ALL = 102;
 
 // A frame. The first of these are kept with its picture.
 export const int AV1_H_WIDE = 0;         // the width it is shown at
@@ -348,9 +349,10 @@ void av1_film_tools(Av1Head x) {
     if (x.q[AV1_Q_ORDER] == 1) { x.q[AV1_Q_ORDER_BITS] = (av1_plain(x, 3) & 7) + 1; }
 }
 
-// What the samples are. Only eight bits, with colours at half size or no colours, are decoded.
+// What the samples are. Eight or ten bits, with colours at half size or no colours, are decoded.
 Tainted bool av1_film_colours(Av1Head x, ByteInt profile) {
-    if (profile != 0 || av1_bit(x) == 1) { return false; }
+    if (profile != 0) { return false; }
+    x.q[AV1_Q_DEEP] = av1_bit(x);
     x.q[AV1_Q_MONO] = av1_bit(x);
     x.q[AV1_Q_MATRIX] = 2;
     x.q[AV1_Q_PRIMARIES] = 2;

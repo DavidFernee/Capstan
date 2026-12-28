@@ -1,0 +1,185 @@
+// Halyard: the filters that guess samples between samples, for AV1 pictures of ten bits (the published
+// specification, section 7.11.3.4).
+//
+// Weighted sums are made for two samples at a time, kept in one number with 32 bits for each, the first in the lower
+// ones. Each sum has something added so that it is never below 0: 8,192 after the first filter, 24,576 in a
+// guess that will be joined to another, and 1,536 in one that is as good as samples. The weights are halved, as
+// all of them are even: those of a filter are 64 together, those below 0 are at most 28 and the others 92.
+
+import "video.cap";
+import "deep.cap";
+
+export const int PAIRS_ROW = 64;                // pairs to a row
+const int PAIRS_NEXT = 4294967296;              // where the second of a pair begins
+const int PAIRS_ONES = 4294967297;              // 1 for both
+const int PAIRS_FIFTEEN = 140733193420799;      // 32,767 for both
+const int PAIRS_SIXTEEN = 281470681808895;      // 65,535 for both
+
+// Room to work in.
+//! always mid.len() == 8640, one.len() == 8192, two.len() == 8192, across.len() == 8, down.len() == 8
+//! items mid 0 <= item, item <= 281470681808895
+//! items one 0 <= item, item <= 281470681808895
+//! items two 0 <= item, item <= 281470681808895
+//! items across -64 <= item, item <= 63
+//! items down -64 <= item, item <= 63
+export struct Av1Pairs {
+    List<ByteInt> mid;          // what the first filter makes
+    List<ByteInt> one;          // two guesses
+    List<ByteInt> two;
+    List<ByteInt> across;       // the weights in use
+    List<ByteInt> down;
+}
+
+//! needs 0 <= n, n <= 65536
+//! gives result.len() == n
+//! items result 0 <= item, item <= 281470681808895
+List<ByteInt> pairs_list(int n) {
+    //! items list 0 <= item, item <= 281470681808895
+    List<ByteInt> list = new List<ByteInt>();
+    //! keeps list.len() == i
+    for (int i = 0; i < n; i += 1) { list.push(0); }
+    return list;
+}
+
+//! gives result.len() == 8
+//! items result -64 <= item, item <= 63
+List<ByteInt> pairs_weights() {
+    //! items list -64 <= item, item <= 63
+    List<ByteInt> list = new List<ByteInt>();
+    //! keeps list.len() == i
+    for (int i = 0; i < 8; i += 1) { list.push(0); }
+    return list;
+}
+
+export Av1Pairs av1_pairs() { return new Av1Pairs{mid: pairs_list(135 * PAIRS_ROW), one: pairs_list(128 * PAIRS_ROW), two: pairs_list(128 * PAIRS_ROW), across: pairs_weights(), down: pairs_weights()}; }
+
+// Two samples that follow each other.
+//! needs -4398046511104 <= at, at <= 4398046511104
+//! gives 0 <= result, result <= 4393751544831
+ByteInt pairs_at(ByteBuffer from, ByteInt at) { return deep_at(from, at, true) + deep_at(from, at + 1, true) * PAIRS_NEXT; }
+
+// Filters `wide` by `high` samples both ways with the weights in m. `at` is the first sample's place. Without
+// `moves_across` or `moves_down` the samples are not between others that way. What comes out is samples and 1,536 if
+// `whole`, and 16 times as much and 24,576 if not.
+//! needs out.len() == 8192, 0 <= wide, wide <= 128, 0 <= high, high <= 128, 0 <= at, at <= 549755813888, 0 <= stride, stride <= 16384
+//! items out 0 <= item, item <= 281470681808895
+export void av1_pairs_through(Av1Pairs m, List<ByteInt> out, ByteBuffer from, ByteInt at, ByteInt stride, ByteInt wide, ByteInt high, Tainted bool moves_across, Tainted bool moves_down, Tainted bool whole) {
+    ByteInt cols = (wide + 1) >>> 1;
+    ByteInt first = at;
+    ByteInt rows = high;
+    if (moves_down) { first = at - 3 * stride; rows = high + 7; }
+    for (int i = 0; i < 135 && i < rows; i += 1) {
+        int row = i * PAIRS_ROW;
+        if (moves_across) { pairs_across(m, row, from, first + i * stride, cols); } else {
+            for (int j = 0; j < 64 && j < cols; j += 1) { m.mid[row + j] = pairs_at(from, first + i * stride + j * 2) * 16 + 8192 * PAIRS_ONES; }
+        }
+    }
+    if (moves_down) {
+        for (int i = 0; i < 128 && i < high; i += 1) { pairs_down(m, out, i * PAIRS_ROW, cols, whole); }
+        return;
+    }
+    for (int i = 0; i < 128 && i < high; i += 1) {
+        int row = i * PAIRS_ROW;
+        if (whole) {
+            for (int j = 0; j < 64 && j < cols; j += 1) { out[row + j] = (((m.mid[row + j] & PAIRS_FIFTEEN) + 16392 * PAIRS_ONES) >>> 4) & (4095 * PAIRS_ONES); }
+        } else {
+            for (int j = 0; j < 64 && j < cols; j += 1) { out[row + j] = (m.mid[row + j] & PAIRS_FIFTEEN) + 16384 * PAIRS_ONES; }
+        }
+    }
+}
+
+// Filters one row along itself.
+//! needs 0 <= row, row <= 8576, -1099511627776 <= at, at <= 1099511627776, cols <= 64
+void pairs_across(Av1Pairs m, int row, ByteBuffer from, ByteInt at, ByteInt cols) {
+    ByteInt ta = m.across[0];
+    ByteInt tb = m.across[1];
+    ByteInt tc = m.across[2];
+    ByteInt td = m.across[3];
+    ByteInt te = m.across[4];
+    ByteInt tf = m.across[5];
+    ByteInt tg = m.across[6];
+    ByteInt th = m.across[7];
+    // Each is a sample further on than the one before it.
+    ByteInt a = pairs_at(from, at - 3);
+    ByteInt b = pairs_at(from, at - 2);
+    ByteInt c = pairs_at(from, at - 1);
+    ByteInt d = pairs_at(from, at);
+    ByteInt e = pairs_at(from, at + 1);
+    ByteInt f = pairs_at(from, at + 2);
+    //! keeps 0 <= a, a <= 4393751544831, 0 <= b, b <= 4393751544831, 0 <= c, c <= 4393751544831
+    //! keeps 0 <= d, d <= 4393751544831, 0 <= e, e <= 4393751544831, 0 <= f, f <= 4393751544831
+    for (int j = 0; j < 64 && j < cols; j += 1) {
+        ByteInt g = pairs_at(from, at + j * 2 + 3);
+        ByteInt h = pairs_at(from, at + j * 2 + 4);
+        ByteInt sum = a * ta + b * tb + c * tc + d * td + e * te + f * tf + g * tg + h * th;
+        m.mid[row + j] = ((sum + 32770 * PAIRS_ONES) >>> 2) & PAIRS_FIFTEEN;
+        a = c;
+        b = d;
+        c = e;
+        d = f;
+        e = g;
+        f = h;
+    }
+}
+
+// Filters down the columns, for one row of what comes out.
+//! needs 0 <= row, row <= 8128, cols <= 64, out.len() == 8192
+//! items out 0 <= item, item <= 281470681808895
+void pairs_down(Av1Pairs m, List<ByteInt> out, int row, ByteInt cols, Tainted bool whole) {
+    ByteInt ta = m.down[0];
+    ByteInt tb = m.down[1];
+    ByteInt tc = m.down[2];
+    ByteInt td = m.down[3];
+    ByteInt te = m.down[4];
+    ByteInt tf = m.down[5];
+    ByteInt tg = m.down[6];
+    ByteInt th = m.down[7];
+    List<ByteInt> mid = m.mid;
+    for (int j = 0; j < 64 && j < cols; j += 1) {
+        int at = row + j;
+        ByteInt sum = (mid[at] & PAIRS_FIFTEEN) * ta + (mid[at + 64] & PAIRS_FIFTEEN) * tb + (mid[at + 128] & PAIRS_FIFTEEN) * tc + (mid[at + 192] & PAIRS_FIFTEEN) * td;
+        sum += (mid[at + 256] & PAIRS_FIFTEEN) * te + (mid[at + 320] & PAIRS_FIFTEEN) * tf + (mid[at + 384] & PAIRS_FIFTEEN) * tg + (mid[at + 448] & PAIRS_FIFTEEN) * th;
+        if (whole) { out[at] = ((sum + 1049088 * PAIRS_ONES) >>> 10) & (4095 * PAIRS_ONES); } else { out[at] = ((sum + 1048608 * PAIRS_ONES) >>> 6) & PAIRS_SIXTEEN; }
+    }
+}
+
+// Takes a guess apart into numbers of their own, 128 to a row. `more` is what was added to each.
+//! needs pairs.len() == 8192, out.len() == 16384, 0 <= more, more <= 65536
+//! items pairs 0 <= item, item <= 281470681808895
+//! items out -137438953472 <= item, item <= 137438953472
+export void av1_pairs_apart(List<ByteInt> pairs, List<ByteInt> out, ByteInt wide, ByteInt high, int more) {
+    for (int i = 0; i < 128 && i < high; i += 1) {
+        for (int j = 0; j < 64 && j * 2 < wide; j += 1) {
+            ByteInt v = pairs[i * PAIRS_ROW + j];
+            out[i * 128 + j * 2] = (v & 65535) - more;
+            out[i * 128 + j * 2 + 1] = ((v >>> 32) & 65535) - more;
+        }
+    }
+}
+
+// Draws a guess that is as good as samples.
+//! needs 0 <= place, place <= 549755813888, 0 <= stride, stride <= 16384
+export void av1_pairs_draw(Av1Pairs m, ByteBuffer to, ByteInt place, ByteInt stride, ByteInt wide, ByteInt high) {
+    for (int i = 0; i < 128 && i < high; i += 1) {
+        ByteInt row = place + i * stride;
+        for (int j = 0; j < 64 && j * 2 < wide; j += 1) {
+            ByteInt v = m.one[i * PAIRS_ROW + j];
+            deep_dot(to, row + j * 2, (v & 65535) - 1536, true);
+            if (j * 2 + 1 < wide) { deep_dot(to, row + j * 2 + 1, ((v >>> 32) & 65535) - 1536, true); }
+        }
+    }
+}
+
+// Joins the two guesses, `one` parts of 16 of the first and `two` of the second, and draws them.
+//! needs 0 <= place, place <= 549755813888, 0 <= stride, stride <= 16384, 0 <= one, one <= 255, 0 <= two, two <= 255
+export void av1_pairs_join(Av1Pairs m, ByteBuffer to, ByteInt place, ByteInt stride, ByteInt wide, ByteInt high, ByteInt one, ByteInt two) {
+    for (int i = 0; i < 128 && i < high; i += 1) {
+        ByteInt row = place + i * stride;
+        for (int j = 0; j < 64 && j * 2 < wide; j += 1) {
+            ByteInt v = m.one[i * PAIRS_ROW + j];
+            ByteInt w = m.two[i * PAIRS_ROW + j];
+            deep_dot(to, row + j * 2, (((v & 65535) - 24576) * one + ((w & 65535) - 24576) * two + 128) >> 8, true);
+            if (j * 2 + 1 < wide) { deep_dot(to, row + j * 2 + 1, ((((v >>> 32) & 65535) - 24576) * one + (((w >>> 32) & 65535) - 24576) * two + 128) >> 8, true); }
+        }
+    }
+}

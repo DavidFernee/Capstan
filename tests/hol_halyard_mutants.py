@@ -21,6 +21,7 @@ PB, FC = "lib/halyard/plain_bits.cap", "lib/halyard/film_colour.cap"
 L9, Y9 = "lib/halyard/film.cap", "lib/halyard/pace.cap"
 VR, VF, VS, XO = ("lib/halyard/" + n + ".cap" for n in ("voice_read", "voice_form", "voice_sound", "opus_mix"))
 B1, H1, M1, N1, T1, G1, V1, K1, S1, E1, R1, I1, D1 = ("lib/halyard/av1_" + n + ".cap" for n in ("bits", "head", "motion", "numbers", "turn", "guess", "move", "block", "smooth", "mend", "restore", "grain", "read"))
+DP, Q1 = "lib/halyard/deep.cap", "lib/halyard/av1_pairs.cap"
 BREAKS = [
     ("an index one past the end of a list", P, "at >= list.len()", "at > list.len()"),
     ("an index below 0", P, "if (at < 0 || at >= table.len())", "if (at >= table.len())"),
@@ -257,9 +258,9 @@ BREAKS = [
     ("an AV1 block's height of 0", K1, "video_between(4, 64, av1_small(t, AV1_TX_HEIGHT + size))", "av1_small(t, AV1_TX_HEIGHT + size)"),
     ("an AV1 edge smoothed by more than there is", S1, "ByteInt level = video_between(0, 63, change + video_between(0, 63, x.h[AV1_H_SOFT + which]));", "ByteInt level = change + video_between(0, 63, x.h[AV1_H_SOFT + which]);"),
     ("an AV1 direction from sums with no bound", E1, "video_at_most(av1_apart(m.sums[which]), 32768)", "av1_apart(m.sums[which])"),
-    ("an AV1 damping shifted by any amount", E1, "video_between(0, 63, x.h[AV1_H_CDEF_DAMPING])", "x.h[AV1_H_CDEF_DAMPING]"),
+    ("an AV1 damping shifted by any amount", E1, "video_between(0, 63, x.h[AV1_H_CDEF_DAMPING] + more)", "x.h[AV1_H_CDEF_DAMPING] + more"),
     ("AV1 mending of a picture with no width", E1, "video_between(1, 16384, (video_between(1, 16384, t.x.h[AV1_H_WIDE]) + half) >> half)", "(t.x.h[AV1_H_WIDE] + half) >> half"),
-    ("an AV1 repair with squares that grow", R1, "square = video_between(0, 4194303, square - m.squares[j]);", "square = square - m.squares[j];"),
+    ("an AV1 repair with squares that grow", R1, "square = video_between(0, 67108863, square - m.squares[j]);", "square = square - m.squares[j];"),
     ("AV1 repairs past the last row", R1, "video_between(0, 32768, start + (64 >> half) - 1)", "start * 65536 * 65536"),
     ("AV1 grain leaning by a shift it has not", I1, "video_between(6, 9, x.h[AV1_H_GRAIN_LEAN_SHIFT])", "x.h[AV1_H_GRAIN_LEAN_SHIFT]"),
     ("AV1 grain between two points that are one", I1, "video_between(0, 131072, (65536 + (far >> 1)) / far)", "video_between(0, 131072, 65536 / (far - far))"),
@@ -268,6 +269,16 @@ BREAKS = [
     ("an AV1 picture larger than its room", D1, "ByteInt cells = video_at_most((t.stride >>> 2) * (t.high >>> 2), 16777216);", "ByteInt cells = t.stride * t.high * t.high * t.stride;"),
     ("an AV1 table of steps that is not there", D1, "video_between(0, 255, x.h[AV1_H_STEP])", "x.h[AV1_H_STEP]"),
     ("the same piece of AV1 for ever", D1, '    if (size < 0 || size > end - at) { return "truncated"; }\n', ""),
+    ("a deep sample read past the end", DP, "if (at < 0 || at >= b.len() / 2) { return 0; }", "if (at < 0 || at >= b.len()) { return 0; }"),
+    ("a deep sample read before the start", DP, "if (at < 0 || at >= b.len() / 2) { return 0; }", "if (at >= b.len() / 2) { return 0; }"),
+    ("a deep sample too large for two bytes", DP, "at >= b.len() / 2 || v < 0 || v > 1023", "at >= b.len() / 2 || v < 0"),
+    ("a deep sample written past the end", DP, "at >= b.len() / 2 || v < 0 || v > 1023", "v < 0 || v > 1023"),
+    ("deep pairs of one row too many", Q1, "for (int i = 0; i < 135 && i < rows; i += 1)", "for (int i = 0; i < 136 && i <= rows; i += 1)"),
+    ("deep pairs of one column too many", Q1, "for (int j = 0; j < 64 && j < cols; j += 1) {\n        ByteInt g", "for (int j = 0; j < 65 && j <= cols; j += 1) {\n        ByteInt g"),
+    ("deep pairs taken from below the last row", Q1, "mid[at + 448]", "mid[at + 512]"),
+    ("an AV1 rim read past its end", G1, "at >= rim.len()) { return 0; }\n    return rim[at];", "at > rim.len()) { return 0; }\n    return rim[at];"),
+    ("an AV1 number of a deep picture with no bound", T1, "video_between(-2, 1, video_signed(from, DEEP_TOPS + at + j))", "video_signed(from, DEEP_TOPS + at + j)"),
+    ("how much a deep picture varies, below 0", R1, "return video_between(0, 1073741824, ((square + 8) >> 4) * many - s * s);", "return ((square + 8) >> 4) * many - s * s;"),
 ]
 
 

@@ -1,26 +1,28 @@
 // Halyard: turns AV1's coefficients back into differences between samples (the published specification, section 7.13).
 //
-// Sums and differences stop at what two bytes can hold, as the specification says. Weighted sums are kept in
-// 18 bits, which is more than those of a good file need. A bad file's wrap round, which spoils its picture
-// and nothing else.
+// Sums and differences stop at what two bytes can hold, as the specification says, and those of the rows of a deep
+// picture at 18 bits. Weighted sums are kept in 20 bits, which is more than those of a good file need. A bad
+// file's wrap round, which spoils its picture and nothing else.
 
 import "video.cap";
+import "deep.cap";
 import "av1_tables.cap";
 
-//! always t.len() == 64, s.len() == 16, work.len() == 4096
-//! items t -131072 <= item, item <= 131071
-//! items s -131072 <= item, item <= 131071
+//! always 32767 <= most, most <= 131071, t.len() == 64, s.len() == 16, work.len() == 4096
+//! items t -524288 <= item, item <= 524287
+//! items s -524288 <= item, item <= 524287
 //! items work -32768 <= item, item <= 32767
 export struct Av1Turns {
     List<ByteInt> t;        // the row or column being turned
     List<ByteInt> s;
     List<ByteInt> work;     // the block, 64 to a row
+    ByteInt most;           // where sums stop
 }
 
 export Av1Turns av1_turns() {
-    //! items t -131072 <= item, item <= 131071
+    //! items t -524288 <= item, item <= 524287
     List<ByteInt> t = new List<ByteInt>();
-    //! items s -131072 <= item, item <= 131071
+    //! items s -524288 <= item, item <= 524287
     List<ByteInt> s = new List<ByteInt>();
     //! items work -32768 <= item, item <= 32767
     List<ByteInt> work = new List<ByteInt>();
@@ -30,21 +32,30 @@ export Av1Turns av1_turns() {
     for (int i = 0; i < 16; i += 1) { s.push(0); }
     //! keeps work.len() == i
     for (int i = 0; i < 4096; i += 1) { work.push(0); }
-    return new Av1Turns{t: t, s: s, work: work};
+    return new Av1Turns{t: t, s: s, work: work, most: 32767};
 }
 
 // ---- steps ----------------------------------------------------------------------------
 
-// v as 18 bits keep it.
-//! gives -131072 <= result, result <= 131071
+// v as 20 bits keep it.
+//! gives -524288 <= result, result <= 524287
 //! needs -4611686018427387904 <= v, v <= 4611686018427387904
-ByteInt turn_held(ByteInt v) { return ((v + 131072) & 262143) - 131072; }
+ByteInt turn_held(ByteInt v) { return ((v + 524288) & 1048575) - 524288; }
 
 // v, or the nearest there is in two bytes.
 //! gives -32768 <= result, result <= 32767
 ByteInt turn_clip(ByteInt v) {
     if (v < -32768) { return -32768; }
     if (v > 32767) { return 32767; }
+    return v;
+}
+
+// v, or the nearest there is up to `most`, and as far below 0.
+//! needs 32767 <= most, most <= 131071
+//! gives -524288 <= result, result <= 524287
+ByteInt turn_stop(ByteInt v, ByteInt most) {
+    if (v > most) { return most; }
+    if (v < -1 - most) { return -1 - most; }
     return v;
 }
 
@@ -60,8 +71,9 @@ void turn_swap(Av1Turns x, int a, int b) {
 void turn_mix(Av1Turns x, int a, int b) {
     ByteInt v = x.t[a];
     ByteInt w = x.t[b];
-    x.t[a] = turn_clip(v + w);
-    x.t[b] = turn_clip(v - w);
+    ByteInt most = x.most;
+    x.t[a] = turn_stop(v + w, most);
+    x.t[b] = turn_stop(v - w, most);
 }
 
 // Two numbers become two weighted sums of them, in units of 1/4096.
@@ -546,11 +558,15 @@ ByteInt turn_across_how(ByteInt kind) {
 // One row of a block, from what was told of it to what the columns begin with.
 //! needs 0 <= at, at <= 65536, 0 <= told, told <= 32, 0 <= shift, shift <= 7, 0 <= how, how <= 2
 //! needs 0 <= i, i <= 63
-void turn_row(Av1Turns x, ByteBuffer from, int i, ByteInt at, ByteInt wide, ByteInt told, ByteInt shift, ByteInt how, Tainted bool odd, Tainted bool lossless) {
+void turn_row(Av1Turns x, ByteBuffer from, int i, ByteInt at, ByteInt wide, ByteInt told, ByteInt shift, ByteInt how, Tainted bool odd, Tainted bool lossless, Tainted bool deep) {
     ByteInt half = (1 << shift) >> 1;
     for (int j = 0; j < 64 && j < wide; j += 1) {
         ByteInt v = 0;
-        if (j < told) { v = video_signed(from, at + j); video_set_wide(from, at + j, 0); }
+        if (j < told) {
+            v = video_signed(from, at + j);
+            video_set_wide(from, at + j, 0);
+            if (deep) { v = (v & 65535) + video_between(-2, 1, video_signed(from, DEEP_TOPS + at + j)) * 65536; video_set_wide(from, DEEP_TOPS + at + j, 0); }
+        }
         if (odd) { v = (v * 2896 + 2048) >> 12; }
         x.t[j] = v;
     }
@@ -560,21 +576,21 @@ void turn_row(Av1Turns x, ByteBuffer from, int i, ByteInt at, ByteInt wide, Byte
 
 // One column of a block, added to the samples from `at` on, each `step` after the one before.
 //! needs 0 <= j, j <= 63, -1099511627776 <= at, at <= 1099511627776, -16384 <= step, step <= 16384, 0 <= how, how <= 2
-void turn_column(Av1Turns x, ByteBuffer frames, int j, ByteInt at, ByteInt step, ByteInt high, ByteInt how, Tainted bool lossless) {
+void turn_column(Av1Turns x, ByteBuffer frames, int j, ByteInt at, ByteInt step, ByteInt high, ByteInt how, Tainted bool lossless, Tainted bool deep) {
     for (int i = 0; i < 64 && i < high; i += 1) { x.t[i] = x.work[i * 64 + j]; }
     if (lossless) { turn_whole(x, 0); } else { turn_line(x, high, how); }
     for (int i = 0; i < 64 && i < high; i += 1) {
         ByteInt v = x.t[i];
         if (!lossless) { v = (v + 8) >> 4; }
         ByteInt to = at + i * step;
-        video_dot(frames, to, video_at(frames, to) + v);
+        deep_dot(frames, to, deep_at(frames, to, deep) + v, deep);
     }
 }
 
-// Adds to the samples at a place what the coefficients there make. They lie in `from`, two bytes each, as many
-// to a row as the block is wide but at most 32, and are 0 afterwards. `rows` says how many rows may not be 0.
+// Adds to the samples at a place what the coefficients there make. They lie in `from`, two bytes each
+// (and the upper halves of deep ones from DEEP_TOPS on), as many to a row as the block is wide but at most 32, and are 0 afterwards. `rows` says how many rows may not be 0.
 //! needs 0 <= place, place <= 549755813888, 0 <= stride, stride <= 16384, 0 <= size, size <= 255
-export void av1_add(Av1Turns x, ByteBuffer small, ByteBuffer from, ByteBuffer frames, ByteInt place, ByteInt stride, ByteInt size, ByteInt kind, ByteInt rows, Tainted bool lossless) {
+export void av1_add(Av1Turns x, ByteBuffer small, ByteBuffer from, ByteBuffer frames, ByteInt place, ByteInt stride, ByteInt size, ByteInt kind, ByteInt rows, Tainted bool lossless, Tainted bool deep) {
     ByteInt wide = video_at(small, AV1_TX_WIDTH + size);
     ByteInt high = video_at(small, AV1_TX_HEIGHT + size);
     ByteInt told = video_at_most(wide, 32);
@@ -582,22 +598,24 @@ export void av1_add(Av1Turns x, ByteBuffer small, ByteBuffer from, ByteBuffer fr
     if (!lossless) { shift = video_at(small, AV1_TRANSFORM_ROW_SHIFT + size) & 7; }
     ByteInt how = turn_across_how(kind);
     ByteInt tall = video_less(rows, 32);
+    if (deep) { x.most = 131071; }
     Tainted bool odd = wide == high * 2 || high == wide * 2;
     for (int i = 0; i < 64 && i < high; i += 1) {
         if (i < tall) {
-            turn_row(x, from, i, i * told, wide, told, shift, how, odd, lossless);
+            turn_row(x, from, i, i * told, wide, told, shift, how, odd, lossless, deep);
         } else {
             for (int j = 0; j < 64 && j < wide; j += 1) { x.work[i * 64 + j] = 0; }
         }
     }
+    x.most = 32767;
     how = turn_down_how(kind);
     ByteInt first = 0;
     ByteInt step = stride;
     if (turn_is_upside(kind)) { first = high * stride - stride; step = -stride; }
     if (turn_is_back(kind)) {
-        for (int j = 0; j < 64 && j < wide; j += 1) { turn_column(x, frames, j, place + first + wide - 1 - j, step, high, how, lossless); }
+        for (int j = 0; j < 64 && j < wide; j += 1) { turn_column(x, frames, j, place + first + wide - 1 - j, step, high, how, lossless, deep); }
     } else {
-        for (int j = 0; j < 64 && j < wide; j += 1) { turn_column(x, frames, j, place + first + j, step, high, how, lossless); }
+        for (int j = 0; j < 64 && j < wide; j += 1) { turn_column(x, frames, j, place + first + j, step, high, how, lossless, deep); }
     }
 }
 

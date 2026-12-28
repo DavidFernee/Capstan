@@ -5,6 +5,7 @@
 // sides differ.
 
 import "video.cap";
+import "deep.cap";
 import "av1_tables.cap";
 import "av1_head.cap";
 import "av1_state.cap";
@@ -92,13 +93,17 @@ Tainted bool smooth_widest(ByteBuffer frames, ByteInt at, ByteInt step, ByteInt 
 // apart and the lines `next`; `size` is 4, 8 or 16 for how many samples it may look at.
 //! needs 1 <= level, level <= 63, 0 <= sharp, sharp <= 7
 //! needs -549755813888 <= at, at <= 549755813888, 0 <= step, step <= 16384, 0 <= next, next <= 16384
-void smooth_four(ByteBuffer frames, ByteInt at, ByteInt step, ByteInt next, ByteInt level, ByteInt sharp, ByteInt size, Tainted bool light) {
+void smooth_four(ByteBuffer frames, ByteInt at, ByteInt step, ByteInt next, ByteInt level, ByteInt sharp, ByteInt size, Tainted bool light, Tainted bool deep) {
     ByteInt limit = level;
     if (sharp > 4) { limit = level >>> 2; } else if (sharp > 0) { limit = level >>> 1; }
     if (sharp > 0 && limit > 9 - sharp) { limit = 9 - sharp; }
     if (limit < 1) { limit = 1; }
     ByteInt both = 2 * (level + 2) + limit;
     ByteInt most = level >>> 4;
+    if (deep) {
+        for (int i = 0; i < 4; i += 1) { smooth_deep_one(frames, at + i * next, step, limit * 4, both * 4, most * 4, size, light); }
+        return;
+    }
     for (int i = 0; i < 4; i += 1) { smooth_one(frames, at + i * next, step, limit, both, most, size, light); }
 }
 
@@ -135,6 +140,81 @@ void smooth_one(ByteBuffer frames, ByteInt at, ByteInt step, ByteInt limit, Byte
     video_narrow(frames, at, step, video_far(p1, p0) > most || video_far(q1, q0) > most);
 }
 
+// One line of a deep picture. All it goes by is four times as much.
+//! needs 0 <= limit, limit <= 252, 0 <= both, both <= 1020, 0 <= most, most <= 12
+//! needs -1099511627776 <= at, at <= 1099511627776, 0 <= step, step <= 16384
+void smooth_deep_one(ByteBuffer frames, ByteInt at, ByteInt step, ByteInt limit, ByteInt both, ByteInt most, ByteInt size, Tainted bool light) {
+    ByteInt p0 = deep_at(frames, at - step, true);
+    ByteInt q0 = deep_at(frames, at, true);
+    ByteInt p1 = deep_at(frames, at - 2 * step, true);
+    ByteInt q1 = deep_at(frames, at + step, true);
+    if (video_far(p0, q0) * 2 + (video_far(p1, q1) >>> 1) > both || video_far(p1, p0) > limit || video_far(q1, q0) > limit) { return; }
+    if (size > 4) {
+        ByteInt p2 = deep_at(frames, at - 3 * step, true);
+        ByteInt q2 = deep_at(frames, at + 2 * step, true);
+        if (video_far(p2, p1) > limit || video_far(q2, q1) > limit) { return; }
+        Tainted bool flat = video_far(p1, p0) <= 4 && video_far(q1, q0) <= 4 && video_far(p2, p0) <= 4 && video_far(q2, q0) <= 4;
+        if (light) {
+            ByteInt p3 = deep_at(frames, at - 4 * step, true);
+            ByteInt q3 = deep_at(frames, at + 3 * step, true);
+            if (video_far(p3, p2) > limit || video_far(q3, q2) > limit) { return; }
+            if (flat && video_far(p3, p0) <= 4 && video_far(q3, q0) <= 4) {
+                if (size > 8) { if (smooth_deep_widest(frames, at, step, p3, p2, p1, p0, q0, q1, q2, q3)) { return; } }
+                deep_middle(frames, at, step, p3, p2, p1, p0, q0, q1, q2, q3);
+                return;
+            }
+        } else if (flat) {
+            deep_set(frames, at - 2 * step, ((3 * p2 + 2 * p1 + 2 * p0 + q0 + 4) >>> 3) & 1023, true);
+            deep_set(frames, at - step, ((p2 + 2 * p1 + 2 * p0 + 2 * q0 + q1 + 4) >>> 3) & 1023, true);
+            deep_set(frames, at, ((p1 + 2 * p0 + 2 * q0 + 2 * q1 + q2 + 4) >>> 3) & 1023, true);
+            deep_set(frames, at + step, ((p0 + 2 * q0 + 2 * q1 + 3 * q2 + 4) >>> 3) & 1023, true);
+            return;
+        }
+    }
+    deep_narrow(frames, at, step, video_far(p1, p0) > most || video_far(q1, q0) > most);
+}
+
+// The widest smoothing for a deep picture.
+//! needs -1099511627776 <= at, at <= 1099511627776, 0 <= step, step <= 65536, 0 <= p3, p3 <= 1023, 0 <= p2, p2 <= 1023, 0 <= p1, p1 <= 1023, 0 <= p0, p0 <= 1023
+//! needs 0 <= q0, q0 <= 1023, 0 <= q1, q1 <= 1023, 0 <= q2, q2 <= 1023, 0 <= q3, q3 <= 1023
+Tainted bool smooth_deep_widest(ByteBuffer frames, ByteInt at, ByteInt step, ByteInt p3, ByteInt p2, ByteInt p1, ByteInt p0, ByteInt q0, ByteInt q1, ByteInt q2, ByteInt q3) {
+    ByteInt p4 = deep_at(frames, at - 5 * step, true);
+    ByteInt q4 = deep_at(frames, at + 4 * step, true);
+    if (video_far(p4, p0) > 4 || video_far(q4, q0) > 4) { return false; }
+    ByteInt p5 = deep_at(frames, at - 6 * step, true);
+    ByteInt q5 = deep_at(frames, at + 5 * step, true);
+    if (video_far(p5, p0) > 4 || video_far(q5, q0) > 4) { return false; }
+    ByteInt p6 = deep_at(frames, at - 7 * step, true);
+    ByteInt q6 = deep_at(frames, at + 6 * step, true);
+    if (video_far(p6, p0) > 4 || video_far(q6, q0) > 4) { return false; }
+    // The sum of thirteen: from one sample to the next, the first goes and one more comes.
+    ByteInt s5 = 6 * p6 + p5 + p4 + p3 + p2 + p1 + p0 + q0 + 8;
+    ByteInt s4 = s5 + q1 - p6;
+    ByteInt s3 = s4 + q2 - p6;
+    ByteInt s2 = s3 + q3 - p6;
+    ByteInt s1 = s2 + q4 - p6;
+    ByteInt s0 = s1 + q5 - p6;
+    ByteInt t0 = s0 + q6 - p6;
+    ByteInt t1 = t0 + q6 - p5;
+    ByteInt t2 = t1 + q6 - p4;
+    ByteInt t3 = t2 + q6 - p3;
+    ByteInt t4 = t3 + q6 - p2;
+    ByteInt t5 = t4 + q6 - p1;
+    deep_set(frames, at - 6 * step, ((s5 + p6 + p5 + p4) >>> 4) & 1023, true);
+    deep_set(frames, at - 5 * step, ((s4 + p5 + p4 + p3) >>> 4) & 1023, true);
+    deep_set(frames, at - 4 * step, ((s3 + p4 + p3 + p2) >>> 4) & 1023, true);
+    deep_set(frames, at - 3 * step, ((s2 + p3 + p2 + p1) >>> 4) & 1023, true);
+    deep_set(frames, at - 2 * step, ((s1 + p2 + p1 + p0) >>> 4) & 1023, true);
+    deep_set(frames, at - step, ((s0 + p1 + p0 + q0) >>> 4) & 1023, true);
+    deep_set(frames, at, ((t0 + p0 + q0 + q1) >>> 4) & 1023, true);
+    deep_set(frames, at + step, ((t1 + q0 + q1 + q2) >>> 4) & 1023, true);
+    deep_set(frames, at + 2 * step, ((t2 + q1 + q2 + q3) >>> 4) & 1023, true);
+    deep_set(frames, at + 3 * step, ((t3 + q2 + q3 + q4) >>> 4) & 1023, true);
+    deep_set(frames, at + 4 * step, ((t4 + q3 + q4 + q5) >>> 4) & 1023, true);
+    deep_set(frames, at + 5 * step, ((t5 + q4 + q5 + q6) >>> 4) & 1023, true);
+    return true;
+}
+
 // Smooths the edges of a plane that run one way: upright ones, or level ones if `down`.
 //! needs 0 <= plane, plane <= 2
 void smooth_plane(Av1 t, ByteBuffer levels, int plane, Tainted bool down) {
@@ -161,7 +241,7 @@ void smooth_plane(Av1 t, ByteBuffer levels, int plane, Tainted bool down) {
                 if (strength > 0) {
                     size = video_less(size, av1_small(t, length + video_at(t.turns, cell - back)));
                     ByteInt at = base + (row * stride + col) * 4;
-                    if (down) { smooth_four(t.frames, at, stride, 1, strength, sharp, video_less(size, most), plane == 0); } else { smooth_four(t.frames, at, 1, stride, strength, sharp, video_less(size, most), plane == 0); }
+                    if (down) { smooth_four(t.frames, at, stride, 1, strength, sharp, video_less(size, most), plane == 0, t.deep); } else { smooth_four(t.frames, at, 1, stride, strength, sharp, video_less(size, most), plane == 0, t.deep); }
                 }
             }
         }

@@ -1,6 +1,6 @@
 // Halyard: decodes AV1 film (the published specification, profile 0), one packet at a time.
 //
-// Eight bits a sample and colours at half size, or none, which is how film on the web is made. A film may
+// Eight or ten bits a sample and colours at half size, or none, which is how film on the web is made. A film may
 // change size. Every place in the pictures it remembers goes through video.cap, so what a file says can spoil
 // the picture and nothing else.
 
@@ -8,6 +8,7 @@ import "picture.cap";
 import "inflate.cap";
 import "pack.cap";
 import "video.cap";
+import "deep.cap";
 import "av1_tables.cap";
 import "av1_bits.cap";
 import "av1_head.cap";
@@ -66,12 +67,25 @@ void read_move(ByteBuffer b, ByteInt at, ByteInt wide, ByteInt to, ByteInt strid
 // Moves a picture on from one place to another where its rows are `wide` long and its brightness is `all` samples.
 //! needs 0 <= from, from <= 1073741824, 0 <= to, to <= 1073741824, 0 <= wide, wide <= 16384, 0 <= all, all <= 16777216
 void read_move_picture(Av1 t, ByteInt from, ByteInt to, ByteInt wide, ByteInt all) {
+    ByteInt bytes = deep_bytes(t.deep);
     ByteInt old = t.stride * t.high;
-    ByteInt was = t.stride >>> 1;
+    ByteInt was = (t.stride >>> 1) * bytes;
     ByteInt rows = t.high >>> 1;
-    read_move(t.frames, from + old + (old >>> 2), was, to + all + (all >>> 2), wide >>> 1, rows);
-    read_move(t.frames, from + old, was, to + all, wide >>> 1, rows);
-    read_move(t.frames, from, t.stride, to, wide, t.high);
+    ByteInt next = (wide >>> 1) * bytes;
+    read_move(t.frames, (from + old + (old >>> 2)) * bytes, was, (to + all + (all >>> 2)) * bytes, next, rows);
+    read_move(t.frames, (from + old) * bytes, was, (to + all) * bytes, next, rows);
+    read_move(t.frames, from * bytes, t.stride * bytes, to * bytes, wide * bytes, t.high);
+}
+
+// Forgets every picture if this film's samples are of another kind than those there are.
+void read_begin_depth(Av1 t, Tainted bool deep) {
+    if (t.deep == deep) { return; }
+    t.deep = deep;
+    t.stride = 0;
+    t.high = 0;
+    t.room = 0;
+    t.showing = 0;
+    for (int i = 0; i < 8; i += 1) { video_set(t.places, i, 0); }
 }
 
 // Makes room for frames of this size. What is kept moves to where it belongs in the larger room.
@@ -85,8 +99,8 @@ string read_make_room(Av1 t, ByteInt width, ByteInt height) {
         if (all > AV1_MOST_ROOM) { return "too_large"; }
         ByteInt room = all + (all >>> 1);
         ByteInt there = 0;
-        if (t.room > 0) { there = video_between(0, AV1_PICTURES, t.frames.len() / t.room); }
-        video_grow(t.frames, there * room);
+        if (t.room > 0) { there = video_between(0, AV1_PICTURES, t.frames.len() / (t.room * deep_bytes(t.deep))); }
+        video_grow(t.frames, there * room * deep_bytes(t.deep));
         // From the last to the first, so that nothing is written over before it has moved.
         for (int i = AV1_PICTURES; i > 0; i -= 1) { if (i <= there) { read_move_picture(t, t.room * (i - 1), room * (i - 1), wide, all); } }
         t.stride = wide;
@@ -125,7 +139,7 @@ export ByteInt av1_free(Av1 t, ByteInt but, ByteInt nor) {
         for (int k = 0; k < 8; k += 1) { if (video_at(t.places, k) == i + 1) { used = true; } }
         if (!used) { found = i; }
     }
-    video_grow(t.frames, (found + 1) * t.room);
+    video_grow(t.frames, (found + 1) * t.room * deep_bytes(t.deep));
     return found;
 }
 
@@ -136,6 +150,7 @@ string read_begin(Av1Film film) {
     Av1 t = film.kit.t;
     Av1Head x = t.x;
     if (x.h[AV1_H_WIDE] * x.h[AV1_H_HEIGHT] > VIDEO_MOST_PIXELS) { return "too_large"; }
+    read_begin_depth(t, x.q[AV1_Q_DEEP] == 1);
     string why = read_make_room(t, x.h[AV1_H_WIDE], x.h[AV1_H_HEIGHT]);
     if (why != "") { return why; }
     t.rows = video_between(0, 4096, x.h[AV1_H_ROWS]);
@@ -250,7 +265,7 @@ void read_end(Av1Film film) {
         av1_start_counts(t.last, t.small);
         av1_copy_chances(t.kept, t.now, t.last, 0);
     }
-    if (t.planes == 1) { video_fill(t.frames, av1_plane(t, t.now, 1), t.room - t.stride * t.high, 128); }
+    if (t.planes == 1) { deep_fill(t.frames, av1_plane(t, t.now, 1), t.room - t.stride * t.high, t.deep); }
     if (x.h[AV1_H_SEGMENTS] == 1 && x.h[AV1_H_SEGMENT_MAP] == 0 && t.before >= 0) {
         for (ByteInt i = 0; i < t.rows * t.cols; i += 1) { video_set(t.segments, t.now * t.cells + i, video_at(t.segments, t.before * t.cells + i)); }
     }
@@ -430,13 +445,15 @@ void read_colour(Av1Film film, ByteBuffer out, bool half) {
     if (matrix >= 4 && matrix <= 6) { habit = 1; }
     if (matrix == 7) { habit = 4; }
     if (matrix == 9 || matrix == 10) { habit = 5; }
-    colour_picture(film.parts, t.frames, out, film.picture * t.room, t.stride * t.high, t.stride, film.width, film.height, habit, t.x.q[AV1_Q_FULL] == 1, half);
+    colour_picture(film.parts, t.frames, out, film.picture * t.room, t.stride * t.high, t.stride, film.width, film.height, habit, t.x.q[AV1_Q_FULL] == 1, half, t.deep);
 }
 
-// Writes the picture to show, brightness and then the two colours, to the end of `out`.
+// Writes the picture to show, brightness and then the two colours, to the end of `out`: a byte for each sample, or
+// two if they are of ten bits, the lower first.
 export void av1_film_plain(Av1Film film, ByteBuffer out) {
     Av1 t = film.kit.t;
     ByteInt to = out.len();
+    ByteInt bytes = deep_bytes(t.deep);
     if (to > READ_MOST_PLAIN) { return; }
     //! keeps 0 <= to, to <= 268435456 + plane * 268435456
     for (int plane = 0; plane < 3; plane += 1) {
@@ -445,9 +462,16 @@ export void av1_film_plain(Av1Film film, ByteBuffer out) {
         ByteInt high = video_at_most((film.height + half) >> half, 16384);
         ByteInt stride = t.stride >> half;
         ByteInt from = av1_plane(t, film.picture, plane);
-        ByteInt end = to + wide * high;
+        ByteInt end = to + video_at_most(wide * high * bytes, 268435456);
         video_grow(out, end);
-        for (ByteInt y = 0; y < high; y += 1) { for (ByteInt x = 0; x < wide; x += 1) { video_set(out, to + y * wide + x, video_at(t.frames, from + y * stride + x)); } }
+        for (ByteInt y = 0; y < high; y += 1) {
+            for (ByteInt x = 0; x < wide; x += 1) {
+                ByteInt v = deep_at(t.frames, from + y * stride + x, t.deep);
+                ByteInt at = to + (y * wide + x) * bytes;
+                video_set(out, at, v & 255);
+                if (t.deep) { video_set(out, at + 1, v >> 8); }
+            }
+        }
         to = end;
     }
 }
@@ -512,6 +536,28 @@ List<string> av1_test_large() {
     return v;
 }
 
+// Two of ten bits a sample: one with blocks of many kinds, and one of a screen, with grain.
+List<string> av1_test_deep() {
+    List<string> v = new List<string>();
+    v.push("12000a0a0000000336f9e7ffce02329805100094e310c24a392146eff5a0d17e7af10e864cdfd18d7b96ab8212d51a5ebc7ece1e5d7207d03c7a840a7e0bdf8597b1819e791bb3382237007c15359f768a61485868e55ac396cdc8da85da3d8643b16ce5a5af493d7272ed94825351b2026e21c13020b27843b816cc4a247dae5a31a9455959eecead3d67327ab47aa7852dbc0f0761802a51e6894d1a82dcdd308ff2f851ec0c027f00e58c1d016a4ddd1d427d58cd29dbd1d8fb957e52e3f70b010fd5c0bb624f42bdc8be7a7c904b0a3fac1c1009a10472da151850ed3e6a39960657bc05d4aad26dea1ba041eda14953eff095fb8289568b140524faa831b3bd26969cf30ff08c2114fffe12f05031928dffb3c7766910634a22560ad0902d6fc6e7ff416c08d2398ea8839ae7be53ee003d05715d6f9a35102804d9190b47ff22b52ab1374c72a980f57b9b55cfd5261cbc2d34376517313486a05b0074b96b73e01375627898e564e4b6e4321bd80ef0c408dc04b084714c58343e180a858a88de64f637a393c3d6f0424ec0944fb286b574f8dda4f449237746102cadcf3d8de9c115b2da37103fc02479aa19511a8c641b561d54105327bed47ae3f62e44a06cf32cf9b1c0ba11a9e9abf48bd568b66015cbe4e2685df0362ae7090d5d328a73f51dbcf906948157cc43201c3f8c0f74d38a3ab644d052d0a592af4d40ec2c27efbe1dd5f9735796fc193339befd19fe0dd987103a13d398bbc8a57b004193a1f1adabb587a4868b2280ed49213d09f169f28fe9eb6eae577f31d1ad83454e15af9499c6b6940bf6e8e5475fa3243fffca05ea9745a0e7aed6e73decf2c1206c23dfa4f13f9d7f7b33ad206b712096cbac1251b09c67051fa5d6b72178553aff701c13af1baf37a59f64a0c970c6cb5db2ec2cd652fae0e5c90765d419952bd3a0633f4520");
+    v.push("120032b6042806e04000001d284620822920146ef75a8000ba35fafb7ac829d33642ad456c50550b9104ef6b2f87c4205479e01632ec8db6ef5a60742361cf8c808412f56bad901f01e5e6f7b974b97a914fe671cbae7ec6776253605bdc8d04724085a6243c1b8688a1a0fdcc5271805c8d53a1ac87bae911e48fc467f8080accc85d0e3c2cb185bb0ec101c54c549ae8d3d720ca0da527ab71c9d030268524f2bc1b262e84c328cf39716dca7f119a9a3ea928011bfb9cfd9420edb6d3f484cf85a5316e53246fef5f4a24ec49376ee41bb3cfdad5b54298d609ebc155cd0bac75aad454ac2208fa4ccc7dd70269db2a6167d6d5f7e0f8079b50db7ce8164a6b80fbe94890bb13bc0f2a23e61641e26fd00257b09deaa48cc65698d85462fecb071e6cc6c93cea5b57b3d28e33d496bdeb70428b5746389299f268efde11f073209934a72814e58faff0e999d7523120b1e7ae42a70d2a3abe8580f9b35abecb167aa390b1d9feeb7b02f957f03420b3cbaffb66924d85acbb3f6d7676117d8e291f0116cf38b6255a6b648daad773d1b73da1d07a95d5e1f936b64b6bc4985e431f9f5e9571eec61dbf596458cb65042a5ca0abccc92f67c8fce2ed3223d1b00a3504a399483990e8a621d67215425a3825bb648502288ad5d4c395af93491e40fbeed24c02762349f73535ef3f377b40b2aaca367b665383990487fda40accdce8f9b2a1fc97b23efa09ed04ae0d03ff967022699aa6e657fc6b9b3adfd6a50791360d257deaba8cbd5eefb092c121782e8613c8f5bfe345403288022803e08000009d29862193511a828dc3c3d7fd55ffdd23f39ff2781fd2fff5a1fd8dfc41c1fdfbdd1ec10d43f56d7f4966114fadd3864df1b05b1bd52eed2bd0be2c8dc25a2de991915712573d83e5ea4c22f8fbabd21a7b6b7effda5f7fce154de60be241cb113fddb34d1c1dde97c180bb84e576ee9aa3d70a3757ed49e84e95403fe60d44cfa643e4715b15560fefeadc0af13c06d5e5afefd1883dc93fc8e17f720ae9880066cc4d524c2bc9d6b8a2bb15ea7fe372be779518ec1de8ab0fad624f0686f26c3cc75dd7f6e82bff3744679299f4c84d8ea016435328852caf8f544784e733945417d4051519c30d2bb7754f6403f2e480abce460324cc2442e7c17bfceb9655a13283013003c20000813a568c4142583428adf0b6bf89ffaeaf7bf441fdabfee1ff83bf4d80dc8706672c4c76f010c2e8175725acdb1a3a0bc381fae4da7ccfa86189feb910dfd7e73de04070a5555c81ba073dd9ab4bec7f8cded766821b9d4cd76317a2678468db2d7e27a2af18a186c0039dbacb1a621963e4776ee11540ee9c5874bc2cc0");
+    v.push("120032743004040c00813a598c4102049028dc8c3d7bb6898fd27fad0f7df3a0d176bb8496e358a4df5f7e368ee000f11109e9d52dc990d90804b728e755e2c1c23e553e6205a8212baa337de41aa1309703d4df779c60266a72a397030f1ea113f028225e4dd674c57edf3c0ad353552c6f4a4fbf9497c0");
+    v.push("12001a01a8");
+    v.push("12003290013008480a30013a578c4131c3a028df5c3d7d3bc0c1ecffb80fe28fd2e0ce7cfba5cea71b6d6084de0a5e439a011a8e01f3d48868d9ae2074db3d95c30d6dd35fd68daa84852472796f5e2550e8ebecf92a1f8fb4dc824382ec460ea27c99e3bce4786f6c8d47a5730796de5b186ccd5b8a9fe6eb98a2a04f4eb44e53fe07bd878089f057ef09b06699782059cd636e40");
+    v.push("12003256300a101540c13a5a0c40eb4626285c4015fc2971c000c9b631c7c9a61a714fc462bd786274556dcd89e49da015767f306dde2a48748ceecf248f8b8633bff683b6fe7f363bae93767cff482bfcd6d8c8d96445face48");
+    v.push("12001a0198");
+    return v;
+}
+
+List<string> av1_test_deep_grain() {
+    List<string> v = new List<string>();
+    v.push("12000a0a0000000336f9e6d7ce0632a305140025603052175050fbc56a084e40081fe8090060205a4053604c80449f3bbf30df22ff009000020224030603b80449f4cbf53df5aff60f84818380817d887d876981678076866f7cb5a4857b6f88c27e827b877a847e7f817e807e827d7b8d738672887f925cba807e7f7d8e7c7f7d807f8761878280818079b2787e8282827c80480c08040604036102a7ee9bbbb93b9b9edd735e25625738d269ed32ed01fa619a0e294e3420e788faed33e6c09e9f55c19523c976de147d00b290cd53c718cd1adeafe3e4791c14fdf8e387a45323cfbef8085e620ce71db50e8f95957461d162f810de15bb82477d340fe22d843659ae4a179776174c692865b0ed3837368e9b45097a99c4631e5e6bdc8f1a935da81093b198625b6ee5a21e1a816f5b685a4f76a07af8247e96c55c42f23900d88e9a1c41d55a4df7a2855175e36a7fde4c1534db638a8b14d006296021c993751c74d01f3c78913add3a5ab31384afe18e9d2af0d555ab1379a172e9a76ecfeff844748b15dd745075a5eb8f59a2b7ec073a2366e0ca5b6f438f79de97d3d1642df0fc05f81ecc8a6437bda52652e81103c4e1e34ec6b4d8016d8fe68e017a6704cb04584859b5ab0a6f4f897993257c696e33e7c23591e9fe63b918cf33566d13c316bcbfd2061515f32550352c4be340ac88ed5361b90c616ec41299f4c033a74281ee5e14be80e7509814a3451f8189d03766fb274e720492f8227a7ff625a95466da9404e28426080e415dc3bd0d0b5297959eeb07843fe7c01e98a4a2b6039d3e2c5eb38392a3570f783b00dc9f3106c738a258a1671b8350864e015c23f608a022ce49cab38ec0c8b873a978094a24ae0921787cde21f61881d6409b46d1701af43c90f1c598c4aa5b41c802a2ca18f2ef312f563fa45900d78ec6291ce6c0aee3edd44ce586b0549aca95579193d6");
+    v.push("12003299013201e0400000034bd0068619451bae057e3fc67e04f8601115c0d00febb6af6019b09c587147352cb4067af849c44ba89922ec4712642c1fe4a25ef8d96f6a95d320b27053e3901b1255630ea50cafd2ad6a9f5ba9e66d32471bef7bc008b0fba819feba0203a3516931162790a56f30ac2e1a386733b104fca5962635b00fcad0faecbc59bf8b2768b88e97fe37b026fdce72eda77b5c6fe8");
+    v.push("120032b5013202e0820000034bd01789a74515d60680fedff31fe157e708f48880d2f8d47549e9d97c53262e3249b90f9a316260bad2753bf63712c45c7fa2d310bffc00beaad70b43a8f0f123dc3e83ffae3e0de4af20658577b93c9b7d22056bbb62bed701d86681e2e31ed7345a44b688cd2d7b005b7df388b44f3ef109fd9aa003737b46d38b1411cf87acbbc3c6dae404bd254fbdfa45a7af470ac5f4171906d84129c34887fd318c2e8f9ada80d940fc49e08b91385040");
+    v.push("1200327d320301020200034c80229d15859bea017fe797fc6efe69fcea79a3f7ef782578c2cb4474ac432afd2869a1490655d52e88aa7dc3994a187b55df87e08503d46a541948b680d5e132cd3e3b0f34f01e1acaf0f358f101b50771204faa4b5f013bbf40fe0b4d04c882a544d037e687e9b4ba10faa4d32e53703d6e65a360");
+    return v;
+}
+
 // Whether the clip's pictures have these sums, in order, each as its two halves.
 bool av1_test_right(List<string> clip, List<int> sums, int width, int height) {
     Av1Film film = av1_film();
@@ -539,6 +585,29 @@ test "another encoder's AV1 pictures open exactly" { assert(av1_test_right(av1_t
 
 test "AV1 pictures of large blocks and several strengths open exactly" { assert(av1_test_right(av1_test_large(), halyard_numbers("8773 26096 48712 26137 45195 26141 41059 29162"), 256, 128)); }
 
+test "AV1 pictures of ten bits a sample open exactly" { assert(av1_test_right(av1_test_deep(), halyard_numbers("45960 6737 7524 12035 40958 11857 37600 60306 58486 6133 16490 3883 40032 11312"), 112, 80)); }
+
+test "AV1 pictures of a screen in ten bits, with grain, open exactly" { assert(av1_test_right(av1_test_deep_grain(), halyard_numbers("11618 59033 11771 40329 23581 23442 18877 41389"), 112, 80)); }
+
+test "an AV1 film may go from eight bits to ten and back" {
+    List<string> clip = av1_test_large();
+    List<string> deep = av1_test_deep();
+    Av1Film film = av1_film();
+    ByteBuffer rgba = byte_buffer(0);
+    for (int turn = 0; turn < 2; turn += 1) {
+        for (int i = 0; i < clip.len(); i += 1) { assert(av1_packet(film, halyard_test_bytes(clip[i])) == ""); }
+        ByteBuffer planes = byte_buffer(0);
+        av1_film_plain(film, planes);
+        assert(planes.len() == 49152 && halyard_adler32(planes.freeze()) == 41059 * 65536 + 29162);
+        for (int i = 0; i < deep.len(); i += 1) { assert(av1_packet(film, halyard_test_bytes(deep[i])) == ""); }
+        planes = byte_buffer(0);
+        av1_film_plain(film, planes);
+        assert(planes.len() == 26880);
+        av1_film_rgba(film, rgba);
+        assert(rgba.len() >= 35840);
+    }
+}
+
 // Decodes the clip with something changed in each packet, or its end cut off, and gives how many were refused.
 int av1_test_harm(List<string> clip, int rounds) {
     int refused = 0;
@@ -562,6 +631,8 @@ test "an AV1 clip cut short or changed anywhere never stops the program" {
     assert(av1_test_harm(av1_test_turns(), 6) > 2);
     assert(av1_test_harm(av1_test_grain(), 6) > 2);
     assert(av1_test_harm(av1_test_screen(), 6) > 0);
+    assert(av1_test_harm(av1_test_deep(), 6) > 2);
+    assert(av1_test_harm(av1_test_deep_grain(), 6) > 0);
 }
 
 test "AV1 says which packets begin with a picture that needs no others, and refuses what it cannot read" {

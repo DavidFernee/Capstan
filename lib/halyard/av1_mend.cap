@@ -5,6 +5,7 @@
 // from a copy of the picture, because squares that are mended look at samples of those beside them.
 
 import "video.cap";
+import "deep.cap";
 import "av1_tables.cap";
 import "av1_head.cap";
 import "av1_state.cap";
@@ -34,9 +35,10 @@ export Av1Mend av1_mend_room() {
 // Copies a whole picture.
 //! needs 0 <= from, from <= 255, 0 <= to, to <= 255
 export void av1_copy_picture(Av1 t, ByteInt from, ByteInt to) {
-    ByteInt a = from * t.room;
-    ByteInt b = to * t.room;
-    for (ByteInt i = 0; i < t.room; i += 1) { video_set(t.frames, b + i, video_at(t.frames, a + i)); }
+    ByteInt size = t.room * deep_bytes(t.deep);
+    ByteInt a = from * size;
+    ByteInt b = to * size;
+    for (ByteInt i = 0; i < size; i += 1) { video_set(t.frames, b + i, video_at(t.frames, a + i)); }
 }
 
 // ---- which way lines run --------------------------------------------------------------
@@ -59,12 +61,13 @@ ByteInt mend_part(Av1 t, Av1Mend m, int which, int many) {
 //! gives 0 <= result, result <= 36028797018963975
 //! needs 0 <= at, at <= 1099511627776
 ByteInt mend_way(Av1 t, Av1Mend m, ByteInt at) {
+    ByteInt less = deep_more(t.deep);
     for (int i = 0; i < 128; i += 1) { m.sums[i] = 0; }
     for (int i = 0; i < 8; i += 1) {
         ByteInt row = at + i * t.stride;
         for (int j = 0; j < 8; j += 2) {
-            ByteInt one = video_at(t.frames, row + j) - 128;
-            ByteInt two = video_at(t.frames, row + j + 1) - 128;
+            ByteInt one = ((deep_at(t.frames, row + j, t.deep) >> less) & 255) - 128;
+            ByteInt two = ((deep_at(t.frames, row + j + 1, t.deep) >> less) & 255) - 128;
             int half = j >>> 1;
             mend_sum(m, i + j, one);
             mend_sum(m, i + j + 1, two);
@@ -118,8 +121,8 @@ ByteInt mend_cost(Av1 t, Av1Mend m, int way) {
 // ---- mending a square -----------------------------------------------------------------
 
 // How much of a difference counts: all of a small one, none of a large one.
-//! needs -255 <= far, far <= 255, 0 <= much, much <= 255, 0 <= shift, shift <= 63
-//! gives -255 <= result, result <= 255
+//! needs -1023 <= far, far <= 1023, 0 <= much, much <= 255, 0 <= shift, shift <= 63
+//! gives -1023 <= result, result <= 1023
 ByteInt mend_held(ByteInt far, ByteInt much, ByteInt shift) {
     if (far < 0) {
         ByteInt v = much - (-far >> shift);
@@ -158,6 +161,7 @@ ByteInt mend_off(Av1 t, ByteInt way, int k, ByteInt stride) {
 //! needs 0 <= copy, copy <= 255, 0 <= row, row <= 65536, 0 <= col, col <= 65536, 0 <= first, first <= 255, 0 <= second, second <= 255, -1 <= damping, damping <= 63, 0 <= way, way <= 7
 void mend_square(Av1 t, ByteInt copy, int plane, ByteInt row, ByteInt col, ByteInt first, ByteInt second, ByteInt damping, ByteInt way, Tainted bool edge) {
     int side = 8;
+    Tainted bool deep = t.deep;
     ByteInt stride = t.stride;
     if (plane > 0) { side = 4; stride = t.stride >> 1; }
     ByteInt place = (row * stride + col) * side;
@@ -165,11 +169,12 @@ void mend_square(Av1 t, ByteInt copy, int plane, ByteInt row, ByteInt col, ByteI
     ByteInt to = av1_plane(t, t.now, plane) + place;
     ByteInt shift = video_between(0, 63, damping - mend_log(first));
     ByteInt shift_second = video_between(0, 63, damping - mend_log(second));
-    ByteInt near = 4 - (first & 1);
-    ByteInt next = 2 + (first & 1);
+    ByteInt odd = (first >> deep_more(deep)) & 1;
+    ByteInt near = 4 - odd;
+    ByteInt next = 2 + odd;
     if (edge) {
         for (int i = 0; i < side; i += 1) {
-            for (int j = 0; j < side; j += 1) { video_set(t.frames, to + i * stride + j, mend_edge(t, from, stride, plane, row * side + i, col * side + j, i, j, first, second, shift, shift_second, way)); }
+            for (int j = 0; j < side; j += 1) { deep_set(t.frames, to + i * stride + j, mend_edge(t, from, stride, plane, row * side + i, col * side + j, i, j, first, second, shift, shift_second, way), deep); }
         }
         return;
     }
@@ -183,39 +188,39 @@ void mend_square(Av1 t, ByteInt copy, int plane, ByteInt row, ByteInt col, ByteI
     for (int i = 0; i < side; i += 1) {
         for (int j = 0; j < side; j += 1) {
             ByteInt at = from + i * stride + j;
-            ByteInt x = video_at(s, at);
+            ByteInt x = deep_at(s, at, deep);
             ByteInt sum = 0;
             ByteInt least = x;
             ByteInt most = x;
             if (first > 0) {
-                ByteInt p = video_at(s, at + a);
-                ByteInt q = video_at(s, at - a);
+                ByteInt p = deep_at(s, at + a, deep);
+                ByteInt q = deep_at(s, at - a, deep);
                 sum += near * (mend_held(p - x, first, shift) + mend_held(q - x, first, shift));
                 least = video_less(least, video_less(p, q));
                 most = mend_more(most, mend_more(p, q));
-                p = video_at(s, at + b);
-                q = video_at(s, at - b);
+                p = deep_at(s, at + b, deep);
+                q = deep_at(s, at - b, deep);
                 sum += next * (mend_held(p - x, first, shift) + mend_held(q - x, first, shift));
                 least = video_less(least, video_less(p, q));
                 most = mend_more(most, mend_more(p, q));
             }
             if (second > 0) {
-                ByteInt p = video_at(s, at + c);
-                ByteInt q = video_at(s, at - c);
-                ByteInt u = video_at(s, at + e);
-                ByteInt v = video_at(s, at - e);
+                ByteInt p = deep_at(s, at + c, deep);
+                ByteInt q = deep_at(s, at - c, deep);
+                ByteInt u = deep_at(s, at + e, deep);
+                ByteInt v = deep_at(s, at - e, deep);
                 sum += 2 * (mend_held(p - x, second, shift_second) + mend_held(q - x, second, shift_second) + mend_held(u - x, second, shift_second) + mend_held(v - x, second, shift_second));
                 least = video_less(least, video_less(video_less(p, q), video_less(u, v)));
                 most = mend_more(most, mend_more(mend_more(p, q), mend_more(u, v)));
-                p = video_at(s, at + d);
-                q = video_at(s, at - d);
-                u = video_at(s, at + f);
-                v = video_at(s, at - f);
+                p = deep_at(s, at + d, deep);
+                q = deep_at(s, at - d, deep);
+                u = deep_at(s, at + f, deep);
+                v = deep_at(s, at - f, deep);
                 sum += mend_held(p - x, second, shift_second) + mend_held(q - x, second, shift_second) + mend_held(u - x, second, shift_second) + mend_held(v - x, second, shift_second);
                 least = video_less(least, video_less(video_less(p, q), video_less(u, v)));
                 most = mend_more(most, mend_more(mend_more(p, q), mend_more(u, v)));
             }
-            video_set(s, to + i * stride + j, mend_between(least, most, x + ((8 + sum - video_is(sum < 0)) >> 4)));
+            deep_set(s, to + i * stride + j, mend_between(least, most, x + ((8 + sum - video_is(sum < 0)) >> 4)), deep);
         }
     }
 }
@@ -234,8 +239,8 @@ ByteInt mend_between(ByteInt least, ByteInt most, ByteInt v) {
 // How often a difference along the lines counts, `k` steps further than the nearest.
 //! needs 0 <= k, k <= 1
 //! gives 2 <= result, result <= 4
-ByteInt mend_times(ByteInt first, int k) {
-    ByteInt odd = first & 1;
+ByteInt mend_times(ByteInt first, int k, Tainted bool deep) {
+    ByteInt odd = (first >> deep_more(deep)) & 1;
     if (k == 0) { return 4 - odd; }
     return 2 + odd;
 }
@@ -248,31 +253,32 @@ ByteInt mend_edge(Av1 t, ByteInt from, ByteInt stride, int plane, ByteInt y, Byt
     ByteInt half = video_is(plane > 0);
     ByteInt high = (t.rows * 4) >> half;
     ByteInt wide = (t.cols * 4) >> half;
+    Tainted bool deep = t.deep;
     ByteInt at = from + i * stride + j;
-    ByteInt now = video_at(t.frames, at);
+    ByteInt now = deep_at(t.frames, at, deep);
     ByteInt least = now;
     ByteInt most = now;
     ByteInt sum = 0;
-    //! keeps 0 - k * 6120 <= sum, sum <= k * 6120
+    //! keeps 0 - k * 24552 <= sum, sum <= k * 24552
     for (int k = 0; k < 2; k += 1) {
-        //! keeps 0 - k * 6120 - turn * 2040 <= sum, sum <= k * 6120 + turn * 2040
+        //! keeps 0 - k * 24552 - turn * 8184 <= sum, sum <= k * 24552 + turn * 8184
         for (int turn = 0; turn < 3; turn += 1) {
             ByteInt much = second;
             ByteInt less = shift_second;
             ByteInt times = 2 - k;
             ByteInt along = way + 6;
-            if (turn == 1) { much = first; less = shift; along = way; times = mend_times(first, k); }
+            if (turn == 1) { much = first; less = shift; along = way; times = mend_times(first, k, deep); }
             if (turn == 2) { along = way + 2; }
             ByteInt entry = AV1_CDEF_DIRECTIONS + (along & 7) * 4 + k * 2;
             ByteInt down = video_signed(t.wide, entry);
             ByteInt across = video_signed(t.wide, entry + 1);
             if (much > 0) {
-                //! keeps 0 - k * 6120 - turn * 2040 - side * 1020 <= sum, sum <= k * 6120 + turn * 2040 + side * 1020
+                //! keeps 0 - k * 24552 - turn * 8184 - side * 4092 <= sum, sum <= k * 24552 + turn * 8184 + side * 4092
                 for (int side = 0; side < 2; side += 1) {
                     ByteInt dy = down * (1 - 2 * side);
                     ByteInt dx = across * (1 - 2 * side);
                     if (y + dy >= 0 && y + dy < high && x + dx >= 0 && x + dx < wide) {
-                        ByteInt p = video_at(t.frames, at + dy * stride + dx);
+                        ByteInt p = deep_at(t.frames, at + dy * stride + dx, deep);
                         sum += times * mend_held(p - now, much, less);
                         least = video_less(least, p);
                         most = mend_more(most, p);
@@ -306,16 +312,17 @@ export Tainted bool av1_mends(Av1 t) {
 //! needs 0 <= copy, copy <= 255
 export void av1_mend(Av1 t, Av1Mend m, ByteInt copy) {
     Av1Head x = t.x;
-    ByteInt damping = video_between(0, 63, x.h[AV1_H_CDEF_DAMPING]);
+    ByteInt more = deep_more(t.deep);
+    ByteInt damping = video_between(0, 63, x.h[AV1_H_CDEF_DAMPING] + more);
     ByteInt base = av1_plane(t, copy, 0);
     for (ByteInt row = 0; row < t.rows; row += 2) {
         for (ByteInt col = 0; col < t.cols; col += 2) {
             ByteInt which = video_at(t.cdef, (row >> 4) * AV1_CDEF_ROW + (col >> 4));
             if (which < 8) {
-                ByteInt first = video_between(0, 15, av1_of(x.h, AV1_H_CDEF_Y + which * 2));
-                ByteInt second = video_between(0, 15, av1_of(x.h, AV1_H_CDEF_Y + which * 2 + 1));
-                ByteInt first_uv = video_between(0, 15, av1_of(x.h, AV1_H_CDEF_UV + which * 2));
-                ByteInt second_uv = video_between(0, 15, av1_of(x.h, AV1_H_CDEF_UV + which * 2 + 1));
+                ByteInt first = video_between(0, 15, av1_of(x.h, AV1_H_CDEF_Y + which * 2)) << more;
+                ByteInt second = video_between(0, 15, av1_of(x.h, AV1_H_CDEF_Y + which * 2 + 1)) << more;
+                ByteInt first_uv = video_between(0, 15, av1_of(x.h, AV1_H_CDEF_UV + which * 2)) << more;
+                ByteInt second_uv = video_between(0, 15, av1_of(x.h, AV1_H_CDEF_UV + which * 2 + 1)) << more;
                 if ((first | second | first_uv | second_uv) != 0 && !mend_plain(t, row, col)) {
                     Tainted bool edge = row == 0 || col == 0 || row + 2 >= t.rows || col + 2 >= t.cols;
                     ByteInt way = 0;
@@ -350,6 +357,7 @@ export void av1_mend(Av1 t, Av1Mend m, ByteInt copy) {
 // Widens a picture to its full width.
 //! needs 0 <= picture, picture <= 255
 export void av1_widen(Av1 t, Av1Mend m, ByteInt picture) {
+    Tainted bool deep = t.deep;
     for (int plane = 0; plane < 3; plane += 1) {
         if (plane < t.planes) {
             ByteInt half = video_is(plane > 0);
@@ -363,18 +371,18 @@ export void av1_widen(Av1 t, Av1Mend m, ByteInt picture) {
             ByteInt last = (t.cols >> half) * 4 - 1;
             ByteInt base = av1_plane(t, picture, plane);
             if (last < 0) { return; }
-            video_grow(m.row, last + 1);
+            video_grow(m.row, (last + 1) * 2);
             for (ByteInt y = 0; y < high; y += 1) {
                 ByteInt line = base + y * (t.stride >> half);
-                for (ByteInt i = 0; i < last + 1; i += 1) { video_set(m.row, i, video_at(t.frames, line + i)); }
+                for (ByteInt i = 0; i < last + 1; i += 1) { deep_set(m.row, i, deep_at(t.frames, line + i, deep), deep); }
                 for (ByteInt x = 0; x < wide; x += 1) {
                     ByteInt from = start + x * step - 16384;
                     ByteInt taps = AV1_UPSCALE_FILTER + ((from & 16383) >> 8) * 8;
                     ByteInt at = (from >> 14) - 3;
                     ByteInt sum = 0;
-                    //! keeps 0 - k * 8388608 <= sum, sum <= k * 8388608
-                    for (int k = 0; k < 8; k += 1) { sum += video_at(m.row, video_between(0, last, at + k)) * video_signed(t.wide, taps + k); }
-                    video_dot(t.frames, line + x, (sum + 64) >> 7);
+                    //! keeps 0 - k * 33554432 <= sum, sum <= k * 33554432
+                    for (int k = 0; k < 8; k += 1) { sum += deep_at(m.row, video_between(0, last, at + k), deep) * video_signed(t.wide, taps + k); }
+                    deep_dot(t.frames, line + x, (sum + 64) >> 7, deep);
                 }
             }
         }

@@ -9,6 +9,7 @@ import "av1_tables.cap";
 import "av1_bits.cap";
 import "av1_head.cap";
 import "av1_state.cap";
+import "deep.cap";
 import "av1_motion.cap";
 
 // ---- segments, steps and smoothing ----------------------------------------------------
@@ -210,6 +211,15 @@ void av1_read_flat(Av1 t) {
 
 // ---- palettes -------------------------------------------------------------------------
 
+// Colour i of a palette near by.
+//! needs 0 <= record, record <= 4294967295, 0 <= plane, plane <= 1
+//! gives 0 <= result, result <= 1023
+ByteInt av1_near_colour(Av1 t, ByteInt record, int plane, ByteInt i) {
+    //! keeps 0 <= k, k <= 8
+    for (int k = 0; k < 8; k += 1) { if (i == k) { return av1_rec_colour(t, record, plane * 8 + k); } }
+    return 0;
+}
+
 // Puts the colours of the palettes above and to the left in order, each once. Gives how many.
 //! needs 0 <= plane, plane <= 1
 //! gives 0 <= result, result <= 16
@@ -217,7 +227,6 @@ ByteInt av1_near_colours(Av1 t, int plane) {
     ByteInt over = 0;
     if ((t.row & 15) > 0) { over = video_at_most(av1_rec(t, t.over, AV1_R_COLOURS + plane), 8); }
     ByteInt beside = video_at_most(av1_rec(t, t.beside, AV1_R_COLOURS + plane), 8);
-    int first = AV1_R_PALETTE + plane * 8;
     ByteInt i = 0;
     ByteInt j = 0;
     ByteInt n = 0;
@@ -225,13 +234,13 @@ ByteInt av1_near_colours(Av1 t, int plane) {
     //! keeps 0 <= n, n <= turn, 0 <= i, i <= turn, 0 <= j, j <= turn
     for (int turn = 0; turn < 16; turn += 1) {
         if (i < over || j < beside) {
-            ByteInt a = 256;
-            ByteInt b = 256;
-            if (i < over) { a = video_at(t.records, t.over * AV1_R_BYTES + first + i); }
-            if (j < beside) { b = video_at(t.records, t.beside * AV1_R_BYTES + first + j); }
+            ByteInt a = 1024;
+            ByteInt b = 1024;
+            if (i < over) { a = av1_near_colour(t, t.over, plane, i); }
+            if (j < beside) { b = av1_near_colour(t, t.beside, plane, j); }
             ByteInt v = a;
             if (b < a) { v = b; j += 1; } else { i += 1; }
-            if (v != last) { video_set(t.cache, n, v); n += 1; last = v; }
+            if (v != last) { video_set_wide(t.cache, n, v); n += 1; last = v; }
         }
     }
     return n;
@@ -242,26 +251,28 @@ ByteInt av1_near_colours(Av1 t, int plane) {
 void av1_read_colours(Av1 t, int plane, ByteInt n) {
     ByteInt near = av1_near_colours(t, plane);
     ByteInt at = plane * 8;
+    ByteInt more = deep_more(t.deep);
+    ByteInt most = deep_most(t.deep);
     ByteInt i = 0;
     for (int k = 0; k < 16; k += 1) {
         if (k < near && i < n) {
-            if (av1_even(t.b) == 1) { video_set(t.palette, at + i, video_at(t.cache, k)); i += 1; }
+            if (av1_even(t.b) == 1) { video_set_wide(t.palette, at + i, video_wide(t.cache, k)); i += 1; }
         }
     }
     if (i < n) {
-        ByteInt v = av1_literal(t.b, 8) & 255;
-        video_set(t.palette, at + i, v);
+        ByteInt v = av1_literal(t.b, 8 + more) & 1023;
+        video_set_wide(t.palette, at + i, v);
         i += 1;
         if (i < n) {
-            ByteInt bits = 5 + (av1_literal(t.b, 2) & 3);
-            //! keeps 0 <= v, v <= 255
+            ByteInt bits = 5 + more + (av1_literal(t.b, 2) & 3);
+            //! keeps 0 <= v, v <= 1023, 0 <= bits, bits <= 10
             for (int k = 0; k < 8; k += 1) {
                 if (i < n) {
-                    v = video_between(0, 255, v + av1_literal(t.b, bits) + 1 - plane);
-                    video_set(t.palette, at + i, v);
+                    v = video_between(0, most, v + av1_literal(t.b, bits) + 1 - plane);
+                    video_set_wide(t.palette, at + i, v);
                     i += 1;
                     ByteInt least = 0;
-                    for (int s = 0; s < 8; s += 1) { if ((1 << s) < 256 - v - 1 + plane) { least = s + 1; } }
+                    for (int s = 0; s < 10; s += 1) { if ((1 << s) < most - v + plane) { least = s + 1; } }
                     if (least < bits) { bits = least; }
                 }
             }
@@ -269,9 +280,9 @@ void av1_read_colours(Av1 t, int plane, ByteInt n) {
     }
     for (int turn = 0; turn < 8; turn += 1) {
         for (int k = 1; k < 8; k += 1) {
-            ByteInt a = video_at(t.palette, at + k - 1);
-            ByteInt b = video_at(t.palette, at + k);
-            if (k < n && b < a) { video_set(t.palette, at + k - 1, b); video_set(t.palette, at + k, a); }
+            ByteInt a = video_wide(t.palette, at + k - 1);
+            ByteInt b = video_wide(t.palette, at + k);
+            if (k < n && b < a) { video_set_wide(t.palette, at + k - 1, b); video_set_wide(t.palette, at + k, a); }
         }
     }
 }
@@ -279,20 +290,22 @@ void av1_read_colours(Av1 t, int plane, ByteInt n) {
 // Reads the third plane's colours, which are in no order.
 //! needs 2 <= n, n <= 8
 void av1_read_last_colours(Av1 t, ByteInt n) {
+    ByteInt more = deep_more(t.deep);
+    ByteInt most = deep_most(t.deep);
     if (av1_even(t.b) == 0) {
-        for (int i = 0; i < 8; i += 1) { if (i < n) { video_set(t.palette, 16 + i, av1_literal(t.b, 8) & 255); } }
+        for (int i = 0; i < 8; i += 1) { if (i < n) { video_set_wide(t.palette, 16 + i, av1_literal(t.b, 8 + more)); } }
         return;
     }
-    ByteInt bits = 4 + (av1_literal(t.b, 2) & 3);
-    ByteInt v = av1_literal(t.b, 8) & 255;
-    video_set(t.palette, 16, v);
-    //! keeps 0 <= v, v <= 255
+    ByteInt bits = 4 + more + (av1_literal(t.b, 2) & 3);
+    ByteInt v = av1_literal(t.b, 8 + more) & 1023;
+    video_set_wide(t.palette, 16, v);
+    //! keeps 0 <= v, v <= 1023
     for (int i = 1; i < 8; i += 1) {
         if (i < n) {
             ByteInt by = av1_literal(t.b, bits);
             if (by > 0) { if (av1_even(t.b) == 1) { by = -by; } }
-            v = (v + by) & 255;
-            video_set(t.palette, 16 + i, v);
+            v = (v + by) & most;
+            video_set_wide(t.palette, 16 + i, v);
         }
     }
 }

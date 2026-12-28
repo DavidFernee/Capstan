@@ -72,12 +72,12 @@ does not use the words "independently developed", but nothing we read limits it 
 
 | Condition | Halyard today |
 |---|---|
-| The decoder conforms fully with all non-optional portions | **Not met, as we read it.** The [specification](https://aomediacodec.github.io/av1-spec/) requires a Main profile decoder to read 8 and 10 bits a sample, and Halyard reads 8. No official conformance suite has been run. The text we worked from is the one on the web, which says that the PDF is the approved version |
+| The decoder conforms fully with all non-optional portions | **Not shown.** The [specification](https://aomediacodec.github.io/av1-spec/) requires a Main profile decoder to read 8 and 10 bits a sample, and Halyard now reads both. It agreed on all of the 244 test films we took from those the makers of libaom publish. No full conformance suite has been run, pictures of more than 8,912,896 samples are refused, and lists of tiles are not read. The text we worked from is the one on the web, which says that the PDF is the approved version |
 | The licensee makes its own necessary claims available on the same terms (1.2.1) | David has to decide this, with advice |
 | The licence goes with the implementation: in the root of source, or in the documentation or legal notices of another form (1.2.1) | Not done. It waits for the decision above |
 | No suit over an implementation, except in answer to one (1.3) | No suit is known to the authors |
 
-So, until the decoder conforms, **no benefit from this licence should be assumed**. Counsel should say how "conforms fully" is
+So, until the decoder is shown to conform, **no benefit from this licence should be assumed**. Counsel should say how "conforms fully" is
 judged, whether a decoder that refuses what it does not support can qualify, and what holds for source published before then.
 
 **Who is bound.** A "Licensor" is an entity bound through its membership of the Alliance or its part in the working group,

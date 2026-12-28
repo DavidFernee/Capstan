@@ -8,6 +8,7 @@ import "av1_tables.cap";
 import "av1_bits.cap";
 import "av1_head.cap";
 import "av1_state.cap";
+import "deep.cap";
 
 // ---- the kind of a transform ----------------------------------------------------------
 
@@ -379,7 +380,7 @@ ByteInt numbers_signs(Av1 t, int plane, ByteInt x4, ByteInt y4, ByteInt size, By
             sum += v;
             video_set(t.levels, at, 0);
             if (weighed) { by = (by * numbers_weight(t, plane, log, log_high, row, pos & mask) + 16) >> 5; }
-            video_set_wide(t.turning, pos, numbers_worth(v, by, less, sign));
+            numbers_note(t, pos, numbers_worth(v, by, less, sign));
             last = video_between(last, 1023, row);
         }
     }
@@ -397,11 +398,20 @@ ByteInt numbers_sign(Av1 t, int c, int plane, ByteInt x4, ByteInt y4, ByteInt w4
 
 // What a number stands for: so many steps.
 //! needs 0 <= v, v <= 1048575, 0 <= by, by <= 1048575, 0 <= less, less <= 2
-//! gives -32768 <= result, result <= 32767
+//! gives -16777215 <= result, result <= 16777215
 ByteInt numbers_worth(ByteInt v, ByteInt by, ByteInt less, ByteInt sign) {
     ByteInt all = ((v * by) & 16777215) >> less;
-    if (sign == 1) { return video_between(-32768, 32767, -all); }
-    return video_between(-32768, 32767, all);
+    if (sign == 1) { return -all; }
+    return all;
+}
+
+// Writes a number down for the transform: in two bytes, or in four if the picture is deep.
+//! needs 0 <= pos, pos <= 1048576
+void numbers_note(Av1 t, ByteInt pos, ByteInt v) {
+    if (!t.deep) { video_set_wide(t.turning, pos, video_between(-32768, 32767, v)); return; }
+    ByteInt held = video_between(-131072, 131071, v);
+    video_set_wide(t.turning, pos, held & 65535);
+    video_set_wide(t.turning, DEEP_TOPS + pos, held >> 16);
 }
 
 // How large the steps are here, and those of a plane's first number and of the rest.
@@ -416,14 +426,14 @@ ByteInt numbers_step(Av1 t) {
 ByteInt numbers_first_step(Av1 t, int plane, ByteInt step) {
     int what = 0;
     if (plane > 0) { what = plane * 2 - 1; }
-    return video_wide(t.wide, AV1_DC_QLOOKUP + video_between(0, 255, step + t.x.h[AV1_H_STEP_ADD + what]));
+    return video_wide(t.wide, AV1_DC_QLOOKUP + deep_more(t.deep) * 128 + video_between(0, 255, step + t.x.h[AV1_H_STEP_ADD + what]));
 }
 
 //! needs 0 <= plane, plane <= 2, 0 <= step, step <= 255
 //! gives 0 <= result, result <= 65535
 ByteInt numbers_rest_step(Av1 t, int plane, ByteInt step) {
-    if (plane == 0) { return video_wide(t.wide, AV1_AC_QLOOKUP + step); }
-    return video_wide(t.wide, AV1_AC_QLOOKUP + video_between(0, 255, step + t.x.h[AV1_H_STEP_ADD + plane * 2]));
+    if (plane == 0) { return video_wide(t.wide, AV1_AC_QLOOKUP + deep_more(t.deep) * 128 + step); }
+    return video_wide(t.wide, AV1_AC_QLOOKUP + deep_more(t.deep) * 128 + video_between(0, 255, step + t.x.h[AV1_H_STEP_ADD + plane * 2]));
 }
 
 // How often the numbers of a large transform are halved.

@@ -26,10 +26,11 @@ export const int AV1_R_EVEN = 12;
 export const int AV1_R_FILTER = 13;         // up and down, then across
 export const int AV1_R_SOFT = 16;           // four changes to the smoothing, and 64
 export const int AV1_R_PALETTE = 32;        // eight colours for brightness, and eight for the first colour
-export const int AV1_R_BYTES = 48;
+export const int AV1_R_TOPS = 48;           // the two bits above those eight, four colours to a byte
+export const int AV1_R_BYTES = 52;
 export const int AV1_R_MOTION = 5;          // numbers of four bytes: its motion, and where it begins
 export const int AV1_R_WHERE = 7;
-export const int AV1_R_NUMBERS = 12;
+export const int AV1_R_NUMBERS = 13;
 
 export const int AV1_PICTURES = 13;         // eight that are kept, and room for those being made
 export const int AV1_ROW_CELLS = 4160;      // squares of 4 by 4 in the widest row, and a little more
@@ -63,7 +64,8 @@ export struct Av1 {
     ByteBuffer kept;            // for each picture, the chances after it
     ByteBuffer last;            // the chances after the tile that counts
     // Rooms that grow with the film.
-    ByteBuffer frames;          // the pictures
+    ByteBuffer frames;          // the pictures: a byte for each sample, or two if they are deep
+    Tainted bool deep;
     ByteBuffer map;             // for each square, its record
     ByteBuffer records;
     ByteBuffer turns;           // for each square, the size of its transform; then the sizes for smoothing, brightness and colour
@@ -85,7 +87,7 @@ export struct Av1 {
     ByteBuffer stack;           // motion found near by: for each, two motions and a weight
     ByteBuffer near;            // motion to fall back on: two lists of two for either list
     ByteBuffer samples;         // where near blocks went: four numbers for each of eight
-    ByteBuffer palette;         // three planes of eight colours
+    ByteBuffer palette;         // three planes of eight colours, two bytes each
     ByteBuffer order;           // the order of a palette's colours, and their scores
     ByteBuffer spots;           // which colour each sample has: 64 by 64 for brightness and then for colour
     ByteBuffer cache;
@@ -190,12 +192,12 @@ export Av1 av1_new() {
     for (int i = 0; i < 4; i += 1) { soft.push(0); }
     return new Av1{
         x: av1_head_open(), b: av1_bits(), small: av1_small_tables(), wide: av1_wide_tables(), matrices: av1_matrices(), first: av1_first_chances(),
-        kept: video_room(AV1_CHANCES * 2 * AV1_PICTURES, 0), last: video_room(AV1_CHANCES * 2, 0), frames: byte_buffer(0), map: byte_buffer(0),
+        kept: video_room(AV1_CHANCES * 2 * AV1_PICTURES, 0), last: video_room(AV1_CHANCES * 2, 0), frames: byte_buffer(0), deep: false, map: byte_buffer(0),
         records: byte_buffer(0), turns: byte_buffer(0), kinds: byte_buffer(0), segments: byte_buffer(0), fields: byte_buffer(0), field: byte_buffer(0),
         cdef: byte_buffer(0), units: byte_buffer(0), above_level: video_room(AV1_ROW_CELLS * 3, 0), above_sign: video_room(AV1_ROW_CELLS * 3, 0),
         left_level: video_room(96, 0), left_sign: video_room(96, 0), above_guess: video_room(AV1_ROW_CELLS, 0), left_guess: video_room(32, 0),
-        done: video_room(34 * 34 * 3, 0), stack: video_room(12 * 12, 0), near: video_room(64, 0), samples: video_room(160, 0), palette: video_room(24, 0),
-        order: video_room(16, 0), spots: video_room(8192, 0), cache: video_room(16, 0), soft_levels: video_room(512, 0), levels: video_room(1600, 0), turning: video_room(16384, 0), refs: refs,
+        done: video_room(34 * 34 * 3, 0), stack: video_room(12 * 12, 0), near: video_room(64, 0), samples: video_room(160, 0), palette: video_room(48, 0),
+        order: video_room(16, 0), spots: video_room(8192, 0), cache: video_room(32, 0), soft_levels: video_room(512, 0), levels: video_room(1600, 0), turning: video_room(16384, 0), refs: refs,
         soft: soft, step: 0, deltas: 0, rows: 0, cols: 0, planes: 3, cells: 0, large: 16, room: 0, stride: 0, high: 0,
         places: video_room(8, 0), showing: 0, now: 0, before: -1, records_used: 1, top: 0, bottom: 0, from: 0, to: 0, row: 0, col: 0, size: 0, w4: 1, h4: 1, colour: 0, up: 0, left: 0,
         up_uv: 0, left_uv: 0, over: 0, beside: 0, segment: 0, lossless: 0, skip: 0, skip_pair: 0, inter: 0, copy: 0, mode: 0, mode_uv: 0, angle: 0,
@@ -211,16 +213,22 @@ export Av1 av1_new() {
 export ByteInt av1_record(Av1 t, ByteInt row, ByteInt col) { return halyard_get(t.map, row * t.cols + col); }
 
 // Byte `what` of a record.
-//! needs 0 <= what, what <= 47
+//! needs 0 <= what, what <= 51
 //! gives 0 <= result, result <= 255
 //! needs 0 <= record, record <= 4294967295
 export ByteInt av1_rec(Av1 t, ByteInt record, int what) { return video_at(t.records, record * AV1_R_BYTES + what); }
 
 // Number `what` of a record.
-//! needs 0 <= what, what <= 11
+//! needs 0 <= what, what <= 12
 //! gives 0 <= result, result <= 4294967295
 //! needs 0 <= record, record <= 4294967295
 export ByteInt av1_rec_number(Av1 t, ByteInt record, int what) { return halyard_get(t.records, record * AV1_R_NUMBERS + what); }
+
+// Colour `which` of a record's palettes: eight for brightness, and then eight for the first colour.
+//! needs 0 <= which, which <= 15
+//! needs 0 <= record, record <= 4294967295
+//! gives 0 <= result, result <= 1023
+export ByteInt av1_rec_colour(Av1 t, ByteInt record, int which) { return (((av1_rec(t, record, AV1_R_TOPS + (which >>> 2)) >> ((which & 3) * 2)) & 3) << 8) | av1_rec(t, record, AV1_R_PALETTE + which); }
 
 // Whether a square lies in the tile.
 export Tainted bool av1_inside(Av1 t, ByteInt row, ByteInt col) { return col >= t.from && col < t.to && row >= t.top && row < t.bottom; }

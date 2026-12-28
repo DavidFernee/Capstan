@@ -38,10 +38,10 @@ from math import gcd
 FILES = ["lib/halyard/picture.cap", "lib/halyard/inflate.cap", "lib/halyard/png_read.cap", "lib/halyard/jpeg_read.cap",
          "lib/halyard/gif_read.cap", "lib/halyard/still.cap",
          "lib/halyard/sound.cap", "lib/halyard/flac_read.cap", "lib/halyard/pack.cap", "lib/halyard/png_write.cap", "lib/halyard/flac_write.cap", "lib/halyard/jpeg_write.cap",
-         "lib/halyard/rebuild.cap", "lib/halyard/video.cap", "lib/halyard/plain_bits.cap", "lib/halyard/vp9_tables.cap", "lib/halyard/vp9_bits.cap", "lib/halyard/vp9_head.cap",
+         "lib/halyard/rebuild.cap", "lib/halyard/video.cap", "lib/halyard/deep.cap", "lib/halyard/plain_bits.cap", "lib/halyard/vp9_tables.cap", "lib/halyard/vp9_bits.cap", "lib/halyard/vp9_head.cap",
          "lib/halyard/vp9_turn.cap", "lib/halyard/vp9_guess.cap", "lib/halyard/vp9_block.cap", "lib/halyard/vp9_smooth.cap", "lib/halyard/film_colour.cap", "lib/halyard/vp9_read.cap",
          "lib/halyard/av1_tables.cap", "lib/halyard/av1_bits.cap", "lib/halyard/av1_head.cap", "lib/halyard/av1_state.cap", "lib/halyard/av1_motion.cap", "lib/halyard/av1_modes.cap", "lib/halyard/av1_numbers.cap", "lib/halyard/av1_turn.cap",
-         "lib/halyard/av1_guess.cap", "lib/halyard/av1_move.cap", "lib/halyard/av1_block.cap", "lib/halyard/av1_smooth.cap", "lib/halyard/av1_mend.cap", "lib/halyard/av1_restore.cap", "lib/halyard/av1_grain.cap", "lib/halyard/av1_read.cap",
+         "lib/halyard/av1_guess.cap", "lib/halyard/av1_pairs.cap", "lib/halyard/av1_move.cap", "lib/halyard/av1_block.cap", "lib/halyard/av1_smooth.cap", "lib/halyard/av1_mend.cap", "lib/halyard/av1_restore.cap", "lib/halyard/av1_grain.cap", "lib/halyard/av1_read.cap",
          "lib/halyard/webm_read.cap", "lib/halyard/opus_tables.cap", "lib/halyard/opus_bits.cap", "lib/halyard/opus_shape.cap",
          "lib/halyard/opus_bands.cap", "lib/halyard/opus_share.cap", "lib/halyard/opus_turn.cap", "lib/halyard/opus_tones.cap",
          "lib/halyard/voice_tables.cap", "lib/halyard/voice_read.cap", "lib/halyard/voice_form.cap", "lib/halyard/voice_sound.cap", "lib/halyard/opus_mix.cap", "lib/halyard/opus_read.cap", "lib/halyard/pace.cap", "lib/halyard/film.cap"]

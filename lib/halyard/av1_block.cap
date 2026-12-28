@@ -175,8 +175,8 @@ void block_note(Av1 t) {
     halyard_put(r, n * AV1_R_NUMBERS + AV1_R_MOTION, t.motion_one);
     halyard_put(r, n * AV1_R_NUMBERS + AV1_R_MOTION + 1, t.motion_two);
     halyard_put(r, n * AV1_R_NUMBERS + AV1_R_WHERE, (t.row << 16) | t.col);
-    if (t.colours > 0) { for (int i = 0; i < 8; i += 1) { video_set(r, at + AV1_R_PALETTE + i, video_at(t.palette, i)); } }
-    if (t.colours_uv > 0) { for (int i = 0; i < 8; i += 1) { video_set(r, at + AV1_R_PALETTE + 8 + i, video_at(t.palette, 8 + i)); } }
+    if (t.colours > 0) { block_note_colours(t, at, 0); }
+    if (t.colours_uv > 0) { block_note_colours(t, at, 8); }
     ByteInt wide = video_less(t.w4, t.cols - t.col);
     ByteInt from = t.now * t.cells;
     for (int i = 0; i < 32 && i < t.h4; i += 1) {
@@ -185,6 +185,20 @@ void block_note(Av1 t) {
             for (int j = 0; j < 32 && j < wide; j += 1) { halyard_put(t.map, line + j, n); }
             av1_pour(t.segments, from + line, wide, t.segment);
         }
+    }
+}
+
+// Writes eight colours of a palette into the record that begins at a place.
+//! needs 0 <= at, at <= 1099511627776, 0 <= first, first <= 8
+void block_note_colours(Av1 t, ByteInt at, int first) {
+    for (int i = 0; i < 2; i += 1) {
+        ByteInt tops = 0;
+        for (int j = 0; j < 4; j += 1) {
+            ByteInt v = video_wide(t.palette, first + i * 4 + j) & 1023;
+            video_set(t.records, at + AV1_R_PALETTE + first + i * 4 + j, v & 255);
+            tops = tops | ((v >> 8) << (j * 2));
+        }
+        video_set(t.records, at + AV1_R_TOPS + (first >>> 2) + i, tops & 255);
     }
 }
 
@@ -270,7 +284,7 @@ void block_turn(Av1Kit k, int plane, ByteInt x4, ByteInt y4, ByteInt size) {
         ByteInt rows = av1_read_numbers(t, plane, x4, y4, size);
         if (rows > 0) {
             ByteInt stride = t.stride >> half;
-            av1_add(k.x, t.small, t.turning, t.frames, av1_plane(t, t.now, plane) + (y4 * stride + x4) * 4, stride, size, t.kind_now, rows, t.lossless == 1);
+            av1_add(k.x, t.small, t.turning, t.frames, av1_plane(t, t.now, plane) + (y4 * stride + x4) * 4, stride, size, t.kind_now, rows, t.lossless == 1, t.deep);
         }
     }
     ByteInt down = high >> 2;
