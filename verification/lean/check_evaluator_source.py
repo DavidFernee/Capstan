@@ -38,10 +38,13 @@ TOOL = ["compiler/ast.cap", "compiler/lexer.cap", "compiler/parser.cap",
         "verification/lean/source_export.cap"]
 SOURCES = ["verification/ccam_core.cap", "verification/ccam_calls.cap",
            "verification/ccam_memory_unwind_model.cap", "verification/ccam_memory_store_model.cap",
-           "verification/ccam_memory_reservation.cap", "verification/ccam_native_x64.cap"]
+           "verification/ccam_memory_reservation.cap", "verification/ccam_native_x64.cap",
+           "verification/ccam_direct_elf.cap", "verification/native_elf64.cap",
+           "verification/native_link_model.cap", "verification/native_rel32.cap",
+           "verification/native_binary_fields.cap", "verification/native_alu_encoding.cap"]
 
-# The files that hold the evaluator and the emitter; the others hold only the memory manager's unwinding.
-PINNED = [SOURCES[0], SOURCES[1], SOURCES[5]]
+# The files that hold the evaluator and the emitters; the others hold only the memory manager's unwinding.
+PINNED = [SOURCES[0], SOURCES[1], *SOURCES[5:]]
 TESTS = ROOT / "verification/ccam_lean_evaluator_tests.cap"
 TESTS_ARGS = (3, 1)
 BATCH = 20

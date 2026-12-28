@@ -1,4 +1,4 @@
-// The CCAM evaluator's and the scalar x86-64 emitter's own functions as Lean syntax trees.
+// The own functions of the CCAM evaluator and of its two scalar x86-64 emitters as Lean syntax trees.
 //
 //     capstan run compiler/ast.cap compiler/lexer.cap compiler/parser.cap \
 //         verification/lean/source_export.cap -- FILE.cap ...
@@ -15,6 +15,7 @@ List<string> sx_roots() {
     out.push("ccam_call_machine_step");
     out.push("ccam_call_machine_create");
     out.push("ccam_x64_emit_linux_elf");
+    out.push("ccam_direct_elf_with_record");
     return out;
 }
 
@@ -90,6 +91,7 @@ string sx_op(Export x, string op) {
     if (op == ">=") { return ".ge"; }
     if (op == "&&") { return ".and"; }
     if (op == "||") { return ".or"; }
+    if (op == "&") { return ".bitAnd"; }
     sx_fail(x, op, "an operator outside the subset");
     return ".add";
 }
@@ -317,7 +319,7 @@ int main() {
     }
     println("import CapstanVerification.Source.Lang");
     println("");
-    println("/-! Written by `source_export.cap` from the Capstan source of the CCAM evaluator and emitter. Do not edit:");
+    println("/-! Written by `source_export.cap` from the Capstan source of the CCAM evaluator and emitters. Do not edit:");
     println("`check_evaluator_source.py --write` writes it again. -/");
     println("");
     println("namespace CapstanVerification.Source.Evaluator");

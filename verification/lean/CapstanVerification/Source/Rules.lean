@@ -31,6 +31,8 @@ theorem binop_div : binop .div (.int a) (.int b) =
     if b = 0 then .error .divByZero else fit (a.tdiv b) := id rfl
 theorem binop_rem : binop .rem (.int a) (.int b) =
     if b = 0 then .error .divByZero else fit (a.tmod b) := id rfl
+theorem binop_bitAnd : binop .bitAnd (.int a) (.int b) =
+    .ok (.int (BitVec.ofInt 64 a &&& BitVec.ofInt 64 b).toInt) := id rfl
 theorem binop_lt : binop .lt (.int a) (.int b) = .ok (.bool (decide (a < b))) := id rfl
 theorem binop_le : binop .le (.int a) (.int b) = .ok (.bool (decide (a ≤ b))) := id rfl
 theorem binop_gt : binop .gt (.int a) (.int b) = .ok (.bool (decide (a > b))) := id rfl
@@ -311,7 +313,7 @@ macro_rules
       exec_assign_index, exec_update_var, exec_update_field, exec_expr, exec_ite, exec_block, exec_loop, exec_ret,
       exec_retVoid, evalE, evalArgs,
       evalInits, get, set, Option.map, ok_bind, error_bind, ite_bind, asBool_bool, orStuck_some, binop_add,
-      binop_sub, binop_mul, binop_div, binop_rem, binop_lt, binop_le, binop_gt, binop_ge,
+      binop_sub, binop_mul, binop_div, binop_rem, binop_bitAnd, binop_lt, binop_le, binop_gt, binop_ge,
       binop_eq_int, binop_eq_bool, binop_eq_str, binop_ne_int, binop_ne_bool, binop_ne_str,
       andThen_next, andThen_ret, andThen_brk, andThen_cont, andThen_error, andThen_ite,
       leave_ok, leave_error, leave_ite, result_ret, result_next, result_error, result_ite,

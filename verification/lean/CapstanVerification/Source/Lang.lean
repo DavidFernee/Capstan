@@ -1,5 +1,5 @@
 /-!
-# The part of Capstan that the CCAM evaluator and the scalar emitter are written in
+# The part of Capstan that the CCAM evaluator and its two scalar emitters are written in
 
 Syntax trees and their meaning. `Source/EvaluatorSource.lean` holds the trees of their own
 functions, written by `source_export.cap` with the compiler's own lexer and parser. The meaning
@@ -22,6 +22,8 @@ namespace CapstanVerification.Source
 
 inductive BinOp where
   | add | sub | mul | div | rem | eq | ne | lt | le | gt | ge | and | or
+  /-- `a & b` of the 64 bits (two's complement). -/
+  | bitAnd
 deriving DecidableEq, Repr
 
 /-- Built-in operations on strings and maps. The receiver of a method is the first argument. -/
@@ -151,6 +153,7 @@ def binop : BinOp → Val → Val → R Val
   | .mul, .int a, .int b => fit (a * b)
   | .div, .int a, .int b => if b = 0 then .error .divByZero else fit (a.tdiv b)
   | .rem, .int a, .int b => if b = 0 then .error .divByZero else fit (a.tmod b)
+  | .bitAnd, .int a, .int b => .ok (.int (BitVec.ofInt 64 a &&& BitVec.ofInt 64 b).toInt)
   | .lt, .int a, .int b => .ok (.bool (decide (a < b)))
   | .le, .int a, .int b => .ok (.bool (decide (a ≤ b)))
   | .gt, .int a, .int b => .ok (.bool (decide (a > b)))

@@ -758,8 +758,25 @@ def lessRefused (n : Nat) (P : Program) : Program :=
         | .call _ c _ => if c = P.entry then .trap "again" else i
         | _ => i } }
 
+/-- The bytes that `ccam_direct_elf_with_record` answers by the meaning that Lean gives its source, on the records of
+`P`. The outer `none` stands for a stop without an answer. -/
+def directRead (P : Program) (o : Options) : Option (Option (List Int)) :=
+  open CapstanVerification.Source in
+  let (start, fas, _) := putFuncs P.funcs [.list []]
+  match callN Evaluator.program 100000 "ccam_direct_elf_with_record"
+      [.ref start.length, .int P.entry, .int o.budget, .bool o.record] (start ++ [.list (fas.map .ref)]) with
+  | .ok (r, h) => match getField h r "ok", getField h r "bytes" with
+    | .ok (.bool true), .ok l => match getList h l with
+      | .ok bs => some (some (bs.map fun v => match v with | .int b => b | _ => -1))
+      | .error _ => none
+    | .ok (.bool false), _ => some none
+    | _, _ => none
+  | .error _ => none
+
 def directCap (n : Nat) (P : Program) (o : Options) : List String :=
-  let want := if taken P o then hex (elf P o) else ""
+  let file := if taken P o then some (elf P o) else none
+  let want := if directRead P o = some (file.map fun bs => bs.map fun b => (b.toNat : Int)) then (file.map hex).getD ""
+    else "the reading of the source differs"
   let rec chunks (fuel : Nat) (l : List Char) : List String := match fuel, l with
     | 0, _ | _, [] => []
     | k + 1, l => String.mk (l.take 100) :: chunks k (l.drop 100)

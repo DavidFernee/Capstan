@@ -1,9 +1,15 @@
 -- verification/ccam_core.cap is git blob a929d58bc48e3917c454b7a24af685b5c94e2db8
 -- verification/ccam_calls.cap is git blob a3a80966b0176e5a248653aca0167e25fdd08d7f
 -- verification/ccam_native_x64.cap is git blob 5e589ba04064318e8064f5c5a2ff3cae17ede0a5
+-- verification/ccam_direct_elf.cap is git blob 24722a53c3058dfe156e23870cd6052d64077104
+-- verification/native_elf64.cap is git blob f92168e38dadcf37db04bc679b9120a9de7ae82d
+-- verification/native_link_model.cap is git blob 5a9e4c77622fb0795b885088e7aca6d4e9a8ea4d
+-- verification/native_rel32.cap is git blob 00b1a7cfd10513b5cac178422516d06a536092ae
+-- verification/native_binary_fields.cap is git blob 63e8d8182a860e50d50f9e6a51e1a759ff42bba7
+-- verification/native_alu_encoding.cap is git blob cd55cd0fc604bd25ff73e1ae8a3f1da2f6536728
 import CapstanVerification.Source.Lang
 
-/-! Written by `source_export.cap` from the Capstan source of the CCAM evaluator and emitter. Do not edit:
+/-! Written by `source_export.cap` from the Capstan source of the CCAM evaluator and emitters. Do not edit:
 `check_evaluator_source.py --write` writes it again. -/
 
 namespace CapstanVerification.Source.Evaluator
@@ -298,6 +304,179 @@ def ccam_x64_emit_linux_elf : Func where
     .expr (.call "ccam_x64_line" [(.var "output"), (.str "cap_sigpipe_action: .quad 1, 0, 0, 0")]),
     .expr (.call "ccam_x64_line" [(.var "output"), (.str ".section .note.GNU-stack, \"\", @progbits")]),
     .ret (.new "CCAMNativeResult" [("ok", (.bool true)), ("assembly", (.prim .join [(.var "output"), (.str "")])), ("error", (.str ""))])]
+
+def ccam_direct_elf_with_record : Func where
+  params := ["functions", "entry", "max_steps", "record"]
+  body := [
+    .ite (.bin .or (.bin .lt (.var "max_steps") (.int 0)) (.bin .gt (.var "max_steps") (.glob "CCAM_MAX_STEPS"))) [
+      .ret (.call "ccam_direct_error" [(.str "invalid_step_budget")])] [],
+    .ite (.bin .or (.bin .lt (.var "entry") (.int 0)) (.bin .ge (.var "entry") (.len (.var "functions")))) [
+      .ret (.call "ccam_direct_error" [(.str "direct_backend_requires_one_entry")])] [],
+    .decl "entry_function" (.index (.var "functions") (.var "entry")),
+    .decl "integer_entry" (.bin .and (.bin .eq (.field (.var "entry_function") "return_type") (.glob "CCAM_RETURN_INT")) (.bin .gt (.len (.field (.var "entry_function") "register_types")) (.int 0))),
+    .decl "void_record_entry" (.bin .and (.var "record") (.bin .eq (.field (.var "entry_function") "return_type") (.glob "CCAM_RETURN_VOID"))),
+    .ite (.bin .or (.bin .ne (.field (.var "entry_function") "parameter_count") (.int 0)) (.bin .and (.not (.var "integer_entry")) (.not (.var "void_record_entry")))) [
+      .ret (.call "ccam_direct_error" [(.str "unsupported_direct_profile")])] [],
+    .decl "calls" (.bin .or (.bin .gt (.len (.var "functions")) (.int 1)) (.bin .gt (.len (.field (.var "entry_function") "call_sites")) (.int 0))),
+    .decl "bases" .newList,
+    .decl "labels" (.int 0),
+    .decl "frame_slots" (.int 0),
+    .block [
+      .decl "index" (.int 0),
+      .loop (.bin .lt (.var "index") (.len (.var "functions"))) [
+        .decl "fn" (.index (.var "functions") (.var "index")),
+        .decl "registers" (.len (.field (.var "fn") "register_types")),
+        .ite (.bin .or (.bin .or (.bin .gt (.var "registers") (.glob "CCAM_DIRECT_REGISTER_LIMIT")) (.bin .and (.var "calls") (.bin .gt (.var "registers") (.glob "CCAM_DIRECT_CALL_REGISTERS")))) (.bin .gt (.len (.field (.var "fn") "instructions")) (.glob "CCAM_DIRECT_INSTRUCTION_LIMIT"))) [
+          .ret (.call "ccam_direct_error" [(.str "unsupported_direct_profile")])] [],
+        .expr (.push (.var "bases") (.var "labels")),
+        .update (.var "labels") .add (.bin .add (.len (.field (.var "fn") "instructions")) (.int 4)),
+        .ite (.bin .gt (.var "labels") (.int 256)) [
+          .ret (.call "ccam_direct_error" [(.str "unsupported_direct_profile")])] [],
+        .ite (.bin .gt (.var "registers") (.var "frame_slots")) [
+          .assign (.var "frame_slots") (.var "registers")] []] [.update (.var "index") .add (.int 1)]],
+    .decl "valid" (.call "ccam_validate_multi_function" [(.var "functions"), (.var "entry")]),
+    .ite (.not (.field (.var "valid") "ok")) [
+      .ret (.call "ccam_direct_error" [(.field (.var "valid") "error")])] [],
+    .block [
+      .decl "index" (.int 0),
+      .loop (.bin .lt (.var "index") (.len (.var "functions"))) [
+        .decl "fn" (.index (.var "functions") (.var "index")),
+        .block [
+          .decl "site" (.int 0),
+          .loop (.bin .lt (.var "site") (.len (.field (.var "fn") "call_sites"))) [
+            .ite (.bin .eq (.field (.index (.field (.var "fn") "call_sites") (.var "site")) "callee_index") (.var "entry")) [
+              .ret (.call "ccam_direct_error" [(.str "unsupported_call_to_direct_entry")])] []] [.update (.var "site") .add (.int 1)]],
+        .decl "profile" (.call "ccam_direct_profile" [(.index (.var "functions") (.var "index"))]),
+        .ite (.bin .ne (.var "profile") (.str "")) [
+          .ret (.call "ccam_direct_error" [(.var "profile")])] []] [.update (.var "index") .add (.int 1)]],
+    .decl "fixups" .newList,
+    .decl "code" .newList,
+    .decl "symbols" .newList,
+    .decl "slot_offset" (.int 0),
+    .expr (.call "ccam_direct_stack_adjust" [(.var "code"), (.bool true), (.bin .mul (.var "frame_slots") (.int 8))]),
+    .expr (.push (.var "code") (.int 65)),
+    .expr (.push (.var "code") (.int 185)),
+    .expr (.call "native_elf_field" [(.var "code"), (.var "max_steps"), (.int 4)]),
+    .ite (.var "calls") [
+      .assign (.var "slot_offset") (.int 1),
+      .expr (.push (.var "code") (.int 65)),
+      .expr (.push (.var "code") (.int 184)),
+      .expr (.call "native_elf_field" [(.var "code"), (.int 1), (.int 4)]),
+      .expr (.call "ccam_direct_call" [(.var "code"), (.var "fixups"), (.index (.var "bases") (.var "entry"))]),
+      .expr (.push (.var "code") (.int 15)),
+      .expr (.push (.var "code") (.int 11))] [],
+    .block [
+      .decl "function_index" (.int 0),
+      .loop (.bin .lt (.var "function_index") (.len (.var "functions"))) [
+        .decl "fn" (.index (.var "functions") (.var "function_index")),
+        .decl "base" (.index (.var "bases") (.var "function_index")),
+        .decl "overflow" (.bin .add (.var "base") (.len (.field (.var "fn") "instructions"))),
+        .decl "divzero" (.bin .add (.var "overflow") (.int 1)),
+        .decl "fuel" (.bin .add (.var "overflow") (.int 2)),
+        .decl "depth" (.bin .add (.var "overflow") (.int 3)),
+        .block [
+          .decl "pc" (.int 0),
+          .loop (.bin .lt (.var "pc") (.len (.field (.var "fn") "instructions"))) [
+            .decl "ins" (.index (.field (.var "fn") "instructions") (.var "pc")),
+            .decl "op" (.field (.var "ins") "op"),
+            .expr (.push (.var "symbols") (.new "NativeSymbol" [("id", (.bin .add (.var "base") (.var "pc"))), ("offset", (.len (.var "code")))])),
+            .ite (.var "record") [
+              .expr (.push (.var "code") (.int 65)),
+              .expr (.push (.var "code") (.int 186)),
+              .expr (.call "native_elf_field" [(.var "code"), (.var "pc"), (.int 4)])] [],
+            .expr (.push (.var "code") (.int 69)),
+            .expr (.push (.var "code") (.int 133)),
+            .expr (.push (.var "code") (.int 201)),
+            .expr (.call "ccam_direct_fixup" [(.var "code"), (.var "fixups"), (.int 132), (.var "fuel")]),
+            .expr (.push (.var "code") (.int 65)),
+            .expr (.push (.var "code") (.int 255)),
+            .expr (.push (.var "code") (.int 201)),
+            .ite (.bin .eq (.var "op") (.glob "CCAM_OP_JUMP")) [
+              .expr (.call "ccam_direct_jump" [(.var "code"), (.var "fixups"), (.bin .add (.var "base") (.field (.var "ins") "target"))]),
+              .cont] [],
+            .ite (.bin .eq (.var "op") (.glob "CCAM_OP_TRAP")) [
+              .ite (.var "record") [
+                .expr (.call "ccam_direct_record" [(.var "code"), (.var "max_steps"), (.int 2), (.int 8), (.var "function_index"), (.field (.var "fn") "name"), (.field (.var "ins") "reason")])] [
+                .expr (.call "ccam_direct_exit" [(.var "code"), (.int 72)])],
+              .cont] [],
+            .ite (.bin .eq (.var "op") (.glob "CCAM_OP_CALL")) [
+              .decl "site" (.call "ccam_direct_call_site" [(.var "fn"), (.var "pc")]),
+              .expr (.push (.var "code") (.int 65)),
+              .expr (.push (.var "code") (.int 131)),
+              .expr (.push (.var "code") (.int 248)),
+              .expr (.push (.var "code") (.glob "CCAM_DIRECT_CALL_DEPTH")),
+              .expr (.call "ccam_direct_fixup" [(.var "code"), (.var "fixups"), (.int 131), (.var "depth")]),
+              .expr (.call "ccam_direct_stack_adjust" [(.var "code"), (.bool true), (.bin .mul (.var "frame_slots") (.int 8))]),
+              .block [
+                .decl "arg" (.int 0),
+                .loop (.bin .lt (.var "arg") (.len (.field (.var "site") "argument_registers"))) [
+                  .expr (.call "ccam_direct_slot" [(.var "code"), (.bool true), (.int 0), (.bin .add (.bin .add (.var "frame_slots") (.var "slot_offset")) (.index (.field (.var "site") "argument_registers") (.var "arg")))]),
+                  .expr (.call "ccam_direct_slot" [(.var "code"), (.bool false), (.int 0), (.var "arg")])] [.update (.var "arg") .add (.int 1)]],
+              .expr (.push (.var "code") (.int 65)),
+              .expr (.push (.var "code") (.int 255)),
+              .expr (.push (.var "code") (.int 192)),
+              .expr (.call "ccam_direct_call" [(.var "code"), (.var "fixups"), (.index (.var "bases") (.field (.var "site") "callee_index"))]),
+              .expr (.push (.var "code") (.int 65)),
+              .expr (.push (.var "code") (.int 255)),
+              .expr (.push (.var "code") (.int 200)),
+              .expr (.call "ccam_direct_stack_adjust" [(.var "code"), (.bool false), (.bin .mul (.var "frame_slots") (.int 8))]),
+              .ite (.field (.var "site") "has_destination") [
+                .expr (.call "ccam_direct_slot" [(.var "code"), (.bool false), (.int 0), (.bin .add (.var "slot_offset") (.field (.var "site") "destination_register"))])] [],
+              .cont] [],
+            .ite (.bin .eq (.var "op") (.glob "CCAM_OP_RET_VOID")) [
+              .ite (.bin .ne (.var "function_index") (.var "entry")) [
+                .expr (.push (.var "code") (.int 195))] [
+                .expr (.call "ccam_direct_record" [(.var "code"), (.var "max_steps"), (.int 1), (.int 0), (.int 0), (.str ""), (.str "")])],
+              .cont] [],
+            .ite (.bin .eq (.var "op") (.glob "CCAM_OP_CONST_I")) [
+              .expr (.call "ccam_direct_movabs" [(.var "code"), (.int 0), (.field (.var "ins") "int_value")])] [
+              .ite (.bin .eq (.var "op") (.glob "CCAM_OP_CONST_B")) [
+                .decl "value" (.int 0),
+                .ite (.field (.var "ins") "bool_value") [
+                  .assign (.var "value") (.int 1)] [],
+                .expr (.call "ccam_direct_movabs" [(.var "code"), (.int 0), (.var "value")])] [
+                .decl "source" (.field (.var "ins") "lhs"),
+                .ite (.bin .eq (.var "op") (.glob "CCAM_OP_MOVE")) [
+                  .assign (.var "source") (.field (.var "ins") "src")] [],
+                .expr (.call "ccam_direct_slot" [(.var "code"), (.bool true), (.int 0), (.bin .add (.var "slot_offset") (.var "source"))]),
+                .ite (.bin .eq (.var "op") (.glob "CCAM_OP_RET")) [
+                  .ite (.bin .ne (.var "function_index") (.var "entry")) [
+                    .expr (.push (.var "code") (.int 195))] [
+                    .ite (.var "record") [
+                      .expr (.call "ccam_direct_record" [(.var "code"), (.var "max_steps"), (.int 0), (.int 0), (.int 0), (.str ""), (.str "")])] [
+                      .expr (.push (.var "code") (.int 80)),
+                      .expr (.call "ccam_direct_write_result" [(.var "code"), (.int 8), (.int 77)])]],
+                  .cont] [],
+                .ite (.bin .eq (.var "op") (.glob "CCAM_OP_BRANCH")) [
+                  .expr (.push (.var "code") (.int 72)),
+                  .expr (.push (.var "code") (.int 133)),
+                  .expr (.push (.var "code") (.int 192)),
+                  .expr (.call "ccam_direct_fixup" [(.var "code"), (.var "fixups"), (.int 133), (.bin .add (.var "base") (.field (.var "ins") "if_true"))]),
+                  .expr (.call "ccam_direct_jump" [(.var "code"), (.var "fixups"), (.bin .add (.var "base") (.field (.var "ins") "if_false"))]),
+                  .cont] [],
+                .ite (.bin .eq (.var "op") (.glob "CCAM_OP_NOT_B")) [
+                  .expr (.push (.var "code") (.int 131)),
+                  .expr (.push (.var "code") (.int 240)),
+                  .expr (.push (.var "code") (.int 1))] [
+                  .ite (.bin .ne (.var "op") (.glob "CCAM_OP_MOVE")) [
+                    .expr (.call "ccam_direct_slot" [(.var "code"), (.bool true), (.int 1), (.bin .add (.var "slot_offset") (.field (.var "ins") "rhs"))]),
+                    .expr (.call "ccam_direct_binary" [(.var "code"), (.var "fixups"), (.var "op"), (.var "overflow"), (.var "divzero")])] []]]],
+            .expr (.call "ccam_direct_slot" [(.var "code"), (.bool false), (.int 0), (.bin .add (.var "slot_offset") (.field (.var "ins") "dst"))])] [.update (.var "pc") .add (.int 1)]],
+        .expr (.push (.var "symbols") (.new "NativeSymbol" [("id", (.var "overflow")), ("offset", (.len (.var "code")))])),
+        .expr (.call "ccam_direct_terminal_trap" [(.var "code"), (.var "record"), (.var "max_steps"), (.int 1), (.var "function_index"), (.field (.var "fn") "name"), (.int 70)]),
+        .expr (.push (.var "symbols") (.new "NativeSymbol" [("id", (.var "divzero")), ("offset", (.len (.var "code")))])),
+        .expr (.call "ccam_direct_terminal_trap" [(.var "code"), (.var "record"), (.var "max_steps"), (.int 2), (.var "function_index"), (.field (.var "fn") "name"), (.int 71)]),
+        .expr (.push (.var "symbols") (.new "NativeSymbol" [("id", (.var "fuel")), ("offset", (.len (.var "code")))])),
+        .expr (.call "ccam_direct_terminal_trap" [(.var "code"), (.var "record"), (.var "max_steps"), (.int 6), (.var "function_index"), (.field (.var "fn") "name"), (.int 73)]),
+        .expr (.push (.var "symbols") (.new "NativeSymbol" [("id", (.var "depth")), ("offset", (.len (.var "code")))])),
+        .expr (.call "ccam_direct_terminal_trap" [(.var "code"), (.var "record"), (.var "max_steps"), (.int 7), (.var "function_index"), (.field (.var "fn") "name"), (.int 74)])] [.update (.var "function_index") .add (.int 1)]],
+    .decl "linked" (.call "native_link_image" [(.var "code"), (.var "symbols"), (.var "fixups")]),
+    .ite (.not (.field (.var "linked") "ok")) [
+      .ret (.call "ccam_direct_error" [(.str "direct_relocation_failed")])] [],
+    .decl "image" (.call "native_elf64_image_with_stack" [(.field (.var "linked") "bytes"), (.int 0), (.bool true)]),
+    .ite (.not (.field (.var "image") "ok")) [
+      .ret (.call "ccam_direct_error" [(.str "direct_elf_failed")])] [],
+    .ret (.new "CCAMDirectResult" [("ok", (.bool true)), ("bytes", (.field (.var "image") "bytes")), ("error", (.str ""))])]
 
 def ccam_call_machine_trap : Func where
   params := ["machine", "code", "function_name", "pc", "detail"]
@@ -832,6 +1011,438 @@ def ccam_x64_emit_output_literals : Func where
                   .expr (.push (.var "values") (.prim .intToStr [(.index (.field (.var "instruction") "byte_data") (.var "i"))]))] [.update (.var "i") .add (.int 1)]],
               .expr (.call "ccam_x64_line" [(.var "output"), (.bin .add (.str "    .byte ") (.prim .join [(.var "values"), (.str ", ")]))]),
               .assign (.var "offset") (.var "end")] []] [.update (.var "pc") .add (.int 1)]]] [.update (.var "f") .add (.int 1)]]]
+
+def ccam_direct_error : Func where
+  params := ["error"]
+  body := [
+    .ret (.new "CCAMDirectResult" [("ok", (.bool false)), ("bytes", .newList), ("error", (.var "error"))])]
+
+def ccam_direct_profile : Func where
+  params := ["fn"]
+  body := [
+    .decl "flow" .newList,
+    .block [
+      .decl "pc" (.int 0),
+      .loop (.bin .lt (.var "pc") (.len (.field (.var "fn") "instructions"))) [
+        .decl "ins" (.index (.field (.var "fn") "instructions") (.var "pc")),
+        .decl "op" (.field (.var "ins") "op"),
+        .decl "instruction" (.new "CCAMDirectFlow" [("read_first", (.neg (.int 1))), ("read_second", (.neg (.int 1))), ("write_register", (.neg (.int 1))), ("next_first", (.neg (.int 1))), ("next_second", (.neg (.int 1)))]),
+        .ite (.bin .eq (.var "op") (.glob "CCAM_OP_JUMP")) [
+          .assign (.field (.var "instruction") "next_first") (.field (.var "ins") "target")] [
+          .ite (.bin .eq (.var "op") (.glob "CCAM_OP_BRANCH")) [
+            .assign (.field (.var "instruction") "read_first") (.field (.var "ins") "lhs"),
+            .assign (.field (.var "instruction") "next_first") (.field (.var "ins") "if_true"),
+            .assign (.field (.var "instruction") "next_second") (.field (.var "ins") "if_false")] [
+            .ite (.bin .eq (.var "op") (.glob "CCAM_OP_RET")) [
+              .assign (.field (.var "instruction") "read_first") (.field (.var "ins") "lhs")] [
+              .ite (.bin .and (.bin .ne (.var "op") (.glob "CCAM_OP_TRAP")) (.bin .ne (.var "op") (.glob "CCAM_OP_RET_VOID"))) [
+                .ite (.bin .and (.bin .ge (.var "op") (.glob "CCAM_OP_ADD_I")) (.bin .le (.var "op") (.glob "CCAM_OP_LT_I"))) [
+                  .assign (.field (.var "instruction") "read_first") (.field (.var "ins") "lhs"),
+                  .assign (.field (.var "instruction") "read_second") (.field (.var "ins") "rhs")] [
+                  .ite (.bin .eq (.var "op") (.glob "CCAM_OP_NOT_B")) [
+                    .assign (.field (.var "instruction") "read_first") (.field (.var "ins") "lhs")] [
+                    .ite (.bin .eq (.var "op") (.glob "CCAM_OP_MOVE")) [
+                      .assign (.field (.var "instruction") "read_first") (.field (.var "ins") "src")] [
+                      .ite (.bin .eq (.var "op") (.glob "CCAM_OP_CALL")) [
+                        .decl "site" (.call "ccam_direct_call_site" [(.var "fn"), (.var "pc")]),
+                        .ite (.bin .lt (.field (.var "site") "instruction_index") (.int 0)) [
+                          .ret (.str "missing_call_site")] []] [
+                        .ite (.bin .and (.bin .ne (.var "op") (.glob "CCAM_OP_CONST_I")) (.bin .ne (.var "op") (.glob "CCAM_OP_CONST_B"))) [
+                          .ret (.str "unsupported_direct_instruction")] []]]]],
+                .assign (.field (.var "instruction") "write_register") (.field (.var "ins") "dst"),
+                .ite (.bin .eq (.var "op") (.glob "CCAM_OP_CALL")) [
+                  .decl "site" (.call "ccam_direct_call_site" [(.var "fn"), (.var "pc")]),
+                  .assign (.field (.var "instruction") "write_register") (.neg (.int 1)),
+                  .ite (.field (.var "site") "has_destination") [
+                    .assign (.field (.var "instruction") "write_register") (.field (.var "site") "destination_register")] []] [],
+                .ite (.bin .lt (.bin .add (.var "pc") (.int 1)) (.len (.field (.var "fn") "instructions"))) [
+                  .assign (.field (.var "instruction") "next_first") (.bin .add (.var "pc") (.int 1))] []] []]]],
+        .expr (.push (.var "flow") (.var "instruction"))] [.update (.var "pc") .add (.int 1)]],
+    .block [
+      .decl "reg" (.field (.var "fn") "parameter_count"),
+      .loop (.bin .lt (.var "reg") (.len (.field (.var "fn") "register_types"))) [
+        .decl "seen" .newList,
+        .block [
+          .decl "pc" (.int 0),
+          .loop (.bin .lt (.var "pc") (.len (.var "flow"))) [
+            .expr (.push (.var "seen") (.bool false))] [.update (.var "pc") .add (.int 1)]],
+        .decl "work" .newList,
+        .expr (.call "ccam_direct_visit" [(.var "work"), (.var "seen"), (.int 0)]),
+        .block [
+          .decl "cursor" (.int 0),
+          .loop (.bin .lt (.var "cursor") (.len (.var "work"))) [
+            .decl "ins" (.index (.var "flow") (.index (.var "work") (.var "cursor"))),
+            .ite (.bin .or (.bin .eq (.field (.var "ins") "read_first") (.var "reg")) (.bin .eq (.field (.var "ins") "read_second") (.var "reg"))) [
+              .ret (.str "uninitialised_register")] [],
+            .ite (.bin .eq (.field (.index (.field (.var "fn") "instructions") (.index (.var "work") (.var "cursor"))) "op") (.glob "CCAM_OP_CALL")) [
+              .decl "site" (.call "ccam_direct_call_site" [(.var "fn"), (.index (.var "work") (.var "cursor"))]),
+              .block [
+                .decl "arg" (.int 0),
+                .loop (.bin .lt (.var "arg") (.len (.field (.var "site") "argument_registers"))) [
+                  .ite (.bin .eq (.index (.field (.var "site") "argument_registers") (.var "arg")) (.var "reg")) [
+                    .ret (.str "uninitialised_register")] []] [.update (.var "arg") .add (.int 1)]]] [],
+            .ite (.bin .ne (.field (.var "ins") "write_register") (.var "reg")) [
+              .expr (.call "ccam_direct_visit" [(.var "work"), (.var "seen"), (.field (.var "ins") "next_first")]),
+              .expr (.call "ccam_direct_visit" [(.var "work"), (.var "seen"), (.field (.var "ins") "next_second")])] []] [.update (.var "cursor") .add (.int 1)]]] [.update (.var "reg") .add (.int 1)]],
+    .ret (.str "")]
+
+def ccam_direct_stack_adjust : Func where
+  params := ["code", "reserve", "bytes"]
+  body := [
+    .expr (.push (.var "code") (.int 72)),
+    .expr (.push (.var "code") (.int 129)),
+    .ite (.var "reserve") [
+      .expr (.push (.var "code") (.int 236))] [
+      .expr (.push (.var "code") (.int 196))],
+    .expr (.call "native_elf_field" [(.var "code"), (.var "bytes"), (.int 4)])]
+
+def native_elf_field : Func where
+  params := ["output", "value", "width"]
+  body := [
+    .decl "field" (.call "native_binary_field" [(.var "value"), (.var "width")]),
+    .block [
+      .decl "i" (.int 0),
+      .loop (.bin .lt (.var "i") (.len (.field (.var "field") "bytes"))) [
+        .expr (.push (.var "output") (.index (.field (.var "field") "bytes") (.var "i")))] [.update (.var "i") .add (.int 1)]]]
+
+def ccam_direct_call : Func where
+  params := ["code", "fixups", "symbol"]
+  body := [
+    .expr (.push (.var "code") (.int 232)),
+    .expr (.push (.var "fixups") (.new "NativeFixup" [("field", (.len (.var "code"))), ("symbol", (.var "symbol"))])),
+    .expr (.call "native_elf_field" [(.var "code"), (.int 0), (.int 4)])]
+
+def ccam_direct_fixup : Func where
+  params := ["code", "fixups", "condition", "symbol"]
+  body := [
+    .expr (.push (.var "code") (.int 15)),
+    .expr (.push (.var "code") (.var "condition")),
+    .expr (.push (.var "fixups") (.new "NativeFixup" [("field", (.len (.var "code"))), ("symbol", (.var "symbol"))])),
+    .expr (.call "native_elf_field" [(.var "code"), (.int 0), (.int 4)])]
+
+def ccam_direct_jump : Func where
+  params := ["code", "fixups", "symbol"]
+  body := [
+    .expr (.push (.var "code") (.int 233)),
+    .expr (.push (.var "fixups") (.new "NativeFixup" [("field", (.len (.var "code"))), ("symbol", (.var "symbol"))])),
+    .expr (.call "native_elf_field" [(.var "code"), (.int 0), (.int 4)])]
+
+def ccam_direct_record : Func where
+  params := ["code", "budget", "kind", "trap", "function_index", "name", "detail"]
+  body := [
+    .decl "record" .newList,
+    .decl "magic" (.str "CCAMRES"),
+    .block [
+      .decl "i" (.int 0),
+      .loop (.bin .lt (.var "i") (.len (.var "magic"))) [
+        .expr (.push (.var "record") (.prim .at [(.var "magic"), (.var "i")]))] [.update (.var "i") .add (.int 1)]],
+    .expr (.push (.var "record") (.int 0)),
+    .expr (.call "native_elf_field" [(.var "record"), (.int 1), (.int 2)]),
+    .decl "function" (.int 4294967295),
+    .decl "pc" (.int 4294967295),
+    .ite (.bin .eq (.var "kind") (.int 2)) [
+      .assign (.var "function") (.var "function_index"),
+      .assign (.var "pc") (.int 0)] [],
+    .expr (.call "native_elf_field" [(.var "record"), (.var "kind"), (.int 2)]),
+    .expr (.call "native_elf_field" [(.var "record"), (.var "trap"), (.int 4)]),
+    .expr (.call "native_elf_field" [(.var "record"), (.int 0), (.int 8)]),
+    .expr (.call "native_elf_field" [(.var "record"), (.int 0), (.int 8)]),
+    .expr (.call "native_elf_field" [(.var "record"), (.var "function"), (.int 4)]),
+    .expr (.call "native_elf_field" [(.var "record"), (.var "pc"), (.int 4)]),
+    .expr (.call "native_elf_field" [(.var "record"), (.len (.var "name")), (.int 4)]),
+    .expr (.call "native_elf_field" [(.var "record"), (.len (.var "detail")), (.int 4)]),
+    .block [
+      .decl "i" (.int 0),
+      .loop (.bin .lt (.var "i") (.len (.var "name"))) [
+        .expr (.push (.var "record") (.prim .at [(.var "name"), (.var "i")]))] [.update (.var "i") .add (.int 1)]],
+    .block [
+      .decl "i" (.int 0),
+      .loop (.bin .lt (.var "i") (.len (.var "detail"))) [
+        .expr (.push (.var "record") (.prim .at [(.var "detail"), (.var "i")]))] [.update (.var "i") .add (.int 1)]],
+    .expr (.push (.var "code") (.int 72)),
+    .expr (.push (.var "code") (.int 141)),
+    .expr (.push (.var "code") (.int 53)),
+    .expr (.call "native_elf_field" [(.var "code"), (.int 5), (.int 4)]),
+    .expr (.push (.var "code") (.int 233)),
+    .expr (.call "native_elf_field" [(.var "code"), (.len (.var "record")), (.int 4)]),
+    .block [
+      .decl "i" (.int 0),
+      .loop (.bin .lt (.var "i") (.len (.var "record"))) [
+        .expr (.push (.var "code") (.index (.var "record") (.var "i")))] [.update (.var "i") .add (.int 1)]],
+    .expr (.push (.var "code") (.int 72)),
+    .expr (.push (.var "code") (.int 129)),
+    .expr (.push (.var "code") (.int 236)),
+    .expr (.call "native_elf_field" [(.var "code"), (.len (.var "record")), (.int 4)]),
+    .expr (.push (.var "code") (.int 72)),
+    .expr (.push (.var "code") (.int 137)),
+    .expr (.push (.var "code") (.int 231)),
+    .expr (.push (.var "code") (.int 185)),
+    .expr (.call "native_elf_field" [(.var "code"), (.len (.var "record")), (.int 4)]),
+    .expr (.push (.var "code") (.int 252)),
+    .expr (.push (.var "code") (.int 243)),
+    .expr (.push (.var "code") (.int 164)),
+    .ite (.bin .eq (.var "kind") (.int 0)) [
+      .expr (.push (.var "code") (.int 72)),
+      .expr (.push (.var "code") (.int 137)),
+      .expr (.push (.var "code") (.int 68)),
+      .expr (.push (.var "code") (.int 36)),
+      .expr (.push (.var "code") (.int 16))] [
+      .ite (.bin .eq (.var "kind") (.int 2)) [
+        .expr (.push (.var "code") (.int 68)),
+        .expr (.push (.var "code") (.int 137)),
+        .expr (.push (.var "code") (.int 84)),
+        .expr (.push (.var "code") (.int 36)),
+        .expr (.push (.var "code") (.int 36))] []],
+    .expr (.push (.var "code") (.int 186)),
+    .expr (.call "native_elf_field" [(.var "code"), (.var "budget"), (.int 4)]),
+    .expr (.push (.var "code") (.int 68)),
+    .expr (.push (.var "code") (.int 41)),
+    .expr (.push (.var "code") (.int 202)),
+    .expr (.push (.var "code") (.int 72)),
+    .expr (.push (.var "code") (.int 137)),
+    .expr (.push (.var "code") (.int 84)),
+    .expr (.push (.var "code") (.int 36)),
+    .expr (.push (.var "code") (.int 24)),
+    .expr (.call "ccam_direct_write_result" [(.var "code"), (.len (.var "record")), (.int 76)])]
+
+def ccam_direct_exit : Func where
+  params := ["code", "status"]
+  body := [
+    .expr (.push (.var "code") (.int 191)),
+    .expr (.call "native_elf_field" [(.var "code"), (.var "status"), (.int 4)]),
+    .expr (.call "ccam_direct_exit_syscall" [(.var "code")])]
+
+def ccam_direct_call_site : Func where
+  params := ["fn", "pc"]
+  body := [
+    .block [
+      .decl "i" (.int 0),
+      .loop (.bin .lt (.var "i") (.len (.field (.var "fn") "call_sites"))) [
+        .ite (.bin .eq (.field (.index (.field (.var "fn") "call_sites") (.var "i")) "instruction_index") (.var "pc")) [
+          .ret (.index (.field (.var "fn") "call_sites") (.var "i"))] []] [.update (.var "i") .add (.int 1)]],
+    .ret (.new "CCAMCallSite" [("instruction_index", (.neg (.int 1))), ("callee_index", (.neg (.int 1))), ("argument_registers", .newList), ("destination_register", (.int 0)), ("has_destination", (.bool false))])]
+
+def ccam_direct_slot : Func where
+  params := ["code", "load", "reg", "slot"]
+  body := [
+    .expr (.push (.var "code") (.int 72)),
+    .ite (.var "load") [
+      .expr (.push (.var "code") (.int 139))] [
+      .expr (.push (.var "code") (.int 137))],
+    .expr (.push (.var "code") (.bin .add (.int 132) (.bin .mul (.var "reg") (.int 8)))),
+    .expr (.push (.var "code") (.int 36)),
+    .expr (.call "native_elf_field" [(.var "code"), (.bin .mul (.var "slot") (.int 8)), (.int 4)])]
+
+def ccam_direct_movabs : Func where
+  params := ["code", "reg", "value"]
+  body := [
+    .expr (.push (.var "code") (.int 72)),
+    .expr (.push (.var "code") (.bin .add (.int 184) (.var "reg"))),
+    .block [
+      .decl "i" (.int 0),
+      .loop (.bin .lt (.var "i") (.int 8)) [
+        .decl "byte" (.bin .bitAnd (.var "value") (.int 255)),
+        .expr (.push (.var "code") (.var "byte")),
+        .assign (.var "value") (.bin .div (.bin .sub (.var "value") (.var "byte")) (.int 256))] [.update (.var "i") .add (.int 1)]]]
+
+def ccam_direct_write_result : Func where
+  params := ["code", "length", "failure_status"]
+  body := [
+    .expr (.push (.var "code") (.int 72)),
+    .expr (.push (.var "code") (.int 137)),
+    .expr (.push (.var "code") (.int 230)),
+    .expr (.push (.var "code") (.int 186)),
+    .expr (.call "native_elf_field" [(.var "code"), (.var "length"), (.int 4)]),
+    .expr (.push (.var "code") (.int 191)),
+    .expr (.call "native_elf_field" [(.var "code"), (.int 3), (.int 4)]),
+    .expr (.push (.var "code") (.int 184)),
+    .expr (.call "native_elf_field" [(.var "code"), (.int 1), (.int 4)]),
+    .expr (.push (.var "code") (.int 15)),
+    .expr (.push (.var "code") (.int 5)),
+    .expr (.push (.var "code") (.int 72)),
+    .ite (.bin .le (.var "length") (.int 127)) [
+      .expr (.push (.var "code") (.int 131)),
+      .expr (.push (.var "code") (.int 248)),
+      .expr (.push (.var "code") (.var "length"))] [
+      .expr (.push (.var "code") (.int 61)),
+      .expr (.call "native_elf_field" [(.var "code"), (.var "length"), (.int 4)])],
+    .expr (.push (.var "code") (.int 191)),
+    .expr (.call "native_elf_field" [(.var "code"), (.var "failure_status"), (.int 4)]),
+    .expr (.push (.var "code") (.int 186)),
+    .expr (.call "native_elf_field" [(.var "code"), (.int 0), (.int 4)]),
+    .expr (.push (.var "code") (.int 15)),
+    .expr (.push (.var "code") (.int 68)),
+    .expr (.push (.var "code") (.int 250)),
+    .expr (.call "ccam_direct_exit_syscall" [(.var "code")])]
+
+def ccam_direct_binary : Func where
+  params := ["code", "fixups", "op", "overflow", "divzero"]
+  body := [
+    .ite (.bin .or (.bin .eq (.var "op") (.glob "CCAM_OP_DIV_I")) (.bin .eq (.var "op") (.glob "CCAM_OP_REM_I"))) [
+      .expr (.call "ccam_direct_division" [(.var "code"), (.var "fixups"), (.bin .eq (.var "op") (.glob "CCAM_OP_REM_I")), (.var "overflow"), (.var "divzero")])] [
+      .ite (.bin .eq (.var "op") (.glob "CCAM_OP_MUL_I")) [
+        .expr (.push (.var "code") (.int 72)),
+        .expr (.push (.var "code") (.int 15)),
+        .expr (.push (.var "code") (.int 175)),
+        .expr (.push (.var "code") (.int 193)),
+        .expr (.call "ccam_direct_fixup" [(.var "code"), (.var "fixups"), (.int 128), (.var "overflow")])] [
+        .ite (.bin .or (.bin .eq (.var "op") (.glob "CCAM_OP_EQ_I")) (.bin .eq (.var "op") (.glob "CCAM_OP_LT_I"))) [
+          .expr (.push (.var "code") (.int 72)),
+          .expr (.push (.var "code") (.int 57)),
+          .expr (.push (.var "code") (.int 200)),
+          .expr (.push (.var "code") (.int 15)),
+          .ite (.bin .eq (.var "op") (.glob "CCAM_OP_EQ_I")) [
+            .expr (.push (.var "code") (.int 148))] [
+            .expr (.push (.var "code") (.int 156))],
+          .expr (.push (.var "code") (.int 192)),
+          .expr (.push (.var "code") (.int 15)),
+          .expr (.push (.var "code") (.int 182)),
+          .expr (.push (.var "code") (.int 192))] [
+          .decl "alu" (.glob "NATIVE_ALU_ADD"),
+          .ite (.bin .eq (.var "op") (.glob "CCAM_OP_SUB_I")) [
+            .assign (.var "alu") (.glob "NATIVE_ALU_SUB")] [],
+          .decl "encoded" (.call "native_alu64" [(.var "alu"), (.int 0), (.int 1)]),
+          .block [
+            .decl "i" (.int 0),
+            .loop (.bin .lt (.var "i") (.len (.field (.var "encoded") "bytes"))) [
+              .expr (.push (.var "code") (.index (.field (.var "encoded") "bytes") (.var "i")))] [.update (.var "i") .add (.int 1)]],
+          .expr (.call "ccam_direct_fixup" [(.var "code"), (.var "fixups"), (.int 128), (.var "overflow")])]]]]
+
+def ccam_direct_terminal_trap : Func where
+  params := ["code", "record", "budget", "trap", "function_index", "name", "legacy_status"]
+  body := [
+    .ite (.var "record") [
+      .expr (.call "ccam_direct_record" [(.var "code"), (.var "budget"), (.int 2), (.var "trap"), (.var "function_index"), (.var "name"), (.str "")])] [
+      .expr (.call "ccam_direct_exit" [(.var "code"), (.var "legacy_status")])]]
+
+def native_link_image : Func where
+  params := ["image", "symbols", "fixups"]
+  body := [
+    .decl "output" .newList,
+    .decl "size" (.len (.var "image")),
+    .ite (.bin .or (.bin .or (.bin .or (.bin .lt (.var "size") (.int 1)) (.bin .gt (.var "size") (.int 1048576))) (.bin .gt (.len (.var "symbols")) (.int 256))) (.bin .gt (.len (.var "fixups")) (.int 1024))) [
+      .ret (.new "NativeLinkResult" [("ok", (.bool false)), ("bytes", (.var "output"))])] [],
+    .block [
+      .decl "i" (.int 0),
+      .loop (.bin .lt (.var "i") (.var "size")) [
+        .ite (.bin .or (.bin .lt (.index (.var "image") (.var "i")) (.int 0)) (.bin .gt (.index (.var "image") (.var "i")) (.int 255))) [
+          .ret (.new "NativeLinkResult" [("ok", (.bool false)), ("bytes", (.var "output"))])] []] [.update (.var "i") .add (.int 1)]],
+    .block [
+      .decl "i" (.int 0),
+      .loop (.bin .lt (.var "i") (.len (.var "symbols"))) [
+        .ite (.bin .or (.bin .or (.bin .lt (.field (.index (.var "symbols") (.var "i")) "id") (.int 0)) (.bin .lt (.field (.index (.var "symbols") (.var "i")) "offset") (.int 0))) (.bin .ge (.field (.index (.var "symbols") (.var "i")) "offset") (.var "size"))) [
+          .ret (.new "NativeLinkResult" [("ok", (.bool false)), ("bytes", (.var "output"))])] [],
+        .block [
+          .decl "j" (.int 0),
+          .loop (.bin .lt (.var "j") (.var "i")) [
+            .ite (.bin .eq (.field (.index (.var "symbols") (.var "i")) "id") (.field (.index (.var "symbols") (.var "j")) "id")) [
+              .ret (.new "NativeLinkResult" [("ok", (.bool false)), ("bytes", (.var "output"))])] []] [.update (.var "j") .add (.int 1)]]] [.update (.var "i") .add (.int 1)]],
+    .decl "patches" .newList,
+    .block [
+      .decl "i" (.int 0),
+      .loop (.bin .lt (.var "i") (.len (.var "fixups"))) [
+        .decl "field" (.field (.index (.var "fixups") (.var "i")) "field"),
+        .ite (.bin .or (.bin .lt (.var "field") (.int 0)) (.bin .gt (.var "field") (.bin .sub (.var "size") (.int 4)))) [
+          .ret (.new "NativeLinkResult" [("ok", (.bool false)), ("bytes", (.var "output"))])] [],
+        .block [
+          .decl "j" (.int 0),
+          .loop (.bin .lt (.var "j") (.var "i")) [
+            .decl "previous" (.field (.index (.var "fixups") (.var "j")) "field"),
+            .ite (.bin .and (.bin .lt (.var "field") (.bin .add (.var "previous") (.int 4))) (.bin .lt (.var "previous") (.bin .add (.var "field") (.int 4)))) [
+              .ret (.new "NativeLinkResult" [("ok", (.bool false)), ("bytes", (.var "output"))])] []] [.update (.var "j") .add (.int 1)]],
+        .decl "target" (.neg (.int 1)),
+        .block [
+          .decl "j" (.int 0),
+          .loop (.bin .lt (.var "j") (.len (.var "symbols"))) [
+            .ite (.bin .eq (.field (.index (.var "symbols") (.var "j")) "id") (.field (.index (.var "fixups") (.var "i")) "symbol")) [
+              .assign (.var "target") (.field (.index (.var "symbols") (.var "j")) "offset")] []] [.update (.var "j") .add (.int 1)]],
+        .ite (.bin .lt (.var "target") (.int 0)) [
+          .ret (.new "NativeLinkResult" [("ok", (.bool false)), ("bytes", (.var "output"))])] [],
+        .decl "encoded" (.call "native_rel32_encode" [(.bin .add (.var "field") (.int 4)), (.var "target")]),
+        .ite (.not (.field (.var "encoded") "ok")) [
+          .ret (.new "NativeLinkResult" [("ok", (.bool false)), ("bytes", (.var "output"))])] [],
+        .block [
+          .decl "j" (.int 0),
+          .loop (.bin .lt (.var "j") (.int 4)) [
+            .expr (.push (.var "patches") (.index (.field (.var "encoded") "bytes") (.var "j")))] [.update (.var "j") .add (.int 1)]]] [.update (.var "i") .add (.int 1)]],
+    .block [
+      .decl "i" (.int 0),
+      .loop (.bin .lt (.var "i") (.var "size")) [
+        .expr (.push (.var "output") (.index (.var "image") (.var "i")))] [.update (.var "i") .add (.int 1)]],
+    .block [
+      .decl "i" (.int 0),
+      .loop (.bin .lt (.var "i") (.len (.var "fixups"))) [
+        .block [
+          .decl "j" (.int 0),
+          .loop (.bin .lt (.var "j") (.int 4)) [
+            .assign (.index (.var "output") (.bin .add (.field (.index (.var "fixups") (.var "i")) "field") (.var "j"))) (.index (.var "patches") (.bin .add (.bin .mul (.var "i") (.int 4)) (.var "j")))] [.update (.var "j") .add (.int 1)]]] [.update (.var "i") .add (.int 1)]],
+    .ret (.new "NativeLinkResult" [("ok", (.bool true)), ("bytes", (.var "output"))])]
+
+def native_elf64_image_with_stack : Func where
+  params := ["code", "entry_offset", "nx_stack"]
+  body := [
+    .decl "output" .newList,
+    .decl "length" (.len (.var "code")),
+    .ite (.bin .or (.bin .or (.bin .or (.bin .lt (.var "length") (.int 1)) (.bin .gt (.var "length") (.int 1048576))) (.bin .lt (.var "entry_offset") (.int 0))) (.bin .ge (.var "entry_offset") (.var "length"))) [
+      .ret (.new "NativeElfImage" [("ok", (.bool false)), ("bytes", (.var "output"))])] [],
+    .block [
+      .decl "i" (.int 0),
+      .loop (.bin .lt (.var "i") (.var "length")) [
+        .ite (.bin .or (.bin .lt (.index (.var "code") (.var "i")) (.int 0)) (.bin .gt (.index (.var "code") (.var "i")) (.int 255))) [
+          .ret (.new "NativeElfImage" [("ok", (.bool false)), ("bytes", (.var "output"))])] []] [.update (.var "i") .add (.int 1)]],
+    .decl "base" (.int 4194304),
+    .decl "program_headers" (.int 1),
+    .ite (.var "nx_stack") [
+      .update (.var "program_headers") .add (.int 1)] [],
+    .decl "header_size" (.bin .add (.int 64) (.bin .mul (.var "program_headers") (.int 56))),
+    .decl "file_size" (.bin .add (.var "header_size") (.var "length")),
+    .expr (.push (.var "output") (.int 127)),
+    .expr (.push (.var "output") (.int 69)),
+    .expr (.push (.var "output") (.int 76)),
+    .expr (.push (.var "output") (.int 70)),
+    .expr (.push (.var "output") (.int 2)),
+    .expr (.push (.var "output") (.int 1)),
+    .expr (.push (.var "output") (.int 1)),
+    .block [
+      .decl "i" (.int 7),
+      .loop (.bin .lt (.var "i") (.int 16)) [
+        .expr (.push (.var "output") (.int 0))] [.update (.var "i") .add (.int 1)]],
+    .expr (.call "native_elf_field" [(.var "output"), (.int 2), (.int 2)]),
+    .expr (.call "native_elf_field" [(.var "output"), (.int 62), (.int 2)]),
+    .expr (.call "native_elf_field" [(.var "output"), (.int 1), (.int 4)]),
+    .expr (.call "native_elf_field" [(.var "output"), (.bin .add (.bin .add (.var "base") (.var "header_size")) (.var "entry_offset")), (.int 8)]),
+    .expr (.call "native_elf_field" [(.var "output"), (.int 64), (.int 8)]),
+    .expr (.call "native_elf_field" [(.var "output"), (.int 0), (.int 8)]),
+    .expr (.call "native_elf_field" [(.var "output"), (.int 0), (.int 4)]),
+    .expr (.call "native_elf_field" [(.var "output"), (.int 64), (.int 2)]),
+    .expr (.call "native_elf_field" [(.var "output"), (.int 56), (.int 2)]),
+    .expr (.call "native_elf_field" [(.var "output"), (.var "program_headers"), (.int 2)]),
+    .expr (.call "native_elf_field" [(.var "output"), (.int 0), (.int 2)]),
+    .expr (.call "native_elf_field" [(.var "output"), (.int 0), (.int 2)]),
+    .expr (.call "native_elf_field" [(.var "output"), (.int 0), (.int 2)]),
+    .expr (.call "native_elf_field" [(.var "output"), (.int 1), (.int 4)]),
+    .expr (.call "native_elf_field" [(.var "output"), (.int 5), (.int 4)]),
+    .expr (.call "native_elf_field" [(.var "output"), (.int 0), (.int 8)]),
+    .expr (.call "native_elf_field" [(.var "output"), (.var "base"), (.int 8)]),
+    .expr (.call "native_elf_field" [(.var "output"), (.var "base"), (.int 8)]),
+    .expr (.call "native_elf_field" [(.var "output"), (.var "file_size"), (.int 8)]),
+    .expr (.call "native_elf_field" [(.var "output"), (.var "file_size"), (.int 8)]),
+    .expr (.call "native_elf_field" [(.var "output"), (.int 4096), (.int 8)]),
+    .ite (.var "nx_stack") [
+      .expr (.call "native_elf_field" [(.var "output"), (.int 1685382481), (.int 4)]),
+      .expr (.call "native_elf_field" [(.var "output"), (.int 6), (.int 4)]),
+      .block [
+        .decl "i" (.int 0),
+        .loop (.bin .lt (.var "i") (.int 5)) [
+          .expr (.call "native_elf_field" [(.var "output"), (.int 0), (.int 8)])] [.update (.var "i") .add (.int 1)]],
+      .expr (.call "native_elf_field" [(.var "output"), (.int 16), (.int 8)])] [],
+    .ite (.bin .ne (.len (.var "output")) (.var "header_size")) [
+      .ret (.new "NativeElfImage" [("ok", (.bool false)), ("bytes", .newList)])] [],
+    .block [
+      .decl "i" (.int 0),
+      .loop (.bin .lt (.var "i") (.var "length")) [
+        .expr (.push (.var "output") (.index (.var "code") (.var "i")))] [.update (.var "i") .add (.int 1)]],
+    .ret (.new "NativeElfImage" [("ok", (.bool true)), ("bytes", (.var "output"))])]
 
 def ccam_register_int : Func where
   params := ["value"]
@@ -1401,6 +2012,109 @@ def ccam_x64_output_data_label : Func where
   body := [
     .ret (.bin .add (.bin .add (.bin .add (.str ".Lcap_out_f") (.prim .intToStr [(.var "function_index")])) (.str "_i")) (.prim .intToStr [(.var "instruction_index")]))]
 
+def ccam_direct_visit : Func where
+  params := ["work", "seen", "pc"]
+  body := [
+    .ite (.bin .and (.bin .ge (.var "pc") (.int 0)) (.not (.index (.var "seen") (.var "pc")))) [
+      .assign (.index (.var "seen") (.var "pc")) (.bool true),
+      .expr (.push (.var "work") (.var "pc"))] []]
+
+def native_binary_field : Func where
+  params := ["value", "width"]
+  body := [
+    .decl "bytes" .newList,
+    .ite (.bin .or (.bin .lt (.var "value") (.int 0)) (.bin .and (.bin .and (.bin .and (.bin .ne (.var "width") (.int 1)) (.bin .ne (.var "width") (.int 2))) (.bin .ne (.var "width") (.int 4))) (.bin .ne (.var "width") (.int 8)))) [
+      .ret (.new "NativeBinaryField" [("ok", (.bool false)), ("bytes", (.var "bytes"))])] [],
+    .ite (.bin .or (.bin .or (.bin .and (.bin .eq (.var "width") (.int 1)) (.bin .gt (.var "value") (.int 255))) (.bin .and (.bin .eq (.var "width") (.int 2)) (.bin .gt (.var "value") (.int 65535)))) (.bin .and (.bin .eq (.var "width") (.int 4)) (.bin .gt (.var "value") (.int 4294967295)))) [
+      .ret (.new "NativeBinaryField" [("ok", (.bool false)), ("bytes", (.var "bytes"))])] [],
+    .block [
+      .decl "i" (.int 0),
+      .loop (.bin .lt (.var "i") (.var "width")) [
+        .expr (.push (.var "bytes") (.bin .rem (.var "value") (.int 256))),
+        .assign (.var "value") (.bin .div (.var "value") (.int 256))] [.update (.var "i") .add (.int 1)]],
+    .ret (.new "NativeBinaryField" [("ok", (.bool true)), ("bytes", (.var "bytes"))])]
+
+def ccam_direct_exit_syscall : Func where
+  params := ["code"]
+  body := [
+    .expr (.push (.var "code") (.int 184)),
+    .expr (.call "native_elf_field" [(.var "code"), (.int 60), (.int 4)]),
+    .expr (.push (.var "code") (.int 15)),
+    .expr (.push (.var "code") (.int 5)),
+    .expr (.push (.var "code") (.int 15)),
+    .expr (.push (.var "code") (.int 11))]
+
+def ccam_direct_division : Func where
+  params := ["code", "fixups", "remainder", "overflow", "divzero"]
+  body := [
+    .expr (.push (.var "code") (.int 72)),
+    .expr (.push (.var "code") (.int 133)),
+    .expr (.push (.var "code") (.int 201)),
+    .expr (.call "ccam_direct_fixup" [(.var "code"), (.var "fixups"), (.int 132), (.var "divzero")]),
+    .expr (.push (.var "code") (.int 72)),
+    .expr (.push (.var "code") (.int 131)),
+    .expr (.push (.var "code") (.int 249)),
+    .expr (.push (.var "code") (.int 255)),
+    .ite (.var "remainder") [
+      .expr (.push (.var "code") (.int 117)),
+      .expr (.push (.var "code") (.int 4)),
+      .expr (.push (.var "code") (.int 49)),
+      .expr (.push (.var "code") (.int 192)),
+      .expr (.push (.var "code") (.int 235)),
+      .expr (.push (.var "code") (.int 8))] [
+      .expr (.push (.var "code") (.int 117)),
+      .expr (.push (.var "code") (.int 19)),
+      .expr (.call "ccam_direct_movabs" [(.var "code"), (.int 2), (.glob "CCAM_I64_MIN")]),
+      .expr (.push (.var "code") (.int 72)),
+      .expr (.push (.var "code") (.int 57)),
+      .expr (.push (.var "code") (.int 208)),
+      .expr (.call "ccam_direct_fixup" [(.var "code"), (.var "fixups"), (.int 132), (.var "overflow")])],
+    .expr (.push (.var "code") (.int 72)),
+    .expr (.push (.var "code") (.int 153)),
+    .expr (.push (.var "code") (.int 72)),
+    .expr (.push (.var "code") (.int 247)),
+    .expr (.push (.var "code") (.int 249)),
+    .ite (.var "remainder") [
+      .expr (.push (.var "code") (.int 72)),
+      .expr (.push (.var "code") (.int 137)),
+      .expr (.push (.var "code") (.int 208))] []]
+
+def native_alu64 : Func where
+  params := ["op", "destination", "source"]
+  body := [
+    .decl "bytes" .newList,
+    .ite (.bin .or (.bin .or (.bin .or (.bin .or (.bin .or (.bin .lt (.var "destination") (.int 0)) (.bin .gt (.var "destination") (.int 15))) (.bin .lt (.var "source") (.int 0))) (.bin .gt (.var "source") (.int 15))) (.bin .lt (.var "op") (.int 0))) (.bin .gt (.var "op") (.int 3))) [
+      .ret (.new "NativeRel32Result" [("ok", (.bool false)), ("bytes", (.var "bytes"))])] [],
+    .decl "opcode" (.int 1),
+    .ite (.bin .eq (.var "op") (.glob "NATIVE_ALU_SUB")) [
+      .assign (.var "opcode") (.int 41)] [],
+    .ite (.bin .eq (.var "op") (.glob "NATIVE_ALU_CMP")) [
+      .assign (.var "opcode") (.int 57)] [],
+    .ite (.bin .eq (.var "op") (.glob "NATIVE_ALU_XOR")) [
+      .assign (.var "opcode") (.int 49)] [],
+    .expr (.push (.var "bytes") (.bin .add (.bin .add (.int 72) (.bin .mul (.bin .div (.var "source") (.int 8)) (.int 4))) (.bin .div (.var "destination") (.int 8)))),
+    .expr (.push (.var "bytes") (.var "opcode")),
+    .expr (.push (.var "bytes") (.bin .add (.bin .add (.int 192) (.bin .mul (.bin .rem (.var "source") (.int 8)) (.int 8))) (.bin .rem (.var "destination") (.int 8)))),
+    .ret (.new "NativeRel32Result" [("ok", (.bool true)), ("bytes", (.var "bytes"))])]
+
+def native_rel32_encode : Func where
+  params := ["next_ip", "target"]
+  body := [
+    .decl "bytes" .newList,
+    .ite (.bin .or (.bin .or (.bin .or (.bin .lt (.var "next_ip") (.int 0)) (.bin .lt (.var "target") (.int 0))) (.bin .gt (.var "next_ip") (.glob "NATIVE_REL32_IMAGE_LIMIT"))) (.bin .gt (.var "target") (.glob "NATIVE_REL32_IMAGE_LIMIT"))) [
+      .ret (.new "NativeRel32Result" [("ok", (.bool false)), ("bytes", (.var "bytes"))])] [],
+    .decl "displacement" (.bin .sub (.var "target") (.var "next_ip")),
+    .ite (.bin .or (.bin .lt (.var "displacement") (.neg (.int 2147483648))) (.bin .gt (.var "displacement") (.int 2147483647))) [
+      .ret (.new "NativeRel32Result" [("ok", (.bool false)), ("bytes", (.var "bytes"))])] [],
+    .ite (.bin .lt (.var "displacement") (.int 0)) [
+      .update (.var "displacement") .add (.int 4294967296)] [],
+    .block [
+      .decl "i" (.int 0),
+      .loop (.bin .lt (.var "i") (.int 4)) [
+        .expr (.push (.var "bytes") (.bin .rem (.var "displacement") (.int 256))),
+        .assign (.var "displacement") (.bin .div (.var "displacement") (.int 256))] [.update (.var "i") .add (.int 1)]],
+    .ret (.new "NativeRel32Result" [("ok", (.bool true)), ("bytes", (.var "bytes"))])]
+
 def ccam_copy_call_site : Func where
   params := ["source"]
   body := [
@@ -1522,13 +2236,29 @@ def const_CCAM_X64_MAX_NATIVE_STACK_BYTES : Expr := (.int 33554432)
 
 def const_CCAM_X64_EXIT_STATUS_MESSAGE : Expr := (.str "runtime check failed: main returned an exit status outside 0..255 [CWE-681 prevented]")
 
-def const_CCAM_OP_EMIT_BYTES : Expr := (.int 18)
+def const_CCAM_DIRECT_REGISTER_LIMIT : Expr := (.int 256)
 
-def const_CCAM_OP_MOVE : Expr := (.int 16)
+def const_CCAM_DIRECT_CALL_REGISTERS : Expr := (.int 15)
+
+def const_CCAM_DIRECT_INSTRUCTION_LIMIT : Expr := (.int 252)
+
+def const_CCAM_OP_JUMP : Expr := (.int 11)
+
+def const_CCAM_OP_TRAP : Expr := (.int 15)
+
+def const_CCAM_DIRECT_CALL_DEPTH : Expr := (.int 16)
 
 def const_CCAM_OP_CONST_I : Expr := (.int 1)
 
 def const_CCAM_OP_CONST_B : Expr := (.int 2)
+
+def const_CCAM_OP_MOVE : Expr := (.int 16)
+
+def const_CCAM_OP_BRANCH : Expr := (.int 12)
+
+def const_CCAM_OP_NOT_B : Expr := (.int 10)
+
+def const_CCAM_OP_EMIT_BYTES : Expr := (.int 18)
 
 def const_CCAM_OP_ADD_I : Expr := (.int 3)
 
@@ -1543,14 +2273,6 @@ def const_CCAM_OP_REM_I : Expr := (.int 7)
 def const_CCAM_OP_EQ_I : Expr := (.int 8)
 
 def const_CCAM_OP_LT_I : Expr := (.int 9)
-
-def const_CCAM_OP_NOT_B : Expr := (.int 10)
-
-def const_CCAM_OP_JUMP : Expr := (.int 11)
-
-def const_CCAM_OP_BRANCH : Expr := (.int 12)
-
-def const_CCAM_OP_TRAP : Expr := (.int 15)
 
 def const_CCAM_MEM_MAX_REGIONS : Expr := (.int 8)
 
@@ -1572,12 +2294,23 @@ def const_CCAM_MAX_CALL_ARGUMENTS : Expr := (.int 262144)
 
 def const_CCAM_X64_MAX_ARGUMENTS : Expr := (.int 6)
 
+def const_NATIVE_ALU_ADD : Expr := (.int 0)
+
+def const_NATIVE_ALU_SUB : Expr := (.int 1)
+
 def const_CCAM_I64_MIN : Expr := (.bin .sub (.neg (.int 9223372036854775807)) (.int 1))
+
+def const_NATIVE_ALU_CMP : Expr := (.int 2)
+
+def const_NATIVE_ALU_XOR : Expr := (.int 3)
+
+def const_NATIVE_REL32_IMAGE_LIMIT : Expr := (.int 4294967296)
 
 def func : String → Option Func
   | "ccam_call_machine_step" => some ccam_call_machine_step
   | "ccam_call_machine_create" => some ccam_call_machine_create
   | "ccam_x64_emit_linux_elf" => some ccam_x64_emit_linux_elf
+  | "ccam_direct_elf_with_record" => some ccam_direct_elf_with_record
   | "ccam_call_machine_trap" => some ccam_call_machine_trap
   | "ccam_register_error" => some ccam_register_error
   | "ccam_register_read_int" => some ccam_register_read_int
@@ -1593,6 +2326,23 @@ def func : String → Option Func
   | "ccam_x64_function_label" => some ccam_x64_function_label
   | "ccam_x64_emit_function" => some ccam_x64_emit_function
   | "ccam_x64_emit_output_literals" => some ccam_x64_emit_output_literals
+  | "ccam_direct_error" => some ccam_direct_error
+  | "ccam_direct_profile" => some ccam_direct_profile
+  | "ccam_direct_stack_adjust" => some ccam_direct_stack_adjust
+  | "native_elf_field" => some native_elf_field
+  | "ccam_direct_call" => some ccam_direct_call
+  | "ccam_direct_fixup" => some ccam_direct_fixup
+  | "ccam_direct_jump" => some ccam_direct_jump
+  | "ccam_direct_record" => some ccam_direct_record
+  | "ccam_direct_exit" => some ccam_direct_exit
+  | "ccam_direct_call_site" => some ccam_direct_call_site
+  | "ccam_direct_slot" => some ccam_direct_slot
+  | "ccam_direct_movabs" => some ccam_direct_movabs
+  | "ccam_direct_write_result" => some ccam_direct_write_result
+  | "ccam_direct_binary" => some ccam_direct_binary
+  | "ccam_direct_terminal_trap" => some ccam_direct_terminal_trap
+  | "native_link_image" => some native_link_image
+  | "native_elf64_image_with_stack" => some native_elf64_image_with_stack
   | "ccam_register_int" => some ccam_register_int
   | "ccam_register_bool" => some ccam_register_bool
   | "ccam_mem_manager_valid" => some ccam_mem_manager_valid
@@ -1617,6 +2367,12 @@ def func : String → Option Func
   | "ccam_x64_mark_initialized" => some ccam_x64_mark_initialized
   | "ccam_x64_emit_instruction" => some ccam_x64_emit_instruction
   | "ccam_x64_output_data_label" => some ccam_x64_output_data_label
+  | "ccam_direct_visit" => some ccam_direct_visit
+  | "native_binary_field" => some native_binary_field
+  | "ccam_direct_exit_syscall" => some ccam_direct_exit_syscall
+  | "ccam_direct_division" => some ccam_direct_division
+  | "native_alu64" => some native_alu64
+  | "native_rel32_encode" => some native_rel32_encode
   | "ccam_copy_call_site" => some ccam_copy_call_site
   | "ccam_copy_byte_data" => some ccam_copy_byte_data
   | "ccam_register_has_type" => some ccam_register_has_type
@@ -1644,10 +2400,18 @@ def const : String → Option Expr
   | "CCAM_MAX_CALL_DEPTH" => some const_CCAM_MAX_CALL_DEPTH
   | "CCAM_X64_MAX_NATIVE_STACK_BYTES" => some const_CCAM_X64_MAX_NATIVE_STACK_BYTES
   | "CCAM_X64_EXIT_STATUS_MESSAGE" => some const_CCAM_X64_EXIT_STATUS_MESSAGE
-  | "CCAM_OP_EMIT_BYTES" => some const_CCAM_OP_EMIT_BYTES
-  | "CCAM_OP_MOVE" => some const_CCAM_OP_MOVE
+  | "CCAM_DIRECT_REGISTER_LIMIT" => some const_CCAM_DIRECT_REGISTER_LIMIT
+  | "CCAM_DIRECT_CALL_REGISTERS" => some const_CCAM_DIRECT_CALL_REGISTERS
+  | "CCAM_DIRECT_INSTRUCTION_LIMIT" => some const_CCAM_DIRECT_INSTRUCTION_LIMIT
+  | "CCAM_OP_JUMP" => some const_CCAM_OP_JUMP
+  | "CCAM_OP_TRAP" => some const_CCAM_OP_TRAP
+  | "CCAM_DIRECT_CALL_DEPTH" => some const_CCAM_DIRECT_CALL_DEPTH
   | "CCAM_OP_CONST_I" => some const_CCAM_OP_CONST_I
   | "CCAM_OP_CONST_B" => some const_CCAM_OP_CONST_B
+  | "CCAM_OP_MOVE" => some const_CCAM_OP_MOVE
+  | "CCAM_OP_BRANCH" => some const_CCAM_OP_BRANCH
+  | "CCAM_OP_NOT_B" => some const_CCAM_OP_NOT_B
+  | "CCAM_OP_EMIT_BYTES" => some const_CCAM_OP_EMIT_BYTES
   | "CCAM_OP_ADD_I" => some const_CCAM_OP_ADD_I
   | "CCAM_OP_SUB_I" => some const_CCAM_OP_SUB_I
   | "CCAM_OP_MUL_I" => some const_CCAM_OP_MUL_I
@@ -1655,10 +2419,6 @@ def const : String → Option Expr
   | "CCAM_OP_REM_I" => some const_CCAM_OP_REM_I
   | "CCAM_OP_EQ_I" => some const_CCAM_OP_EQ_I
   | "CCAM_OP_LT_I" => some const_CCAM_OP_LT_I
-  | "CCAM_OP_NOT_B" => some const_CCAM_OP_NOT_B
-  | "CCAM_OP_JUMP" => some const_CCAM_OP_JUMP
-  | "CCAM_OP_BRANCH" => some const_CCAM_OP_BRANCH
-  | "CCAM_OP_TRAP" => some const_CCAM_OP_TRAP
   | "CCAM_MEM_MAX_REGIONS" => some const_CCAM_MEM_MAX_REGIONS
   | "CCAM_MEM_MAX_BYTES" => some const_CCAM_MEM_MAX_BYTES
   | "CCAM_MAX_FUNCTIONS" => some const_CCAM_MAX_FUNCTIONS
@@ -1669,7 +2429,12 @@ def const : String → Option Expr
   | "CCAM_MAX_INSTRUCTIONS" => some const_CCAM_MAX_INSTRUCTIONS
   | "CCAM_MAX_CALL_ARGUMENTS" => some const_CCAM_MAX_CALL_ARGUMENTS
   | "CCAM_X64_MAX_ARGUMENTS" => some const_CCAM_X64_MAX_ARGUMENTS
+  | "NATIVE_ALU_ADD" => some const_NATIVE_ALU_ADD
+  | "NATIVE_ALU_SUB" => some const_NATIVE_ALU_SUB
   | "CCAM_I64_MIN" => some const_CCAM_I64_MIN
+  | "NATIVE_ALU_CMP" => some const_NATIVE_ALU_CMP
+  | "NATIVE_ALU_XOR" => some const_NATIVE_ALU_XOR
+  | "NATIVE_REL32_IMAGE_LIMIT" => some const_NATIVE_REL32_IMAGE_LIMIT
   | _ => none
 
 def program : Program := { func, const }
