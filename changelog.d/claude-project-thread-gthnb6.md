@@ -16,7 +16,8 @@
   at 30 pictures a second, keeps up in a browser. A caller hands
   over bytes and asks for the next picture. The film's Opus sound
   comes with its time, in order and without gaps (`lib/halyard/opus_read.cap`), whether it was
-  written as music, as speech at low rates, or as both. Pictures may have 8 or 10 bits a sample.
+  written as music, as speech at low rates, or as both. The sound may be in a
+  second file (`film_open_apart`), which then serves every size of the pictures. Pictures may have 8 or 10 bits a sample.
   When a machine cannot keep up, `lib/halyard/pace.cap` says when to change to a smaller size of the film or draw it at
   half its size, and `film_rest` leaves pictures out, so that the sound goes on.
 - **No file can make the PNG, JPEG, GIF, FLAC, VP9, AV1, Opus or WebM decoder fail.** For every operation in it that could stop a program, and every

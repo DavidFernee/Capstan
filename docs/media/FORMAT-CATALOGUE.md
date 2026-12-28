@@ -26,7 +26,7 @@
 | Family | Formats / codecs | Intended use | Initial status |
 |---|---|---|---|
 | Containers | MP4/ISO BMFF, QuickTime MOV, Matroska (other codecs), AVI, MPEG-TS | Packaging and tracks | Target |
-| WebM | Matroska in its web form, read in pieces as they arrive; VP9 or AV1 pictures; index for skipping; laced and encrypted files refused | Film on the web | Capstan prototype in `lib/halyard/webm_read.cap` and `film.cap`; checked against FFmpeg; plays with its Opus sound |
+| WebM | Matroska in its web form, read in pieces as they arrive; VP9 or AV1 pictures; index for skipping; pictures and sound in one file or in two; laced and encrypted files refused | Film on the web | Capstan prototype in `lib/halyard/webm_read.cap` and `film.cap`; checked against FFmpeg; plays with its Opus sound |
 | VP9 | Profiles 0 and 2: 8 or 10 bits, colours at half size, up to 8,912,896 dots a picture; the brightness curves of HDR film are not applied | Film on the web | Capstan prototype in `lib/halyard/vp9_read.cap`; checked against libvpx and 293 of its test films |
 | AV1 | Main profile: 8 or 10 bits, colours at half size or none, with film grain, up to 8,912,896 dots a picture; the brightness curves of HDR film are not applied | Film on the web | Capstan prototype in `lib/halyard/av1_read.cap`; checked against dav1d and 244 of libaom's test films |
 | Modern video | AVC/H.264, HEVC/H.265, VVC/H.266 | General and high-efficiency video | Target |

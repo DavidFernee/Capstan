@@ -69,7 +69,7 @@ which claims hold and for which decoder.
    bits of two numbers can be. Each is proved in general form in the same file.
    Arithmetic that is written to wrap round (`wrapping_add`, `wrapping_mul`, `wrapping_shl`) never stops a program. The
    reading takes it to give any number at all, so nothing is claimed of what it gives until its bits are cut.
-5. `tests/hol_halyard_mutants.py` breaks the decoders on purpose in 269 ways, one at a time (a check left
+5. `tests/hol_halyard_mutants.py` breaks the decoders on purpose in 272 ways, one at a time (a check left
    out, a limit one too high, a loop that stands still). Each must be refused, or the test fails.
 
 A decoder's functions are read one at a time. Each states what it needs and what it gives back; every
@@ -78,7 +78,7 @@ caller is shown to give it what it needs. A function that calls itself is refuse
 **What is trusted.** The proof kernel checks the statements. It does not check that they are the right
 statements: that is the reading, about 1,900 lines of Python. The reading decides which operations can
 fail, follows the paths and loops, multiplies out products and puts numbers into the 17 laws. A mistake
-there could leave out a statement that is needed. The 269 broken decoders and the damaged files are the
+there could leave out a statement that is needed. The 272 broken decoders and the damaged files are the
 evidence that it does not; they are not a proof.
 
 ## Where it stands
@@ -100,7 +100,7 @@ evidence that it does not; they are not a proof.
 | The stand-ins for a codec that is left out (`left_out/`) | not yet | not yet | not yet | not yet | not yet | - |
 | WAV, BMP, MP4 structure (November's code) | not yet | not yet | not yet | not yet | not yet | not yet |
 
-- **HP-1** covers 1,208 functions, all that `deadeye_still`, `deadeye_still_size`, `halyard_inflate`,
+- **HP-1** covers 1,218 functions, all that `deadeye_still`, `deadeye_still_size`, `halyard_inflate`,
   the three `shanty_flac` functions, the `vp9_`, `av1_`, `opus_`, `webm_`, `film_` and `pace_` calls can reach, and the writers behind
   `halyard_rebuild_picture` and `halyard_rebuild_music`: 14,134 different statements. It takes for granted that there is memory for the lists and buffers.
 - **HP-2, in part.** Proved: what is unpacked from a PNG is exactly as long as was agreed, no buffer passes 1 GiB, and
@@ -110,6 +110,9 @@ evidence that it does not; they are not a proof.
   pictures remembered have at most 16,777,216 samples of brightness each. A film is given no allowance by its caller yet.
 - **A film's places are not trusted.** Where a film's index says to fetch from is only given to the caller as a number, below
   2^50. After a skip nothing is shown until a picture that needs no others.
+- **A film in two files** (pictures in one, sound in the other) is read by two readers that share nothing. Of each file only
+  its own part is used, and whatever is wrong with the sound's file, the pictures go on; a test says so. Nothing checks that
+  the two belong together: a sound file from elsewhere plays with the wrong film.
 - **HP-3, in part.** Proved: every loop ends, and no function calls itself. Not proved: that the number of
   steps is within a fixed multiple of the allowance.
 - **A FLAC file is opened a frame at a time**, so what is true of a file part way through has to hold between

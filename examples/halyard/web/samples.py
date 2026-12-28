@@ -83,14 +83,16 @@ for k in range(int(T*FPS)):
 p.stdin.close();assert p.wait()==0;os.remove(o+'s.wav')
 # The same film at half the width and height, for a machine that cannot keep up. Its sound is the same, byte for byte.
 subprocess.run(['ffmpeg','-v','error','-y','-i',o+'s.webm','-vf',f'scale={FW//2}:{FH//2}:flags=area','-c:v','libvpx-vp9','-b:v','400k','-g','48','-c:a','copy','-cues_to_front','1','-fflags','+bitexact','-map_metadata','-1',o+'s.small'+'.webm'],check=True)
-# And the same film once more with its pictures as AV1, in both sizes.
+# And the same film once more with its pictures as AV1, in both sizes. Its sound is in a file of its own, which serves both.
 for a,b in(('webm','new.webm'),('small.webm','newsmall.webm')):
-    subprocess.run(['ffmpeg','-v','error','-y','-i',o+'s.'+a,'-c:v','libaom-av1','-pix_fmt','yuv420p','-cpu-used','6','-row-mt','1','-crf','34','-b:v','0','-g','48','-c:a','copy','-cues_to_front','1','-fflags','+bitexact','-map_metadata','-1',o+'s.'+b],check=True)
+    subprocess.run(['ffmpeg','-v','error','-y','-i',o+'s.'+a,'-c:v','libaom-av1','-pix_fmt','yuv420p','-cpu-used','6','-row-mt','1','-crf','34','-b:v','0','-g','48','-an','-cues_to_front','1','-fflags','+bitexact','-map_metadata','-1',o+'s.'+b],check=True)
+subprocess.run(['ffmpeg','-v','error','-y','-i',o+'s.webm','-vn','-c:a','copy','-cues_to_front','1','-fflags','+bitexact','-map_metadata','-1',o+'s.tune.webm'],check=True)
 f={k:open(o+'s.'+k,'rb').read() for k in('png','jpg','gif','flac','webm')}
 f['small']=open(o+'s.small.webm','rb').read()
 f['av1']=open(o+'s.new.webm','rb').read()
 f['av1small']=open(o+'s.newsmall.webm','rb').read()
+f['tune']=open(o+'s.tune.webm','rb').read()
 f['wasm']=open(os.path.join(root,'build/halyard-viewer.wasm'),'rb').read()
 open(o+'assets.js','w').write('const HALYARD='+json.dumps({k:base64.b64encode(v).decode() for k,v in f.items()})+';\n')
 shutil.copy(os.path.join(here,'index.html'),o)
-for k in('png','jpg','gif','flac','webm','small.webm','new.webm','newsmall.webm'): os.remove(o+'s.'+k)
+for k in('png','jpg','gif','flac','webm','small.webm','new.webm','newsmall.webm','tune.webm'): os.remove(o+'s.'+k)

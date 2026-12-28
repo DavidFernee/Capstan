@@ -6,7 +6,8 @@
 //   FILM_MORE     hand over the file's next bytes with film_push, or say with film_end that there are none;
 //   FILM_OVER     the film is over;
 //   FILM_WRONG    the film cannot be played on, and film_why says why;
-//   FILM_SOUND    there is a little more sound: film_sound writes it, and film_sound_time says when to play it.
+//   FILM_SOUND    there is a little more sound: film_sound writes it, and film_sound_time says when to play it;
+//   FILM_MORE_SOUND  the same as FILM_MORE, for the second file of a film that comes in two.
 // One picture is kept at a time, so a long film needs no more room than a short one.
 //
 // Sound that cannot be read never stops the pictures. film_sound_why says what was wrong with the last of it.
@@ -16,6 +17,12 @@
 //
 // To skip, ask film_place_for where in the file to fetch from, call film_restart, and hand over the bytes from
 // there. Pictures and sound come from a little before the time asked for: leave out what is earlier.
+//
+// Many films come in two files, one of pictures and one of sound, so that one sound file serves every size of the
+// pictures. Open those with film_open_apart. film_push, film_end, film_restart and the places are then about the
+// pictures' file, and film_sound_push, film_sound_end, film_sound_restart and the sound's places about the other.
+// film_next asks for bytes of whichever file is behind, and pictures and sound come in the order they are played. The
+// two files are read apart: whatever is wrong with the sound's never stops the pictures.
 
 import "picture.cap";
 import "inflate.cap";
@@ -31,6 +38,7 @@ export const int FILM_AGAIN = 2;
 export const int FILM_OVER = 3;
 export const int FILM_WRONG = 4;
 export const int FILM_SOUND = 5;
+export const int FILM_MORE_SOUND = 6;
 
 const int FILM_LATE = 480;                      // sound this near to where the last ended goes straight on, 10 ms
 const int FILM_SETTLE = 3840;                   // how much sound to leave out after a skip, 80 ms (RFC 7845)
@@ -39,6 +47,7 @@ const int FILM_FAR = 288230376151711744;
 
 //! always 0 <= time, time <= 4611686018427387903, 0 <= sound_from, sound_from <= 5760, 0 <= sound_to, sound_to <= 5760
 //! always 0 - FILM_FAR <= sound_place, sound_place <= FILM_FAR, 0 - FILM_FAR <= sound_next, sound_next <= FILM_FAR, 0 - FILM_FAR <= quiet_to, quiet_to <= FILM_FAR
+//! always 0 <= picture_at, picture_at <= 4611686018427387903, 0 <= sound_at, sound_at <= 4611686018427387903
 export opaque struct Film {
     WebM web;
     Vp9Film pictures;
@@ -58,10 +67,22 @@ export opaque struct Film {
     ByteInt sound_place;        // when the first of them is, in moments from the film's beginning
     ByteInt sound_next;         // and when the next packet's should be
     ByteInt quiet_to;           // nothing before this is heard
+    bool apart;                 // whether the sound is in a file of its own, `song`
+    WebM song;
+    ByteInt picture_at;         // for such a film, the times of the last packet of each, and whether each file is over
+    ByteInt sound_at;
+    Tainted bool pictures_over;
+    Tainted bool sound_over;
 }
 
-export Film film_open() { return new Film{web: webm_open(), pictures: vp9_film(), newer: av1_film(), is_newer: false, told: false, time: 0, wrong: "", landing: true, sound: opus_open(), sounding: false, settling: true, skipped: false,
-        sound_wrong: "", sound_from: 0, sound_to: 0, sound_place: 0, sound_next: 0, quiet_to: 0}; }
+export Film film_open() { return film_new(false); }
+
+// The same for a film whose pictures are in one file and whose sound is in another.
+export Film film_open_apart() { return film_new(true); }
+
+Film film_new(bool apart) { return new Film{web: webm_open(), pictures: vp9_film(), newer: av1_film(), is_newer: false, told: false, time: 0, wrong: "", landing: true, sound: opus_open(), sounding: false, settling: true, skipped: false,
+        sound_wrong: "", sound_from: 0, sound_to: 0, sound_place: 0, sound_next: 0, quiet_to: 0,
+        apart: apart, song: webm_open(), picture_at: 0, sound_at: 0, pictures_over: false, sound_over: false}; }
 
 // Takes the file's next bytes. The answer is false, and nothing is taken, for more than 8 MiB at once or if
 // there is no room until film_next has been asked for what is there.
@@ -70,18 +91,35 @@ export Tainted bool film_push(Film film, Bytes data) { return webm_push(film.web
 // Says that the file has no more bytes.
 export void film_end(Film film) { webm_end(film.web); }
 
+// The same two for the sound's own file. The answer is false for a film that has none.
+export Tainted bool film_sound_push(Film film, Bytes data) {
+    if (!film.apart) { return false; }
+    return webm_push(film.song, data);
+}
+
+export void film_sound_end(Film film) { webm_end(film.song); }
+
 // Does the next piece of work and says what came of it.
-//! gives 0 <= result, result <= 5
+//! gives 0 <= result, result <= 6
 export ByteInt film_next(Film film) {
     if (film.wrong != "") { return FILM_WRONG; }
+    if (film.apart && !film.sound_over && (film.pictures_over || film.sound_at <= film.picture_at)) { return film_next_sound(film); }
     ByteInt found = webm_next(film.web);
     if (found == WEBM_MORE) { return FILM_MORE; }
-    if (found == WEBM_OVER) { return FILM_OVER; }
-    if (found == WEBM_SOUND) { return film_hear(film); }
+    if (found == WEBM_OVER) {
+        film.pictures_over = true;
+        if (film.apart && !film.sound_over) { return FILM_AGAIN; }
+        return FILM_OVER;
+    }
+    if (found == WEBM_SOUND) {
+        if (film.apart) { return FILM_AGAIN; }
+        return film_hear(film, film.web);
+    }
     if (found != WEBM_PICTURE) {
         film.wrong = webm_why(film.web);
         return FILM_WRONG;
     }
+    film.picture_at = webm_time(film.web);
     Bytes packet = webm_packet(film.web);
     film.is_newer = webm_picture_codec(film.web) == FILM_NEWER;
     if (film.is_newer && !film.told) { film_tell(film); }
@@ -100,22 +138,38 @@ export ByteInt film_next(Film film) {
     return FILM_PICTURE;
 }
 
+// The next piece of work on the sound's own file. If something is wrong with it, the pictures go on without.
+//! gives 0 <= result, result <= 6
+ByteInt film_next_sound(Film film) {
+    ByteInt found = webm_next(film.song);
+    if (found == WEBM_MORE) { return FILM_MORE_SOUND; }
+    if (found == WEBM_OVER) { film.sound_over = true; return FILM_AGAIN; }
+    if (found == WEBM_WRONG) {
+        film.sound_over = true;
+        film.sound_wrong = webm_why(film.song);
+        return FILM_AGAIN;
+    }
+    film.sound_at = webm_time(film.song);
+    if (found != WEBM_SOUND) { return FILM_AGAIN; }
+    return film_hear(film, film.song);
+}
+
 // Reads a packet of sound and works out which of it is to be heard, and when.
 //! gives 0 <= result, result <= 5
-ByteInt film_hear(Film film) {
+ByteInt film_hear(Film film, WebM web) {
     film.sound_from = 0;
     film.sound_to = 0;
     if (!film.sounding) {
         film.sounding = true;
-        film.sound_wrong = opus_begin(film.sound, webm_sound_head(film.web));
+        film.sound_wrong = opus_begin(film.sound, webm_sound_head(web));
     }
     if (opus_why(film.sound) != "") { return FILM_AGAIN; }
-    film.sound_wrong = opus_packet(film.sound, webm_packet(film.web));
+    film.sound_wrong = opus_packet(film.sound, webm_packet(web));
     if (film.sound_wrong != "") { return FILM_AGAIN; }
     int moments = opus_moments(film.sound);
     // The file's times are rounded, so a packet goes on from the last one unless it is clearly somewhere else. Times
     // are of the packet, which begins with what is not meant to be heard.
-    ByteInt time = webm_time(film.web);
+    ByteInt time = webm_time(web);
     ByteInt place = (time / 1000) * 48 + ((time % 1000) * 48 + 500) / 1000 - opus_early(film.sound);
     if (film.settling) {
         film.settling = false;
@@ -127,7 +181,7 @@ ByteInt film_hear(Film film) {
     }
     film.sound_next = video_between(-FILM_FAR, FILM_FAR, place + moments);
     ByteInt from = video_between(0, moments, film.quiet_to - place);
-    ByteInt out = video_between(0, moments, webm_discard(film.web) / 20833);     // nanoseconds to moments
+    ByteInt out = video_between(0, moments, webm_discard(web) / 20833);     // nanoseconds to moments
     film.sound_from = from;
     film.sound_to = moments - out;
     film.sound_place = video_between(-FILM_FAR, FILM_FAR, place + from);
@@ -221,7 +275,10 @@ export ByteInt film_sound_time(Film film) {
 }
 
 // Whether the film has a sound track.
-export Tainted bool film_has_sound(Film film) { return webm_has_sound(film.web); }
+export Tainted bool film_has_sound(Film film) {
+    if (film.apart) { return webm_has_sound(film.song); }
+    return webm_has_sound(film.web);
+}
 
 // What was wrong with the last of the sound, or "".
 export string film_sound_why(Film film) { return film.sound_wrong; }
@@ -237,9 +294,14 @@ export ByteInt film_full_width(Film film) { return webm_width(film.web); }
 //! gives 0 <= result, result <= 16384
 export ByteInt film_full_height(Film film) { return webm_height(film.web); }
 
-// In millionths of a second, or 0 if the film does not say.
+// In millionths of a second, or 0 if the film does not say. Of two files it is the longer.
 //! gives 0 <= result, result <= 4611686018427387903
-export ByteInt film_length(Film film) { return webm_length(film.web); }
+export ByteInt film_length(Film film) {
+    ByteInt song = webm_length(film.song);
+    ByteInt pictures = webm_length(film.web);
+    if (song > pictures) { return song; }
+    return pictures;
+}
 
 // ---- skipping -------------------------------------------------------------------------
 //
@@ -261,12 +323,37 @@ export Tainted bool film_restart(Film film, ByteInt place) {
     if (!webm_restart(film.web, place)) { return false; }
     film.wrong = "";
     film.landing = true;
+    film.picture_at = 0;
+    film.pictures_over = false;
+    if (!film.apart) { film_hush(film); }
+    return true;
+}
+
+// The same four for the sound's own file. To skip in a film of two files, begin again in both.
+//! gives 0 <= result, result <= 1125899906842624
+export ByteInt film_sound_index_at(Film film) { return webm_index_at(film.song); }
+
+export Tainted bool film_sound_indexed(Film film) { return webm_indexed(film.song); }
+
+//! gives 0 <= result, result <= 1125899906842624
+export ByteInt film_sound_place_for(Film film, ByteInt time) { return webm_place_for(film.song, time); }
+
+export Tainted bool film_sound_restart(Film film, ByteInt place) {
+    if (!webm_restart(film.song, place)) { return false; }
+    film.sound_wrong = "";
+    film.sound_at = 0;
+    film.sound_over = false;
+    film_hush(film);
+    return true;
+}
+
+// Makes the sound ready to begin at another place.
+void film_hush(Film film) {
     film.settling = true;
     film.skipped = true;
     film.sound_from = 0;
     film.sound_to = 0;
     opus_restart(film.sound);
-    return true;
 }
 
 // ---- tests ----------------------------------------------------------------------------
@@ -429,6 +516,81 @@ test "a film whose sound is a voice plays with it" {
         if (what == FILM_SOUND) { moments += film_sound_moments(film); }
     }
     assert(pictures == 8 && film_why(film) == "" && film_sound_why(film) == "" && moments == 38400);
+}
+
+// Plays a film of two files to its end, handing each over from a place on in pieces of its own size. Gives how many
+// pictures there were and how many moments of sound, or 0 of either if something came in the wrong order.
+List<ByteInt> film_test_apart(Film film, Bytes pictures, ByteInt from, Bytes song, ByteInt song_from) {
+    List<ByteInt> gave = new List<ByteInt>();
+    ByteInt at = from;
+    ByteInt song_at = song_from;
+    ByteInt shown = 0;
+    ByteInt moments = 0;
+    Tainted bool good = true;
+    Tainted bool going = true;
+    for (int turn = 0; turn < 10000 && going; turn += 1) {
+        ByteInt found = film_next(film);
+        if (found == FILM_WRONG) { good = false; }
+        going = found != FILM_OVER && found != FILM_WRONG;
+        if (found == FILM_PICTURE) { shown += 1; }
+        if (found == FILM_SOUND) {
+            moments += film_sound_moments(film);
+            // Sound is at most a packet ahead of the pictures, until those are over.
+            if (shown > 0 && shown < 4 && film_sound_time(film) > film_time(film) + 150000) { good = false; }
+        }
+        if (found == FILM_MORE) {
+            if (at >= pictures.len()) { film_end(film); } else {
+                ByteInt to = video_less(at + 97, pictures.len());
+                if (!film_push(film, pictures.slice(at, to))) { good = false; }
+                at = to;
+            }
+        }
+        if (found == FILM_MORE_SOUND) {
+            if (song_at >= song.len()) { film_sound_end(film); } else {
+                ByteInt to = video_less(song_at + 41, song.len());
+                if (!film_sound_push(film, song.slice(song_at, to))) { good = false; }
+                song_at = to;
+            }
+        }
+    }
+    if (!good) { shown = 0; moments = 0; }
+    gave.push(shown);
+    gave.push(moments);
+    return gave;
+}
+
+test "a film whose sound is in a file of its own plays in order, and again after skipping" {
+    // One film stands for both files: of the first only the pictures count, and of the second only the sound.
+    Bytes data = webm_test_film();
+    Film film = film_open_apart();
+    List<ByteInt> gave = film_test_apart(film, data, 0, data, 0);
+    assert(gave[0] == 8 && gave[1] == 38400 && film_why(film) == "" && film_sound_why(film) == "");
+    assert(film_has_sound(film) && film_length(film) == 848000 && film_next(film) == FILM_OVER);
+    ByteInt place = film_place_for(film, 500000);
+    ByteInt sound_place = film_sound_place_for(film, 500000);
+    assert(film_sound_indexed(film) && film_sound_index_at(film) == film_index_at(film) && sound_place == place);
+    assert(film_restart(film, place) && film_sound_restart(film, sound_place));
+    gave = film_test_apart(film, data, place, data, sound_place);
+    assert(gave[0] == 4 && gave[1] > 15000 && gave[1] < 25000);
+    // A film of one file takes no second one.
+    assert(!film_sound_push(film_open(), data) && !film_sound_restart(film_open(), 0));
+}
+
+test "whatever is wrong with the sound's file, the pictures go on" {
+    Bytes data = webm_test_film();
+    Film film = film_open_apart();
+    List<ByteInt> gave = film_test_apart(film, data, 0, data.slice(0, 1700), 0);
+    assert(gave[0] == 8 && gave[1] > 0 && gave[1] < 38400 && film_why(film) == "" && film_sound_why(film) == "truncated");
+    film = film_open_apart();
+    gave = film_test_apart(film, data, 0, bytes("this is no film at all"), 0);
+    assert(gave[0] == 8 && gave[1] == 0 && film_why(film) == "" && film_sound_why(film) == "not_webm" && !film_has_sound(film));
+    film = film_open_apart();
+    gave = film_test_apart(film, data, 0, bytes(""), 0);
+    assert(gave[0] == 8 && gave[1] == 0 && film_sound_why(film) == "truncated");
+    // What is wrong with the pictures' own file still ends the film.
+    film = film_open_apart();
+    gave = film_test_apart(film, data.slice(0, 1700), 0, data, 0);
+    assert(gave[0] == 0 && film_why(film) == "truncated");
 }
 
 test "a film whose sound cannot be read still shows its pictures" {

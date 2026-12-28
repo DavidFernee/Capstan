@@ -39,16 +39,19 @@ API(used) unsigned used(void) { return (unsigned)cap_top; }
 /* A film, handed over in pieces of up to `film_room` bytes and asked for one step at a time. The same room is used
  * for every piece, since Halyard keeps its own copy, and one buffer for every picture and one for all the sound. */
 static cv_St_Film *film; static CapStr *piece; static CapByteBuf *dots, *tones; static int piece_room;
-API(film_begin) char *film_begin(int room) {
+/* `apart` is 1 for a film whose sound is in a file of its own. Its bytes come through the same room. */
+API(film_begin) char *film_begin(int room, int apart) {
     if (room < 0) cap_stop(-8);
     cap_top = ((uintptr_t)&__heap_base + 15) & ~(uintptr_t)15; got = 0; heard = 0; made = 0;
     cap_init_globals();
-    film = cv_fn_film_open(); dots = cap_byte_buffer(0, -8); tones = cap_byte_buffer(0, -8); piece_room = room;
+    film = apart ? cv_fn_film_open_apart() : cv_fn_film_open(); dots = cap_byte_buffer(0, -8); tones = cap_byte_buffer(0, -8); piece_room = room;
     piece = cap_alloc(sizeof(CapStr) + (size_t)room + 1); return piece->data;
 }
 API(film_push) int film_push(int n) { if (n < 0 || n > piece_room) cap_stop(-8); piece->len = n; return cv_fn_film_push(film, piece); }
 API(film_end) void film_end(void) { cv_fn_film_end(film); }
-/* 0 more bytes, 1 a picture, 2 ask again, 3 over, 4 wrong, 5 sound. */
+API(film_sound_push) int film_sound_push(int n) { if (n < 0 || n > piece_room) cap_stop(-8); piece->len = n; return cv_fn_film_sound_push(film, piece); }
+API(film_sound_end) void film_sound_end(void) { cv_fn_film_sound_end(film); }
+/* 0 more bytes, 1 a picture, 2 ask again, 3 over, 4 wrong, 5 sound, 6 more bytes of the sound's own file. */
 API(film_next) int film_next(void) { return (int)cv_fn_film_next(film); }
 API(film_picture) const char *film_picture(void) { cv_fn_film_rgba(film, dots); return dots->s->data; }
 API(film_half) const char *film_half(void) { cv_fn_film_rgba_half(film, dots); return dots->s->data; }
@@ -69,6 +72,11 @@ API(film_index_at) double film_index_at(void) { return (double)cv_fn_film_index_
 API(film_indexed) int film_indexed(void) { return cv_fn_film_indexed(film); }
 API(film_place_for) double film_place_for(double time) { return time >= 0 && time < 1e15 ? (double)cv_fn_film_place_for(film, (int64_t)time) : 0; }
 API(film_restart) int film_restart(double place) { return place >= 0 && place < 1e15 && cv_fn_film_restart(film, (int64_t)place); }
+API(film_sound_index_at) double film_sound_index_at(void) { return (double)cv_fn_film_sound_index_at(film); }
+API(film_sound_indexed) int film_sound_indexed(void) { return cv_fn_film_sound_indexed(film); }
+API(film_sound_place_for) double film_sound_place_for(double time) { return time >= 0 && time < 1e15 ? (double)cv_fn_film_sound_place_for(film, (int64_t)time) : 0; }
+API(film_sound_restart) int film_sound_restart(double place) { return place >= 0 && place < 1e15 && cv_fn_film_sound_restart(film, (int64_t)place); }
+API(film_full_width) int film_full_width(void) { return (int)cv_fn_film_full_width(film); }
 API(film_why) const char *film_why(void) { return cv_fn_film_why(film)->data; }
 API(film_why_long) int film_why_long(void) { return (int)cv_fn_film_why(film)->len; }
 /* How much this machine can do. It lives in an instance of its own, because a film's may be given up for a new one. */

@@ -56,15 +56,15 @@ ul{margin:12px 0 0;padding:0;list-style:none}li{padding:12px 0;border-top:1px so
 <div class="row"><button id="run" class="go">Damage copies for 5 seconds</button></div>
 <div id="tally"><div><b id="t1">0</b>opened</div><div><b id="t2">0</b>refused</div><div><b id="t3">0</b>stopped the decoder</div></div>
 </div></div>
-<div class="row files"><span class="row" id="samples"></span><label class="pick">Open your own<input type="file" id="own"></label></div>
-<p class="note">The six samples were made for this page. A file of your own stays in this browser tab and is sent nowhere. You can also drop one on the picture. The film comes in two sizes, and a slow machine changes to the smaller one by itself.</p>
+<div class="row files"><span class="row" id="samples"></span><label class="pick">Open your own<input type="file" id="own" multiple></label></div>
+<p class="note">The six samples were made for this page. A file of your own stays in this browser tab and is sent nowhere. You can also drop one on the picture. The film comes in two sizes, and a slow machine changes to the smaller one by itself. The AV1 film’s sound is in a file of its own that serves both sizes. For a film of yours in two files, choose both together.</p>
 </div></div>
 <div class="band"><div class="in two">
 <section><h2>What is proved</h2><ul>
 <li>No file can make Halyard read or write outside its memory, overflow a number, or fail any other check Capstan makes as it runs. The same goes for the clean copies it writes. That is 14,134 statements, each proved in Capstan’s own proof kernel.</li>
 <li>Every loop in them ends.</li>
 <li>A picture always has exactly the bytes its size calls for, and never more than about 67 million dots.</li>
-<li>To test the proof itself, the decoders were broken on purpose in 269 ways. The proof refused all 269.</li></ul></section>
+<li>To test the proof itself, the decoders were broken on purpose in 272 ways. The proof refused all 272.</li></ul></section>
 <section><h2>What is not</h2><ul>
 <li>That the colours and notes are right. Those were compared with other decoders on about 600 made files. PNG, GIF, FLAC, and VP9 and AV1 film matched exactly, and so did 537 test films from the makers of VP9 and AV1 encoders; a film’s music (Opus) was never more than the smallest step away, and speech in Opus and JPEG pictures were very close.</li>
 <li>That a file cannot be slow. The number of steps is limited as it runs, but the limit is not proved yet.</li>
@@ -104,11 +104,11 @@ const work=()=>{
     }catch(e){return{stopped:String(e.message||e)}}
   }
   // A film: its bytes are handed over 16 KB at a time, and only when Halyard asks for more. It may come in several
-  // sizes, the largest first. `guide` is Halyard's rule for which of them this machine can keep up with.
+  // sizes, the largest first, and its sound may be in a file of its own, `song`, which then serves them all. `guide` is Halyard's rule for which of them this machine can keep up with.
   const PIECE=16384;let reel=null,guide=null;
-  function thread(all,k=0){
+  function thread(all,k=0,song=null){
     const x=new WebAssembly.Instance(mod,none).exports;x._initialize&&x._initialize();
-    return{x,all,k,b:all[k],at:0,room:x.film_begin(PIECE),drop:0,t:0,snd:[],ear:0,rests:0};
+    return{x,all,k,b:all[k],at:0,song,songAt:0,room:x.film_begin(PIECE,song?1:0),drop:0,t:0,snd:[],ear:0,rests:0};
   }
   // Goes on until there is a picture to show (1), the film is over (3) or it is wrong (4), or `till` says stop (6). Sound is
   // put by as it comes, and when there is half a second of it, it does not wait for the next picture (7).
@@ -120,6 +120,9 @@ const work=()=>{
       if(a===0){
         if(f.at>=f.b.length){x.film_end();continue}
         const k=Math.min(PIECE,f.b.length-f.at);new Uint8Array(x.memory.buffer,f.room,k).set(f.b.subarray(f.at,f.at+k));f.at+=k;x.film_push(k);
+      }else if(a===6){
+        if(f.songAt>=f.song.length){x.film_sound_end();continue}
+        const k=Math.min(PIECE,f.song.length-f.songAt);new Uint8Array(x.memory.buffer,f.room,k).set(f.song.subarray(f.songAt,f.songAt+k));f.songAt+=k;x.film_sound_push(k);
       }else if(a===5){keepSound(f);if(!till&&f.snd.reduce((n,s)=>n+s.n,0)>=24000)return 7}
       else if(a!==2)return a;
     }
@@ -136,7 +139,7 @@ const work=()=>{
   // Goes on from the same place in a new instance, in the film's size number k. If that means reading many pictures again
   // that nobody will see, a hasty one goes on from the next picture that needs no others instead.
   function anew(f,k){
-    const ear=f.ear,to=f.t+.001,g=seek(thread(f.all,k),to,Math.min(to,ear/48000)-.1);g.ear=ear;g.t=f.t;g.rests=f.rests;g.hasty=k!==f.k;return g;
+    const ear=f.ear,to=f.t+.001,g=seek(thread(f.all,k,f.song),to,Math.min(to,ear/48000)-.1);g.ear=ear;g.t=f.t;g.rests=f.rests;g.hasty=k!==f.k;return g;
   }
   function pull(f,first){
     try{
@@ -151,7 +154,7 @@ const work=()=>{
       }
       if(a===1)f.t=t;
       const snd=f.snd,give=snd.flatMap(s=>s.ch.map(k=>k.buffer));f.snd=[];
-      const o={rests:f.rests,fed:f.at,of:f.b.length,long:x.film_length()/1e6,snd,used:x.used(),mute:x.film_has_sound()?x.film_sound_why()&&word(x,x.film_sound_why(),x.film_sound_why_long()):'none'};
+      const o={rests:f.rests,fed:f.at+f.songAt,of:f.b.length+(f.song?f.song.length:0),long:x.film_length()/1e6,snd,used:x.used(),mute:x.film_has_sound()?x.film_sound_why()&&word(x,x.film_sound_why(),x.film_sound_why_long()):'none'};
       if(a===3)return[{...o,over:true},give];
       if(a===4)return[{...o,why:filmWhy(x)},give];
       if(a===7)return[o,give];
@@ -168,14 +171,20 @@ const work=()=>{
     const begin=()=>{f.drop=t-.0005;f.ear=Math.round(f.drop*48000);f.snd=[];f.t=0;f.rests=0;return f};
     try{
       const x=f.x,go=p=>{if(p<=0||p>=f.b.length||!x.film_restart(p))return false;f.at=p;return true};
+      const goSong=p=>{if(p<=0||p>=f.song.length||!x.film_sound_restart(p))return false;f.songAt=p;return true};
       if(!x.film_indexed()&&go(x.film_index_at()))step(f,()=>x.film_indexed());
-      if(!go(x.film_place_for(Math.max(0,from)*1e6)))f=thread(f.all,f.k);
-    }catch(e){f=thread(f.all,f.k)}
+      // A new instance knows neither file until it has read the beginning of both.
+      if(f.song&&!x.film_sound_indexed()&&goSong(x.film_sound_index_at()))step(f,()=>x.film_sound_indexed());
+      const early=Math.max(0,from)*1e6;
+      if(!go(x.film_place_for(f.song?Math.max(0,t)*1e6:early))||f.song&&!goSong(x.film_sound_place_for(early)))f=thread(f.all,f.k,f.song);
+    }catch(e){f=thread(f.all,f.k,f.song)}
     return begin();
   }
-  function tryFilm(b){
+  // Whether a film has pictures.
+  function seen(b){try{const f=thread([b]);step(f,()=>f.x.film_ready());return f.x.film_full_width()>0}catch(e){return false}}
+  function tryFilm(b,song){
     const t=performance.now();
-    try{const f=thread([b]);for(let i=0;i<12;i++){f.snd=[];const a=step(f);if(a===4)return{why:filmWhy(f.x),ms:0};if(a===3)break}return{ms:0}}
+    try{const f=thread([b],0,song);for(let i=0;i<12;i++){f.snd=[];const a=step(f);if(a===4)return{why:filmWhy(f.x),ms:0};if(a===3)break}return{ms:0}}
     catch(e){return{stopped:String(e.message||e),ms:performance.now()-t}}
   }
   function show(b,music){
@@ -200,16 +209,18 @@ const work=()=>{
     if(m.run){
       let ok=0,no=0,stop=0,last=0;const end=performance.now()+m.run;
       do{
-        let b=m.b.slice();
+        // Of a film in two files, either may be the damaged one.
+        const other=m.song&&Math.random()<.5;let b=(other?m.song:m.b).slice();
         if(Math.random()<.2)b=b.slice(0,Math.random()*b.length|0);
         for(let k=1+(Math.random()*Math.random()*40|0);k--&&b.length;)b[Math.random()*(Math.random()<.4?Math.min(b.length,700):b.length)|0]=Math.random()*256;
-        const r=m.music==='film'?tryFilm(b):open(b,m.music);if(r.stopped)stop++;else if(r.why!==undefined)no++;else ok++;
+        const r=m.music==='film'?(other?tryFilm(m.b,b):tryFilm(b,m.song)):open(b,m.music);if(r.stopped)stop++;else if(r.why!==undefined)no++;else ok++;
         if(performance.now()-last>120){last=performance.now();postMessage({tally:[ok,no,stop]})}
       }while(performance.now()<end);
       postMessage({tally:[ok,no,stop],done:true});return;
     }
+    if(m.which){postMessage({which:seen(m.which[0])||!seen(m.which[1])?0:1});return}
     if(m.film||m.seek!==undefined||m.pull){
-      if(m.film){guide=new WebAssembly.Instance(mod,none).exports;guide._initialize&&guide._initialize();guide.pace_begin(m.film.length);reel=thread(m.film)}
+      if(m.film){guide=new WebAssembly.Instance(mod,none).exports;guide._initialize&&guide._initialize();guide.pace_begin(m.film.length);reel=thread(m.film,0,m.song)}
       if(m.seek!==undefined&&reel)reel=seek(reel,m.seek);
       if(!reel)return;
       if(m.rest){reel.rests=m.rest;reel.x.film_rest()}
@@ -233,7 +244,7 @@ function open(){
   $('ms').textContent='opening';clearTimeout(wait);
   wait=setTimeout(()=>{w.terminate();start();$('ms').textContent='';refuse('Given up after 30 seconds','The file asks for more work than this page waits for.')},30000);
   $('clean').hidden=film();$('reel').hidden=!film();
-  if(film()){reset();w.postMessage({film:now===source?sizes:[now],id:++id})}else w.postMessage({b:now,music,id:++id});
+  if(film()){reset();w.postMessage({film:now===source?sizes:[now],song,id:++id})}else w.postMessage({b:now,music,id:++id});
 }
 // ---- the film: a few pictures are kept ready, and each is shown when its time comes ----
 const film=()=>music==='film';
@@ -322,6 +333,7 @@ function roll(){
 $('bar').oninput=()=>{const t=$('bar').value/1000*long,was=rolling;$('no').hidden=true;reset();$('play').hidden=false;mark(t);begin=t;w.postMessage({seek:t,id:++id});if(was)roll()};
 function got(e){
   const o=e.data;
+  if(o.which!==undefined){if(pair){const p=pair;pair=null;load(p[o.which].b,p[o.which].n,'film',[],p[1-o.which].b)}return}
   if(o.tally){o.tally.forEach((n,i)=>$('t'+(i+1)).textContent=num(n));if(o.done){busy=false;$('run').disabled=false}return}
   if(o.id!==id)return;
   if(o.film){told(o);return}
@@ -351,8 +363,8 @@ function play(){
     (function tick(){if(node===n){draw((ctx.currentTime-t)*m.rate/m.n);requestAnimationFrame(tick)}})();
   }catch(e){node=null;$('what').textContent='This browser cannot play '+num(sound.rate)+' Hz'}
 }
-let sizes=[];
-function load(b,n,mus,smaller=[]){source=first=now=b;sizes=[b,...smaller];full=0;name=n;music=mus;back=[];$('name').textContent=n;['t1','t2','t3'].forEach(i=>$(i).textContent='0');document.querySelectorAll('#samples button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.n===n));open()}
+let sizes=[],song=null,pair=null;
+function load(b,n,mus,smaller=[],sound=null){source=first=now=b;song=sound;sizes=[b,...smaller];full=0;name=n;music=mus;back=[];$('name').textContent=n;['t1','t2','t3'].forEach(i=>$(i).textContent='0');document.querySelectorAll('#samples button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.n===n));open()}
 function keep(){back.push([now,first,$('name').textContent]);if(back.length>200)back.splice(1,1)}
 function change(f){keep();now=f(now.slice());open()}
 const hit=(b,n)=>{for(;n--;){const i=Math.random()*b.length|0;b[i]^=1+(Math.random()*255|0)}return b};
@@ -360,15 +372,20 @@ $('one').onclick=()=>change(b=>hit(b,1));$('many').onclick=()=>change(b=>hit(b,5
 $('cut').onclick=()=>change(b=>b.slice(0,b.length*(.3+Math.random()*.6)|0));
 $('undo').onclick=()=>{[now,first,$('name').textContent]=back.pop();open()};$('orig').onclick=()=>{first=now=source;back=[];$('name').textContent=name;open()};
 $('play').onclick=play;$('clean').onclick=()=>{clearTimeout(wait);quiet();$('ms').textContent='writing';w.postMessage({clean:true,b:now,music,id:++id});wait=setTimeout(()=>{w.terminate();start();refuse('Given up after 60 seconds','The copy took longer than this page waits for.')},60000)};
-$('run').onclick=()=>{if(busy)return;busy=true;$('run').disabled=true;w.postMessage({run:5000,b:first,music})};
-async function own(f){if(!f)return;if(f.size>200e6){refuse('Too large for this page','It opens files up to 200 MB.');return}const b=new Uint8Array(await f.arrayBuffer());load(b,f.name,b[0]===0x1a&&b[1]===0x45?'film':b[0]===0x66&&b[1]===0x4c||b[0]===0x49&&b[1]===0x44&&b[2]===0x33)}
-$('own').onchange=e=>{own(e.target.files[0]);e.target.value=''};
+$('run').onclick=()=>{if(busy)return;busy=true;$('run').disabled=true;w.postMessage({run:5000,b:first,song,music})};
+// Two WebM files at once are the pictures and the sound of one film. Halyard says which is which.
+async function own(files){
+  const[f,g]=files;
+  if(f&&g){const p=[];for(const x of[f,g]){if(x.size>200e6)return own([x]);p.push({n:x.name,b:new Uint8Array(await x.arrayBuffer())})}
+    if(p.every(x=>x.b[0]===0x1a&&x.b[1]===0x45)){pair=p;w.postMessage({which:p.map(x=>x.b)});return}}
+  if(!f)return;if(f.size>200e6){refuse('Too large for this page','It opens files up to 200 MB.');return}const b=new Uint8Array(await f.arrayBuffer());load(b,f.name,b[0]===0x1a&&b[1]===0x45?'film':b[0]===0x66&&b[1]===0x4c||b[0]===0x49&&b[1]===0x44&&b[2]===0x33)}
+$('own').onchange=e=>{own([...e.target.files]);e.target.value=''};
 const st=$('stage');addEventListener('dragover',e=>{e.preventDefault();st.classList.add('over')});addEventListener('dragleave',()=>st.classList.remove('over'));
-addEventListener('drop',e=>{e.preventDefault();st.classList.remove('over');own(e.dataTransfer.files[0])});
-const SMALL={webm:'small',av1:'av1small'};     // each film's smaller size
+addEventListener('drop',e=>{e.preventDefault();st.classList.remove('over');own([...e.dataTransfer.files])});
+const SMALL={webm:'small',av1:'av1small'},SONG={av1:'tune'};     // each film's smaller size, and its sound if that is apart
 const list=[['Schooner, PNG','png'],['Schooner, JPEG','jpg'],['Schooner, GIF','gif'],['Short tune, FLAC','flac'],['Sailing by, VP9 film','webm'],['Sailing by, AV1 film','av1']];
 $('samples').innerHTML=list.map(([n,k])=>`<button data-n="${n}" data-k="${k}">${n}</button>`).join('');
-$('samples').onclick=e=>{const b=e.target.closest('button');if(b)load(raw(HALYARD[b.dataset.k]),b.dataset.n,SMALL[b.dataset.k]?'film':b.dataset.k==='flac',SMALL[b.dataset.k]?[raw(HALYARD[SMALL[b.dataset.k]])]:[])};
+$('samples').onclick=e=>{const b=e.target.closest('button');if(b)load(raw(HALYARD[b.dataset.k]),b.dataset.n,SMALL[b.dataset.k]?'film':b.dataset.k==='flac',SMALL[b.dataset.k]?[raw(HALYARD[SMALL[b.dataset.k]])]:[],SONG[b.dataset.k]?raw(HALYARD[SONG[b.dataset.k]]):null)};
 start();load(raw(HALYARD.png),list[0][0],false);
 }
 </script></body></html>

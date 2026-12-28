@@ -52,6 +52,7 @@ ENTRIES = ["halyard_inflate", "deadeye_png", "deadeye_jpeg", "deadeye_gif", "dea
            "webm_open", "webm_push", "webm_end", "webm_next", "webm_why", "webm_ready", "webm_has_picture", "webm_has_sound", "webm_width", "webm_height", "webm_length", "webm_packet", "webm_time", "webm_discard", "webm_sound_head", "webm_index_at", "webm_indexed", "webm_place_for", "webm_restart",
            "film_open", "film_push", "film_end", "film_next", "film_why", "film_width", "film_height", "film_rgba", "film_rgba_half", "film_rest", "film_time", "film_ready", "film_full_width",
            "film_full_height", "film_length", "film_index_at", "film_indexed", "film_place_for", "film_restart",
+           "film_open_apart", "film_sound_push", "film_sound_end", "film_sound_index_at", "film_sound_indexed", "film_sound_place_for", "film_sound_restart",
            "film_sound_moments", "film_speakers", "film_sound", "film_sound_time", "film_has_sound", "film_sound_why",
            "opus_open", "opus_begin", "opus_restart", "opus_why", "opus_speakers", "opus_early", "opus_packet", "opus_moments", "opus_byte",
            "pace_open", "pace_took", "pace_size", "pace_half"]
