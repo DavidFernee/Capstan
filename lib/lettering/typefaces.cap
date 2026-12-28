@@ -1,0 +1,35 @@
+// Lettering: the typefaces Capstan ships, made from the drawings.
+
+// Fairlead, the text sans. A fairlead is the smooth ring that leads a ship's line where it
+// should go. `weight` runs from 400 (regular) to 700 (bold).
+export Cut fairlead_cut(int weight) {
+    int b = weight - 400;
+    return new Cut{v: 82 + 46 * b / 300, h: 72 + 32 * b / 300, cv: 88 + 48 * b / 300, ch: 76 + 34 * b / 300, x: 516 + 8 * b / 300, cap: 704, asc: 744, desc: -206, over: 11, full: 580 + 5 * b / 300, stem_gap: 74 - 12 * b / 300, round_gap: 44 - 8 * b / 300, slant_gap: 14 - 6 * b / 300, fixed: 0};
+}
+
+// Fairlead Code: the same letters, every one 600 wide.
+export Cut fairlead_code_cut(int weight) {
+    int b = weight - 400;
+    return new Cut{v: 78 + 38 * b / 300, h: 70 + 26 * b / 300, cv: 82 + 38 * b / 300, ch: 72 + 26 * b / 300, x: 520 + 6 * b / 300, cap: 704, asc: 744, desc: -206, over: 11, full: 590, stem_gap: 74, round_gap: 44, slant_gap: 14, fixed: 600};
+}
+
+export Typeface typeface_of(string name, Cut cut) {
+    List<Letter> letters = new List<Letter>();
+    List<int> covers = sans_covers();
+    for (int i = 0; i < covers.len(); i += 1) {
+        Letter g = sans_letter(cut, covers[i]);
+        g.code = covers[i];
+        letters.push(g);
+    }
+    return new Typeface{name: name, ascent: 950, descent: 250, gap: 0, letters: letters, kerns: kern_pairs(cut, letters)};
+}
+
+export const int TYPEFACES = 5;
+
+export Typeface typeface(int which) {
+    if (which == 0) { return typeface_of("Fairlead Regular", fairlead_cut(400)); }
+    if (which == 1) { return typeface_of("Fairlead Medium", fairlead_cut(500)); }
+    if (which == 2) { return typeface_of("Fairlead Bold", fairlead_cut(700)); }
+    if (which == 3) { return typeface_of("Fairlead Code Regular", fairlead_code_cut(400)); }
+    return typeface_of("Fairlead Code Bold", fairlead_code_cut(700));
+}

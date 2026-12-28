@@ -1,0 +1,157 @@
+// Lettering: evening out the white between letters.
+//
+// Pairs such as "To" and "AV" leave a hole if each letter keeps its own width. This measures
+// the white between two letters, compares it with that between two uprights and between two
+// rounds, and gives the change that brings an odd pair back to normal.
+
+const int KERN_BANDS = 38;          // each 20 units tall, from the line up
+const int KERN_CAP = 270;           // white deeper than this counts as this much
+const int KERN_LEAST = 14;          // smaller changes are not worth a table entry
+const int KERN_MOST = 110;
+
+export struct Kerns {
+    List<int> left;                 // places in the font's list of letters
+    List<int> right;
+    List<int> move;                 // thousandths of an em, never 0
+}
+
+// How far the ink stands from each edge of the letter's width, band by band; KERN_CAP if
+// there is none near.
+export struct Profile {
+    List<int> from_left;
+    List<int> from_right;
+    int top;
+}
+
+void kern_mark(Letter g, Profile p, int x, int y) {
+    if (y < 0) { return; }
+    int band = y / 20;
+    if (band >= KERN_BANDS) { return; }
+    if (x < p.from_left[band]) { p.from_left[band] = x; }
+    if (g.advance - x < p.from_right[band]) { p.from_right[band] = g.advance - x; }
+    if (y > p.top) { p.top = y; }
+}
+
+void kern_walk(Letter g, Profile p, int x0, int y0, int x1, int y1) {
+    int steps = 1;
+    int rise = y1 - y0;
+    if (rise < 0) { rise = -rise; }
+    if (rise > 10) { steps = rise / 10 + 1; }
+    for (int i = 0; i <= steps; i += 1) { kern_mark(g, p, x0 + (x1 - x0) * i / steps, y0 + (y1 - y0) * i / steps); }
+}
+
+export Profile kern_profile(Letter g) {
+    Profile p = new Profile{from_left: new List<int>(), from_right: new List<int>(), top: 0};
+    for (int b = 0; b < KERN_BANDS; b += 1) {
+        p.from_left.push(KERN_CAP);
+        p.from_right.push(KERN_CAP);
+    }
+    for (int c = 0; c < g.ends.len(); c += 1) {
+        int from = g.contour_start(c);
+        int count = g.ends[c] - from;
+        int px = g.xs[from];
+        int py = g.ys[from];
+        for (int k = 1; k <= count; k += 1) {
+            int i = from + k % count;
+            if (g.on[i] == 0) {
+                int j = from + (k + 1) % count;
+                int qx = px;
+                int qy = py;
+                for (int s = 1; s <= 8; s += 1) {
+                    int u = 8 - s;
+                    int nx = (u * u * px + 2 * u * s * g.xs[i] + s * s * g.xs[j]) / 64;
+                    int ny = (u * u * py + 2 * u * s * g.ys[i] + s * s * g.ys[j]) / 64;
+                    kern_walk(g, p, qx, qy, nx, ny);
+                    qx = nx;
+                    qy = ny;
+                }
+                px = g.xs[j];
+                py = g.ys[j];
+                k += 1;
+            } else {
+                kern_walk(g, p, px, py, g.xs[i], g.ys[i]);
+                px = g.xs[i];
+                py = g.ys[i];
+            }
+        }
+    }
+    return p;
+}
+
+// Mean white between two letters over the height that both stand in, and the least.
+int kern_white(Profile a, Profile b, int height, bool least) {
+    int sum = 0;
+    int low = 2 * KERN_CAP;
+    int bands = height / 20;
+    for (int i = 0; i < bands; i += 1) {
+        int white = a.from_right[i] + b.from_left[i];
+        if (white < low) { low = white; }
+        if (white > KERN_CAP) { white = KERN_CAP; }
+        sum += white;
+    }
+    if (least) { return low; }
+    return sum / bands;
+}
+
+// The letters worth pairing: plain letters, and the points that follow them.
+bool kern_joins(int code) {
+    if (code >= 'a' && code <= 'z') { return true; }
+    if (code >= 'A' && code <= 'Z') { return true; }
+    return code == '.' || code == ',' || code == '-' || code == 0x2019;
+}
+
+// Only a letter with a hole at its side is moved. Two small letters never are: "rn" pulled
+// together looks like "m", which is a way of passing one name off as another.
+bool kern_wanted(int a, int b) {
+    bool small_a = a >= 'a' && a <= 'z';
+    bool small_b = b >= 'a' && b <= 'z';
+    if (small_a && small_b) { return false; }
+    if (a == '.' || a == ',' || a == '-' || a == 0x2019) { return b == 'T' || b == 'V' || b == 'W' || b == 'Y' || (a == 0x2019 && b == 's'); }
+    if (b == '.' || b == ',') { return a == 'F' || a == 'P' || a == 'T' || a == 'V' || a == 'W' || a == 'Y' || a == 'r' || a == 'v' || a == 'w' || a == 'y'; }
+    if (a == 'A' || a == 'F' || a == 'K' || a == 'L' || a == 'P' || a == 'T' || a == 'V' || a == 'W' || a == 'X' || a == 'Y') { return true; }
+    return !small_a && (b == 'A' || b == 'J' || b == 'T' || b == 'V' || b == 'W' || b == 'X' || b == 'Y');
+}
+
+export Kerns kern_pairs(Cut cut, List<Letter> letters) {
+    Kerns out = new Kerns{left: new List<int>(), right: new List<int>(), move: new List<int>()};
+    if (cut.fixed > 0) { return out; }
+    List<int> places = new List<int>();
+    List<Profile> shapes = new List<Profile>();
+    for (int i = 0; i < letters.len(); i += 1) {
+        if (kern_joins(letters[i].code)) {
+            places.push(i);
+            shapes.push(kern_profile(letters[i]));
+        }
+    }
+    // What two uprights and two rounds have between them, in small letters and in capitals.
+    Profile n = kern_profile(sans_letter(cut, 'n'));
+    Profile r = kern_profile(sans_letter(cut, 'o'));
+    Profile h = kern_profile(sans_letter(cut, 'H'));
+    Profile q = kern_profile(sans_letter(cut, 'O'));
+    int small = (kern_white(n, n, cut.x, false) + kern_white(r, r, cut.x, false)) / 2;
+    int large = (kern_white(h, h, cut.cap, false) + kern_white(q, q, cut.cap, false)) / 2;
+    int closest = kern_white(r, r, cut.x, true) * 88 / 100;
+    for (int a = 0; a < places.len(); a += 1) {
+        for (int b = 0; b < places.len(); b += 1) {
+            int ca = letters[places[a]].code;
+            int cb = letters[places[b]].code;
+            bool capital = ca <= 'Z' && ca >= 'A';
+            bool both = capital && cb <= 'Z' && cb >= 'A';
+            int height = cut.x;
+            int normal = small;
+            if (both || (capital && cb == 0x2019)) { height = cut.cap; normal = large; }
+            int white = kern_white(shapes[a], shapes[b], height, false);
+            int move = (normal - white) * 60 / 100;
+            int least = kern_white(shapes[a], shapes[b], height, true);
+            if (move < 0 && least + move < closest) { move = closest - least; }
+            if (move > 0) { move = 0; }
+            if (move < -KERN_MOST) { move = -KERN_MOST; }
+            if (move <= -KERN_LEAST && kern_wanted(ca, cb)) {
+                out.left.push(places[a]);
+                out.right.push(places[b]);
+                out.move.push(move);
+            }
+        }
+    }
+    return out;
+}

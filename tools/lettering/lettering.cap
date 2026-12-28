@@ -1,0 +1,123 @@
+// Makes Capstan's typefaces, and tries the reader of its font file.
+//
+//   lettering list                 every typeface: its name, letters and pairs
+//   lettering capfont N            typeface N as a Capstan font file, in hexadecimal
+//   lettering ttf N                typeface N as a .ttf file, in hexadecimal
+//   lettering open FILE            read a font file: its name and counts, or "refused"
+//   lettering cases FILE           read a font from each line of hexadecimal: 1 opened, 0 refused
+//   lettering sheet FILE OUT.png   draw a few lines of text with a font file
+//
+// tools/lettering/make.py turns the hexadecimal into files.
+
+const string LETTERING_DIGITS = "0123456789abcdef";
+
+void lettering_hex(List<int> data) {
+    for (int at = 0; at < data.len(); at += 32) {
+        string line = "";
+        for (int i = at; i < at + 32 && i < data.len(); i += 1) {
+            line = line + LETTERING_DIGITS.slice(data[i] / 16, data[i] / 16 + 1) + LETTERING_DIGITS.slice(data[i] % 16, data[i] % 16 + 1);
+        }
+        println(line);
+    }
+}
+
+int lettering_weight(int which) {
+    if (which == 1) { return 500; }
+    if (which == 2 || which == 4) { return 700; }
+    return 400;
+}
+
+Tainted lettering_unhex(Tainted data, int from, int to) {
+    Tainted out = taint("");
+    for (int i = from; i + 1 < to; i += 2) {
+        Tainted int hi = byte_at(data, i) - '0';
+        Tainted int lo = byte_at(data, i + 1) - '0';
+        if (hi > 9) { hi = hi - 39; }
+        if (lo > 9) { lo = lo - 39; }
+        out = out + taint_char(hi * 16 + lo);
+    }
+    return out;
+}
+
+void lettering_cases(Tainted data) {
+    int from = 0;
+    string row = "";
+    for (int i = 0; i < data.len(); i += 1) {
+        if (byte_at(data, i) == 10) {
+            string verdict = "0";
+            if (let f = safe_font_read(lettering_unhex(data, from, i))) {
+                verdict = "1";
+                // Whatever is accepted must also draw, every letter of it.
+                for (Tainted int k = 0; k < f.codes.len(); k += 1) { safe_outline(f, k, new_path(), 4096, 0, 0); }
+            }
+            row = row + verdict;
+            from = i + 1;
+            if (row.len() == 64) { println(row); row = ""; }
+        }
+    }
+    println(row);
+}
+
+void lettering_line(Canvas cv, SafeFont f, string text, int size, int y) {
+    Tainted int _end = safe_draw(cv, f, text_codepoints(text), fx(size), fx(40), fx(y), 0xFF14181F);
+}
+
+int main() {
+    List<Tainted> a = args(8, 4096, 16384);
+    if (a.len() < 1) {
+        println("usage: lettering list | capfont N | ttf N | open FILE | cases FILE | sheet FILE OUT.png");
+        return 2;
+    }
+    if (a[0] == "list") {
+        for (int i = 0; i < TYPEFACES; i += 1) {
+            Typeface t = typeface(i);
+            println($"{i} {lettering_weight(i)} {t.letters.len()} {t.kerns.move.len()} {t.name}");
+        }
+        return 0;
+    }
+    if (a.len() < 2) { return 2; }
+    if (a[0] == "capfont" || a[0] == "ttf") {
+        if (let which = validate_int(a[1])) {
+            if (which < 0 || which >= TYPEFACES) { return 2; }
+            if (a[0] == "ttf") { lettering_hex(truetype_write(typeface(which), lettering_weight(which))); } else { lettering_hex(safe_font_write(typeface(which))); }
+            return 0;
+        }
+        return 2;
+    }
+    Tainted? file = none;
+    if (let folder = host_arg_parent(1, "read")) {
+        if (let name = arg_name(1)) { file = dir_read(folder, name, 16777216); }
+    }
+    if (let data = file) {
+        if (a[0] == "cases") {
+            lettering_cases(data);
+            return 0;
+        }
+        if (let f = safe_font_read(data)) {
+            println(escape_log($"{f.name}: {f.codes.len()} letters, {f.xs.len()} points, {f.pairs.len()} pairs"));
+            if (a[0] == "sheet" && a.len() > 2) {
+                Pixmap pm = new_pixmap(1200, 420);
+                pm.clear(0xFFFFFFFF);
+                Canvas cv = new_canvas(pm);
+                lettering_line(cv, f, "To AVOID a wrong turn", 72, 90);
+                lettering_line(cv, f, "I l 1 | i   O 0 o   rn m   B 8   S 5   Z 2", 44, 170);
+                lettering_line(cv, f, "Größe, façade, naïve, Łódź, příliš, Çeşme, smørrebrød, €1,234.50", 32, 235);
+                lettering_line(cv, f, "This line was drawn by Capstan from a font file with no offsets and no programs in it.", 22, 285);
+                lettering_line(cv, f, "The same words at thirteen pixels, the size of a button or a menu: Reset, Click me, Volume 40%.", 13, 320);
+                lettering_line(cv, f, "if (at < 0 || at >= self.b.len()) { return none; }  // refused", 22, 370);
+                if (let folder = host_arg_parent(2, "write,create")) {
+                    if (let name = arg_name(2)) {
+                        if (png_write(folder, name, pm)) { return 0; }
+                    }
+                }
+                println("cannot write the picture");
+                return 1;
+            }
+            return 0;
+        }
+        println("refused");
+        return 0;
+    }
+    println("cannot read the file");
+    return 1;
+}

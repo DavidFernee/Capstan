@@ -1,0 +1,672 @@
+// Lettering: the sans that Capstan's text typefaces are cut from.
+//
+// One set of drawings serves every weight and both widths of setting: a Cut says how heavy
+// the strokes are and whether every letter has the same width (for code). Every form was
+// drawn for Capstan as strokes in this file; nothing was traced or taken from another font.
+//
+// Letters that people mistake for each other are drawn apart on purpose: capital I has bars,
+// small l has a tail, 1 has a flag and a foot, and 0 has a stroke through its middle.
+
+export struct Cut {
+    int v;                          // upright strokes of small letters
+    int h;                          // level strokes of small letters
+    int cv;                         // the same for capitals and figures
+    int ch;
+    int x;                          // height of small letters
+    int cap;
+    int asc;
+    int desc;                       // negative
+    int over;                       // how far round letters pass the line
+    int full;                       // roundness: 552 is a circle, more is squarer
+    int stem_gap;                   // white beside an upright, a round and a slanting edge
+    int round_gap;
+    int slant_gap;
+    int fixed;                      // 0, or the one width that every letter has
+
+    // A letter's drawn width: as given, or eased towards one width for code.
+    int fit(int width) {
+        if (self.fixed == 0) { return width + (self.v - 82) * 4 / 10; }
+        if (width > 600) { return 516; }
+        if (width > 500) { return 484; }
+        return 458;
+    }
+
+    // Sets the white around a finished letter and so its width in text.
+    Letter set(Letter g, int before, int after) {
+        int left = g.left();
+        int right = g.right();
+        if (self.fixed > 0) {
+            g.shift((self.fixed - (right - left)) / 2 - left, 0);
+            g.advance = self.fixed;
+        } else {
+            g.shift(before - left, 0);
+            g.advance = before + (right - left) + after;
+        }
+        return g;
+    }
+
+    Stroke pen() { return new_stroke(self.full); }
+}
+
+// Half the difference between a slanting stroke's width measured level and across.
+export int slope_across(int width, int run, int rise) {
+    int len = pen_len(run, rise);
+    return pen_div(width * len, rise);
+}
+
+int pen_len(int a, int b) {
+    int n = a * a + b * b;
+    int x = 1;
+    while (x * x < n) { x += 1; }
+    return x;
+}
+
+// ---- parts -------------------------------------------------------------------------------
+
+// The arch of n, h, m and r: out of a stem whose right edge is at `stem`, over to an upright
+// whose right edge is at `right`, and down to the line.
+void part_arch(Cut c, Letter g, int stem, int right) {
+    int thin = c.v * 62 / 100;
+    int spring = c.x * 64 / 100;
+    int mid = (stem + right - c.v) / 2 + c.v * 28 / 100;
+    c.pen().to(stem - thin / 2, spring - 60, 0, 1, thin).to(stem - thin / 2, spring, 0, 1, thin)
+        .to(mid, c.x + c.over - c.h / 2, 1, 0, c.h).to(right - c.v / 2, c.x * 62 / 100, 0, -1, c.v)
+        .to(right - c.v / 2, 0, 0, -1, c.v).ink(g, CUT_SQUARE, CUT_SQUARE);
+}
+
+// The bowl of b, d, p and q, out of a stem whose right edge is at `stem`.
+void part_bowl(Cut c, Letter g, int stem, int right) {
+    int thin = c.v * 62 / 100;
+    int mid = (stem + right - c.v) / 2 + c.v * 24 / 100;
+    c.pen().to(stem - thin / 2, c.x * 56 / 100, 0, 1, thin).to(stem - thin / 2, c.x * 60 / 100, 0, 1, thin)
+        .to(mid, c.x + c.over - c.h / 2, 1, 0, c.h).to(right - c.v / 2, c.x / 2, 0, -1, c.v)
+        .to(mid, c.h / 2 - c.over, -1, 0, c.h).to(stem - thin / 2, c.x * 40 / 100, 0, 1, thin)
+        .to(stem - thin / 2, c.x * 44 / 100, 0, 1, thin).ink(g, CUT_SQUARE, CUT_SQUARE);
+}
+
+// The arm and leg of k and K, out of a stem whose right edge is at `stem`. The arm's lower
+// edge leaves the stem at height `low`; the leg stops along the middle of the arm.
+void part_kick(Cut c, Letter g, int stem, int width, int top, int low, int pen) {
+    int run = width - 14 - stem;
+    int rise = top - low;
+    int across = slope_across(pen * 96 / 100, run, rise);
+    int thick = pen_div(across * rise, run);
+    g.corner(stem - 2, low);
+    g.corner(stem - 2, low + thick);
+    g.corner(width - 14 - across, top);
+    g.corner(width - 14, top);
+    g.shut();
+    int leg = slope_across(pen, width * 50 / 100, top * 62 / 100);
+    int lean = pen_div(width * 50 * 1000, top * 62);
+    int climb = pen_div(rise * 1000, run);
+    int mid = low + thick / 2;
+    int left = width + 6 - leg;
+    int right = width + 6;
+    int yl = pen_div((mid * 1000 + climb * (left - stem)) * 1000, 1000000 + climb * lean);
+    int yr = pen_div((mid * 1000 + climb * (right - stem)) * 1000, 1000000 + climb * lean);
+    g.corner(left, 0);
+    g.corner(left - pen_div(yl * lean, 1000), yl);
+    g.corner(right - pen_div(yr * lean, 1000), yr);
+    g.corner(right, 0);
+    g.shut();
+}
+
+export void part_ring(Cut c, Letter g, int left, int right, int bottom, int top, int up, int level) {
+    int mid = (left + right) / 2;
+    c.pen().to(mid, top - level / 2, 1, 0, level).to(right - up / 2, (top + bottom) / 2, 0, -1, up)
+        .to(mid, bottom + level / 2, -1, 0, level).to(left + up / 2, (top + bottom) / 2, 0, 1, up).ring(g);
+}
+
+export void part_dot(Cut c, Letter g, int mid, int bottom, int size) {
+    int r = size / 2;
+    Stroke s = new_stroke(560);
+    // A round dot: a stroke of its own radius running round its centre.
+    int h = r / 2;
+    s.to(mid, bottom + r + h, 1, 0, r).to(mid + h, bottom + r, 0, -1, r).to(mid, bottom + r - h, -1, 0, r).to(mid - h, bottom + r, 0, 1, r);
+    int n = g.ends.len();
+    s.ring(g);
+    // Keep only the outer edge.
+    int keep = g.contour_start(n + 1);
+    while (g.xs.len() > keep) { g.xs.pop(); g.ys.pop(); g.on.pop(); }
+    g.ends.pop();
+}
+
+export int dot_size(Cut c) { return c.v * 128 / 100; }
+
+// ---- small letters -----------------------------------------------------------------------
+
+export Letter sans_small(Cut c, int ch) {
+    Letter g = new_letter(ch);
+    int v = c.v;
+    int h = c.h;
+    int x = c.x;
+    int o = c.over;
+    int sg = c.stem_gap;
+    int rg = c.round_gap;
+    int dg = c.slant_gap;
+    bool code = c.fixed > 0;
+    if (ch == 'a') {
+        int w = c.fit(446);
+        int r = w;
+        int arm = x * 57 / 100;
+        c.pen().to(24 + v / 5, x * 755 / 1000, 48, 88, h).to(w * 50 / 100, x + o - h / 2, 1, 0, h)
+            .to(r - v / 2, x * 64 / 100, 0, -1, v).to(r - v / 2, 0, 0, -1, v).ink(g, CUT_SQUARE, CUT_SQUARE);
+        c.pen().to(r - v / 2, arm, -1, 0, h * 88 / 100).to(w * 52 / 100, arm, -1, 0, h * 88 / 100).to(v / 2, x * 27 / 100, 0, -1, v)
+            .to(w * 44 / 100, h / 2 - o, 1, 0, h).to(r - v * 70 / 100, x * 34 / 100, 0, 1, v * 60 / 100).ink(g, CUT_SQUARE, CUT_SQUARE);
+        return c.set(g, rg, sg);
+    }
+    if (ch == 'b') {
+        int w = c.fit(484);
+        g.box(0, 0, v, c.asc);
+        part_bowl(c, g, v, w);
+        return c.set(g, sg, rg);
+    }
+    if (ch == 'c') {
+        int w = c.fit(456);
+        c.pen().to(w - 26, x * 755 / 1000, -50, 86, h).to(w * 53 / 100, x + o - h / 2, -1, 0, h).to(v / 2, x / 2, 0, -1, v)
+            .to(w * 53 / 100, h / 2 - o, 1, 0, h).to(w - 26, x * 245 / 1000, 50, 86, h).ink(g, CUT_SQUARE, CUT_SQUARE);
+        return c.set(g, rg, rg - 14);
+    }
+    if (ch == 'd') {
+        int w = c.fit(484);
+        g.box(0, 0, v, c.asc);
+        part_bowl(c, g, v, w);
+        g.mirror(0, w);
+        return c.set(g, rg, sg);
+    }
+    if (ch == 'e') {
+        int w = c.fit(484);
+        int bar = x * 45 / 100;
+        c.pen().to(w - v / 2, bar, 0, 1, v).to(w - v / 2, x * 52 / 100, 0, 1, v).to(w / 2, x + o - h / 2, -1, 0, h).to(v / 2, x / 2, 0, -1, v)
+            .to(w * 52 / 100, h / 2 - o, 1, 0, h).to(w - 38, x * 225 / 1000, 56, 84, h).ink(g, CUT_LEVEL, CUT_SQUARE);
+        g.box(v / 2, bar, w - v / 2, bar + h * 92 / 100);
+        return c.set(g, rg, rg - 4);
+    }
+    if (ch == 'f') {
+        int s = 74;
+        int w = 330;
+        if (code) { s = 150; w = 470; }
+        c.pen().to(w, c.asc + o - h / 2, -1, 0, h).to(w - 20, c.asc + o - h / 2, -1, 0, h).to(s + v / 2, c.asc - 178, 0, -1, v).to(s + v / 2, 0, 0, -1, v)
+            .ink(g, CUT_SQUARE, CUT_SQUARE);
+        g.box(0, x - h, w - 12, x);
+        return c.set(g, dg + 6, dg);
+    }
+    if (ch == 'g') {
+        int w = c.fit(484);
+        part_bowl(c, g, v, w);
+        g.mirror(0, w);
+        c.pen().to(w - v / 2, x, 0, -1, v).to(w - v / 2, -14, 0, -1, v).to(w * 47 / 100, c.desc + h / 2, -1, 0, h)
+            .to(34, c.desc + 104, -58, 82, h).ink(g, CUT_SQUARE, CUT_SQUARE);
+        return c.set(g, rg, sg);
+    }
+    if (ch == 'h' || ch == 'n') {
+        int w = c.fit(452);
+        int top = x;
+        if (ch == 'h') { top = c.asc; }
+        g.box(0, 0, v, top);
+        part_arch(c, g, v, w);
+        return c.set(g, sg, sg - 4);
+    }
+    if (ch == 'i' || ch == 0x131) {
+        if (code) {
+            g.box(-150, x - h, v / 2, x);
+            g.box(-170, 0, v + 180, h);
+        }
+        g.box(0, 0, v, x);
+        if (ch == 'i') { part_dot(c, g, v / 2, x + 92, dot_size(c)); }
+        return c.set(g, sg, sg);
+    }
+    if (ch == 'j' || ch == 0x237) {
+        int back = -96;
+        if (code) { back = -216; }
+        c.pen().to(v / 2, x, 0, -1, v).to(v / 2, -40, 0, -1, v).to(back, c.desc + h / 2, -1, 0, h).to(back - 14, c.desc + h / 2, -1, 0, h).ink(g, CUT_SQUARE, CUT_SQUARE);
+        if (code) { g.box(-150, x - h, v / 2, x); }
+        if (ch == 'j') { part_dot(c, g, v / 2, x + 92, dot_size(c)); }
+        if (code) { return c.set(g, 0, 0); }
+        g.shift(sg, 0);
+        g.advance = sg + v + sg;
+        return g;
+    }
+    if (ch == 'k') {
+        int w = c.fit(448);
+        g.box(0, 0, v, c.asc);
+        part_kick(c, g, v, w, x, x * 27 / 100, v);
+        return c.set(g, sg, dg);
+    }
+    if (ch == 'l') {
+        if (code) {
+            c.pen().to(v / 2, c.asc, 0, -1, v).to(v / 2, 176, 0, -1, v).to(v / 2 + 176, h / 2, 1, 0, h).to(v / 2 + 214, h / 2, 1, 0, h).ink(g, CUT_SQUARE, CUT_SQUARE);
+            g.box(-150, c.asc - h, v / 2, c.asc);
+            return c.set(g, 0, 0);
+        }
+        c.pen().to(v / 2, c.asc, 0, -1, v).to(v / 2, 128, 0, -1, v).to(v + 76, h / 2 - 4, 1, 0, h).to(v + 92, h / 2 - 4, 1, 0, h).ink(g, CUT_SQUARE, CUT_SQUARE);
+        return c.set(g, sg, dg + 8);
+    }
+    if (ch == 'm') {
+        if (code) {
+            Cut thin = sans_cut_copy(c);
+            thin.v = v * 78 / 100;
+            int w = 528;
+            g.box(0, 0, thin.v, x);
+            part_arch(thin, g, thin.v, (w + thin.v) / 2);
+            part_arch(thin, g, (w + thin.v) / 2, w);
+            return c.set(g, 0, 0);
+        }
+        int w = 746 + (v - 82) * 9 / 10;
+        g.box(0, 0, v, x);
+        part_arch(c, g, v, (w + v) / 2);
+        part_arch(c, g, (w + v) / 2, w);
+        return c.set(g, sg, sg - 4);
+    }
+    if (ch == 'o') {
+        int w = c.fit(502);
+        part_ring(c, g, 0, w, -o, x + o, v, h);
+        return c.set(g, rg, rg);
+    }
+    if (ch == 'p') {
+        int w = c.fit(484);
+        g.box(0, c.desc, v, x);
+        part_bowl(c, g, v, w);
+        return c.set(g, sg, rg);
+    }
+    if (ch == 'q') {
+        int w = c.fit(484);
+        g.box(0, c.desc, v, x);
+        part_bowl(c, g, v, w);
+        g.mirror(0, w);
+        return c.set(g, rg, sg);
+    }
+    if (ch == 'r') {
+        int w = 292 + (v - 82) / 2;
+        if (code) {
+            w = 344;
+            g.box(-96, 0, v + 110, h);
+            g.box(-96, x - h, v / 2, x);
+        }
+        g.box(0, 0, v, x);
+        int thin = v * 62 / 100;
+        c.pen().to(v - thin / 2, x * 50 / 100, 0, 1, thin).to(v - thin / 2, x * 56 / 100, 0, 1, thin)
+            .to(w - 14, x + o - h / 2 - 2, 1, 0, h).to(w, x + o - h / 2 - 2, 1, 0, h).ink(g, CUT_SQUARE, CUT_SQUARE);
+        return c.set(g, sg, dg);
+    }
+    if (ch == 's') {
+        int w = c.fit(410);
+        c.pen().to(w - 34, x * 775 / 1000, -56, 84, h).to(w * 50 / 100, x + o - h / 2, -1, 0, h).to(v / 2 + 8, x * 735 / 1000, 0, -1, v * 96 / 100)
+            .to(w / 2, x / 2, 94, -30, h * 112 / 100).to(w - v / 2, x * 265 / 1000, 0, -1, v * 98 / 100).to(w * 49 / 100, h / 2 - o, -1, 0, h)
+            .to(26, x * 215 / 1000, -58, 82, h).ink(g, CUT_SQUARE, CUT_SQUARE);
+        return c.set(g, rg - 6, rg - 6);
+    }
+    if (ch == 't') {
+        int s = 78;
+        int w = 330;
+        if (code) { s = 130; w = 470; }
+        c.pen().to(s + v / 2, x + 142, 0, -1, v).to(s + v / 2, 148, 0, -1, v).to(w - 34, h / 2 - 4, 1, 0, h).to(w - 6, h / 2 - 4, 1, 0, h).ink(g, CUT_SQUARE, CUT_SQUARE);
+        g.box(0, x - h, w - 8, x);
+        return c.set(g, dg + 6, dg + 8);
+    }
+    if (ch == 'u') {
+        int w = c.fit(452);
+        g.box(0, 0, v, x);
+        part_arch(c, g, v, w);
+        g.half_turn(0, w, x);
+        return c.set(g, sg - 4, sg);
+    }
+    if (ch == 'v') {
+        int w = c.fit(476);
+        int across = slope_across(v, w / 2 - v / 2, x);
+        int foot = w / 2 - across * 54 / 100;
+        g.slant(foot, 0, 0, x, across);
+        g.slant(w - foot - across, 0, w - across, x, across);
+        return c.set(g, dg, dg);
+    }
+    if (ch == 'w') {
+        int w = 716 + (v - 82) * 8 / 10;
+        int pen = v * 94 / 100;
+        if (code) { w = 560; pen = v * 80 / 100; }
+        int across = slope_across(pen, w / 4 - pen / 2, x);
+        int foot = w * 27 / 100 - across / 2;
+        int peak = w / 2 - across / 2;
+        g.slant(foot, 0, 0, x, across);
+        g.slant(foot, 0, peak, x, across);
+        g.slant(w - foot - across, 0, peak, x, across);
+        g.slant(w - foot - across, 0, w - across, x, across);
+        return c.set(g, dg, dg);
+    }
+    if (ch == 'x') {
+        int w = c.fit(464);
+        int across = slope_across(v, w - v * 13 / 10, x);
+        g.slant(0, 0, w - across - 10, x, across);
+        g.slant(w - across, 0, 10, x, across);
+        return c.set(g, dg, dg);
+    }
+    if (ch == 'y') {
+        int w = c.fit(476);
+        int across = slope_across(v, w / 2 - v / 2, x);
+        int foot = w / 2 - across * 54 / 100;
+        // The long stroke carries on below the line and turns into a short tail.
+        int lean = (w - across) - (w - foot - across);
+        int low = -92;
+        int fx = (w - foot - across) + pen_div(low * lean, x) + across / 2;
+        g.slant(foot, 0, 0, x, across);
+        c.pen().to(w - across / 2, x, -lean, -x, v).to(fx, low, -lean, -x, v).to(fx - 132, c.desc + h / 2, -1, 0, h).to(fx - 158, c.desc + h / 2, -1, 0, h)
+            .ink(g, CUT_LEVEL, CUT_SQUARE);
+        return c.set(g, dg, dg);
+    }
+    if (ch == 'z') {
+        int w = c.fit(410);
+        int across = slope_across(v, w - v * 13 / 10, x - 2 * h);
+        g.box(8, x - h, w - 8, x);
+        g.box(0, 0, w, h);
+        g.slant(0, h * 9 / 10, w - 8 - across, x - h * 9 / 10, across);
+        return c.set(g, dg + 24, dg + 24);
+    }
+    return g;
+}
+
+export Cut sans_cut_copy(Cut c) {
+    return new Cut{v: c.v, h: c.h, cv: c.cv, ch: c.ch, x: c.x, cap: c.cap, asc: c.asc, desc: c.desc, over: c.over, full: c.full, stem_gap: c.stem_gap, round_gap: c.round_gap, slant_gap: c.slant_gap, fixed: c.fixed};
+}
+
+// ---- capitals ----------------------------------------------------------------------------
+
+// The bowl of B, D, P and R: from a stem at the left, out to `right`, between two heights.
+void part_belly(Cut c, Letter g, int right, int bottom, int top) {
+    int turn = right - c.cv / 2 - (top - bottom) * 46 / 100;
+    if (turn < c.cv) { turn = c.cv; }
+    c.pen().to(c.cv / 2, top - c.ch / 2, 1, 0, c.ch).to(turn, top - c.ch / 2, 1, 0, c.ch).to(right - c.cv / 2, (top + bottom) / 2, 0, -1, c.cv)
+        .to(turn, bottom + c.ch / 2, -1, 0, c.ch).to(c.cv / 2, bottom + c.ch / 2, -1, 0, c.ch).ink(g, CUT_SQUARE, CUT_SQUARE);
+}
+
+export Letter sans_capital(Cut c, int ch) {
+    Letter g = new_letter(ch);
+    int v = c.cv;
+    int h = c.ch;
+    int k = c.cap;
+    int o = c.over;
+    int sg = c.stem_gap + 6;
+    int rg = c.round_gap + 2;
+    int dg = c.slant_gap;
+    bool code = c.fixed > 0;
+    if (ch == 'A') {
+        int w = c.fit(632);
+        int across = slope_across(v, w / 2 - v / 2, k);
+        int peak = w / 2 - across * 54 / 100;
+        g.slant(0, 0, peak, k, across);
+        g.slant(w - across, 0, w - peak - across, k, across);
+        int bar = k * 24 / 100;
+        g.box(across / 2 + peak * bar / k, bar, w - across / 2 - peak * bar / k, bar + h * 94 / 100);
+        return c.set(g, dg - 4, dg - 4);
+    }
+    if (ch == 'B') {
+        int w = c.fit(520);
+        g.box(0, 0, v, k);
+        part_belly(c, g, w - 26, k * 53 / 100 - h / 2, k);
+        part_belly(c, g, w, 0, k * 53 / 100 + h / 2);
+        return c.set(g, sg, rg);
+    }
+    if (ch == 'C') {
+        int w = c.fit(612);
+        c.pen().to(w - 40, k * 765 / 1000, -58, 82, h).to(w * 54 / 100, k + o - h / 2, -1, 0, h).to(v / 2, k / 2, 0, -1, v)
+            .to(w * 54 / 100, h / 2 - o, 1, 0, h).to(w - 40, k * 235 / 1000, 58, 82, h).ink(g, CUT_SQUARE, CUT_SQUARE);
+        return c.set(g, rg, rg - 12);
+    }
+    if (ch == 'D') {
+        int w = c.fit(590);
+        g.box(0, 0, v, k);
+        int turn = w * 44 / 100;
+        c.pen().to(v / 2, k - h / 2, 1, 0, h).to(turn, k - h / 2, 1, 0, h).to(w - v / 2, k / 2, 0, -1, v)
+            .to(turn, h / 2, -1, 0, h).to(v / 2, h / 2, -1, 0, h).ink(g, CUT_SQUARE, CUT_SQUARE);
+        return c.set(g, sg, rg);
+    }
+    if (ch == 'E' || ch == 'F') {
+        int w = c.fit(456);
+        g.box(0, 0, v, k);
+        g.box(0, k - h, w, k);
+        g.box(0, k * 53 / 100 - h / 2, w - 38, k * 53 / 100 + h / 2);
+        if (ch == 'E') {
+            g.box(0, 0, w + 6, h);
+            return c.set(g, sg, rg - 8);
+        }
+        return c.set(g, sg, dg + 6);
+    }
+    if (ch == 'G') {
+        int w = c.fit(636);
+        c.pen().to(w - 52, k * 78 / 100, -60, 80, h).to(w * 52 / 100, k + o - h / 2, -1, 0, h).to(v / 2, k / 2, 0, -1, v)
+            .to(w * 52 / 100, h / 2 - o, 1, 0, h).to(w - v / 2, k * 34 / 100, 0, 1, v).to(w - v / 2, k * 50 / 100, 0, 1, v).ink(g, CUT_SQUARE, CUT_SQUARE);
+        g.box(w * 55 / 100, k * 50 / 100 - h, w - v / 2, k * 50 / 100);
+        return c.set(g, rg, sg - 10);
+    }
+    if (ch == 'H') {
+        int w = c.fit(568);
+        g.box(0, 0, v, k);
+        g.box(w - v, 0, w, k);
+        g.box(v / 2, k * 52 / 100 - h / 2, w - v / 2, k * 52 / 100 + h / 2);
+        return c.set(g, sg, sg);
+    }
+    if (ch == 'I') {
+        int w = 296 + (v - 88) / 2;
+        if (code) { w = 420; }
+        g.box(0, 0, w, h);
+        g.box(0, k - h, w, k);
+        g.box(w / 2 - v / 2, 0, w / 2 - v / 2 + v, k);
+        return c.set(g, rg, rg);
+    }
+    if (ch == 'J') {
+        int w = c.fit(420);
+        c.pen().to(w - v / 2, k, 0, -1, v).to(w - v / 2, k * 28 / 100, 0, -1, v).to(w * 45 / 100, h / 2 - o, -1, 0, h).to(28, k * 185 / 1000, -46, 88, h)
+            .ink(g, CUT_SQUARE, CUT_SQUARE);
+        return c.set(g, dg + 10, sg - 4);
+    }
+    if (ch == 'K') {
+        int w = c.fit(562);
+        g.box(0, 0, v, k);
+        part_kick(c, g, v, w, k, k * 25 / 100, v);
+        return c.set(g, sg, dg);
+    }
+    if (ch == 'L') {
+        int w = c.fit(430);
+        g.box(0, 0, v, k);
+        g.box(0, 0, w, h);
+        return c.set(g, sg, dg + 6);
+    }
+    if (ch == 'M') {
+        int w = 690 + (v - 88);
+        int s = v * 96 / 100;
+        int lean = v;
+        if (code) { w = 520; s = v * 86 / 100; lean = v * 84 / 100; }
+        g.box(0, 0, s, k);
+        g.box(w - s, 0, w, k);
+        int low = k * 24 / 100;
+        int across = slope_across(lean, w / 2 - s / 2, k - low);
+        g.slant(w / 2 - across / 2, low, 0, k, across);
+        g.slant(w / 2 - across / 2, low, w - across, k, across);
+        return c.set(g, sg, sg);
+    }
+    if (ch == 'N') {
+        int w = c.fit(584);
+        g.box(0, 0, v, k);
+        g.box(w - v, 0, w, k);
+        int across = slope_across(v, w - v * 13 / 10, k);
+        g.slant(w - across, 0, 0, k, across);
+        return c.set(g, sg, sg);
+    }
+    if (ch == 'O' || ch == 'Q') {
+        int w = c.fit(690);
+        part_ring(c, g, 0, w, -o, k + o, v, h);
+        if (ch == 'Q') {
+            c.pen().to(w * 60 / 100, k * 22 / 100, 60, -80, v * 94 / 100).to(w * 60 / 100 + 168, k * 22 / 100 - 224, 60, -80, v * 94 / 100).ink(g, CUT_SQUARE, CUT_LEVEL);
+        }
+        return c.set(g, rg, rg);
+    }
+    if (ch == 'P' || ch == 'R') {
+        int w = c.fit(510);
+        g.box(0, 0, v, k);
+        int low = k * 41 / 100;
+        part_belly(c, g, w, low, k);
+        if (ch == 'P') { return c.set(g, sg, rg - 14); }
+        int across = slope_across(v, w * 30 / 100, low);
+        g.slant(w - across + 18, 0, w * 46 / 100, low + h / 2, across);
+        return c.set(g, sg, dg);
+    }
+    if (ch == 'S') {
+        int w = c.fit(510);
+        c.pen().to(w - 42, k * 79 / 100, -58, 82, h).to(w * 50 / 100, k + o - h / 2, -1, 0, h).to(v / 2 + 12, k * 737 / 1000, 0, -1, v * 97 / 100)
+            .to(w / 2, k * 505 / 1000, 94, -34, h * 112 / 100).to(w - v / 2, k * 265 / 1000, 0, -1, v * 99 / 100).to(w * 49 / 100, h / 2 - o, -1, 0, h)
+            .to(32, k * 20 / 100, -60, 80, h).ink(g, CUT_SQUARE, CUT_SQUARE);
+        return c.set(g, rg - 4, rg - 4);
+    }
+    if (ch == 'T') {
+        int w = c.fit(540);
+        g.box(0, k - h, w, k);
+        g.box(w / 2 - v / 2, 0, w / 2 - v / 2 + v, k);
+        return c.set(g, dg + 4, dg + 4);
+    }
+    if (ch == 'U') {
+        int w = c.fit(556);
+        c.pen().to(v / 2, k, 0, -1, v).to(v / 2, k * 36 / 100, 0, -1, v).to(w / 2, h / 2 - o, 1, 0, h).to(w - v / 2, k * 36 / 100, 0, 1, v)
+            .to(w - v / 2, k, 0, 1, v).ink(g, CUT_SQUARE, CUT_SQUARE);
+        return c.set(g, sg - 4, sg - 4);
+    }
+    if (ch == 'V') {
+        int w = c.fit(616);
+        int across = slope_across(v, w / 2 - v / 2, k);
+        int foot = w / 2 - across * 54 / 100;
+        g.slant(foot, 0, 0, k, across);
+        g.slant(w - foot - across, 0, w - across, k, across);
+        return c.set(g, dg - 4, dg - 4);
+    }
+    if (ch == 'W') {
+        int w = 896 + (v - 88);
+        int pen = v * 96 / 100;
+        if (code) { w = 572; pen = v * 78 / 100; }
+        int across = slope_across(pen, w / 4 - pen / 2, k);
+        int foot = w * 27 / 100 - across / 2;
+        int peak = w / 2 - across / 2;
+        int top = k;
+        if (code) { top = k * 72 / 100; }
+        g.slant(foot, 0, 0, k, across);
+        g.slant(foot, 0, peak, top, across);
+        g.slant(w - foot - across, 0, peak, top, across);
+        g.slant(w - foot - across, 0, w - across, k, across);
+        return c.set(g, dg, dg);
+    }
+    if (ch == 'X') {
+        int w = c.fit(580);
+        int across = slope_across(v, w - v * 13 / 10, k);
+        g.slant(0, 0, w - across - 14, k, across);
+        g.slant(w - across, 0, 14, k, across);
+        return c.set(g, dg, dg);
+    }
+    if (ch == 'Y') {
+        int w = c.fit(580);
+        int fork = k * 40 / 100;
+        int across = slope_across(v, w / 2 - v / 2, k - fork);
+        g.box(w / 2 - v / 2, 0, w / 2 - v / 2 + v, fork + 40);
+        g.slant(w / 2 - across / 2, fork, 0, k, across);
+        g.slant(w / 2 - across / 2, fork, w - across, k, across);
+        return c.set(g, dg - 4, dg - 4);
+    }
+    if (ch == 'Z') {
+        int w = c.fit(534);
+        int across = slope_across(v, w - v * 13 / 10, k - 2 * h);
+        g.box(12, k - h, w - 6, k);
+        g.box(0, 0, w, h);
+        g.slant(0, h * 9 / 10, w - 6 - across, k - h * 9 / 10, across);
+        return c.set(g, dg + 22, dg + 22);
+    }
+    return g;
+}
+
+// ---- figures -----------------------------------------------------------------------------
+
+// Every figure has the same width, so columns of numbers line up.
+export int sans_figure_width(Cut c) {
+    if (c.fixed > 0) { return c.fixed; }
+    return 574 + (c.v - 82) * 4 / 10;
+}
+
+export Letter sans_figure(Cut c, int ch) {
+    Letter g = new_letter(ch);
+    int v = c.cv * 97 / 100;
+    int h = c.ch * 97 / 100;
+    int k = c.cap;
+    int o = c.over;
+    int w = 474 + (c.v - 82) * 4 / 10;
+    if (ch == '0') {
+        part_ring(c, g, 0, w, -o, k + o, v, h);
+        // The stroke stays inside the counter, so the outline is still a plain figure.
+        int across = v * 78 / 100;
+        g.slant(w / 2 - across / 2 - 48, k * 31 / 100, w / 2 - across / 2 + 48, k * 69 / 100, across);
+    }
+    if (ch == '1') {
+        w = 372 + (c.v - 82) / 2;
+        int s = w / 2 - v / 2 + 16;
+        g.box(s, 0, s + v, k);
+        g.box(0, 0, w + 16, h);
+        int thick = h * 116 / 100;
+        g.corner(s + v / 2, k);
+        g.corner(s + v / 2, k - thick + pen_div(v / 2 * 124, s - 14));
+        g.corner(14, k - 124 - thick);
+        g.corner(14, k - 124);
+        g.corner(s, k);
+        g.shut();
+    }
+    if (ch == '2') {
+        c.pen().to(30, k * 755 / 1000, 46, 88, h).to(w * 49 / 100, k + o - h / 2, 1, 0, h).to(w - v / 2 - 10, k * 72 / 100, 0, -1, v)
+            .to(w * 66 / 100, k * 44 / 100, -70, -72, v * 98 / 100).to(v * 70 / 100, h * 60 / 100, -70, -66, v * 98 / 100).ink(g, CUT_SQUARE, CUT_LEVEL);
+        g.box(2, 0, w, h);
+    }
+    if (ch == '3') {
+        int mid = k * 54 / 100;
+        c.pen().to(28, k * 79 / 100, 52, 86, h).to(w * 48 / 100, k + o - h / 2, 1, 0, h).to(w - v / 2 - 20, k * 755 / 1000, 0, -1, v)
+            .to(w * 46 / 100, mid, -1, 0, h).to(w * 34 / 100, mid, -1, 0, h).ink(g, CUT_SQUARE, CUT_SQUARE);
+        c.pen().to(w * 34 / 100, mid, 1, 0, h).to(w * 46 / 100, mid, 1, 0, h).to(w - v / 2, k * 27 / 100, 0, -1, v).to(w * 47 / 100, h / 2 - o, -1, 0, h)
+            .to(22, k * 20 / 100, -52, 86, h).ink(g, CUT_SQUARE, CUT_SQUARE);
+    }
+    if (ch == '4') {
+        int s = w * 65 / 100;
+        int bar = k * 20 / 100;
+        g.box(s, 0, s + v, k);
+        g.box(0, bar, w + 16, bar + h);
+        int across = slope_across(v * 92 / 100, s - 20, k - bar - h);
+        g.slant(0, bar + h * 8 / 10, s + v / 3 - across / 2, k, across);
+        g.box(s + v / 3 - across / 2, k - h / 2, s + v, k);
+    }
+    if (ch == '5') {
+        int s = 44;
+        g.box(s, k - h, w - 26, k);
+        int join = k * 44 / 100;
+        g.corner(s - 12, join - 30);
+        g.corner(s, k);
+        g.corner(s + v, k);
+        g.corner(s + v - 12, join - 30);
+        g.shut();
+        c.pen().to(s + v * 30 / 100, join + 2, 66, 62, h * 88 / 100).to(w * 50 / 100, k * 64 / 100 - h / 2, 1, 0, h).to(w - v / 2, k * 32 / 100, 0, -1, v)
+            .to(w * 47 / 100, h / 2 - o, -1, 0, h).to(20, k * 195 / 1000, -54, 84, h).ink(g, CUT_SQUARE, CUT_SQUARE);
+    }
+    if (ch == '6' || ch == '9') {
+        int r = k * 63 / 100;
+        part_ring(c, g, 0, w, -o, r, v, h);
+        c.pen().to(v / 2, r / 2, 0, 1, v).to(v / 2, k * 40 / 100, 0, 1, v).to(w * 56 / 100, k + o - h / 2, 1, 0, h).to(w - 44, k * 83 / 100, 62, -78, h).ink(g, CUT_SQUARE, CUT_SQUARE);
+        if (ch == '9') { g.half_turn(0, w, k); }
+    }
+    if (ch == '7') {
+        int across = slope_across(v, w * 52 / 100, k - h);
+        g.box(0, k - h, w, k);
+        g.slant(w * 20 / 100, 0, w - across, k - h * 6 / 10, across);
+    }
+    if (ch == '8') {
+        int mid = k * 53 / 100;
+        // The upper ring is narrower, and in code more so, which keeps 8 apart from B.
+        int inset = 22;
+        if (c.fixed > 0) { inset = 38; }
+        part_ring(c, g, inset, w - inset, mid - h / 2, k + o, v * 96 / 100, h);
+        part_ring(c, g, 0, w, -o, mid + h / 2, v, h);
+    }
+    int width = sans_figure_width(c);
+    int left = g.left();
+    int right = g.right();
+    g.shift((width - (right - left)) / 2 - left, 0);
+    g.advance = width;
+    return g;
+}
