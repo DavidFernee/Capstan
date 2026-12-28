@@ -92,6 +92,70 @@ theorem step_block {a : List Stmt}
     Ok (execs glob call n (.block a :: rest) env h) Q := by
   rw [execs_cons, exec_block, ok_andThen, ok_leave]; exact H
 
+/-- `for (int x = e; c; x += 1) { body }`, where `e` is `m` and `c` says that `x < N`. `I i` holds before round `i`, of
+the variables outside the loop and the heap. The body may return. -/
+theorem step_loop {x : String} {e c : Expr} {body : List Stmt} (m N : Nat) (I : Nat → Env → Heap → Prop) (hm : m ≤ N)
+    (he : evalE glob call env e h = .ok (.int m, h)) (I0 : I m env h) (hl : ∀ i e h, I i e h → e.length = env.length)
+    (hc : ∀ (i : Nat) e h, i ≤ N → I i e h → evalE glob call ((x, .int i) :: e) c h = .ok (.bool (decide (i < N)), h))
+    (hb : ∀ (i : Nat) e h, i < N → I i e h → Ok (execs glob call n body ((x, .int i) :: e) h) (Left (((x, .int i) :: e) : Env).length
+      fun y => (∃ v, y.1 = .ret v ∧ ∀ e, Q (.ret v, e, y.2.2)) ∨
+        ((y.1 = .next ∨ y.1 = .cont) ∧ ∃ e', y.2.1 = (x, .int i) :: e' ∧ I (i + 1) e' y.2.2)))
+    (H : ∀ e h', I N e h' → Ok (execs glob call n rest e h') Q) :
+    Ok (execs glob call n (.block [.decl x e, .loop c body [.update (.var x) .add (.int 1)]] :: rest) env h) Q := by
+  refine step_block (step_decl he ?_)
+  rw [execs_cons, exec_loop, ok_andThen]
+  refine ok_loop (fun e h' => ∃ (i : Nat) (e' : Env), i ≤ N ∧ e = (x, .int i) :: e' ∧ I i e' h') ?_ _ _ _ ⟨m, env, hm, rfl, I0⟩
+  rintro _ h1 ⟨i, e, hi, rfl, p⟩
+  rw [hc i e h1 hi p, ok_ok]
+  refine ⟨fun h2 => ?_, fun h2 => ?_⟩
+  · simp only [Val.bool.injEq, decide_eq_false_iff_not] at h2
+    obtain rfl : i = N := by omega
+    run_ok [hl _ _ _ p, Nat.add_sub_cancel_left]
+    exact H _ _ p
+  · simp only [Val.bool.injEq, decide_eq_true_eq] at h2
+    rw [ok_leave]
+    refine (hb i e h1 h2 p).mono ?_
+    rintro ⟨fl, e2, h3⟩ a
+    rw [left_eq] at a ⊢
+    simp only at a
+    rcases a with ⟨v, rfl, a⟩ | ⟨a, e', e1, a3⟩
+    · exact a _
+    · simp only [e1]
+      rcases a with rfl | rfl
+      all_goals
+        simp only
+        run_ok []
+        exact fun _ => ⟨i + 1, e', by omega, rfl, a3⟩
+
+/-- The same, for a body that changes no variable outside the loop. -/
+theorem step_from {x : String} {e c : Expr} {body : List Stmt} (m N : Nat) (I : Nat → Heap → Prop) (hm : m ≤ N)
+    (he : evalE glob call env e h = .ok (.int m, h)) (I0 : I m h)
+    (hc : ∀ (i : Nat) h, i ≤ N → I i h → evalE glob call ((x, .int i) :: env) c h = .ok (.bool (decide (i < N)), h))
+    (hb : ∀ (i : Nat) h, i < N → I i h → Ok (execs glob call n body ((x, .int i) :: env) h) (Left (((x, .int i) :: env) : Env).length
+      fun y => (∃ v, y.1 = .ret v ∧ ∀ e, Q (.ret v, e, y.2.2)) ∨
+        ((y.1 = .next ∨ y.1 = .cont) ∧ y.2.1 = (x, .int i) :: env ∧ I (i + 1) y.2.2)))
+    (H : ∀ h', I N h' → Ok (execs glob call n rest env h') Q) :
+    Ok (execs glob call n (.block [.decl x e, .loop c body [.update (.var x) .add (.int 1)]] :: rest) env h) Q := by
+  refine step_loop m N (fun i e h => e = env ∧ I i h) hm he ⟨rfl, I0⟩ (fun _ _ _ p => by rw [p.1]) ?_ ?_ ?_
+  · rintro i _ h hi ⟨rfl, p⟩; exact hc i h hi p
+  · rintro i _ h hi ⟨rfl, p⟩
+    refine (hb i h hi p).mono ?_
+    rintro ⟨fl, e2, h3⟩ a
+    rcases a with a | ⟨a, e1, a3⟩
+    · exact .inl a
+    · exact .inr ⟨a, _, e1, rfl, a3⟩
+  · rintro _ h ⟨rfl, p⟩; exact H h p
+
+/-- `for (int x = 0; c; x += 1) { body }` -/
+theorem step_for {x : String} {c : Expr} {body : List Stmt} (N : Nat) (I : Nat → Heap → Prop) (I0 : I 0 h)
+    (hc : ∀ (i : Nat) h, i ≤ N → I i h → evalE glob call ((x, .int i) :: env) c h = .ok (.bool (decide (i < N)), h))
+    (hb : ∀ (i : Nat) h, i < N → I i h → Ok (execs glob call n body ((x, .int i) :: env) h) (Left (((x, .int i) :: env) : Env).length
+      fun y => (∃ v, y.1 = .ret v ∧ ∀ e, Q (.ret v, e, y.2.2)) ∨
+        ((y.1 = .next ∨ y.1 = .cont) ∧ y.2.1 = (x, .int i) :: env ∧ I (i + 1) y.2.2)))
+    (H : ∀ h', I N h' → Ok (execs glob call n rest env h') Q) :
+    Ok (execs glob call n (.block [.decl x (.int 0), .loop c body [.update (.var x) .add (.int 1)]] :: rest) env h) Q :=
+  step_from 0 N I (Nat.zero_le _) (by simp only [evalE]; rfl) I0 hc hb H
+
 /-- A variable that starts with what a call returns. -/
 theorem step_decl_call {x f : String} {args : List Expr} {vs : List Val} (ha : evalArgs glob call env args h = .ok (vs, h))
     {A : Val × Heap → Prop} (hf : Ok (call f vs h) A)

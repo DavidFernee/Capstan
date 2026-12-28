@@ -375,9 +375,9 @@ theorem arith_ok (id : Direct.Lab → Nat) (k : Nat) (op : Ccam.ArithOp) : Codes
     fin
     exact fin3 (by assumption) (by simp [Direct.arith, Direct.jcc, flat, toks, bytes])
 
-theorem compare_ok (op : Ccam.CmpOp) (a b : Nat) (C : Cells) (T Y h n) (E : Em C T Y h) :
-    Ok (callN program n "ccam_direct_binary" [.ref C.c, .ref C.x, .int (cmpCode op), .int a, .int b] h) fun r =>
-      Em C (T ++ toks (Direct.compare op)) Y r.2 := by
+theorem compare_ok (op : Ccam.CmpOp) (a b : Nat) : Codes "ccam_direct_binary" [.int (cmpCode op), .int a, .int b]
+    (toks (Direct.compare op)) := by
+  intro C T Y h n E
   refine ok_call_more (g := ccam_direct_binary) 1 rfl rfl (fun n hn => ?_) n
   simp only [ccam_direct_binary]
   have S := E.sink'
