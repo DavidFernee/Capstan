@@ -75,9 +75,20 @@ points, agreed with the Aldis work:
 
 - Aldis accepts messages that arrive late, on purpose. So the notice carries its own end time and the phone refuses it after
   that, which makes the phone's clock something to protect.
-- Choosing an organization makes the phone issue it a one-person invitation, which must reach it privately. Sealing it to the
-  key in the signed list would do that. **This step isn't designed yet**; the Aldis work is taking it on.
+- Choosing an organization makes the phone seal it a one-use invitation, to keys in its entry on the signed list. The phone
+  opens the reply only if it comes from the listed identity, so a copied or stolen invitation lets nobody else in. Designed,
+  not built: "Organizations" under P1 in `research/aldis/drafts/p01-p07-p09-p13-remaining-protocols.md` (draft #1475).
 - The reference goes only over Aldis, works once, and tells the person who answers only that this is the expected call.
+
+**What the list carries.** For each organization: its name, web address, published number, the fingerprint of its Aldis
+identity key, and the signed address and keys that its invitations are sealed to. Each issue has a number and an end date.
+
+- A phone refuses an issue older than the one it holds, or past its end date.
+- When the issue a phone holds passes its end date, notices from organizations stay quiet until a new one arrives, because the
+  phone can't know who has been taken off. The numbers stay, so ringing out still works.
+- If an organization's identity key changes, the old conversation ends and the owner is asked to choose it again.
+
+`calls.cap` doesn't read a list yet, so none of these three is in its checks.
 
 Aldis's relays are specified, not built, so nothing travels through a real server yet.
 
