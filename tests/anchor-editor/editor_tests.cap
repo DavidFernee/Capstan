@@ -162,6 +162,8 @@ test "only trouble that wasn't there before is new" {
 test "the wrapping a finding asks for" {
     assert(is_(wrapped(taint("    println(\"Welcome, \" + name);"), 27, "escape_log"), "    println(\"Welcome, \" + escape_log(name));"));
     assert(is_(wrapped(taint("println(a.b[0]);"), 8, "escape_log"), "println(escape_log(a.b[0]));")); assert(is_(wrapped(taint("println(a + b);"), 8, "escape_log"), "println(a + b);"));
+    // A plus that is pointed at says which: the name after it.
+    assert(is_(wrapped(taint("    return line + a.name + \"</p>\";"), 16, "escape_html"), "    return line + escape_html(a.name) + \"</p>\";")); assert(is_(wrapped(taint("return line + read(x);"), 12, "escape_html"), "return line + read(x);"));
 }
 test "powers are counted in code, and only the new ones told" {
     List<List<Tainted>> a = texts(two("// tcp_connect\nstring s = \"run(x)\";", "int running = 1;")); assert(new_powers(texts(two("", "")), a).len() == 0);

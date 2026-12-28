@@ -334,7 +334,7 @@ void draw_screen(Screen s, Room r, Draft t) {
     int ow = 390; int oh = 700; if (u.wide) { ow = 760; oh = 560; }
     // All of it, unless that would be too small to read or to press: then it rolls.
     int least_ = 60; if (r.narrow) { least_ = 80; } int across = (w - 2 * FIT) * 100 / ow; int pc = clamp(int_min(across, (h - 2 * FIT) * 100 / oh), int_min(least_, across), 100);
-    Theme th = light_theme(); int ground = 0xFFF3F3F3; if (u.dark) { th = dark_theme(); ground = 0xFF202020; } int scale = int_max(64, DOTS * FX * pc / 100);
+    Theme th = light_theme(); if (u.dark) { th = dark_theme(); } int ground = 0xFF000000 + held(th.window & 0xFFFFFF, 0, 0xFFFFFF); int scale = int_max(64, DOTS * FX * pc / 100);
     Ui ui = new_ui(s.fonts[SANS], s.fonts[SANS_BOLD], th, 1, 1, scale); Laid l = layout_root(ui, view_of_part(t, t.root), ow * scale, oh * scale);
     int pw = ow * pc / 100; int ph = oh * pc / 100; int px = x + (w - pw) / 2; u.pic_deep = int_max(0, ph + 2 * FIT - h); u.pic_top = int_min(u.pic_top, u.pic_deep); int now = chosen_part(k, t);
     if (now != u.seen) { u.seen = now; if (let f = laid_as(t, t.root, l, now)) { int a = held(f.frame.y / (DOTS * FX), 0, 8000); int b = a + held(f.frame.h / (DOTS * FX), 0, 8000); if (b + 2 * FIT > u.pic_top + h) { u.pic_top = int_min(u.pic_deep, b + 2 * FIT - h); } if (a < u.pic_top) { u.pic_top = a; } } }
@@ -357,7 +357,7 @@ void draw_screen(Screen s, Room r, Draft t) {
 void draw_hints(Screen s, Ui ui, Draft t, int part, Laid l) {
     Tainted hint = hint_shown(t, part);
     if (hint.len() > 0) {
-        Tainted int size = 14 * ui.scale; if (l.v.font_size != AUTO) { size = l.v.font_size * ui.scale; } Font f = ui.font; Rect box = l.frame.inset(new Insets{left: l.v.pad.left * ui.scale, top: l.v.pad.top * ui.scale, right: l.v.pad.right * ui.scale, bottom: l.v.pad.bottom * ui.scale}); Tainted int high = font_ascent(f, size) + font_descent(f, size); List<Tainted int> cps = utf8_decode(tainted_bytes(hint));
+        Tainted int size = ui.theme.font_size * ui.scale; if (l.v.font_size != AUTO) { size = l.v.font_size * ui.scale; } Font f = ui.font; Rect box = l.frame.inset(new Insets{left: l.v.pad.left * ui.scale, top: l.v.pad.top * ui.scale, right: l.v.pad.right * ui.scale, bottom: l.v.pad.bottom * ui.scale}); Tainted int high = font_ascent(f, size) + font_descent(f, size); List<Tainted int> cps = utf8_decode(tainted_bytes(hint));
         s.p.cv.push_clip(box); Tainted int _end = draw_glyphs(s.p.cv, f, size, cps, 0, cps.len(), box.x, box.y + (box.h - high) / 2 + font_ascent(f, size), ui.theme.text_secondary); s.p.cv.pop_clip();
     }
     List<int> kids = t.parts[part].kids; for (int i = 0; i < kids.len() && i < l.kids.len(); i += 1) { draw_hints(s, ui, t, kids[i], l.kids[i]); }

@@ -258,11 +258,17 @@ export string wrap_for(Trouble t) {
     if (text_contains(t.said, taint("wrap it in escape_json()"))) { return "escape_json"; }
     return "";
 }
+// Where the name begins that a plus joins on, or -1 where it isn't a plus and one plain name.
+export int joined_name(Tainted t, int col) {
+    List<Tainted int> b = letters_of(t); List<int> s = shades_of(t); int n = s.len(); if (col < 0 || col >= n) { return -1; } if (b[col] != 43) { return -1; }
+    int x = col + 1; while (x < n) { if (b[x] != 32) { break; } x += 1; } if (x >= n) { return -1; } if (letter_kind(b[x]) != 2 || s[x] != SHADE_CODE) { return -1; } return x;
+}
 // The line with the untrusted part wrapped, or as it was if it isn't plain which part that is: the
-// last name inside the call's own brackets, after a comma, a plus or the bracket.
+// last name inside the call's own brackets, after a comma, a plus or the bracket, or the name after the plus that is pointed at.
 export Tainted wrapped(Tainted t, int col, string with) {
     List<Tainted int> b = letters_of(t); List<int> s = shades_of(t); int n = s.len(); int open = -1; int i = 0;
     while (i < n && i <= col) { if (s[i] != SHADE_TEXT && s[i] != SHADE_NOTE) { if (b[i] == 40) { open = i; } } i += 1; }
+    int from = joined_name(t, col); if (from >= 0) { int e = word_end(b, from); while (e + 1 < n) { if (b[e] != 46 || letter_kind(b[e + 1]) != 2) { break; } e = word_end(b, e + 1); } if (e < n) { if (b[e] == 40 || b[e] == 91) { return t; } } return piece(t, 0, from) + with + "(" + piece(t, from, e) + ")" + piece(t, e, DOC_LONG); }
     if (open < 0) { return t; }
     int deep = 0; int end = -1; int j = open;
     while (j < n) { if (s[j] != SHADE_TEXT && s[j] != SHADE_NOTE) { if (b[j] == 40) { deep += 1; } if (b[j] == 41) { deep -= 1; if (deep == 0) { end = j; break; } } } j += 1; }

@@ -526,7 +526,9 @@ void mend(Desk d, int n) {
     if (!can_edit(d)) { return; }
     Trouble t = k.troubles[n]; string with = wrap_for(t); Doc c = k.docs[t.file]; if (t.line >= c.by.len()) { return; }
     Tainted was = c.lines[t.line]; if (with == "" || text_trim_ascii(was) != t.source) { k.told = "The compiler names no change for this one."; return; }
-    Tainted new_ = wrapped(was, t.col, with); if (new_ == was) { k.told = "It isn’t plain which part to change. Do it by hand."; return; }
+    // Where the compiler says what is untrusted, it has to be that.
+    int name = joined_name(was, t.col); bool known_ = name < 0; if (name >= 0) { List<Marked> m = marked_on(k.marks, t.file, t.line, letters_of(was), long_of(was), c.by.len()); known_ = k.marks.all.len() == 0; for (int i = 0; i < m.len(); i += 1) { if (m[i].col == name) { known_ = true; } } }
+    Tainted new_ = wrapped(was, t.col, with); if (new_ == was || !known_) { k.told = "It isn’t plain which part to change. Do it by hand."; return; }
     remember(k); show_file(d, t.file); List<Tainted> l = new List<Tainted>(); l.push(new_);
     if (c.put(t.line, 1, l, BY_PERSON, t.line, long_of(new_), false)) { changed(d); keep_seen(d); k.told = "Changed. The compiler is looking again."; }
 }
@@ -701,7 +703,7 @@ export Tainted lines_named(Words w, int from, int to) { if (to - from == 1) { re
 const string TELL_CODE = "Answer with one line that says why, then only the new code for these lines, with nothing round it.";
 const string TELL_TEST = "Answer with one line that says why, then only the new test, with nothing round it.";
 const string TELL_WORDS = "Answer in at most 80 words, with no code.";
-const string TELL_CAPSTAN = "This is Capstan. It looks like C with structs, List<T> and string. Words from outside are Tainted, and must go through escape_log() before println(). Nothing can be marked as trusted. A test is written: test \"name\" { assert(...); }. A comment is //.";
+const string TELL_CAPSTAN = "This is Capstan. It looks like C with structs, List<T> and string. Words from outside are Tainted: println() makes them safe by itself, and in Html they must go through escape_html(). Nothing can be marked as trusted. A test is written: test \"name\" { assert(...); }. A comment is //.";
 
 void ask_about(Desk d, int kind, int trouble) {
     d.work.studio.asking = true;
@@ -760,8 +762,11 @@ void answered(Desk d, int who, Tainted words) {
 // Ask again, with what the compiler said about the last answer.
 void tell(Desk d) {
     Work k = d.work; if (k.offer_by < 0 || k.trying != TRY_WORSE || k.kind == ASK_EXPLAIN) { return; }
-    Tainted said = k.asked + "\nThe compiler refused your last answer: "; for (int i = 0; i < k.worse.len() && i < 3; i += 1) { said = said + k.worse[i].said + " "; }
-    Tainted last = "\n\nYour last answer:\n" + text_in(k.offer); int who = k.offer_by; List<Tainted> part = k.part; if (is_on(d.helpers, who)) { k.who = who; }
+    Tainted said = k.asked + "\nThe compiler refused your last answer: "; Tainted last = "\n\nYour last answer:\n" + text_in(k.offer);
+    // The first thing it said, and two more where there is room for them.
+    int most = MOST_HERE; if (helper_outside(k.offer_by)) { most = MOST_OUTSIDE - 1000; } Tainted int long_ = said.len() + last.len() + text_in(k.part).len();
+    for (int i = 0; i < k.worse.len() && i < 3; i += 1) { long_ += k.worse[i].said.len() + 1; if (i == 0 || long_ < most) { said = said + k.worse[i].said + " "; } }
+    int who = k.offer_by; List<Tainted> part = k.part; if (is_on(d.helpers, who)) { k.who = who; }
     k.drop_offer(); let_go(k.end); k.again = true; send_ask(d, k.kind, said, part, last);
 }
 // What was put to Claude, for whoever shows the screens to send if it can: nothing else gets it, and only after Send.

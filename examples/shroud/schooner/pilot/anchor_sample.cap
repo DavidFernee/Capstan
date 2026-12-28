@@ -12,7 +12,7 @@ export string sample_text(int n) {
     if (n == 1) { return "// Minutes from one high tide to the next, near enough.\nexport const int TIDE = 745;\n\n// A high tide, in minutes since midnight, and how deep it was, in centimetres.\nexport struct High {\n    int at;\n    int deep;\n}\n\n// Minutes until the next high tide.\nexport int until_high(int now, High last) {\n    int gone = now - last.at;\n    return TIDE - gone;\n}\n\ntest \"just after high tide\" {\n    High noon = new High{at: 720, deep: 310};\n    assert(until_high(725, noon) == 740);\n}"; }
     if (n == 2) { return "import \"tides.cap\";\n\n// The words on the clock’s face, such as 1 h 5 min.\nexport string face(int now, High last) {\n    int left = until_high(now, last);\n    return $\"{left / 60} h {left % 60} min\";\n}\n\ntest \"an hour and a bit\" {\n    High noon = new High{at: 720, deep: 310};\n    assert(face(1400, noon) == \"1 h 5 min\");\n}"; }
     if (n == 4) { return SAMPLE_SCREEN; }
-    return "// Somebody typed this name, so it is untrusted until it is made safe.\nexport void greet(Tainted name) {\n    println(\"Welcome aboard, \" + name);\n}";
+    return "// Somebody typed this name, so it is untrusted. Capstan makes it safe where it is printed.\nexport void greet(Tainted name) {\n    println(\"Welcome aboard, \" + name);\n}\n\n// The same welcome, for a web page.\nexport Html welcome(Tainted name) {\n    Html line = \"<p>Welcome aboard, \";\n    return line + name + \"</p>\";\n}";
 }
 
 bool has_text(Tainted lines, string s) { if (text_contains(lines, taint(s))) { return true; } return false; }
@@ -20,10 +20,11 @@ bool has_text(Tainted lines, string s) { if (text_contains(lines, taint(s))) { r
 // The answer about these lines, or nothing where there is none. The first line says why; the rest is
 // the code to put in their place. `again` is after the compiler refused the first one.
 export string sample_answer(int kind, Tainted lines, bool again) {
-    bool tide = has_text(lines, "int until_high("); bool greeting = has_text(lines, "void greet("); bool words = has_text(lines, "string face(");
+    bool tide = has_text(lines, "int until_high("); bool greeting = has_text(lines, "void greet("); bool page = has_text(lines, "Html welcome("); bool words = has_text(lines, "string face(");
     if (kind == ASK_EXPLAIN) {
         if (tide) { return "It takes how long ago the last high tide was from 745 minutes, the time between two. After a whole tide has gone by, the answer drops below zero."; }
-        if (greeting) { return "It prints a welcome with a name somebody typed. The name is Tainted, so Capstan won’t print it until it has been made safe, for example with escape_log()."; }
+        if (page) { return "It makes a welcome for a web page with a name somebody typed. The name is untrusted, so Capstan won’t let it into the page until escape_html() has made it safe."; }
+        if (greeting) { return "It prints a welcome with a name somebody typed. The name is untrusted, and Capstan makes it safe there by itself, so it can’t forge another line."; }
         if (words) { return "It turns minutes into hours and minutes, such as 1 h 5 min."; }
         return "";
     }
@@ -33,8 +34,8 @@ export string sample_answer(int kind, Tainted lines, bool again) {
         return "";
     }
     if (tide) { return "Once a whole tide has passed, the answer goes below zero. The remainder keeps it inside one tide.\n// Minutes until the next high tide.\nexport int until_high(int now, High last) {\n    int gone = (now - last.at) % TIDE;\n    return TIDE - gone;\n}"; }
-    if (greeting && !again) { return "Marks the name as trusted, so it can be printed.\n// Somebody typed this name, so it is untrusted until it is made safe.\nexport void greet(Tainted name) {\n    println(\"Welcome aboard, \" + trust(name));\n}"; }
-    if (greeting) { return "Makes the name safe to print, so it can’t forge other lines of output.\n// Somebody typed this name, so it is untrusted until it is made safe.\nexport void greet(Tainted name) {\n    println(\"Welcome aboard, \" + escape_log(name));\n}"; }
+    if (page && !again) { return "Marks the name as trusted, so it can go into the page.\n// The same welcome, for a web page.\nexport Html welcome(Tainted name) {\n    Html line = \"<p>Welcome aboard, \";\n    return line + trust(name) + \"</p>\";\n}"; }
+    if (page) { return "Makes the name safe for a web page, so it can’t become part of the page’s code.\n// The same welcome, for a web page.\nexport Html welcome(Tainted name) {\n    Html line = \"<p>Welcome aboard, \";\n    return line + escape_html(name) + \"</p>\";\n}"; }
     if (words) { return "Leaves the hours out when there are none.\n// The words on the clock’s face, such as 1 h 5 min.\nexport string face(int now, High last) {\n    int left = until_high(now, last);\n    if (left < 60) { return $\"{left} min\"; }\n    return $\"{left / 60} h {left % 60} min\";\n}"; }
     return "";
 }
