@@ -1,0 +1,321 @@
+// Halyard: what the AV1 decoder remembers while it reads a film: the frame, the tile and the block it is at.
+//
+// What is kept of a block, for the ones after it, is one record of 48 bytes, and a map says for every
+// square of 4 by 4 samples which record is its own. Record 0 stands for a block there is not: it is all 0.
+
+import "pack.cap";
+import "video.cap";
+import "av1_tables.cap";
+import "av1_bits.cap";
+import "av1_head.cap";
+
+// The bytes of a record.
+export const int AV1_R_SIZE = 0;
+export const int AV1_R_MODE = 1;
+export const int AV1_R_ONE = 2;             // the picture it is guessed from, 0 for none
+export const int AV1_R_TWO = 3;             // the second one and one more: 0 none, 1 guessed from beside as well
+export const int AV1_R_INTER = 4;
+export const int AV1_R_SKIP = 5;
+export const int AV1_R_SKIP_PAIR = 6;
+export const int AV1_R_MODE_UV = 7;
+export const int AV1_R_SEGMENT = 8;
+export const int AV1_R_COLOURS = 9;         // how many colours its palettes have
+export const int AV1_R_COLOURS_UV = 10;
+export const int AV1_R_GROUP = 11;
+export const int AV1_R_EVEN = 12;
+export const int AV1_R_FILTER = 13;         // up and down, then across
+export const int AV1_R_SOFT = 16;           // four changes to the smoothing, and 64
+export const int AV1_R_PALETTE = 32;        // eight colours for brightness, and eight for the first colour
+export const int AV1_R_TOPS = 48;           // the two bits above those eight, four colours to a byte
+export const int AV1_R_BYTES = 52;
+export const int AV1_R_MOTION = 5;          // numbers of four bytes: its motion, and where it begins
+export const int AV1_R_WHERE = 7;
+export const int AV1_R_NUMBERS = 13;
+
+export const int AV1_PICTURES = 13;         // eight that are kept, and room for those being made
+export const int AV1_ROW_CELLS = 4160;      // squares of 4 by 4 in the widest row, and a little more
+export const int AV1_CDEF_ROW = 260;        // squares of 64 by 64 in a row of what is kept of them
+
+//! always refs.len() == 24, soft.len() == 4, 0 <= rows, rows <= 4096, 0 <= cols, cols <= 4096, 0 <= top, top <= 4096
+//! always 0 <= bottom, bottom <= 4096, 0 <= from, from <= 4096, 0 <= to, to <= 4096, 1 <= planes, planes <= 3, 0 <= cells, cells <= 16777216
+//! always 16 <= large, large <= 32, 0 <= room, room <= 33554432, 0 <= stride, stride <= 16384, 0 <= high, high <= 16384, 0 <= showing, showing <= 256
+//! always 0 <= now, now <= 12, -1 <= before, before <= 12, 0 <= records_used, records_used <= 1073741824, 0 <= row, row <= 8192, 0 <= col, col <= 8192
+//! always 0 <= size, size <= 21, 1 <= w4, w4 <= 32, 1 <= h4, h4 <= 32, 0 <= colour, colour <= 255, 0 <= up, up <= 255
+//! always 0 <= left, left <= 255, 0 <= up_uv, up_uv <= 255, 0 <= left_uv, left_uv <= 255, 0 <= lossless, lossless <= 255, 0 <= skip, skip <= 255
+//! always 0 <= skip_pair, skip_pair <= 255, 0 <= inter, inter <= 255, 0 <= copy, copy <= 255, 0 <= mode, mode <= 255, 0 <= mode_uv, mode_uv <= 255
+//! always 0 <= turn, turn <= 255, 0 <= motion_kind, motion_kind <= 255, 0 <= inside, inside <= 255, 0 <= blend, blend <= 255, 0 <= wedge, wedge <= 255
+//! always 0 <= wedge_side, wedge_side <= 255, 0 <= mask_kind, mask_kind <= 255, 0 <= group, group <= 255, 0 <= even, even <= 255, 0 <= step, step <= 255
+//! always 0 <= deltas, deltas <= 255, 0 <= found_samples, found_samples <= 255, 0 <= seen_samples, seen_samples <= 255, 0 <= kind_now, kind_now <= 255, 0 <= news, news <= 1
+//! always 0 <= hit, hit <= 1, 0 <= about_new, about_new <= 255, 0 <= about_zero, about_zero <= 255, 0 <= about_ref, about_ref <= 255, 0 <= close, close <= 2
+//! always 0 <= total, total <= 2, 0 <= over, over <= 4294967295, 0 <= beside, beside <= 4294967295, 0 <= motion_one, motion_one <= 4294967295, 0 <= motion_two, motion_two <= 4294967295
+//! always 0 <= global_one, global_one <= 4294967295, 0 <= global_two, global_two <= 4294967295, 0 <= segment, segment <= 7, 0 <= one, one <= 7, -1 <= two, two <= 7
+//! always -3 <= angle, angle <= 3, -3 <= angle_uv, angle_uv <= 3, -1 <= fill, fill <= 4, -16 <= flat_u, flat_u <= 16, -16 <= flat_v, flat_v <= 16
+//! always 0 <= colours, colours <= 8, 0 <= colours_uv, colours_uv <= 8, 0 <= filter, filter <= 3, 0 <= filter_across, filter_across <= 3, 0 <= sum_now, sum_now <= 63
+//! always 0 <= sign_now, sign_now <= 2, 0 <= found, found <= 9, 0 <= which, which <= 9
+//! items refs -128 <= item, item <= 127
+//! items soft -63 <= item, item <= 63
+export struct Av1 {
+    Av1Head x;
+    Av1Bits b;
+    ByteBuffer small;           // the fixed tables: of one byte, of two, and the matrices
+    ByteBuffer wide;
+    ByteBuffer matrices;
+    ByteBuffer first;           // the chances a film begins with
+    ByteBuffer kept;            // for each picture, the chances after it
+    ByteBuffer last;            // the chances after the tile that counts
+    // Rooms that grow with the film.
+    ByteBuffer frames;          // the pictures: a byte for each sample, or two if they are deep
+    Tainted bool deep;
+    ByteBuffer map;             // for each square, its record
+    ByteBuffer records;
+    ByteBuffer turns;           // for each square, the size of its transform; then the sizes for smoothing, brightness and colour
+    ByteBuffer kinds;           // for each square, the kind of its transform
+    ByteBuffer segments;        // for each picture and square, its segment
+    ByteBuffer fields;          // for each picture and square of 8 by 8, its motion and one byte for the picture meant
+    ByteBuffer field;           // motion worked out for this frame: a number, and how many pictures it spans
+    ByteBuffer cdef;            // for each square of 64 by 64, how it is mended; 255 is not told yet
+    ByteBuffer units;           // for each plane and unit, how it is restored: 16 bytes
+    // Rows of what the squares above and to the left were.
+    ByteBuffer above_level;     // for each plane AV1_ROW_CELLS
+    ByteBuffer above_sign;
+    ByteBuffer left_level;      // for each plane 32
+    ByteBuffer left_sign;
+    ByteBuffer above_guess;
+    ByteBuffer left_guess;
+    ByteBuffer done;            // for each plane 34 rows of 34: whether a square of this large one is there
+    // The block.
+    ByteBuffer stack;           // motion found near by: for each, two motions and a weight
+    ByteBuffer near;            // motion to fall back on: two lists of two for either list
+    ByteBuffer samples;         // where near blocks went: four numbers for each of eight
+    ByteBuffer palette;         // three planes of eight colours, two bytes each
+    ByteBuffer order;           // the order of a palette's colours, and their scores
+    ByteBuffer spots;           // which colour each sample has: 64 by 64 for brightness and then for colour
+    ByteBuffer cache;
+    ByteBuffer soft_levels;     // how strongly each kind of block is smoothed
+    ByteBuffer levels;          // coefficients while they are read
+    ByteBuffer turning;         // coefficients as numbers of four bytes
+    List<ByteInt> refs;         // numbers a tile remembers of how it restores: for each plane two lots of three, then two
+    List<ByteInt> soft;         // the four changes to the smoothing in force
+    ByteInt step;               // the step in force
+    ByteInt deltas;             // whether the next block may change it
+    // The frame.
+    ByteInt rows;
+    ByteInt cols;
+    ByteInt planes;
+    ByteInt cells;              // how many squares there is room for
+    ByteInt large;              // squares along the side of a large square: 16 or 32
+    ByteInt room;               // samples there is room for in a picture, with its colours
+    ByteInt stride;             // from one row of brightness to the next
+    ByteInt high;
+    ByteBuffer places;          // for each of the eight places that keep one, one more than its picture, or 0
+    ByteInt showing;            // one more than the picture that is shown, or 0
+    ByteInt now;                // which picture is being made
+    ByteInt before;             // whose segments are used, or -1
+    ByteInt records_used;
+    // The tile.
+    ByteInt top;
+    ByteInt bottom;
+    ByteInt from;
+    ByteInt to;
+    // The block.
+    ByteInt row;
+    ByteInt col;
+    ByteInt size;
+    ByteInt w4;
+    ByteInt h4;
+    ByteInt colour;             // whether its colours are told here
+    ByteInt up;
+    ByteInt left;
+    ByteInt up_uv;
+    ByteInt left_uv;
+    ByteInt over;               // records above and to the left, or 0
+    ByteInt beside;
+    ByteInt segment;
+    ByteInt lossless;
+    ByteInt skip;
+    ByteInt skip_pair;
+    ByteInt inter;
+    ByteInt copy;               // it is a copy from the same picture
+    ByteInt mode;
+    ByteInt mode_uv;
+    ByteInt angle;
+    ByteInt angle_uv;
+    ByteInt fill;               // the way of the filter it is guessed with from beside, or -1
+    ByteInt flat_u;             // how much of the brightness goes to the colours
+    ByteInt flat_v;
+    ByteInt colours;
+    ByteInt colours_uv;
+    ByteInt one;
+    ByteInt two;                // -1 for none
+    ByteInt turn;
+    ByteInt motion_one;
+    ByteInt motion_two;
+    ByteInt motion_kind;        // 0 plain, 1 overlapped, 2 bent
+    ByteInt filter;
+    ByteInt filter_across;
+    ByteInt inside;             // guessed from beside as well: 1 and how, or 0
+    ByteInt blend;              // how two guesses are joined
+    ByteInt wedge;
+    ByteInt wedge_side;
+    ByteInt mask_kind;
+    ByteInt group;
+    ByteInt even;
+    // The numbers of a transform.
+    ByteInt kind_now;
+    ByteInt sum_now;            // how large they are together, up to 63
+    ByteInt sign_now;           // of the first: 0 it is 0, 1 below, 2 above
+    // Motion found near by.
+    ByteInt found;
+    ByteInt news;
+    ByteInt hit;
+    ByteInt global_one;
+    ByteInt global_two;
+    ByteInt about_new;
+    ByteInt about_zero;
+    ByteInt about_ref;
+    ByteInt which;              // the place in the stack that is used
+    ByteInt close;
+    ByteInt total;
+    ByteInt found_samples;
+    ByteInt seen_samples;
+    Tainted bool broken;
+}
+
+export Av1 av1_new() {
+    //! items refs -128 <= item, item <= 127
+    List<ByteInt> refs = new List<ByteInt>();
+    //! keeps refs.len() == i
+    for (int i = 0; i < 24; i += 1) { refs.push(0); }
+    //! items soft -63 <= item, item <= 63
+    List<ByteInt> soft = new List<ByteInt>();
+    //! keeps soft.len() == i
+    for (int i = 0; i < 4; i += 1) { soft.push(0); }
+    return new Av1{
+        x: av1_head_open(), b: av1_bits(), small: av1_small_tables(), wide: av1_wide_tables(), matrices: av1_matrices(), first: av1_first_chances(),
+        kept: video_room(AV1_CHANCES * 2 * AV1_PICTURES, 0), last: video_room(AV1_CHANCES * 2, 0), frames: byte_buffer(0), deep: false, map: byte_buffer(0),
+        records: byte_buffer(0), turns: byte_buffer(0), kinds: byte_buffer(0), segments: byte_buffer(0), fields: byte_buffer(0), field: byte_buffer(0),
+        cdef: byte_buffer(0), units: byte_buffer(0), above_level: video_room(AV1_ROW_CELLS * 3, 0), above_sign: video_room(AV1_ROW_CELLS * 3, 0),
+        left_level: video_room(96, 0), left_sign: video_room(96, 0), above_guess: video_room(AV1_ROW_CELLS, 0), left_guess: video_room(32, 0),
+        done: video_room(34 * 34 * 3, 0), stack: video_room(12 * 12, 0), near: video_room(64, 0), samples: video_room(160, 0), palette: video_room(48, 0),
+        order: video_room(16, 0), spots: video_room(8192, 0), cache: video_room(32, 0), soft_levels: video_room(512, 0), levels: video_room(1600, 0), turning: video_room(16384, 0), refs: refs,
+        soft: soft, step: 0, deltas: 0, rows: 0, cols: 0, planes: 3, cells: 0, large: 16, room: 0, stride: 0, high: 0,
+        places: video_room(8, 0), showing: 0, now: 0, before: -1, records_used: 1, top: 0, bottom: 0, from: 0, to: 0, row: 0, col: 0, size: 0, w4: 1, h4: 1, colour: 0, up: 0, left: 0,
+        up_uv: 0, left_uv: 0, over: 0, beside: 0, segment: 0, lossless: 0, skip: 0, skip_pair: 0, inter: 0, copy: 0, mode: 0, mode_uv: 0, angle: 0,
+        angle_uv: 0, fill: -1, flat_u: 0, flat_v: 0, colours: 0, colours_uv: 0, one: 0, two: -1, turn: 0, motion_one: 0, motion_two: 0, motion_kind: 0,
+        filter: 0, filter_across: 0, inside: 0, blend: 2, wedge: 0, wedge_side: 0, mask_kind: 0, group: 0, even: 1, kind_now: 0, sum_now: 0, sign_now: 0, found: 0, news: 0, hit: 0,
+        global_one: 0, global_two: 0, about_new: 0, about_zero: 0, about_ref: 0, which: 0, close: 0, total: 0, found_samples: 0, seen_samples: 0, broken: false
+    };
+}
+
+// The record of the block that covers a square, or 0 if none has been read there.
+//! gives 0 <= result, result <= 4294967295
+//! needs -65536 <= row, row <= 65536, -65536 <= col, col <= 65536
+export ByteInt av1_record(Av1 t, ByteInt row, ByteInt col) { return halyard_get(t.map, row * t.cols + col); }
+
+// Byte `what` of a record.
+//! needs 0 <= what, what <= 51
+//! gives 0 <= result, result <= 255
+//! needs 0 <= record, record <= 4294967295
+export ByteInt av1_rec(Av1 t, ByteInt record, int what) { return video_at(t.records, record * AV1_R_BYTES + what); }
+
+// Number `what` of a record.
+//! needs 0 <= what, what <= 12
+//! gives 0 <= result, result <= 4294967295
+//! needs 0 <= record, record <= 4294967295
+export ByteInt av1_rec_number(Av1 t, ByteInt record, int what) { return halyard_get(t.records, record * AV1_R_NUMBERS + what); }
+
+// Colour `which` of a record's palettes: eight for brightness, and then eight for the first colour.
+//! needs 0 <= which, which <= 15
+//! needs 0 <= record, record <= 4294967295
+//! gives 0 <= result, result <= 1023
+export ByteInt av1_rec_colour(Av1 t, ByteInt record, int which) { return (((av1_rec(t, record, AV1_R_TOPS + (which >>> 2)) >> ((which & 3) * 2)) & 3) << 8) | av1_rec(t, record, AV1_R_PALETTE + which); }
+
+// Whether a square lies in the tile.
+export Tainted bool av1_inside(Av1 t, ByteInt row, ByteInt col) { return col >= t.from && col < t.to && row >= t.top && row < t.bottom; }
+
+// Entry `at` of a small table.
+//! gives 0 <= result, result <= 255
+export ByteInt av1_small(Av1 t, ByteInt at) { return video_at(t.small, at); }
+
+// Writes v over the n bytes from a place.
+//! needs -1099511627776 <= at, at <= 1099511627776
+export void av1_pour(ByteBuffer b, ByteInt at, ByteInt n, ByteInt v) {
+    for (int i = 0; i < 32 && i < n; i += 1) { video_set(b, at + i, v); }
+}
+
+// Where plane `plane` of picture `which` begins.
+//! needs 0 <= plane, plane <= 2
+//! needs 0 <= which, which <= 255
+//! gives 0 <= result, result <= 17179869184
+export ByteInt av1_plane(Av1 t, ByteInt which, int plane) {
+    ByteInt at = which * t.room;
+    ByteInt all = t.stride * t.high;
+    if (plane > 0) { at += all; }
+    if (plane > 1) { at += all >>> 2; }
+    return at;
+}
+
+// How many units a plane is restored in, across and down.
+//! needs 0 <= plane, plane <= 2
+//! gives 1 <= result, result <= 1024
+export ByteInt av1_units_across(Av1 t, int plane) {
+    ByteInt wide = video_between(0, 16384, t.x.h[AV1_H_WIDE]);
+    if (plane > 0) { wide = (wide + 1) >> 1; }
+    return av1_units(wide, t.x.h[AV1_H_RESTORE_SIZE + plane]);
+}
+
+//! needs 0 <= plane, plane <= 2
+//! gives 1 <= result, result <= 1024
+export ByteInt av1_units_down(Av1 t, int plane) {
+    ByteInt high = video_between(0, 16384, t.x.h[AV1_H_HEIGHT]);
+    if (plane > 0) { high = (high + 1) >> 1; }
+    return av1_units(high, t.x.h[AV1_H_RESTORE_SIZE + plane]);
+}
+
+//! gives 1 <= result, result <= 1024
+//! needs 0 <= length, length <= 16384
+ByteInt av1_units(ByteInt length, ByteInt size) {
+    if (size < 1) { return 1; }
+    ByteInt n = (length + (size >> 1)) / size;
+    return video_between(1, 1024, n);
+}
+
+// Where in t.units what is known of a unit begins: which way, two lots of three taps and 64, a set, and two weights and 128.
+//! needs 0 <= plane, plane <= 2
+//! needs 0 <= row, row <= 1024, 0 <= col, col <= 1024
+//! gives 0 <= result, result <= 67108864
+export ByteInt av1_unit(Av1 t, int plane, ByteInt row, ByteInt col) { return (plane * av1_units_room(t) + row * av1_units_across(t, plane) + col) * 16; }
+
+// How many units there is room for in a plane.
+//! gives 1 <= result, result <= 66049
+export ByteInt av1_units_room(Av1 t) { return ((video_between(0, 16384, t.x.h[AV1_H_WIDE]) + 63) / 64 + 1) * ((video_between(0, 16384, t.x.h[AV1_H_HEIGHT]) + 63) / 64 + 1); }
+
+// ---- motion ---------------------------------------------------------------------------
+// Motion is one number: how far down and how far across, in eighths of a sample, two bytes each.
+
+//! gives 0 <= result, result <= 4294967295
+export ByteInt av1_motion(ByteInt down, ByteInt across) { return ((down & 65535) << 16) | (across & 65535); }
+
+//! needs 0 <= m, m <= 4294967295
+//! gives -32768 <= result, result <= 32767
+export ByteInt av1_down(ByteInt m) { return video_kept(m >>> 16); }
+
+//! gives -32768 <= result, result <= 32767
+export ByteInt av1_across(ByteInt m) { return video_kept(m); }
+
+// v without its sign.
+//! gives 0 <= result, result <= 2305843009213693952, v <= result, 0 - v <= result
+//! needs -2305843009213693952 <= v, v <= 2305843009213693952
+export ByteInt av1_apart(ByteInt v) {
+    if (v < 0) { return -v; }
+    return v;
+}
+
+// v halved n times, to the nearest, the same way for numbers below 0.
+//! needs 1 <= n, n <= 30
+//! needs -2305843009213693952 <= v, v <= 2305843009213693952
+//! gives -2305843009213693952 <= result, result <= 2305843009213693952
+export ByteInt av1_nearest(ByteInt v, int n) {
+    if (v < 0) { return -((-v + (1 << (n - 1))) >> n); }
+    return (v + (1 << (n - 1))) >> n;
+}

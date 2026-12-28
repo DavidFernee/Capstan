@@ -1,0 +1,113 @@
+// Halyard: how much a machine can do, so that a film's sound never breaks and its picture moves as well as it can.
+//
+// Say how long each picture took and how long it is shown for. The answer is which of the film's sizes to play, 0 for
+// the largest, and whether to draw even the smallest at half its width and height. It goes down soon after a machine
+// falls behind, and up again only when there has been plenty of time to spare for a while. Each time going up was a
+// mistake, it waits twice as long before the next try.
+
+import "picture.cap";
+import "video.cap";
+
+const int PACE_ALL = 1024;                      // all of the time there is
+const int PACE_TOO_MUCH = 870;                  // more of it than this, and there is too little to spare
+const int PACE_LITTLE = 200;                    // the next size up has about four times as many dots
+const int PACE_SOON = 6;                        // pictures to look at before going down
+const int PACE_LATER = 240;                     // and before going up
+const int PACE_LATEST = 15360;
+
+//! always 1 <= sizes, sizes <= 16, 0 <= down, down <= sizes, 0 <= load, load <= 8192, 0 <= seen, seen <= 15360, 240 <= wait, wait <= 15360
+export opaque struct Pace {
+    int sizes;                  // how many the film comes in
+    ByteInt down;               // how far down it has gone: `sizes` is the smallest at half its width and height
+    ByteInt load;               // how much of the time was used of late
+    ByteInt seen;               // pictures since the last change
+    ByteInt wait;               // pictures to see before going up
+}
+
+// For a film that comes in this many sizes, 1 to 16.
+export Pace pace_open(int sizes) {
+    int s = sizes;
+    if (s < 1) { s = 1; }
+    if (s > 16) { s = 16; }
+    return new Pace{sizes: s, down: 0, load: PACE_ALL / 2, seen: 0, wait: PACE_LATER};
+}
+
+// Says that a picture took this long, and is shown for this long, both in millionths of a second. The answer is
+// whether something changed.
+export Tainted bool pace_took(Pace pace, ByteInt took, ByteInt shown) {
+    ByteInt part = (video_between(0, 10000000, took) * PACE_ALL) / video_between(1000, 10000000, shown);
+    pace.load = video_between(0, 8192, (pace.load * 7 + video_between(0, 8192, part)) >>> 3);
+    if (pace.seen < PACE_LATEST) { pace.seen += 1; }
+    if (pace.seen >= PACE_SOON && pace.load > PACE_TOO_MUCH && pace.down < pace.sizes) {
+        // Soon after going up, it was a mistake.
+        if (pace.seen < PACE_LATER) { pace.wait = video_between(PACE_LATER, PACE_LATEST, pace.wait * 2); }
+        pace.down += 1;
+        pace.load = PACE_ALL / 2;
+        pace.seen = 0;
+        return true;
+    }
+    if (pace.seen >= pace.wait && pace.load < PACE_LITTLE && pace.down > 0) {
+        pace.down -= 1;
+        pace.load = PACE_ALL / 2;
+        pace.seen = 0;
+        return true;
+    }
+    return false;
+}
+
+// Which of the film's sizes to play, 0 for the largest.
+//! gives 0 <= result, result <= 15
+export ByteInt pace_size(Pace pace) {
+    if (pace.down >= pace.sizes) { return pace.sizes - 1; }
+    return pace.down;
+}
+
+// Whether to draw it at half its width and height.
+export Tainted bool pace_half(Pace pace) { return pace.down >= pace.sizes; }
+
+// ---- tests ----------------------------------------------------------------------------
+
+// How many pictures it takes for something to change, when each takes `took` of the 40,000 it is shown for.
+int pace_test_until(Pace pace, int took) {
+    for (int i = 1; i <= 40000; i += 1) { if (pace_took(pace, took, 40000)) { return i; } }
+    return 0;
+}
+
+test "a machine that keeps up stays with the largest" {
+    Pace pace = pace_open(2);
+    assert(pace_test_until(pace, 30000) == 0);
+    assert(pace_size(pace) == 0 && !pace_half(pace));
+}
+
+test "a slow machine goes down soon, one step at a time, and no further than there is" {
+    Pace pace = pace_open(2);
+    int first = pace_test_until(pace, 60000);
+    assert(first >= 6 && first < 20);
+    assert(pace_size(pace) == 1 && !pace_half(pace));
+    assert(pace_test_until(pace, 60000) < 20);
+    assert(pace_size(pace) == 1 && pace_half(pace));
+    assert(pace_test_until(pace, 60000) == 0);
+}
+
+test "one slow picture changes nothing" {
+    Pace pace = pace_open(2);
+    assert(!pace_took(pace, 100000, 40000));
+    assert(pace_test_until(pace, 28000) == 0);
+}
+
+test "it goes up again when there is time to spare, and waits longer after each mistake" {
+    Pace pace = pace_open(2);
+    assert(pace_test_until(pace, 60000) > 0);
+    int first = pace_test_until(pace, 4000);
+    assert(first == 480);
+    assert(pace_size(pace) == 0);
+    assert(pace_test_until(pace, 60000) > 0);
+    assert(pace_test_until(pace, 4000) == 960);
+}
+
+test "times that make no sense do no harm" {
+    Pace pace = pace_open(99);
+    assert(!pace_took(pace, 0 - 5, 0));
+    assert(pace_test_until(pace, 9223372036854775807) > 0);
+    assert(pace_size(pace) == 1);
+}

@@ -1,0 +1,148 @@
+// Shanty: turns the tones of an Opus frame into sound (RFC 6716, section 4.3.7).
+//
+// A block of n tones becomes n moments and 120 more that are added to the beginning of the next. The
+// work is one turn of the tones, a sum over all of them made in small steps (a fast Fourier transform
+// of half the length), and one more turn.
+
+import "opus_tables.cap";
+
+//! always circle.len() == 960, turns.len() == 1800, window.len() == 120, one.len() == 960, two.len() == 960, out.len() == 1920
+export struct OpusTurns {
+    List<ByteInt> circle;   // the 480 points of a circle, across and up, in units of 1/2^22
+    List<ByteInt> turns;    // the turns before and after, for 120, 240, 480 and 960 tones
+    List<ByteInt> window;   // how a block fades in, in units of 1/2^22
+    List<ByteInt> one;
+    List<ByteInt> two;
+    List<ByteInt> out;      // the moments of a block
+}
+
+export OpusTurns opus_turns() {
+    List<ByteInt> circle = opus_zeros(960);
+    List<ByteInt> turns = opus_zeros(1800);
+    List<ByteInt> window = opus_zeros(120);
+    for (int i = 0; i < 480; i += 1) {
+        opus_put(circle, 2 * i, opus_cosine(i, 480) >> 8);
+        opus_put(circle, 2 * i + 1, opus_cosine(i + 120, 480) >> 8);
+    }
+    int at = 0;
+    int n = 60;
+    //! keeps 0 <= at, at <= 2000 * size, 1 <= n, n <= 480
+    for (int size = 0; size < 4; size += 1) {
+        for (int i = 0; i < n; i += 1) {
+            opus_put(turns, at + 2 * i, opus_cosine(8 * i + 1, 32 * n) >> 8);
+            opus_put(turns, at + 2 * i + 1, opus_cosine(8 * i + 1 + 8 * n, 32 * n) >> 8);
+        }
+        at += 2 * n;
+        n = n * 2;
+        if (n > 480) { n = 480; }
+    }
+    for (int i = 0; i < 120; i += 1) {
+        ByteInt half = opus_sine(opus_between(0, 1073741824, (2 * i + 1) * 1073741824 / 240));
+        opus_put(window, i, opus_sine((half * half) >>> 30) >> 8);
+    }
+    return new OpusTurns{circle: circle, turns: turns, window: window, one: opus_zeros(960), two: opus_zeros(960), out: opus_zeros(1920)};
+}
+
+// One number of `radix` made from as many: the sum of them, each turned.
+//! needs 1 <= radix, radix <= 5, 0 <= angle, angle <= 65536, 0 <= from, from <= 65536, 0 <= apart, apart <= 960, 0 <= to, to <= 65536, 0 <= first
+void opus_gather(OpusTurns t, List<ByteInt> x, List<ByteInt> y, int from, int apart, int radix, int angle, int first, int to) {
+    ByteInt across = 0;
+    ByteInt up = 0;
+    int by = first % 480;
+    int step = angle % 480;
+    //! keeps 0 <= by, by <= 479, 0 - 1152921504606846976 * k <= across, across <= 1152921504606846976 * k, 0 - 1152921504606846976 * k <= up, up <= 1152921504606846976 * k
+    for (int k = 0; k < radix; k += 1) {
+        ByteInt c = opus_get(t.circle, 2 * by, 4194304);
+        ByteInt d = opus_get(t.circle, 2 * by + 1, 4194304);
+        ByteInt a = opus_get(x, 2 * (from + k * apart), OPUS_LOUD);
+        ByteInt b = opus_get(x, 2 * (from + k * apart) + 1, OPUS_LOUD);
+        across += a * c - b * d;
+        up += a * d + b * c;
+        by = (by + step) % 480;
+    }
+    opus_put(y, 2 * to, (across + 2097152) >> 22);
+    opus_put(y, 2 * to + 1, (up + 2097152) >> 22);
+}
+
+// One step of the sum: n numbers, `done` of them already in groups, by groups of `radix`.
+//! needs 1 <= n, n <= 480, 1 <= done, done <= 480, 2 <= radix, radix <= 5
+void opus_step(OpusTurns t, List<ByteInt> x, List<ByteInt> y, int n, int done, int radix) {
+    int rest = n / done;
+    int each = rest / radix;
+    if (each < 1) { return; }
+    for (int p = 0; p < each; p += 1) {
+        for (int j = 0; j < radix; j += 1) {
+            for (int q = 0; q < done; q += 1) {
+                if (p <= 479 && j <= 4 && q <= 479) {
+                    int by = 480 / radix * j;
+                    // The turn of the whole group is the same for all it gathers.
+                    opus_gather_turned(t, x, y, q + done * p, done * each, radix, by, 480 / rest * j * p, q + done * (radix * p + j));
+                }
+            }
+        }
+    }
+}
+
+// The same, turned once more by `more`.
+//! needs 1 <= radix, radix <= 5, 0 <= angle, angle <= 65536, 0 <= from, from <= 1048576, 0 <= apart, apart <= 1048576, 0 <= to, to <= 4194304, 0 <= more, more <= 1048576
+void opus_gather_turned(OpusTurns t, List<ByteInt> x, List<ByteInt> y, int from, int apart, int radix, int angle, int more, int to) {
+    if (from > 960 || apart > 960 || to > 960) { return; }
+    opus_gather(t, x, y, from, apart, radix, angle, more, to);
+}
+
+// Turns `n` tones, every `apart`-th of the list from a place on, into the moments of a block of 2n, of which
+// n + 120 can be heard. They are left in `out`, faded in and out over 120.
+//! needs 0 <= size, size <= 3, 0 <= at, at <= 1920, 1 <= apart, apart <= 8
+export void opus_block(OpusTurns t, List<ByteInt> tones, int at, int apart, int size) {
+    int n = 120;
+    int from = 0;
+    if (size == 1) { n = 240; from = 120; }
+    if (size == 2) { n = 480; from = 360; }
+    if (size == 3) { n = 960; from = 840; }
+    int half = n / 2;
+    //! keeps 0 <= i, i <= half
+    for (int i = 0; i < half; i += 1) {
+        ByteInt c = opus_get(t.turns, from + 2 * i, 4194304);
+        ByteInt d = opus_get(t.turns, from + 2 * i + 1, 4194304);
+        ByteInt a = opus_get(tones, at + apart * 2 * i, OPUS_LOUD);
+        ByteInt b = opus_get(tones, at + apart * (n - 1 - 2 * i), OPUS_LOUD);
+        opus_put(t.one, 2 * i, (a * c - b * d + 2097152) >> 22);
+        opus_put(t.one, 2 * i + 1, (a * d + b * c + 2097152) >> 22);
+    }
+    // 60 is 5 x 3 x 4, and the longer ones are that times 2, 4 and 8.
+    opus_step(t, t.one, t.two, half, 1, 5);
+    opus_step(t, t.two, t.one, half, 5, 3);
+    opus_step(t, t.one, t.two, half, 15, 4);
+    if (size == 1) { opus_step(t, t.two, t.one, half, 60, 2); }
+    if (size == 2) { opus_step(t, t.two, t.one, half, 60, 4); }
+    if (size == 3) { opus_step(t, t.two, t.one, half, 60, 4); opus_step(t, t.one, t.two, half, 240, 2); }
+    if (size == 0 || size == 3) { opus_unfold(t, t.two, n, from); } else { opus_unfold(t, t.one, n, from); }
+}
+
+// The second turn, and each number to where it is heard: once, or in a fade twice.
+//! needs 120 <= n, n <= 960, 0 <= from, from <= 840
+void opus_unfold(OpusTurns t, List<ByteInt> x, int n, int from) {
+    int half = n / 2;
+    //! keeps 0 <= i, i <= half
+    for (int i = 0; i < half; i += 1) {
+        ByteInt c = opus_get(t.turns, from + 2 * i, 4194304);
+        ByteInt d = opus_get(t.turns, from + 2 * i + 1, 4194304);
+        ByteInt a = opus_get(x, 2 * i, OPUS_LOUD);
+        ByteInt b = opus_get(x, 2 * i + 1, OPUS_LOUD);
+        opus_heard(t, n, 2 * i, (a * c - b * d + 2097152) >> 22);
+        opus_heard(t, n, n - 1 - 2 * i, -((a * d + b * c + 2097152) >> 22));
+    }
+}
+
+// Number `i` of the turned tones goes to moment i - n + 60 and, upside down, to moment n + 59 - i.
+//! needs 120 <= n, n <= 960, 0 <= i, i <= 960, 0 - 1099511627776 <= v, v <= 1099511627776
+void opus_heard(OpusTurns t, int n, int i, ByteInt v) {
+    if (i >= n - 60) { opus_put(t.out, i - n + 60, (v * opus_get(t.window, i - n + 60, 4194304)) >> 22); }
+    int at = n + 59 - i;
+    ByteInt w = -v;
+    if (at < 120) { w = (w * opus_get(t.window, at, 4194304)) >> 22; }
+    opus_put(t.out, at, w);
+    // The first tones' numbers are heard once more, in the fade at the end.
+    if (at >= n) { opus_put(t.out, at, (w * opus_get(t.window, n + 119 - at, 4194304)) >> 22); }
+    if (i < 60) { opus_put(t.out, n + 60 + i, -((v * opus_get(t.window, 59 - i, 4194304)) >> 22)); }
+}

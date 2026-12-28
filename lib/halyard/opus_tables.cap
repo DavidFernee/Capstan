@@ -1,0 +1,344 @@
+// Shanty: the numbers and the arithmetic that Opus sound is made with (RFC 6716, with RFC 8251's corrections).
+//
+// The standard says that its own listing is the definition of the format and its prose only an explanation.
+// So the tables here, and the steps the prose leaves out, are taken from that listing as facts of the
+// format. The code is Halyard's own and is laid out differently.
+//
+// Everything is whole numbers. A sound's own numbers are in units of 1/4096 of the smallest step of a
+// 16 bit sample, angles and parts of 1 in units of 1/2^30.
+
+import "picture.cap";
+
+export const int OPUS_LOUD = 137438953472;      // no number of the sound is kept larger than this, 2^37
+export const int OPUS_WHOLE = 1073741824;       // 1, where numbers are parts of 1
+
+// ---- places that are always checked ---------------------------------------------------
+
+// Number `at` of a table, or 0 if there is none or it is more than it may be.
+//! needs 0 <= most
+//! gives 0 <= result, result <= most
+export int opus_int(List<int> t, int at, int most) {
+    if (at < 0 || at >= t.len()) { return 0; }
+    int v = t[at];
+    if (v < 0 || v > most) { return 0; }
+    return v;
+}
+
+// The same for a place that comes from a file.
+//! needs 0 <= most
+//! gives 0 <= result, result <= most
+export ByteInt opus_entry(List<int> t, ByteInt at, int most) {
+    if (at < 0 || at >= t.len()) { return 0; }
+    ByteInt v = t[at];
+    if (v < 0 || v > most) { return 0; }
+    return v;
+}
+
+// Number `at` of a list, or 0 if there is none; no further from 0 than `most`.
+//! needs 0 <= most
+//! gives 0 - most <= result, result <= most
+export ByteInt opus_get(List<ByteInt> x, int at, int most) {
+    if (at < 0 || at >= x.len()) { return 0; }
+    ByteInt v = x[at];
+    if (v > most) { return most; }
+    if (v < -most) { return -most; }
+    return v;
+}
+
+// Puts a number at a place there is.
+//! gives x.len() == was(x.len())
+export void opus_put(List<ByteInt> x, int at, ByteInt v) {
+    if (at < 0 || at >= x.len()) { return; }
+    x[at] = v;
+}
+
+// A list of n zeros.
+//! needs 0 <= n, n <= 65536
+//! gives result.len() == n
+export List<ByteInt> opus_zeros(int n) {
+    List<ByteInt> x = new List<ByteInt>();
+    //! keeps x.len() == i, i <= n
+    for (int i = 0; i < n; i += 1) { x.push(0); }
+    return x;
+}
+
+// Makes n of a list's numbers 0, from a place on.
+//! needs 0 <= at, at <= 65536, n <= 65536
+//! gives x.len() == was(x.len())
+export void opus_clear(List<ByteInt> x, int at, int n) {
+    //! keeps x.len() == start(x.len())
+    for (int i = 0; i < n; i += 1) { opus_put(x, at + i, 0); }
+}
+
+// A small number from a file as one that may choose where to write. No more than `most`.
+//! needs 0 <= most, most <= 65536
+//! gives 0 <= result, result <= most
+export int opus_small(ByteInt v, int most) {
+    int n = 0;
+    //! keeps n == i, i <= most
+    for (int i = 0; i < most; i += 1) {
+        if (v <= i) { return n; }
+        n += 1;
+    }
+    return n;
+}
+
+//! needs least <= most
+//! gives least <= result, result <= most
+export ByteInt opus_between(ByteInt least, ByteInt most, ByteInt v) {
+    if (v < least) { return least; }
+    if (v > most) { return most; }
+    return v;
+}
+
+// Adds the numbers in a line of them to a table.
+export void opus_add(List<int> t, string words) {
+    List<int> v = halyard_numbers(words);
+    for (int i = 0; i < v.len(); i += 1) { t.push(v[i]); }
+}
+
+// ---- arithmetic -----------------------------------------------------------------------
+
+// The root of n, rounded down.
+//! gives 0 <= result, result <= 2147483648
+export ByteInt opus_root(ByteInt n) {
+    if (n < 0) { return 0; }
+    ByteInt left = n;
+    ByteInt root = 0;
+    ByteInt bit = 1152921504606846976;              // 4^30
+    //! keeps 0 <= bit, bit <= 1152921504606846976, 0 <= root, root <= 4611686018427387904
+    for (int i = 0; i < 31; i += 1) {
+        if (left >= root + bit) {
+            left -= root + bit;
+            root = (root >>> 1) + bit;
+        } else {
+            root = root >>> 1;
+        }
+        bit = bit >>> 2;
+    }
+    return opus_between(0, 2147483648, root);
+}
+
+// How many binary digits n has: 0 for 0, 1 for 1, 2 for 2 and 3.
+//! gives 0 <= result, result <= 40
+export ByteInt opus_digits(ByteInt n) {
+    ByteInt v = n;
+    ByteInt d = 0;
+    //! keeps d == i
+    for (int i = 0; i < 40; i += 1) {
+        if (v < 1) { return d; }
+        v = v >>> 1;
+        d += 1;
+    }
+    return d;
+}
+
+// a times b, both parts of 1.
+//! needs 0 <= a, a <= 2147483648, 0 <= b, b <= 2147483648
+//! gives 0 <= result, result <= 4294967296
+ByteInt opus_part(ByteInt a, ByteInt b) { return (a * b) >>> 30; }
+
+// The sine of a part of a quarter turn.
+//! gives 0 <= result, result <= 1073741824
+export ByteInt opus_sine(ByteInt part) {
+    ByteInt p = opus_between(0, 1073741824, part);
+    Tainted bool far = p > 536870912;               // nearer the quarter turn: the cosine of the rest
+    if (far) { p = 1073741824 - p; }
+    ByteInt x = (p * 1686629713) >>> 30;            // half of pi
+    ByteInt square = opus_between(0, 1073741824, opus_part(x, x));
+    ByteInt v = 1073741824;
+    // 1 - x^2/a (1 - x^2/b (1 - ...)), from the inside out.
+    //! keeps 0 <= v, v <= 1073741824
+    for (int k = 6; k >= 1; k -= 1) {
+        ByteInt under = 2 * k * (2 * k + 1);
+        if (far) { under = 2 * k * (2 * k - 1); }
+        v = opus_between(0, 1073741824, 1073741824 - opus_part(square, v) / opus_between(1, 200, under));
+    }
+    if (!far) { v = opus_part(x, v); }
+    return opus_between(0, 1073741824, v);
+}
+
+// The cosine of n parts of a turn that has `whole` of them, from -1 to 1.
+//! needs 1 <= whole, whole <= 65536
+//! gives 0 - 1073741824 <= result, result <= 1073741824
+export ByteInt opus_cosine(int n, int whole) {
+    ByteInt at = opus_between(0, 65535, n % whole) * 4294967296 / whole;
+    ByteInt rest = at & 1073741823;
+    ByteInt quarter = (at >>> 30) & 3;
+    if (quarter == 0) { return opus_sine(1073741824 - rest); }
+    if (quarter == 1) { return -opus_sine(rest); }
+    if (quarter == 2) { return -opus_sine(1073741824 - rest); }
+    return opus_sine(rest);
+}
+
+// Two to the power of a part of 1, from 1 to 2.
+//! gives 1073741824 <= result, result <= 2147483648
+export ByteInt opus_power(ByteInt part) {
+    ByteInt x = opus_between(0, 1073741824, opus_part(opus_between(0, 1073741824, part), 744261118));    // the logarithm of 2
+    ByteInt v = 1073741824;
+    //! keeps 1073741824 <= v, v <= 2147483648
+    for (int k = 11; k >= 1; k -= 1) { v = opus_between(1073741824, 2147483648, 1073741824 + opus_part(x, v) / k); }
+    return v;
+}
+
+// ---- tables ---------------------------------------------------------------------------
+
+// Where each band of tones begins, in steps of 200 Hz, and where the last one ends.
+List<int> opus_edges() {
+    List<int> t = new List<int>();
+    opus_add(t, "0 1 2 3 4 5 6 7 8 10 12 14 16 20 24 28 34 40 48 60 78 100");
+    return t;
+}
+
+// How many eighths of a bit the width of each band is worth (its logarithm).
+List<int> opus_widths() {
+    List<int> t = new List<int>();
+    opus_add(t, "0 0 0 0 0 0 0 0 8 8 8 8 16 16 16 21 21 24 29 34 36");
+    return t;
+}
+
+// Eleven ways to share the bits out, a row of 21 bands each, in 1/32 of a bit a tone.
+List<int> opus_shares() {
+    List<int> t = new List<int>();
+    opus_add(t, "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 90 80 75 69 63 56 49 40 34 29 20 18 10 0 0 0 0 0 0 0 0 110 100 90 84");
+    opus_add(t, "78 71 65 58 51 45 39 32 26 20 12 0 0 0 0 0 0 118 110 103 93 86 80 75 70 65 59 53 47 40 31 23 15 4 0 0 0 0 126");
+    opus_add(t, "119 112 104 95 89 83 78 72 66 60 54 47 39 32 25 17 12 1 0 0 134 127 120 114 103 97 91 85 78 72 66 60 54 47 41");
+    opus_add(t, "35 29 23 16 10 1 144 137 130 124 113 107 101 95 88 82 76 70 64 57 51 45 39 33 26 15 1 152 145 138 132 123 117");
+    opus_add(t, "111 105 98 92 86 80 74 67 61 55 49 43 36 20 1 162 155 148 142 133 127 121 115 108 102 96 90 84 77 71 65 59 53");
+    opus_add(t, "46 30 1 172 165 158 152 143 137 131 125 118 112 106 100 94 87 81 75 69 63 56 45 20 200 200 200 200 200 200 200");
+    opus_add(t, "200 198 193 188 183 178 173 168 163 158 153 148 129 104");
+    return t;
+}
+
+// Where the list of costs begins for each band, 21 for each length of block from half of the shortest up. 999 for none.
+List<int> opus_cost_places() {
+    List<int> t = new List<int>();
+    opus_add(t, "999 999 999 999 999 999 999 999 0 0 0 0 41 41 41 82 82 123 164 200 222 0 0 0 0 0 0 0 0 41 41 41 41 123 123 123");
+    opus_add(t, "164 164 240 266 283 295 41 41 41 41 41 41 41 41 123 123 123 123 240 240 240 266 266 305 318 328 336 123 123");
+    opus_add(t, "123 123 123 123 123 123 240 240 240 240 305 305 305 318 318 343 351 358 364 240 240 240 240 240 240 240 240");
+    opus_add(t, "305 305 305 305 343 343 343 351 351 370 376 382 387");
+    return t;
+}
+
+// The costs: how many entries there are, and what each number of pulses takes in eighths of a bit, less one.
+List<int> opus_costs() {
+    List<int> t = new List<int>();
+    opus_add(t, "40 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 40 15 23 28 31 34 36 38 39");
+    opus_add(t, "41 42 43 44 45 46 47 47 49 50 51 52 53 54 55 55 57 58 59 60 61 62 63 63 65 66 67 68 69 70 71 71 40 20 33 41 48");
+    opus_add(t, "53 57 61 64 66 69 71 73 75 76 78 80 82 85 87 89 91 92 94 96 98 101 103 105 107 108 110 112 114 117 119 121 123");
+    opus_add(t, "124 126 128 40 23 39 51 60 67 73 79 83 87 91 94 97 100 102 105 107 111 115 118 121 124 126 129 131 135 139 142");
+    opus_add(t, "145 148 150 153 155 159 163 166 169 172 174 177 179 35 28 49 65 78 89 99 107 114 120 126 132 136 141 145 149");
+    opus_add(t, "153 159 165 171 176 180 185 189 192 199 205 211 216 220 225 229 232 239 245 251 21 33 58 79 97 112 125 137 148");
+    opus_add(t, "157 166 174 182 189 195 201 207 217 227 235 243 251 17 35 63 86 106 123 139 152 165 177 187 197 206 214 222");
+    opus_add(t, "230 237 250 25 31 55 75 91 105 117 128 138 146 154 161 168 174 180 185 190 200 208 215 222 229 235 240 245 255");
+    opus_add(t, "16 36 65 89 110 128 144 159 173 185 196 207 217 226 234 242 250 11 41 74 103 128 151 172 191 209 225 241 255 9");
+    opus_add(t, "43 79 110 138 163 186 207 227 246 12 39 71 99 123 144 164 182 198 214 228 241 253 9 44 81 113 142 168 192 214");
+    opus_add(t, "235 255 7 49 90 127 160 191 220 247 6 51 95 134 170 203 234 7 47 87 123 155 184 212 237 6 52 97 137 174 208");
+    opus_add(t, "240 5 57 106 151 192 231 5 59 111 158 202 243 5 55 103 147 187 224 5 60 113 161 206 248 4 65 122 175 224 4 67");
+    opus_add(t, "127 182 234");
+    return t;
+}
+
+// The most bits each band can use, 21 for each length of frame with one channel and then with two.
+List<int> opus_most() {
+    List<int> t = new List<int>();
+    opus_add(t, "224 224 224 224 224 224 224 224 160 160 160 160 185 185 185 178 178 168 134 61 37 224 224 224 224 224 224 224");
+    opus_add(t, "224 240 240 240 240 207 207 207 198 198 183 144 66 40 160 160 160 160 160 160 160 160 185 185 185 185 193 193");
+    opus_add(t, "193 183 183 172 138 64 38 240 240 240 240 240 240 240 240 207 207 207 207 204 204 204 193 193 180 143 66 40");
+    opus_add(t, "185 185 185 185 185 185 185 185 193 193 193 193 193 193 193 183 183 172 138 65 39 207 207 207 207 207 207 207");
+    opus_add(t, "207 204 204 204 204 201 201 201 188 188 176 141 66 40 193 193 193 193 193 193 193 193 193 193 193 193 194 194");
+    opus_add(t, "194 184 184 173 139 65 39 204 204 204 204 204 204 204 204 201 201 201 201 198 198 198 187 187 175 140 66 40");
+    return t;
+}
+
+// The chances of each step in loudness: for each length of frame, guessed from the last frame and then not, two numbers a band.
+List<int> opus_level_chances() {
+    List<int> t = new List<int>();
+    opus_add(t, "72 127 65 129 66 128 65 128 64 128 62 128 64 128 64 128 92 78 92 79 92 78 90 79 116 41 115 40 114 40 132 26");
+    opus_add(t, "132 26 145 17 161 12 176 10 177 11 24 179 48 138 54 135 54 132 53 134 56 133 55 132 55 132 61 114 70 96 74 88");
+    opus_add(t, "75 88 87 74 89 66 91 67 100 59 108 50 120 40 122 37 97 43 78 50 83 78 84 81 88 75 86 74 87 71 90 73 93 74 93");
+    opus_add(t, "74 109 40 114 36 117 34 117 34 143 17 145 18 146 19 162 12 165 10 178 7 189 6 190 8 177 9 23 178 54 115 63 102");
+    opus_add(t, "66 98 69 99 74 89 71 91 73 91 78 89 86 80 92 66 93 64 102 59 103 60 104 60 117 52 123 44 138 35 133 31 97 38");
+    opus_add(t, "77 45 61 90 93 60 105 42 107 41 110 45 116 38 113 38 112 38 124 26 132 27 136 19 140 20 155 14 159 16 158 18");
+    opus_add(t, "170 13 177 10 187 8 192 6 175 9 159 10 21 178 59 110 71 86 75 85 84 83 91 66 88 73 87 72 92 75 98 72 105 58");
+    opus_add(t, "107 54 115 52 114 55 112 56 129 51 132 40 150 33 140 29 98 35 77 42 42 121 96 66 108 43 111 40 117 44 123 32");
+    opus_add(t, "120 36 119 33 127 33 134 34 139 21 147 23 152 20 158 25 154 26 166 21 173 16 184 13 184 10 150 13 139 15 22");
+    opus_add(t, "178 63 114 74 82 84 83 92 82 103 62 96 72 96 67 101 73 107 72 113 55 118 52 125 52 118 52 117 55 135 49 137 39");
+    opus_add(t, "157 32 145 29 97 33 77 40");
+    return t;
+}
+
+// How loud each band usually is, in 1/16 of a doubling.
+List<int> opus_usual() {
+    List<int> t = new List<int>();
+    opus_add(t, "103 100 92 85 81 77 72 70 78 75 73 71 78 74 69 72 70 74 76 71 60");
+    return t;
+}
+
+// Short tables, one after another. The names say where each begins.
+export const int OPUS_KEEPS = 0;                // how much of the last frame's loudness counts, for each length
+export const int OPUS_LOSES = 4;                // how much of the band below's
+export const int OPUS_THREE = 8;                // the chances of three answers, 2 to 1 to 1
+export const int OPUS_TAPS = 11;                // the last filter's three shapes
+export const int OPUS_MEANS = 20;               // what a change of a band's blocks means
+export const int OPUS_SPREADS = 52;
+export const int OPUS_TILTS = 56;
+export const int OPUS_FINENESS = 67;            // two to the power of 0 to 7 eighths
+export const int OPUS_KEPT = 75;                // bits kept for saying how many bands share one shape
+export const int OPUS_ROWS = 99;                // the order of blocks, for 2, 4, 8 and 16
+
+List<int> opus_few() {
+    List<int> t = new List<int>();
+    opus_add(t, "29440 26112 21248 16384");
+    opus_add(t, "30147 22282 12124 6554");
+    opus_add(t, "2 1 0");
+    opus_add(t, "10048 7112 4248 15200 8784 0 26208 3280 0");
+    // For each length two rows of four, plain and then short; each entry is 3 more than it means.
+    opus_add(t, "3 2 3 2 3 2 3 2 3 2 3 1 4 3 4 2 3 1 3 0 5 3 4 2 3 1 3 0 6 3 4 2");
+    opus_add(t, "25 23 2 0");
+    opus_add(t, "126 124 119 109 87 41 19 9 4 2 0");
+    opus_add(t, "16384 17866 19483 21247 23170 25267 27554 30048");
+    opus_add(t, "0 8 13 16 19 21 23 24 26 27 28 29 30 31 32 32 33 34 34 35 36 36 37 37");
+    opus_add(t, "1 0");
+    opus_add(t, "3 0 2 1");
+    opus_add(t, "7 0 4 3 6 1 5 2");
+    opus_add(t, "15 0 8 7 12 3 11 4 14 1 9 6 13 2 10 5");
+    return t;
+}
+
+export struct OpusTables {
+    List<int> edges;
+    List<int> widths;
+    List<int> shares;
+    List<int> cost_places;
+    List<int> costs;
+    List<int> most;
+    List<int> level_chances;
+    List<int> usual;
+    List<int> few;
+}
+
+export OpusTables opus_tables() {
+    return new OpusTables{
+        edges: opus_edges(), widths: opus_widths(), shares: opus_shares(), cost_places: opus_cost_places(), costs: opus_costs(),
+        most: opus_most(), level_chances: opus_level_chances(), usual: opus_usual(), few: opus_few()
+    };
+}
+
+// ---- tests ----------------------------------------------------------------------------
+
+test "Opus: roots, sines and powers of two are as near as they have to be" {
+    assert(opus_root(0) == 0);
+    assert(opus_root(15) == 3);
+    assert(opus_root(16) == 4);
+    assert(opus_root(1152921504606846976) == 1073741824);
+    assert(opus_digits(0) == 0 && opus_digits(1) == 1 && opus_digits(255) == 8 && opus_digits(256) == 9);
+    // The sine of 30 degrees is a half; two to the half squared is 2.
+    ByteInt half = opus_sine(357913941);
+    assert(half > 536870800 && half < 536871000);
+    assert(opus_sine(1073741824) == 1073741824 && opus_sine(0) == 0);
+    ByteInt two = opus_power(536870912);
+    ByteInt squared = (two * two) >> 30;
+    assert(squared > 2147483500 && squared < 2147483800);
+    assert(opus_cosine(1, 3) < -536870800 && opus_cosine(1, 3) > -536871000);
+}

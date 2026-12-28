@@ -1,0 +1,227 @@
+// Halyard: how AV1 spells what is not in its headers (the published specification, sections 8.2 and 8.3).
+//
+// A tile is one long number, from which answers are read that can each be one of up to sixteen things. The
+// chances of each kind of answer are a run of numbers, and they move towards what is found as the tile is
+// read. Past the end there are only zeros, so there is always a next answer.
+//
+// A run of chances for n things is n + 1 numbers of two bytes: for each thing, how much of 32768 is left for
+// the things after it, which is 0 for the last, and then how often the run was used, up to 32.
+
+import "video.cap";
+import "av1_tables.cap";
+
+// `value` holds what is read and not used, with every bit turned over: 15 bits and then `count` more.
+//! always 0 <= at, at <= 2147483648, 0 <= end, end <= 1073741824, 0 <= value, value <= 9223372036854775807
+//! always 32768 <= range, range <= 65535, 0 <= count, count <= 47, 0 <= missing, missing <= 1073741832
+export struct Av1Bits {
+    Bytes data;
+    ByteBuffer chances;     // the runs in use
+    ByteInt at;
+    ByteInt end;
+    ByteInt value;
+    ByteInt range;
+    ByteInt count;
+    ByteInt missing;        // how many bits were made up, because the data had ended
+    Tainted bool steady;    // the chances stay as they are
+}
+
+// A reader with nothing to read yet.
+export Av1Bits av1_bits() {
+    return new Av1Bits{data: bytes(""), chances: video_room(AV1_CHANCES * 2, 0), at: 0, end: 0, value: 0, range: 32768, count: 0, missing: 0, steady: false};
+}
+
+//! gives b.count >= 40
+void av1_fill(Av1Bits b) {
+    //! falls 48 - b.count
+    while (b.count < 40) {
+        ByteInt c = 0;
+        if (b.at < b.end && b.at < b.data.len()) { c = b.data.at(b.at); b.at += 1; } else if (b.missing < 1073741824) { b.missing += 8; }
+        b.value = ((b.value & 0x7FFFFFFFFFFFFF) << 8) | (255 - c);
+        b.count += 8;
+    }
+}
+
+// Begins the part of the data from `at` to `end`.
+//! needs 0 <= at, at <= 1073741824, 0 <= end, end <= 1073741824
+export void av1_bits_begin(Av1Bits b, Bytes data, ByteInt at, ByteInt end) {
+    b.data = data;
+    b.at = at;
+    b.end = end;
+    b.value = 0;
+    b.range = 32768;
+    b.count = 0;
+    b.missing = 0;
+    av1_fill(b);
+    b.count -= 15;                                  // the first 15 bits are the value itself
+}
+
+// Whether the answers came from real data, but for the little that a tile may leave out at its end.
+export Tainted bool av1_bits_good(Av1Bits b) { return b.missing <= b.count + 14; }
+
+// The range is `high` less `low` from now on, and at least 32768 again.
+//! needs 0 <= low, low < high, high <= 65535, b.count >= 16
+void av1_take(Av1Bits b, ByteInt low, ByteInt high) {
+    b.value = (b.value - (low << b.count)) & 0x7FFFFFFFFFFFFFFF;
+    ByteInt range = high - low;
+    ByteInt shift = 0;
+    if (range < 256) { range = range << 8; shift = 8; }
+    if (range < 4096) { range = range << 4; shift += 4; }
+    if (range < 16384) { range = range << 2; shift += 2; }
+    if (range < 32768) { range = range << 1; shift += 1; }
+    b.range = range;
+    b.count -= shift;
+}
+
+// The next answer, one of n things, whose chances begin with number `at`.
+//! needs 0 <= at, at <= 65535, 2 <= n, n <= 16
+//! gives 0 <= result, result < n
+export ByteInt av1_symbol(Av1Bits b, ByteInt at, int n) {
+    if (b.count < 16) { av1_fill(b); }
+    ByteBuffer t = b.chances;
+    if (at < 0 || at + n >= t.len() / 2) { return 0; }
+    ByteInt part = b.range >>> 8;
+    ByteInt high = b.range;
+    ByteInt low = high;
+    ByteInt now = b.value >>> b.count;
+    Tainted bool more = true;
+    ByteInt answer = 0;
+    //! keeps 0 <= answer, answer < n, 0 <= low, low <= 1048576, 0 <= high, high <= 1048576
+    for (int i = 0; i < n && more; i += 1) {
+        ByteInt p = (at + i) * 2;
+        high = low;
+        low = ((part * (((t.at(p) << 8) | t.at(p + 1)) >>> 6)) >>> 1) + 4 * (n - 1 - i);
+        if (now >= low) { more = false; answer = i; }
+    }
+    if (low >= high || high > 65535) { low = 0; high = b.range; }      // never so for chances that go down
+    av1_take(b, low, high);
+    if (!b.steady) { av1_learn(t, at, n, answer); }
+    return answer;
+}
+
+// Moves a run of chances towards the answer that was found.
+//! needs 0 <= at, at <= 65535, 2 <= n, n <= 16
+void av1_learn(ByteBuffer t, ByteInt at, int n, ByteInt answer) {
+    ByteInt used = video_wide(t, at + n);
+    ByteInt rate = 4;
+    if (n > 3) { rate = 5; }
+    if (used > 15) { rate += 1; }
+    if (used > 31) { rate += 1; } else { video_set_wide(t, at + n, used + 1); }
+    for (int i = 0; i < n - 1; i += 1) {
+        ByteInt v = video_wide(t, at + i);
+        if (i < answer) { v += (32768 - v) >> rate; } else { v -= v >> rate; }
+        video_set_wide(t, at + i, v);
+    }
+}
+
+// Where the range is split for a chance of v in 32768. It is always inside the range.
+//! needs 32768 <= range, range <= 65535, 0 <= v, v <= 65535
+//! gives 4 <= result, result < range
+ByteInt av1_split(ByteInt range, ByteInt v) {
+    ByteInt low = (((range >>> 8) * (v >>> 6)) >>> 1) + 4;
+    if (low >= range) { return range - 1; }
+    return low;
+}
+
+// The same for yes or no.
+//! needs 0 <= at, at <= 65535
+//! gives 0 <= result, result <= 1
+export ByteInt av1_answer(Av1Bits b, ByteInt at) {
+    if (b.count < 16) { av1_fill(b); }
+    ByteBuffer t = b.chances;
+    ByteInt v = video_wide(t, at);
+    ByteInt low = av1_split(b.range, v);
+    ByteInt answer = 0;
+    if ((b.value >>> b.count) >= low) { av1_take(b, low, b.range); } else { av1_take(b, 0, low); answer = 1; }
+    if (b.steady) { return answer; }
+    ByteInt used = video_wide(t, at + 2);
+    ByteInt rate = 4;
+    if (used > 15) { rate = 5; }
+    if (used > 31) { rate = 6; } else { video_set_wide(t, at + 2, used + 1); }
+    if (answer == 1) { v += (32768 - v) >> rate; } else { v -= v >> rate; }
+    video_set_wide(t, at, v);
+    return answer;
+}
+
+// Yes or no, where v of 32768 is the chance of yes, and nothing is learnt.
+//! needs 0 <= v, v <= 32768
+//! gives 0 <= result, result <= 1
+export ByteInt av1_once(Av1Bits b, ByteInt v) {
+    if (b.count < 16) { av1_fill(b); }
+    ByteInt low = av1_split(b.range, v);
+    if ((b.value >>> b.count) >= low) { av1_take(b, low, b.range); return 0; }
+    av1_take(b, 0, low);
+    return 1;
+}
+
+// Yes or no, each as likely.
+//! gives 0 <= result, result <= 1
+export ByteInt av1_even(Av1Bits b) {
+    if (b.count < 16) { av1_fill(b); }
+    ByteInt low = ((b.range >>> 8) * 128) + 4;
+    if ((b.value >>> b.count) >= low) { av1_take(b, low, b.range); return 0; }
+    av1_take(b, 0, low);
+    return 1;
+}
+
+// A number of n bits, each as likely 0 as 1.
+//! needs 0 <= n, n <= 16
+//! gives 0 <= result, result <= 65535
+export ByteInt av1_literal(Av1Bits b, ByteInt n) {
+    ByteInt v = 0;
+    //! keeps 0 <= v, v <= 65535
+    for (int i = 0; i < 16; i += 1) { if (i < n) { v = ((v * 2) & 65535) | av1_even(b); } }
+    return v;
+}
+
+// A number from 0 to n - 1, in as few bits as it takes.
+//! needs n <= 65535
+//! gives 0 <= result, result <= 65535
+export ByteInt av1_even_below(Av1Bits b, ByteInt n) {
+    if (n < 2) { return 0; }
+    ByteInt w = 0;
+    //! keeps 0 <= w, w <= i
+    for (int i = 0; i < 16; i += 1) { if (n >= (1 << i)) { w = i + 1; } }
+    ByteInt m = (1 << w) - n;
+    ByteInt v = av1_literal(b, video_between(0, 16, w - 1));
+    if (v >= m) { v = v * 2 - m + av1_even(b); }
+    if (v < 0 || v >= n) { return 0; }
+    return v;
+}
+
+// ---- keeping chances ------------------------------------------------------------------
+
+// Copies all the runs. Set `to` of one buffer from set `from` of another.
+//! needs 0 <= to, to <= 64, 0 <= which, which <= 64
+export void av1_copy_chances(ByteBuffer out, ByteInt to, ByteBuffer from, ByteInt which) {
+    ByteInt a = to * AV1_CHANCES * 2;
+    ByteInt b = which * AV1_CHANCES * 2;
+    if (a < 0 || b < 0 || a + AV1_CHANCES * 2 > out.len() || b + AV1_CHANCES * 2 > from.len()) { return; }
+    for (int i = 0; i < AV1_CHANCES * 2; i += 1) { out.set(a + i, from.at(b + i)); }
+}
+
+// Forgets how often each run was used.
+export void av1_start_counts(ByteBuffer t, ByteBuffer small) {
+    ByteInt at = 0;
+    //! keeps 0 <= at, at <= s * 16711425
+    for (int s = 0; s < AV1_SHAPES; s += 1) {
+        ByteInt n = video_at(small, AV1_SHAPE + s * 3) * 256 + video_at(small, AV1_SHAPE + s * 3 + 1);
+        ByteInt stride = video_at(small, AV1_SHAPE + s * 3 + 2);
+        //! keeps 0 <= at, at <= s * 16711425 + i * 255
+        for (ByteInt i = 0; i < n; i += 1) {
+            at += stride;
+            video_set_wide(t, at - 1, 0);
+        }
+    }
+}
+
+// The runs a film begins with. Those for coefficients depend on how large the steps are.
+//! needs 0 <= step, step <= 255
+export void av1_first_runs(ByteBuffer t, ByteBuffer first, ByteInt step) {
+    ByteInt group = 0;
+    if (step > 20) { group = 1; }
+    if (step > 60) { group = 2; }
+    if (step > 120) { group = 3; }
+    for (int i = 0; i < AV1_C_REST * 2; i += 1) { video_set(t, i, video_at(first, i)); }
+    ByteInt from = (AV1_C_REST + group * (AV1_CHANCES - AV1_C_REST)) * 2;
+    for (int i = 0; i < (AV1_CHANCES - AV1_C_REST) * 2; i += 1) { video_set(t, AV1_C_REST * 2 + i, video_at(first, from + i)); }
+}

@@ -1,0 +1,883 @@
+// Halyard: reads how an AV1 block is guessed (the published specification, sections 5.11 and 8.3.2).
+//
+// Each answer has a run of chances that depends on what the blocks above and to the left were. What is read
+// goes into the state (av1_state.cap); nothing is drawn here.
+
+import "pack.cap";
+import "video.cap";
+import "av1_tables.cap";
+import "av1_bits.cap";
+import "av1_head.cap";
+import "av1_state.cap";
+import "deep.cap";
+import "av1_motion.cap";
+
+// ---- segments, steps and smoothing ----------------------------------------------------
+
+// The lowest segment the map before had where the block is.
+//! gives 0 <= result, result <= 7
+ByteInt av1_old_segment(Av1 t) {
+    if (t.before < 0) { return 0; }
+    ByteInt least = 7;
+    ByteInt from = t.before * t.cells;
+    //! keeps 0 <= least, least <= 7
+    for (int i = 0; i < 32 && i < t.h4; i += 1) {
+        //! keeps 0 <= least, least <= 7
+        for (int j = 0; j < 32 && j < t.w4; j += 1) {
+            if (t.row + i < t.rows && t.col + j < t.cols) {
+                ByteInt v = video_at(t.segments, from + (t.row + i) * t.cols + t.col + j);
+                if (v < least) { least = v; }
+            }
+        }
+    }
+    return least;
+}
+
+void av1_read_segment(Av1 t) {
+    ByteInt corner = -1;
+    ByteInt above = -1;
+    ByteInt beside = -1;
+    if (t.up == 1 && t.left == 1) { corner = av1_rec(t, av1_record(t, t.row - 1, t.col - 1), AV1_R_SEGMENT); }
+    if (t.up == 1) { above = av1_rec(t, t.over, AV1_R_SEGMENT); }
+    if (t.left == 1) { beside = av1_rec(t, t.beside, AV1_R_SEGMENT); }
+    ByteInt guess = beside;
+    if (above < 0) { if (beside < 0) { guess = 0; } } else if (beside < 0 || corner == above) { guess = above; }
+    if (t.skip == 1) { t.segment = guess & 7; return; }
+    ByteInt about = 0;
+    if (corner >= 0) {
+        if (corner == above && corner == beside) { about = 2; } else if (corner == above || corner == beside || above == beside) { about = 1; }
+    }
+    ByteInt v = av1_symbol(t.b, AV1_C_SEGMENT_ID + about * 9, 8);
+    ByteInt last = video_between(0, 7, t.x.h[AV1_H_SEGMENT_LAST]);
+    t.segment = video_between(0, 7, video_less(av1_untwist(v, guess, last + 1), last));
+}
+
+// The number meant by v, where small ones are close to `guess`, of `n` there are.
+//! needs 0 <= v, v <= 7, 0 <= guess, guess <= 255, 1 <= n, n <= 8
+//! gives -600 <= result, result <= 600
+ByteInt av1_untwist(ByteInt v, ByteInt guess, ByteInt n) {
+    if (guess == 0) { return v; }
+    if (guess >= n - 1) { return n - v - 1; }
+    ByteInt near = 2 * guess;
+    if (near >= n) { near = 2 * (n - guess - 1); }
+    if (v <= near) {
+        if ((v & 1) == 1) { return guess + ((v + 1) >> 1); }
+        return guess - (v >> 1);
+    }
+    if (2 * guess < n) { return v; }
+    return n - v - 1;
+}
+
+//! needs 0 <= same, same <= 1
+void av1_note_guess(Av1 t, ByteInt same) {
+    video_fill(t.above_guess, t.col, t.w4, 0);
+    video_fill(t.left_guess, t.row & 31, t.h4, 0);
+    if (same == 1) {
+        video_fill(t.above_guess, t.col, t.w4, 1);
+        video_fill(t.left_guess, t.row & 31, t.h4, 1);
+    }
+}
+
+// The segment of a block in a frame made from others, before it is told whether anything is added, and after.
+void av1_moving_segment(Av1 t, Tainted bool early) {
+    if (t.x.h[AV1_H_SEGMENTS] == 0) { t.segment = 0; return; }
+    ByteInt old = av1_old_segment(t);
+    if (t.x.h[AV1_H_SEGMENT_MAP] == 0) { t.segment = old; return; }
+    if (early && t.x.h[AV1_H_SEGMENT_EARLY] == 0) { t.segment = 0; return; }
+    if (!early && t.skip == 1) {
+        av1_note_guess(t, 0);
+        av1_read_segment(t);
+        return;
+    }
+    if (t.x.h[AV1_H_SEGMENT_TIME] == 1) {
+        ByteInt about = (video_at(t.left_guess, t.row & 31) & 1) + (video_at(t.above_guess, t.col) & 1);
+        ByteInt same = av1_answer(t.b, AV1_C_SEGMENT_ID_PREDICTED + about * 3);
+        if (same == 1) { t.segment = old; } else { av1_read_segment(t); }
+        av1_note_guess(t, same);
+    } else {
+        av1_read_segment(t);
+    }
+}
+
+Tainted bool av1_has(Av1 t, int thing) { return av1_segment_has(t.x, t.segment, thing); }
+
+void av1_read_skip(Av1 t) {
+    if (t.x.h[AV1_H_SEGMENT_EARLY] == 1 && av1_has(t, 6)) { t.skip = 1; return; }
+    ByteInt about = (av1_rec(t, t.over, AV1_R_SKIP) & 1) + (av1_rec(t, t.beside, AV1_R_SKIP) & 1);
+    t.skip = av1_answer(t.b, AV1_C_SKIP + about * 3);
+}
+
+void av1_read_skip_pair(Av1 t) {
+    t.skip_pair = 0;
+    if (t.x.h[AV1_H_SKIP_PAIR] == 0 || t.w4 < 2 || t.h4 < 2 || av1_has(t, 5) || av1_has(t, 6) || av1_has(t, 7)) { return; }
+    ByteInt about = (av1_rec(t, t.over, AV1_R_SKIP_PAIR) & 1) + (av1_rec(t, t.beside, AV1_R_SKIP_PAIR) & 1);
+    t.skip_pair = av1_answer(t.b, AV1_C_SKIP_MODE + about * 3);
+}
+
+// How this square of 64 by 64 is mended, told by its first block that adds anything.
+void av1_read_cdef(Av1 t) {
+    if (t.skip == 1 || t.x.h[AV1_H_CDEF_ON] == 0) { return; }
+    ByteInt row = t.row >>> 4;
+    ByteInt col = t.col >>> 4;
+    if (video_at(t.cdef, row * AV1_CDEF_ROW + col) != 255) { return; }
+    ByteInt v = av1_literal(t.b, video_between(0, 3, t.x.h[AV1_H_CDEF_BITS]));
+    video_set(t.cdef, row * AV1_CDEF_ROW + col, v);
+    if (t.w4 > 16) { video_set(t.cdef, row * AV1_CDEF_ROW + col + 1, v); }
+    if (t.h4 > 16) { video_set(t.cdef, (row + 1) * AV1_CDEF_ROW + col, v); }
+    if (t.w4 > 16 && t.h4 > 16) { video_set(t.cdef, (row + 1) * AV1_CDEF_ROW + col + 1, v); }
+}
+
+// A change: a small number told by chances, or a larger one.
+//! needs 0 <= at, at <= 7885
+//! gives -65536 <= result, result <= 65536
+ByteInt av1_read_change(Av1 t, int at) {
+    ByteInt v = av1_symbol(t.b, at, 4);
+    if (v == 3) {
+        ByteInt n = (av1_literal(t.b, 3) & 7) + 1;
+        v = av1_literal(t.b, n) + (1 << n) + 1;
+    }
+    if (v == 0) { return 0; }
+    if (av1_even(t.b) == 1) { return video_between(-65536, 65536, -v); }
+    return video_between(-65536, 65536, v);
+}
+
+// Changes to the step and to the smoothing, told once in a large square.
+void av1_read_changes(Av1 t) {
+    if (t.deltas == 0) { return; }
+    t.deltas = 0;
+    if (t.w4 == t.large && t.h4 == t.large && t.skip == 1) { return; }
+    ByteInt change = av1_read_change(t, AV1_C_DELTA_Q);
+    if (change != 0) { t.step = video_between(1, 255, t.step + change * (1 << video_between(0, 3, t.x.h[AV1_H_STEP_SHIFT]))); }
+    if (t.x.h[AV1_H_SOFT_VARIES] == 0) { return; }
+    int n = 1;
+    if (t.x.h[AV1_H_SOFT_MANY] == 1) { if (t.planes > 1) { n = 4; } else { n = 2; } }
+    for (int i = 0; i < 4 && i < n; i += 1) {
+        int at = AV1_C_DELTA_LF;
+        if (t.x.h[AV1_H_SOFT_MANY] == 1) { at = AV1_C_DELTA_LF + 5 + i * 5; }
+        change = av1_read_change(t, at);
+        t.soft[i] = video_between(-63, 63, t.soft[i] + change * (1 << video_between(0, 3, t.x.h[AV1_H_SOFT_SHIFT])));
+    }
+}
+
+// ---- guessing from beside -------------------------------------------------------------
+
+//! needs 1 <= mode, mode <= 8
+//! gives -3 <= result, result <= 3
+ByteInt av1_read_angle(Av1 t, ByteInt mode) { return av1_symbol(t.b, AV1_C_ANGLE_DELTA + (mode - 1) * 8, 7) - 3; }
+
+// How the block is guessed from the samples beside it. `at` is where the chances for brightness begin.
+//! needs 0 <= at, at <= 60000
+void av1_beside(Av1 t, ByteInt at) {
+    t.one = 0;
+    t.two = -1;
+    t.motion_one = 0;
+    t.motion_two = 0;
+    t.mode = av1_symbol(t.b, at, 13);
+    t.angle = 0;
+    t.angle_uv = 0;
+    t.mode_uv = 0;
+    t.flat_u = 0;
+    t.flat_v = 0;
+    Tainted bool turns = t.size >= 3;
+    if (turns && t.mode >= 1 && t.mode <= 8) { t.angle = av1_read_angle(t, t.mode); }
+    if (t.colour == 1) {
+        Tainted bool flat = t.w4 <= 8 && t.h4 <= 8;
+        if (t.lossless == 1) { flat = t.w4 <= 2 && t.h4 <= 2; }
+        if (flat) { t.mode_uv = av1_symbol(t.b, AV1_C_UV_MODE_CFL_ALLOWED + t.mode * 15, 14); } else { t.mode_uv = av1_symbol(t.b, AV1_C_UV_MODE_CFL_NOT_ALLOWED + t.mode * 14, 13); }
+        if (t.mode_uv == 13) { av1_read_flat(t); }
+        if (turns && t.mode_uv >= 1 && t.mode_uv <= 8) { t.angle_uv = av1_read_angle(t, t.mode_uv); }
+    }
+    if (turns && t.w4 <= 16 && t.h4 <= 16 && t.x.h[AV1_H_SCREEN] == 1) { av1_read_palettes(t); }
+    t.fill = -1;
+    if (t.x.q[AV1_Q_FILTER_INTRA] == 1 && t.mode == 0 && t.colours == 0 && t.w4 <= 8 && t.h4 <= 8) {
+        if (av1_answer(t.b, AV1_C_FILTER_INTRA + t.size * 3) == 1) { t.fill = av1_symbol(t.b, AV1_C_FILTER_INTRA_MODE, 5); }
+    }
+}
+
+// How much of the brightness goes to each of the colours.
+void av1_read_flat(Av1 t) {
+    ByteInt signs = av1_symbol(t.b, AV1_C_CFL_SIGN, 8) + 1;
+    ByteInt u = signs / 3;
+    ByteInt v = signs % 3;
+    if (u > 0) {
+        t.flat_u = av1_symbol(t.b, AV1_C_CFL_ALPHA + ((u - 1) * 3 + v) * 17, 16) + 1;
+        if (u == 1) { t.flat_u = -t.flat_u; }
+    }
+    if (v > 0) {
+        t.flat_v = av1_symbol(t.b, AV1_C_CFL_ALPHA + ((v - 1) * 3 + u) * 17, 16) + 1;
+        if (v == 1) { t.flat_v = -t.flat_v; }
+    }
+}
+
+// ---- palettes -------------------------------------------------------------------------
+
+// Colour i of a palette near by.
+//! needs 0 <= record, record <= 4294967295, 0 <= plane, plane <= 1
+//! gives 0 <= result, result <= 1023
+ByteInt av1_near_colour(Av1 t, ByteInt record, int plane, ByteInt i) {
+    //! keeps 0 <= k, k <= 8
+    for (int k = 0; k < 8; k += 1) { if (i == k) { return av1_rec_colour(t, record, plane * 8 + k); } }
+    return 0;
+}
+
+// Puts the colours of the palettes above and to the left in order, each once. Gives how many.
+//! needs 0 <= plane, plane <= 1
+//! gives 0 <= result, result <= 16
+ByteInt av1_near_colours(Av1 t, int plane) {
+    ByteInt over = 0;
+    if ((t.row & 15) > 0) { over = video_at_most(av1_rec(t, t.over, AV1_R_COLOURS + plane), 8); }
+    ByteInt beside = video_at_most(av1_rec(t, t.beside, AV1_R_COLOURS + plane), 8);
+    ByteInt i = 0;
+    ByteInt j = 0;
+    ByteInt n = 0;
+    ByteInt last = -1;
+    //! keeps 0 <= n, n <= turn, 0 <= i, i <= turn, 0 <= j, j <= turn
+    for (int turn = 0; turn < 16; turn += 1) {
+        if (i < over || j < beside) {
+            ByteInt a = 1024;
+            ByteInt b = 1024;
+            if (i < over) { a = av1_near_colour(t, t.over, plane, i); }
+            if (j < beside) { b = av1_near_colour(t, t.beside, plane, j); }
+            ByteInt v = a;
+            if (b < a) { v = b; j += 1; } else { i += 1; }
+            if (v != last) { video_set_wide(t.cache, n, v); n += 1; last = v; }
+        }
+    }
+    return n;
+}
+
+// Reads the colours of one palette that are told in order: some that are near, one told whole, and then steps up.
+//! needs 0 <= plane, plane <= 1, 2 <= n, n <= 8
+void av1_read_colours(Av1 t, int plane, ByteInt n) {
+    ByteInt near = av1_near_colours(t, plane);
+    ByteInt at = plane * 8;
+    ByteInt more = deep_more(t.deep);
+    ByteInt most = deep_most(t.deep);
+    ByteInt i = 0;
+    for (int k = 0; k < 16; k += 1) {
+        if (k < near && i < n) {
+            if (av1_even(t.b) == 1) { video_set_wide(t.palette, at + i, video_wide(t.cache, k)); i += 1; }
+        }
+    }
+    if (i < n) {
+        ByteInt v = av1_literal(t.b, 8 + more) & 1023;
+        video_set_wide(t.palette, at + i, v);
+        i += 1;
+        if (i < n) {
+            ByteInt bits = 5 + more + (av1_literal(t.b, 2) & 3);
+            //! keeps 0 <= v, v <= 1023, 0 <= bits, bits <= 10
+            for (int k = 0; k < 8; k += 1) {
+                if (i < n) {
+                    v = video_between(0, most, v + av1_literal(t.b, bits) + 1 - plane);
+                    video_set_wide(t.palette, at + i, v);
+                    i += 1;
+                    ByteInt least = 0;
+                    for (int s = 0; s < 10; s += 1) { if ((1 << s) < most - v + plane) { least = s + 1; } }
+                    if (least < bits) { bits = least; }
+                }
+            }
+        }
+    }
+    for (int turn = 0; turn < 8; turn += 1) {
+        for (int k = 1; k < 8; k += 1) {
+            ByteInt a = video_wide(t.palette, at + k - 1);
+            ByteInt b = video_wide(t.palette, at + k);
+            if (k < n && b < a) { video_set_wide(t.palette, at + k - 1, b); video_set_wide(t.palette, at + k, a); }
+        }
+    }
+}
+
+// Reads the third plane's colours, which are in no order.
+//! needs 2 <= n, n <= 8
+void av1_read_last_colours(Av1 t, ByteInt n) {
+    ByteInt more = deep_more(t.deep);
+    ByteInt most = deep_most(t.deep);
+    if (av1_even(t.b) == 0) {
+        for (int i = 0; i < 8; i += 1) { if (i < n) { video_set_wide(t.palette, 16 + i, av1_literal(t.b, 8 + more)); } }
+        return;
+    }
+    ByteInt bits = 4 + more + (av1_literal(t.b, 2) & 3);
+    ByteInt v = av1_literal(t.b, 8 + more) & 1023;
+    video_set_wide(t.palette, 16, v);
+    //! keeps 0 <= v, v <= 1023
+    for (int i = 1; i < 8; i += 1) {
+        if (i < n) {
+            ByteInt by = av1_literal(t.b, bits);
+            if (by > 0) { if (av1_even(t.b) == 1) { by = -by; } }
+            v = (v + by) & most;
+            video_set_wide(t.palette, 16 + i, v);
+        }
+    }
+}
+
+void av1_read_palettes(Av1 t) {
+    ByteInt size = av1_small(t, AV1_MI_WIDTH_LOG2 + t.size) + av1_small(t, AV1_MI_HEIGHT_LOG2 + t.size) - 2;
+    if (t.mode == 0) {
+        ByteInt about = video_is(av1_rec(t, t.over, AV1_R_COLOURS) > 0) + video_is(av1_rec(t, t.beside, AV1_R_COLOURS) > 0);
+        if (av1_answer(t.b, AV1_C_PALETTE_Y_MODE + (size * 3 + about) * 3) == 1) {
+            t.colours = av1_symbol(t.b, AV1_C_PALETTE_Y_SIZE + size * 8, 7) + 2;
+            av1_read_colours(t, 0, t.colours);
+        }
+    }
+    if (t.colour == 1 && t.mode_uv == 0) {
+        if (av1_answer(t.b, AV1_C_PALETTE_UV_MODE + video_is(t.colours > 0) * 3) == 1) {
+            t.colours_uv = av1_symbol(t.b, AV1_C_PALETTE_UV_SIZE + size * 8, 7) + 2;
+            av1_read_colours(t, 1, t.colours_uv);
+            av1_read_last_colours(t, t.colours_uv);
+        }
+    }
+}
+
+// Puts the colours in order for the sample at row y and column x: those of its neighbours first. Gives which chances to use.
+//! needs 0 <= from, from <= 4096, 0 <= y, y <= 63, 0 <= x, x <= 63, 2 <= n, n <= 8
+//! gives 0 <= result, result <= 4
+ByteInt av1_colour_order(Av1 t, int from, ByteInt y, ByteInt x, ByteInt n) {
+    for (int i = 0; i < 8; i += 1) { video_set(t.order, i, i); video_set(t.order, 8 + i, 0); }
+    ByteInt at = from + y * 64 + x;
+    if (x > 0) { av1_score(t, video_at(t.spots, at - 1), 2); }
+    if (x > 0 && y > 0) { av1_score(t, video_at(t.spots, at - 65), 1); }
+    if (y > 0) { av1_score(t, video_at(t.spots, at - 64), 2); }
+    ByteInt hash = 0;
+    //! keeps 0 <= hash, hash <= 510 * i
+    for (int i = 0; i < 3; i += 1) {
+        ByteInt most = video_at(t.order, 8 + i);
+        ByteInt best = i;
+        //! keeps 0 <= most, most <= 255, 0 <= best, best <= 7
+        for (int j = i + 1; j < 8; j += 1) {
+            if (j < n) {
+                ByteInt v = video_at(t.order, 8 + j);
+                if (v > most) { most = v; best = j; }
+            }
+        }
+        if (best > i) {
+            ByteInt colour = video_at(t.order, best);
+            for (int k = 7; k > i; k -= 1) {
+                if (k <= best) {
+                    video_set(t.order, k, video_at(t.order, k - 1));
+                    video_set(t.order, 8 + k, video_at(t.order, 7 + k));
+                }
+            }
+            video_set(t.order, i, colour);
+            video_set(t.order, 8 + i, most);
+        }
+        if (i == 0) { hash += most; } else { hash += most * 2; }
+    }
+    return video_between(0, 4, video_signed(t.wide, AV1_PALETTE_COLOR_CONTEXT + hash));
+}
+
+//! needs 0 <= colour, colour <= 255, 0 <= by, by <= 2
+void av1_score(Av1 t, ByteInt colour, int by) { if (colour < 8) { video_set(t.order, 8 + colour, video_at(t.order, 8 + colour) + by); } }
+
+// Reads which colour each sample has. Those off the picture have the colour of the last one on it.
+//! needs 0 <= from, from <= 4096, 2 <= n, n <= 8, 1 <= wide, wide <= 64, 1 <= high, high <= 64, 1 <= on_wide, on_wide <= wide, 1 <= on_high, on_high <= high
+//! needs 0 <= chances, chances <= 60000
+void av1_read_spots(Av1 t, int from, ByteInt n, ByteInt wide, ByteInt high, ByteInt on_wide, ByteInt on_high, ByteInt chances) {
+    video_set(t.spots, from, av1_even_below(t.b, n));
+    int many = 8;
+    //! keeps 2 <= many, many <= 8
+    for (int i = 2; i < 8; i += 1) { if (n == i) { many = i; } }
+    for (int i = 1; i < 127; i += 1) {
+        for (int j = 63; j >= 0; j -= 1) {
+            if (j <= i && j < on_wide && i - j < on_high && i < on_high + on_wide - 1) {
+                ByteInt about = av1_colour_order(t, from, i - j, j, n);
+                ByteInt v = av1_symbol(t.b, chances + about * (many + 1), many);
+                video_set(t.spots, from + (i - j) * 64 + j, video_at(t.order, v));
+            }
+        }
+    }
+    for (int y = 0; y < 64; y += 1) {
+        for (int x = 0; x < 64; x += 1) {
+            if (y < high && x < wide && (y >= on_high || x >= on_wide)) {
+                ByteInt from_y = video_at_most(y, on_high - 1);
+                ByteInt from_x = video_at_most(x, on_wide - 1);
+                video_set(t.spots, from + y * 64 + x, video_at(t.spots, from + from_y * 64 + from_x));
+            }
+        }
+    }
+}
+
+export void av1_read_all_spots(Av1 t) {
+    ByteInt wide = video_between(4, 64, t.w4 * 4);
+    ByteInt high = video_between(4, 64, t.h4 * 4);
+    ByteInt on_wide = video_between(1, wide, (t.cols - t.col) * 4);
+    ByteInt on_high = video_between(1, high, (t.rows - t.row) * 4);
+    if (t.colours > 1) { av1_read_spots(t, 0, t.colours, wide, high, on_wide, on_high, AV1_C_PALETTE_SIZE_2_Y_COLOR + av1_runs_before(t.colours)); }
+    if (t.colours_uv > 1) {
+        ByteInt more_wide = 2 * video_is(wide == 4);        // no side of the colours is less than 4 here
+        ByteInt more_high = 2 * video_is(high == 4);
+        wide = video_between(1, 32, wide >> 1) + more_wide;
+        high = video_between(1, 32, high >> 1) + more_high;
+        on_wide = video_between(1, wide, (on_wide >> 1) + more_wide);
+        on_high = video_between(1, high, (on_high >> 1) + more_high);
+        av1_read_spots(t, 4096, t.colours_uv, wide, high, on_wide, on_high, AV1_C_PALETTE_SIZE_2_UV_COLOR + av1_runs_before(t.colours_uv));
+    }
+}
+
+// How many chances lie before those of a palette of n colours: five runs for each smaller one.
+//! gives 0 <= result, result <= 360
+ByteInt av1_runs_before(ByteInt n) {
+    ByteInt sum = 0;
+    //! keeps 0 <= sum, sum <= 45 * i
+    for (int i = 2; i < 8; i += 1) { if (i < n) { sum += 5 * (i + 1); } }
+    return sum;
+}
+
+// ---- a frame that stands alone --------------------------------------------------------
+
+export void av1_modes_alone(Av1 t) {
+    t.skip = 0;
+    t.skip_pair = 0;
+    t.segment = 0;
+    Tainted bool early = t.x.h[AV1_H_SEGMENT_EARLY] == 1;
+    Tainted bool told = t.x.h[AV1_H_SEGMENTS] == 1;
+    if (early && told) { av1_read_segment(t); }
+    av1_read_skip(t);
+    if (!early && told) { av1_read_segment(t); }
+    t.lossless = video_is(av1_of(t.x.h, AV1_H_LOSSLESS + t.segment) == 1);
+    av1_read_cdef(t);
+    av1_read_changes(t);
+    t.copy = 0;
+    if (t.x.h[AV1_H_COPY] == 1) { t.copy = av1_answer(t.b, AV1_C_INTRABC); }
+    t.inter = t.copy;
+    if (t.copy == 1) {
+        t.one = 0;
+        t.two = -1;
+        t.mode = 0;
+        t.mode_uv = 0;
+        t.angle = 0;
+        t.angle_uv = 0;
+        t.fill = -1;
+        t.motion_kind = 0;
+        t.blend = 2;
+        t.filter = 3;
+        t.filter_across = 3;
+        av1_find_motion(t);
+        av1_copy_motion(t);
+        return;
+    }
+    ByteInt above = av1_small(t, AV1_INTRA_MODE_CONTEXT + video_at_most(av1_rec(t, t.over, AV1_R_MODE), 12));
+    ByteInt beside = av1_small(t, AV1_INTRA_MODE_CONTEXT + video_at_most(av1_rec(t, t.beside, AV1_R_MODE), 12));
+    av1_beside(t, AV1_C_INTRA_FRAME_Y_MODE + (above * 5 + beside) * 14);
+}
+
+// Where a copy comes from, which has to be a part of the tile that has long been there.
+void av1_copy_motion(Av1 t) {
+    ByteInt guess = av1_stacked(t, 0, 0);
+    if (guess == 0) { guess = av1_stacked(t, 1, 0); }
+    if (guess == 0) {
+        if (t.row - t.large < t.top) { guess = av1_motion(0, -(t.large * 4 + 256) * 8); } else { guess = av1_motion(-(t.large * 32), 0); }
+    }
+    t.motion_one = av1_read_motion(t, guess, AV1_C_MV_ALL);
+    ByteInt down = av1_down(t.motion_one);
+    ByteInt across = av1_across(t.motion_one);
+    if ((down & 7) != 0 || (across & 7) != 0) { t.broken = true; return; }
+    ByteInt top = t.row * 4 + (down >> 3);
+    ByteInt left = t.col * 4 + (across >> 3);
+    ByteInt bottom = top + t.h4 * 4;
+    ByteInt right = left + t.w4 * 4;
+    if (t.colour == 1 && t.w4 < 2) { left -= 4; }
+    if (t.colour == 1 && t.h4 < 2) { top -= 4; }
+    if (top < t.top * 4 || left < t.from * 4 || bottom > t.bottom * 4 || right > t.to * 4) { t.broken = true; return; }
+    ByteInt side = 6 + video_is(t.large == 32);
+    ByteInt here_row = (t.row * 4) >> side;
+    ByteInt here_col = t.col >> 4;
+    ByteInt row = (bottom - 1) >> side;
+    ByteInt col = (right - 1) >> 6;
+    ByteInt in_row = ((t.to - t.from - 1) >> 4) + 1;
+    if (row * in_row + col >= here_row * in_row + here_col - 4) { t.broken = true; return; }
+    if (row > here_row || col >= here_col - 4 + (5 + video_is(t.large == 32)) * (here_row - row)) { t.broken = true; }
+}
+
+// ---- a frame made from others ---------------------------------------------------------
+
+// How many of the pictures the two blocks beside used are this one.
+//! needs 1 <= ref, ref <= 7
+//! gives 0 <= result, result <= 4
+ByteInt av1_count(Av1 t, int ref) {
+    return video_is(av1_rec(t, t.over, AV1_R_ONE) == ref) + video_is(av1_rec(t, t.over, AV1_R_TWO) == ref + 1)
+        + video_is(av1_rec(t, t.beside, AV1_R_ONE) == ref) + video_is(av1_rec(t, t.beside, AV1_R_TWO) == ref + 1);
+}
+
+//! gives 0 <= result, result <= 2
+ByteInt av1_more_of(ByteInt a, ByteInt b) {
+    if (a < b) { return 0; }
+    if (a == b) { return 1; }
+    return 2;
+}
+
+// Which chances are used for the choice between pictures: 0 the first four or the last three, 1 the last three,
+// 2 the first four, 3 the first two, 4 the third or the fourth, 5 the fifth or the sixth, 6 the second or the two after.
+//! needs 0 <= what, what <= 6
+//! gives 0 <= result, result <= 2
+ByteInt av1_about_ref(Av1 t, int what) {
+    if (what == 0) { return av1_more_of(av1_count(t, 1) + av1_count(t, 2) + av1_count(t, 3) + av1_count(t, 4), av1_count(t, 5) + av1_count(t, 6) + av1_count(t, 7)); }
+    if (what == 1) { return av1_more_of(av1_count(t, 5) + av1_count(t, 6), av1_count(t, 7)); }
+    if (what == 2) { return av1_more_of(av1_count(t, 1) + av1_count(t, 2), av1_count(t, 3) + av1_count(t, 4)); }
+    if (what == 3) { return av1_more_of(av1_count(t, 1), av1_count(t, 2)); }
+    if (what == 4) { return av1_more_of(av1_count(t, 3), av1_count(t, 4)); }
+    if (what == 5) { return av1_more_of(av1_count(t, 5), av1_count(t, 6)); }
+    return av1_more_of(av1_count(t, 2), av1_count(t, 3) + av1_count(t, 4));
+}
+
+//! needs 0 <= what, what <= 5
+//! gives 0 <= result, result <= 1
+ByteInt av1_single(Av1 t, int what) { return av1_answer(t.b, AV1_C_SINGLE_REF + (av1_about_ref(t, what) * 6 + what) * 3); }
+
+// Whether a picture is one of the last three.
+//! gives 0 <= result, result <= 1
+ByteInt av1_late(ByteInt ref) { return video_is(ref >= 5); }
+
+//! gives 0 <= result, result <= 4
+ByteInt av1_about_pairs(Av1 t) {
+    ByteInt one = av1_rec(t, t.over, AV1_R_ONE);
+    ByteInt other = av1_rec(t, t.beside, AV1_R_ONE);
+    Tainted bool single = av1_rec(t, t.over, AV1_R_TWO) <= 1;
+    Tainted bool other_single = av1_rec(t, t.beside, AV1_R_TWO) <= 1;
+    if (t.up == 1 && t.left == 1) {
+        if (single && other_single) { return av1_late(one) ^ av1_late(other); }
+        if (single) { return 2 + video_is(one >= 5 || one == 0); }
+        if (other_single) { return 2 + video_is(other >= 5 || other == 0); }
+        return 4;
+    }
+    if (t.up == 1) { if (single) { return av1_late(one); } return 3; }
+    if (t.left == 1) { if (other_single) { return av1_late(other); } return 3; }
+    return 1;
+}
+
+//! gives 0 <= result, result <= 4
+ByteInt av1_about_same_side(Av1 t) {
+    ByteInt a = av1_rec(t, t.over, AV1_R_ONE);
+    ByteInt a2 = av1_rec(t, t.over, AV1_R_TWO) - 1;
+    ByteInt b = av1_rec(t, t.beside, AV1_R_ONE);
+    ByteInt b2 = av1_rec(t, t.beside, AV1_R_TWO) - 1;
+    Tainted bool a_pair = t.up == 1 && a > 0 && a2 > 0;
+    Tainted bool b_pair = t.left == 1 && b > 0 && b2 > 0;
+    ByteInt a_same = video_is(a_pair && av1_late(a) == av1_late(a2));
+    ByteInt b_same = video_is(b_pair && av1_late(b) == av1_late(b2));
+    if (t.up == 1 && a > 0 && t.left == 1 && b > 0) {
+        ByteInt same = video_is(av1_late(a) == av1_late(b));
+        if (!a_pair && !b_pair) { return 1 + 2 * same; }
+        if (!a_pair) { if (b_same == 0) { return 1; } return 3 + same; }
+        if (!b_pair) { if (a_same == 0) { return 1; } return 3 + same; }
+        if (a_same == 0 && b_same == 0) { return 0; }
+        if (a_same == 0 || b_same == 0) { return 2; }
+        return 3 + video_is((a == 5) == (b == 5));
+    }
+    if (t.up == 1 && t.left == 1) {
+        if (a_pair) { return 1 + 2 * a_same; }
+        if (b_pair) { return 1 + 2 * b_same; }
+        return 2;
+    }
+    if (a_pair) { return 4 * a_same; }
+    if (b_pair) { return 4 * b_same; }
+    return 2;
+}
+
+// Which pictures the block is guessed from.
+void av1_read_refs(Av1 t) {
+    t.two = -1;
+    if (t.skip_pair == 1) {
+        t.one = video_between(1, 7, t.x.h[AV1_H_SKIP_PAIR_OF]);
+        t.two = video_between(1, 7, t.x.h[AV1_H_SKIP_PAIR_OF + 1]);
+        return;
+    }
+    if (av1_has(t, 5)) { t.one = video_between(1, 7, av1_segment_of(t.x, t.segment, 5)); return; }
+    if (av1_has(t, 6) || av1_has(t, 7)) { t.one = 1; return; }
+    ByteInt pair = 0;
+    if (t.x.h[AV1_H_PAIRS] == 1 && t.w4 >= 2 && t.h4 >= 2) { pair = av1_answer(t.b, AV1_C_COMP_MODE + av1_about_pairs(t) * 3); }
+    if (pair == 0) {
+        if (av1_single(t, 0) == 1) {
+            t.one = 7;
+            if (av1_single(t, 1) == 0) { t.one = 5 + av1_single(t, 5); }
+        } else if (av1_single(t, 2) == 1) {
+            t.one = 3 + av1_single(t, 4);
+        } else {
+            t.one = 1 + av1_single(t, 3);
+        }
+        return;
+    }
+    if (av1_answer(t.b, AV1_C_COMP_REF_TYPE + av1_about_same_side(t) * 3) == 0) {
+        t.one = 1;
+        if (av1_answer(t.b, AV1_C_UNI_COMP_REF + av1_about_ref(t, 0) * 9) == 1) { t.one = 5; t.two = 7; return; }
+        t.two = 2;
+        if (av1_answer(t.b, AV1_C_UNI_COMP_REF + av1_about_ref(t, 6) * 9 + 3) == 1) { t.two = 3 + av1_answer(t.b, AV1_C_UNI_COMP_REF + av1_about_ref(t, 4) * 9 + 6); }
+        return;
+    }
+    if (av1_answer(t.b, AV1_C_COMP_REF + av1_about_ref(t, 2) * 9) == 0) {
+        t.one = 1 + av1_answer(t.b, AV1_C_COMP_REF + av1_about_ref(t, 3) * 9 + 3);
+    } else {
+        t.one = 3 + av1_answer(t.b, AV1_C_COMP_REF + av1_about_ref(t, 4) * 9 + 6);
+    }
+    t.two = 7;
+    if (av1_answer(t.b, AV1_C_COMP_BWD_REF + av1_about_ref(t, 1) * 6) == 0) { t.two = 5 + av1_answer(t.b, AV1_C_COMP_BWD_REF + av1_about_ref(t, 5) * 6 + 3); }
+}
+
+// How the motion is told: as that of a neighbour, of the whole picture, or new.
+void av1_read_mode(Av1 t) {
+    if (t.skip_pair == 1) { t.mode = 18; return; }
+    if (av1_has(t, 6) || av1_has(t, 7)) { t.mode = 16; return; }
+    ByteInt fresh = video_between(0, 5, t.about_new);
+    ByteInt ref = video_between(0, 5, t.about_ref);
+    if (t.two > 0) {
+        ByteInt about = av1_small(t, AV1_COMPOUND_MODE_CTX_MAP + (ref >> 1) * 5 + video_at_most(fresh, 4));
+        t.mode = 18 + av1_symbol(t.b, AV1_C_COMPOUND_MODE + about * 9, 8);
+        return;
+    }
+    t.mode = 17;
+    if (av1_answer(t.b, AV1_C_NEW_MV + fresh * 3) == 0) { return; }
+    t.mode = 16;
+    if (av1_answer(t.b, AV1_C_ZERO_MV + video_between(0, 1, t.about_zero) * 3) == 0) { return; }
+    t.mode = 14 + av1_answer(t.b, AV1_C_REF_MV + ref * 3);
+}
+
+// Which of the motions found is meant.
+void av1_read_which(Av1 t) {
+    t.which = 0;
+    int first = 0;
+    if (t.mode == 15 || t.mode == 19 || t.mode == 22 || t.mode == 23) { first = 1; } else if (t.mode != 17 && t.mode != 25) { return; }
+    t.which = first;
+    for (int i = first; i < first + 2; i += 1) {
+        if (t.found > i + 1) {
+            if (av1_answer(t.b, AV1_C_DRL_MODE + av1_about_next(t, i) * 3) == 0) { t.which = i; return; }
+            t.which = i + 1;
+        }
+    }
+}
+
+// One part of new motion: down (0) or across (1). `base` is 0, or AV1_C_MV_ALL for copies.
+//! needs 0 <= way, way <= 1, 0 <= base, base <= 143
+//! gives -16384 <= result, result <= 16384
+ByteInt av1_read_way(Av1 t, int way, int base) {
+    ByteInt sign = av1_answer(t.b, AV1_C_MV_SIGN + base + way * 3);
+    ByteInt far = av1_symbol(t.b, AV1_C_MV_CLASS + base + way * 12, 11);
+    ByteInt v = 0;
+    ByteInt quarter = 3;
+    ByteInt eighth = 1;
+    Tainted bool whole = t.x.h[AV1_H_WHOLE] == 1;
+    Tainted bool fine = t.x.h[AV1_H_EIGHTHS] == 1;
+    if (far == 0) {
+        ByteInt one = av1_answer(t.b, AV1_C_MV_CLASS0_BIT + base + way * 3);
+        if (!whole) { quarter = av1_symbol(t.b, AV1_C_MV_CLASS0_FR + base + (way * 2 + one) * 5, 4); }
+        if (fine) { eighth = av1_answer(t.b, AV1_C_MV_CLASS0_HP + base + way * 3); }
+        v = one * 8 + quarter * 2 + eighth + 1;
+    } else {
+        ByteInt d = 0;
+        //! keeps 0 <= d, d <= 1023
+        for (int i = 0; i < 10; i += 1) { if (i < far) { d = (d | (av1_answer(t.b, AV1_C_MV_BIT + base + (way * 10 + i) * 3) << i)) & 1023; } }
+        if (!whole) { quarter = av1_symbol(t.b, AV1_C_MV_FR + base + way * 5, 4); }
+        if (fine) { eighth = av1_answer(t.b, AV1_C_MV_HP + base + way * 3); }
+        v = (2 << (far + 2)) + d * 8 + quarter * 2 + eighth + 1;
+    }
+    if (sign == 1) { return video_between(-16384, 16384, -v); }
+    return video_between(-16384, 16384, v);
+}
+
+// New motion: `guess` and what is told to add. Motion too far to be meant spoils the frame.
+//! needs 0 <= guess, guess <= 4294967295, 0 <= base, base <= 143
+//! gives 0 <= result, result <= 4294967295
+ByteInt av1_read_motion(Av1 t, ByteInt guess, int base) {
+    ByteInt joint = av1_symbol(t.b, AV1_C_MV_JOINT + base, 4);
+    ByteInt down = av1_down(guess);
+    ByteInt across = av1_across(guess);
+    if (joint >= 2) { down += av1_read_way(t, 0, base); }
+    if (joint == 1 || joint == 3) { across += av1_read_way(t, 1, base); }
+    if (av1_apart(down) >= 16384 || av1_apart(across) >= 16384) { t.broken = true; return 0; }
+    return av1_motion(down, across);
+}
+
+// How the motion from one of the two pictures is told: 0 nearest, 1 near, 2 the whole picture's, 3 new.
+//! needs 0 <= list, list <= 1
+//! gives 0 <= result, result <= 3
+ByteInt av1_way_of(Av1 t, int list) {
+    ByteInt m = t.mode;
+    if (m < 18) { return video_between(0, 3, m - 14); }
+    if (m == 18) { return 0; }
+    if (m == 19) { return 1; }
+    if (m == 24) { return 2; }
+    if (m == 25) { return 3; }
+    if (list == 0) { if (m == 21 || m == 23) { return 3; } if (m == 20) { return 0; } return 1; }
+    if (m == 20 || m == 22) { return 3; }
+    if (m == 21) { return 0; }
+    return 1;
+}
+
+//! needs 0 <= list, list <= 1
+//! gives 0 <= result, result <= 4294967295
+ByteInt av1_assign(Av1 t, int list) {
+    ByteInt way = av1_way_of(t, list);
+    if (way == 2) { if (list == 0) { return t.global_one; } return t.global_two; }
+    ByteInt at = video_between(0, 3, t.which);
+    if (way == 0 || (way == 3 && t.found <= 1)) { at = 0; }
+    ByteInt m = av1_stacked(t, at, list);
+    if (way == 3) { return av1_read_motion(t, m, 0); }
+    if (av1_apart(av1_down(m)) >= 16384 || av1_apart(av1_across(m)) >= 16384) { t.broken = true; }
+    return m;
+}
+
+// Whether the picture `ref` has another size than this one.
+//! needs 1 <= ref, ref <= 7
+export Tainted bool av1_is_scaled(Av1 t, ByteInt ref) {
+    ByteInt slot = av1_of(t.x.h, AV1_H_REFS - 1 + ref);
+    return av1_kept(t.x, slot, AV1_H_WIDE) != t.x.h[AV1_H_WIDTH] || av1_kept(t.x, slot, AV1_H_HEIGHT) != t.x.h[AV1_H_HEIGHT];
+}
+
+void av1_read_inside(Av1 t) {
+    t.inside = 0;
+    if (t.skip_pair == 1 || t.x.q[AV1_Q_INTER_INTRA] == 0 || t.two > 0 || t.size < 3 || t.size > 9) { return; }
+    ByteInt about = video_between(0, 2, av1_small(t, AV1_SIZE_GROUP + t.size) - 1);
+    if (av1_answer(t.b, AV1_C_INTER_INTRA + about * 3) == 0) { return; }
+    t.inside = 1 + av1_symbol(t.b, AV1_C_INTER_INTRA_MODE + about * 5, 4);
+    t.two = 0;
+    t.angle = 0;
+    t.angle_uv = 0;
+    t.fill = -1;
+    t.blend = 3;
+    if (av1_answer(t.b, AV1_C_WEDGE_INTER_INTRA + t.size * 3) == 1) {
+        t.blend = 0;
+        t.wedge = av1_symbol(t.b, AV1_C_WEDGE_INDEX + t.size * 17, 16);
+        t.wedge_side = 0;
+    }
+}
+
+void av1_read_motion_kind(Av1 t) {
+    t.motion_kind = 0;
+    t.found_samples = 0;
+    if (t.skip_pair == 1 || t.x.h[AV1_H_MOTIONS] == 0 || t.w4 < 2 || t.h4 < 2) { return; }
+    if (t.x.h[AV1_H_WHOLE] == 0 && (t.mode == 16 || t.mode == 24) && av1_of(t.x.h, AV1_H_GLOBAL_KIND + t.one) > 1) { return; }
+    if (t.two >= 0 || !av1_has_moved(t)) { return; }
+    av1_find_samples(t);
+    if (t.x.h[AV1_H_WHOLE] == 1 || t.found_samples == 0 || t.x.h[AV1_H_WARPED] == 0 || av1_is_scaled(t, video_between(1, 7, t.one))) {
+        t.motion_kind = av1_answer(t.b, AV1_C_USE_OBMC + t.size * 3);
+    } else {
+        t.motion_kind = av1_symbol(t.b, AV1_C_MOTION_MODE + t.size * 4, 3);
+    }
+}
+
+// What the two pictures' order says of how they are joined.
+//! gives 0 <= result, result <= 5
+ByteInt av1_about_even(Av1 t) {
+    ByteInt order = t.x.h[AV1_H_ORDER];
+    ByteInt one = av1_apart(av1_ahead(t.x, av1_of(t.x.h, AV1_H_ORDERS + t.one), order));
+    ByteInt two = av1_apart(av1_ahead(t.x, av1_of(t.x.h, AV1_H_ORDERS + t.two), order));
+    return video_is(one == two) * 3 + av1_joined(t, t.over, AV1_R_EVEN, 1) + av1_joined(t, t.beside, AV1_R_EVEN, 1);
+}
+
+// What a block beside says: its own answer if it was guessed from two pictures, or `by` if it was from the last one.
+//! needs 1 <= by, by <= 3, 0 <= what, what <= 47, 0 <= record, record <= 4294967295
+//! gives 0 <= result, result <= by
+ByteInt av1_joined(Av1 t, ByteInt record, int what, int by) {
+    if (av1_rec(t, record, AV1_R_TWO) > 1) { return av1_rec(t, record, what) & 1; }
+    if (av1_rec(t, record, AV1_R_ONE) == 7) { return by; }
+    return 0;
+}
+
+void av1_read_blend(Av1 t) {
+    t.group = 0;
+    t.even = 1;
+    if (t.two <= 0) { if (t.inside == 0) { t.blend = 2; } return; }
+    t.blend = 2;
+    if (t.skip_pair == 1) { return; }
+    if (t.x.q[AV1_Q_MASKED] == 1) {
+        ByteInt about = video_at_most(av1_joined(t, t.over, AV1_R_GROUP, 3) + av1_joined(t, t.beside, AV1_R_GROUP, 3), 5);
+        t.group = av1_answer(t.b, AV1_C_COMP_GROUP_IDX + about * 3);
+    }
+    if (t.group == 0) {
+        if (t.x.q[AV1_Q_DISTANCES] == 1) {
+            t.even = av1_answer(t.b, AV1_C_COMPOUND_IDX + av1_about_even(t) * 3);
+            if (t.even == 0) { t.blend = 4; }
+        }
+        return;
+    }
+    t.blend = 1;
+    if (av1_small(t, AV1_WEDGE_BITS + t.size) > 0) { t.blend = av1_answer(t.b, AV1_C_COMPOUND_TYPE + t.size * 3); }
+    if (t.blend == 0) {
+        t.wedge = av1_symbol(t.b, AV1_C_WEDGE_INDEX + t.size * 17, 16);
+        t.wedge_side = av1_even(t.b);
+    } else {
+        t.mask_kind = av1_even(t.b);
+    }
+}
+
+// The filter a block beside had, if it used the same picture.
+//! needs 0 <= way, way <= 1
+//! gives 0 <= result, result <= 3
+//! needs 0 <= record, record <= 4294967295
+ByteInt av1_filter_of(Av1 t, ByteInt there, ByteInt record, int way) {
+    if (there == 0) { return 3; }
+    if (av1_rec(t, record, AV1_R_ONE) != t.one && av1_rec(t, record, AV1_R_TWO) != t.one + 1) { return 3; }
+    return av1_rec(t, record, AV1_R_FILTER + way) & 3;
+}
+
+//! needs 0 <= way, way <= 1
+//! gives 0 <= result, result <= 3
+ByteInt av1_read_filter(Av1 t, int way) {
+    Tainted bool large = t.w4 >= 2 && t.h4 >= 2;
+    if (t.skip_pair == 1 || t.motion_kind == 2) { return 0; }
+    ByteInt kind = av1_of(t.x.h, AV1_H_GLOBAL_KIND + t.one);
+    if (large && t.mode == 16 && kind != 1) { return 0; }
+    if (large && t.mode == 24 && kind != 1 && av1_of(t.x.h, AV1_H_GLOBAL_KIND + t.two) != 1) { return 0; }
+    ByteInt beside = av1_filter_of(t, t.left, t.beside, way);
+    ByteInt above = av1_filter_of(t, t.up, t.over, way);
+    ByteInt about = 3;
+    if (beside == above || above == 3) { about = beside; } else if (beside == 3) { about = above; }
+    return av1_symbol(t.b, AV1_C_INTERP_FILTER + ((way * 2 + video_is(t.two > 0)) * 4 + about) * 4, 3);
+}
+
+void av1_read_moved(Av1 t) {
+    t.mode_uv = 0;
+    t.angle = 0;
+    t.angle_uv = 0;
+    t.fill = -1;
+    av1_read_refs(t);
+    av1_find_motion(t);
+    av1_read_mode(t);
+    av1_read_which(t);
+    t.motion_two = 0;
+    t.motion_one = av1_assign(t, 0);
+    if (t.two > 0) { t.motion_two = av1_assign(t, 1); }
+    av1_read_inside(t);
+    av1_read_motion_kind(t);
+    av1_read_blend(t);
+    ByteInt filter = t.x.h[AV1_H_FILTER];
+    if (filter == 4) {
+        t.filter = av1_read_filter(t, 0);
+        t.filter_across = t.filter;
+        if (t.x.q[AV1_Q_DUAL] == 1) { t.filter_across = av1_read_filter(t, 1); }
+    } else {
+        t.filter = video_between(0, 3, filter);
+        t.filter_across = t.filter;
+    }
+}
+
+export void av1_modes_moving(Av1 t) {
+    t.copy = 0;
+    t.skip = 0;
+    av1_moving_segment(t, true);
+    av1_read_skip_pair(t);
+    if (t.skip_pair == 1) { t.skip = 1; } else { av1_read_skip(t); }
+    if (t.x.h[AV1_H_SEGMENT_EARLY] == 0) { av1_moving_segment(t, false); }
+    t.lossless = video_is(av1_of(t.x.h, AV1_H_LOSSLESS + t.segment) == 1);
+    av1_read_cdef(t);
+    av1_read_changes(t);
+    if (t.skip_pair == 1) {
+        t.inter = 1;
+    } else if (av1_has(t, 5)) {
+        t.inter = video_is(av1_segment_of(t.x, t.segment, 5) != 0);
+    } else if (av1_has(t, 7)) {
+        t.inter = 1;
+    } else {
+        ByteInt above = video_is(av1_rec(t, t.over, AV1_R_ONE) == 0);
+        ByteInt beside = video_is(av1_rec(t, t.beside, AV1_R_ONE) == 0);
+        ByteInt about = 0;
+        if (t.up == 1 && t.left == 1) {
+            about = above | beside;
+            if (above == 1 && beside == 1) { about = 3; }
+        } else if (t.up == 1) { about = 2 * above; } else if (t.left == 1) { about = 2 * beside; }
+        t.inter = av1_answer(t.b, AV1_C_IS_INTER + about * 3);
+    }
+    if (t.inter == 1) {
+        av1_read_moved(t);
+    } else {
+        av1_beside(t, AV1_C_Y_MODE + av1_small(t, AV1_SIZE_GROUP + t.size) * 14);
+    }
+}

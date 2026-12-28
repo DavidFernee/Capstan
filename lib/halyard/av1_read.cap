@@ -1,0 +1,650 @@
+// Halyard: decodes AV1 film (the published specification, profile 0), one packet at a time.
+//
+// Eight or ten bits a sample and colours at half size, or none, which is how film on the web is made. A film may
+// change size. Every place in the pictures it remembers goes through video.cap, so what a file says can spoil
+// the picture and nothing else.
+
+import "picture.cap";
+import "inflate.cap";
+import "pack.cap";
+import "video.cap";
+import "deep.cap";
+import "av1_tables.cap";
+import "av1_bits.cap";
+import "av1_head.cap";
+import "av1_state.cap";
+import "av1_motion.cap";
+import "av1_block.cap";
+import "av1_smooth.cap";
+import "av1_mend.cap";
+import "av1_restore.cap";
+import "av1_grain.cap";
+import "film_colour.cap";
+
+const int AV1_MOST_ROOM = 16777216;         // samples of brightness in a picture's room
+const int READ_MOST_PLAIN = 268435456;      // bytes there may be already where a plain picture is added
+const int AV1_MOST_PARTS = 64;              // pieces in a packet
+
+// A film as it is read, and the picture there is to show: which of those kept, and its size, or a size of 0
+// for none.
+//! always 0 <= kind, kind <= 15, 0 <= layer, layer <= 7, 0 <= sharpness, sharpness <= 3, 0 <= piece, piece <= 1073741840, 0 <= piece_end, piece_end <= 1073741824
+//! always 0 <= picture, picture <= 255, 0 <= width, width <= 16384, 0 <= height, height <= 16384
+export opaque struct Av1Film {
+    Av1Kit kit;
+    Av1Mend mend;
+    Av1Restore restore;
+    Av1Grain grain;
+    ByteBuffer parts;           // how colour differences go into red, green and blue
+    Tainted bool begun;         // a frame's header has been read, and not all of its tiles
+    ByteInt next;               // the tile that comes next
+    ByteInt piece;              // where the packet's piece that was looked at last begins, its end, and what it is
+    ByteInt piece_end;
+    ByteInt kind;
+    ByteInt layer;
+    ByteInt sharpness;
+    Tainted bool layered;
+    ByteInt picture;
+    ByteInt width;
+    ByteInt height;
+}
+
+export Av1Film av1_film() { return new Av1Film{kit: av1_kit(), mend: av1_mend_room(), restore: av1_restore_room(), grain: av1_grain_room(), parts: colour_parts(), begun: false, next: 0, piece: 0, piece_end: 0, kind: 0, layer: 0, sharpness: 0, layered: false, picture: 0, width: 0, height: 0}; }
+
+// ---- room -----------------------------------------------------------------------------
+
+// Moves `high` rows of `wide` bytes on in the buffer, to rows that are at least as long.
+//! needs 0 <= at, at <= 17179869184, 0 <= to, to <= 17179869184, 0 <= wide, wide <= 20971520, 0 <= stride, stride <= 20971520, 0 <= high, high <= 16384
+void read_move(ByteBuffer b, ByteInt at, ByteInt wide, ByteInt to, ByteInt stride, ByteInt high) {
+    //! falls i
+    for (ByteInt i = high; i > 0; i -= 1) {
+        ByteInt from = at + (i - 1) * wide;
+        ByteInt out = to + (i - 1) * stride;
+        //! falls j
+        for (ByteInt j = wide; j > 0; j -= 1) { video_set(b, out + j - 1, video_at(b, from + j - 1)); }
+    }
+}
+
+// Moves a picture on from one place to another where its rows are `wide` long and its brightness is `all` samples.
+//! needs 0 <= from, from <= 1073741824, 0 <= to, to <= 1073741824, 0 <= wide, wide <= 16384, 0 <= all, all <= 16777216
+void read_move_picture(Av1 t, ByteInt from, ByteInt to, ByteInt wide, ByteInt all) {
+    ByteInt bytes = deep_bytes(t.deep);
+    ByteInt old = t.stride * t.high;
+    ByteInt was = (t.stride >>> 1) * bytes;
+    ByteInt rows = t.high >>> 1;
+    ByteInt next = (wide >>> 1) * bytes;
+    read_move(t.frames, (from + old + (old >>> 2)) * bytes, was, (to + all + (all >>> 2)) * bytes, next, rows);
+    read_move(t.frames, (from + old) * bytes, was, (to + all) * bytes, next, rows);
+    read_move(t.frames, from * bytes, t.stride * bytes, to * bytes, wide * bytes, t.high);
+}
+
+// Forgets every picture if this film's samples are of another kind than those there are.
+void read_begin_depth(Av1 t, Tainted bool deep) {
+    if (t.deep == deep) { return; }
+    t.deep = deep;
+    t.stride = 0;
+    t.high = 0;
+    t.room = 0;
+    t.showing = 0;
+    for (int i = 0; i < 8; i += 1) { video_set(t.places, i, 0); }
+}
+
+// Makes room for frames of this size. What is kept moves to where it belongs in the larger room.
+string read_make_room(Av1 t, ByteInt width, ByteInt height) {
+    ByteInt wide = video_at_most(((video_between(1, 16384, width) + 127) >>> 7) * 128, 16384);
+    ByteInt high = video_at_most(((video_between(1, 16384, height) + 127) >>> 7) * 128, 16384);
+    if (wide > t.stride || high > t.high) {
+        if (wide < t.stride) { wide = t.stride; }
+        if (high < t.high) { high = t.high; }
+        ByteInt all = wide * high;
+        if (all > AV1_MOST_ROOM) { return "too_large"; }
+        ByteInt room = all + (all >>> 1);
+        ByteInt there = 0;
+        if (t.room > 0) { there = video_between(0, AV1_PICTURES, t.frames.len() / (t.room * deep_bytes(t.deep))); }
+        video_grow(t.frames, there * room * deep_bytes(t.deep));
+        // From the last to the first, so that nothing is written over before it has moved.
+        for (int i = AV1_PICTURES; i > 0; i -= 1) { if (i <= there) { read_move_picture(t, t.room * (i - 1), room * (i - 1), wide, all); } }
+        t.stride = wide;
+        t.high = high;
+        t.room = room;
+    }
+    ByteInt cells = video_at_most((t.stride >>> 2) * (t.high >>> 2), 16777216);
+    if (cells > t.cells) {
+        ByteInt field = video_at_most((cells >>> 2) * 5, 20971520);
+        ByteInt field_was = video_at_most((t.cells >>> 2) * 5, 20971520);
+        video_grow(t.segments, cells * AV1_PICTURES);
+        video_grow(t.fields, field * AV1_PICTURES);
+        for (int i = AV1_PICTURES; i > 0; i -= 1) {
+            read_move(t.segments, t.cells * (i - 1), t.cells, cells * (i - 1), cells, 1);
+            read_move(t.fields, field_was * (i - 1), field_was, field * (i - 1), field, 1);
+        }
+        t.cells = cells;
+        video_grow(t.map, cells * 4);
+        video_grow(t.turns, cells * 3);
+        video_grow(t.kinds, cells);
+        video_grow(t.field, field);
+        video_grow(t.records, AV1_R_BYTES);
+        video_grow(t.cdef, AV1_CDEF_ROW * AV1_CDEF_ROW);
+    }
+    video_grow(t.units, av1_units_room(t) * 48);
+    return "";
+}
+
+// A picture's room that is not in use, and is neither of two others.
+//! gives 0 <= result, result <= 12
+export ByteInt av1_free(Av1 t, ByteInt but, ByteInt nor) {
+    ByteInt found = 0;
+    //! keeps 0 <= found, found <= 12
+    for (int i = 0; i < AV1_PICTURES; i += 1) {
+        Tainted bool used = but == i || nor == i || t.showing == i + 1;
+        for (int k = 0; k < 8; k += 1) { if (video_at(t.places, k) == i + 1) { used = true; } }
+        if (!used) { found = i; }
+    }
+    video_grow(t.frames, (found + 1) * t.room * deep_bytes(t.deep));
+    return found;
+}
+
+// ---- a frame --------------------------------------------------------------------------
+
+// Sets everything out for a frame whose header has just been read.
+string read_begin(Av1Film film) {
+    Av1 t = film.kit.t;
+    Av1Head x = t.x;
+    if (x.h[AV1_H_WIDE] * x.h[AV1_H_HEIGHT] > VIDEO_MOST_PIXELS) { return "too_large"; }
+    read_begin_depth(t, x.q[AV1_Q_DEEP] == 1);
+    string why = read_make_room(t, x.h[AV1_H_WIDE], x.h[AV1_H_HEIGHT]);
+    if (why != "") { return why; }
+    t.rows = video_between(0, 4096, x.h[AV1_H_ROWS]);
+    t.cols = video_between(0, 4096, x.h[AV1_H_COLS]);
+    t.planes = 3 - 2 * video_is(x.q[AV1_Q_MONO] == 1);
+    t.large = 16 + 16 * video_is(x.q[AV1_Q_LARGE] == 1);
+    t.now = av1_free(t, -1, -1);
+    t.records_used = 1;
+    t.broken = false;
+    video_fill(t.map, 0, t.rows * t.cols * 4, 0);
+    ByteInt first = x.h[AV1_H_FIRST];
+    t.before = -1;
+    if (first == AV1_NONE) {
+        av1_first_runs(t.last, t.first, video_between(0, 255, x.h[AV1_H_STEP]));
+        av1_copy_chances(t.kept, t.now, t.last, 0);
+    } else {
+        ByteInt slot = av1_of(x.h, AV1_H_REFS + first);
+        ByteInt from = video_between(0, 12, av1_kept(x, slot, AV1_H_PICTURE));
+        av1_copy_chances(t.last, 0, t.kept, from);
+        av1_start_counts(t.last, t.small);
+        av1_copy_chances(t.kept, t.now, t.last, 0);
+        if (x.h[AV1_H_SEGMENTS] == 1 && av1_kept(x, slot, AV1_H_ROWS) == t.rows && av1_kept(x, slot, AV1_H_COLS) == t.cols) { t.before = from; }
+    }
+    if (x.h[AV1_H_FIELD_MOTION] == 1) { av1_project_all(t); }
+    film.next = 0;
+    film.begun = true;
+    return "";
+}
+
+// The n bytes from a place as a number, the lowest first.
+//! gives 0 <= result, result <= 4294967295
+//! needs 0 <= at, at <= 4294967296
+ByteInt read_low(Bytes data, ByteInt at, ByteInt n) {
+    ByteInt v = 0;
+    //! keeps 0 <= v, v <= 4294967295
+    for (int i = 0; i < 4; i += 1) { if (i < n) { v = v | (read_byte(data, at + i) << (8 * i)); } }
+    return v;
+}
+
+//! gives 0 <= result, result <= 255
+ByteInt read_byte(Bytes b, ByteInt at) {
+    if (at < 0 || at >= b.len()) { return 0; }
+    return b.at(at);
+}
+
+// Reads the tiles that lie from `at` to `end`.
+//! needs 0 <= at, at <= 1073741840, 0 <= end, end <= 1073741824
+string read_tiles(Av1Film film, Bytes data, ByteInt at, ByteInt end) {
+    Av1Head x = film.kit.t.x;
+    ByteInt across = video_between(0, 64, x.h[AV1_H_TILE_COLS]);
+    ByteInt all = across * video_between(0, 64, x.h[AV1_H_TILE_ROWS]);
+    if (across < 1 || at >= end) { return "truncated"; }
+    ByteInt first = 0;
+    ByteInt last = all - 1;
+    ByteInt place = at;
+    if (all > 1) {
+        place += 1;
+        if (read_byte(data, at) >= 128) {
+            ByteInt bits = x.h[AV1_H_TILE_COLS_LOG] + x.h[AV1_H_TILE_ROWS_LOG];
+            if (bits < 1 || bits > 11) { return "bad_header"; }
+            ByteInt v = (read_byte(data, at) << 16) | (read_byte(data, at + 1) << 8) | read_byte(data, at + 2);
+            first = (v >> (23 - bits)) & ((1 << bits) - 1);
+            last = (v >> (23 - bits * 2)) & ((1 << bits) - 1);
+            place = at + ((bits * 2 + 8) >> 3);
+        }
+    }
+    if (first != film.next || last < first || last >= all) { return "bad_header"; }
+    //! keeps 0 <= place, place <= 1073741856
+    for (int i = 0; i < 4096 && first + i <= last; i += 1) {
+        ByteInt tile = first + i;
+        ByteInt size = end - place;
+        if (tile < last) {
+            ByteInt n = video_between(1, 4, x.h[AV1_H_TILE_BYTES]);
+            if (size < n) { return "truncated"; }
+            size = read_low(data, place, n) + 1;
+            place += n;
+        }
+        if (size < 1 || size > end - place) { return "truncated"; }
+        string why = read_tile(film, data, place, size, tile / across, tile % across);
+        if (why != "") { return why; }
+        if (tile == x.h[AV1_H_TILE_CONTEXT]) { av1_copy_chances(film.kit.t.last, 0, film.kit.t.b.chances, 0); }
+        place += size;
+    }
+    film.next = last + 1;
+    if (film.next == all) { read_end(film); }
+    return "";
+}
+
+// Reads the tile in a row and a column of tiles, which is `size` bytes from `at` on.
+//! needs 0 <= at, 1 <= size, at + size <= 1073741824, 0 <= row, row <= 4096, 0 <= col, col <= 4096
+string read_tile(Av1Film film, Bytes data, ByteInt at, ByteInt size, ByteInt row, ByteInt col) {
+    Av1 t = film.kit.t;
+    Av1Head x = t.x;
+    t.top = video_between(0, 4096, av1_of(x.h, AV1_H_TILE_ROW + row));
+    t.bottom = video_between(0, 4096, av1_of(x.h, AV1_H_TILE_ROW + row + 1));
+    t.from = video_between(0, 4096, av1_of(x.h, AV1_H_TILE_COL + col));
+    t.to = video_between(0, 4096, av1_of(x.h, AV1_H_TILE_COL + col + 1));
+    av1_copy_chances(t.b.chances, 0, t.kept, t.now);
+    t.b.steady = x.h[AV1_H_STEADY] == 1;
+    av1_bits_begin(t.b, data, at, at + size);
+    av1_tile(film.kit);
+    if (t.broken || !av1_bits_good(t.b)) { return "bad_data"; }
+    return "";
+}
+
+// What is left to do once a frame has all its tiles.
+void read_end(Av1Film film) {
+    Av1 t = film.kit.t;
+    Av1Head x = t.x;
+    film.begun = false;
+    if (x.h[AV1_H_LAST_STEADY] == 0) {
+        av1_start_counts(t.last, t.small);
+        av1_copy_chances(t.kept, t.now, t.last, 0);
+    }
+    if (t.planes == 1) { deep_fill(t.frames, av1_plane(t, t.now, 1), t.room - t.stride * t.high, t.deep); }
+    if (x.h[AV1_H_SEGMENTS] == 1 && x.h[AV1_H_SEGMENT_MAP] == 0 && t.before >= 0) {
+        for (ByteInt i = 0; i < t.rows * t.cols; i += 1) { video_set(t.segments, t.now * t.cells + i, video_at(t.segments, t.before * t.cells + i)); }
+    }
+    read_finish(film);
+    av1_keep_motion(t);
+    x.h[AV1_H_PICTURE] = t.now;
+    read_keep(t);
+    if (x.h[AV1_H_SHOW] == 1) { read_show(film); }
+}
+
+// Smooths, mends, widens and restores the picture.
+void read_finish(Av1Film film) {
+    Av1 t = film.kit.t;
+    av1_smooth(t);
+    Tainted bool mends = av1_mends(t);
+    Tainted bool restores = t.x.h[AV1_H_RESTORE_ANY] == 1;
+    Tainted bool widens = t.x.h[AV1_H_WIDE] != t.x.h[AV1_H_WIDTH];
+    ByteInt copy = t.now;
+    if (mends || restores) {
+        copy = av1_free(t, t.now, -1);
+        av1_copy_picture(t, t.now, copy);
+    }
+    if (mends) { av1_mend(t, film.mend, copy); }
+    if (widens) {
+        av1_widen(t, film.mend, t.now);
+        if (restores) { av1_widen(t, film.mend, copy); }
+    }
+    if (restores) { av1_restore(t, film.restore, copy); }
+}
+
+// Keeps this frame in the places it says.
+void read_keep(Av1 t) {
+    av1_keep_head(t.x);
+    for (int i = 0; i < 8; i += 1) { if (((t.x.h[AV1_H_REFRESH] >> i) & 1) == 1) { video_set(t.places, i, (t.x.h[AV1_H_PICTURE] + 1) & 255); } }
+}
+
+void read_show(Av1Film film) {
+    Av1 t = film.kit.t;
+    film.picture = t.x.h[AV1_H_PICTURE] & 255;
+    t.showing = film.picture + 1;
+    film.width = video_between(1, 16384, t.x.h[AV1_H_WIDE]);
+    film.height = video_between(1, 16384, t.x.h[AV1_H_HEIGHT]);
+    if (t.x.h[AV1_H_GRAIN] == 1) {
+        ByteInt other = av1_free(t, film.picture, -1);
+        av1_copy_picture(t, film.picture, other);
+        av1_grain_picture(t, film.grain, film.picture, other, film.width, film.height);
+        film.picture = other & 255;
+        t.showing = film.picture + 1;
+    }
+}
+
+// ---- a packet -------------------------------------------------------------------------
+
+// Reads one piece of a packet. `kind` says what it is. Gives "" or what is wrong.
+//! needs 0 <= at, at <= 1073741840, 0 <= end, end <= 1073741824, 0 <= layer, layer <= 7, 0 <= sharpness, sharpness <= 3
+string read_piece(Av1Film film, Bytes data, ByteInt kind, ByteInt at, ByteInt end, ByteInt layer, ByteInt sharpness) {
+    Av1 t = film.kit.t;
+    if (kind == 1) { return av1_film_head(t.x, data, at); }
+    if (kind == 2) { film.begun = false; return ""; }
+    if (kind == 3 || kind == 6 || kind == 7) {
+        if (film.begun) { if (kind == 6) { return "bad_header"; } return ""; }
+        string why = av1_frame_head(t.x, data, at, layer, sharpness);
+        if (why != "") { return why; }
+        if (t.x.h[AV1_H_AGAIN] == 1) {
+            av1_recall_all(t.x, t.x.h[AV1_H_WHICH]);
+            read_show(film);
+            if (t.x.h[AV1_H_REFRESH] != 0) { read_keep(t); }
+            return "";
+        }
+        why = read_begin(film);
+        if (why != "") { return why; }
+        if (kind == 6) { return read_tiles(film, data, video_between(0, 1073741824, (t.x.p.at + 7) >>> 3), end); }
+        return "";
+    }
+    if (kind == 4) {
+        if (!film.begun) { return "bad_header"; }
+        return read_tiles(film, data, at, end);
+    }
+    return "";
+}
+
+// Reads what a piece says of itself. Gives "" or what is wrong.
+//! needs 0 <= from, from < data.len(), data.len() <= 1073741824
+string read_piece_head(Av1Film film, Bytes data, ByteInt from) {
+    ByteInt end = data.len();
+    ByteInt at = from + 1;
+    ByteInt head = read_byte(data, from);
+    if (head >= 128) { return "bad_header"; }
+    film.kind = head >> 3;
+    film.layer = 0;
+    film.sharpness = 0;
+    film.layered = (head & 4) != 0;
+    if (film.layered) { film.layer = read_byte(data, at) >> 5; film.sharpness = (read_byte(data, at) >> 3) & 3; at += 1; }
+    ByteInt size = end - at;
+    if ((head & 2) != 0) {
+        size = 0;
+        Tainted bool going = true;
+        //! keeps 0 <= size, size <= 34359738367, 0 <= at, at <= 1073741826 + k
+        for (int k = 0; k < 8 && going; k += 1) {
+            ByteInt v = read_byte(data, at);
+            at += 1;
+            if (k < 5) { size = size | ((v & 127) << (7 * k)); }
+            going = v >= 128;
+        }
+    }
+    if (size < 0 || size > end - at) { return "truncated"; }
+    film.piece = at;
+    film.piece_end = at + size;
+    return "";
+}
+
+// Whether the piece is for the film as it is to be shown.
+Tainted bool read_wanted(Av1Film film) {
+    ByteInt point = film.kit.t.x.q[AV1_Q_POINT_OF];
+    if (!film.layered || point == 0 || film.kind == 1 || film.kind == 2) { return true; }
+    return ((point >> film.layer) & 1) == 1 && ((point >> (film.sharpness + 8)) & 1) == 1;
+}
+
+// Decodes a packet: all that belongs to one moment of the film. Gives "" or what is wrong.
+export string av1_packet(Av1Film film, Bytes data) {
+    film.width = 0;
+    film.height = 0;
+    film.kit.t.showing = 0;
+    if (data.len() < 1 || data.len() > HALYARD_MOST_BYTES) { return "truncated"; }
+    ByteInt at = 0;
+    //! keeps 0 <= at, at <= 1073741824
+    for (int i = 0; i < AV1_MOST_PARTS && at < data.len(); i += 1) {
+        string why = read_piece_head(film, data, at);
+        if (why != "") { return why; }
+        at = film.piece_end;
+        if (read_wanted(film)) {
+            why = read_piece(film, data, film.kind, film.piece, at, film.layer, film.sharpness);
+            if (why != "") { return why; }
+        }
+    }
+    return "";
+}
+
+// Whether a packet begins with a picture that needs no others.
+export Tainted bool av1_stands_alone(Av1Film film, Bytes data) {
+    if (data.len() < 1 || data.len() > HALYARD_MOST_BYTES) { return false; }
+    ByteInt at = 0;
+    Tainted bool still = film.kit.t.x.q[AV1_Q_STILL] == 1;
+    //! keeps 0 <= at, at <= 1073741824
+    for (int i = 0; i < AV1_MOST_PARTS && at < data.len(); i += 1) {
+        if (read_piece_head(film, data, at) != "") { return false; }
+        ByteInt first = read_byte(data, film.piece);
+        if (film.kind == 1) { still = (first & 8) != 0; }
+        if (film.kind == 3 || film.kind == 6) { return still || (first & 0xF0) == 0x10; }
+        at = film.piece_end;
+    }
+    return false;
+}
+
+// ---- what there is to show ------------------------------------------------------------
+
+// The size of the picture to show, or 0 for none.
+//! gives 0 <= result, result <= 16384
+export ByteInt av1_film_width(Av1Film film) { return film.width; }
+
+//! gives 0 <= result, result <= 16384
+export ByteInt av1_film_height(Av1Film film) { return film.height; }
+
+// Writes the picture to show into `out`, which is made longer if it has to be: red, green, blue and 255 for
+// each sample, row by row. Nothing is written if there is none.
+export void av1_film_rgba(Av1Film film, ByteBuffer out) { read_colour(film, out, false); }
+
+// The same at half the width and half the height, each rounded up.
+export void av1_film_rgba_half(Av1Film film, ByteBuffer out) { read_colour(film, out, true); }
+
+void read_colour(Av1Film film, ByteBuffer out, bool half) {
+    Av1 t = film.kit.t;
+    ByteInt matrix = t.x.q[AV1_Q_MATRIX];
+    // The habits have other numbers here than in VP9.
+    ByteInt habit = 0;
+    if (matrix == 1) { habit = 2; }
+    if (matrix >= 4 && matrix <= 6) { habit = 1; }
+    if (matrix == 7) { habit = 4; }
+    if (matrix == 9 || matrix == 10) { habit = 5; }
+    colour_picture(film.parts, t.frames, out, film.picture * t.room, t.stride * t.high, t.stride, film.width, film.height, habit, t.x.q[AV1_Q_FULL] == 1, half, t.deep);
+}
+
+// Writes the picture to show, brightness and then the two colours, to the end of `out`: a byte for each sample, or
+// two if they are of ten bits, the lower first.
+export void av1_film_plain(Av1Film film, ByteBuffer out) {
+    Av1 t = film.kit.t;
+    ByteInt to = out.len();
+    ByteInt bytes = deep_bytes(t.deep);
+    if (to > READ_MOST_PLAIN) { return; }
+    //! keeps 0 <= to, to <= 268435456 + plane * 268435456
+    for (int plane = 0; plane < 3; plane += 1) {
+        ByteInt half = video_is(plane > 0);
+        ByteInt wide = video_at_most((film.width + half) >> half, 16384);
+        ByteInt high = video_at_most((film.height + half) >> half, 16384);
+        ByteInt stride = t.stride >> half;
+        ByteInt from = av1_plane(t, film.picture, plane);
+        ByteInt end = to + video_at_most(wide * high * bytes, 268435456);
+        video_grow(out, end);
+        for (ByteInt y = 0; y < high; y += 1) {
+            for (ByteInt x = 0; x < wide; x += 1) {
+                ByteInt v = deep_at(t.frames, from + y * stride + x, t.deep);
+                ByteInt at = to + (y * wide + x) * bytes;
+                video_set(out, at, v & 255);
+                if (t.deep) { video_set(out, at + 1, v >> 8); }
+            }
+        }
+        to = end;
+    }
+}
+
+// ---- tests ----------------------------------------------------------------------------
+//
+// Invented clips written by two independent encoders. What every picture must be is from an independent decoder,
+// as the Adler-32 of its three planes.
+
+List<string> av1_test_turns() {
+    List<string> v = new List<string>();
+    v.push("12000a0a0000000336f9e7ffcc0232b9041400258830420a4850bbe040e4b9239c6ae2e688c8e80d48e2fedf0ef2061c7107d1af8bb4afae0d7ef533f376cd41c9fd6ad7794c8d658e8f5da127523994dcbd91e4b951f5706548f15dc6b339690d1bad84f6282256fdc1cc4cba55ee3c4f4add742cc28a961174d8c3a6265b1431cc3b6c189ca5aae344a13703e7d9db491928039e2d60fd134302d7e2f0c07076c28d14e0752cfea8324148874e13c6c146f0b8edcf39a1a797657fb4b6c23939dc4748a801662abc72028086c4d9f0180800d814a65e06955d140bf39758d50a22eb930007fb631c3514f33400ea47bac2a163cc857a6c3470df120e52142d2246f9a7cd134a5d7d1c03a1e0518370d5dd0876df1f051006efbea29a4e958812369f435d44b61c11421ff4db43cf68e6f39805f0ec624acbff4f0688199dd4e2813d2c723a5544b52f6c7b716a7292759a0c98acf65f1e9d13bfac9453f6c7bd8270deb2c840eb8ff62983b85a13f4c5d2628a04dd6cde340042e9921501a4e4e25084c03b20e01c71c81d3961136610c9ec63fffa1e01413699201a4516bd817e3463ce3769ef76b59170a4c71e1b7ac005fe0a23db921a6892a17d4dff4cf7551eb71e23a62b0e2108fd7814a75195f7ce7387ddb019e585de5ce35eb658484fc75f81ea2c9a608f49e16b1b16c9d3f868e4ee79a535173544d8aeee9b1c4a5c3089d5887f12a86e591a58ac02df15cba9ce16a318a88fd378063956d5b69b2df22ffbd4d18ddf84185ae592944363eaf0216baa796f85cf9316dc6f5700f837836d835c883f28a0");
+    v.push("1200328d052903f02000000e9580c91d298146e3e7a800b27d7bff9ce4ae0d8aa9f66abb8663e9c6c8b88eb7e70581cd99285afffd750cfcfe31cf307cb7c69fd01206bd9fe993f501b23b0255e2ec89eb8ee9a26049d7e4efa5642afddfa8a991f7f0cfd59e3d000157ff939784fa036a970d378f393095241934e6d2f09ccc48b4bf335291312139a30ae762ed4ab5a99e86279d3f57def3238df6bc39d11d4d92a83f36cd0c7f7e102dbe83138de5add4c074a9478b9dc428901a4936651e55322b11be154a5aa29a51c48fe3b65f805eef02363f8ac49d7eda5d1d0a0a8279390be0dc9f5d318c97cb26a2c973e719bb8261689b261139cc9e5e69c7aba61536be8cf3ea2147f0336a3c5cea4038f06e60afbd4bb7405253f8b767c077ce58fd6e6d56745241ac8d3f8a2000052c31dcc04dd6d198aa66755c30db968a93dd4117389b591df47126a39f913cfdf40665bf3fab0ac398dcb90e3b45811061525535db71e725615cf343cd0e458d108367a307a9bca8da5227329e901f3039485c45fa7155aca6924d1240b05c0b1f17e1e11e453f576eabfcdadd68c0feb9582b99915cc9d11d1260e471a6f9b5cd85e0c30b183f1577a167b418bf11a3a57ecb1171dba0fc21b8b947264403a7edb24713e39e4003dedb01cfc6b6e03c1a82eaf0cbbb6a20e962ce77a4e6c88b611f70c79a89fd4561a60fcff77909b3fc783bff3c5739f86c0de0e6e28c8a080895c152cde45ca1531a2536e27b141569ce48e5fda536cb8f613df1e56a99e4362784c22f552e1d4d17be09174f2dc698830812a80342b79798c3752b19b3fc011eb15588673782a4c0f4fb6112121d7309a193e91f9638a34483941edf1050124c86bf9ffce6473166c167388524af1541e0a6014a2fe43778613bc59053f976493c32b1022901f04000004e95a0c9e4620146efe5bdfe7dffd73bf43ff1c81ff30fffb1ffe397f2f4f077640088458e2d1b98f59b1e867d285007746195b66aa62222c6471c842c8cd5d23a8c980cb9a7d851a4d8cdd955b8730cdaade45ab1a593eaae0cbc9a15a46149dcd79f57f0eba085abc7de693350ecf1c423c1e9cf01e0bb60d2545a5ed876e294c3f28aee011543abc75730663ce1a23002ab2d9f8b01af7e5329e18c9490e5e4688ae16e2935a0925f08aaf8adb941f1268a20c4d7204e549d6484267ed7a600ec732979450bd0c7fec7293a6994c7daf7cae08799c5cf8f28cc5d5081f93e96feba81e7ab3f67fd94d0fc0e9d205077f4e89096dd814d0f36c1a57c7eed2b728c6f2774fc8571456729feeefc69587e615c8f0a2b9cd4a8f8011effd47ecd2c1d9057db58db91a7cb80328a013201e10000409d2e00769825146fbe7b5f97ff605f03fa30ff357fdb77ef9fa6c0f0603e38a57b1a1eab37d72f9bbe5162bdafea059b2a3c43a7ea9f8594fe1ede7447a06bdcdd93e0eb5bf6c284f8d8fc4f90e3cfb94dc2e8c91bef5e5866b922458775742f62afa326bf7f0da923f22356e9dbf94f7bf8dcd659052892d3910e88094379fc0ddefbb4");
+    v.push("1200327e3202020600409d2fc0755454146fb81afa5f184a0fe05fecc3e09f4200e06b084f36d021ef93819f14622ac8568a74b83bf392005d0bdfb12c9270283b7253bb649b19d05f106fb073fe6c03c22fca0db50b6afe06452b07ccec84eee340b79d3ff802e672eab8abcc9010524b57b74d1659e07e724cb85a3ae8d1f6f680");
+    v.push("12001a01a8");
+    v.push("120032c101290282028c005e96e04b024a8a36df0fdfe8cff82e7b6fbe03fec37fc373f377e320ce7cfb9a1336f987aa826b20941131528eee1360f709d9c022abac1642d399f82cbc79ce1aa618e62221079863524e7edaf31962c51d04124828ce57de37d2041f09d8da488596ea313dd6280215e022a3a6d276df1c21c90fe90dcceca796f613a34aa87b25549ea05dfd857b3cd6d1fe8f873b7f8713cd39df8494955979bf5c56f6dfc6c27c8801028bd1c0b3952ca98d5d8bdad16e042859c6bdd00a343281013204280518a09d3000725523163fa61a83fb377b4d00cb7cfb4ec819f5c090cce84cb1d0e90340382782abccf0ab8578bb5c39dd3d8834cd092ce54cb6d00d82537b90fb87a0c23fd9d59d11058440fb0f42ee85a6a050e07c6e0240ca41c2e9d6914a381be7dee12a1d8631f8c9de612713f1c489c90eb7a9b92605e17c79eaa0");
+    v.push("12001a01d8");
+    v.push("12003286013206300b908c9d3000be741516561e1bbfd87ff140f73f8381fd23fe073f0afb48c8d3ca98d5cbd47997ed9536ff17c35e4fd8c4b6519462ea792beba9b9a24e4d3a61d0ec37062a721cc10a0c498e1d46bf05d11cb8b22293195552960879442453eb4fc53d8c97b934cd15b4970cc660ac05e5001330d034a509f4a43c87bb1b21427b79e8");
+    v.push("12001a0198");
+    return v;
+}
+
+List<string> av1_test_grain() {
+    List<string> v = new List<string>();
+    v.push("12000a0a0000000336f9efdfdc06329e051002cc78069a71010aa9414737d40229ae2a85f35dc3fdc08006ad66b425ffe60a0092d693428bae79fe79efefb00fafefefd02fcfb0906f510f8f2eef0eafefaf0f0eb1ce30f0116eef0ff0508e91b00e4f504e6c112f90ef6fcf828fb04e5211d02fd18fed9090b0d150cf4f8f6f8f4fefcfefcbe901810080c08040eaa2befb5d569b07e26f69fda32a7e98cb8ee7f1d2531d52773669c7384036730e32d6c4b2bd6aa4920e215c9977d336070901084eb46f6dcee434d5bf81c480345b241580ac8252750f95a390a416e1aa5cf838abc4d517cbc81b7aa6a5bb9a73b7f3d7092aa3d219cbad6d43157f78c5366cfe293b1b1eeb739f5ca4042fbad12f579cc6950832f03653ffd18c591ef6cf8efd1e61f516eebfb7205538efa9842b0c2e337442e1af2e6bef162881c581a001dbcfe4d4c17fa9c80918348190258fd2e6002e7c06f8aded2420d2e668fd162e6e1c3f0b932dc2ed0c57bca17715834223bf11b8f42f9af18bf4a4886f6e7c6a6ade16f84bdd11f6a9e530ead13f783dbf742866823b9965c50bf66657ee2ea9bf3b7511e1f25cf1058ab759a490631daa466cbbc297ef5c673c8694f5efd5a2c4a25b9e22070ec92ee3896357a9fd28c22b86f2f427c01969160af454abbeee2efbf53e9ad488b15bf431ae7746d621182defbc7e5f81bb6469812fcdd61554491884d11b174c77b9d64cbd3bd9c3181274ceae384f4c20cc0d4baf3495d68179e9343e28be950f7289e2dc99a0ffd71dac83c4e1a1eb4a8877bf7894f28b54c0b70cb778df4249d21e9ecb31da46b7f0c64dfa9fd59d7fd7757e3811edc73910f4c988964a43f0bae5d43e6ae7213c81b9a9440749b43077591648b7e21ce8465fa7df2e2bfa95622fe0df538fe126779ecdecf67dc3e7411b863f8fad653953a76d3e6599c75594f89cea8640");
+    v.push("120032af0128040024924959dac0041022c210020600a8d9d40235ae3a85ff5da7fda48003ad63b4231fe2880084d6874273fe63f0102fb0300fcfd0102fcf8fefd0300fcf6f8fcfefefef6f906faf308f10502f4e916fafcfcfaf2f7030af708f4fefcf40110fcff02fd0700f70f00ed1110ff06f9091afef6fcfefef4ba101810080c08040ef36df6eb105635afb2e2ef59970c7a21f7af3a6e624c90a1601d204293df92d5a711bc944b0ba52b4b80289e4e032860128020104920059dca01040328305000e009ba4c8023ffe404006bfe6c40085fe87efafefef0f4fb02fefafef8fd08fcfefcfae6ef00f6fceae6f52d030cf6f8e4ef0efae0f500e0fcff1f0910fd1910d51402e4e8d10edceeef21111cd11ae5010efef701111d0922f0f27c901810080c08040f66b62847d2ae2e0d4c6029707bf608651ccf1327f3003080924c3b3ba800000600001c012a14a8046b5c6d0bd6bb77fb70800e3fcdd4010dad0e84f35ce3fce3e09e601ee09f9fa0e0a0de1e9f1de05f9ddd1e5e9f9f1e1edd5e5f209edc1f1ce15b5d9ce2dcdf1c1f231c9fa0dd5f9e8aa09e60e260e2201f1f1fdede21221fa05da39f1fdea160a2ca120302010181008bd50");
+    v.push("12001a01b8");
+    v.push("1200328c013006800d5600b3bb800000600001c01447ea804535c550bc6bb57fb51400cdacce84c35cb7fcb540125ad2684e75cb3fcb3dda09f5e5ea020e09ee05e601fdf9e5ee05d9e5ee09ede1d1f5e61a460df1ede21a359a19ea0e01c5fa3dee0a561a0a1c1e6a1dcdd9f1de21ae41d1ddf5da26362dc64615f5e1fe4e08e120302010181008f4b529392edc1ee480");
+    v.push("12001a0188");
+    v.push("1200329e01300a4201a000b3b9400410658609a14400af74540239ae3a85f35db3fdb0a0072d6754249ae23fe22a0088d6894271ae5bfe5befd00fef8f70102fcfafefcf8fafafcfef8f6fcf8fefcf6f6fb02f906f30906fcfafaef04fb0d0700f916fcf0f706f0f24ef8fb1115090106f9110ef512f90311010906f4f2faf904f2c2101810080c08040edfdf1f67bcf21c18ac090acbb820151b36af6b77189be52e0");
+    return v;
+}
+
+List<string> av1_test_screen() {
+    List<string> v = new List<string>();
+    v.push("12000a0a0000000336f9e7ffcc0232da04140023b804005a4240c50f40cb320a5fbe238630ec1103c21fd71efd36e24d27be3aca86f0852199000b77bba51f22b0eb26439f89b51ee71d7b3f40489227fffffff64dc77e1702b04c45b17bb4d113474bdafd2589d6ca9f9cfce6e1ae7bc0c3bbd8cf6ac0bb2aedf34446c41a263d570f3be1a6932f355e8de90e04eac914abfa18e9e180af91f7f68a9e2df64dd9d467d56d11a983097b5a178516406a725f356d5e6ae92f68e8b3cccad210757bf9fce4c1c0f82c4d65b00323911c714508a5055608a7e98474d54ba28cc139c10c8304b0d7ef16adcefb5623d2314c3069f9318982efb4458483a66506020b3ec41c6075d735dda444b47b733ff1b3197f4719421166a17c64b226d7c406a9587ba291acc09503bf48e88eb28a821ecc310e89f413787555c5bde4cf9d52fa89cc1112351dc9c9886bb835865b9655b02f3c5f01d84c6bd456f18ab84b89da468f8d45bb5e2984b40ab066cdc1bbda603f1b8283ea18e131bc74ef02aaafccf263ccf36b51150f762c0234a73781ddc2ad59ef429a115d3085c709f36b4ca7850fecfc82f68cdcc314ba6cd78689abe677b996d0de8b3beea2539792c9bce0952509f4cdf50ee953135cd34675e4217fbebeac690f5cd63147fe6093a8ce2314dd2738f15c39e5f2fb66055ebe2a3c2cddba802af2736e70395322b87a7a8364a758be988f150e944735bfe8b73eac06a822f2d03acb591fb3638579da4452554d09d9d830f7784ea4ffaf29f422a09c9bb4da7f9367e085f70682cf35fcca254249d54d3071909ffffffce1fffe00fc1ac78b2b7a7c1e0f9c32fdd28300685c80f2d8c7ee395321828f");
+    v.push("1200325a3201e04000000348401015068501860100d00a7a8c3e72b8cf42f5cac8ecc3cd42301c818702a7289a7ee14b4a41a01fafafb1c2ece36688975eaf42c090e73fb33b7df75abddfa2cbac8b82c1782162f852f73a970605d1e840");
+    v.push("120032633202e08200000348c0101546c5018616a000d8b6abe8c11291de057ddfe05bdcf7e8fba5354b83603fd9c5257b3ae81235b607bee71a8f462bfce965531437fa1005040e264102653c16090ba3e54c1476f2b3d7fd23d7285ec4dcc0d1f8ba3ab17135");
+    v.push("1200324a320301020200034a00121da6c501840500cdbd7dc703ed361185437eb5a66383eb31dc394b187f0ac7e6d879abc99ca3a565ea992221339380beef0c2e8bbd23b7b7f4aa48f4a2ec5510");
+    return v;
+}
+
+List<string> av1_test_sails() {
+    List<string> v = new List<string>();
+    v.push("12000a0a0000000336f9e357cc0232d60410008e208a2860c050a0480828dfb95778a6936329bae8e44b7ea1428d9e0f1ad5fe38f36b436b881dc22252fe58df8b01dac3c0fec8ccb56159b1696c47cca71d6441b2608acf488ef1038ea091a4f84de4356af2af196f56c8bfc2dd62d06937ad889e6cba9ec0724e8f7047fb5371b4cde2960c1bf0d7e4cda7d5e9c9c1e6016b870066c6db00cdf0ed21e3d6fbeb740590d162e7783cdc65b5e0531c24f6c80f907894c61a67771c1ff8719d0c56fd96065595aafbe4d5bc7bd470740f2b7b2a2fc0802f6bd1a5af8067736e2f611d19e37ca362e75ff591f3a04f520980388ba13a4edb870729b3fe6012bfd32659ba9305de4baae20f709043c65d419f8a39cb3f47948ddd090c95440b77c5b3c2e4bde8b03fe0129b508b77e8b715ce2a426d71d5d4142914cf066c19b8ea4db61a5734e578a0ebc3c823476dc88eaf692fa15f078e0c52bc865ea52d3a8627e1ef6bf9f2512ad784ff9679da6388e26b49e8d3a622cf01c9a21b1a7ce4d34f7d4f3ceae5437df9b5c93b042ca612ef07e5f9f4556536869b04b23dd83e435e25e5c224ba1f56fa4c8f754aa42814f5510a1cd8b4773a28e83e47a299c5799ad6f72bb430c6457f2c5a4026d8b37c66fc65d0c06c17fece000509c8131e606d786f3625ee9995fe70d38586811e0b54ec19cb0b2889aeb848bd9102c8bf391de6dcbbd42bf02a635231d139da1e70756af6255309e1724657a10af5d9e0ac3ff2f94759f4496dd39cde898b37422f6c1e7b399bfcdb1deaa1b58e6f5f19ab5267be86958593e4ac9f155fbb61738d0cd6d1bd882a8490aee0ff66d4dfa3eeba14f7a45f85dc");
+    v.push("120032ef012804002492491d288119652681088105c000dd3434cb070a8f513036b34d9be37b9df3363a6a857adf74e7b1a1209ddcf96453dbeaeac3d3d9bf0b7603cb8e3af5219fbb7b49a1afa4e28294fb5906046273fd763be865259a14fb59374fa2a92f269fd0a76dfd82cd159fe20516654b0dd09e7df6c060ee048b51c3106b0477a93a45c82ef1da52c56eea82f7892f292e2b2f033337928203b843b0d0da820c1021e6f37874523ba9bdc47bc00aa87017433fb891ec8bd7dde234c15614bdd2ef4d5273b7aa4d6c086de34fa87dbe2233d8424e7222a2077c5016bcca5790b599f77faf9673aad129c8a697073eae32352802010492001d3000e387a00c4c001800cda3e22c8279e72734c13f2eb0e1ba4a7f8e9f6f361cac426f691c47bad74e792b31a4d4321f3003080924c33a6401248f4019178030008f26b3de656896f762586b77630c");
+    v.push("12001a01b8");
+    v.push("120032213006800d56003a6400baef401804003000a58d8a07164b23fe23412861bff31ac0");
+    v.push("12001a0188");
+    v.push("12003290012806004040001d2c011cf385e108e0078000de1234d13453d10ca578a01f7359fdcf0f853208069331039c0649d5e99d6d484409389af81e268a5c0389346b881d7ed5d14a61a8f8ffa53db4c02f32b18db56c9b17ff1206b0cd638bbac870257168eb47bbbd1f45e5b77595c2298cb539b69d91e468ba8633bbf14613d66f3f23a0e86f66bc857f3920a56a294eab803220300a4201a0493a6400d351461800003000d2325268b580ab335f7b2d089bb180");
+    v.push("12001a0198");
+    v.push("12003234300e040602493a64012cb24a19ef800000ccf36e87f3f8211358c09b4086c4fb73368f65db6ff4bdacbbce915ff1e1304b3821e0");
+    return v;
+}
+
+List<string> av1_test_large() {
+    List<string> v = new List<string>();
+    v.push("12000a0a00000003b7fff3ffe601324814002658c47f301000083c043802220114008bc046803001043c584ee040006c176e8ca1d97799a4ae89fbd213ad551124bebf64ab7983cbd2e822269dfc9f02c4802d5c9c9de3ca");
+    v.push("1200321e3201e0400000034e4199800000000000000004104045800001009923a810");
+    v.push("1200321e3202e0820000034e5199800000000000000004004045800001009923a810");
+    v.push("12003218320301020200034e81998100107161218040002a01985580");
+    return v;
+}
+
+// Two of ten bits a sample: one with blocks of many kinds, and one of a screen, with grain.
+List<string> av1_test_deep() {
+    List<string> v = new List<string>();
+    v.push("12000a0a0000000336f9e7ffce02329805100094e310c24a392146eff5a0d17e7af10e864cdfd18d7b96ab8212d51a5ebc7ece1e5d7207d03c7a840a7e0bdf8597b1819e791bb3382237007c15359f768a61485868e55ac396cdc8da85da3d8643b16ce5a5af493d7272ed94825351b2026e21c13020b27843b816cc4a247dae5a31a9455959eecead3d67327ab47aa7852dbc0f0761802a51e6894d1a82dcdd308ff2f851ec0c027f00e58c1d016a4ddd1d427d58cd29dbd1d8fb957e52e3f70b010fd5c0bb624f42bdc8be7a7c904b0a3fac1c1009a10472da151850ed3e6a39960657bc05d4aad26dea1ba041eda14953eff095fb8289568b140524faa831b3bd26969cf30ff08c2114fffe12f05031928dffb3c7766910634a22560ad0902d6fc6e7ff416c08d2398ea8839ae7be53ee003d05715d6f9a35102804d9190b47ff22b52ab1374c72a980f57b9b55cfd5261cbc2d34376517313486a05b0074b96b73e01375627898e564e4b6e4321bd80ef0c408dc04b084714c58343e180a858a88de64f637a393c3d6f0424ec0944fb286b574f8dda4f449237746102cadcf3d8de9c115b2da37103fc02479aa19511a8c641b561d54105327bed47ae3f62e44a06cf32cf9b1c0ba11a9e9abf48bd568b66015cbe4e2685df0362ae7090d5d328a73f51dbcf906948157cc43201c3f8c0f74d38a3ab644d052d0a592af4d40ec2c27efbe1dd5f9735796fc193339befd19fe0dd987103a13d398bbc8a57b004193a1f1adabb587a4868b2280ed49213d09f169f28fe9eb6eae577f31d1ad83454e15af9499c6b6940bf6e8e5475fa3243fffca05ea9745a0e7aed6e73decf2c1206c23dfa4f13f9d7f7b33ad206b712096cbac1251b09c67051fa5d6b72178553aff701c13af1baf37a59f64a0c970c6cb5db2ec2cd652fae0e5c90765d419952bd3a0633f4520");
+    v.push("120032b6042806e04000001d284620822920146ef75a8000ba35fafb7ac829d33642ad456c50550b9104ef6b2f87c4205479e01632ec8db6ef5a60742361cf8c808412f56bad901f01e5e6f7b974b97a914fe671cbae7ec6776253605bdc8d04724085a6243c1b8688a1a0fdcc5271805c8d53a1ac87bae911e48fc467f8080accc85d0e3c2cb185bb0ec101c54c549ae8d3d720ca0da527ab71c9d030268524f2bc1b262e84c328cf39716dca7f119a9a3ea928011bfb9cfd9420edb6d3f484cf85a5316e53246fef5f4a24ec49376ee41bb3cfdad5b54298d609ebc155cd0bac75aad454ac2208fa4ccc7dd70269db2a6167d6d5f7e0f8079b50db7ce8164a6b80fbe94890bb13bc0f2a23e61641e26fd00257b09deaa48cc65698d85462fecb071e6cc6c93cea5b57b3d28e33d496bdeb70428b5746389299f268efde11f073209934a72814e58faff0e999d7523120b1e7ae42a70d2a3abe8580f9b35abecb167aa390b1d9feeb7b02f957f03420b3cbaffb66924d85acbb3f6d7676117d8e291f0116cf38b6255a6b648daad773d1b73da1d07a95d5e1f936b64b6bc4985e431f9f5e9571eec61dbf596458cb65042a5ca0abccc92f67c8fce2ed3223d1b00a3504a399483990e8a621d67215425a3825bb648502288ad5d4c395af93491e40fbeed24c02762349f73535ef3f377b40b2aaca367b665383990487fda40accdce8f9b2a1fc97b23efa09ed04ae0d03ff967022699aa6e657fc6b9b3adfd6a50791360d257deaba8cbd5eefb092c121782e8613c8f5bfe345403288022803e08000009d29862193511a828dc3c3d7fd55ffdd23f39ff2781fd2fff5a1fd8dfc41c1fdfbdd1ec10d43f56d7f4966114fadd3864df1b05b1bd52eed2bd0be2c8dc25a2de991915712573d83e5ea4c22f8fbabd21a7b6b7effda5f7fce154de60be241cb113fddb34d1c1dde97c180bb84e576ee9aa3d70a3757ed49e84e95403fe60d44cfa643e4715b15560fefeadc0af13c06d5e5afefd1883dc93fc8e17f720ae9880066cc4d524c2bc9d6b8a2bb15ea7fe372be779518ec1de8ab0fad624f0686f26c3cc75dd7f6e82bff3744679299f4c84d8ea016435328852caf8f544784e733945417d4051519c30d2bb7754f6403f2e480abce460324cc2442e7c17bfceb9655a13283013003c20000813a568c4142583428adf0b6bf89ffaeaf7bf441fdabfee1ff83bf4d80dc8706672c4c76f010c2e8175725acdb1a3a0bc381fae4da7ccfa86189feb910dfd7e73de04070a5555c81ba073dd9ab4bec7f8cded766821b9d4cd76317a2678468db2d7e27a2af18a186c0039dbacb1a621963e4776ee11540ee9c5874bc2cc0");
+    v.push("120032743004040c00813a598c4102049028dc8c3d7bb6898fd27fad0f7df3a0d176bb8496e358a4df5f7e368ee000f11109e9d52dc990d90804b728e755e2c1c23e553e6205a8212baa337de41aa1309703d4df779c60266a72a397030f1ea113f028225e4dd674c57edf3c0ad353552c6f4a4fbf9497c0");
+    v.push("12001a01a8");
+    v.push("12003290013008480a30013a578c4131c3a028df5c3d7d3bc0c1ecffb80fe28fd2e0ce7cfba5cea71b6d6084de0a5e439a011a8e01f3d48868d9ae2074db3d95c30d6dd35fd68daa84852472796f5e2550e8ebecf92a1f8fb4dc824382ec460ea27c99e3bce4786f6c8d47a5730796de5b186ccd5b8a9fe6eb98a2a04f4eb44e53fe07bd878089f057ef09b06699782059cd636e40");
+    v.push("12003256300a101540c13a5a0c40eb4626285c4015fc2971c000c9b631c7c9a61a714fc462bd786274556dcd89e49da015767f306dde2a48748ceecf248f8b8633bff683b6fe7f363bae93767cff482bfcd6d8c8d96445face48");
+    v.push("12001a0198");
+    return v;
+}
+
+List<string> av1_test_deep_grain() {
+    List<string> v = new List<string>();
+    v.push("12000a0a0000000336f9e6d7ce0632a305140025603052175050fbc56a084e40081fe8090060205a4053604c80449f3bbf30df22ff009000020224030603b80449f4cbf53df5aff60f84818380817d887d876981678076866f7cb5a4857b6f88c27e827b877a847e7f817e807e827d7b8d738672887f925cba807e7f7d8e7c7f7d807f8761878280818079b2787e8282827c80480c08040604036102a7ee9bbbb93b9b9edd735e25625738d269ed32ed01fa619a0e294e3420e788faed33e6c09e9f55c19523c976de147d00b290cd53c718cd1adeafe3e4791c14fdf8e387a45323cfbef8085e620ce71db50e8f95957461d162f810de15bb82477d340fe22d843659ae4a179776174c692865b0ed3837368e9b45097a99c4631e5e6bdc8f1a935da81093b198625b6ee5a21e1a816f5b685a4f76a07af8247e96c55c42f23900d88e9a1c41d55a4df7a2855175e36a7fde4c1534db638a8b14d006296021c993751c74d01f3c78913add3a5ab31384afe18e9d2af0d555ab1379a172e9a76ecfeff844748b15dd745075a5eb8f59a2b7ec073a2366e0ca5b6f438f79de97d3d1642df0fc05f81ecc8a6437bda52652e81103c4e1e34ec6b4d8016d8fe68e017a6704cb04584859b5ab0a6f4f897993257c696e33e7c23591e9fe63b918cf33566d13c316bcbfd2061515f32550352c4be340ac88ed5361b90c616ec41299f4c033a74281ee5e14be80e7509814a3451f8189d03766fb274e720492f8227a7ff625a95466da9404e28426080e415dc3bd0d0b5297959eeb07843fe7c01e98a4a2b6039d3e2c5eb38392a3570f783b00dc9f3106c738a258a1671b8350864e015c23f608a022ce49cab38ec0c8b873a978094a24ae0921787cde21f61881d6409b46d1701af43c90f1c598c4aa5b41c802a2ca18f2ef312f563fa45900d78ec6291ce6c0aee3edd44ce586b0549aca95579193d6");
+    v.push("12003299013201e0400000034bd0068619451bae057e3fc67e04f8601115c0d00febb6af6019b09c587147352cb4067af849c44ba89922ec4712642c1fe4a25ef8d96f6a95d320b27053e3901b1255630ea50cafd2ad6a9f5ba9e66d32471bef7bc008b0fba819feba0203a3516931162790a56f30ac2e1a386733b104fca5962635b00fcad0faecbc59bf8b2768b88e97fe37b026fdce72eda77b5c6fe8");
+    v.push("120032b5013202e0820000034bd01789a74515d60680fedff31fe157e708f48880d2f8d47549e9d97c53262e3249b90f9a316260bad2753bf63712c45c7fa2d310bffc00beaad70b43a8f0f123dc3e83ffae3e0de4af20658577b93c9b7d22056bbb62bed701d86681e2e31ed7345a44b688cd2d7b005b7df388b44f3ef109fd9aa003737b46d38b1411cf87acbbc3c6dae404bd254fbdfa45a7af470ac5f4171906d84129c34887fd318c2e8f9ada80d940fc49e08b91385040");
+    v.push("1200327d320301020200034c80229d15859bea017fe797fc6efe69fcea79a3f7ef782578c2cb4474ac432afd2869a1490655d52e88aa7dc3994a187b55df87e08503d46a541948b680d5e132cd3e3b0f34f01e1acaf0f358f101b50771204faa4b5f013bbf40fe0b4d04c882a544d037e687e9b4ba10faa4d32e53703d6e65a360");
+    return v;
+}
+
+// Whether the clip's pictures have these sums, in order, each as its two halves.
+bool av1_test_right(List<string> clip, List<int> sums, int width, int height) {
+    Av1Film film = av1_film();
+    int next = 0;
+    for (int i = 0; i < clip.len(); i += 1) {
+        if (av1_packet(film, halyard_test_bytes(clip[i])) != "") { return false; }
+        if (av1_film_width(film) > 0) {
+            ByteBuffer planes = byte_buffer(0);
+            av1_film_plain(film, planes);
+            if (next + 1 >= sums.len() || av1_film_width(film) != width || av1_film_height(film) != height) { return false; }
+            if (halyard_adler32(planes.freeze()) != sums[next] * 65536 + sums[next + 1]) { return false; }
+            next += 2;
+        }
+    }
+    return next == sums.len();
+}
+
+test "AV1 pictures that turn and learn from one another open exactly" { assert(av1_test_right(av1_test_turns(), halyard_numbers("62341 61830 55790 55799 62454 54422 17353 40086 50868 31793 46439 23533 18584 11820 5580 960"), 112, 80)); }
+
+test "AV1 pictures that are read narrow, mended and given grain open exactly" { assert(av1_test_right(av1_test_grain(), halyard_numbers("30733 57037 19242 58077 53798 52484 16955 49298 47614 44890 32980 41987"), 112, 80)); }
+
+test "AV1 pictures of a screen open exactly" { assert(av1_test_right(av1_test_screen(), halyard_numbers("13830 48193 902 48061 60491 47708 20425 46194"), 112, 80)); }
+
+test "another encoder's AV1 pictures open exactly" { assert(av1_test_right(av1_test_sails(), halyard_numbers("61482 58217 34880 56810 13189 54433 32703 48671 21282 44300 51368 39951 5431 32140 65160 27275"), 112, 80)); }
+
+test "AV1 pictures of large blocks and several strengths open exactly" { assert(av1_test_right(av1_test_large(), halyard_numbers("8773 26096 48712 26137 45195 26141 41059 29162"), 256, 128)); }
+
+test "AV1 pictures of ten bits a sample open exactly" { assert(av1_test_right(av1_test_deep(), halyard_numbers("45960 6737 7524 12035 40958 11857 37600 60306 58486 6133 16490 3883 40032 11312"), 112, 80)); }
+
+test "AV1 pictures of a screen in ten bits, with grain, open exactly" { assert(av1_test_right(av1_test_deep_grain(), halyard_numbers("11618 59033 11771 40329 23581 23442 18877 41389"), 112, 80)); }
+
+test "an AV1 film may go from eight bits to ten and back" {
+    List<string> clip = av1_test_large();
+    List<string> deep = av1_test_deep();
+    Av1Film film = av1_film();
+    ByteBuffer rgba = byte_buffer(0);
+    for (int turn = 0; turn < 2; turn += 1) {
+        for (int i = 0; i < clip.len(); i += 1) { assert(av1_packet(film, halyard_test_bytes(clip[i])) == ""); }
+        ByteBuffer planes = byte_buffer(0);
+        av1_film_plain(film, planes);
+        assert(planes.len() == 49152 && halyard_adler32(planes.freeze()) == 41059 * 65536 + 29162);
+        for (int i = 0; i < deep.len(); i += 1) { assert(av1_packet(film, halyard_test_bytes(deep[i])) == ""); }
+        planes = byte_buffer(0);
+        av1_film_plain(film, planes);
+        assert(planes.len() == 26880);
+        av1_film_rgba(film, rgba);
+        assert(rgba.len() >= 35840);
+    }
+}
+
+// Decodes the clip with something changed in each packet, or its end cut off, and gives how many were refused.
+int av1_test_harm(List<string> clip, int rounds) {
+    int refused = 0;
+    for (int round = 0; round < rounds; round += 1) {
+        Av1Film film = av1_film();
+        ByteBuffer rgba = byte_buffer(0);
+        for (int i = 0; i < clip.len(); i += 1) {
+            Bytes whole = halyard_test_bytes(clip[i]);
+            ByteBuffer changed = byte_buffer(0);
+            for (int j = 0; j < whole.len() && (round >= 2 || j < whole.len() - round * 9); j += 1) {
+                if (round >= 2 && j > 12 && (j * 7 + i * 3) % 89 == round) { changed.push((whole.at(j) + round * 29) & 255); } else { changed.push(whole.at(j)); }
+            }
+            if (av1_packet(film, changed.freeze()) != "") { refused += 1; }
+            av1_film_rgba(film, rgba);
+        }
+    }
+    return refused;
+}
+
+test "an AV1 clip cut short or changed anywhere never stops the program" {
+    assert(av1_test_harm(av1_test_turns(), 6) > 2);
+    assert(av1_test_harm(av1_test_grain(), 6) > 2);
+    assert(av1_test_harm(av1_test_screen(), 6) > 0);
+    assert(av1_test_harm(av1_test_deep(), 6) > 2);
+    assert(av1_test_harm(av1_test_deep_grain(), 6) > 0);
+}
+
+test "AV1 says which packets begin with a picture that needs no others, and refuses what it cannot read" {
+    Av1Film film = av1_film();
+    List<string> clip = av1_test_turns();
+    assert(av1_stands_alone(film, halyard_test_bytes(clip[0])) && !av1_stands_alone(film, halyard_test_bytes(clip[1])));
+    assert(!av1_stands_alone(film, bytes("")));
+    ByteBuffer rgba = byte_buffer(0);
+    av1_film_rgba(film, rgba);
+    assert(rgba.len() == 0);
+    assert(av1_packet(film, bytes("")) == "truncated" && av1_packet(film, halyard_test_bytes(clip[1])) != "");
+    assert(av1_packet(film, halyard_test_bytes(clip[0])) == "");
+    av1_film_rgba(film, rgba);
+    assert(rgba.len() == 112 * 80 * 4 && rgba.at(3) == 255);
+}

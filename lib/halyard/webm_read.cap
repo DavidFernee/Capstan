@@ -1,0 +1,945 @@
+// Halyard: reads WebM film (Matroska, RFC 9559, in its web form) in pieces, as it arrives.
+//
+// The caller hands over the file's bytes in order, in pieces of any size, and asks for the next packet.
+// The answer is a packet of picture, a packet of sound, that more bytes are needed, that the film is over, or
+// that the file is wrong. What is kept is at most WEBM_ROOM bytes, however long the film is.
+//
+// Only what is needed to play is read: which tracks there are, when each packet is shown, and the index.
+// Titles, tags, chapters, attachments and programs' names are stepped over unread. Everything read goes through
+// video.cap, and a place in the file that the film names is only ever a number given to the caller.
+
+import "picture.cap";
+import "inflate.cap";
+import "video.cap";
+
+const int WEBM_PIECE = 8388608;                 // the longest part that is kept whole
+const int WEBM_ROOM = 16777216;                 // bytes kept at once
+const int WEBM_INDEX = 1048576;                 // the longest index that is kept
+const int WEBM_FAR = 1125899906842624;          // no place in a file is as far as this
+const int WEBM_UNKNOWN = 72057594037927935;     // a length that the file leaves open
+const int WEBM_MOST_TICKS = 4398046511104;      // the latest time, in the file's own units
+const int WEBM_HEAD = 12;                       // the longest name and length
+
+// The answers.
+export const int WEBM_MORE = 0;
+export const int WEBM_PICTURE = 1;
+export const int WEBM_SOUND = 2;
+export const int WEBM_OVER = 3;
+export const int WEBM_WRONG = 4;
+
+// The names of the parts, as the file spells them.
+const int EBML_HEADER = 0x1A45DFA3;
+const int EBML_READ_VERSION = 0x42F7;
+const int EBML_KIND = 0x4282;
+const int EBML_KIND_READ_VERSION = 0x4285;
+const int WEBM_SEGMENT = 0x18538067;
+const int WEBM_SEEK_HEAD = 0x114D9B74;
+const int WEBM_SEEK = 0x4DBB;
+const int WEBM_SEEK_NAME = 0x53AB;
+const int WEBM_SEEK_PLACE = 0x53AC;
+const int WEBM_INFO = 0x1549A966;
+const int WEBM_TICK = 0x2AD7B1;
+const int WEBM_LENGTH = 0x4489;
+const int WEBM_TRACKS = 0x1654AE6B;
+const int WEBM_TRACK = 0xAE;
+const int WEBM_NUMBER = 0xD7;
+const int WEBM_KIND = 0x83;
+const int WEBM_CODEC = 0x86;
+const int WEBM_PRIVATE = 0x63A2;
+const int WEBM_ENCODINGS = 0x6D80;
+const int WEBM_VIDEO = 0xE0;
+const int WEBM_WIDTH = 0xB0;
+const int WEBM_HEIGHT = 0xBA;
+const int WEBM_CLUSTER = 0x1F43B675;
+const int WEBM_TIME = 0xE7;
+const int WEBM_BLOCK = 0xA3;
+const int WEBM_GROUP = 0xA0;
+const int WEBM_GROUP_BLOCK = 0xA1;
+const int WEBM_DISCARD = 0x75A2;
+const int WEBM_CUES = 0x1C53BB6B;
+const int WEBM_CUE = 0xBB;
+const int WEBM_CUE_TIME = 0xB3;
+const int WEBM_CUE_WHERE = 0xB7;
+const int WEBM_CUE_TRACK = 0xF7;
+const int WEBM_CUE_PLACE = 0xF1;
+const int WEBM_TAGS = 0x1254C367;
+const int WEBM_ATTACHMENTS = 0x1941A469;
+const int WEBM_CHAPTERS = 0x1043A770;
+
+//! always 0 <= from, from <= to, to <= 16777216, 0 <= place, place <= 1125899923619840
+//! always 0 <= id, id <= 72057594037927935, 0 <= size, size <= 72057594037927935, 0 <= skip, skip <= 1125899906842624
+//! always 0 <= segment_at, segment_at <= 1125899923619840, 0 <= segment_end, segment_end <= 1125899906842624
+//! always 0 <= cluster_end, cluster_end <= 1125899906842624, 1 <= tick, tick <= 1000000000
+//! always 0 <= ticks, ticks <= 4398046511104, 0 <= cluster_ticks, cluster_ticks <= 4398046511104
+//! always 0 <= width, width <= 16384, 0 <= height, height <= 16384, 0 <= index_end, index_end <= 1048576
+//! always 0 <= time, time <= 4611686018427387903, 0 <= discard, discard <= 72057594037927935
+//! always 0 <= answer, answer <= 4, 0 <= index_at, index_at <= 1125899906842624, 0 <= codec, codec <= 3
+export opaque struct WebM {
+    ByteBuffer pool;            // the bytes from `from` to `to` have arrived and are not used
+    ByteInt from;
+    ByteInt to;
+    ByteInt place;              // where in the file the first of them is
+    ByteInt skip;               // how many bytes to step over
+    Tainted bool ended;         // whether the file has no more
+    string wrong;
+    ByteInt answer;
+    ByteInt id;                 // the part whose name and length were read last
+    ByteInt size;
+    Tainted bool named;         // whether the file has said that it is WebM
+    Tainted bool in_segment;
+    Tainted bool in_cluster;
+    Tainted bool landing;       // whether reading has just begun again somewhere else
+    ByteInt segment_at;
+    ByteInt segment_end;
+    ByteInt cluster_end;
+    ByteInt cluster_ticks;
+    ByteInt tick;               // the file's unit of time, in nanoseconds
+    ByteInt ticks;              // how long the film is, or 0
+    Tainted bool ready;         // whether the tracks are known
+    Tainted bool locked;        // whether a track was left out because it is packed or encrypted
+    ByteInt picture_track;      // 0 for none
+    ByteInt sound_track;
+    ByteInt width;
+    ByteInt height;
+    ByteInt codec;              // how the pictures are packed: 1 for VP9, 3 for AV1, 0 before that is known
+    Bytes picture_head;         // what the pictures' decoder has to know first
+    Bytes sound_head;           // what the sound's decoder has to know first
+    ByteBuffer index;
+    ByteInt index_end;          // how much of it there is
+    ByteInt index_at;           // where in the file it is, or 0
+    Bytes packet;
+    ByteInt time;               // when the packet is shown, in millionths of a second
+    ByteInt discard;            // how much of its sound to leave out at the end, in nanoseconds
+}
+
+export WebM webm_open() {
+    return new WebM{pool: byte_buffer(0), from: 0, to: 0, place: 0, skip: 0, ended: false, wrong: "", answer: 0, id: 0, size: 0, named: false, in_segment: false, in_cluster: false, landing: false, segment_at: 0, segment_end: 0, cluster_end: 0, cluster_ticks: 0, tick: 1000000, ticks: 0, ready: false, locked: false, picture_track: 0, sound_track: 0, width: 0, height: 0, codec: 0, picture_head: bytes(""), sound_head: bytes(""), index: byte_buffer(0), index_end: 0, index_at: 0, packet: bytes(""), time: 0, discard: 0};
+}
+
+// ---- bytes coming in -----------------------------------------------------------------
+
+// Takes the file's next bytes. The answer is false, and nothing is taken, if there is no room until the packets
+// that are there have been asked for. A piece of up to 8 MiB always fits when more bytes are asked for.
+export Tainted bool webm_push(WebM w, Bytes data) {
+    if (data.len() > WEBM_PIECE) { return false; }
+    if (w.to + data.len() > w.pool.len() && w.from >= w.to - w.from) { webm_settle(w); }
+    if (w.to + data.len() > WEBM_ROOM) { webm_settle(w); }
+    if (w.to + data.len() > WEBM_ROOM) { return false; }
+    ByteInt to = w.to;
+    //! keeps 0 <= i
+    for (ByteInt i = 0; i < data.len(); i += 1) {
+        if (to + i < w.pool.len()) { w.pool.set(to + i, data.at(i)); } else if (w.pool.len() < WEBM_ROOM) { w.pool.push(data.at(i)); }
+    }
+    w.to = to + data.len();
+    return true;
+}
+
+// Moves what is not used to the front.
+void webm_settle(WebM w) {
+    ByteInt n = w.to - w.from;
+    ByteInt from = w.from;
+    for (ByteInt i = 0; i < n; i += 1) { video_set(w.pool, i, video_at(w.pool, from + i)); }
+    w.from = 0;
+    w.to = n;
+}
+
+// Says that the file has no more bytes.
+export void webm_end(WebM w) { w.ended = true; }
+
+//! needs 0 <= n, n <= w.to - w.from
+//! gives w.from == was(w.from) + n, w.to == was(w.to)
+void webm_take(WebM w, ByteInt n) {
+    w.from += n;
+    if (w.place < WEBM_FAR) { w.place += n; }
+}
+
+// ---- names, lengths and numbers ------------------------------------------------------
+
+// How many bytes a name or length has, from its first one, or 0.
+//! needs 0 <= first, first <= 255
+//! gives 0 <= result, result <= 8
+ByteInt webm_wide(ByteInt first) {
+    ByteInt mark = 128;
+    //! keeps 0 <= mark, mark <= 128
+    for (int n = 1; n <= 8; n += 1) {
+        if (first >= mark) { return n; }
+        mark = mark >>> 1;
+    }
+    return 0;
+}
+
+// The number that n bytes make, of which the last seven count.
+//! needs 0 <= at, at <= 16777232, 0 <= n, n <= 16777216
+//! gives 0 <= result, result <= 72057594037927935
+ByteInt webm_raw(ByteBuffer b, ByteInt at, ByteInt n) {
+    ByteInt v = 0;
+    //! keeps 0 <= v, v <= 72057594037927935
+    for (int i = 0; i < 8 && i < n; i += 1) { v = ((v & 0xFFFFFFFFFFFF) << 8) | video_at(b, at + i); }
+    return v;
+}
+
+// A whole number from 0 up, or WEBM_UNKNOWN for one that is too large to use.
+//! needs 0 <= at, at <= 16777216, 0 <= n, n <= 16777216
+//! gives 0 <= result, result <= 72057594037927935
+ByteInt webm_number(ByteBuffer b, ByteInt at, ByteInt n) {
+    if (n > 8) { return WEBM_UNKNOWN; }
+    if (n == 8 && video_at(b, at) > 0) { return WEBM_UNKNOWN; }
+    return webm_raw(b, at, n);
+}
+
+// Reads a part's name and length, which have to lie before `end`, into w.id and w.size. The answer is how many
+// bytes they are, or 0 if they are not there or not right.
+//! needs 0 <= at, at <= 16777216, end <= 16777216
+//! gives 0 <= result, result <= 12, w.from == was(w.from), w.to == was(w.to), w.index_end == was(w.index_end)
+ByteInt webm_head(WebM w, ByteBuffer b, ByteInt at, ByteInt end) {
+    w.id = 0;
+    w.size = 0;
+    if (at >= end) { return 0; }
+    ByteInt n = webm_wide(video_at(b, at));
+    if (n < 1 || n > 4 || n >= end - at) { return 0; }
+    ByteInt m = webm_wide(video_at(b, at + n));
+    if (m < 1 || m > end - at - n) { return 0; }
+    w.id = webm_raw(b, at, n);
+    ByteInt size = webm_raw(b, at + n, m);
+    if (m < 8) {
+        ByteInt mark = 1 << (7 * m);
+        size = size & (mark - 1);
+        if (size == mark - 1) { size = WEBM_UNKNOWN; }
+    }
+    w.size = size;
+    return n + m;
+}
+
+// A time in the file's own units, in millionths of a second.
+//! needs 0 <= ticks, ticks <= 4398046511104, 1 <= tick, tick <= 1000000000
+//! gives 0 <= result, result <= 4611686018427387903
+ByteInt webm_micro(ByteInt ticks, ByteInt tick) { return ticks / 1000 * tick + ticks % 1000 * tick / 1000; }
+
+// Whether the n bytes at a place are these words.
+//! needs 0 <= at, at <= 16777216, 0 <= n, n <= 16777216
+Tainted bool webm_says(ByteBuffer b, ByteInt at, ByteInt n, string words) {
+    ByteInt end = n;
+    //! keeps 0 <= end, end <= n
+    //! falls end
+    while (end > 0 && video_at(b, at + end - 1) == 0) { end -= 1; }     // zeros may fill the space at the end
+    if (end != words.len()) { return false; }
+    for (int i = 0; i < words.len(); i += 1) {
+        if (video_at(b, at + i) != words.at(i)) { return false; }
+    }
+    return true;
+}
+
+// The whole part of a number written with a fraction (IEEE 754, four or eight bytes), or 0 for one that is
+// not above 0 or too large to use.
+//! needs 0 <= at, at <= 16777216, 0 <= n, n <= 16777216
+//! gives 0 <= result, result <= 4398046511104
+ByteInt webm_fraction(ByteBuffer b, ByteInt at, ByteInt n) {
+    ByteInt high = webm_raw(b, at, 4) & 0xFFFFFFFF;
+    ByteInt down = 0;
+    ByteInt digits = 0;
+    if (n == 4) {
+        down = 150 - (high >>> 23);
+        digits = (high & 0x7FFFFF) | 0x800000;
+    } else if (n == 8) {
+        down = 1075 - (high >>> 20);
+        digits = (((high & 0xFFFFF) | 0x100000) << 32) | (webm_raw(b, at + 4, 4) & 0xFFFFFFFF);
+    }
+    if (down < 0 || down > 60) { return 0; }
+    ByteInt v = digits >>> down;
+    if (v > WEBM_MOST_TICKS) { return 0; }
+    return v;
+}
+
+// ---- one part after another ----------------------------------------------------------
+
+// The next packet, or why there is none: WEBM_MORE, WEBM_PICTURE, WEBM_SOUND, WEBM_OVER or WEBM_WRONG.
+//! gives 0 <= result, result <= 4
+export ByteInt webm_next(WebM w) {
+    Tainted bool more = true;
+    //! falls w.to - w.from
+    while (more) {
+        if (!webm_step(w)) { return w.answer; }
+    }
+    return WEBM_WRONG;
+}
+
+// Gives an answer, and stops.
+//! needs 0 <= answer, answer <= 4
+//! yes w.to - w.from < was(w.to) - was(w.from)
+Tainted bool webm_say(WebM w, int answer) {
+    w.answer = answer;
+    return false;
+}
+
+//! yes w.to - w.from < was(w.to) - was(w.from)
+Tainted bool webm_wrong(WebM w, string why) {
+    w.wrong = why;
+    return webm_say(w, WEBM_WRONG);
+}
+
+// Asks for more bytes, if there can be any.
+//! yes w.to - w.from < was(w.to) - was(w.from)
+Tainted bool webm_wait(WebM w) {
+    if (!w.ended) { return webm_say(w, WEBM_MORE); }
+    if (w.in_segment && w.segment_end == WEBM_FAR && w.skip == 0 && w.from == w.to) { return webm_say(w, WEBM_OVER); }
+    return webm_wrong(w, "truncated");
+}
+
+// Reads one part, or steps over some of it. The answer is whether to go on; if not, w.answer is set.
+//! yes w.to - w.from < was(w.to) - was(w.from)
+Tainted bool webm_step(WebM w) {
+    if (w.wrong != "") { return webm_say(w, WEBM_WRONG); }
+    if (w.skip > 0) {
+        ByteInt n = video_less(w.skip, w.to - w.from);
+        if (n < 1) { return webm_wait(w); }
+        webm_take(w, n);
+        w.skip -= n;
+        return true;
+    }
+    if (w.in_cluster && w.place >= w.cluster_end) { w.in_cluster = false; }
+    if (w.in_segment && w.place >= w.segment_end) { return webm_say(w, WEBM_OVER); }
+    ByteInt head = webm_head(w, w.pool, w.from, w.to);
+    if (head < 1 || head > w.to - w.from) {
+        if (w.to - w.from >= WEBM_HEAD) { return webm_wrong(w, "damaged"); }
+        return webm_wait(w);
+    }
+    if (!w.in_segment) { return webm_begin(w, head); }
+    // A cluster that leaves its length open lasts until something that cannot be in one.
+    if (w.in_cluster && w.cluster_end == WEBM_FAR && webm_outer(w.id)) { w.in_cluster = false; }
+    ByteInt end = w.segment_end;
+    if (w.in_cluster) { end = w.cluster_end; }
+    if (w.size == WEBM_UNKNOWN) {
+        if (w.id != WEBM_CLUSTER || w.in_cluster) { return webm_wrong(w, "damaged"); }
+    } else if (w.size > end - w.place - head) { return webm_wrong(w, "damaged"); }
+    if (w.in_cluster) { return webm_in_cluster(w, head); }
+    return webm_in_segment(w, head);
+}
+
+// Whether a part of this name lies beside the clusters.
+Tainted bool webm_outer(ByteInt id) {
+    if (id == WEBM_CLUSTER || id == WEBM_CUES || id == WEBM_TAGS || id == WEBM_SEEK_HEAD) { return true; }
+    return id == WEBM_INFO || id == WEBM_TRACKS || id == WEBM_ATTACHMENTS || id == WEBM_CHAPTERS;
+}
+
+// Steps over the part.
+//! needs 1 <= head, head <= 12, head <= w.to - w.from
+//! gives w.from == was(w.from) + head, w.to == was(w.to)
+void webm_pass(WebM w, ByteInt head) {
+    webm_take(w, head);
+    if (w.size <= WEBM_FAR) { w.skip = w.size; } else { w.wrong = "damaged"; }
+}
+
+// What comes before the film: what kind of file it is.
+//! needs 1 <= head, head <= 12, head <= w.to - w.from
+//! yes w.to - w.from < was(w.to) - was(w.from)
+Tainted bool webm_begin(WebM w, ByteInt head) {
+    if (w.named) {
+        if (w.id == WEBM_SEGMENT) {
+            ByteInt at = w.place + head;
+            if (at >= WEBM_FAR) { return webm_wrong(w, "too_large"); }
+            w.segment_at = at;
+            w.segment_end = WEBM_FAR;
+            if (w.size != WEBM_UNKNOWN) {
+                if (w.size >= WEBM_FAR - at) { return webm_wrong(w, "damaged"); }
+                w.segment_end = at + w.size;
+            }
+            w.in_segment = true;
+            webm_take(w, head);
+            return true;
+        }
+        if (w.size > WEBM_PIECE) { return webm_wrong(w, "damaged"); }
+        webm_pass(w, head);
+        return true;
+    }
+    if (w.id != EBML_HEADER || w.size > 4096) { return webm_wrong(w, "not_webm"); }
+    ByteInt size = w.size;
+    if (size > w.to - w.from - head) { return webm_wait(w); }
+    if (!webm_kind(w, w.from + head, w.from + head + size)) { return webm_wrong(w, "not_webm"); }
+    w.named = true;
+    webm_take(w, head + size);
+    return true;
+}
+
+// Whether the file says that it is of a kind that can be read here.
+//! needs 0 <= at, at <= end, end <= 16777216
+//! gives w.from == was(w.from), w.to == was(w.to)
+Tainted bool webm_kind(WebM w, ByteInt at, ByteInt end) {
+    Tainted bool good = false;
+    //! keeps 0 <= at, at <= end, w.from == start(w.from), w.to == start(w.to)
+    //! falls end - at
+    while (at < end) {
+        ByteInt n = webm_head(w, w.pool, at, end);
+        if (n < 1) { return false; }
+        ByteInt body = at + n;
+        if (w.size > end - body) { return false; }
+        if (w.id == EBML_KIND) { good = webm_says(w.pool, body, w.size, "webm") || webm_says(w.pool, body, w.size, "matroska"); }
+        if (w.id == EBML_READ_VERSION && webm_number(w.pool, body, w.size) > 1) { return false; }
+        if (w.id == EBML_KIND_READ_VERSION && webm_number(w.pool, body, w.size) > 4) { return false; }
+        at = body + w.size;
+    }
+    return good;
+}
+
+// ---- beside the clusters --------------------------------------------------------------
+
+//! needs 1 <= head, head <= 12, head <= w.to - w.from
+//! yes w.to - w.from < was(w.to) - was(w.from)
+Tainted bool webm_in_segment(WebM w, ByteInt head) {
+    if (w.landing && w.id != WEBM_CLUSTER && w.id != WEBM_CUES) { return webm_wrong(w, "wrong_place"); }
+    w.landing = false;
+    if (w.id == WEBM_CLUSTER) {
+        if (!w.ready) { return webm_wrong(w, "no_track"); }
+        w.cluster_end = WEBM_FAR;
+        if (w.size != WEBM_UNKNOWN) { w.cluster_end = video_between(0, WEBM_FAR, w.place + head + w.size); }
+        w.cluster_ticks = 0;
+        w.in_cluster = true;
+        webm_take(w, head);
+        return true;
+    }
+    Tainted bool wanted = w.id == WEBM_SEEK_HEAD || w.id == WEBM_INFO || (w.id == WEBM_TRACKS && !w.ready) || (w.id == WEBM_CUES && w.size <= WEBM_INDEX);
+    if (!wanted) { webm_pass(w, head); return true; }
+    if (w.size > WEBM_PIECE) { return webm_wrong(w, "too_large"); }
+    ByteInt id = w.id;
+    ByteInt size = w.size;
+    if (size > w.to - w.from - head) { return webm_wait(w); }
+    string why = webm_open_part(w, id, w.from + head, w.from + head + size);
+    if (why != "") { return webm_wrong(w, why); }
+    webm_take(w, head + size);
+    return true;
+}
+
+// Reads one of the parts that are kept whole. Gives "" or what is wrong.
+//! needs 0 <= at, at <= end, end <= 16777216
+//! gives w.from == was(w.from), w.to == was(w.to)
+string webm_open_part(WebM w, ByteInt id, ByteInt at, ByteInt end) {
+    if (id == WEBM_SEEK_HEAD) { return webm_seek_head(w, at, end); }
+    if (id == WEBM_INFO) { return webm_info(w, at, end); }
+    if (id == WEBM_TRACKS) { return webm_tracks(w, at, end); }
+    webm_keep_index(w, at, end);
+    return "";
+}
+
+//! needs 0 <= at, at <= end, end <= 16777216
+//! gives w.from == was(w.from), w.to == was(w.to)
+void webm_keep_index(WebM w, ByteInt at, ByteInt end) {
+    ByteInt n = end - at;
+    if (n > WEBM_INDEX) { return; }
+    for (ByteInt i = 0; i < n; i += 1) {
+        if (i < w.index.len()) { video_set(w.index, i, video_at(w.pool, at + i)); } else if (w.index.len() < WEBM_INDEX) { w.index.push(video_at(w.pool, at + i)); }
+    }
+    w.index_end = n;
+}
+
+// Where the index is.
+//! needs 0 <= at, at <= end, end <= 16777216
+//! gives w.from == was(w.from), w.to == was(w.to)
+string webm_seek_head(WebM w, ByteInt at, ByteInt end) {
+    //! keeps 0 <= at, at <= end, w.from == start(w.from), w.to == start(w.to)
+    //! falls end - at
+    while (at < end) {
+        ByteInt n = webm_head(w, w.pool, at, end);
+        if (n < 1) { return "damaged"; }
+        ByteInt body = at + n;
+        if (w.size > end - body) { return "damaged"; }
+        ByteInt next = body + w.size;
+        if (w.id == WEBM_SEEK) { webm_seek(w, body, next); }
+        at = next;
+    }
+    return "";
+}
+
+//! needs 0 <= at, at <= end, end <= 16777216
+//! gives w.from == was(w.from), w.to == was(w.to)
+void webm_seek(WebM w, ByteInt at, ByteInt end) {
+    ByteInt name = 0;
+    ByteInt place = WEBM_UNKNOWN;
+    //! keeps 0 <= at, at <= end, 0 <= place, w.from == start(w.from), w.to == start(w.to)
+    //! falls end - at
+    while (at < end) {
+        ByteInt n = webm_head(w, w.pool, at, end);
+        if (n < 1) { return; }
+        ByteInt body = at + n;
+        if (w.size > end - body) { return; }
+        if (w.id == WEBM_SEEK_NAME) { name = webm_number(w.pool, body, w.size); }
+        if (w.id == WEBM_SEEK_PLACE) { place = webm_number(w.pool, body, w.size); }
+        at = body + w.size;
+    }
+    if (name == WEBM_CUES && place < WEBM_FAR - w.segment_at) { w.index_at = w.segment_at + place; }
+}
+
+// The unit of time and how long the film is.
+//! needs 0 <= at, at <= end, end <= 16777216
+//! gives w.from == was(w.from), w.to == was(w.to)
+string webm_info(WebM w, ByteInt at, ByteInt end) {
+    //! keeps 0 <= at, at <= end, w.from == start(w.from), w.to == start(w.to)
+    //! falls end - at
+    while (at < end) {
+        ByteInt n = webm_head(w, w.pool, at, end);
+        if (n < 1) { return "damaged"; }
+        ByteInt body = at + n;
+        if (w.size > end - body) { return "damaged"; }
+        if (w.id == WEBM_TICK) {
+            ByteInt tick = webm_number(w.pool, body, w.size);
+            if (tick < 1 || tick > 1000000000) { return "damaged"; }
+            w.tick = tick;
+        }
+        if (w.id == WEBM_LENGTH) { w.ticks = webm_fraction(w.pool, body, w.size); }
+        at = body + w.size;
+    }
+    return "";
+}
+
+// The tracks: the first of picture and the first of sound that can be played.
+//! needs 0 <= at, at <= end, end <= 16777216
+//! gives w.from == was(w.from), w.to == was(w.to)
+string webm_tracks(WebM w, ByteInt at, ByteInt end) {
+    //! keeps 0 <= at, at <= end, w.from == start(w.from), w.to == start(w.to)
+    //! falls end - at
+    while (at < end) {
+        ByteInt n = webm_head(w, w.pool, at, end);
+        if (n < 1) { return "damaged"; }
+        ByteInt body = at + n;
+        if (w.size > end - body) { return "damaged"; }
+        ByteInt next = body + w.size;
+        if (w.id == WEBM_TRACK) {
+            if (!webm_track(w, body, next)) { return "damaged"; }
+        }
+        at = next;
+    }
+    if (w.picture_track == 0 && w.sound_track == 0) {
+        if (w.locked) { return "encrypted"; }
+        return "no_track";
+    }
+    w.ready = true;
+    return "";
+}
+
+//! needs 0 <= at, at <= end, end <= 16777216
+//! gives w.from == was(w.from), w.to == was(w.to)
+Tainted bool webm_track(WebM w, ByteInt at, ByteInt end) {
+    ByteInt number = 0;
+    ByteInt kind = 0;
+    ByteInt codec = 0;                  // 1 for VP9, 2 for Opus
+    ByteInt head_at = 0;
+    ByteInt head_size = 0;
+    ByteInt video_from = 0;
+    ByteInt video_end = 0;
+    Tainted bool packed = false;
+    //! keeps 0 <= at, at <= end, w.from == start(w.from), w.to == start(w.to)
+    //! keeps 0 <= head_at, head_at <= 16777216, 0 <= head_size, head_size <= 16777216, 0 <= video_from, video_from <= video_end, video_end <= 16777216
+    //! falls end - at
+    while (at < end) {
+        ByteInt n = webm_head(w, w.pool, at, end);
+        if (n < 1) { return false; }
+        ByteInt body = at + n;
+        if (w.size > end - body) { return false; }
+        if (w.id == WEBM_NUMBER) { number = webm_number(w.pool, body, w.size); }
+        if (w.id == WEBM_KIND) { kind = webm_number(w.pool, body, w.size); }
+        if (w.id == WEBM_CODEC) { codec = webm_codec(w.pool, body, w.size); }
+        if (w.id == WEBM_PRIVATE) { head_at = body; head_size = w.size; }
+        if (w.id == WEBM_ENCODINGS) { packed = true; }
+        if (w.id == WEBM_VIDEO) { video_from = body; video_end = body + w.size; }
+        at = body + w.size;
+    }
+    if (number < 1 || number == WEBM_UNKNOWN || codec < 1 || (codec == 2 && kind != 2) || (codec != 2 && kind != 1)) { return true; }
+    if (packed) { w.locked = true; return true; }
+    if (codec != 2 && w.picture_track == 0) {
+        if (!webm_video(w, video_from, video_end)) { return false; }
+        w.codec = video_between(0, 3, codec);
+        if (head_size <= 4096) { w.picture_head = webm_copy(w.pool, head_at, head_size); }
+        w.picture_track = number;
+    }
+    if (codec == 2 && w.sound_track == 0 && number != w.picture_track && head_size <= 4096) {
+        w.sound_head = webm_copy(w.pool, head_at, head_size);
+        w.sound_track = number;
+    }
+    return true;
+}
+
+// 1 for VP9, 2 for Opus, 3 for AV1, and 0 for anything else.
+//! gives 0 <= result, result <= 3
+//! needs 0 <= at, at <= 16777216, 0 <= n, n <= 16777216
+ByteInt webm_codec(ByteBuffer b, ByteInt at, ByteInt n) {
+    if (webm_says(b, at, n, "V_VP9")) { return 1; }
+    if (webm_says(b, at, n, "A_OPUS")) { return 2; }
+    if (webm_says(b, at, n, "V_AV1")) { return 3; }
+    return 0;
+}
+
+// The picture's size.
+//! needs 0 <= at, at <= end, end <= 16777216
+//! gives w.from == was(w.from), w.to == was(w.to)
+Tainted bool webm_video(WebM w, ByteInt at, ByteInt end) {
+    ByteInt width = 0;
+    ByteInt height = 0;
+    //! keeps 0 <= at, at <= end, w.from == start(w.from), w.to == start(w.to)
+    //! falls end - at
+    while (at < end) {
+        ByteInt n = webm_head(w, w.pool, at, end);
+        if (n < 1) { return false; }
+        ByteInt body = at + n;
+        if (w.size > end - body) { return false; }
+        if (w.id == WEBM_WIDTH) { width = webm_number(w.pool, body, w.size); }
+        if (w.id == WEBM_HEIGHT) { height = webm_number(w.pool, body, w.size); }
+        at = body + w.size;
+    }
+    if (width < 1 || width > 16384 || height < 1 || height > 16384) { return false; }
+    w.width = width;
+    w.height = height;
+    return true;
+}
+
+//! needs 0 <= at, at <= 16777216, n <= 16777216
+Bytes webm_copy(ByteBuffer b, ByteInt at, ByteInt n) {
+    ByteBuffer out = byte_buffer(0);
+    //! keeps 0 <= i, out.len() == i
+    for (ByteInt i = 0; i < n; i += 1) { out.push(video_at(b, at + i)); }
+    return out.freeze();
+}
+
+// ---- in a cluster ---------------------------------------------------------------------
+
+//! needs 1 <= head, head <= 12, head <= w.to - w.from
+//! yes w.to - w.from < was(w.to) - was(w.from)
+Tainted bool webm_in_cluster(WebM w, ByteInt head) {
+    if (w.id != WEBM_TIME && w.id != WEBM_BLOCK && w.id != WEBM_GROUP) { webm_pass(w, head); return true; }
+    if (w.size > WEBM_PIECE) { return webm_wrong(w, "too_large"); }
+    ByteInt id = w.id;
+    ByteInt size = w.size;
+    if (size > w.to - w.from - head) { return webm_wait(w); }
+    ByteInt body = w.from + head;
+    ByteInt kind = 0;
+    if (id == WEBM_TIME) {
+        ByteInt ticks = webm_number(w.pool, body, size);
+        if (ticks > WEBM_MOST_TICKS) { return webm_wrong(w, "damaged"); }
+        w.cluster_ticks = ticks;
+    } else if (id == WEBM_BLOCK) {
+        w.discard = 0;
+        kind = webm_block(w, body, body + size);
+    } else { kind = webm_group(w, body, body + size); }
+    if (kind == WEBM_WRONG) { return webm_wrong(w, w.wrong); }
+    webm_take(w, head + size);
+    if (kind == WEBM_PICTURE) { return webm_say(w, WEBM_PICTURE); }
+    if (kind == WEBM_SOUND) { return webm_say(w, WEBM_SOUND); }
+    return true;
+}
+
+// A packet with more said about it.
+//! needs 0 <= at, at <= end, end <= 16777216
+//! gives w.from == was(w.from), w.to == was(w.to)
+ByteInt webm_group(WebM w, ByteInt at, ByteInt end) {
+    ByteInt block_at = 0;
+    ByteInt block_end = 0;
+    w.discard = 0;
+    //! keeps 0 <= at, at <= end, w.from == start(w.from), w.to == start(w.to), 0 <= block_at, block_at <= block_end, block_end <= 16777216
+    //! falls end - at
+    while (at < end) {
+        ByteInt n = webm_head(w, w.pool, at, end);
+        ByteInt body = at + n;
+        if (n < 1 || w.size > end - body) { w.wrong = "damaged"; return WEBM_WRONG; }
+        if (w.id == WEBM_GROUP_BLOCK) { block_at = body; block_end = body + w.size; }
+        if (w.id == WEBM_DISCARD && w.size > 0 && video_at(w.pool, body) < 128) { w.discard = webm_number(w.pool, body, w.size); }
+        at = body + w.size;
+    }
+    return webm_block(w, block_at, block_end);
+}
+
+// Takes a packet out. The answer is WEBM_PICTURE, WEBM_SOUND, WEBM_WRONG, or 0 if it is of another track.
+//! needs 0 <= at, at <= end, end <= 16777216
+//! gives w.from == was(w.from), w.to == was(w.to)
+ByteInt webm_block(WebM w, ByteInt at, ByteInt end) {
+    ByteInt n = webm_wide(video_at(w.pool, at));
+    if (n < 1 || n + 3 > end - at) { w.wrong = "damaged"; return WEBM_WRONG; }
+    ByteInt track = webm_raw(w.pool, at, n);
+    if (n < 8) { track = track & ((1 << (7 * n)) - 1); }
+    if (track == 0 || (track != w.picture_track && track != w.sound_track)) { return 0; }
+    ByteInt later = webm_raw(w.pool, at + n, 2) & 65535;
+    if (later >= 32768) { later -= 65536; }
+    if ((video_at(w.pool, at + n + 2) & 6) != 0) { w.wrong = "laced"; return WEBM_WRONG; }
+    ByteInt from = at + n + 3;
+    w.time = webm_micro(video_between(0, WEBM_MOST_TICKS, w.cluster_ticks + later), w.tick);
+    w.packet = webm_copy(w.pool, from, end - from);
+    if (track == w.picture_track) { return WEBM_PICTURE; }
+    return WEBM_SOUND;
+}
+
+// ---- what is known of the film -------------------------------------------------------
+
+// What is wrong, or "".
+export string webm_why(WebM w) { return w.wrong; }
+
+// Whether the tracks are known, and so the size and the length.
+export Tainted bool webm_ready(WebM w) { return w.ready; }
+
+export Tainted bool webm_has_picture(WebM w) { return w.picture_track > 0; }
+
+export Tainted bool webm_has_sound(WebM w) { return w.sound_track > 0; }
+
+//! gives 0 <= result, result <= 16384
+export ByteInt webm_width(WebM w) { return w.width; }
+
+//! gives 0 <= result, result <= 16384
+export ByteInt webm_height(WebM w) { return w.height; }
+
+// How long the film says it is, in millionths of a second, or 0.
+//! gives 0 <= result, result <= 4611686018427387903
+export ByteInt webm_length(WebM w) { return webm_micro(w.ticks, w.tick); }
+
+// The packet that webm_next answered with.
+export Bytes webm_packet(WebM w) { return w.packet; }
+
+// When it is shown, in millionths of a second.
+//! gives 0 <= result, result <= 4611686018427387903
+export ByteInt webm_time(WebM w) { return w.time; }
+
+// How much sound to leave out at its end, in nanoseconds.
+export ByteInt webm_discard(WebM w) { return w.discard; }
+
+// How the pictures are packed: 1 for VP9, 3 for AV1, and 0 if that is not known yet.
+//! gives 0 <= result, result <= 3
+export ByteInt webm_picture_codec(WebM w) { return w.codec; }
+
+// What the decoder of the pictures has to know first.
+export Bytes webm_picture_head(WebM w) { return w.picture_head; }
+
+// What the decoder of the sound has to know first.
+export Bytes webm_sound_head(WebM w) { return w.sound_head; }
+
+// ---- skipping -------------------------------------------------------------------------
+
+// Where in the file the index is, or 0 if the film has not said. To read it, fetch from there, call
+// webm_restart and ask for packets until webm_indexed.
+//! gives 0 <= result, result <= 1125899906842624
+export ByteInt webm_index_at(WebM w) { return w.index_at; }
+
+export Tainted bool webm_indexed(WebM w) { return w.index_end > 0; }
+
+// Where in the file to fetch from so as to show the film at this time (in millionths of a second), or 0 if
+// that is not known. It is what the file says, so it may be anywhere.
+//! gives 0 <= result, result <= 1125899906842624
+export ByteInt webm_place_for(WebM w, ByteInt time) {
+    ByteInt best = 0;
+    ByteInt best_time = 0 - 1;
+    ByteInt at = 0;
+    ByteInt end = w.index_end;
+    ByteInt id = w.id;
+    ByteInt size = w.size;
+    //! keeps 0 <= at, at <= end, 0 <= best, best <= 1125899906842624
+    //! falls end - at
+    while (at < end) {
+        ByteInt n = webm_head(w, w.index, at, end);
+        ByteInt body = at + n;
+        if (n < 1 || w.size > end - body) { return best; }
+        ByteInt next = body + w.size;
+        if (w.id == WEBM_CUE) {
+            ByteInt place = webm_cue(w, body, next);
+            if (place > 0 && w.time <= time && w.time > best_time) { best = place; best_time = w.time; }
+        }
+        at = next;
+    }
+    w.id = id;
+    w.size = size;
+    return best;
+}
+
+// Reads an entry of the index: gives its place, or 0, and puts its time in w.time.
+//! needs 0 <= at, at <= end, end <= 16777216
+//! gives 0 <= result, result <= 1125899906842624, w.index_end == was(w.index_end)
+ByteInt webm_cue(WebM w, ByteInt at, ByteInt end) {
+    ByteInt ticks = 0;
+    ByteInt place = 0;
+    //! keeps 0 <= at, at <= end, 0 <= ticks, 0 <= place, place <= 1125899906842624, w.index_end == start(w.index_end)
+    //! falls end - at
+    while (at < end) {
+        ByteInt n = webm_head(w, w.index, at, end);
+        ByteInt body = at + n;
+        if (n < 1 || w.size > end - body) { return 0; }
+        ByteInt next = body + w.size;
+        if (w.id == WEBM_CUE_TIME) { ticks = webm_number(w.index, body, w.size); }
+        if (w.id == WEBM_CUE_WHERE && place < 1) { place = webm_cue_where(w, body, next); }
+        at = next;
+    }
+    if (ticks > WEBM_MOST_TICKS) { return 0; }
+    w.time = webm_micro(ticks, w.tick);
+    return place;
+}
+
+// The place of a cluster, if it is about the picture (or the sound, in a file with no picture).
+//! needs 0 <= at, at <= end, end <= 16777216
+//! gives 0 <= result, result <= 1125899906842624, w.index_end == was(w.index_end)
+ByteInt webm_cue_where(WebM w, ByteInt at, ByteInt end) {
+    ByteInt track = 0;
+    ByteInt place = WEBM_UNKNOWN;
+    //! keeps 0 <= at, at <= end, 0 <= place, w.index_end == start(w.index_end)
+    //! falls end - at
+    while (at < end) {
+        ByteInt n = webm_head(w, w.index, at, end);
+        ByteInt body = at + n;
+        if (n < 1 || w.size > end - body) { return 0; }
+        if (w.id == WEBM_CUE_TRACK) { track = webm_number(w.index, body, w.size); }
+        if (w.id == WEBM_CUE_PLACE) { place = webm_number(w.index, body, w.size); }
+        at = body + w.size;
+    }
+    ByteInt wanted = w.picture_track;
+    if (wanted == 0) { wanted = w.sound_track; }
+    if (track != wanted || place >= WEBM_FAR - w.segment_at) { return 0; }
+    return w.segment_at + place;
+}
+
+// Begins again at a place in the file, which has to be where a cluster or the index begins: the next bytes
+// handed over are from there. What had arrived is dropped. The answer is false if the film cannot go there.
+export Tainted bool webm_restart(WebM w, ByteInt place) {
+    if (!w.ready || place < w.segment_at || place >= w.segment_end) { return false; }
+    w.from = 0;
+    w.to = 0;
+    w.place = place;
+    w.skip = 0;
+    w.ended = false;
+    w.wrong = "";
+    w.in_cluster = false;
+    w.landing = true;
+    return true;
+}
+
+// ---- tests ----------------------------------------------------------------------------
+//
+// An invented film of 64 by 48 samples and 0.8 seconds with a tone, written by independent programs. The sums
+// are of the packets that an independent reader finds in it, as Adler-32 in two halves.
+
+List<string> webm_test_rows() {
+    List<string> v = new List<string>();
+    v.push("1a45dfa39f4286810142f7810142f2810442f381084282847765626d4287810442858102185380670100000000000b0a114d9b74ba4dbb8b53ab841549a96653ac81a14dbb8b53ab841654ae6b53ac81c64dbb8c53ab841254c36753ac8201794dbb8c53ab841c53bb6b53ac820a");
+    v.push("e2ec010000000000005900000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001549a966a02ad7b1830f42");
+    v.push("404d80844c6176665741844c617666448988408a8000000000001654ae6b40adae010000000000003fd7810173c58800000000000000019c810022b59c83756e648881008685565f56503983810123e3838405f5e100e090b08140ba81309a810255b08455b98101ae0100000000");
+    v.push("00005cd7810273c58800000000000000029c810022b59c83756e648881008686415f4f50555356aa83632ea056bb8404c4b400838102e1919f8101b58840e77000000000006264812063a2934f707573486561640101380180bb00000000001254c36740a57373d163c08b63c588");
+    v.push("000000000000000167c89c45a387454e434f44455244878f4c617663206c69627670782d76703967c8a145a3884455524154494f4e44879330303a30303a30302e383037303030303030007373ce63c08b63c588000000000000000267c89945a387454e434f44455244878c4c61");
+    v.push("7663206c69626f70757367c8a145a3884455524154494f4e44879330303a30303a30302e383438303030303030001f43b67543c8e78107a3b18200008018e0db60b4073f66b755b1d0db5575804846e416d0a2dec186bb9084e4f6714992415fde7679da5e7b190d89a0a342ca81");
+    v.push("000080824983420003f002f61238241c18f60000c07cb07abfc80dfdfbfe5800007fc3e19301289e6660fbfdcea411a36fc69953fb6c4c8a1930298f948e106e836354062f0b95f477f1f82c32c7d1adbc2ee8e772a5695c7af7d1b92dc3b211ade0d55d7e4e1bf884e68fa348dd");
+    v.push("d0dfa5e2235c780feef4a9b5a0cceccf32c6b36b7cf33ab1ddb5b56dafb6d9a4d6fda4c3a0a78f7ad1d58c643763b533946aa8d13d53216759592c49304ac8f34f0f58ae5d9fde9047fb90e5cb32ce2f8715925404a7bb8aa54c3f8ded317c7117a007c5b531fa9ff29c5eec7b52");
+    v.push("b77013cda526b22a4d4fe13f5344571453f89dee945ceba8e48880910f22e33c3eaf8fd140f05da00d81c842509f53ec8fffafd8599cbc4a6e32299a35dc9a2163c4c0a88cfaaac80f9f0b794afa4007ddd7beae1a6cd6348ff37a9c62619bda234db1feb9bd9218e9b5fb544578");
+    v.push("5512c24d7a47624897e5cb0cc7de835798fd9c7f3bd3068958373250d02dc1920c2ff740ae4bc9bdb577cee84ed4837fc29034b0fc2dff3368e6871cfd079dbf8f0950fc3105c9ef6570ce6f14cc902c8ef0161ef350e11f45609f7c2518bab42f1d9b54d7bb83b0510e776f42d0");
+    v.push("d623703f28bab9b13ad74f54cf6bc7963e15acac4412f0b5c2406c9a804494ae06584de1a5239ef8f0a76a8f8f5ff710010a08e40c06d3ca79d9c4b38e65d5e0b3f371cc18897a547c07a4b609fe769e5bc5c3e1e529a12c6a9c3d3fb47ffaca4c5da51eee193f19309b9b3c4e2d");
+    v.push("c16cf43fd18979b52e54f94827756d4e655ff52165f802c26db5f805bc95503257803ab72e7ef6fbeed871b49c6071b55203c683fcff2847792ffa703fc759d429ab407fdcadb52d9dc34aa9f38dd70d86b9531175447c3d4bcf9518c2ac7cff09f996979703fe67c5e791ebacb3");
+    v.push("f19b8a8f883fe616dbd6bc6819983a49efc2ccfeb3e0824b0a8840e1471ad17541309b5eaba18e531ba667614fc723e706e4ebc800a3af82003d8018e84e341e8294e3a58a228ea13395655ddaede40d411280eb2d2324bd15c2bef61eecbc36f1fb2b4f4720a393810064008600");
+    v.push("40921c14590000032000005470a3ae8200798018e84e341e8474f607fb666b8136c8914ba4b4e6d91edc43f1b07e6805e43f23b20eeb03ac2bf5e50a98a3ab8200b58018e7fc1c1e8474f6b0d92ea6444ce890bce9f25fba2909eb2dc4b4e0ed8e29bb78cacff74a68c8a3a08100");
+    v.push("c800860040929c24580000032000007f46dffbbe9301bfc94ddb7a86c3801f43b67543dde781f8a3b18200008018e7f9ac39ebeacc2158c7fa58310506a75b6d6224f5a79e3b7400eaa1d15110da1a057142508497b162e1664ea3ac82003c8018e801180ffd2d0c75783c84a120");
+    v.push("37e276a1e4402a472ee07eb7c26991d96e106842c754555e199ca39381003b00860040921c14590000032000005470a3ac8200788018e7fc1c1e8474f4bb398c296633037d7abf65b4cbb7fa224889a64ec531df1ca3d69221aaee8f74a342c981009f80824983420003f002f614");
+    v.push("38241c18f60000c07cb0fa706defdff2b96000007f537d010eafb0ac650d9532ed6a992d2d98b53793b57e7539a845106f6f644eacb4a1322146be4c940188bd570308de65092ddd938a89c90cdfb73f71668ed1715ef8adf9ea24de31ebabe8484e7de7be45259eee21caece4b1");
+    v.push("f813dd2d3ae3b48093b5de2004314d43f362e8adf327f929a4304815365ca72a9d28ec99de5eb8f1312dfe1e8c5536a8f6ace323ec660ec1314e8606188c9cc4ca48de0cb03832c7b8bfc0fa41ecd294125bd808d9fb46684c8a3bd01ff64b27f1a6c24d6263f0acd9cb029cd9f8");
+    v.push("ad79bc5933ec5f465c2693a47532022fe48511ddd4c566c0e421284f8181a4a943ee756636fba37ed31c80d2d431d318114b5a645560b6b81b324aa1d571f853625e85b7bc6a4a1dc69bace60c18bd67745d63ec5314a5fe080a77d52bdbc3aab1ba21734fac37f40c5913cf2b9c");
+    v.push("d71ad1ff2cf478b75f97c5ea5b5499801633f1dd66ba0dccbadbc2c6f07324bfc29034b0fc2dff3368e682a6fa0f3b7f1e1e577d62dc1e9b498db236e8846f08ca3a90e269f2e1edf76c3285145a2a74eeb8f31f20f41ed2f990405945ff50e883aed33243327526a1d886c834a0");
+    v.push("a42ec594f8825e16b8480da96c5b3b2a2fa451b54a6c73df1e14ed51f524e9aac7c67c63995569f2404b1b3f9940b9b8008a2bfdc469d7286dbac9979fa77d1eb2bda3b4a6404e562155cf35acb6d5b1dedb5f68933807c64c26e6cf138b705b3d0ff4625e6d4b953e5209dd5b53");
+    v.push("9957fd485e2c4c8240c125dcd57441b43501ec3973f736b9b3905da25f09d51d26bb9f6c9d9652e90bf0c6cc08ae7f47d55ba2b84b46d18188e5cf669821fee8098d82e09f64934a907e953c45fba40c5042e57a7e850d1fa63b77701cdc3687ad166ecf10c058bde1ce78c21c98");
+    v.push("a0bf77c373816649a1c20747ef8df2e01fbb6ef55f4284a5e5b04d351f84e5819d82d99ad06000a3a68200b48018e7f9ac39ebeacd2bbb29dccb635b1c0ef0c2ed8d09495d0e4c58e6973d48550b40a3ab8200f08018e84e33bfb7e6e75cc202caceec78cfda45f5f48e7b98f58a");
+    v.push("02fbdadbd56f4badd7c6d13e3690a39381010300860040921c185900000320000054701f43b6754107e7820224a3ac8200008018e850c92d148df4e8fc6e16caee94a5bbcd90ce590417363c364997a69a0e923737bdd96308d132a3a582003c80180e73392f759b8d4bcf304933");
+    v.push("07f2ff5e5990d1aa59224683db9e58e82988c9c0a39381003b00860040929c18580000032000005470a3a782007880180ea511683efacdbb972980a3fcb9a627d5c4e49a0da88ad1effff37206b334862aa0a39381009f00860040921c00590000032000005470a3a68200b48018");
+    v.push("0ea441a985ca6cc5086c469671b77a55082eb47d3767c19b15ee715eb1a04be364a0b1a1a88200f000184ea511683e7ab84e33b2c8465d1a527191d0724d8125bf3f49c4ccf4de404f6abc7b8075a28401ff2b601c53bb6ba3bb8fb38107b78af78101f1820224f08136bb90b382");
+    v.push("0197b78af78101f18205f2f081a7");
+    return v;
+}
+
+export Bytes webm_test_film() {
+    List<string> rows = webm_test_rows();
+    ByteBuffer all = byte_buffer(0);
+    for (int i = 0; i < rows.len(); i += 1) { all.append(halyard_test_bytes(rows[i])); }
+    return all.freeze();
+}
+
+struct WebmTold {
+    ByteBuffer pictures;
+    ByteBuffer sounds;
+    ByteBuffer times;
+    ByteInt last;           // the last answer
+}
+
+// Reads the bytes from a place on, handed over in pieces of this size, and collects the packets.
+WebmTold webm_test_read(WebM w, Bytes film, int from, int piece) {
+    WebmTold told = new WebmTold{pictures: byte_buffer(0), sounds: byte_buffer(0), times: byte_buffer(0), last: 0};
+    ByteInt at = from;
+    for (int turn = 0; turn < 100000; turn += 1) {
+        told.last = webm_next(w);
+        if (told.last > WEBM_SOUND) { return told; }
+        if (told.last == WEBM_PICTURE) {
+            told.pictures.append(webm_packet(w));
+            told.times.push(video_between(0, 255, webm_time(w) / 10000));
+        }
+        if (told.last == WEBM_SOUND) { told.sounds.append(webm_packet(w)); }
+        if (told.last == WEBM_MORE) {
+            if (at >= film.len()) { webm_end(w); } else {
+                ByteInt to = at + piece;
+                if (to > film.len()) { to = film.len(); }
+                if (!webm_push(w, film.slice(at, to))) { return told; }
+                at = to;
+            }
+        }
+    }
+    return told;
+}
+
+Tainted bool webm_test_sum(ByteBuffer b, int high, int low) { return halyard_adler32(b.freeze()) == high * 65536 + low; }
+
+test "a WebM film opens the same in pieces of any size" {
+    Bytes film = webm_test_film();
+    List<int> pieces = halyard_numbers("1 7 400 1000000");
+    for (int i = 0; i < pieces.len(); i += 1) {
+        WebM w = webm_open();
+        WebmTold told = webm_test_read(w, film, 0, pieces[i]);
+        assert(told.last == WEBM_OVER && webm_why(w) == "");
+        assert(webm_width(w) == 64 && webm_height(w) == 48 && webm_length(w) == 848000);
+        assert(webm_test_sum(told.pictures, 8494, 60664));
+        assert(webm_test_sum(told.sounds, 2501, 4509));
+        ByteBuffer times = byte_buffer(0);
+        video_add(times, "0 10 20 30 40 50 60 70");
+        assert(told.times.freeze() == times.freeze());
+        assert(webm_sound_head(w).len() == 19);
+    }
+}
+
+test "a WebM film's index says where to begin again" {
+    Bytes film = webm_test_film();
+    WebM w = webm_open();
+    WebmTold told = webm_test_read(w, film, 0, 500);
+    assert(told.last == WEBM_OVER && webm_indexed(w));
+    assert(webm_place_for(w, 406999) < webm_place_for(w, 407000));
+    assert(webm_index_at(w) == 2834 && webm_place_for(w, 500000) == 1570);
+    assert(webm_restart(w, webm_place_for(w, 500000)));
+    told = webm_test_read(w, film, 1570, 500);
+    ByteBuffer times = byte_buffer(0);
+    video_add(times, "30 40 50 60 70");
+    assert(told.last == WEBM_OVER && told.times.freeze() == times.freeze());
+    // A place that is not the beginning of anything, and places outside the film.
+    assert(webm_restart(w, 1570 + 1));
+    told = webm_test_read(w, film, 1570 + 1, 500);
+    assert(told.last == WEBM_WRONG && told.pictures.len() == 0);
+    assert(!webm_restart(w, 0) && !webm_restart(w, 1099511627776));
+}
+
+test "a WebM file cut short or changed anywhere is read or refused, the same in any pieces" {
+    Bytes film = webm_test_film();
+    int refused = 0;
+    for (int round = 0; round < 40; round += 1) {
+        ByteBuffer changed = byte_buffer(0);
+        for (int j = 0; j < film.len() && (round >= 8 || j < film.len() - round * 300 - 1); j += 1) {
+            if (round >= 8 && (j * 7) % 631 == round * 13) { changed.push((film.at(j) + round * 29) & 255); } else { changed.push(film.at(j)); }
+        }
+        Bytes bad = changed.freeze();
+        WebM one = webm_open();
+        WebM two = webm_open();
+        WebmTold a = webm_test_read(one, bad, 0, 97);
+        WebmTold b = webm_test_read(two, bad, 0, 100000);
+        assert(a.last == b.last && webm_why(one) == webm_why(two));
+        assert(a.pictures.freeze() == b.pictures.freeze() && a.sounds.freeze() == b.sounds.freeze());
+        if (a.last == WEBM_WRONG) { refused += 1; }
+    }
+    assert(refused >= 8);
+}
+
+test "a file that is not WebM is refused, and so is a part longer than what holds it" {
+    WebM w = webm_open();
+    WebmTold told = webm_test_read(w, bytes("RIFF....WAVEfmt ................"), 0, 100);
+    assert(told.last == WEBM_WRONG && webm_why(w) == "not_webm");
+    // A film of ten bytes that holds a part of a hundred.
+    WebM small = webm_open();
+    told = webm_test_read(small, halyard_test_bytes("1a45dfa3874282847765626d185380678aece40000000000000000"), 0, 100);
+    assert(told.last == WEBM_WRONG && webm_why(small) == "damaged");
+}

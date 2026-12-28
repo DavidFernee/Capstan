@@ -1,0 +1,713 @@
+// Halyard: plays a WebM film with VP9 or AV1 pictures and Opus sound as its bytes arrive.
+//
+// Open a film, and then again and again ask film_next. It does the work of one packet at most, and answers
+//   FILM_PICTURE  there is a picture: film_rgba writes it, and film_time says when to show it;
+//   FILM_AGAIN    something was read and there is nothing to show yet: ask again;
+//   FILM_MORE     hand over the file's next bytes with film_push, or say with film_end that there are none;
+//   FILM_OVER     the film is over;
+//   FILM_WRONG    the film cannot be played on, and film_why says why;
+//   FILM_SOUND    there is a little more sound: film_sound writes it, and film_sound_time says when to play it;
+//   FILM_MORE_SOUND  the same as FILM_MORE, for the second file of a film that comes in two.
+// One picture is kept at a time, so a long film needs no more room than a short one.
+//
+// Sound that cannot be read never stops the pictures. film_sound_why says what was wrong with the last of it.
+//
+// For a machine that cannot keep up: pace.cap says when to choose a smaller film or film_rgba_half, and film_rest
+// leaves out pictures.
+//
+// To skip, ask film_place_for where in the file to fetch from, call film_restart, and hand over the bytes from
+// there. Pictures and sound come from a little before the time asked for: leave out what is earlier.
+//
+// Many films come in two files, one of pictures and one of sound, so that one sound file serves every size of the
+// pictures. Open those with film_open_apart. film_push, film_end, film_restart and the places are then about the
+// pictures' file, and film_sound_push, film_sound_end, film_sound_restart and the sound's places about the other.
+// film_next asks for bytes of whichever file is behind, and pictures and sound come in the order they are played. The
+// two files are read apart: whatever is wrong with the sound's never stops the pictures.
+
+import "picture.cap";
+import "inflate.cap";
+import "video.cap";
+import "vp9_read.cap";
+import "av1_read.cap";
+import "webm_read.cap";
+import "opus_read.cap";
+
+export const int FILM_MORE = 0;
+export const int FILM_PICTURE = 1;
+export const int FILM_AGAIN = 2;
+export const int FILM_OVER = 3;
+export const int FILM_WRONG = 4;
+export const int FILM_SOUND = 5;
+export const int FILM_MORE_SOUND = 6;
+
+const int FILM_LATE = 480;                      // sound this near to where the last ended goes straight on, 10 ms
+const int FILM_SETTLE = 3840;                   // how much sound to leave out after a skip, 80 ms (RFC 7845)
+const int FILM_NEWER = 3;                       // what webm_picture_codec answers for AV1
+const int FILM_FAR = 288230376151711744;
+
+//! always 0 <= time, time <= 4611686018427387903, 0 <= sound_from, sound_from <= 5760, 0 <= sound_to, sound_to <= 5760
+//! always 0 - FILM_FAR <= sound_place, sound_place <= FILM_FAR, 0 - FILM_FAR <= sound_next, sound_next <= FILM_FAR, 0 - FILM_FAR <= quiet_to, quiet_to <= FILM_FAR
+//! always 0 <= picture_at, picture_at <= 4611686018427387903, 0 <= sound_at, sound_at <= 4611686018427387903
+export opaque struct Film {
+    WebM web;
+    Vp9Film pictures;
+    Av1Film newer;              // for a film whose pictures are AV1
+    Tainted bool is_newer;      // whether they are
+    Tainted bool told;          // whether its decoder has been told what holds for the whole film
+    ByteInt time;
+    string wrong;
+    Tainted bool landing;       // whether pictures are left out until one that needs no others
+    Opus sound;
+    Tainted bool sounding;      // whether the sound has begun
+    Tainted bool settling;      // whether sound is about to begin, here or at another place
+    Tainted bool skipped;       // whether that place was skipped to
+    string sound_wrong;
+    ByteInt sound_from;         // the moments of the last packet that are to be heard
+    ByteInt sound_to;
+    ByteInt sound_place;        // when the first of them is, in moments from the film's beginning
+    ByteInt sound_next;         // and when the next packet's should be
+    ByteInt quiet_to;           // nothing before this is heard
+    bool apart;                 // whether the sound is in a file of its own, `song`
+    WebM song;
+    ByteInt picture_at;         // for such a film, the times of the last packet of each, and whether each file is over
+    ByteInt sound_at;
+    Tainted bool pictures_over;
+    Tainted bool sound_over;
+}
+
+export Film film_open() { return film_new(false); }
+
+// The same for a film whose pictures are in one file and whose sound is in another.
+export Film film_open_apart() { return film_new(true); }
+
+Film film_new(bool apart) { return new Film{web: webm_open(), pictures: vp9_film(), newer: av1_film(), is_newer: false, told: false, time: 0, wrong: "", landing: true, sound: opus_open(), sounding: false, settling: true, skipped: false,
+        sound_wrong: "", sound_from: 0, sound_to: 0, sound_place: 0, sound_next: 0, quiet_to: 0,
+        apart: apart, song: webm_open(), picture_at: 0, sound_at: 0, pictures_over: false, sound_over: false}; }
+
+// Takes the file's next bytes. The answer is false, and nothing is taken, for more than 8 MiB at once or if
+// there is no room until film_next has been asked for what is there.
+export Tainted bool film_push(Film film, Bytes data) { return webm_push(film.web, data); }
+
+// Says that the file has no more bytes.
+export void film_end(Film film) { webm_end(film.web); }
+
+// The same two for the sound's own file. The answer is false for a film that has none.
+export Tainted bool film_sound_push(Film film, Bytes data) {
+    if (!film.apart) { return false; }
+    return webm_push(film.song, data);
+}
+
+export void film_sound_end(Film film) { webm_end(film.song); }
+
+// Does the next piece of work and says what came of it.
+//! gives 0 <= result, result <= 6
+export ByteInt film_next(Film film) {
+    if (film.wrong != "") { return FILM_WRONG; }
+    if (film.apart && !film.sound_over && (film.pictures_over || film.sound_at <= film.picture_at)) { return film_next_sound(film); }
+    ByteInt found = webm_next(film.web);
+    if (found == WEBM_MORE) { return FILM_MORE; }
+    if (found == WEBM_OVER) {
+        film.pictures_over = true;
+        if (film.apart && !film.sound_over) { return FILM_AGAIN; }
+        return FILM_OVER;
+    }
+    if (found == WEBM_SOUND) {
+        if (film.apart) { return FILM_AGAIN; }
+        return film_hear(film, film.web);
+    }
+    if (found != WEBM_PICTURE) {
+        film.wrong = webm_why(film.web);
+        return FILM_WRONG;
+    }
+    film.picture_at = webm_time(film.web);
+    Bytes packet = webm_packet(film.web);
+    film.is_newer = webm_picture_codec(film.web) == FILM_NEWER;
+    if (film.is_newer && !film.told) { film_tell(film); }
+    if (film.landing) {
+        if (!film_stands_alone(film, packet)) { return FILM_AGAIN; }
+        film.landing = false;
+    }
+    string why = "";
+    if (film.is_newer) { why = av1_packet(film.newer, packet); } else { why = vp9_packet(film.pictures, packet); }
+    if (why != "") {
+        film.wrong = why;
+        return FILM_WRONG;
+    }
+    film.time = webm_time(film.web);
+    if (film_width(film) < 1) { return FILM_AGAIN; }
+    return FILM_PICTURE;
+}
+
+// The next piece of work on the sound's own file. If something is wrong with it, the pictures go on without.
+//! gives 0 <= result, result <= 6
+ByteInt film_next_sound(Film film) {
+    ByteInt found = webm_next(film.song);
+    if (found == WEBM_MORE) { return FILM_MORE_SOUND; }
+    if (found == WEBM_OVER) { film.sound_over = true; return FILM_AGAIN; }
+    if (found == WEBM_WRONG) {
+        film.sound_over = true;
+        film.sound_wrong = webm_why(film.song);
+        return FILM_AGAIN;
+    }
+    film.sound_at = webm_time(film.song);
+    if (found != WEBM_SOUND) { return FILM_AGAIN; }
+    return film_hear(film, film.song);
+}
+
+// Reads a packet of sound and works out which of it is to be heard, and when.
+//! gives 0 <= result, result <= 5
+ByteInt film_hear(Film film, WebM web) {
+    film.sound_from = 0;
+    film.sound_to = 0;
+    if (!film.sounding) {
+        film.sounding = true;
+        film.sound_wrong = opus_begin(film.sound, webm_sound_head(web));
+    }
+    if (opus_why(film.sound) != "") { return FILM_AGAIN; }
+    film.sound_wrong = opus_packet(film.sound, webm_packet(web));
+    if (film.sound_wrong != "") { return FILM_AGAIN; }
+    int moments = opus_moments(film.sound);
+    // The file's times are rounded, so a packet goes on from the last one unless it is clearly somewhere else. Times
+    // are of the packet, which begins with what is not meant to be heard.
+    ByteInt time = webm_time(web);
+    ByteInt place = (time / 1000) * 48 + ((time % 1000) * 48 + 500) / 1000 - opus_early(film.sound);
+    if (film.settling) {
+        film.settling = false;
+        ByteInt quiet = opus_early(film.sound);
+        if (film.skipped && place > FILM_LATE) { quiet = FILM_SETTLE; }
+        film.quiet_to = video_between(-FILM_FAR, FILM_FAR, place + quiet);
+    } else if (place - film.sound_next <= FILM_LATE && film.sound_next - place <= FILM_LATE) {
+        place = film.sound_next;
+    }
+    film.sound_next = video_between(-FILM_FAR, FILM_FAR, place + moments);
+    ByteInt from = video_between(0, moments, film.quiet_to - place);
+    ByteInt out = video_between(0, moments, webm_discard(web) / 20833);     // nanoseconds to moments
+    film.sound_from = from;
+    film.sound_to = moments - out;
+    film.sound_place = video_between(-FILM_FAR, FILM_FAR, place + from);
+    if (film.sound_to <= from) { return FILM_AGAIN; }
+    return FILM_SOUND;
+}
+
+// Hands over what the file says of the whole film, which its pictures need not repeat. It follows four bytes that
+// say the same again in short. If something is wrong with it, the first picture says so.
+void film_tell(Film film) {
+    film.told = true;
+    Bytes head = webm_picture_head(film.web);
+    if (head.len() > 4) { av1_packet(film.newer, head.slice(4, head.len())); }
+}
+
+// Whether a packet begins with a picture that needs no others.
+Tainted bool film_stands_alone(Film film, Bytes packet) {
+    if (film.is_newer) { return av1_stands_alone(film.newer, packet); }
+    if (packet.len() < 1) { return false; }
+    return (packet.at(0) & 0xEC) == 0x80;       // either kind of picture that is read, eight bits or ten
+}
+
+// Leaves out pictures from here until one that needs no others, which takes hardly any time. The sound goes on. It
+// is for a machine that has fallen behind: the picture stands still for a moment, and the sound never breaks.
+export void film_rest(Film film) { film.landing = true; }
+
+// What is wrong, or "".
+export string film_why(Film film) { return film.wrong; }
+
+// ---- the picture ----------------------------------------------------------------------
+
+// The size of the picture there is, or 0 for none. It may change during a film.
+//! gives 0 <= result, result <= 16384
+export ByteInt film_width(Film film) {
+    if (film.is_newer) { return av1_film_width(film.newer); }
+    return vp9_film_width(film.pictures);
+}
+
+//! gives 0 <= result, result <= 16384
+export ByteInt film_height(Film film) {
+    if (film.is_newer) { return av1_film_height(film.newer); }
+    return vp9_film_height(film.pictures);
+}
+
+// Writes the picture into `out`, which is made longer if it has to be: red, green, blue and 255 for each dot,
+// row by row. The same buffer can be used for every picture.
+export void film_rgba(Film film, ByteBuffer out) {
+    if (film.is_newer) { av1_film_rgba(film.newer, out); } else { vp9_film_rgba(film.pictures, out); }
+}
+
+// The same picture at half the width and half the height, each rounded up, in about a third of the time: for a
+// machine that is too slow for all of it, or a small screen.
+export void film_rgba_half(Film film, ByteBuffer out) {
+    if (film.is_newer) { av1_film_rgba_half(film.newer, out); } else { vp9_film_rgba_half(film.pictures, out); }
+}
+
+// When to show it, in millionths of a second from the beginning.
+//! gives 0 <= result, result <= 4611686018427387903
+export ByteInt film_time(Film film) { return film.time; }
+
+// ---- the sound ------------------------------------------------------------------------
+
+// How many moments of sound there are, 48,000 of them to a second.
+//! gives 0 <= result, result <= 5760
+export ByteInt film_sound_moments(Film film) {
+    if (film.sound_to <= film.sound_from) { return 0; }
+    return film.sound_to - film.sound_from;
+}
+
+// 1 or 2 speakers.
+//! gives 1 <= result, result <= 2
+export int film_speakers(Film film) { return opus_speakers(film.sound); }
+
+// Writes the sound at the beginning of `out`, which is made longer if it has to be: 16 bits for each speaker, the
+// lower byte first, moment after moment. The same buffer can be used every time.
+export void film_sound(Film film, ByteBuffer out) {
+    int size = opus_speakers(film.sound) * 2;
+    int all = opus_moments(film.sound) * size;
+    //! keeps out.len() == i
+    for (ByteInt i = out.len(); i < all; i += 1) { out.push(0); }
+    ByteInt from = film.sound_from * size;
+    ByteInt to = film.sound_to * size;
+    for (int i = 0; i < all; i += 1) { if (i >= from && i < to) { video_set(out, i - from, opus_byte(film.sound, i)); } }
+}
+
+// When to play the first of it, in millionths of a second from the beginning.
+//! gives 0 <= result, result <= 4611686018427387903
+export ByteInt film_sound_time(Film film) {
+    if (film.sound_place < 0) { return 0; }
+    return video_between(0, 4611686018427387903, (film.sound_place / 48) * 1000 + ((film.sound_place % 48) * 1000) / 48);
+}
+
+// Whether the film has a sound track.
+export Tainted bool film_has_sound(Film film) {
+    if (film.apart) { return webm_has_sound(film.song); }
+    return webm_has_sound(film.web);
+}
+
+// What was wrong with the last of the sound, or "".
+export string film_sound_why(Film film) { return film.sound_wrong; }
+
+// ---- the film ------------------------------------------------------------------------
+
+// Whether the film's size and length are known. They are as soon as film_next has read the file's beginning.
+export Tainted bool film_ready(Film film) { return webm_ready(film.web); }
+
+//! gives 0 <= result, result <= 16384
+export ByteInt film_full_width(Film film) { return webm_width(film.web); }
+
+//! gives 0 <= result, result <= 16384
+export ByteInt film_full_height(Film film) { return webm_height(film.web); }
+
+// In millionths of a second, or 0 if the film does not say. Of two files it is the longer.
+//! gives 0 <= result, result <= 4611686018427387903
+export ByteInt film_length(Film film) {
+    ByteInt song = webm_length(film.song);
+    ByteInt pictures = webm_length(film.web);
+    if (song > pictures) { return song; }
+    return pictures;
+}
+
+// ---- skipping -------------------------------------------------------------------------
+//
+// These places are what the file says. They may be anywhere, so a caller checks them against the file's length.
+
+// Where in the file its index is, or 0 if that is not known.
+//! gives 0 <= result, result <= 1125899906842624
+export ByteInt film_index_at(Film film) { return webm_index_at(film.web); }
+
+// Whether the index has been read.
+export Tainted bool film_indexed(Film film) { return webm_indexed(film.web); }
+
+// Where to fetch from so as to show this time (in millionths of a second), or 0 if that is not known.
+//! gives 0 <= result, result <= 1125899906842624
+export ByteInt film_place_for(Film film, ByteInt time) { return webm_place_for(film.web, time); }
+
+// Begins again at a place in the file. The next bytes handed over are from there.
+export Tainted bool film_restart(Film film, ByteInt place) {
+    if (!webm_restart(film.web, place)) { return false; }
+    film.wrong = "";
+    film.landing = true;
+    film.picture_at = 0;
+    film.pictures_over = false;
+    if (!film.apart) { film_hush(film); }
+    return true;
+}
+
+// The same four for the sound's own file. To skip in a film of two files, begin again in both.
+//! gives 0 <= result, result <= 1125899906842624
+export ByteInt film_sound_index_at(Film film) { return webm_index_at(film.song); }
+
+export Tainted bool film_sound_indexed(Film film) { return webm_indexed(film.song); }
+
+//! gives 0 <= result, result <= 1125899906842624
+export ByteInt film_sound_place_for(Film film, ByteInt time) { return webm_place_for(film.song, time); }
+
+export Tainted bool film_sound_restart(Film film, ByteInt place) {
+    if (!webm_restart(film.song, place)) { return false; }
+    film.sound_wrong = "";
+    film.sound_at = 0;
+    film.sound_over = false;
+    film_hush(film);
+    return true;
+}
+
+// Makes the sound ready to begin at another place.
+void film_hush(Film film) {
+    film.settling = true;
+    film.skipped = true;
+    film.sound_from = 0;
+    film.sound_to = 0;
+    opus_restart(film.sound);
+}
+
+// ---- tests ----------------------------------------------------------------------------
+//
+// The film is the one in webm_read.cap. What its pictures must be is from an independent decoder, turned into
+// colours by an independent program, as the Adler-32 of each in two halves.
+
+// Whether the pictures from now on have these sums, from number `next` of them, when the bytes are handed over
+// from a place on in pieces of this size.
+Tainted bool film_test_right(Film film, Bytes data, ByteInt from, int piece, List<int> sums, int first) {
+    ByteInt at = from;
+    ByteBuffer dots = byte_buffer(0);
+    int next = first;
+    for (int turn = 0; turn < 10000; turn += 1) {
+        ByteInt found = film_next(film);
+        if (found == FILM_WRONG) { return false; }
+        if (found == FILM_OVER) { return next == sums.len(); }
+        if (found == FILM_PICTURE) {
+            film_rgba(film, dots);
+            if (next + 1 >= sums.len() || film_width(film) != 64 || film_height(film) != 48 || dots.len() != 12288) { return false; }
+            if (halyard_adler32(dots.freeze()) != sums[next] * 65536 + sums[next + 1]) { return false; }
+            next += 2;
+        }
+        if (found == FILM_MORE) {
+            if (at >= data.len()) { film_end(film); } else {
+                ByteInt to = video_less(at + piece, data.len());
+                if (!film_push(film, data.slice(at, to))) { return false; }
+                at = to;
+            }
+        }
+    }
+    return false;
+}
+
+test "a film's pictures come out exactly, in pieces of any size, and again after skipping" {
+    Bytes data = webm_test_film();
+    List<int> sums = halyard_numbers("4954 15616 4954 15616 36886 12278 36886 12278 13340 7848 13340 7848 13340 7848 13340 7848");
+    Film film = film_open();
+    assert(!film_ready(film) && film_width(film) == 0);
+    assert(film_test_right(film, data, 0, 61, sums, 0));
+    assert(film_ready(film) && film_full_width(film) == 64 && film_full_height(film) == 48 && film_length(film) == 848000);
+    assert(film_test_right(film_open(), data, 0, 100000, sums, 0));
+    // The fifth picture needs no others. The one before it, which begins the place, is left out.
+    ByteInt place = film_place_for(film, 500000);
+    assert(film_indexed(film) && place > 1000 && film_restart(film, place));
+    assert(film_test_right(film, data, place, 61, sums, 8));
+    assert(film_time(film) == 707000);
+}
+
+test "a film that breaks off says so, and what came before was shown" {
+    Bytes data = webm_test_film();
+    Film film = film_open();
+    assert(film_push(film, data.slice(0, 1700)));
+    film_end(film);
+    int shown = 0;
+    for (int i = 0; i < 100; i += 1) {
+        if (film_next(film) == FILM_PICTURE) { shown += 1; }
+    }
+    assert(shown == 4 && film_why(film) == "truncated" && film_next(film) == FILM_WRONG);
+}
+
+// An invented film of two plain pictures and a fifth of a second of music, written by an independent program.
+List<string> film_test_music_rows() {
+    List<string> v = new List<string>();
+    v.push("1a45dfa39f4286810142f7810142f2810442f381084282847765626d428781044285810218538067010000000000055b114d9b74ba4dbb8b53ab841549a96653ac81a14dbb8b53ab841654ae6b53ac81c64dbb8c53ab841254c36753ac8201724dbb8c53ab841c53bb6b53ac8202");
+    v.push("1dec010000000000005900000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001549a966a02ad7b1830f42");
+    v.push("404d80844c6176665741844c61766644898840698000000000001654ae6b40a6ae0100000000000038d7810173c58800000000000000019c810022b59c83756e648881008685565f56503983810123e3838405f5e100e089b08110ba81109a8102ae010000000000005cd7810273");
+    v.push("c58800000000000000029c810022b59c83756e648881008686415f4f50555356aa832625a056bb8404c4b400838102e1919f8101b58840e77000000000006264811063a2934f707573486561640101780080bb00000000001254c36740a57373d163c08b63c58800000000000000");
+    v.push("0167c89c45a387454e434f44455244878f4c617663206c69627670782d76703967c8a145a3884455524154494f4e44879330303a30303a30302e323030303030303030007373ce63c08b63c588000000000000000267c89945a387454e434f44455244878c4c617663206c69626f");
+    v.push("70757367c8a145a3884455524154494f4e44879330303a30303a30302e323034303030303030001c53bb6b91bb8fb38100b78af78101f1820233f081541f43b6754322e78100a3cf82000080f8df9a5e60f7e9db9a5a1f2a65212dfcf96d54efc294e89f9e73c4707f23dc2bd780");
+    v.push("a9ba0c300d1175417fef626689b561ac4e9485527c3d80bfea2971cb103582016848bf12d8e1a0836ea3a981000080824983420000f000f60038241c184200003060000010bffff83b4ffffff9307fffff50f000a3b282001580f8de5a2e36ca418f308398ea818dd8e9a4b4d927");
+    v.push("7d1d6c7fbcb579c62ca60161cd9cbb9fdbc60650208f52d37e6fa3dc82002980f8dfe2362b1659a52985acc170c507371ee001f11502513d1323347d0c8943d460d67ecfd0ac50ebc364d3f747a5e86f67d4cb2f587f9135569765f1b7d872378872ee296417332a4461a958bbaa");
+    v.push("e9ee79d89c90cdcc0b6ea3d482003d80f8dfd6aae637215e7ca7e680b63ccd52541a29b60b75969b295d8b7f4fe7761924bf81707db1adcea3405c4ea6e2e6cc9eeb21d2e800d5880e34a2170a9c82d49620d9fb670488870871d38b84f5466fa3b482005180f8dcd65a916624d9");
+    v.push("284ff965ab33e816d09bf7b898239611201480dfc1e327b45402c015069a6f98e5c91db44774ee6fa3b282006580f8da94bcf24ffd29e2e16dc0dfb8646032d1ebfff3fe049a262a1e1b65997576caec6d7bd44d07a5cdbafe81be6fa39381006400860040929c00494000032000");
+    v.push("004240a3b082007980f8db11ef76f11f17ed1b590a7109eab16b7086b56b2eb6f77d26598d9bae1e27d0450f4c73740e3f09915e6fa3b182008d80f8daf88e4db767cf76e7fcdc916aba27ae04a729707e9e78a2e4302050432174b4a2ae44e7b35acd8de192266fa3b38200a180");
+    v.push("f8dc1d062abb3d7f170a2d0d3d6352eba9f6b0c0450b1220ebb9ed9bc4702f7683b98cc43d65ebebb8203f9291866fa3b28200b580f8d81fd3e6ed00ce886d75afb4a2ad63933d84b16e84caed66b3df0f7af768baed8297c03f0f67dd860d6aa1866fa0eca1e38200c900f87e6c");
+    v.push("59d9b9a0653b815a6eb11f8aa62de21685a963b3bf0aa4313cb361769de6f5a6034ba2921b924f14b3c50106d42dc4baf700082288d741226e59bf10398dc75feaacc1d00003d46020003c0048240003fe60dc603c7ab407e24e7fe775a284010b0760");
+    return v;
+}
+
+test "a film's sound comes with its pictures, goes on without a gap, and ends where the film says" {
+    // What it must be is from an independent decoder, every 1,000 moments, with 36,536 added below 0.
+    List<int> want = halyard_numbers("1197 26523 32872 1552 32802 32121 3976 6644 2414 2176");
+    List<string> rows = film_test_music_rows();
+    ByteBuffer data = byte_buffer(0);
+    for (int i = 0; i < rows.len(); i += 1) { data.append(halyard_test_bytes(rows[i])); }
+    Film film = film_open();
+    assert(film_push(film, data.freeze()));
+    film_end(film);
+    ByteBuffer sound = byte_buffer(0);
+    ByteInt moments = 0;
+    int pictures = 0;
+    int right = 0;
+    for (int i = 0; i < 200; i += 1) {
+        ByteInt found = film_next(film);
+        assert(found != FILM_WRONG);
+        if (found == FILM_PICTURE) { pictures += 1; }
+        if (found == FILM_SOUND) {
+            ByteInt off = film_sound_time(film) - moments * 1000 / 48;
+            assert(off >= -1 && off <= 1);
+            film_sound(film, sound);
+            for (int k = 1; k < want.len(); k += 1) {
+                ByteInt at = k * 1000 - moments;
+                if (at >= 0 && at < film_sound_moments(film)) {
+                    ByteInt v = video_at(sound, at * 2) + 256 * video_at(sound, at * 2 + 1);
+                    if (v > 32767) { v -= 65536; }
+                    ByteInt w = want[k];
+                    if (w > 20000) { w = w - 36536; }
+                    if (v - w >= -1 && v - w <= 1) { right += 1; }
+                }
+            }
+            moments += film_sound_moments(film);
+        }
+    }
+    assert(film_has_sound(film) && film_sound_why(film) == "" && film_speakers(film) == 1);
+    assert(pictures == 2 && right == want.len() - 1 && moments == 9600);
+}
+
+// An invented film of three plain pictures with ten bits a sample, written by an independent program.
+List<string> film_test_deep_rows() {
+    List<string> v = new List<string>();
+    v.push("1a45dfa39f4286810142f7810142f2810442f381084282847765626d42878102428581021853806701000000000001e2114d9b74ba4dbb8b53ab841549a96653ac81a14dbb8b53ab841654ae6b53ac81c64dbb8c53ab841254c36753ac8201134dbb8c53ab841c53bb6b53ac8201");
+    v.push("ccec010000000000005900000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001549a966a02ad7b1830f42");
+    v.push("404d80844c6176665741844c6176664489884082c000000000001654ae6bc8ae010000000000003fd7810173c58800000000000000019c810022b59c83756e648881008685565f56503983810123e383840bebc200e090b08140ba81309a810255b08455b981011254c367d47373");
+    v.push("d163c08b63c588000000000000000167c89c45a387454e434f44455244878f4c617663206c69627670782d76703967c8a145a3884455524154494f4e44879330303a30303a30302e363030303030303030001f43b675dbe78100a3ac81000080924983420001f8017b001c120e0c");
+    v.push("4900001860000013bff42000023ffffffa2bcfffffffe1ce8000a3938100c800960040929c00540000032000005470a39381019000960040929c0052e0000320000054701c53bb6b91bb8fb38100b78af78101f182016cf08103");
+    return v;
+}
+
+test "a film whose VP9 pictures have ten bits a sample plays from its first picture" {
+    List<string> rows = film_test_deep_rows();
+    ByteBuffer data = byte_buffer(0);
+    for (int i = 0; i < rows.len(); i += 1) { data.append(halyard_test_bytes(rows[i])); }
+    Film film = film_open();
+    assert(film_push(film, data.freeze()));
+    film_end(film);
+    ByteBuffer dots = byte_buffer(0);
+    int pictures = 0;
+    for (int i = 0; i < 50; i += 1) {
+        if (film_next(film) == FILM_PICTURE) {
+            pictures += 1;
+            film_rgba(film, dots);
+            // An independent decoder and program say 192, 95, 48.
+            assert(film_width(film) == 64 && film_height(film) == 48 && dots.len() == 12288);
+            assert(video_far(dots.at(0), 192) <= 1 && video_far(dots.at(1), 95) <= 1 && video_far(dots.at(2), 48) <= 1);
+        }
+    }
+    assert(pictures == 3 && film_why(film) == "");
+}
+
+test "a film whose sound is a voice plays with it" {
+    Film film = film_open();
+    assert(film_push(film, webm_test_film()));
+    film_end(film);
+    int pictures = 0;
+    ByteInt moments = 0;
+    for (int i = 0; i < 200; i += 1) {
+        ByteInt what = film_next(film);
+        if (what == FILM_PICTURE) { pictures += 1; }
+        if (what == FILM_SOUND) { moments += film_sound_moments(film); }
+    }
+    assert(pictures == 8 && film_why(film) == "" && film_sound_why(film) == "" && moments == 38400);
+}
+
+// Plays a film of two files to its end, handing each over from a place on in pieces of its own size. Gives how many
+// pictures there were and how many moments of sound, or 0 of either if something came in the wrong order.
+List<ByteInt> film_test_apart(Film film, Bytes pictures, ByteInt from, Bytes song, ByteInt song_from) {
+    List<ByteInt> gave = new List<ByteInt>();
+    ByteInt at = from;
+    ByteInt song_at = song_from;
+    ByteInt shown = 0;
+    ByteInt moments = 0;
+    Tainted bool good = true;
+    Tainted bool going = true;
+    for (int turn = 0; turn < 10000 && going; turn += 1) {
+        ByteInt found = film_next(film);
+        if (found == FILM_WRONG) { good = false; }
+        going = found != FILM_OVER && found != FILM_WRONG;
+        if (found == FILM_PICTURE) { shown += 1; }
+        if (found == FILM_SOUND) {
+            moments += film_sound_moments(film);
+            // Sound is at most a packet ahead of the pictures, until those are over.
+            if (shown > 0 && shown < 4 && film_sound_time(film) > film_time(film) + 150000) { good = false; }
+        }
+        if (found == FILM_MORE) {
+            if (at >= pictures.len()) { film_end(film); } else {
+                ByteInt to = video_less(at + 97, pictures.len());
+                if (!film_push(film, pictures.slice(at, to))) { good = false; }
+                at = to;
+            }
+        }
+        if (found == FILM_MORE_SOUND) {
+            if (song_at >= song.len()) { film_sound_end(film); } else {
+                ByteInt to = video_less(song_at + 41, song.len());
+                if (!film_sound_push(film, song.slice(song_at, to))) { good = false; }
+                song_at = to;
+            }
+        }
+    }
+    if (!good) { shown = 0; moments = 0; }
+    gave.push(shown);
+    gave.push(moments);
+    return gave;
+}
+
+test "a film whose sound is in a file of its own plays in order, and again after skipping" {
+    // One film stands for both files: of the first only the pictures count, and of the second only the sound.
+    Bytes data = webm_test_film();
+    Film film = film_open_apart();
+    List<ByteInt> gave = film_test_apart(film, data, 0, data, 0);
+    assert(gave[0] == 8 && gave[1] == 38400 && film_why(film) == "" && film_sound_why(film) == "");
+    assert(film_has_sound(film) && film_length(film) == 848000 && film_next(film) == FILM_OVER);
+    ByteInt place = film_place_for(film, 500000);
+    ByteInt sound_place = film_sound_place_for(film, 500000);
+    assert(film_sound_indexed(film) && film_sound_index_at(film) == film_index_at(film) && sound_place == place);
+    assert(film_restart(film, place) && film_sound_restart(film, sound_place));
+    gave = film_test_apart(film, data, place, data, sound_place);
+    assert(gave[0] == 4 && gave[1] > 15000 && gave[1] < 25000);
+    // A film of one file takes no second one.
+    assert(!film_sound_push(film_open(), data) && !film_sound_restart(film_open(), 0));
+}
+
+test "whatever is wrong with the sound's file, the pictures go on" {
+    Bytes data = webm_test_film();
+    Film film = film_open_apart();
+    List<ByteInt> gave = film_test_apart(film, data, 0, data.slice(0, 1700), 0);
+    assert(gave[0] == 8 && gave[1] > 0 && gave[1] < 38400 && film_why(film) == "" && film_sound_why(film) == "truncated");
+    film = film_open_apart();
+    gave = film_test_apart(film, data, 0, bytes("this is no film at all"), 0);
+    assert(gave[0] == 8 && gave[1] == 0 && film_why(film) == "" && film_sound_why(film) == "not_webm" && !film_has_sound(film));
+    film = film_open_apart();
+    gave = film_test_apart(film, data, 0, bytes(""), 0);
+    assert(gave[0] == 8 && gave[1] == 0 && film_sound_why(film) == "truncated");
+    // What is wrong with the pictures' own file still ends the film.
+    film = film_open_apart();
+    gave = film_test_apart(film, data.slice(0, 1700), 0, data, 0);
+    assert(gave[0] == 0 && film_why(film) == "truncated");
+}
+
+test "a film whose sound cannot be read still shows its pictures" {
+    // The same film, but its sound says that it is for three speakers.
+    Bytes was = webm_test_film();
+    ByteBuffer made = byte_buffer(0);
+    for (int i = 0; i < was.len(); i += 1) { if (i == 415) { made.push(3); } else { made.push(was.at(i)); } }
+    Bytes data = made.freeze();
+    Film film = film_open();
+    assert(film_push(film, data));
+    film_end(film);
+    int pictures = 0;
+    for (int i = 0; i < 200; i += 1) { if (film_next(film) == FILM_PICTURE) { pictures += 1; } }
+    assert(pictures == 8 && film_why(film) == "" && film_sound_why(film) == "unsupported_speakers" && film_sound_moments(film) == 0);
+}
+
+test "a film that rests leaves out pictures until one that needs no others, and none of its sound" {
+    Film film = film_open();
+    assert(film_push(film, webm_test_film()));
+    film_end(film);
+    int pictures = 0;
+    ByteInt moments = 0;
+    for (int i = 0; i < 200; i += 1) {
+        ByteInt what = film_next(film);
+        if (what == FILM_PICTURE) {
+            pictures += 1;
+            if (pictures == 2) { film_rest(film); }
+            if (pictures == 3) { assert(film_time(film) > 330000 && film_time(film) < 420000); }
+        }
+        if (what == FILM_SOUND) { moments += film_sound_moments(film); }
+    }
+    assert(pictures == 6 && film_why(film) == "" && moments == 38400);
+}
+
+test "a picture at half its size is the average of every four dots" {
+    Film film = film_open();
+    assert(film_push(film, webm_test_film()));
+    for (int i = 0; i < 20 && film_width(film) < 1; i += 1) { assert(film_next(film) != FILM_WRONG); }
+    ByteBuffer whole = byte_buffer(0);
+    ByteBuffer half = byte_buffer(0);
+    film_rgba(film, whole);
+    film_rgba_half(film, half);
+    assert(whole.len() == 64 * 48 * 4 && half.len() == 32 * 24 * 4);
+    int looked = 0;
+    for (int y = 0; y < 24; y += 1) {
+        for (int x = 0; x < 32; x += 1) {
+            assert(half.at((y * 32 + x) * 4 + 3) == 255);
+            for (int c = 0; c < 3; c += 1) {
+                int at = (y * 128 + x * 2) * 4 + c;
+                // A colour that was cut off at 0 or 255 says less than what it was made of.
+                Tainted bool cut = false;
+                ByteInt sum = 0;
+                for (int k = 0; k < 4; k += 1) {
+                    ByteInt v = whole.at(at + (k & 1) * 4 + (k >> 1) * 256);
+                    if (v < 1 || v > 254) { cut = true; }
+                    sum += v;
+                }
+                if (!cut) {
+                    ByteInt off = half.at((y * 32 + x) * 4 + c) * 4 - sum;
+                    assert(off >= -8 && off <= 8);
+                    looked += 1;
+                }
+            }
+        }
+    }
+    assert(looked > 1000);
+}
+
+// An invented film whose pictures are AV1, written by an independent program.
+List<string> film_test_newer_rows() {
+    List<string> v = new List<string>();
+    v.push("1a45dfa39f4286810142f7810142f2810442f381084282847765626d4287810242858102185380670100000000000c2d114d9b74ba4dbb8b53ab841549a96653ac81a14dbb8b53ab841654ae6b53ac81d84dbb8c53ab841254c36753ac8203104dbb8c53ab841c53bb6b53ac8203");
+    v.push("96ec010000000000005900000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001549a966b22ad7b1830f42");
+    v.push("404d808d4c61766636302e31362e31303157418d4c61766636302e31362e313031448988408e0000000000001654ae6b4232ae0100000000000229d7810173c58859d143ff2b2b2bb89c810022b59c83756e648881008685565f41563183810123e3838407270e00e089b08140ba");
+    v.push("81309a810263a29081000c000a0a00000002aff79b5f3008ec01000000000001d50000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000");
+    v.push("0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000");
+    v.push("0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000");
+    v.push("0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000");
+    v.push("00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001254c36740807373a063c08067c89a45a387454e434f44455244878d4c61766636302e31362e3130317373da63c08b63");
+    v.push("c58859d143ff2b2b2bb867c8a545a387454e434f4445524487984c61766336302e33312e313032206c6962616f6d2d61763167c8a145a3884455524154494f4e44879330303a30303a30302e393630303030303030001c53bb6ba3bb8fb38100b78af78101f182045ef08103bb90");
+    v.push("b38201e0b78af78101f18207f3f08104ec010000000000009700000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000");
+    v.push("0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001f43b675438fe78100a341a6810000800a0a00000002aff79b5f30083293031000ab00bae4302408aa24c122");
+    v.push("b2889cd4a8e175902c1890b128aa968d037f39300150088a2c6639d283b6bc21bc386342c1a358a376b97788788ab68add7c948492256491d30319fc6758059bf40cbe13e79a54255b712dac9ef946d815221d56b9f66980d597edaa36999e5a1125a0319ab445da8b186d3c5069");
+    v.push("c465a0d39a149edf997069ef6e7170faf2cb32823dfc72ccb5ed202c36f3354b084113f3b410354e8d52591de7d8a38dbd29d30b865535b7861b15b86a7c0aa061438336a5a9c6ecdf45dab5d1101acd766bff9b9756cb7e8bca0052ed18b2523a07feee9fa0e344b9e217365fc7");
+    v.push("502c4341d6c5b52479ca3042ff08286a1ba5f4eef2c76d253465807e651c3a70ddbac36f70b663adc01ea1028b3fccba02ec75c09fdc96170122f13172e3e3d76f3521a231efd7394b60a287fa80bb5fdffff8cdd5142a56023016e14d026eaee83c297c66ca67c3f378e21f9315");
+    v.push("af2defc62ee4be30e21d462130673186132842f4fd14e0ae63ada3a5993b52d4d2c14bda256a141003990d08340fbd48fd81715ea1ed6640b865339ca3cf81007800324930038080000006cb80baf030284822b5006468b5c49bd327c59d50955f34aeff114674883bb6d93a8a47");
+    v.push("694fda52d0bab211f6b132c78cd624d83fd5dae24a293cdd9bd7202041820aa340cb8100f00032c4013004c100020046a800e39030240008a100d6f08a75e57cafafe1dbfe4de6704ce07abf5983dd5542de56b15175a9ee67dbf0a0784ffd695e4a3a0bbcef24080a2ba555bbca");
+    v.push("135037b96aee1ce1fb59ef497a042922ae6a8ea4c90833cac239afa95ff64f836128da25f7bdcd17fd3b6e64c3354f8da109b7104f08b27032f8c255dc58232708bda1a826e0e58ec52ef52021c93a639b48007aef12c672b9d600f01dd408eda47f2a424cf7acc348cd270249aa");
+    v.push("09a222e3c26fac5100dc6179d6bda059c2a340c18101680032ba013006c204040046a80092483024080a250098d827944cc0b5a1448884b32215fb5ae66ffc6dc4e9562408e6deced5a2a883e750e54025b4128b404b94a95092c426107a5e02564ff80157fc84c9ec761395be27");
+    v.push("7ed9ca373b93797d98889f2e789b74863a69a3e21fa8bcb44e4ed4873725947dee4df3b58a65c2249f3c468ba9852d9aed0b5af52ba6e627c08e5768fc7a91efb839d0014057130043eeaf9ce0d23c33fa88968a422f827efb71ab23f73dd7e3ba3c12c7fd00b01f43b6754434e7");
+    v.push("8201e0a34281810000800a0a00000002aff79b5f300832ee0410009280e3810c20082224801f69709ea61d9394f7af5a47d5e2277b986dd6d76c4baf6a7f686ffc05634d7a0e987d9e6d6bdf7e560852a069c82edf737fa47961eb5c980d2cc2b9b5ff1a7588146b10844f559c9c");
+    v.push("760a679815ff591bd1977e2113223b3b4fc52174424b37caae87039cb7cf9e9c473280e680efd5f26b86d7fe01b653f5c4db390f1e8e16b8de039927bcaa87e4f7e8f355ac845d60b886d98610b67f5ad0beace2add8c3d09af0aa9a8458ec91d966731ae2911c883496efede050");
+    v.push("04ecbb0d336d935af5aef0ee48fdfce167213e3281b6858f8f74950330e82e66172f81adb85b6dc0d1646cf9ab6a22d8fe83cb7f2744c19dd789e322595603af7922e7fedad8d54cbe323ee311ab28f772c42b7453cc06d233e6e661a77f8f10f4f5b2801b3ae4599b3f9d75c500");
+    v.push("1b0167dfc171bb74cb8494a6737583aaca4c397f9985d1d77e1fec5b676bc3399fcdd109272e48044bfef53d675b48ef4ed78c1f1456d0b394b7f36c11c20c757a0d6492c2e77494bf7b9dafb10a3cd8afdb3046d9e6d418390d1299d8f05dda368a8a39c2a93ad2d2cdd0945acf");
+    v.push("af6a2be19b2739fcb623b8dcab569d82d2dbe3c957656ecf5b86611c5b14fb61548147744ef7ce7b5bd8815a0df09fba058a9000bde1f1f09ebfc9a9966787e630ce55e92bbc9f0c846f944b6a11c317eb66ec8d1a003ed24a00fee94c7c121564dccce63ffaa1e419c1e984f0a7");
+    v.push("0618912f5c1e4e5b2851399212525799d9a3ff6393decc01ae1d85543a112ec8cf096b158c39622c270b73e0db664ff3f5fb06eb7ab704df25f8b4bada856b959692be8254095bb479a36cb3a6e9e478a462d0dd8d9b74b07be4ba3c4ff5cb9c3ea3c081007800323a3003808000");
+    v.push("0006cb811c67242840800800e1ae8e5f54c307398adc2ff0e5d77a6eda20165c091bccc4d6ad3846a5aa9f9dd4ff0b9ca1e15e474ba340d18100f00032ca013004c100020046a800db693c24002aa500da6b159c36384e22f0a71081d4a854d387970643449eaf330df84f63e82c");
+    v.push("4180a42d1da6366a0ccda5a6c21b2dbaf2f634d0016e9ba8b4f2e8e46701498f0f5e64e28e0eb0cff6b8c3cd6c9b8dcda36814555924f9f3d3f5055b711e520878ef3aeb764d7be51c9a1fddd34a5c6864c727d67020f37da2e5be07eb50ce176953251eb963710ce761a1331cd6");
+    v.push("c581047e439cfc9ca0824f6a03c34dfdedf7e9aad3127396c948fb8ada62e3a93b29e73e052caa36461140f028a3409381016800328c013006c204040046a8010c2b3a2408082a0096b0b7be37443e90d66f8795b1d6994e32d9ffcb8990b2d2673bd8d7ad68b07234e07738d51a");
+    v.push("494864f464d0fde8355e133e63813f7dda3316811558c627f5ac8ef59f3700731306f2d39820e615a8c7a770f3891ad4a1d575866f460e78ec5d11b71d42743c3259f34cc5b40c950a377775b2b3826b9533b7f986");
+    return v;
+}
+
+test "a film whose pictures are AV1 comes out exactly, and again after skipping" {
+    List<int> sums = halyard_numbers("46138 11284 1682 63507 21712 44232 64014 25229 37088 5197 26996 55829 42039 35258 20436 23729");
+    List<string> rows = film_test_newer_rows();
+    ByteBuffer made = byte_buffer(0);
+    for (int i = 0; i < rows.len(); i += 1) { made.append(halyard_test_bytes(rows[i])); }
+    Bytes data = made.freeze();
+    Film film = film_open();
+    assert(film_test_right(film, data, 0, 61, sums, 0));
+    assert(film_ready(film) && film_full_width(film) == 64 && film_full_height(film) == 48);
+    ByteInt place = film_place_for(film, 500000);
+    assert(place > 500 && film_restart(film, place) && film_test_right(film, data, place, 1000, sums, 8));
+    // Begun in the middle, before anything else of it was seen but what comes first.
+    Film other = film_open();
+    assert(film_push(other, data.slice(0, 1200)));
+    for (int i = 0; i < 20 && !film_ready(other); i += 1) { film_next(other); }
+    assert(film_restart(other, place) && film_test_right(other, data, place, 1000, sums, 8));
+}

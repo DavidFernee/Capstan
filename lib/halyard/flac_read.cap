@@ -1,0 +1,564 @@
+// Shanty: FLAC music (RFC 9639), up to 24 bits a sample and eight channels.
+//
+// What comes out is samples and nothing else: tags, cover pictures, cue sheets and programs' own notes
+// are left behind. Each frame's own checks are made (CRC-8 and CRC-16); the MD5 of the whole is not.
+//
+// A player opens a file with shanty_flac_open and takes one frame after another with shanty_flac_next,
+// so a long piece needs no more room than a short one. shanty_flac gives the whole at once.
+
+import "picture.cap";
+import "sound.cap";
+
+const int FLAC_BLOCK = 65536;           // room for one channel's samples in a frame, which has at most 65,535
+const int FLAC_MOST_ORDER = 32;
+const int FLAC_MOST_BYTES = 1072168960;     // room for one more frame below the longest Bytes there can be
+
+//! always 0 <= at, at <= data.len(), 0 <= hold, hold <= 72057594037927935, 0 <= count, count <= 56
+struct FlacBits {
+    Bytes data;
+    ByteInt at;
+    ByteInt hold;           // the last bits read, the newest lowest
+    ByteInt count;          // how many of them are not used yet
+    Tainted bool ran_out;
+}
+
+// A file part way through. Nothing outside this file can change it.
+//! always 0 <= at, at <= data.len(), 1 <= channels, channels <= 8, 4 <= depth, depth <= 24, 0 <= rate, rate <= 1048575
+//! always 0 <= total, total <= 68719476735, 0 <= done, dots.len() == channels * 65536, weights.len() == 32, crc.len() == 256
+//! items dots -16777216 <= item, item <= 16777215
+//! items weights -16384 <= item, item <= 16383
+export opaque struct ShantyFlac {
+    Bytes data;
+    ByteInt at;             // where the next frame begins
+    ByteInt rate;
+    ByteInt channels;
+    ByteInt depth;          // bits a sample
+    ByteInt total;          // moments in all, or 0 if the file does not say
+    ByteInt done;           // moments given so far
+    List<ByteInt> dots;     // the frame's samples, 65,536 places for each channel
+    List<ByteInt> weights;  // how much each of the samples before counts towards the next
+    List<ByteInt> crc;
+    string error;           // why there is no more, once something is wrong
+}
+
+// ---- bits -----------------------------------------------------------------------------
+
+//! gives 8 * b.at - b.count == was(8 * b.at - b.count)
+void flac_fill(FlacBits b) {
+    //! keeps 8 * b.at - b.count == start(8 * b.at - b.count)
+    while (b.count <= 48 && b.at < b.data.len()) {
+        b.hold = ((b.hold & 0xFFFFFFFFFFFF) << 8) | b.data.at(b.at);
+        b.at += 1;
+        b.count += 8;
+    }
+}
+
+//! needs 0 <= n, n <= 32
+//! gives 0 <= result, result <= 4294967295
+ByteInt flac_take(FlacBits b, ByteInt n) {
+    if (b.count < n) { flac_fill(b); }
+    if (b.count < n) { b.ran_out = true; b.count = 0; return 0; }
+    b.count -= n;
+    return (b.hold >>> b.count) & ((1 << n) - 1);
+}
+
+// A number of n bits that may be below 0.
+//! needs 0 <= n, n <= 32
+//! gives -4294967296 <= result, result <= 4294967295
+ByteInt flac_signed(FlacBits b, ByteInt n) {
+    if (n < 1) { return 0; }
+    ByteInt v = flac_take(b, n);
+    ByteInt whole = 1 << n;
+    if (v * 2 >= whole) { return v - whole; }
+    return v;
+}
+
+// How many zeros there are before the next 1, which is taken too.
+//! gives 0 <= result, result <= 4294967296
+ByteInt flac_zeros(FlacBits b) {
+    ByteInt n = 0;
+    //! keeps 0 <= n, n <= 4294967296
+    //! falls 8 * b.data.len() - 8 * b.at + b.count
+    while (n < 4294967296) {
+        if (b.count < 1) { flac_fill(b); }
+        if (b.count < 1) { b.ran_out = true; return n; }
+        b.count -= 1;
+        if (((b.hold >>> b.count) & 1) == 1) { return n; }
+        n += 1;
+    }
+    return n;
+}
+
+// ---- one channel of a frame -----------------------------------------------------------
+
+// Puts a sample in its place if it is a number of so many bits.
+//! needs 0 <= place, place < s.dots.len(), 1 <= bits, bits <= 25
+Tainted bool flac_keep(ShantyFlac s, int place, ByteInt v, ByteInt bits) {
+    ByteInt limit = 1 << (bits - 1);
+    if (v < -limit || v >= limit) { return false; }
+    s.dots[place] = v;
+    return true;
+}
+
+// The weights for the plain predictions, which guess that a curve goes on as it has.
+void flac_plain_weights(ShantyFlac s, ByteInt order) {
+    int first = 0;
+    int second = 0;
+    int third = 0;
+    int fourth = 0;
+    if (order == 1) { first = 1; }
+    if (order == 2) { first = 2; second = -1; }
+    if (order == 3) { first = 3; second = -3; third = 1; }
+    if (order == 4) { first = 4; second = -6; third = 4; fourth = -1; }
+    s.weights[0] = first;
+    s.weights[1] = second;
+    s.weights[2] = third;
+    s.weights[3] = fourth;
+}
+
+// What the samples before place `to` say it will be.
+//! needs 0 <= order, order <= 32, order <= to, to <= s.dots.len(), 0 <= shift, shift <= 31
+//! gives -17592186044416 <= result, result <= 17592186044416
+ByteInt flac_guess(ShantyFlac s, int to, ByteInt order, ByteInt shift) {
+    ByteInt sum = 0;
+    //! keeps sum <= 274877906944 * j, 0 - sum <= 274877906944 * j, j <= 32
+    for (int j = 0; j < FLAC_MOST_ORDER && j < order; j += 1) { sum += s.weights[j] * s.dots[to - 1 - j]; }
+    return sum >> shift;
+}
+
+// The next difference from what was guessed: `low` bits as they are, and the rest as a run of zeros.
+//! needs 0 <= low, low <= 30
+//! gives -8589934592 <= result, result <= 8589934592
+ByteInt flac_difference(FlacBits b, ByteInt low) {
+    ByteInt high = flac_zeros(b);
+    ByteInt u = high * (1 << low) + flac_take(b, low);
+    if (u > 8589934591) { b.ran_out = true; return 0; }
+    if ((u & 1) == 1) { return -(u >>> 1) - 1; }
+    return u >>> 1;
+}
+
+// One channel's samples, from place `base` on. Gives "" or what is wrong.
+//! needs 0 <= base, base + 65536 <= s.dots.len(), 1 <= block, block <= 65535, 1 <= depth, depth <= 25
+string flac_channel(ShantyFlac s, FlacBits b, int base, ByteInt block, ByteInt depth) {
+    ByteInt kind = flac_take(b, 7);
+    ByteInt wasted = 0;
+    if (kind > 63) { return "bad_channel"; }
+    if (flac_take(b, 1) == 1) { wasted = flac_zeros(b) + 1; }
+    if (b.ran_out) { return "truncated"; }
+    if (wasted >= depth) { return "bad_channel"; }
+    ByteInt bits = depth - wasted;
+    if (kind == 0) {
+        ByteInt same = flac_signed(b, bits);
+        for (int i = 0; i < block; i += 1) { if (!flac_keep(s, base + i, same, bits)) { return "bad_sample"; } }
+    } else if (kind == 1) {
+        for (int i = 0; i < block; i += 1) { if (!flac_keep(s, base + i, flac_signed(b, bits), bits)) { return "bad_sample"; } }
+    } else {
+        string why = flac_guessed(s, b, base, block, bits, kind);
+        if (why != "") { return why; }
+    }
+    if (b.ran_out) { return "truncated"; }
+    if (wasted > 0) {
+        for (int i = 0; i < block; i += 1) {
+            if (!flac_keep(s, base + i, s.dots[base + i] * (1 << wasted), depth)) { return "bad_sample"; }
+        }
+    }
+    return "";
+}
+
+// A channel stored as its first samples and the differences of the rest from what those before them say.
+//! needs 0 <= base, base + 65536 <= s.dots.len(), 1 <= block, block <= 65535, 1 <= bits, bits <= 25, 0 <= kind, kind <= 63
+string flac_guessed(ShantyFlac s, FlacBits b, int base, ByteInt block, ByteInt bits, ByteInt kind) {
+    ByteInt order = kind - 8;
+    if (kind >= 32) { order = kind - 31; }
+    if (order < 0 || (kind > 12 && kind < 32) || order > block) { return "bad_channel"; }
+    for (int i = 0; i < FLAC_MOST_ORDER && i < order; i += 1) {
+        if (!flac_keep(s, base + i, flac_signed(b, bits), bits)) { return "bad_sample"; }
+    }
+    ByteInt shift = 0;
+    if (kind >= 32) {
+        ByteInt precision = flac_take(b, 4) + 1;
+        shift = flac_take(b, 5);
+        if (precision > 15 || shift > 15) { return "bad_channel"; }
+        for (int i = 0; i < FLAC_MOST_ORDER; i += 1) {
+            if (i < order) {
+                ByteInt weight = flac_signed(b, precision);
+                if (weight < -16384 || weight > 16383) { return "bad_channel"; }
+                s.weights[i] = weight;
+            }
+        }
+    } else {
+        flac_plain_weights(s, order);
+    }
+    // The differences come in parts of equal length, each with its own way of writing them.
+    ByteInt wide = flac_take(b, 2) + 4;
+    if (wide > 5) { return "bad_channel"; }
+    ByteInt halved = flac_take(b, 4) & 15;
+    ByteInt each = block >>> halved;
+    if ((block & ((1 << halved) - 1)) != 0 || each < 1 || each < order) { return "bad_channel"; }
+    ByteInt left = each - order;
+    ByteInt low = flac_take(b, wide) & 31;
+    ByteInt raw = -1;
+    if (low == (1 << wide) - 1) { raw = flac_take(b, 5) & 31; }
+    //! keeps -1 <= raw, raw <= 31, 0 <= low, low <= 31, 0 <= left
+    for (int i = 0; i < block; i += 1) {
+        if (i >= order) {
+            if (left < 1) {
+                left = each;
+                low = flac_take(b, wide) & 31;
+                raw = -1;
+                if (low == (1 << wide) - 1) { raw = flac_take(b, 5) & 31; }
+            }
+            left -= 1;
+            ByteInt v = flac_guess(s, base + i, order, shift);
+            if (raw >= 0) { v += flac_signed(b, raw); } else if (low <= 30) { v += flac_difference(b, low); }
+            if (b.ran_out) { return "truncated"; }
+            if (!flac_keep(s, base + i, v, bits)) { return "bad_sample"; }
+        }
+    }
+    return "";
+}
+
+// ---- a frame --------------------------------------------------------------------------
+
+//! needs 0 <= from, from <= to, to <= b.len()
+//! gives 0 <= result, result <= 255
+export ByteInt flac_crc8(Bytes b, ByteInt from, ByteInt to) {
+    ByteInt crc = 0;
+    //! keeps from <= i, 0 <= crc, crc <= 255
+    for (ByteInt i = from; i < to; i += 1) {
+        crc = crc ^ b.at(i);
+        //! keeps 0 <= crc, crc <= 255
+        for (int k = 0; k < 8; k += 1) {
+            crc = crc << 1;
+            if (crc > 255) { crc = (crc ^ 7) & 255; }
+        }
+    }
+    return crc;
+}
+
+//! gives result.len() == 256
+export List<ByteInt> flac_crc16_table() {
+    List<ByteInt> crc = new List<ByteInt>();
+    //! keeps crc.len() == i
+    for (int i = 0; i < 256; i += 1) {
+        ByteInt v = i << 8;
+        //! keeps 0 <= v, v <= 65535
+        for (int k = 0; k < 8; k += 1) {
+            v = v << 1;
+            if (v > 65535) { v = (v ^ 0x8005) & 65535; }
+        }
+        crc.push(v);
+    }
+    return crc;
+}
+
+//! needs table.len() == 256, 0 <= from, from <= to, to <= b.len()
+//! gives 0 <= result, result <= 65535
+export ByteInt flac_crc16(List<ByteInt> table, Bytes b, ByteInt from, ByteInt to) {
+    ByteInt crc = 0;
+    //! keeps from <= i, 0 <= crc, crc <= 65535
+    for (ByteInt i = from; i < to; i += 1) { crc = (((crc & 255) << 8) ^ table[(crc >>> 8) ^ b.at(i)]) & 65535; }
+    return crc;
+}
+
+// Two channels kept as one and the difference, or as their middle and the difference, become left and right.
+//! needs s.channels == 2, 1 <= block, block <= 65535, 8 <= how, how <= 10
+Tainted bool flac_two_sides(ShantyFlac s, ByteInt block, ByteInt how) {
+    for (int i = 0; i < block; i += 1) {
+        ByteInt a = s.dots[i];
+        ByteInt c = s.dots[FLAC_BLOCK + i];
+        ByteInt left = a;
+        ByteInt right = c;
+        if (how == 8) { right = a - c; }
+        if (how == 9) { left = a + c; }
+        if (how == 10) {
+            ByteInt middle = a * 2 + (c & 1);
+            left = (middle + c) >> 1;
+            right = (middle - c) >> 1;
+        }
+        if (!flac_keep(s, i, left, s.depth) || !flac_keep(s, FLAC_BLOCK + i, right, s.depth)) { return false; }
+    }
+    return true;
+}
+
+// The frame's samples as bytes, the channels side by side.
+//! needs 1 <= block, block <= 65535, out.len() <= 1072168960
+//! gives out.len() <= was(out.len()) + 1572840
+void flac_bytes(ShantyFlac s, ByteInt block, ByteBuffer out) {
+    ByteInt up = 1 << (24 - s.depth);
+    if (s.depth <= 16) { up = up >>> 8; }
+    //! keeps out.len() <= start(out.len()) + 24 * i
+    for (int i = 0; i < block; i += 1) {
+        //! keeps out.len() <= start(out.len()) + 3 * c, c <= 8
+        for (int c = 0; c < 8; c += 1) {
+            if (c < s.channels) {
+                ByteInt v = s.dots[c * FLAC_BLOCK + i] * up;
+                out.push(v & 255);
+                out.push((v >> 8) & 255);
+                if (s.depth > 16) { out.push((v >> 16) & 255); }
+            }
+        }
+    }
+}
+
+// How many bytes follow the first one of a frame's number, or -1.
+//! gives -1 <= result, result <= 6
+ByteInt flac_number_rest(ByteInt first) {
+    if (first < 0 || first >= 255) { return -1; }
+    if (first < 128) { return 0; }
+    if (first < 192) { return -1; }
+    if (first < 224) { return 1; }
+    if (first < 240) { return 2; }
+    if (first < 248) { return 3; }
+    if (first < 252) { return 4; }
+    if (first < 254) { return 5; }
+    return 6;
+}
+
+// How many moments a frame has, by the four bits that say so. 0 if it may not.
+//! needs 0 <= code, code <= 15
+//! gives 0 <= result, result <= 65535
+ByteInt flac_block(FlacBits b, ByteInt code) {
+    ByteInt n = 0;
+    if (code == 1) { n = 192; }
+    if (code >= 2 && code <= 5) { n = 576 << (code - 2); }
+    if (code == 6) { n = flac_take(b, 8) + 1; }
+    if (code == 7) { n = flac_take(b, 16) + 1; }
+    if (code >= 8) { n = 256 << (code - 8); }
+    if (n < 0 || n > 65535) { return 0; }
+    return n;
+}
+
+// Does a frame's code for its depth say the same as the file does?
+Tainted bool flac_same_depth(ByteInt code, ByteInt depth) {
+    if (code == 0) { return true; }
+    return (code == 1 && depth == 8) || (code == 2 && depth == 12) || (code == 4 && depth == 16) || (code == 5 && depth == 20) || (code == 6 && depth == 24);
+}
+
+// Where the next bit is, for a reader that stands at the start of a byte.
+ByteInt flac_place(FlacBits b) { return b.at - b.count / 8; }
+
+// Always no.
+//! yes 1 <= 0
+Tainted bool flac_stop(ShantyFlac s, string why) {
+    s.error = why;
+    return false;
+}
+
+// Adds the next frame's samples to `out`. False if there is none, and s.error says why.
+//! needs out.len() <= 1072168960
+//! gives out.len() <= was(out.len()) + 1572840
+//! yes s.at > was(s.at)
+Tainted bool flac_frame(ShantyFlac s, ByteBuffer out, HalyardAllowance allowance) {
+    if (s.error != "") { return false; }
+    if (s.at >= s.data.len() || (s.total > 0 && s.done >= s.total)) {
+        if (s.total > 0 && s.done != s.total) { return flac_stop(s, "truncated"); }
+        return flac_stop(s, "no_more");
+    }
+    FlacBits b = new FlacBits{data: s.data, at: s.at, hold: 0, count: 0, ran_out: false};
+    if (flac_take(b, 15) != 32764) { return flac_stop(s, "bad_frame"); }
+    ByteInt _same_length = flac_take(b, 1);
+    ByteInt block_code = flac_take(b, 4) & 15;
+    ByteInt rate_code = flac_take(b, 4);
+    ByteInt how = flac_take(b, 4);
+    ByteInt depth_code = flac_take(b, 3);
+    ByteInt spare = flac_take(b, 1);
+    ByteInt rest = flac_number_rest(flac_take(b, 8));
+    if (b.ran_out) { return flac_stop(s, "truncated"); }
+    if (rate_code > 14 || how > 10 || spare != 0 || rest < 0 || !flac_same_depth(depth_code, s.depth)) { return flac_stop(s, "bad_frame"); }
+    if ((how < 8 && how + 1 != s.channels) || (how >= 8 && s.channels != 2)) { return flac_stop(s, "bad_frame"); }
+    for (int i = 0; i < 6; i += 1) {
+        if (i < rest) {
+            if ((flac_take(b, 8) >>> 6) != 2) { return flac_stop(s, "bad_frame"); }
+        }
+    }
+    ByteInt block = flac_block(b, block_code);
+    if (block < 1) { return flac_stop(s, "bad_frame"); }
+    if (rate_code == 12) { ByteInt _rate = flac_take(b, 8); }
+    if (rate_code > 12) { ByteInt _rate = flac_take(b, 16); }
+    ByteInt place = flac_place(b);
+    if (b.ran_out || place < s.at || place >= s.data.len()) { return flac_stop(s, "truncated"); }
+    if (flac_take(b, 8) != flac_crc8(s.data, s.at, place)) { return flac_stop(s, "bad_check"); }
+    if (s.done > 68719476735 - block) { return flac_stop(s, "too_large"); }
+    if (!halyard_spend(allowance, block * s.channels * 64)) { return flac_stop(s, "too_much_work"); }
+    for (int c = 0; c < 8; c += 1) {
+        if (c < s.channels) {
+            ByteInt depth = s.depth;
+            if ((how == 8 && c == 1) || (how == 9 && c == 0) || (how == 10 && c == 1)) { depth += 1; }
+            string why = flac_channel(s, b, c * FLAC_BLOCK, block, depth);
+            if (why != "") { return flac_stop(s, why); }
+        }
+    }
+    b.count -= b.count % 8;
+    place = flac_place(b);
+    if (place < s.at || place > s.data.len()) { return flac_stop(s, "truncated"); }
+    ByteInt check = flac_take(b, 16);
+    if (b.ran_out) { return flac_stop(s, "truncated"); }
+    if (check != flac_crc16(s.crc, s.data, s.at, place)) { return flac_stop(s, "bad_check"); }
+    ByteInt after = flac_place(b);
+    if (after <= s.at || after > s.data.len()) { return flac_stop(s, "truncated"); }
+    if (how >= 8) {
+        if (s.channels != 2) { return flac_stop(s, "bad_frame"); }
+        if (!flac_two_sides(s, block, how)) { return flac_stop(s, "bad_sample"); }
+    }
+    s.at = after;
+    s.done += block;
+    flac_bytes(s, block, out);
+    return true;
+}
+
+//! gives 2 <= result, result <= 3
+ByteInt flac_width(ShantyFlac s) {
+    if (s.depth > 16) { return 3; }
+    return 2;
+}
+
+// The next frame's samples. "no_more" after the last; any other reason means that the file is damaged,
+// and from then on it is the answer every time.
+export ShantySoundResult shanty_flac_next(ShantyFlac s, HalyardAllowance allowance) {
+    ByteInt before = s.done;
+    ByteBuffer out = byte_buffer(0);
+    if (!flac_frame(s, out, allowance)) { return shanty_no_sound(s.error); }
+    return shanty_sound(s.rate, s.channels, flac_width(s), s.done - before, out.freeze());
+}
+
+// ---- the file -------------------------------------------------------------------------
+
+//! yes b.len() >= 42
+export Tainted bool shanty_is_flac(Bytes b) { return b.len() >= 42 && b.at(0) == 'f' && b.at(1) == 'L' && b.at(2) == 'a' && b.at(3) == 'C'; }
+
+// Ready to give the first frame, or saying in `error` why there is none.
+export ShantyFlac shanty_flac_open(Bytes b) {
+    string why = "";
+    ByteInt at = 0;
+    ByteInt rate = 0;
+    ByteInt channels = 1;
+    ByteInt depth = 16;
+    ByteInt total = 0;
+    if (!shanty_is_flac(b)) {
+        why = "not_flac";
+    } else {
+        ByteInt facts = halyard_be32(b, 18);
+        rate = facts >>> 12;
+        channels = ((facts >>> 9) & 7) + 1;
+        depth = ((facts >>> 4) & 31) + 1;
+        total = (facts & 15) * 4294967296 + halyard_be32(b, 22);
+        if ((b.at(4) & 127) != 0 || b.at(5) != 0 || b.at(6) != 0 || b.at(7) != 34 || rate < 1) { why = "bad_header"; }
+        if (depth < 4 || depth > 24) { why = "unsupported_depth"; depth = 16; }
+        at = flac_past_notes(b);
+        if (at < 0) { why = "truncated"; at = 0; }
+    }
+    //! items dots -16777216 <= item, item <= 16777215
+    List<ByteInt> dots = new List<ByteInt>();
+    //! keeps dots.len() == 65536 * c, c <= 8
+    for (int c = 0; c < channels; c += 1) {
+        //! keeps dots.len() == start(dots.len()) + i
+        for (int i = 0; i < FLAC_BLOCK; i += 1) { dots.push(0); }
+    }
+    //! items weights -16384 <= item, item <= 16383
+    List<ByteInt> weights = new List<ByteInt>();
+    //! keeps weights.len() == i
+    for (int i = 0; i < FLAC_MOST_ORDER; i += 1) { weights.push(0); }
+    List<ByteInt> crc = flac_crc16_table();
+    return new ShantyFlac{
+        data: b, at: at, rate: rate, channels: channels, depth: depth, total: total, done: 0, dots: dots, weights: weights, crc: crc, error: why
+    };
+}
+
+// The place after the blocks that come before the first frame, or -1 if the file ends inside one.
+//! needs b.len() >= 42
+//! gives -1 <= result, result <= b.len()
+ByteInt flac_past_notes(Bytes b) {
+    ByteInt at = 4;
+    //! keeps 4 <= at, at <= b.len()
+    while (b.len() - at >= 4) {
+        ByteInt last = b.at(at);
+        ByteInt size = halyard_be32(b, at) & 0xFFFFFF;
+        if (size > b.len() - at - 4) { return -1; }
+        at += 4 + size;
+        if (last >= 128) { return at; }
+    }
+    return -1;
+}
+
+// The whole of a file at once, up to `most` bytes of samples.
+export ShantySoundResult shanty_flac(Bytes b, int most, HalyardAllowance allowance) {
+    ShantyFlac s = shanty_flac_open(b);
+    if (s.total * s.channels * flac_width(s) > most) { return shanty_no_sound("too_large"); }
+    ByteBuffer out = byte_buffer(0);
+    //! keeps out.len() <= 1072168960
+    //! falls s.data.len() - s.at
+    while (true) {
+        if (!flac_frame(s, out, allowance)) {
+            if (s.error != "no_more") { return shanty_no_sound(s.error); }
+            return shanty_sound(s.rate, s.channels, flac_width(s), s.done, out.freeze());
+        }
+        if (out.len() > most || out.len() > FLAC_MOST_BYTES) { return shanty_no_sound("too_large"); }
+    }
+}
+
+// ---- tests ----------------------------------------------------------------------------
+//
+// Made up: 600 moments of a saw on the left and nearly the same on the right, and 300 of a deeper one.
+
+Bytes flac_test_saw() {
+    return halyard_test_bytes("664c6143800000221000100000041a00041a01f402f00000025820db5b75efbb0384dcb02a7ece9aa1edfff874880002572c553c18e68f62bc87efcfda81b824e1e014c8d4ad7ee1ec7ec9ec7ec9ec7ec7ec9ec6160c4603fdf1f1f0f1f0f0f0f0f085564d8d8d7d8d7d7d8d7d786d4bc0404140414140414102326acacacacad2cacad2c817d99c9c9c9c9cdc9c9cdc80f0fc4b2592c964c2592c984b00000021fafafa7afa7a7afa7a428346e6e6dee6dedee6dedc34a7e1e1e1e1e161e1e161c109255555555559555559540b6c2dcdadcdcdcdcdcdedc0747a239188e472391c8e472380000011fe7e7e3e7e3e3e7e3e2131b3838383837f83837f821954f1f1f1f1f1b1f1f1b1e1f9114541454545454545440aebad4d2d4d4d4d4d4d4d4070762190886432190c86432180000012ff7f7f7f7f3f7f7f3f6121c7939393938f93938f92185632f332f2f2f2f2f2f2e1e9013531353535353535340a6b2cccacccccccccccccc06c727e7e7f7e7f7f7e7f7f000000285068341a0d028341a0506111d7a3a7a3a3a3a3a3a3a2175733f433f3f3f3f3f3f3e1d90f25212525252525252409eaac2c2c4c2c4c4c2c4c40676e7a7a7b7a7b7b7a7b7b0000002a5168d45a2d168b45a2d16101e7b3b7b3b3b3b3b3b3b21658353534f4f4f4f4f4f4e1c91f111115111515111514094a2bababcbabcbcbabcbc0636a7676767677767677760000002c5269549a4d269349a4d263e3ef8f8f878f87878787842ab26c6c6bec6bebec6bebc36a5e02020a020a0a020a08119356565656569656569640becce4e4e4e4e6e4e4e6e40787e2592c964b2612c964c2580000010fd7d7d3d7d3d3d7d3d2141a373736f736f6f736f6e1a53f0f0f0f0f0b0f0f0b0e08492aaaaaaaaacaaaaacaa05b616e6d6e6e6e6e6e6f6e03a3d11c8c472391c8e472391c0000008ff3f3f1f3f1f1f3f1f1098d9c1c1c1c1bfc1c1bfc10caa78f8f8f8f8d8f8f8d8f0fc88a2a0a2a2a2a2a2a2a20575d6a696a6a6a6a6a6a6a0383b10c8413800f005249200b249200b249200b249200b249200000001249240164924016492401649240164924000000024924802c924802c924802c924802c92480000000492490059249005924900592490059249000000009249200b249200b249200b249200b249200000001249240164924016492401649240164924000000024924802c924802c924802c924802c92480000000492490059249005924900592490059249000000009249200b249200b249200b249200b249200000001249240164924016492401649240164924000000024924802c924802c924802c924802c92480000000492490059249005924900592490059249000000009249200b249200b249200b249200b249200000001249240164924016492401649240164924000000024924802c924802c924802c924802c92480000000492490059249005924900592490059249000000009249200b249200b249200b249200b24920000000124900e045");
+}
+
+Bytes flac_test_deep() {
+    return halyard_test_bytes("664c6143800000221000100000014d00014d0ac441700000012cb09b5e55b378be61a923b956ed47628dfff8790c00012bfd1100101dfefd7bbb5becd5ba77ff76de36834910c27faf7deb683c990ddff9dc85937fb62104fffd884937f3721c5ff44c846d034bdf09ff7a8856d03cadd45ffc4b7b26fc93de09ff04f7926fd92df8bfd456ef2a056a22f5ff85eed2a046b228bfdc5919adf49447ebfd0511dadf59644effb7591e5415beebd7fb0911a5411b6fbbfe9d5bb35beed7bbf5fefd7bbb5becd5ba77ff76de36834910c27faf7deb683c990ddff9dc85937fb62104fffd884937f3721c5ff44c846d034bdf09ff7a8856d03cadd45ffc4b7b26fc93de09ff04f7926fd92df8bfd456ef2a056a22f5ff85eed2a046b228bfdc5919adf49447ebfd0511dadf59644effb7591e5415beebd7fb0911a5411b6fbbfe9d5bb35beed7bbf5fefd7bbb5becd5ba77ff76de36834910c27faf7deb683c990ddff9dc85937fb62104fffd884937f3721c5ff44c846889a4");
+}
+
+Tainted bool flac_test_right(ShantySoundResult result) {
+    if (let s = result.sound) {
+        if (s.rate != 8000 || s.channels != 2 || s.width != 2 || s.moments != 600 || s.samples.len() != 2400) { return false; }
+        for (int i = 0; i < 600; i += 1) {
+            int left = (i * 37 % 401) * 40 - 8000;
+            int right = left + (i / 7 % 5) * 30 - 60;
+            ByteInt a = s.samples.at(i * 4) | (s.samples.at(i * 4 + 1) << 8);
+            ByteInt b = s.samples.at(i * 4 + 2) | (s.samples.at(i * 4 + 3) << 8);
+            if (a != (left & 65535) || b != (right & 65535)) { return false; }
+        }
+        return true;
+    }
+    return false;
+}
+
+test "Shanty opens a FLAC file exactly, whole or a frame at a time" {
+    assert(flac_test_right(shanty_flac(flac_test_saw(), 1000000, halyard_music_allowance())));
+    ShantyFlac s = shanty_flac_open(flac_test_saw());
+    assert(flac_test_right(shanty_flac_next(s, halyard_music_allowance())));
+    assert(shanty_flac_next(s, halyard_music_allowance()).error == "no_more");
+}
+
+test "Shanty opens 24-bit samples exactly" {
+    ShantySoundResult r = shanty_flac(flac_test_deep(), 1000000, halyard_music_allowance());
+    if (let s = r.sound) {
+        assert(s.width == 3 && s.channels == 1 && s.samples.len() == 900);
+        for (int i = 0; i < 300; i += 1) {
+            int v = (i * i % 256 - 128) * 4096;
+            assert(s.samples.at(i * 3) == (v & 255) && s.samples.at(i * 3 + 1) == ((v >> 8) & 255) && s.samples.at(i * 3 + 2) == ((v >> 16) & 255));
+        }
+    } else {
+        assert(false);
+    }
+}
+
+test "Shanty refuses a FLAC file cut short anywhere, or with any one byte of its frame changed" {
+    Bytes whole = flac_test_saw();
+    for (int n = 0; n < whole.len(); n += 7) { assert(shanty_flac(whole.slice(0, n), 1000000, halyard_music_allowance()).error != ""); }
+    for (int n = 42; n < whole.len(); n += 5) {
+        ByteBuffer changed = byte_buffer(0);
+        changed.append(whole.slice(0, n));
+        changed.push(whole.at(n) ^ 16);
+        changed.append(whole.slice(n + 1, whole.len()));
+        assert(shanty_flac(changed.freeze(), 1000000, halyard_music_allowance()).error != "");
+    }
+}
+
+test "Shanty gives no more sound than is allowed" {
+    assert(shanty_flac(flac_test_saw(), 2399, halyard_music_allowance()).error == "too_large");
+    HalyardAllowance idle = halyard_music_allowance();
+    idle.work = 5000;
+    assert(shanty_flac(flac_test_saw(), 1000000, idle).error == "too_much_work");
+}

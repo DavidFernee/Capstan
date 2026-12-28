@@ -1,0 +1,108 @@
+// Halyard: samples of eight or ten bits.
+//
+// A picture of eight bits keeps a sample in one byte. One of ten, a deep one, keeps it in two, the higher part
+// first. The functions here are told which it is, and are given the number of the sample, not of the byte. As in
+// video.cap, reading a sample there is not gives 0, and writing to one does nothing.
+
+import "video.cap";
+
+export const int DEEP_TOPS = 2048;      // where the upper halves of the numbers for a transform begin
+
+// Sample `at`.
+//! gives 0 <= result, result <= 1023
+export ByteInt deep_at(ByteBuffer b, ByteInt at, Tainted bool deep) {
+    if (!deep) { return video_at(b, at); }
+    if (at < 0 || at >= b.len() / 2) { return 0; }
+    return ((b.at(at * 2) & 3) << 8) | b.at(at * 2 + 1);
+}
+
+// Puts a sample there. A number that is not a sample is not written.
+//! gives b.len() == was(b.len())
+export void deep_set(ByteBuffer b, ByteInt at, ByteInt v, Tainted bool deep) {
+    if (!deep) { video_set(b, at, v); return; }
+    if (at < 0 || at >= b.len() / 2 || v < 0 || v > 1023) { return; }
+    b.set(at * 2, v >> 8);
+    b.set(at * 2 + 1, v & 255);
+}
+
+// Puts a sample there, as near to v as a sample can be.
+//! gives b.len() == was(b.len())
+export void deep_dot(ByteBuffer b, ByteInt at, ByteInt v, Tainted bool deep) {
+    if (deep) { deep_set(b, at, video_between(0, 1023, v), true); } else { video_dot(b, at, v); }
+}
+
+// The largest sample there is.
+//! gives 255 <= result, result <= 1023
+export ByteInt deep_most(Tainted bool deep) {
+    if (deep) { return 1023; }
+    return 255;
+}
+
+// How many bytes a sample takes.
+//! gives 1 <= result, result <= 2
+export ByteInt deep_bytes(Tainted bool deep) {
+    if (deep) { return 2; }
+    return 1;
+}
+
+// How many bits more than eight a sample has.
+//! gives 0 <= result, result <= 2
+export ByteInt deep_more(Tainted bool deep) {
+    if (deep) { return 2; }
+    return 0;
+}
+
+// Writes the sample in the middle, 128 of 255 or 512 of 1023, over the n samples from a place.
+//! needs 0 - 549755813888 <= at, at <= 549755813888, n <= 549755813888
+export void deep_fill(ByteBuffer b, ByteInt at, ByteInt n, Tainted bool deep) {
+    ByteInt v = 128 << deep_more(deep);
+    for (ByteInt i = 0; i < n; i += 1) { deep_set(b, at + i, v, deep); }
+}
+
+// v, as near as a number from -512 to 511 can be.
+//! gives -512 <= result, result <= 511
+ByteInt deep_held(ByteInt v) {
+    if (v < -512) { return -512; }
+    if (v > 511) { return 511; }
+    return v;
+}
+
+// video_middle and video_narrow for a deep picture.
+//! needs -1099511627776 <= at, at <= 1099511627776, 0 <= step, step <= 65536, 0 <= p3, p3 <= 1023, 0 <= p2, p2 <= 1023, 0 <= p1, p1 <= 1023, 0 <= p0, p0 <= 1023
+//! needs 0 <= q0, q0 <= 1023, 0 <= q1, q1 <= 1023, 0 <= q2, q2 <= 1023, 0 <= q3, q3 <= 1023
+export void deep_middle(ByteBuffer frames, ByteInt at, ByteInt step, ByteInt p3, ByteInt p2, ByteInt p1, ByteInt p0, ByteInt q0, ByteInt q1, ByteInt q2, ByteInt q3) {
+    ByteInt near = p2 + p1 + p0 + q0 + q1 + q2 + 4;
+    deep_set(frames, at - 3 * step, ((near + 3 * p3 + p2 - q1 - q2) >>> 3) & 1023, true);
+    deep_set(frames, at - 2 * step, ((near + 2 * p3 + p1 - q2) >>> 3) & 1023, true);
+    deep_set(frames, at - step, ((near + p3 + p0) >>> 3) & 1023, true);
+    deep_set(frames, at, ((near + q3 + q0) >>> 3) & 1023, true);
+    deep_set(frames, at + step, ((near + 2 * q3 + q1 - p2) >>> 3) & 1023, true);
+    deep_set(frames, at + 2 * step, ((near + 3 * q3 + q2 - p2 - p1) >>> 3) & 1023, true);
+}
+
+//! needs -1099511627776 <= at, at <= 1099511627776, 0 <= step, step <= 65536
+export void deep_narrow(ByteBuffer frames, ByteInt at, ByteInt step, Tainted bool sharp) {
+    ByteInt p1 = deep_at(frames, at - 2 * step, true) - 512;
+    ByteInt p0 = deep_at(frames, at - step, true) - 512;
+    ByteInt q0 = deep_at(frames, at, true) - 512;
+    ByteInt q1 = deep_at(frames, at + step, true) - 512;
+    ByteInt v = 0;
+    if (sharp) { v = deep_held(p1 - q1); }
+    v = deep_held(v + 3 * (q0 - p0));
+    ByteInt one = deep_held(v + 4) >> 3;
+    ByteInt two = deep_held(v + 3) >> 3;
+    deep_set(frames, at, deep_held(q0 - one) + 512, true);
+    deep_set(frames, at - step, deep_held(p0 + two) + 512, true);
+    if (!sharp) {
+        v = (one + 1) >> 1;
+        deep_set(frames, at + step, deep_held(q1 - v) + 512, true);
+        deep_set(frames, at - 2 * step, deep_held(p1 + v) + 512, true);
+    }
+}
+
+// video_three for a deep picture.
+//! gives 0 <= result, result <= 1124801467909119
+//! needs -4611686018427387904 <= at, at <= 4611686018427387904
+export ByteInt deep_three(ByteBuffer from, ByteInt at) {
+    return deep_at(from, at, true) + deep_at(from, at + 1, true) * 1048576 + deep_at(from, at + 2, true) * 1099511627776;
+}

@@ -1,0 +1,226 @@
+// Shanty: how Opus spells its numbers (RFC 6716, section 4.1).
+//
+// A frame is written from both ends. From its beginning runs one long number, out of which answers are
+// read that each had a chance of their own; from its end, backwards, run plain bits. Past the data
+// there are only zeros, so there is always a next answer.
+
+import "opus_tables.cap";
+
+//! always 0 <= at, at <= 1073741825, 0 <= from, from <= at, 0 <= end, end <= 1073741824, 8388609 <= range, range <= 4294967295
+//! always 0 <= value, value <= 4294967295, 0 <= rest, rest <= 255, 0 <= used, used <= 1099511627776
+//! always 0 <= back, back <= 1099511627776, 0 <= spare, spare <= 4294967295, 0 <= spares, spares <= 32
+export struct OpusBits {
+    Bytes data;
+    ByteInt from;
+    ByteInt at;             // the next byte from the beginning
+    ByteInt end;            // just past the last byte
+    ByteInt range;
+    ByteInt value;
+    ByteInt rest;           // the last byte read, of which one bit is still to come
+    ByteInt used;           // bits taken so far, from both ends
+    ByteInt back;           // bytes taken from the end
+    ByteInt spare;          // bits taken from the end and not used yet, the next one lowest
+    ByteInt spares;         // how many
+}
+
+export OpusBits opus_bits() {
+    return new OpusBits{data: bytes(""), from: 0, at: 0, end: 0, range: 2147483648, value: 0, rest: 0, used: 0, back: 0, spare: 0, spares: 0};
+}
+
+//! gives 0 <= result, result <= 255
+ByteInt opus_next_byte(OpusBits b) {
+    if (b.at < b.end && b.at < b.data.len()) {
+        ByteInt v = b.data.at(b.at);
+        b.at += 1;
+        return v;
+    }
+    return 0;
+}
+
+// Keeps the range large enough to divide, taking in more of the data.
+//! needs 0 <= range, range <= 4294967295
+void opus_refill(OpusBits b, ByteInt range) {
+    ByteInt r = range;
+    //! keeps 0 <= r, r <= 4294967295
+    for (int i = 0; i < 4; i += 1) {
+        if (r <= 8388608) {
+            if (b.used < 1099511627768) { b.used += 8; }
+            r = r << 8;
+            ByteInt last = b.rest;
+            b.rest = opus_next_byte(b);
+            ByteInt symbol = (((last << 8) | b.rest) >>> 1) & 255;
+            b.value = ((b.value << 8) + 255 - symbol) & 2147483647;
+        }
+    }
+    b.range = opus_between(8388609, 4294967295, r);
+}
+
+// Begins the frame that is the data from `from` to `end`.
+//! needs 0 <= from, from <= end, end <= 1073741824
+export void opus_bits_begin(OpusBits b, Bytes data, ByteInt from, ByteInt end) {
+    b.data = data;
+    b.from = 0;
+    b.at = from;
+    b.from = from;
+    b.end = end;
+    b.used = 9;
+    b.back = 0;
+    b.spare = 0;
+    b.spares = 0;
+    b.rest = opus_next_byte(b);
+    b.value = 127 - (b.rest >>> 1);
+    opus_refill(b, 128);
+}
+
+// Goes on in `b` from where `from` is.
+export void opus_bits_go_on(OpusBits b, OpusBits from) {
+    b.data = from.data;
+    b.from = 0;
+    b.end = from.end;
+    b.at = from.at;
+    b.from = from.from;
+    b.range = from.range;
+    b.value = from.value;
+    b.rest = from.rest;
+    b.used = from.used;
+    b.back = from.back;
+    b.spare = from.spare;
+    b.spares = from.spares;
+}
+
+// Leaves the last n bytes of the frame to someone else. None of its plain bits may have been read yet.
+//! needs 0 <= n, n <= 1275
+export void opus_bits_shorten(OpusBits b, ByteInt n) { b.end = opus_between(0, 1073741824, b.end - n); }
+
+// How many bits have been used, rounded up.
+//! gives 0 - 40 <= result, result <= 1099511627776
+export ByteInt opus_used(OpusBits b) { return b.used - opus_digits(b.range); }
+
+// How many eighths of a bit have been used.
+//! gives 0 - 400 <= result, result <= 8796093022208
+export ByteInt opus_used_finely(OpusBits b) {
+    ByteInt whole = opus_digits(b.range);
+    ByteInt r = b.range;
+    if (whole > 16) { r = r >>> (whole - 16); }
+    r = opus_between(0, 65535, r);
+    ByteInt fine = whole;
+    //! keeps 0 <= r, r <= 131071, 0 <= fine, 8 * fine <= 40 * (8 + 100 * i), fine <= 40 + 400 * i
+    for (int i = 0; i < 3; i += 1) {
+        r = (r * r) >>> 15;
+        ByteInt bit = (r >>> 16) & 1;
+        fine = opus_between(0, 400, fine * 2 + bit);
+        r = opus_between(0, 131071, r >>> bit);
+    }
+    return b.used * 8 - opus_between(0, 400, fine);
+}
+
+// Takes what lies from `low` to `high` of `whole`, each part being `part` of the range.
+//! needs 0 <= low, low <= high, high <= whole, whole <= 65536, 0 <= part, part <= 4294967295
+void opus_narrow(OpusBits b, ByteInt part, ByteInt low, ByteInt high, ByteInt whole) {
+    ByteInt above = part * (whole - high);
+    b.value = opus_between(0, 4294967295, b.value - above);
+    ByteInt range = b.range - above;
+    if (low > 0) { range = part * (high - low); }
+    opus_refill(b, opus_between(0, 4294967295, range));
+}
+
+// Which of `whole` equal parts of the range comes next. It is taken with opus_take.
+//! needs 1 <= whole, whole <= 65536
+//! gives 0 <= result, result < whole
+export ByteInt opus_look(OpusBits b, ByteInt whole) {
+    ByteInt part = b.range / whole;
+    if (part < 1) { return 0; }
+    ByteInt n = b.value / part;
+    if (n >= whole) { return 0; }
+    return whole - 1 - n;
+}
+
+//! needs 0 <= low, low <= high, high <= whole, 1 <= whole, whole <= 65536
+export void opus_take(OpusBits b, ByteInt low, ByteInt high, ByteInt whole) { opus_narrow(b, opus_between(0, 4294967295, b.range / whole), low, high, whole); }
+
+// Yes or no, with a chance of 1 in 2^n for yes.
+//! needs 0 <= n, n <= 16
+//! gives 0 <= result, result <= 1
+export ByteInt opus_yes(OpusBits b, ByteInt n) {
+    ByteInt part = b.range >>> n;
+    if (b.value < part) {
+        opus_refill(b, part);
+        return 1;
+    }
+    b.value -= part;
+    opus_refill(b, b.range - part);
+    return 0;
+}
+
+// One of the answers whose chances a table has: from place `at`, how much of 2^n lies above each, down to 0.
+//! needs 0 <= n, n <= 15, 0 <= at, at <= 65536
+//! gives 0 <= result, result <= 63
+export ByteInt opus_answer(OpusBits b, List<int> t, ByteInt at, ByteInt n) {
+    ByteInt whole = 1 << n;
+    ByteInt got = opus_look(b, whole);
+    ByteInt low = 0;
+    //! keeps 0 <= low, low <= whole
+    for (int i = 0; i < 64; i += 1) {
+        ByteInt high = whole - opus_entry(t, at + i, 65535);
+        if (high < low) { high = low; }
+        if (got < high) { opus_take(b, low, high, whole); return i; }
+        low = high;
+    }
+    return 0;
+}
+
+// The next n plain bits, from the end of the frame, the first one lowest.
+//! needs 0 <= n, n <= 24
+//! gives 0 <= result, result <= 16777215
+export ByteInt opus_plain(OpusBits b, ByteInt n) {
+    //! falls 32 - b.spares
+    while (b.spares < n && b.spares <= 24) {
+        ByteInt v = 0;
+        if (b.back < b.end - b.from) {
+            ByteInt place = b.end - 1 - b.back;
+            if (place < b.data.len()) { v = b.data.at(place); }
+            b.back += 1;
+        }
+        b.spare = (b.spare | (v << b.spares)) & 4294967295;
+        b.spares += 8;
+    }
+    ByteInt got = b.spare & ((1 << n) - 1);
+    b.spare = b.spare >>> n;
+    b.spares = opus_between(0, 32, b.spares - n);
+    if (b.used < 1099511627680) { b.used += n; }
+    return got & 16777215;
+}
+
+// A number below `whole`, all of them as likely.
+//! needs 1 <= whole, whole <= 4294967295
+//! gives 0 <= result, result < whole
+export ByteInt opus_even(OpusBits b, ByteInt whole) {
+    if (whole < 2) { return 0; }
+    ByteInt more = opus_digits(whole - 1) - 8;
+    if (more <= 0) {
+        ByteInt few = opus_between(1, 256, whole);
+        ByteInt got = opus_look(b, few);
+        opus_take(b, got, got + 1, few);
+        return opus_between(0, whole - 1, got);
+    }
+    more = opus_between(0, 24, more);
+    ByteInt parts = opus_between(1, 65536, ((whole - 1) >>> more) + 1);
+    ByteInt first = opus_look(b, parts);
+    opus_take(b, first, first + 1, parts);
+    ByteInt n = (first << more) | opus_plain(b, more);
+    return opus_between(0, whole - 1, n);
+}
+
+// ---- tests ----------------------------------------------------------------------------
+
+test "Opus: bits are read from both ends of a frame, and past its end are zeros" {
+    OpusBits b = opus_bits();
+    opus_bits_begin(b, bytes_of_text("Sailing by"), 0, 10);
+    assert(opus_used(b) == 1);
+    assert(opus_plain(b, 8) == 'y');
+    assert(opus_plain(b, 4) == ('b' & 15));
+    assert(opus_used(b) == 13);
+    // Past the end there are only zeros, and still answers.
+    for (int i = 0; i < 40; i += 1) { ByteInt v = opus_even(b, 1000); assert(v < 1000); }
+    assert(opus_plain(b, 24) == 0);
+}

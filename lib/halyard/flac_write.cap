@@ -1,0 +1,293 @@
+// Shanty: writes a sound as a FLAC file (RFC 9639) of one strict form, always the same way.
+//
+// The form: "fLaC"; STREAMINFO, with no checksum of the whole; frames of 4,096 moments, the last one
+// shorter; nothing else, before, between or after. 16 or 24 bits a sample. Two channels may be written as
+// their middle and their difference. Each channel of a frame is one value, or what is left when a curve
+// through the one to four samples before is taken away, in sixteen equal parts (one part in the last frame).
+// So the file follows from the samples alone, and one sound has one file.
+
+import "picture.cap";
+import "sound.cap";
+import "pack.cap";
+import "flac_read.cap";
+
+const int FLAC_WRITE_BLOCK = 4096;
+const int FLAC_WRITE_MOST = 1072000000;     // no more than this is written
+const int FLAC_MIDDLE = 8;                  // what is written in place of a channel: 0 to 7 are the sound's own
+const int FLAC_SIDE = 9;
+
+//! always 0 <= hold, hold <= 255, 0 <= count, count <= 7
+struct FlacOut {
+    ByteBuffer out;
+    ByteInt hold;           // bits not written yet, the last one lowest
+    ByteInt count;
+    Tainted bool full;
+}
+
+//! needs 0 <= n, n <= 32, 0 <= v, v <= 4294967295
+void flac_give(FlacOut o, ByteInt v, ByteInt n) {
+    if (o.out.len() > FLAC_WRITE_MOST) { o.full = true; return; }
+    ByteInt hold = (o.hold << n) | (v & ((1 << n) - 1));
+    ByteInt count = o.count + n;
+    //! keeps 0 <= count, count <= 39, o.out.len() <= start(o.out.len()) + k, k <= 4
+    for (int k = 0; k < 4; k += 1) {
+        if (count >= 8) { count -= 8; o.out.push((hold >>> count) & 255); }
+    }
+    o.hold = hold & 255 & ((1 << (count & 7)) - 1);
+    o.count = count & 7;
+}
+
+// n zeros and then a 1.
+void flac_give_zeros(FlacOut o, ByteInt n) {
+    ByteInt left = n;
+    //! falls left
+    while (left >= 32 && !o.full) { flac_give(o, 0, 32); left -= 32; }
+    if (left >= 0 && left < 32) { flac_give(o, 0, left); }
+    flac_give(o, 1, 1);
+}
+
+// Sample `at` of the sound, as a number.
+//! needs 0 <= at, at <= 17179869184, 2 <= width, width <= 3
+//! gives -8388608 <= result, result <= 8388607
+ByteInt flac_sample(Bytes samples, ByteInt width, ByteInt at) {
+    ByteInt p = at * width;
+    if (p + width > samples.len()) { return 0; }
+    ByteInt v = samples.at(p) | (samples.at(p + 1) << 8);
+    ByteInt whole = 65536;
+    if (width == 3) { v = v | (samples.at(p + 2) << 16); whole = 16777216; }
+    if (v * 2 >= whole) { return v - whole; }
+    return v;
+}
+
+// The same for the middle and the side of two channels. moment is counted from the start of the sound.
+//! needs 0 <= moment, moment <= 1073741824, 2 <= width, width <= 3, 1 <= channels, channels <= 8, 0 <= part, part <= 9
+//! gives -16777216 <= result, result <= 16777215
+ByteInt flac_part(Bytes samples, ByteInt width, ByteInt channels, ByteInt moment, int part) {
+    if (part < FLAC_MIDDLE) { return flac_sample(samples, width, moment * channels + part); }
+    ByteInt left = flac_sample(samples, width, moment * channels);
+    ByteInt right = flac_sample(samples, width, moment * channels + 1);
+    if (part == FLAC_MIDDLE) { return (left + right) >> 1; }
+    return left - right;
+}
+
+//! needs -4294967296 <= v, v <= 4294967296
+//! gives 0 <= result, result <= 4294967296
+ByteInt flac_size(ByteInt v) {
+    if (v < 0) { return -v; }
+    return v;
+}
+
+// How well a part is guessed, and by which of the plain curves (order 0 to 4).
+//! always 0 <= order, order <= 4, 0 <= cost, cost <= 17592186044416
+struct FlacGuess {
+    ByteInt order;
+    ByteInt cost;           // what is left over, added up
+    Tainted bool same;      // is every sample the same?
+}
+
+//! needs 0 <= from, 1 <= block, block <= 4096, from <= 1073000000
+//! needs 2 <= width, width <= 3, 1 <= channels, channels <= 8, 0 <= part, part <= 9
+FlacGuess flac_try(Bytes samples, ByteInt width, ByteInt channels, ByteInt from, ByteInt block, int part) {
+    ByteInt before0 = 0;
+    ByteInt before1 = 0;
+    ByteInt before2 = 0;
+    ByteInt before3 = 0;
+    ByteInt sum0 = 0;
+    ByteInt sum1 = 0;
+    ByteInt sum2 = 0;
+    ByteInt sum3 = 0;
+    ByteInt sum4 = 0;
+    ByteInt first = flac_part(samples, width, channels, from, part);
+    Tainted bool same = true;
+    //! keeps -16777216 <= before0, before0 <= 16777216, -33554432 <= before1, before1 <= 33554432
+    //! keeps -67108864 <= before2, before2 <= 67108864, -134217728 <= before3, before3 <= 134217728
+    //! keeps 0 <= sum0, sum0 <= 4294967296 * i, 0 <= sum1, sum1 <= 4294967296 * i, 0 <= sum2, sum2 <= 4294967296 * i
+    //! keeps 0 <= sum3, sum3 <= 4294967296 * i, 0 <= sum4, sum4 <= 4294967296 * i
+    for (int i = 0; i < FLAC_WRITE_BLOCK && i < block; i += 1) {
+        ByteInt left0 = flac_part(samples, width, channels, from + i, part);
+        ByteInt left1 = left0 - before0;
+        ByteInt left2 = left1 - before1;
+        ByteInt left3 = left2 - before2;
+        ByteInt left4 = left3 - before3;
+        if (left0 != first) { same = false; }
+        if (i >= 4) {
+            sum0 += flac_size(left0);
+            sum1 += flac_size(left1);
+            sum2 += flac_size(left2);
+            sum3 += flac_size(left3);
+            sum4 += flac_size(left4);
+        }
+        before0 = left0;
+        before1 = left1;
+        before2 = left2;
+        before3 = left3;
+    }
+    ByteInt order = 0;
+    ByteInt cost = sum0;
+    if (sum1 < cost) { cost = sum1; order = 1; }
+    if (sum2 < cost) { cost = sum2; order = 2; }
+    if (sum3 < cost) { cost = sum3; order = 3; }
+    if (sum4 < cost) { cost = sum4; order = 4; }
+    if (block < 16) { order = 0; }
+    return new FlacGuess{order: order, cost: cost, same: same};
+}
+
+// One part of a frame.
+//! needs 0 <= from, 1 <= block, block <= 4096, from <= 1073000000, 16 <= bits, bits <= 25
+//! needs 2 <= width, width <= 3, 1 <= channels, channels <= 8, 0 <= part, part <= 9
+void flac_write_part(FlacOut o, Bytes samples, ByteInt width, ByteInt channels, ByteInt from, ByteInt block, int part, ByteInt bits, ByteBuffer rest) {
+    FlacGuess g = flac_try(samples, width, channels, from, block, part);
+    if (g.same) {
+        flac_give(o, 0, 8);
+        flac_give(o, flac_part(samples, width, channels, from, part) & 4294967295, bits);
+        return;
+    }
+    ByteInt order = g.order;
+    flac_give(o, (8 + order) * 2, 8);
+    ByteInt before0 = 0;
+    ByteInt before1 = 0;
+    ByteInt before2 = 0;
+    ByteInt before3 = 0;
+    //! keeps -16777216 <= before0, before0 <= 16777216, -33554432 <= before1, before1 <= 33554432
+    //! keeps -67108864 <= before2, before2 <= 67108864, -134217728 <= before3, before3 <= 134217728
+    for (int i = 0; i < FLAC_WRITE_BLOCK && i < block; i += 1) {
+        ByteInt left0 = flac_part(samples, width, channels, from + i, part);
+        ByteInt left1 = left0 - before0;
+        ByteInt left2 = left1 - before1;
+        ByteInt left3 = left2 - before2;
+        ByteInt left = left0;
+        if (order == 1) { left = left1; }
+        if (order == 2) { left = left2; }
+        if (order == 3) { left = left3; }
+        if (order == 4) { left = left3 - before3; }
+        if (i < order) { flac_give(o, left0 & 4294967295, bits); }
+        if (left < 0) { left = -left * 2 - 1; } else { left = left * 2; }
+        halyard_put(rest, i, left);
+        before0 = left0;
+        before1 = left1;
+        before2 = left2;
+        before3 = left3;
+    }
+    // What is left over, in parts of 256 when the frame is whole. Low bits as they are, the rest as zeros.
+    ByteInt each = block;
+    ByteInt halved = 0;
+    if (block == FLAC_WRITE_BLOCK) { each = 256; halved = 4; }
+    flac_give(o, 16 + halved, 6);
+    for (int t = 0; t < 16; t += 1) {
+        if (t == 0 || halved > 0) {
+            int begin = t * 256;
+            ByteInt end = begin + each;
+            ByteInt skip = 0;
+            if (t == 0) { skip = order; }
+            ByteInt sum = 0;
+            //! keeps 0 <= sum, sum <= 4294967295 * i - 4294967295 * begin, begin <= i
+            for (int i = begin; i < FLAC_WRITE_BLOCK && i < end; i += 1) { if (i >= skip) { sum += halyard_get(rest, i); } }
+            ByteInt low = 0;
+            //! keeps 0 <= low, low <= 30
+            while (low < 30 && each * (1 << low) < sum) { low += 1; }
+            if (low > 0) { low -= 1; }
+            flac_give(o, low, 5);
+            for (int i = begin; i < FLAC_WRITE_BLOCK && i < end; i += 1) {
+                if (i >= skip) {
+                    ByteInt v = halyard_get(rest, i);
+                    flac_give_zeros(o, v >>> low);
+                    flac_give(o, v & ((1 << low) - 1), low);
+                }
+            }
+        }
+    }
+}
+
+// The number of a frame, as the format spells it: the way UTF-8 spells a letter.
+//! needs 0 <= n, n <= 1073741824
+void flac_give_number(FlacOut o, ByteInt n) {
+    if (n < 128) { flac_give(o, n, 8); return; }
+    if (n < 2048) { flac_give(o, 192 | (n >>> 6), 8); flac_give(o, 128 | (n & 63), 8); return; }
+    if (n < 65536) {
+        flac_give(o, 224 | (n >>> 12), 8);
+        flac_give(o, 128 | ((n >>> 6) & 63), 8);
+        flac_give(o, 128 | (n & 63), 8);
+        return;
+    }
+    if (n >= 2097152) { o.full = true; return; }
+    flac_give(o, 240 | (n >>> 18), 8);
+    flac_give(o, 128 | ((n >>> 12) & 63), 8);
+    flac_give(o, 128 | ((n >>> 6) & 63), 8);
+    flac_give(o, 128 | (n & 63), 8);
+}
+
+// Do two channels take less room as their middle and their difference?
+//! needs 0 <= from, 1 <= block, block <= 4096, from <= 1073000000, 2 <= width, width <= 3
+Tainted bool flac_beside(Bytes samples, ByteInt width, ByteInt from, ByteInt block) {
+    FlacGuess left = flac_try(samples, width, 2, from, block, 0);
+    FlacGuess right = flac_try(samples, width, 2, from, block, 1);
+    FlacGuess middle = flac_try(samples, width, 2, from, block, FLAC_MIDDLE);
+    FlacGuess side = flac_try(samples, width, 2, from, block, FLAC_SIDE);
+    return middle.cost + side.cost < left.cost + right.cost;
+}
+
+//! needs 0 <= from, 1 <= block, block <= 4096, from <= 1073000000, 2 <= width, width <= 3, 1 <= channels, channels <= 8
+//! needs table.len() == 256
+Tainted bool flac_write_frame(ByteBuffer out, List<ByteInt> table, ByteBuffer rest, Bytes samples, ByteInt width, ByteInt channels, ByteInt from, ByteInt block) {
+    ByteBuffer head = byte_buffer(0);
+    FlacOut h = new FlacOut{out: head, hold: 0, count: 0, full: false};
+    Tainted bool beside = channels == 2 && flac_beside(samples, width, from, block);
+    flac_give(h, 0xFFF8, 16);
+    if (block == FLAC_WRITE_BLOCK) { flac_give(h, 0xC0, 8); } else { flac_give(h, 0x70, 8); }
+    if (beside) { flac_give(h, 10, 4); } else { flac_give(h, channels - 1, 4); }
+    if (width == 3) { flac_give(h, 12, 4); } else { flac_give(h, 8, 4); }
+    flac_give_number(h, from / FLAC_WRITE_BLOCK);
+    if (block != FLAC_WRITE_BLOCK) { flac_give(h, block - 1, 16); }
+    if (h.full || head.len() > 100) { return false; }
+    Bytes front = head.freeze();
+    ByteBuffer frame = byte_buffer(0);
+    frame.append(front);
+    frame.push(flac_crc8(front, 0, front.len()));
+    FlacOut o = new FlacOut{out: frame, hold: 0, count: 0, full: false};
+    if (beside) {
+        flac_write_part(o, samples, width, channels, from, block, FLAC_MIDDLE, width * 8, rest);
+        flac_write_part(o, samples, width, channels, from, block, FLAC_SIDE, width * 8 + 1, rest);
+    } else {
+        for (int c = 0; c < 8; c += 1) { if (c < channels) { flac_write_part(o, samples, width, channels, from, block, c, width * 8, rest); } }
+    }
+    flac_give(o, 0, 7);
+    if (o.full) { return false; }
+    Bytes body = frame.freeze();
+    if (out.len() > FLAC_WRITE_MOST - body.len()) { return false; }
+    out.append(body);
+    ByteInt crc = flac_crc16(table, body, 0, body.len());
+    out.push(crc >>> 8);
+    out.push(crc & 255);
+    return true;
+}
+
+// The file, or none for a sound too long, or one that is not what it says it is.
+export Bytes? shanty_flac_write(ShantySound s) {
+    if (s.rate < 1 || s.rate > 1048575 || s.channels < 1 || s.channels > 8 || s.width < 2 || s.width > 3) { return none; }
+    ByteInt total = s.moments;
+    if (total < 1 || total > 1073000000 || s.samples.len() != total * s.channels * s.width) { return none; }
+    ByteBuffer out = byte_buffer(0);
+    FlacOut o = new FlacOut{out: out, hold: 0, count: 0, full: false};
+    flac_give(o, 0x664C6143, 32);       // fLaC
+    flac_give(o, 0x80000022, 32);       // the last block before the frames: 34 bytes
+    flac_give(o, 0x10001000, 32);       // 4096 moments a frame
+    flac_give(o, 0, 32);
+    flac_give(o, 0, 16);
+    flac_give(o, s.rate, 20);
+    flac_give(o, s.channels - 1, 3);
+    flac_give(o, s.width * 8 - 1, 5);
+    flac_give(o, 0, 4);
+    flac_give(o, total, 32);
+    for (int i = 0; i < 4; i += 1) { flac_give(o, 0, 32); }
+    List<ByteInt> table = flac_crc16_table();
+    ByteBuffer rest = halyard_zeros(FLAC_WRITE_BLOCK * 4);
+    ByteInt from = 0;
+    //! keeps 0 <= from
+    while (from < total) {
+        ByteInt block = total - from;
+        if (block > FLAC_WRITE_BLOCK) { block = FLAC_WRITE_BLOCK; }
+        if (!flac_write_frame(out, table, rest, s.samples, s.width, s.channels, from, block)) { return none; }
+        from += block;
+    }
+    return out.freeze();
+}

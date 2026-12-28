@@ -1,0 +1,427 @@
+// Shanty: the sound of an Opus voice (RFC 6716, sections 4.2.2 to 4.2.9).
+//
+// A frame of up to 60 ms holds one to three pieces, each for the middle and perhaps for how the two sides differ.
+// Pulses and a little noise go through an echo of the throat and then the form of the mouth. What comes out has 8, 12
+// or 16 thousand moments a second, and is brought to 48,000 with filters of our own, which the standard leaves open.
+//
+// A sound's numbers are in units of 1/4096 of the smallest step of a 16 bit sample.
+
+import "voice_read.cap";
+import "voice_form.cap";
+
+const int VOICE_BACK = 320;                     // how many moments are remembered
+const int VOICE_FULL = 134217728;               // 1, the loudest a moment can be
+
+// The middle, or how the sides differ from it.
+//! always 0 <= loud, loud <= 63, 0 <= known, known <= 1, 0 <= noise, noise <= 4294967295, places.len() == 17, past.len() == 640, mouth.len() == 640, throat.len() == 640
+export struct OpusVoiceSide {
+    OpusVoiceFrame frame;
+    ByteInt loud;
+    ByteInt known;              // whether there is a last frame to go on from
+    ByteInt noise;
+    List<ByteInt> places;       // the form of the last frame
+    List<ByteInt> past;         // the last 320 moments, and room for a frame
+    List<ByteInt> mouth;        // the same before they were cut to what a sample can hold
+    List<ByteInt> throat;       // what went into the mouth's filter
+}
+
+// What either side's sound is made with.
+//! always 0 <= rate, rate <= 2, early.len() == 16, late.len() == 16
+export struct OpusVoiceMaker {
+    OpusVoiceTables tables;
+    OpusVoiceForm form;
+    int rate;                   // 0, 1 or 2 for 8, 12 or 16 thousand moments a second
+    List<ByteInt> early;        // the filter of the first half of a piece, and of the second
+    List<ByteInt> late;
+}
+
+//! always 0 <= sides, sides <= 2, filled <= 2880, 0 <= filled, alone <= 1, 0 <= alone
+//! always middle.len() == 322, other.len() == 322, lean.len() == 4, given.len() == 688, out.len() == 5760, marks.len() == 8
+export struct OpusVoice {
+    OpusVoiceMaker maker;
+    OpusVoiceSide one;
+    OpusVoiceSide two;
+    int sides;                  // 1, or 2 when the last frame had two, or 0 at the beginning
+    ByteInt alone;              // whether the last piece had only a middle
+    List<ByteInt> middle;       // the last two moments, and a piece
+    List<ByteInt> other;
+    List<ByteInt> lean;         // how the sides lean in the last piece, and in this one
+    List<ByteInt> given;        // for each speaker, the last 24 moments and a piece
+    List<ByteInt> out;          // for each speaker, the frame at 48,000 moments a second
+    int filled;
+    List<ByteInt> marks;        // for each piece of each side, whether it is awake, and whether an old one comes again
+}
+
+OpusVoiceSide opus_voice_side() {
+    return new OpusVoiceSide{frame: opus_voice_frame(), loud: 10, known: 0, noise: 0, places: opus_zeros(17), past: opus_zeros(640), mouth: opus_zeros(640), throat: opus_zeros(640)};
+}
+
+export OpusVoice opus_voice_new() {
+    return new OpusVoice{
+        maker: new OpusVoiceMaker{tables: opus_voice_tables(), form: opus_voice_form_new(), rate: 0, early: opus_zeros(16), late: opus_zeros(16)},
+        one: opus_voice_side(), two: opus_voice_side(), sides: 0, alone: 0,
+        middle: opus_zeros(322), other: opus_zeros(322), lean: opus_zeros(4), given: opus_zeros(688), out: opus_zeros(5760), filled: 0, marks: opus_zeros(8)
+    };
+}
+
+void opus_voice_side_reset(OpusVoiceSide s) {
+    s.loud = 10;
+    s.known = 0;
+    s.frame.kind = 0;
+    opus_clear(s.past, 0, 640);
+    opus_clear(s.mouth, 0, 640);
+    opus_clear(s.throat, 0, 640);
+}
+
+// Forgets everything that came before.
+export void opus_voice_reset(OpusVoice o) {
+    opus_voice_side_reset(o.one);
+    opus_voice_side_reset(o.two);
+    o.sides = 0;
+    o.alone = 0;
+    opus_clear(o.middle, 0, 322);
+    opus_clear(o.other, 0, 322);
+    opus_clear(o.lean, 0, 4);
+    opus_clear(o.given, 0, 688);
+}
+
+// ---- one frame ------------------------------------------------------------------------
+
+// Reads a frame that `b` has begun: `pieces` of 20 ms, or one of 10 ms if parts is 2. Its sound is left in o.out.
+//! needs 0 <= rate, rate <= 2, 2 <= parts, parts <= 4, 1 <= pieces, pieces <= 3, 1 <= sides, sides <= 2, 1 <= speakers, speakers <= 2
+export void opus_voice_sound(OpusVoice o, OpusBits b, int rate, int parts, int pieces, int sides, int speakers) {
+    if (rate != o.maker.rate) {
+        opus_voice_side_reset(o.one);
+        opus_voice_side_reset(o.two);
+        opus_clear(o.given, 0, 688);
+        o.maker.rate = rate;
+    }
+    if (sides == 2 && o.sides < 2) {
+        opus_voice_side_reset(o.two);
+        opus_clear(o.lean, 0, 4);
+        opus_clear(o.other, 0, 322);
+        o.alone = 0;
+    }
+    o.sides = sides;
+    o.filled = 0;
+    opus_voice_marks(o, b, pieces, sides);
+    opus_voice_again(o, b, parts, pieces, sides);
+    for (int i = 0; i < pieces; i += 1) {
+        if (i <= 2) {
+            ByteInt alone = 0;
+            if (sides == 2) { alone = opus_voice_lean(o, b, opus_get(o.marks, 4 + i, 1) == 1); }
+            opus_voice_read(b, o.maker.tables, o.one.frame, rate, parts, opus_get(o.marks, i, 1) == 1, i > 0, i == 0);
+            opus_voice_side_sound(o.maker, o.one, parts);
+            if (sides == 2 && alone == 0) {
+                if (o.alone == 1) { opus_voice_side_reset(o.two); }
+                opus_voice_read(b, o.maker.tables, o.two.frame, rate, parts, opus_get(o.marks, 4 + i, 1) == 1, i > 0 && o.alone == 0, i == 0);
+                opus_voice_side_sound(o.maker, o.two, parts);
+            }
+            o.alone = alone;
+            opus_voice_piece(o, parts, sides, speakers);
+        }
+    }
+}
+
+// Which pieces are awake, and which hold an old one again.
+//! needs 1 <= pieces, pieces <= 3, 1 <= sides, sides <= 2
+void opus_voice_marks(OpusVoice o, OpusBits b, int pieces, int sides) {
+    List<ByteInt> again = opus_zeros(2);
+    for (int s = 0; s < sides; s += 1) {
+        if (s <= 1) {
+            for (int i = 0; i < pieces; i += 1) { opus_put(o.marks, 4 * s + i, opus_yes(b, 1)); }
+            opus_put(again, s, opus_yes(b, 1));
+        }
+    }
+    for (int s = 0; s < sides; s += 1) {
+        ByteInt which = 0;
+        if (s <= 1) {
+            if (opus_get(again, s, 1) == 1) {
+                which = 1;
+                if (pieces == 2) { which = 1 + opus_voice_answer(b, o.maker.tables, VOICE_AGAIN); }
+                if (pieces == 3) { which = 1 + opus_voice_answer(b, o.maker.tables, VOICE_AGAIN + 3); }
+            }
+            opus_put(o.marks, 4 * s + 3, which);
+        }
+    }
+}
+
+// Reads past the frames that are written a second time, for those who lost the first.
+//! needs 2 <= parts, parts <= 4, 1 <= pieces, pieces <= 3
+void opus_voice_again(OpusVoice o, OpusBits b, int parts, int pieces, int sides) {
+    ByteInt first = opus_get(o.marks, 3, 64) & 7;
+    ByteInt second = opus_get(o.marks, 7, 64) & 7;
+    if (sides < 2) { second = 0; }
+    for (int i = 0; i < pieces; i += 1) {
+        if (i <= 2) {
+            ByteInt before = 0;
+            ByteInt beside = 0;
+            if (i > 0) { before = (first >>> (i - 1)) & 1; beside = (second >>> (i - 1)) & 1; }
+            if (((first >>> i) & 1) == 1) {
+                if (sides == 2) {
+                    opus_voice_lean_read(o, b);
+                    if (((second >>> i) & 1) == 0) { opus_voice_answer(b, o.maker.tables, VOICE_ALONE); }
+                }
+                opus_voice_read(b, o.maker.tables, o.one.frame, o.maker.rate, parts, true, before == 1, before == 0);
+            }
+            if (((second >>> i) & 1) == 1) { opus_voice_read(b, o.maker.tables, o.two.frame, o.maker.rate, parts, true, beside == 1, beside == 0); }
+        }
+    }
+}
+
+// ---- the two sides --------------------------------------------------------------------
+
+// Reads how the sides lean, and says 1 if there is only a middle.
+//! gives 0 <= result, result <= 1
+ByteInt opus_voice_lean(OpusVoice o, OpusBits b, Tainted bool awake) {
+    ByteInt leans = opus_voice_lean_read(o, b);
+    ByteInt upper = (leans >>> 16) - 32768;
+    ByteInt lower = (leans & 65535) - 32768;
+    opus_put(o.lean, 2, upper);
+    opus_put(o.lean, 3, lower);
+    if (awake) { return 0; }
+    return opus_between(0, 1, opus_voice_answer(b, o.maker.tables, VOICE_ALONE));
+}
+
+// The two leanings, 32,768 added to each, the first times 65,536.
+//! gives 0 <= result, result <= 4294967295
+ByteInt opus_voice_lean_read(OpusVoice o, OpusBits b) {
+    ByteInt both = opus_between(0, 24, opus_voice_answer(b, o.maker.tables, VOICE_LEANS));
+    ByteInt a = opus_voice_answer(b, o.maker.tables, VOICE_LEANS + 25);
+    ByteInt a_part = opus_voice_answer(b, o.maker.tables, VOICE_LEANS + 28);
+    ByteInt c = opus_voice_answer(b, o.maker.tables, VOICE_LEANS + 25);
+    ByteInt c_part = opus_voice_answer(b, o.maker.tables, VOICE_LEANS + 28);
+    ByteInt lower = opus_voice_lean_of(o, 3 * (both % 5) + c, c_part);
+    ByteInt upper = opus_between(-32768, 32767, opus_voice_lean_of(o, 3 * (both / 5) + a, a_part) - lower);
+    return (upper + 32768) * 65536 + lower + 32768;
+}
+
+//! needs 0 <= at, at <= 128, 0 <= part, part <= 63
+//! gives 0 - 32768 <= result, result <= 32767
+ByteInt opus_voice_lean_of(OpusVoice o, ByteInt at, ByteInt part) {
+    ByteInt low = opus_entry(o.maker.tables.voices, VOICE_LEAN + at, 32768) - 16384;
+    ByteInt high = opus_entry(o.maker.tables.voices, VOICE_LEAN + 1 + at, 32768) - 16384;
+    return opus_between(-32768, 32767, low + (((high - low) * 6554) >> 16) * (2 * part + 1));
+}
+
+// ---- the sound of one side ------------------------------------------------------------
+
+// Makes the sound of the frame that was read, which has `parts` of 5 ms.
+//! needs 2 <= parts, parts <= 4
+void opus_voice_side_sound(OpusVoiceMaker m, OpusVoiceSide s, int parts) {
+    int each = 40 + 20 * m.rate;
+    Tainted bool halved = opus_voice_filters(m, s);
+    ByteInt trust = 15565;
+    if (s.frame.trust == 1) { trust = 12288; }
+    if (s.frame.trust == 2) { trust = 8192; }
+    s.noise = s.frame.seed;
+    // What a part goes back to is what was heard, put through the filter the other way.
+    if (s.frame.kind == 2) { opus_voice_throat(s, m.early, VOICE_BACK, opus_voice_back(m, s, 0, parts), trust); }
+    opus_voice_part(m, s, m.early, 0, parts);
+    opus_voice_part(m, s, m.early, 1, parts);
+    if (parts == 4) {
+        if (s.frame.kind == 2 && halved) { opus_voice_throat(s, m.late, VOICE_BACK + 2 * each, opus_voice_back(m, s, 2, parts), 16384); }
+        opus_voice_part(m, s, m.late, 2, parts);
+        opus_voice_part(m, s, m.late, 3, parts);
+    }
+    s.known = 1;
+}
+
+// Moves what was heard back, to leave room for the next frame of n moments.
+//! needs 0 <= n, n <= 320
+void opus_voice_move(OpusVoiceSide s, int n) {
+    for (int i = 0; i < VOICE_BACK; i += 1) {
+        opus_put(s.past, i, opus_get(s.past, i + n, VOICE_FULL));
+        opus_put(s.mouth, i, opus_get(s.mouth, i + n, OPUS_LOUD));
+        opus_put(s.throat, i, opus_get(s.throat, i + n, OPUS_LOUD));
+    }
+}
+
+// The filters of the two halves of a frame. It says whether they differ.
+Tainted bool opus_voice_filters(OpusVoiceMaker m, OpusVoiceSide s) {
+    bool wide = m.rate == 2;
+    opus_voice_places_of(m.form, m.tables, s.frame.rough, s.frame.finer, wide);
+    opus_voice_filter(m.form, m.tables, m.form.places, m.late, wide);
+    Tainted bool halved = false;
+    if (s.known == 1 && s.frame.blend < 4) { halved = true; }
+    for (int i = 0; i < 16; i += 1) {
+        ByteInt now = opus_get(m.form.places, i, 32768);
+        ByteInt last = opus_get(s.places, i, 32768);
+        opus_put(s.places, i, last + ((s.frame.blend * (now - last)) >> 2));
+        opus_put(m.early, i, opus_get(m.late, i, 32768));
+    }
+    if (halved) { opus_voice_filter(m.form, m.tables, s.places, m.early, wide); }
+    for (int i = 0; i < 16; i += 1) { opus_put(s.places, i, opus_get(m.form.places, i, 32768)); }
+    return halved;
+}
+
+// How many moments part k goes back.
+//! needs 0 <= k, k <= 3
+//! gives 16 <= result, result <= 288
+int opus_voice_back(OpusVoiceMaker m, OpusVoiceSide s, int k, int parts) {
+    ByteInt row = s.frame.bend;
+    if (parts == 4) { row += 3; }
+    if (m.rate > 0) {
+        row = s.frame.bend + 14;
+        if (parts == 4) { row += 12; }
+    }
+    ByteInt back = s.frame.pitch - 32768 + opus_entry(m.tables.voices, VOICE_BEND + row * 4 + k, 32) - 16;
+    ByteInt least = 16 + 8 * m.rate;
+    return 16 + opus_small(opus_between(0, 272, opus_between(least, 9 * least, back) - 16), 272);
+}
+
+// What went into the filter at the moments before `at`, had it been this filter.
+//! needs 320 <= at, at <= 480, 16 <= back, back <= 288, 0 <= trust, trust <= 16384
+void opus_voice_throat(OpusVoiceSide s, List<ByteInt> filter, int at, int back, ByteInt trust) {
+    for (int i = at - back - 2; i < at; i += 1) {
+        ByteInt v = opus_between(-VOICE_FULL, VOICE_FULL, opus_get(s.past, i, VOICE_FULL) - opus_voice_before(s.past, filter, i));
+        opus_put(s.throat, i, (v * trust) >> 14);
+    }
+}
+
+// What the filter makes of the sixteen moments before one.
+//! needs 0 <= at, at <= 640
+//! gives 0 - 1099511627776 <= result, result <= 1099511627776
+ByteInt opus_voice_before(List<ByteInt> x, List<ByteInt> filter, int at) {
+    ByteInt sum = 2048;
+    //! keeps 0 - 4503599627370496 * k <= sum, sum <= 2048 + 4503599627370496 * k
+    for (int k = 0; k < 16; k += 1) { sum += opus_get(x, at - 1 - k, OPUS_LOUD) * opus_get(filter, k, 32768); }
+    return opus_between(-1099511627776, 1099511627776, sum >> 12);
+}
+
+// How loud part k is, 65,536 being 1.
+//! needs 0 <= k, k <= 3
+//! gives 0 <= result, result <= 2147483647
+ByteInt opus_voice_loud(OpusVoiceSide s, int k) {
+    ByteInt v = opus_get(s.frame.louds, k, 63);
+    if (k == 0 && s.frame.afresh == 1) {
+        if (v < s.loud - 16) { v = s.loud - 16; }
+    } else {
+        ByteInt slow = s.loud + v - 4;
+        v = 2 * v - 16;
+        if (v < slow) { v = slow; }
+    }
+    s.loud = opus_between(0, 63, v);
+    return opus_voice_power(opus_between(0, 3967, ((s.loud * 1907825) >> 16) + 2090));
+}
+
+// Makes part k of a frame: 5 ms.
+//! needs 0 <= k, k <= 3
+void opus_voice_part(OpusVoiceMaker m, OpusVoiceSide s, List<ByteInt> filter, int k, int parts) {
+    int each = 40 + 20 * m.rate;
+    int from = VOICE_BACK + k * each;
+    int back = opus_voice_back(m, s, k, parts);
+    ByteInt loud = opus_voice_loud(s, k);
+    ByteInt more = 25;
+    if (s.frame.kind == 2) { more = 8; }
+    if (s.frame.high == 1) { more = 60; if (s.frame.kind == 2) { more = 25; } }
+    ByteInt echo = VOICE_TAPS + 5 * (s.frame.echo_from + opus_get(s.frame.echoes, k, 31));
+    for (int i = 0; i < each; i += 1) {
+        ByteInt v = (loud * opus_voice_pulse(s, k * each + i, more)) >> 12;
+        if (s.frame.kind == 2) { v += opus_voice_echo(m.tables, s.throat, from + i - back, echo); }
+        opus_put(s.throat, from + i, v);
+        v = opus_between(-OPUS_LOUD, OPUS_LOUD, v + opus_voice_before(s.mouth, filter, from + i));
+        opus_put(s.mouth, from + i, v);
+        opus_put(s.past, from + i, opus_between(-32768, 32767, (v + 2048) >> 12) * 4096);
+    }
+}
+
+// Pulse i with its noise, 8,388,608 being 1.
+//! needs 0 <= more, more <= 60
+//! gives 0 - 16777216 <= result, result <= 16777216
+ByteInt opus_voice_pulse(OpusVoiceSide s, int i, ByteInt more) {
+    ByteInt raw = opus_get(s.frame.pulses, i, 32768);
+    ByteInt v = raw * 256 + more;
+    if (raw > 0) { v -= 20; }
+    if (raw < 0) { v += 20; }
+    s.noise = (196314165 * s.noise + 907633515) & 4294967295;
+    if (s.noise >= 2147483648) { v = -v; }
+    s.noise = (s.noise + raw) & 4294967295;
+    return v;
+}
+
+// The five moments around `at`, each as much as its echo says.
+//! needs 0 <= at, at <= 640, 0 <= echo, echo <= 65536
+//! gives 0 - 1099511627776 <= result, result <= 1099511627776
+ByteInt opus_voice_echo(OpusVoiceTables t, List<ByteInt> x, int at, ByteInt echo) {
+    ByteInt sum = 64;
+    //! keeps 0 - 35184372088832 * k <= sum, sum <= 64 + 35184372088832 * k
+    for (int k = 0; k < 5; k += 1) { sum += opus_get(x, at + 2 - k, OPUS_LOUD) * (opus_entry(t.voices, echo + k, 256) - 128); }
+    return opus_between(-1099511627776, 1099511627776, sum >> 7);
+}
+
+// ---- from the sides to the speakers ---------------------------------------------------
+
+// Makes one piece of what each speaker gives, at 48,000 moments a second.
+//! needs 2 <= parts, parts <= 4, 1 <= sides, sides <= 2, 1 <= speakers, speakers <= 2
+void opus_voice_piece(OpusVoice o, int parts, int sides, int speakers) {
+    int n = parts * (40 + 20 * o.maker.rate);
+    for (int i = 0; i < n; i += 1) {
+        opus_put(o.middle, 2 + i, opus_get(o.one.past, VOICE_BACK + i, VOICE_FULL));
+        ByteInt v = 0;
+        if (sides == 2 && o.alone == 0) { v = opus_get(o.two.past, VOICE_BACK + i, VOICE_FULL); }
+        opus_put(o.other, 2 + i, v);
+    }
+    opus_voice_move(o.one, n);
+    opus_voice_move(o.two, n);
+    int ease = 64 + 32 * o.maker.rate;
+    for (int i = 0; i < n; i += 1) {
+        ByteInt v = opus_get(o.middle, 1 + i, VOICE_FULL);
+        ByteInt apart = 0;
+        if (sides == 2 && speakers == 2) { apart = opus_voice_apart_by(o, i, ease); }
+        opus_put(o.given, 24 + i, opus_between(-VOICE_FULL, VOICE_FULL, v + apart));
+        opus_put(o.given, 368 + i, opus_between(-VOICE_FULL, VOICE_FULL, v - apart));
+    }
+    for (int i = 0; i < 2; i += 1) {
+        opus_put(o.middle, i, opus_get(o.middle, n + i, VOICE_FULL));
+        opus_put(o.other, i, opus_get(o.other, n + i, VOICE_FULL));
+        opus_put(o.lean, i, opus_get(o.lean, 2 + i, 32768));
+    }
+    int long = parts * 240;
+    if (o.filled + long <= 2880) {
+        opus_voice_rise(o, 0, n);
+        if (speakers == 2) { opus_voice_rise(o, 1, n); }
+        o.filled += long;
+    }
+}
+
+// By how much the first speaker is more than the middle at moment i, and the second less.
+//! needs 0 <= i, i <= 320, 64 <= ease, ease <= 128
+//! gives 0 - 1099511627776 <= result, result <= 1099511627776
+ByteInt opus_voice_apart_by(OpusVoice o, int i, int ease) {
+    int at = i + 1;
+    if (at > ease) { at = ease; }
+    ByteInt one = opus_get(o.lean, 0, 32768) * (ease - at) + opus_get(o.lean, 2, 32768) * at;
+    ByteInt two = opus_get(o.lean, 1, 32768) * (ease - at) + opus_get(o.lean, 3, 32768) * at;
+    ByteInt middle = opus_get(o.middle, 1 + i, VOICE_FULL);
+    ByteInt soft = (opus_get(o.middle, i, VOICE_FULL) + 2 * middle + opus_get(o.middle, 2 + i, VOICE_FULL)) >> 2;
+    ByteInt sum = opus_between(-1099511627776, 1099511627776, (soft * one + middle * two) / (8192 * ease));
+    return opus_between(-1099511627776, 1099511627776, opus_get(o.other, 1 + i, VOICE_FULL) + sum);
+}
+
+// Brings n moments of a speaker to 48,000 a second: 6, 4 or 3 for each.
+//! needs 0 <= c, c <= 1, 0 <= n, n <= 320
+void opus_voice_rise(OpusVoice o, int c, int n) {
+    int each = 6;
+    int long = 9;
+    int from = VOICE_RISE;
+    if (o.maker.rate == 1) { each = 4; long = 17; from += 54; }
+    if (o.maker.rate == 2) { each = 3; long = 23; from += 122; }
+    int base = c * 344;
+    int to = c * 2880 + o.filled;
+    for (int i = 0; i < n; i += 1) {
+        for (int p = 0; p < each; p += 1) {
+            opus_put(o.out, to + i * each + p, opus_voice_rise_one(o, base + 24 + i, from + p * long, long));
+        }
+    }
+    for (int i = 0; i < 24; i += 1) { opus_put(o.given, base + i, opus_get(o.given, base + n + i, VOICE_FULL)); }
+}
+
+//! needs 0 <= at, at <= 688, 0 <= from, from <= 65536, 0 <= long, long <= 23
+//! gives 0 - 1099511627776 <= result, result <= 1099511627776
+ByteInt opus_voice_rise_one(OpusVoice o, int at, int from, int long) {
+    ByteInt sum = 8192;
+    //! keeps 0 - 4398046511104 * i <= sum, sum <= 8192 + 4398046511104 * i
+    for (int i = 0; i < long; i += 1) { sum += opus_get(o.given, at - i, VOICE_FULL) * (opus_int(o.maker.tables.voices, from + i, 32768) - 16384); }
+    return opus_between(-1099511627776, 1099511627776, sum >> 14);
+}

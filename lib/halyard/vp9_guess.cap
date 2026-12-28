@@ -1,0 +1,620 @@
+// Halyard: how VP9 guesses samples, from those beside them or from another picture (the published
+// specification, section 8.5).
+//
+// What the frame adds to a guess comes afterwards (vp9_turn.cap). All samples are in one buffer, and every
+// place in it goes through video.cap.
+
+import "video.cap";
+import "deep.cap";
+import "vp9_tables.cap";
+
+const int GUESS_LEFT = 80;          // in `edge`: 0 is the corner, 1 to 64 the row above, and from here the left
+
+// Eight weights for a place between two samples, in units of 1/128.
+//! always -32768 <= a, a <= 65535, -32768 <= b, b <= 65535, -32768 <= c, c <= 65535, -32768 <= d, d <= 65535
+//! always -32768 <= e, e <= 65535, -32768 <= f, f <= 65535, -32768 <= g, g <= 65535, -32768 <= h, h <= 65535
+export struct Vp9Taps {
+    ByteInt a;
+    ByteInt b;
+    ByteInt c;
+    ByteInt d;
+    ByteInt e;
+    ByteInt f;
+    ByteInt g;
+    ByteInt h;
+}
+
+// Another picture's plane, and where in it a block is taken from, in units of 1/16.
+//! always 0 <= base, base <= 1073741824, 0 <= stride, stride <= 65536, 0 <= last_x, last_x <= 65536, 0 <= last_y, last_y <= 65536
+//! always -1073741824 <= x, x <= 1073741824, -1073741824 <= y, y <= 1073741824, 0 <= step_x, step_x <= 80, 0 <= step_y, step_y <= 80
+export struct Vp9From {
+    ByteInt base;
+    ByteInt stride;
+    ByteInt last_x;
+    ByteInt last_y;
+    ByteInt x;
+    ByteInt y;
+    ByteInt step_x;
+    ByteInt step_y;
+}
+
+//! needs 0 <= n, n <= 1048576
+//! gives result.len() == n
+List<ByteInt> three_room(int n) {
+    List<ByteInt> v = new List<ByteInt>();
+    //! keeps v.len() == i
+    for (int i = 0; i < n; i += 1) { v.push(0); }
+    return v;
+}
+
+// Places to work in, kept from block to block so that no block needs new ones.
+//! always threes.len() == 1584
+export struct Vp9Bench {
+    Tainted bool deep;      // whether samples have ten bits
+    ByteBuffer edge;        // the samples beside a block
+    ByteBuffer near;        // part of another picture, with its edges carried on: 80 to a row
+    ByteBuffer mid;         // rows that are filtered across and not yet down: 64 to a row
+    List<ByteInt> threes;   // the same, several samples to a number: 16 to a row, or 22 if samples have ten bits
+    Vp9Taps taps;
+    Vp9From from;
+}
+
+export Vp9Bench vp9_bench() {
+    return new Vp9Bench{
+        deep: false, edge: video_room(256, 0), near: video_room(11520, 0), mid: video_room(49152, 0), threes: three_room(1584),
+        taps: new Vp9Taps{a: 0, b: 0, c: 0, d: 0, e: 0, f: 0, g: 0, h: 0},
+        from: new Vp9From{base: 0, stride: 0, last_x: 0, last_y: 0, x: 0, y: 0, step_x: 16, step_y: 16}
+    };
+}
+
+// ---- from the samples beside ----------------------------------------------------------
+
+//! needs -1 <= i, i <= 96
+//! gives 0 <= result, result <= 1023
+ByteInt guess_above(Vp9Bench w, ByteInt i) { return deep_at(w.edge, i + 1, w.deep); }
+
+//! needs 0 <= i, i <= 96
+//! gives 0 <= result, result <= 1023
+ByteInt guess_left(Vp9Bench w, ByteInt i) { return deep_at(w.edge, GUESS_LEFT + i, w.deep); }
+
+//! needs 0 <= a, a <= 1023, 0 <= b, b <= 1023
+//! gives 0 <= result, result <= 1023
+ByteInt guess_two(ByteInt a, ByteInt b) { return (a + b + 1) >>> 1; }
+
+//! needs 0 <= a, a <= 1023, 0 <= b, b <= 1023, 0 <= c, c <= 1023
+//! gives 0 <= result, result <= 1023
+ByteInt guess_three(ByteInt a, ByteInt b, ByteInt c) { return (a + 2 * b + c + 2) >>> 2; }
+
+// Fills `edge` for a block of `wide` samples at `place`. `right` is how many samples of the picture follow the
+// first one in the row above, and `down` the same for the left.
+//! needs 4 <= wide, wide <= 32, -1099511627776 <= place, place <= 1099511627776, 0 <= stride, stride <= 65536
+//! needs 0 <= right, right <= 65536, 0 <= down, down <= 65536
+void guess_edges(Vp9Bench w, ByteBuffer frames, ByteInt place, ByteInt stride, ByteInt wide, Tainted bool left, Tainted bool above, Tainted bool beyond, ByteInt right, ByteInt down) {
+    ByteInt over = place - stride;
+    ByteInt middle = 128 << deep_more(w.deep);
+    ByteInt last = middle - 1;
+    for (int i = 0; i < 64 && i < wide * 2; i += 1) {
+        ByteInt v = last;
+        if (above && (i < wide || (beyond && wide == 4))) { v = deep_at(frames, over + video_at_most(i, right), w.deep); }
+        last = v;
+        deep_set(w.edge, i + 1, v, w.deep);
+    }
+    ByteInt corner = middle - 1;
+    if (above && left) { corner = deep_at(frames, over - 1, w.deep); } else if (above) { corner = middle + 1; }
+    deep_set(w.edge, 0, corner, w.deep);
+    for (int i = 0; i < 32 && i < wide; i += 1) {
+        ByteInt v = middle + 1;
+        if (left) { v = deep_at(frames, place + video_at_most(i, down) * stride - 1, w.deep); }
+        deep_set(w.edge, GUESS_LEFT + i, v, w.deep);
+    }
+}
+
+// The same number everywhere: the average of what there is beside the block.
+//! needs 4 <= wide, wide <= 32
+//! gives 0 <= result, result <= 1023
+ByteInt guess_average(Vp9Bench w, ByteInt wide, Tainted bool left, Tainted bool above) {
+    ByteInt sum = 0;
+    ByteInt n = 0;
+    //! keeps 0 <= sum, sum <= 2046 * i, 0 <= n, n <= 2 * i
+    for (int i = 0; i < 32 && i < wide; i += 1) {
+        if (left) { sum += guess_left(w, i); n += 1; }
+        if (above) { sum += guess_above(w, i); n += 1; }
+    }
+    if (n < 1) { return 128 << deep_more(w.deep); }
+    return ((sum + (n >>> 1)) / n) & 1023;
+}
+
+// Sample j of row i, for the ways that lean left, from the row above and the corner and the left.
+//! needs 0 <= mode, mode <= 9, 0 <= i, i <= 31, 0 <= j, j <= 31
+//! gives 0 <= result, result <= 1023
+ByteInt guess_down_right(Vp9Bench w, ByteInt mode, int i, int j) {
+    if (mode == 5) {                                                    // steeper than half way
+        if (i < 1) { return guess_two(guess_above(w, j - 1), guess_above(w, j)); }
+        if (i < 2) {
+            if (j < 1) { return guess_three(guess_left(w, 0), guess_above(w, -1), guess_above(w, 0)); }
+            return guess_three(guess_above(w, j - 2), guess_above(w, j - 1), guess_above(w, j));
+        }
+        if (i < 3) { return guess_three(guess_above(w, -1), guess_left(w, 0), guess_left(w, 1)); }
+        return guess_three(guess_left(w, i - 3), guess_left(w, i - 2), guess_left(w, i - 1));
+    }
+    if (mode == 4) {                                                    // half way
+        if (i < 1) {
+            if (j < 1) { return guess_three(guess_left(w, 0), guess_above(w, -1), guess_above(w, 0)); }
+            return guess_three(guess_above(w, j - 2), guess_above(w, j - 1), guess_above(w, j));
+        }
+        if (i < 2) { return guess_three(guess_above(w, -1), guess_left(w, 0), guess_left(w, 1)); }
+        return guess_three(guess_left(w, i - 2), guess_left(w, i - 1), guess_left(w, i));
+    }
+    if (j < 1) {                                                       // flatter than half way
+        if (i < 1) { return guess_two(guess_left(w, 0), guess_above(w, -1)); }
+        return guess_two(guess_left(w, i - 1), guess_left(w, i));
+    }
+    if (j < 2) {
+        if (i < 1) { return guess_three(guess_left(w, 0), guess_above(w, -1), guess_above(w, 0)); }
+        if (i < 2) { return guess_three(guess_above(w, -1), guess_left(w, 0), guess_left(w, 1)); }
+        return guess_three(guess_left(w, i - 2), guess_left(w, i - 1), guess_left(w, i));
+    }
+    return guess_three(guess_above(w, j - 3), guess_above(w, j - 2), guess_above(w, j - 1));
+}
+
+// Those three ways: the first rows and columns are worked out, and the rest repeat them.
+//! needs 4 <= wide, wide <= 32, 4 <= mode, mode <= 6, -1099511627776 <= place, place <= 1099511627776, 0 <= stride, stride <= 65536
+void guess_leaning(Vp9Bench w, ByteBuffer frames, ByteInt place, ByteInt stride, ByteInt wide, ByteInt mode) {
+    ByteInt up = 1;             // how far back the sample that is repeated is
+    ByteInt back = 1;
+    if (mode == 5) { up = 2; }
+    if (mode == 6) { back = 2; }
+    for (int i = 0; i < 32 && i < wide; i += 1) {
+        for (int j = 0; j < 32 && j < wide; j += 1) {
+            ByteInt at = place + i * stride + j;
+            if (i >= up && j >= back) {
+                deep_set(frames, at, deep_at(frames, at - up * stride - back, w.deep), w.deep);
+            } else {
+                deep_set(frames, at, guess_down_right(w, mode, i, j), w.deep);
+            }
+        }
+    }
+}
+
+// From the left and below: the rows run upwards.
+//! needs 4 <= wide, wide <= 32, -1099511627776 <= place, place <= 1099511627776, 0 <= stride, stride <= 65536
+void guess_from_below(Vp9Bench w, ByteBuffer frames, ByteInt place, ByteInt stride, ByteInt wide) {
+    for (int i = 0; i < 32 && i < wide; i += 1) {
+        for (int j = 0; j < 32 && j < wide; j += 1) {
+            ByteInt from = i + (j >>> 1);
+            ByteInt a = guess_left(w, video_at_most(from, wide - 1));
+            ByteInt b = guess_left(w, video_at_most(from + 1, wide - 1));
+            ByteInt c = guess_left(w, video_at_most(from + 2, wide - 1));
+            ByteInt v = guess_two(a, b);
+            if ((j & 1) == 1) { v = guess_three(a, b, c); }
+            deep_set(frames, place + i * stride + j, v, w.deep);
+        }
+    }
+}
+
+// From above and the right.
+//! needs 4 <= wide, wide <= 32, -1099511627776 <= place, place <= 1099511627776, 0 <= stride, stride <= 65536
+void guess_from_right(Vp9Bench w, ByteBuffer frames, ByteInt place, ByteInt stride, ByteInt wide, Tainted bool steep) {
+    for (int i = 0; i < 32 && i < wide; i += 1) {
+        for (int j = 0; j < 32 && j < wide; j += 1) {
+            ByteInt from = i + j;
+            if (steep) { from = (i >>> 1) + j; }
+            ByteInt a = guess_above(w, from);
+            ByteInt b = guess_above(w, from + 1);
+            ByteInt v = guess_two(a, b);
+            if (!steep || (i & 1) == 1) { v = guess_three(a, b, guess_above(w, from + 2)); }
+            if (!steep && from + 2 >= wide * 2) { v = guess_above(w, wide * 2 - 1); }
+            deep_set(frames, place + i * stride + j, v, w.deep);
+        }
+    }
+}
+
+// The flat ways: one number (0), the row above (1), the left (2), or both and the corner (9).
+//! needs 4 <= wide, wide <= 32, -1099511627776 <= place, place <= 1099511627776, 0 <= stride, stride <= 65536, 0 <= flat, flat <= 1023
+void guess_plain(Vp9Bench w, ByteBuffer frames, ByteInt place, ByteInt stride, ByteInt wide, ByteInt mode, ByteInt flat) {
+    ByteInt corner = guess_above(w, -1);
+    for (int i = 0; i < 32 && i < wide; i += 1) {
+        ByteInt side = guess_left(w, i);
+        ByteInt row = place + i * stride;
+        for (int j = 0; j < 32 && j < wide; j += 1) {
+            ByteInt v = flat;
+            if (mode == 1) { v = guess_above(w, j); }
+            if (mode == 2) { v = side; }
+            if (mode == 9) { v = guess_above(w, j) + side - corner; }
+            if (w.deep) { deep_dot(frames, row + j, v, true); } else { video_dot(frames, row + j, v); }
+        }
+    }
+}
+
+// Guesses a block of 4, 8, 16 or 32 samples from what is beside it, in one of ten ways.
+//! needs 0 <= size, size <= 3, 0 <= mode, mode <= 9, -1099511627776 <= place, place <= 1099511627776, 0 <= stride, stride <= 65536
+//! needs 0 <= right, right <= 65536, 0 <= down, down <= 65536
+export void vp9_guess_beside(Vp9Bench w, ByteBuffer frames, ByteInt place, ByteInt stride, ByteInt size, ByteInt mode, Tainted bool left, Tainted bool above, Tainted bool beyond, ByteInt right, ByteInt down) {
+    ByteInt wide = 4 << size;
+    guess_edges(w, frames, place, stride, wide, left, above, beyond, right, down);
+    if (mode >= 4 && mode <= 6) { guess_leaning(w, frames, place, stride, wide, mode); return; }
+    if (mode == 7) { guess_from_below(w, frames, place, stride, wide); return; }
+    if (mode == 3 || mode == 8) { guess_from_right(w, frames, place, stride, wide, mode == 8); return; }
+    ByteInt flat = 0;
+    if (mode == 0) { flat = guess_average(w, wide, left, above); }
+    guess_plain(w, frames, place, stride, wide, mode, flat);
+}
+
+// ---- from another picture -------------------------------------------------------------
+
+//! needs 0 <= filter, filter <= 4, 0 <= part, part <= 15
+void guess_taps(Vp9Taps t, ByteBuffer wide, ByteInt filter, ByteInt part) {
+    ByteInt at = VP9_TAPS + (filter * 16 + part) * 8;
+    t.a = video_wide(wide, at) - 1000;
+    t.b = video_wide(wide, at + 1) - 1000;
+    t.c = video_wide(wide, at + 2) - 1000;
+    t.d = video_wide(wide, at + 3) - 1000;
+    t.e = video_wide(wide, at + 4) - 1000;
+    t.f = video_wide(wide, at + 5) - 1000;
+    t.g = video_wide(wide, at + 6) - 1000;
+    t.h = video_wide(wide, at + 7) - 1000;
+}
+
+// The weighted sum of eight samples, `step` apart, of which the one at `at` is the fourth.
+//! needs -2199023255552 <= at, at <= 2199023255552, 0 <= step, step <= 65536
+//! gives -16777216 <= result, result <= 16777216
+ByteInt guess_sum(ByteBuffer from, ByteInt at, ByteInt step, Vp9Taps t, Tainted bool deep) {
+    ByteInt low = deep_at(from, at - 3 * step, deep) * t.a + deep_at(from, at - 2 * step, deep) * t.b + deep_at(from, at - step, deep) * t.c + deep_at(from, at, deep) * t.d;
+    ByteInt high = deep_at(from, at + step, deep) * t.e + deep_at(from, at + 2 * step, deep) * t.f + deep_at(from, at + 3 * step, deep) * t.g + deep_at(from, at + 4 * step, deep) * t.h;
+    return (low + high + 64) >> 7;
+}
+
+// Puts a sample, or the average of it and the one that is there.
+void guess_put(ByteBuffer to, ByteInt at, ByteInt v, Tainted bool both, Tainted bool deep) {
+    if (!both) { deep_dot(to, at, v, deep); return; }
+    ByteInt u = video_between(0, deep_most(deep), v);
+    deep_set(to, at, (deep_at(to, at, deep) + u + 1) >>> 1, deep);
+}
+
+// Copies a block as it is.
+//! needs -1099511627776 <= at, at <= 1099511627776, -1099511627776 <= place, place <= 1099511627776, 0 <= along, along <= 65536, 0 <= stride, stride <= 65536
+void guess_copy(ByteBuffer from, ByteInt at, ByteInt along, ByteBuffer to, ByteInt place, ByteInt stride, ByteInt wide, ByteInt high, Tainted bool both, Tainted bool deep) {
+    for (int i = 0; i < 64 && i < high; i += 1) {
+        ByteInt a = at + i * along;
+        ByteInt p = place + i * stride;
+        if (deep) {
+            for (int j = 0; j < 64 && j < wide; j += 1) {
+                ByteInt v = deep_at(from, a + j, true);
+                if (both) { v = (v + deep_at(to, p + j, true) + 1) >>> 1; }
+                deep_set(to, p + j, v, true);
+            }
+        } else if (both) {
+            for (int j = 0; j < 64 && j < wide; j += 1) { video_set(to, p + j, (((video_at(to, p + j) & 255) + (video_at(from, a + j) & 255) + 1) >>> 1) & 255); }
+        } else {
+            for (int j = 0; j < 64 && j < wide; j += 1) { video_set(to, p + j, video_at(from, a + j) & 255); }
+        }
+    }
+}
+
+// ---- eight samples at once ------------------------------------------------------------
+//
+// Most of a film's work is weighted sums of samples. They are made for eight samples at a time, kept in two numbers
+// with 16 bits for each sample: one for the first, third, fifth and seventh, the first in the lowest bits, and one for
+// those between. A sum of such numbers sums each of the four by itself, as long as none needs more than its 16 bits: a
+// weighted sum is from -13,770 to 46,410, and 16,384 is added so that none is below 0. All 64 bits are used, so the
+// arithmetic is the kind that wraps round and never stops.
+const int EIGHT_ONES = 281479271743489;             // 1 for each of the four
+const int EIGHT_BYTES = 71777214294589695;          // 255 for each
+const int EIGHT_NINES = 143835907860922879;         // 511 for each
+const int EIGHT_HALVES = 4629771061636907072;       // 16,384 to be above 0, and 64 so that the sum is rounded
+const int EIGHT_ABOVE = 252205427482166144;         // 896 for each
+
+// The first, third, fifth and seventh of eight samples.
+//! needs -4398046511104 <= at, at <= 4398046511104
+//! gives 0 <= result, result <= EIGHT_BYTES
+ByteInt eight_at(ByteBuffer from, ByteInt at) { return (video_four(from, at) & 16711935) + (video_four(from, at + 4) & 16711935) * 4294967296; }
+
+// Puts up to eight samples there, or the average of them and those that are there.
+//! needs -4398046511104 <= at, at <= 4398046511104
+void eight_put(ByteBuffer to, ByteInt at, ByteInt first, ByteInt second, ByteInt count, Tainted bool both) {
+    ByteInt e = first & EIGHT_BYTES;
+    ByteInt o = second & EIGHT_BYTES;
+    if (both) {
+        ByteInt low = video_four(to, at);
+        ByteInt high = 0;
+        if (count > 4) { high = video_four(to, at + 4); }
+        e = ((e + (low & 16711935) + (high & 16711935) * 4294967296 + EIGHT_ONES) >>> 1) & EIGHT_BYTES;
+        o = ((o + ((low >>> 8) & 16711935) + ((high >>> 8) & 16711935) * 4294967296 + EIGHT_ONES) >>> 1) & EIGHT_BYTES;
+    }
+    ByteInt low = (e & 16711935) + (o & 16711935) * 256;
+    if (count < 4) {
+        for (int i = 0; i < 4 && i < count; i += 1) { video_set(to, at + i, (low >>> (i * 8)) & 255); }
+        return;
+    }
+    video_put_four(to, at, low);
+    ByteInt high = ((e >>> 32) & 16711935) + ((o >>> 32) & 16711935) * 256;
+    if (count >= 8) { video_put_four(to, at + 4, high); return; }
+    for (int i = 0; i < 4 && i + 4 < count; i += 1) { video_set(to, at + 4 + i, (high >>> (i * 8)) & 255); }
+}
+
+// Four weighted sums as samples: each divided by 128, and then as near as a byte can be.
+//! gives 0 <= result, result <= EIGHT_BYTES
+ByteInt eight_near(ByteInt sums) {
+    // 128 is what is left of the 16,384. With 896 more, bit 10 says that a sum is not below 0.
+    ByteInt v = ((wrapping_add(sums, EIGHT_HALVES) >>> 7) & EIGHT_NINES) + EIGHT_ABOVE;
+    ByteInt over = (v >>> 8) & EIGHT_ONES;
+    ByteInt fine = (v >>> 10) & EIGHT_ONES;
+    return (v | (over * 255)) & (fine * 255);
+}
+
+// Half of four sums of eight samples by their weights.
+ByteInt eight_half(ByteInt a, ByteInt ta, ByteInt b, ByteInt tb, ByteInt c, ByteInt tc, ByteInt d, ByteInt td) {
+    return wrapping_add(wrapping_add(wrapping_mul(a, ta), wrapping_mul(b, tb)), wrapping_add(wrapping_mul(c, tc), wrapping_mul(d, td)));
+}
+
+// Filters one row along itself, or takes it as it is, and puts it into row i of the threes, 16 numbers to a row.
+//! needs 0 <= i, i <= 71, -2199023255552 <= at, at <= 2199023255552
+//! needs threes.len() == 1584
+//! gives threes.len() == was(threes.len())
+void eight_across(List<ByteInt> threes, int i, ByteBuffer from, ByteInt at, Vp9Taps t, ByteInt wide, Tainted bool filtered) {
+    int row = i * 16;
+    if (!filtered) {
+        for (int j = 0; j < 8 && j * 8 < wide; j += 1) {
+            threes[row + j * 2] = eight_at(from, at + j * 8);
+            threes[row + j * 2 + 1] = eight_at(from, at + j * 8 + 1);
+        }
+        return;
+    }
+    ByteInt ta = t.a;
+    ByteInt tb = t.b;
+    ByteInt tc = t.c;
+    ByteInt td = t.d;
+    ByteInt te = t.e;
+    ByteInt tf = t.f;
+    ByteInt tg = t.g;
+    ByteInt th = t.h;
+    // Each is a sample further on than the one before it.
+    ByteInt a = eight_at(from, at - 3);
+    ByteInt b = eight_at(from, at - 2);
+    for (int j = 0; j < 8 && j * 8 < wide; j += 1) {
+        ByteInt after = eight_at(from, at + j * 8 + 5);
+        ByteInt more = eight_at(from, at + j * 8 + 6);
+        ByteInt c = (a >>> 16) | wrapping_shl(after, 48);
+        ByteInt d = (b >>> 16) | wrapping_shl(more, 48);
+        ByteInt e = (a >>> 32) | wrapping_shl(after, 32);
+        ByteInt f = (b >>> 32) | wrapping_shl(more, 32);
+        ByteInt g = (a >>> 48) | wrapping_shl(after, 16);
+        ByteInt h = (b >>> 48) | wrapping_shl(more, 16);
+        threes[row + j * 2] = eight_near(wrapping_add(eight_half(a, ta, b, tb, c, tc, d, td), eight_half(e, te, f, tf, g, tg, h, th)));
+        threes[row + j * 2 + 1] = eight_near(wrapping_add(eight_half(b, ta, c, tb, d, tc, e, td), eight_half(f, te, g, tf, h, tg, after, th)));
+        a = after;
+        b = more;
+    }
+}
+
+// Filters column j of the threes down itself. What comes out of each row takes that row's place.
+//! needs 0 <= j, j <= 15, threes.len() == 1584
+//! gives threes.len() == was(threes.len())
+void eight_down(List<ByteInt> threes, int j, Vp9Taps t, ByteInt high) {
+    ByteInt ta = t.a;
+    ByteInt tb = t.b;
+    ByteInt tc = t.c;
+    ByteInt td = t.d;
+    ByteInt te = t.e;
+    ByteInt tf = t.f;
+    ByteInt tg = t.g;
+    ByteInt th = t.h;
+    ByteInt a = threes[j];
+    ByteInt b = threes[16 + j];
+    ByteInt c = threes[32 + j];
+    ByteInt d = threes[48 + j];
+    ByteInt e = threes[64 + j];
+    ByteInt f = threes[80 + j];
+    ByteInt g = threes[96 + j];
+    for (int i = 0; i < 64 && i < high; i += 1) {
+        ByteInt h = threes[112 + i * 16 + j];
+        threes[i * 16 + j] = eight_near(wrapping_add(eight_half(a, ta, b, tb, c, tc, d, td), eight_half(e, te, f, tf, g, tg, h, th)));
+        a = b;
+        b = c;
+        c = d;
+        d = e;
+        e = f;
+        f = g;
+        g = h;
+    }
+}
+
+// ---- three deep samples at once -------------------------------------------------------
+//
+// With ten bits a sample the 20 bits are just enough. The weights are at most 16, 32, 64 and 128 on either side, so a
+// sum is from -491,040 to 482,856, and 491,520 is added.
+const int THREE_ONES = 1099512676353;                 // 1 for each of the three
+const int THREE_TENS = 1124801467909119;              // 1,023 for each of the three
+const int THREE_TEN_HALVES = 540502839492313152;      // 491,520 to be above 0, and 64 so that the sum is rounded
+
+// Puts up to three samples there, or the average of them and those that are there.
+//! needs -4398046511104 <= at, at <= 4398046511104
+void ten_put(ByteBuffer to, ByteInt at, ByteInt three, ByteInt count, Tainted bool both) {
+    ByteInt v = three;
+    if (both) { v = (((three & THREE_TENS) + deep_three(to, at) + THREE_ONES) >>> 1) & THREE_TENS; }
+    deep_set(to, at, v & 1023, true);
+    if (count > 1) { deep_set(to, at + 1, (v >>> 20) & 1023, true); }
+    if (count > 2) { deep_set(to, at + 2, (v >>> 40) & 1023, true); }
+}
+
+// Three weighted sums as samples: each divided by 128, and then as near as ten bits can be.
+//! gives 0 <= result, result <= 1124801467909119
+ByteInt ten_near(ByteInt sums) {
+    // 3,840 is what is left of the 491,520. With 520,448 more, bit 19 says that a sum is not below 0.
+    ByteInt v = ((sums >>> 7) & 9006108332007423) + 572239173382566144;
+    ByteInt low = v & 4502504409665535;
+    ByteInt over = ((low + 575335401079176192) >>> 19) & THREE_ONES;
+    return (low | (over * 1023)) & (((v >>> 19) & THREE_ONES) * 1023);
+}
+
+// three_across for deep samples.
+//! needs 0 <= i, i <= 71, -2199023255552 <= at, at <= 2199023255552
+//! needs threes.len() == 1584
+//! gives threes.len() == was(threes.len())
+void ten_across(List<ByteInt> threes, int i, ByteBuffer from, ByteInt at, Vp9Taps t, ByteInt wide, Tainted bool filtered) {
+    int row = i * 22;
+    if (!filtered) {
+        for (int j = 0; j < 22 && j * 3 < wide; j += 1) { threes[row + j] = deep_three(from, at + j * 3); }
+        return;
+    }
+    ByteInt ta = ((t.a + 16) & 31) - 16;
+    ByteInt tb = ((t.b + 32) & 63) - 32;
+    ByteInt tc = ((t.c + 64) & 127) - 64;
+    ByteInt td = ((t.d + 128) & 255) - 128;
+    ByteInt te = ((t.e + 128) & 255) - 128;
+    ByteInt tf = ((t.f + 64) & 127) - 64;
+    ByteInt tg = ((t.g + 32) & 63) - 32;
+    ByteInt th = ((t.h + 16) & 31) - 16;
+    // Each is a sample further on than the one before it.
+    ByteInt a = deep_three(from, at - 3);
+    ByteInt b = deep_three(from, at - 2);
+    ByteInt c = deep_three(from, at - 1);
+    ByteInt d = deep_three(from, at);
+    ByteInt e = deep_three(from, at + 1);
+    for (int j = 0; j < 22 && j * 3 < wide; j += 1) {
+        ByteInt next = deep_three(from, at + j * 3 + 4);
+        ByteInt f = ((e >>> 20) & 1072694271) + (next & 1023) * 1099511627776;
+        ByteInt g = ((f >>> 20) & 1072694271) + ((next >>> 20) & 1023) * 1099511627776;
+        ByteInt h = ((g >>> 20) & 1072694271) + ((next >>> 40) & 1023) * 1099511627776;
+        ByteInt low = (a & THREE_TENS) * ta + (b & THREE_TENS) * tb + (c & THREE_TENS) * tc + (d & THREE_TENS) * td;
+        ByteInt high = (e & THREE_TENS) * te + (f & THREE_TENS) * tf + (g & THREE_TENS) * tg + (h & THREE_TENS) * th;
+        threes[row + j] = ten_near(low + high + THREE_TEN_HALVES);
+        a = d;
+        b = e;
+        c = f;
+        d = g;
+        e = h;
+    }
+}
+
+// three_down for deep samples.
+//! needs 0 <= j, j <= 21, -1099511627776 <= place, place <= 2199023255552, 0 <= stride, stride <= 65536
+void ten_down(List<ByteInt> threes, int j, Vp9Taps t, ByteBuffer to, ByteInt place, ByteInt stride, ByteInt count, ByteInt high, Tainted bool both) {
+    ByteInt ta = ((t.a + 16) & 31) - 16;
+    ByteInt tb = ((t.b + 32) & 63) - 32;
+    ByteInt tc = ((t.c + 64) & 127) - 64;
+    ByteInt td = ((t.d + 128) & 255) - 128;
+    ByteInt te = ((t.e + 128) & 255) - 128;
+    ByteInt tf = ((t.f + 64) & 127) - 64;
+    ByteInt tg = ((t.g + 32) & 63) - 32;
+    ByteInt th = ((t.h + 16) & 31) - 16;
+    ByteInt a = halyard_look(threes, j);
+    ByteInt b = halyard_look(threes, 22 + j);
+    ByteInt c = halyard_look(threes, 44 + j);
+    ByteInt d = halyard_look(threes, 66 + j);
+    ByteInt e = halyard_look(threes, 88 + j);
+    ByteInt f = halyard_look(threes, 110 + j);
+    ByteInt g = halyard_look(threes, 132 + j);
+    for (int i = 0; i < 64 && i < high; i += 1) {
+        ByteInt h = halyard_look(threes, 154 + i * 22 + j);
+        ByteInt low = (a & THREE_TENS) * ta + (b & THREE_TENS) * tb + (c & THREE_TENS) * tc + (d & THREE_TENS) * td;
+        ByteInt more = (e & THREE_TENS) * te + (f & THREE_TENS) * tf + (g & THREE_TENS) * tg + (h & THREE_TENS) * th;
+        ten_put(to, place + i * stride, ten_near(low + more + THREE_TEN_HALVES), count, both);
+        a = b;
+        b = c;
+        c = d;
+        d = e;
+        e = f;
+        f = g;
+        g = h;
+    }
+}
+
+// The sample at a place of the plane, or the nearest there is.
+//! needs -1099511627776 <= x, x <= 1099511627776, -1099511627776 <= y, y <= 1099511627776
+//! gives 0 <= result, result <= 1023
+ByteInt guess_nearest(Vp9Bench w, ByteBuffer frames, Vp9From f, ByteInt x, ByteInt y) {
+    return deep_at(frames, f.base + video_between(0, f.last_y, y) * f.stride + video_between(0, f.last_x, x), w.deep);
+}
+
+// From a picture of another size: every sample has its own weights.
+//! needs -1099511627776 <= place, place <= 1099511627776, 0 <= stride, stride <= 65536, 1 <= wide, wide <= 64, 1 <= high, high <= 64, 0 <= filter, filter <= 4
+void guess_scaled(Vp9Bench w, ByteBuffer tables, ByteBuffer frames, Vp9From f, ByteInt filter, ByteInt place, ByteInt stride, ByteInt wide, ByteInt high, Tainted bool both) {
+    Vp9Taps t = w.taps;
+    ByteInt rows = (((high - 1) * f.step_y + 15) >>> 4) + 8;
+    for (int j = 0; j < 64 && j < wide; j += 1) {
+        ByteInt p = f.x + f.step_x * j;
+        guess_taps(t, tables, filter, p & 15);
+        ByteInt x = p >> 4;
+        for (int i = 0; i < 384 && i < rows; i += 1) {
+            ByteInt y = (f.y >> 4) + i - 3;
+            for (int k = 0; k < 8; k += 1) { deep_set(w.edge, 100 + k, guess_nearest(w, frames, f, x + k - 3, y), w.deep); }
+            deep_dot(w.mid, i * 64 + j, guess_sum(w.edge, 103, 1, t, w.deep), w.deep);
+        }
+    }
+    for (int i = 0; i < 64 && i < high; i += 1) {
+        ByteInt p = (f.y & 15) + f.step_y * i;
+        guess_taps(t, tables, filter, p & 15);
+        for (int j = 0; j < 64 && j < wide; j += 1) {
+            guess_put(frames, place + i * stride + j, guess_sum(w.mid, ((p >>> 4) + 3) * 64 + j, 64, t, w.deep), both, w.deep);
+        }
+    }
+}
+
+// The part of the plane that a block and its filters touch, with the plane's edges carried on.
+//! needs 1 <= wide, wide <= 64, 1 <= high, high <= 64
+void guess_gather(Vp9Bench w, ByteBuffer frames, Vp9From f, ByteInt wide, ByteInt high) {
+    ByteInt x = (f.x >> 4) - 3;
+    ByteInt y = (f.y >> 4) - 3;
+    for (int i = 0; i < 71 && i < high + 7; i += 1) {
+        ByteInt row = f.base + video_between(0, f.last_y, y + i) * f.stride;
+        for (int j = 0; j < 71 && j < wide + 7; j += 1) {
+            deep_set(w.near, i * 80 + j, deep_at(frames, row + video_between(0, f.last_x, x + j), w.deep), w.deep);
+        }
+    }
+}
+
+// Guesses a block of up to 64 by 64 samples from another picture. `both` averages it with what is there.
+//! needs -1099511627776 <= place, place <= 1099511627776, 0 <= stride, stride <= 65536, 1 <= wide, wide <= 64, 1 <= high, high <= 64, 0 <= filter, filter <= 4
+export void vp9_guess_moved(Vp9Bench w, ByteBuffer tables, ByteBuffer frames, Vp9From f, ByteInt filter, ByteInt place, ByteInt stride, ByteInt wide, ByteInt high, Tainted bool both) {
+    if (f.step_x != 16 || f.step_y != 16) { guess_scaled(w, tables, frames, f, filter, place, stride, wide, high, both); return; }
+    ByteInt x = f.x >> 4;
+    ByteInt y = f.y >> 4;
+    if (x < 3 || y < 3 || x + wide + 4 > f.last_x || y + high + 4 > f.last_y) {
+        guess_gather(w, frames, f, wide, high);
+        guess_through(w, tables, w.near, 243, 80, f, filter, frames, place, stride, wide, high, both);
+        return;
+    }
+    guess_through(w, tables, frames, f.base + y * f.stride + x, f.stride, f, filter, frames, place, stride, wide, high, both);
+}
+
+//! needs -549755813888 <= at, at <= 549755813888, -1099511627776 <= place, place <= 1099511627776, 0 <= along, along <= 65536, 0 <= stride, stride <= 65536
+//! needs 1 <= wide, wide <= 64, 1 <= high, high <= 64, 0 <= filter, filter <= 4
+void guess_through(Vp9Bench w, ByteBuffer tables, ByteBuffer from, ByteInt at, ByteInt along, Vp9From f, ByteInt filter, ByteBuffer to, ByteInt place, ByteInt stride, ByteInt wide, ByteInt high, Tainted bool both) {
+    ByteInt across = f.x & 15;
+    ByteInt down = f.y & 15;
+    if (across == 0 && down == 0) { guess_copy(from, at, along, to, place, stride, wide, high, both, w.deep); return; }
+    Vp9Taps t = w.taps;
+    ByteInt first = at;
+    ByteInt rows = high;
+    if (down != 0) { first = at - 3 * along; rows = high + 7; }
+    if (across != 0) { guess_taps(t, tables, filter, across); }
+    if (w.deep) { guess_through_deep(w, from, first, along, across != 0, to, place, stride, wide, high, rows, tables, filter, down, both); return; }
+    for (int i = 0; i < 71 && i < rows; i += 1) { eight_across(w.threes, i, from, first + i * along, t, wide, across != 0); }
+    if (down != 0) {
+        guess_taps(t, tables, filter, down);
+        for (int j = 0; j < 8 && j * 8 < wide; j += 1) {
+            eight_down(w.threes, j * 2, t, high);
+            eight_down(w.threes, j * 2 + 1, t, high);
+        }
+    }
+    for (int i = 0; i < 64 && i < high; i += 1) {
+        for (int j = 0; j < 8 && j * 8 < wide; j += 1) { eight_put(to, place + i * stride + j * 8, w.threes[i * 16 + j * 2], w.threes[i * 16 + j * 2 + 1], wide - j * 8, both); }
+    }
+}
+
+// The rest of guess_through for deep samples.
+//! needs -1099511627776 <= at, at <= 1099511627776, -1099511627776 <= place, place <= 1099511627776, 0 <= along, along <= 65536, 0 <= stride, stride <= 65536
+//! needs 1 <= wide, wide <= 64, 1 <= high, high <= 64, 0 <= filter, filter <= 4, 0 <= down, down <= 15
+void guess_through_deep(Vp9Bench w, ByteBuffer from, ByteInt at, ByteInt along, Tainted bool filtered, ByteBuffer to, ByteInt place, ByteInt stride, ByteInt wide, ByteInt high, ByteInt rows, ByteBuffer tables, ByteInt filter, ByteInt down, Tainted bool both) {
+    Vp9Taps t = w.taps;
+    for (int i = 0; i < 71 && i < rows; i += 1) { ten_across(w.threes, i, from, at + i * along, t, wide, filtered); }
+    if (down == 0) {
+        for (int i = 0; i < 64 && i < high; i += 1) {
+            for (int j = 0; j < 22 && j * 3 < wide; j += 1) { ten_put(to, place + i * stride + j * 3, halyard_look(w.threes, i * 22 + j), wide - j * 3, both); }
+        }
+        return;
+    }
+    guess_taps(t, tables, filter, down);
+    for (int j = 0; j < 22 && j * 3 < wide; j += 1) { ten_down(w.threes, j, t, to, place + j * 3, stride, wide - j * 3, high, both); }
+}

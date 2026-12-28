@@ -102,6 +102,7 @@ issues #293 and #303, and the [detailed architecture](ARCHITECTURE.md).
 | [Shanty WAVE slice](SHANTY-WAVE.md) | First audio parser/decoder profile, Capstan tests, limitations and release blockers |
 | [Deadeye BMP slice](DEADEYE-BMP.md) | First still-image parser/decoder profile, Shroud audit, Capstan tests and release blockers |
 | [Design Charter](DESIGN-CHARTER.md) | Co-equal objectives, trade-off rules and component review checklist |
+| [Security proof](SECURITY-PROOF.md) | What is claimed of every file, what is left out, and what is proved so far |
 | [Security Assurance](SECURITY-ASSURANCE.md) | Vulnerability accounting, threat catalogue, testing and release gates |
 | [Format Catalogue](FORMAT-CATALOGUE.md) | Target formats and per-feature compatibility status |
 

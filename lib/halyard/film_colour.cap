@@ -1,0 +1,160 @@
+// Halyard: turns a film's picture, brightness and two colours at half size, into red, green and blue.
+
+import "picture.cap";
+import "video.cap";
+import "deep.cap";
+
+const int COLOUR_LARGE_HEIGHT = 720;    // from this on, colours are most often made as for high definition
+const int COLOUR_MOST_PIXELS = 8912896;
+const int COLOUR_ONES = 4398048608257;        // 1 for each of three colours, 21 bits apart
+const int COLOUR_ROOM = 9002805501102079;     // 2,047 for each
+const int COLOUR_OUTSIDE = 7881303105996544;  // the bits of each that say it is no byte
+const int COLOUR_THERE = 4503601774855168;    // what they are if it is one: 1,024 for each
+
+// How colour differences go into red, green and blue, for each habit there is.
+export ByteBuffer colour_parts() {
+    ByteBuffer parts = byte_buffer(0);
+    video_add_wide(parts, "409 100 208 516 459 55 136 541 430 48 167 548 359 88 183 454 403 48 120 475 377 42 146 482");
+    return parts;
+}
+
+// How much of each colour difference goes into red, green (twice) and blue, in units of 1/256.
+//! needs 0 <= way, way <= 3
+//! gives 0 <= result, result <= 1023
+ByteInt colour_part(ByteBuffer parts, ByteInt colours, Tainted bool full, int way) {
+    int at = way;
+    if (colours == 2 || colours == 4) { at += 4; }
+    if (colours == 5) { at += 8; }
+    if (full) { at += 12; }
+    return video_wide(parts, at) & 1023;
+}
+
+// Writes the picture that begins at `base` of the frames into `out`, which is made longer if it has to be. `all` is
+// how many samples of brightness it has room for, `wide` of them to a row.
+//! needs 0 <= base, base <= 549755813888, 0 <= all, all <= 1073741824, 0 <= wide, wide <= 16384, 0 <= width, width <= 16384, 0 <= height, height <= 16384
+export void colour_picture(ByteBuffer parts, ByteBuffer frames, ByteBuffer out, ByteInt base, ByteInt all, ByteInt wide, ByteInt width, ByteInt height, ByteInt habit, Tainted bool full, bool half, Tainted bool deep) {
+    if (width * height > COLOUR_MOST_PIXELS) { return; }
+    // A film that does not say how its colours were made is taken to follow the habit for its size.
+    ByteInt colours = habit;
+    if (colours == 0 && height >= COLOUR_LARGE_HEIGHT) { colours = 2; }
+    ByteInt red = colour_part(parts, colours, full, 0);
+    ByteInt green = colour_part(parts, colours, full, 1);
+    ByteInt green_more = colour_part(parts, colours, full, 2);
+    ByteInt blue = colour_part(parts, colours, full, 3);
+    int times = 298;
+    int least = 16;
+    if (full) { times = 256; least = 0; }
+    int more = 128 - least * times;
+    if (half) {
+        width = (width + 1) >>> 1;
+        height = (height + 1) >>> 1;
+        video_grow(out, width * height * 4);
+        for (ByteInt y = 0; y < height; y += 1) {
+            colour_half_row(frames, out, base + y * 2 * wide, wide, base + all + y * (wide >>> 1), all >>> 2, y * width * 4, width, times, more, red, green, green_more, blue, deep);
+        }
+        return;
+    }
+    video_grow(out, width * height * 4);
+    for (ByteInt y = 0; y < height; y += 1) {
+        colour_row(frames, out, base + y * wide, base + all + (y >>> 1) * (wide >>> 1), all >>> 2, y * width * 4, width, times, more, red, green, green_more, blue, deep);
+    }
+}
+
+// A sample as eight bits say it best.
+//! gives 0 <= result, result <= 255
+ByteInt colour_at(ByteBuffer frames, ByteInt at, Tainted bool deep) {
+    if (!deep) { return video_at(frames, at) & 255; }
+    ByteInt v = (deep_at(frames, at, true) + 2) >> 2;
+    if (v > 255) { return 255; }
+    return v;
+}
+
+// Writes one row at half the size: each dot is four samples that share their colour differences.
+//! needs 0 <= line, line <= 1099511627776, 0 <= wide, wide <= 16384, 0 <= colour, colour <= 1099511627776, 0 <= apart, apart <= 1073741824, 0 <= to, to <= 1099511627776, 0 <= width, width <= 16384
+//! needs 256 <= times, times <= 298, -4640 <= more, more <= 128, 0 <= red, red <= 1023, 0 <= green, green <= 1023, 0 <= green_more, green_more <= 1023, 0 <= blue, blue <= 1023
+void colour_half_row(ByteBuffer frames, ByteBuffer out, ByteInt line, ByteInt wide, ByteInt colour, ByteInt apart, ByteInt to, ByteInt width, int times, int more, ByteInt red, ByteInt green, ByteInt green_more, ByteInt blue, Tainted bool deep) {
+    ByteInt cr = red & 1023;
+    ByteInt cg = green & 1023;
+    ByteInt cm = green_more & 1023;
+    ByteInt cb = blue & 1023;
+    for (int i = 0; i < 8192 && i < width; i += 1) {
+        ByteInt b = colour_at(frames, colour + i, deep) - 128;
+        ByteInt r = colour_at(frames, colour + apart + i, deep) - 128;
+        ByteInt above = colour_at(frames, line + i * 2, deep) + colour_at(frames, line + i * 2 + 1, deep);
+        ByteInt below = colour_at(frames, line + wide + i * 2, deep) + colour_at(frames, line + wide + i * 2 + 1, deep);
+        ByteInt v = ((above + below) * times) >> 2;
+        colour_dot(out, to + i * 4, (v + cr * r + more) >> 8, (v + more - cg * b - cm * r) >> 8, (v + cb * b + more) >> 8);
+    }
+}
+
+// Writes one row. Two samples that follow each other share the same two colour differences.
+//! needs 0 <= line, line <= 1099511627776, 0 <= colour, colour <= 1099511627776, 0 <= apart, apart <= 1073741824, 0 <= to, to <= 1099511627776, 0 <= width, width <= 16384
+//! needs 256 <= times, times <= 298, -4640 <= more, more <= 128, 0 <= red, red <= 1023, 0 <= green, green <= 1023, 0 <= green_more, green_more <= 1023, 0 <= blue, blue <= 1023
+void colour_row(ByteBuffer frames, ByteBuffer out, ByteInt line, ByteInt colour, ByteInt apart, ByteInt to, ByteInt width, int times, int more, ByteInt red, ByteInt green, ByteInt green_more, ByteInt blue, Tainted bool deep) {
+    ByteInt cr = red & 1023;
+    ByteInt cg = green & 1023;
+    ByteInt cm = green_more & 1023;
+    ByteInt cb = blue & 1023;
+    ByteInt bright = times * COLOUR_ONES;
+    ByteInt rest = (262144 + more) * COLOUR_ONES;
+    int done = 0;
+    if (!deep) {
+        for (int k = 0; k < 2048 && k * 8 + 8 <= width; k += 1) {
+            ByteInt blues = video_four(frames, colour + k * 4);
+            ByteInt reds = video_four(frames, colour + apart + k * 4);
+            for (int j = 0; j < 2; j += 1) {
+                ByteInt four = video_four(frames, line + k * 8 + j * 4);
+                ByteInt at = to + k * 32 + j * 16;
+                ByteInt b = ((blues >>> (j * 16)) & 255) - 128;
+                ByteInt r = ((reds >>> (j * 16)) & 255) - 128;
+                ByteInt both = wrapping_add(rest, wrapping_add(cr * r - (cg * b + cm * r) * 2097152, wrapping_mul(cb * b, 4398046511104)));
+                video_put_four(out, at, colour_pack(wrapping_add(both, wrapping_mul(four & 255, bright))));
+                video_put_four(out, at + 4, colour_pack(wrapping_add(both, wrapping_mul((four >>> 8) & 255, bright))));
+                b = ((blues >>> (j * 16 + 8)) & 255) - 128;
+                r = ((reds >>> (j * 16 + 8)) & 255) - 128;
+                both = wrapping_add(rest, wrapping_add(cr * r - (cg * b + cm * r) * 2097152, wrapping_mul(cb * b, 4398046511104)));
+                video_put_four(out, at + 8, colour_pack(wrapping_add(both, wrapping_mul((four >>> 16) & 255, bright))));
+                video_put_four(out, at + 12, colour_pack(wrapping_add(both, wrapping_mul((four >>> 24) & 255, bright))));
+            }
+            done = k * 4 + 4;
+        }
+    }
+    for (int i = done; i < 8192 && i * 2 < width; i += 1) {
+        ByteInt b = colour_at(frames, colour + i, deep) - 128;
+        ByteInt r = colour_at(frames, colour + apart + i, deep) - 128;
+        ByteInt both = wrapping_add(rest, wrapping_add(cr * r - (cg * b + cm * r) * 2097152, wrapping_mul(cb * b, 4398046511104)));
+        ByteInt at = to + i * 8;
+        video_put_four(out, at, colour_pack(wrapping_add(both, wrapping_mul(colour_at(frames, line + i * 2, deep), bright))));
+        if (i * 2 + 1 < width) { video_put_four(out, at + 4, colour_pack(wrapping_add(both, wrapping_mul(colour_at(frames, line + i * 2 + 1, deep), bright)))); }
+    }
+}
+
+// One dot, red in the lowest byte, from its three colours in one number: 21 bits for each, in units of 1/256 and with
+// 1,024 added. Each becomes as near as a byte can be.
+//! gives 0 <= result, result <= 4294967295
+ByteInt colour_pack(ByteInt three) {
+    ByteInt dot = (three >>> 8) & COLOUR_ROOM;
+    if ((dot & COLOUR_OUTSIDE) != COLOUR_THERE) {
+        // Bit 10 says that it is not below 0, and then bits 8 and 9 that it is above 255.
+        ByteInt over = ((dot >>> 8) | (dot >>> 9)) & COLOUR_ONES;
+        ByteInt fine = (dot >>> 10) & COLOUR_ONES;
+        dot = (dot | (over * 255)) & (fine * 255);
+    }
+    return (dot & 255) | ((dot >>> 13) & 65280) | ((dot >>> 26) & 16711680) | 4278190080;
+}
+
+// Writes one dot, each colour as near as a byte can be.
+void colour_dot(ByteBuffer out, ByteInt at, ByteInt red, ByteInt green, ByteInt blue) {
+    if (at < 0 || at > out.len() - 4) { return; }
+    out.set(at, colour_near(red));
+    out.set(at + 1, colour_near(green));
+    out.set(at + 2, colour_near(blue));
+    out.set(at + 3, 255);
+}
+
+//! gives 0 <= result, result <= 255
+ByteInt colour_near(ByteInt v) {
+    if (v < 0) { return 0; }
+    if (v > 255) { return 255; }
+    return v & 255;
+}

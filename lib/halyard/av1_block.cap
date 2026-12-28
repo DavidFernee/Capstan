@@ -1,0 +1,715 @@
+// Halyard: reads a tile of an AV1 picture and draws it (the published specification, sections 5.11.1 to 5.11.38 and 5.11.57 to 5.11.58).
+//
+// A tile is a field of large squares, each cut again and again into blocks. Each block says how it is
+// guessed, and is then told how it differs from the guess.
+
+import "pack.cap";
+import "video.cap";
+import "av1_tables.cap";
+import "av1_bits.cap";
+import "av1_head.cap";
+import "av1_state.cap";
+import "av1_modes.cap";
+import "av1_numbers.cap";
+import "av1_turn.cap";
+import "av1_guess.cap";
+import "av1_move.cap";
+
+const int BLOCK_MOST = 16777216;     // blocks in a picture; a good one has no more than its squares of 4 by 4
+const int BLOCK_WHOLE = 4;           // the rank of a square of 128 by 128, where one of 8 by 8 is 0
+
+// All that reading a block takes.
+export struct Av1Kit {
+    Av1 t;
+    Av1Bench w;
+    Av1Turns x;
+    Av1Moves m;
+}
+
+export Av1Kit av1_kit() { return new Av1Kit{t: av1_new(), w: av1_bench(), x: av1_turns(), m: av1_moves()}; }
+
+// ---- the sizes of transforms ----------------------------------------------------------
+
+// How wide the transforms above a square are.
+//! gives 0 <= result, result <= 255
+//! needs 0 <= row, row <= 16384, 0 <= col, col <= 16384
+ByteInt block_wide_above(Av1 t, ByteInt row, ByteInt col) {
+    if (row == t.row) {
+        if (t.up == 0) { return 64; }
+        ByteInt record = av1_record(t, row - 1, col);
+        if (av1_rec(t, record, AV1_R_SKIP) == 1 && av1_rec(t, record, AV1_R_INTER) == 1) { return (av1_small(t, AV1_NUM_4X4_BLOCKS_WIDE + av1_rec(t, record, AV1_R_SIZE)) & 63) * 4; }
+    }
+    return av1_small(t, AV1_TX_WIDTH + video_at(t.turns, (row - 1) * t.cols + col));
+}
+
+// How high the transforms to the left of a square are.
+//! gives 0 <= result, result <= 1020
+//! needs 0 <= row, row <= 16384, 0 <= col, col <= 16384
+ByteInt block_high_beside(Av1 t, ByteInt row, ByteInt col) {
+    if (col == t.col) {
+        if (t.left == 0) { return 64; }
+        ByteInt record = av1_record(t, row, col - 1);
+        if (av1_rec(t, record, AV1_R_SKIP) == 1 && av1_rec(t, record, AV1_R_INTER) == 1) { return (av1_small(t, AV1_NUM_4X4_BLOCKS_HIGH + av1_rec(t, record, AV1_R_SIZE)) & 63) * 4; }
+    }
+    return av1_small(t, AV1_TX_HEIGHT + video_at(t.turns, row * t.cols + col - 1));
+}
+
+// Notes a size over the squares it covers. `which` is 0 for what the blocks after this one look at, 1 for
+// smoothing brightness and 2 for smoothing colours.
+//! needs 0 <= which, which <= 2
+//! needs 0 <= row, row <= 16384, 0 <= col, col <= 16384
+void block_note_turn(Av1 t, int which, ByteInt row, ByteInt col, ByteInt wide, ByteInt high, ByteInt size) {
+    ByteInt from = which * t.cells + col;
+    for (int i = 0; i < 32 && i < high; i += 1) { if (row + i < t.rows) { av1_pour(t.turns, from + (row + i) * t.cols, video_less(wide, t.cols - col), size); } }
+}
+
+// How deep a block that is all one size is cut.
+//! gives 0 <= result, result <= 2
+//! needs 0 <= most, most <= 255
+ByteInt block_depth(Av1 t, ByteInt most) {
+    ByteInt above = 0;
+    ByteInt beside = 0;
+    if (t.up == 1) {
+        above = block_wide_above(t, t.row, t.col);
+        if (av1_rec(t, t.over, AV1_R_INTER) == 1) { above = av1_small(t, AV1_NUM_4X4_BLOCKS_WIDE + av1_rec(t, t.over, AV1_R_SIZE)) * 4; }
+    }
+    if (t.left == 1) {
+        beside = block_high_beside(t, t.row, t.col);
+        if (av1_rec(t, t.beside, AV1_R_INTER) == 1) { beside = av1_small(t, AV1_NUM_4X4_BLOCKS_HIGH + av1_rec(t, t.beside, AV1_R_SIZE)) * 4; }
+    }
+    ByteInt about = video_is(above >= av1_small(t, AV1_TX_WIDTH + most)) + video_is(beside >= av1_small(t, AV1_TX_HEIGHT + most));
+    ByteInt deep = av1_small(t, AV1_MAX_TX_DEPTH + t.size);
+    if (deep < 2) { return av1_answer(t.b, AV1_C_TX_8X8 + about * 3); }
+    if (deep == 2) { return av1_symbol(t.b, AV1_C_TX_16X16 + about * 4, 3); }
+    if (deep == 3) { return av1_symbol(t.b, AV1_C_TX_32X32 + about * 4, 3); }
+    return av1_symbol(t.b, AV1_C_TX_64X64 + about * 4, 3);
+}
+
+// Whether a transform is cut.
+//! gives 0 <= result, result <= 1
+//! needs 0 <= row, row <= 16384, 0 <= col, col <= 16384, 0 <= size, size <= 255
+ByteInt block_cut(Av1 t, ByteInt row, ByteInt col, ByteInt size) {
+    ByteInt above = video_is(block_wide_above(t, row, col) < av1_small(t, AV1_TX_WIDTH + size));
+    ByteInt beside = video_is(block_high_beside(t, row, col) < av1_small(t, AV1_TX_HEIGHT + size));
+    ByteInt side = t.w4;
+    if (t.h4 > side) { side = t.h4; }
+    ByteInt most = 0;
+    if (side >= 2) { most = 1; }
+    if (side >= 4) { most = 2; }
+    if (side >= 8) { most = 3; }
+    if (side >= 16) { most = 4; }
+    ByteInt about = video_is(av1_small(t, AV1_TX_SIZE_SQR_UP + size) != most) * 3 + (4 - most) * 6 + above + beside;
+    return av1_answer(t.b, AV1_C_TXFM_SPLIT + about * 3);
+}
+
+// Reads the sizes of the transforms in one of the largest size, cut at most twice.
+//! needs 0 <= row, row <= 16384, 0 <= col, col <= 16384, 0 <= size, size <= 21
+void block_read_cuts(Av1 t, ByteInt row, ByteInt col, ByteInt size) {
+    if (row >= t.rows || col >= t.cols) { return; }
+    ByteInt wide = av1_small(t, AV1_TX_WIDTH + size) >> 2;
+    ByteInt high = av1_small(t, AV1_TX_HEIGHT + size) >> 2;
+    if (size == 0 || block_cut(t, row, col, size) == 0) { block_note_turn(t, 0, row, col, wide, high, size); t.turn = size; return; }
+    ByteInt second = av1_small(t, AV1_SPLIT_TX_SIZE + size);
+    ByteInt wide_second = av1_small(t, AV1_TX_WIDTH + second) >> 2;
+    ByteInt high_second = av1_small(t, AV1_TX_HEIGHT + second) >> 2;
+    for (int i = 0; i < 16 && i < high; i += 1) {
+        for (int j = 0; j < 16 && j < wide; j += 1) {
+            if ((i & (high_second - 1)) == 0 && (j & (wide_second - 1)) == 0 && row + i < t.rows && col + j < t.cols) {
+                ByteInt last = second;
+                if (second > 0 && block_cut(t, row + i, col + j, second) == 1) { last = av1_small(t, AV1_SPLIT_TX_SIZE + second); }
+                block_note_turn(t, 0, row + i, col + j, wide_second, high_second, last);
+                t.turn = last;
+            }
+        }
+    }
+}
+
+void block_read_turns(Av1 t) {
+    ByteInt most = video_at_most(av1_small(t, AV1_MAX_TX_SIZE_RECT + t.size), 18);
+    if (t.x.h[AV1_H_SIZES] == 2 && t.size > 0 && t.inter == 1 && t.skip == 0 && t.lossless == 0) {
+        ByteInt wide = av1_small(t, AV1_TX_WIDTH + most) >> 2;
+        ByteInt high = av1_small(t, AV1_TX_HEIGHT + most) >> 2;
+        for (int i = 0; i < 2; i += 1) {
+            for (int j = 0; j < 2; j += 1) { if (i * high < t.h4 && j * wide < t.w4) { block_read_cuts(t, t.row + i * high, t.col + j * wide, most); } }
+        }
+        return;
+    }
+    t.turn = 0;
+    if (t.lossless == 0) {
+        t.turn = most;
+        if (t.size > 0 && t.x.h[AV1_H_SIZES] == 2 && (t.skip == 0 || t.inter == 0)) {
+            ByteInt n = block_depth(t, most);
+            for (int i = 0; i < 2; i += 1) { if (i < n) { t.turn = av1_small(t, AV1_SPLIT_TX_SIZE + t.turn); } }
+        }
+        if (t.x.h[AV1_H_SIZES] == 0) { t.turn = 0; }
+    }
+    block_note_turn(t, 0, t.row, t.col, t.w4, t.h4, t.turn);
+}
+
+// ---- what is remembered of a block ----------------------------------------------------
+
+// Writes down a block and makes the map point to it.
+void block_note(Av1 t) {
+    ByteInt n = t.records_used;
+    if (n >= BLOCK_MOST) { t.broken = true; return; }
+    t.records_used = n + 1;
+    ByteBuffer r = t.records;
+    ByteInt at = n * AV1_R_BYTES;
+    video_grow(r, at + AV1_R_BYTES);
+    video_set(r, at + AV1_R_SIZE, t.size);
+    video_set(r, at + AV1_R_MODE, t.mode);
+    video_set(r, at + AV1_R_ONE, t.one);
+    video_set(r, at + AV1_R_TWO, t.two + 1);
+    video_set(r, at + AV1_R_INTER, t.inter);
+    video_set(r, at + AV1_R_SKIP, t.skip);
+    video_set(r, at + AV1_R_SKIP_PAIR, t.skip_pair);
+    video_set(r, at + AV1_R_MODE_UV, t.mode_uv);
+    video_set(r, at + AV1_R_SEGMENT, t.segment);
+    video_set(r, at + AV1_R_COLOURS, t.colours);
+    video_set(r, at + AV1_R_COLOURS_UV, t.colours_uv);
+    video_set(r, at + AV1_R_GROUP, t.group);
+    video_set(r, at + AV1_R_EVEN, t.even);
+    video_set(r, at + AV1_R_FILTER, t.filter);
+    video_set(r, at + AV1_R_FILTER + 1, t.filter_across);
+    for (int i = 0; i < 4; i += 1) { video_set(r, at + AV1_R_SOFT + i, t.soft[i] + 64); }
+    halyard_put(r, n * AV1_R_NUMBERS + AV1_R_MOTION, t.motion_one);
+    halyard_put(r, n * AV1_R_NUMBERS + AV1_R_MOTION + 1, t.motion_two);
+    halyard_put(r, n * AV1_R_NUMBERS + AV1_R_WHERE, (t.row << 16) | t.col);
+    if (t.colours > 0) { block_note_colours(t, at, 0); }
+    if (t.colours_uv > 0) { block_note_colours(t, at, 8); }
+    ByteInt wide = video_less(t.w4, t.cols - t.col);
+    ByteInt from = t.now * t.cells;
+    for (int i = 0; i < 32 && i < t.h4; i += 1) {
+        if (t.row + i < t.rows) {
+            ByteInt line = (t.row + i) * t.cols + t.col;
+            for (int j = 0; j < 32 && j < wide; j += 1) { halyard_put(t.map, line + j, n); }
+            av1_pour(t.segments, from + line, wide, t.segment);
+        }
+    }
+}
+
+// Writes eight colours of a palette into the record that begins at a place.
+//! needs 0 <= at, at <= 1099511627776, 0 <= first, first <= 8
+void block_note_colours(Av1 t, ByteInt at, int first) {
+    for (int i = 0; i < 2; i += 1) {
+        ByteInt tops = 0;
+        for (int j = 0; j < 4; j += 1) {
+            ByteInt v = video_wide(t.palette, first + i * 4 + j) & 1023;
+            video_set(t.records, at + AV1_R_PALETTE + first + i * 4 + j, v & 255);
+            tops = tops | ((v >> 8) << (j * 2));
+        }
+        video_set(t.records, at + AV1_R_TOPS + (first >>> 2) + i, tops & 255);
+    }
+}
+
+// Forgets the numbers near by, for a block that has none.
+void block_forget(Av1 t) {
+    for (int plane = 0; plane < 3; plane += 1) {
+        ByteInt half = video_is(plane > 0);
+        if (plane == 0 || t.colour == 1) {
+            ByteInt col = t.col >> half;
+            ByteInt row = (t.row >> half) & 31;
+            ByteInt wide = ((t.col + t.w4) >> half) - col;
+            ByteInt high = ((t.row + t.h4) >> half) - (t.row >> half);
+            av1_pour(t.above_level, plane * AV1_ROW_CELLS + col, wide, 0);
+            av1_pour(t.above_sign, plane * AV1_ROW_CELLS + col, wide, 0);
+            av1_pour(t.left_level, plane * 32 + row, high, 0);
+            av1_pour(t.left_sign, plane * 32 + row, high, 0);
+        }
+    }
+}
+
+// ---- drawing --------------------------------------------------------------------------
+
+// Whether a square of this large one has been drawn, in fours of samples from its corner less one.
+//! needs 0 <= plane, plane <= 2
+//! gives 0 <= result, result <= 255
+//! needs -1 <= row, row <= 1024, -1 <= col, col <= 1024
+ByteInt block_done(Av1 t, int plane, ByteInt row, ByteInt col) { return video_at(t.done, (plane * 34 + row + 1) * 34 + col + 1); }
+
+// Sets out the place a guess goes to. x4 and y4 are its corner, in fours of samples.
+//! needs 0 <= plane, plane <= 2
+//! needs 0 <= x4, x4 <= 8192, 0 <= y4, y4 <= 8192, 1 <= wide, wide <= 64, 1 <= high, high <= 64
+void block_place(Av1Kit k, int plane, ByteInt x4, ByteInt y4, ByteInt wide, ByteInt high, Tainted bool left, Tainted bool above) {
+    Av1 t = k.t;
+    Av1Place p = k.w.p;
+    ByteInt mask = t.large - 1;
+    if (plane > 0) { mask = mask >> 1; }
+    p.plane = plane;
+    p.base = av1_plane(t, t.now, plane);
+    p.stride = t.stride;
+    if (plane > 0) { p.stride = t.stride >> 1; }
+    p.x = x4 * 4;
+    p.y = y4 * 4;
+    p.wide = wide;
+    p.high = high;
+    p.left = video_is(left);
+    p.above = video_is(above);
+    p.beyond = block_done(t, plane, (y4 & mask) - 1, (x4 & mask) + (wide >> 2)) & 1;
+    p.below = block_done(t, plane, (y4 & mask) + (high >> 2), (x4 & mask) - 1) & 1;
+}
+
+// The guess of one transform's samples from those beside them.
+//! needs 0 <= plane, plane <= 2, 0 <= x4, x4 <= 8192, 0 <= y4, y4 <= 8192, 1 <= wide, wide <= 64, 1 <= high, high <= 64
+void block_guess_beside(Av1Kit k, int plane, ByteInt x4, ByteInt y4, ByteInt wide, ByteInt high) {
+    Av1 t = k.t;
+    ByteInt half = video_is(plane > 0);
+    ByteInt from_x = video_between(0, 64, x4 - (t.col >> half));
+    ByteInt from_y = video_between(0, 64, y4 - (t.row >> half));
+    if (plane == 0) {
+        block_place(k, plane, x4, y4, wide, high, t.left == 1 || from_x > 0, t.up == 1 || from_y > 0);
+        if (t.colours > 0) { av1_guess_palette(t, k.w, from_x * 4, from_y * 4); } else { av1_guess(t, k.w, t.mode, t.angle, t.fill); }
+        k.w.light_wide = x4 * 4 + wide;
+        k.w.light_high = y4 * 4 + high;
+        return;
+    }
+    block_place(k, plane, x4, y4, wide, high, t.left_uv == 1 || from_x > 0, t.up_uv == 1 || from_y > 0);
+    if (t.colours_uv > 0) { av1_guess_palette(t, k.w, from_x * 4, from_y * 4); return; }
+    if (t.mode_uv != 13) { av1_guess(t, k.w, t.mode_uv, t.angle_uv, -1); return; }
+    av1_guess(t, k.w, 0, 0, -1);
+    if (plane == 1) { av1_guess_flat(t, k.w, t.flat_u); } else { av1_guess_flat(t, k.w, t.flat_v); }
+}
+
+// One transform: the guess if the block is guessed from beside, and then what is added. x4 and y4 are its
+// corner, in fours of samples of its plane.
+//! needs 0 <= plane, plane <= 2, 0 <= x4, x4 <= 8192, 0 <= y4, y4 <= 8192, 0 <= size, size <= 18
+void block_turn(Av1Kit k, int plane, ByteInt x4, ByteInt y4, ByteInt size) {
+    Av1 t = k.t;
+    ByteInt half = video_is(plane > 0);
+    if (x4 >= (t.cols >> half) || y4 >= (t.rows >> half)) { return; }
+    ByteInt wide = video_between(4, 64, av1_small(t, AV1_TX_WIDTH + size));
+    ByteInt high = video_between(4, 64, av1_small(t, AV1_TX_HEIGHT + size));
+    if (t.inter == 0) { block_guess_beside(k, plane, x4, y4, wide, high); }
+    if (t.skip == 0) {
+        ByteInt rows = av1_read_numbers(t, plane, x4, y4, size);
+        if (rows > 0) {
+            ByteInt stride = t.stride >> half;
+            av1_add(k.x, t.small, t.turning, t.frames, av1_plane(t, t.now, plane) + (y4 * stride + x4) * 4, stride, size, t.kind_now, rows, t.lossless == 1, t.deep);
+        }
+    }
+    ByteInt down = high >> 2;
+    if (plane < 2) { block_note_turn(t, plane + 1, y4, x4, wide >> 2, down, size); }
+    ByteInt mask = (t.large - 1) >> half;
+    for (int i = 0; i < 16 && i < down; i += 1) { av1_pour(t.done, (plane * 34 + (y4 & mask) + i + 1) * 34 + (x4 & mask) + 1, wide >> 2, 1); }
+}
+
+// The transforms of brightness in a part of a block that is guessed from other pictures, at most 64 by 64.
+// Each of the largest is drawn, or the smaller ones it was cut into, or the still smaller ones those were.
+//! needs 0 <= row, row <= 8128, 0 <= col, col <= 8128
+void block_tree(Av1Kit k, ByteInt row, ByteInt col, ByteInt w4, ByteInt h4) {
+    Av1 t = k.t;
+    ByteInt first = video_at_most(av1_small(t, AV1_MAX_TX_SIZE_RECT + t.size), 18);
+    ByteInt wide = av1_small(t, AV1_TX_WIDTH + first) >> 2;
+    ByteInt high = av1_small(t, AV1_TX_HEIGHT + first) >> 2;
+    ByteInt second = video_at_most(av1_small(t, AV1_SPLIT_TX_SIZE + first), 18);
+    for (int i = 0; i < 4 && i * high < h4; i += 1) {
+        for (int j = 0; j < 4 && j * wide < w4; j += 1) {
+            ByteInt down = row + i * high;
+            ByteInt across = col + j * wide;
+            if (down < t.rows && across < t.cols) {
+                if (block_noted(t, down, across) == first) { block_turn(k, 0, across, down, first); } else { block_branches(k, down, across, wide, high, second); }
+            }
+        }
+    }
+}
+
+//! gives 0 <= result, result <= 255
+//! needs 0 <= row, row <= 16384, 0 <= col, col <= 16384
+ByteInt block_noted(Av1 t, ByteInt row, ByteInt col) { return video_at(t.turns, row * t.cols + col); }
+
+// The transforms in a part that was cut into those of `size`.
+//! needs 0 <= row, row <= 8160, 0 <= col, col <= 8160, 0 <= size, size <= 18
+void block_branches(Av1Kit k, ByteInt row, ByteInt col, ByteInt w4, ByteInt h4, ByteInt size) {
+    Av1 t = k.t;
+    ByteInt wide = av1_small(t, AV1_TX_WIDTH + size) >> 2;
+    ByteInt high = av1_small(t, AV1_TX_HEIGHT + size) >> 2;
+    ByteInt last = video_at_most(av1_small(t, AV1_SPLIT_TX_SIZE + size), 18);
+    for (int i = 0; i < 2 && i * high < h4; i += 1) {
+        for (int j = 0; j < 2 && j * wide < w4; j += 1) {
+            ByteInt down = row + i * high;
+            ByteInt across = col + j * wide;
+            if (down < t.rows && across < t.cols) {
+                if (block_noted(t, down, across) == size) { block_turn(k, 0, across, down, size); } else { block_field(k, 0, down, across, wide, high, last); }
+            }
+        }
+    }
+}
+
+// The size of the transforms of a block's colours.
+//! gives 0 <= result, result <= 255
+ByteInt block_turn_uv(Av1 t) {
+    if (t.lossless == 1) { return 0; }
+    ByteInt size = av1_small(t, AV1_MAX_TX_SIZE_RECT + av1_small(t, AV1_SUBSAMPLED_SIZE + t.size * 4 + 3));
+    if (size == 4 || size == 11 || size == 12) { return 3; }
+    if (size == 17) { return 9; }
+    if (size == 18) { return 10; }
+    return size;
+}
+
+// All that a block adds to its guess, and the guess too if it is from beside, in squares of 64 by 64.
+void block_rest(Av1Kit k) {
+    Av1 t = k.t;
+    ByteInt size_uv = video_at_most(block_turn_uv(t), 18);
+    for (int a = 0; a < 2; a += 1) {
+        for (int b = 0; b < 2; b += 1) {
+            if (a * 16 < t.h4 && b * 16 < t.w4) {
+                ByteInt row = video_at_most(t.row + a * 16, 8128);
+                ByteInt col = video_at_most(t.col + b * 16, 8128);
+                ByteInt wide = video_less(t.w4, 16);
+                ByteInt high = video_less(t.h4, 16);
+                if (t.inter == 1 && t.lossless == 0) { block_tree(k, row, col, wide, high); } else { block_field(k, 0, row, col, wide, high, video_at_most(t.turn, 18)); }
+                if (t.colour == 1) {
+                    if (wide > 1) { wide = wide >> 1; }
+                    if (high > 1) { high = high >> 1; }
+                    block_field(k, 1, row >> 1, col >> 1, wide, high, size_uv);
+                    block_field(k, 2, row >> 1, col >> 1, wide, high, size_uv);
+                }
+            }
+        }
+    }
+}
+
+// Transforms of one size, row by row.
+//! needs 0 <= plane, plane <= 2
+//! needs 0 <= row, row <= 8176, 0 <= col, col <= 8176, 0 <= size, size <= 18
+void block_field(Av1Kit k, int plane, ByteInt row, ByteInt col, ByteInt w4, ByteInt h4, ByteInt size) {
+    ByteInt wide = av1_small(k.t, AV1_TX_WIDTH + size) >> 2;
+    ByteInt high = av1_small(k.t, AV1_TX_HEIGHT + size) >> 2;
+    if (wide < 1 || high < 1) { return; }
+    for (int i = 0; i < 16 && i < h4; i += 1) {
+        if ((i & (high - 1)) == 0) {
+            for (int j = 0; j < 16 && j < w4; j += 1) { if ((j & (wide - 1)) == 0) { block_turn(k, plane, col + j, row + i, size); } }
+        }
+    }
+}
+
+// Guesses a block from other pictures, and from beside as well where it says so.
+void block_guess_moved(Av1Kit k) {
+    Av1 t = k.t;
+    for (int plane = 0; plane < 3; plane += 1) {
+        if (plane == 0 || t.colour == 1) {
+            if (t.two == 0) {
+                ByteInt half = video_is(plane > 0);
+                ByteInt wide = video_between(1, 64, (t.w4 * 4) >> half);
+                ByteInt high = video_between(1, 64, (t.h4 * 4) >> half);
+                ByteInt mode = 0;
+                if (t.inside == 2) { mode = 1; }
+                if (t.inside == 3) { mode = 2; }
+                if (t.inside == 4) { mode = 9; }
+                block_place(k, plane, t.col >> half, t.row >> half, wide, high, t.left == 1, t.up == 1);
+                av1_guess(t, k.w, mode, 0, -1);
+            }
+            av1_move(t, k.m, plane);
+        }
+    }
+}
+
+// ---- a block --------------------------------------------------------------------------
+
+// Reads and draws one block.
+//! needs 0 <= row, row <= 8192, 0 <= col, col <= 8192, 0 <= size, size <= 255
+void block_decode(Av1Kit k, ByteInt row, ByteInt col, ByteInt size) {
+    Av1 t = k.t;
+    if (size > 21) { t.broken = true; return; }
+    if (t.broken) { return; }
+    t.row = row;
+    t.col = col;
+    t.size = size;
+    t.w4 = video_between(1, 32, av1_small(t, AV1_NUM_4X4_BLOCKS_WIDE + size));
+    t.h4 = video_between(1, 32, av1_small(t, AV1_NUM_4X4_BLOCKS_HIGH + size));
+    t.colour = 1;
+    if (t.planes < 2 || (t.h4 == 1 && (row & 1) == 0) || (t.w4 == 1 && (col & 1) == 0)) { t.colour = 0; }
+    t.up = video_is(av1_inside(t, row - 1, col));
+    t.left = video_is(av1_inside(t, row, col - 1));
+    t.up_uv = 0;
+    t.left_uv = 0;
+    if (t.colour == 1) {
+        t.up_uv = t.up;
+        t.left_uv = t.left;
+        if (t.h4 == 1) { t.up_uv = video_is(av1_inside(t, row - 2, col)); }
+        if (t.w4 == 1) { t.left_uv = video_is(av1_inside(t, row, col - 2)); }
+    }
+    t.over = 0;
+    t.beside = 0;
+    if (t.up == 1) { t.over = av1_record(t, row - 1, col); }
+    if (t.left == 1) { t.beside = av1_record(t, row, col - 1); }
+    t.colours = 0;
+    t.colours_uv = 0;
+    t.inside = 0;
+    t.group = 0;
+    t.even = 1;
+    if (t.x.h[AV1_H_INTRA] == 1) { av1_modes_alone(t); } else { av1_modes_moving(t); }
+    if (t.colours > 0 || t.colours_uv > 0) { av1_read_all_spots(t); }
+    block_read_turns(t);
+    if (t.skip == 1) { block_forget(t); }
+    block_note(t);
+    if (t.inter == 1) { block_guess_moved(k); }
+    block_rest(k);
+}
+
+// ---- cutting a large square -----------------------------------------------------------
+
+// What a square of 8 by 8 or more is cut into. `rank` is 0 for 8 by 8, up to 4 for 128 by 128.
+//! needs 0 <= rank, rank <= 4
+//! gives 0 <= result, result <= 9
+//! needs 0 <= row, row <= 16384, 0 <= col, col <= 16384
+ByteInt block_read_cut(Av1 t, ByteInt row, ByteInt col, int rank, Tainted bool down, Tainted bool across) {
+    if (!down && !across) { return 3; }
+    ByteInt about = 0;
+    if (av1_inside(t, row - 1, col) && av1_small(t, AV1_MI_WIDTH_LOG2 + av1_rec(t, av1_record(t, row - 1, col), AV1_R_SIZE)) < rank + 1) { about = 1; }
+    if (av1_inside(t, row, col - 1) && av1_small(t, AV1_MI_HEIGHT_LOG2 + av1_rec(t, av1_record(t, row, col - 1), AV1_R_SIZE)) < rank + 1) { about += 2; }
+    if (down && across) {
+        if (rank == 0) { return av1_symbol(t.b, AV1_C_PARTITION_W8 + about * 5, 4); }
+        if (rank == BLOCK_WHOLE) { return av1_symbol(t.b, AV1_C_PARTITION_W128 + about * 9, 8); }
+        return av1_symbol(t.b, AV1_C_PARTITION_W16 + ((rank - 1) * 4 + about) * 11, 10);
+    }
+    // Only whether it is cut in four: the chances of all cuts that would do so, together.
+    ByteInt at = AV1_C_PARTITION_W8 + about * 5;
+    if (rank > 0) { at = AV1_C_PARTITION_W16 + ((rank - 1) * 4 + about) * 11; }
+    if (rank == BLOCK_WHOLE) { at = AV1_C_PARTITION_W128 + about * 9; }
+    ByteInt sum = block_chance(t, at, 3);
+    if (across) {
+        sum += block_chance(t, at, 2);
+        if (rank > 0) { sum += block_chance(t, at, 4) + block_chance(t, at, 6) + block_chance(t, at, 7); }
+        if (rank > 0 && rank < BLOCK_WHOLE) { sum += block_chance(t, at, 9); }
+        if (av1_once(t.b, video_between(0, 32768, sum)) == 1) { return 3; }
+        return 1;
+    }
+    sum += block_chance(t, at, 1);
+    if (rank > 0) { sum += block_chance(t, at, 4) + block_chance(t, at, 5) + block_chance(t, at, 6); }
+    if (rank > 0 && rank < BLOCK_WHOLE) { sum += block_chance(t, at, 8); }
+    if (av1_once(t.b, video_between(0, 32768, sum)) == 1) { return 3; }
+    return 2;
+}
+
+// The chance of answer i, which is not the first, out of 32768.
+//! needs 1 <= i, i <= 9
+//! needs 0 <= at, at <= 65536
+//! gives -65535 <= result, result <= 65535
+ByteInt block_chance(Av1 t, ByteInt at, int i) { return video_wide(t.b.chances, at + i - 1) - video_wide(t.b.chances, at + i); }
+
+// Reads the blocks a square is cut into, where it is not cut in four that are cut again.
+//! needs 0 <= row, row <= 7936, 0 <= col, col <= 7936, 3 <= size, size <= 15, 0 <= cut, cut <= 9, 1 <= half, half <= 16
+void block_cut_up(Av1Kit k, ByteInt row, ByteInt col, ByteInt size, ByteInt cut, ByteInt half) {
+    Av1 t = k.t;
+    ByteInt part = av1_small(t, AV1_PARTITION_SUBSIZE + cut * 22 + size);
+    ByteInt square = av1_small(t, AV1_PARTITION_SUBSIZE + 3 * 22 + size);
+    if (cut > 7) { block_cut_long(k, row, col, part, cut == 8, half >> 1); return; }
+    if (cut == 0) { block_decode(k, row, col, part); return; }
+    if (cut == 1) { block_decode(k, row, col, part); if (row + half < t.rows) { block_decode(k, row + half, col, part); } return; }
+    if (cut == 2) { block_decode(k, row, col, part); if (col + half < t.cols) { block_decode(k, row, col + half, part); } return; }
+    if (cut == 3) { block_two(k, row, col, half, part, part, false); block_two(k, row + half, col, half, part, part, false); return; }
+    if (cut == 4) { block_two(k, row, col, half, square, square, false); block_decode(k, row + half, col, part); return; }
+    if (cut == 5) { block_decode(k, row, col, part); block_two(k, row + half, col, half, square, square, false); return; }
+    if (cut == 6) { block_two(k, row, col, half, square, square, true); block_decode(k, row, col + half, part); return; }
+    block_decode(k, row, col, part);
+    block_two(k, row, col + half, half, square, square, true);
+}
+
+// Reads two blocks, the second `half` below the first or beside it.
+//! needs 0 <= row, row <= 8000, 0 <= col, col <= 8000, 1 <= half, half <= 16, 0 <= one, one <= 255, 0 <= two, two <= 255
+void block_two(Av1Kit k, ByteInt row, ByteInt col, ByteInt half, ByteInt one, ByteInt two, Tainted bool down) {
+    block_decode(k, row, col, one);
+    if (down) { block_decode(k, row + half, col, two); } else { block_decode(k, row, col + half, two); }
+}
+
+// Reads the four long blocks of a square, each `step` after the one before, as far as the picture goes.
+//! needs 0 <= row, row <= 7936, 0 <= col, col <= 7936, 0 <= size, size <= 255, 0 <= step, step <= 8
+void block_cut_long(Av1Kit k, ByteInt row, ByteInt col, ByteInt size, Tainted bool down, ByteInt step) {
+    Av1 t = k.t;
+    for (int i = 0; i < 4; i += 1) {
+        if (down) {
+            if (row + i * step < t.rows) { block_decode(k, row + i * step, col, size); }
+        } else if (col + i * step < t.cols) { block_decode(k, row, col + i * step, size); }
+    }
+}
+
+// Every other bit of a number of eight.
+//! gives 0 <= result, result <= 15
+ByteInt block_half_of(ByteInt v) { return (v & 1) | ((v >> 1) & 2) | ((v >> 2) & 4) | ((v >> 3) & 8); }
+
+// Reads a large square. It is walked through in fours of fours, each cut as far as it says; `done` counts the
+// squares of 8 by 8 that are behind.
+//! needs 0 <= row, row <= 7680, 0 <= col, col <= 7680
+void block_large(Av1Kit k, ByteInt row, ByteInt col) {
+    Av1 t = k.t;
+    ByteInt all = 64;
+    if (t.large == 32) { all = 256; }
+    ByteInt done = 0;
+    //! falls all - done
+    //! keeps 0 <= done, done <= 512
+    while (done < all) {
+        ByteInt at_row = row + block_half_of(done >> 1) * 2;
+        ByteInt at_col = col + block_half_of(done) * 2;
+        ByteInt many = block_next(k, at_row, at_col, all, done);
+        done += many;
+    }
+}
+
+// Reads the square that begins after `done` of `all`: the largest that begins there and is not cut in four that
+// are cut again. It answers how many squares of 8 by 8 are behind then.
+//! needs 0 <= row, row <= 7936, 0 <= col, col <= 7936, 0 <= done, done <= 255, 64 <= all, all <= 256
+//! gives 1 <= result, result <= 256
+ByteInt block_next(Av1Kit k, ByteInt row, ByteInt col, ByteInt all, ByteInt done) {
+    Av1 t = k.t;
+    for (int i = 0; i < 5; i += 1) {
+        int rank = 4 - i;
+        ByteInt many = 1 << (rank * 2);
+        if (many <= all && (done & (many - 1)) == 0) {
+            if (row >= t.rows || col >= t.cols) { return many; }
+            ByteInt half = 1 << rank;
+            ByteInt cut = block_read_cut(t, row, col, rank, row + half < t.rows, col + half < t.cols);
+            if (cut != 3 || rank == 0) { block_cut_up(k, row, col, 3 + rank * 3, cut, half); return many; }
+        }
+    }
+    return 1;
+}
+
+// ---- how a square is restored ---------------------------------------------------------
+
+// A number from `least` to `most`, told by how far it is from `guess`.
+//! needs least <= most, 0 <= k, k <= 4, -128 <= least, most <= 127, -128 <= guess, guess <= 127
+//! gives least <= result, result <= most
+ByteInt block_read_near(Av1 t, ByteInt least, ByteInt most, int k, ByteInt guess) {
+    ByteInt n = most - least + 1;
+    ByteInt r = guess - least;
+    ByteInt from = 0;
+    ByteInt v = 0;
+    ByteInt bits = k;
+    Tainted bool going = true;
+    //! keeps 0 <= from, from <= i * 4096, 0 <= bits, bits <= k + i, 0 <= v, v <= 131072
+    for (int i = 0; i < 8 && going; i += 1) {
+        ByteInt many = 1 << bits;
+        if (n <= from + 3 * many) {
+            v = av1_even_below(t.b, n - from) + from;
+            going = false;
+        } else if (av1_even(t.b) == 1) {
+            from += many;
+            if (i > 0) { bits += 1; }
+        } else {
+            v = av1_literal(t.b, bits) + from;
+            going = false;
+        }
+    }
+    if (r * 2 <= n) { v = block_unfold(r, v); } else { v = n - 1 - block_unfold(n - 1 - r, v); }
+    return video_between(least, most, v + least);
+}
+
+//! needs -1024 <= r, r <= 1024, 0 <= v, v <= 131072
+//! gives -131072 <= result, result <= 131072
+ByteInt block_unfold(ByteInt r, ByteInt v) {
+    if (v > 2 * r) { return v; }
+    if ((v & 1) == 1) { return r - ((v + 1) >> 1); }
+    return r + (v >> 1);
+}
+
+//! needs 0 <= plane, plane <= 2
+//! needs 0 <= at, at <= 67108864
+void block_read_unit(Av1 t, int plane, ByteInt at) {
+    ByteInt kind = t.x.h[AV1_H_RESTORE + plane];
+    if (kind == 1) { kind = av1_answer(t.b, AV1_C_USE_WIENER); } else if (kind == 2) { kind = av1_answer(t.b, AV1_C_USE_SGRPROJ) * 2; } else { kind = av1_symbol(t.b, AV1_C_RESTORATION_TYPE, 3); }
+    video_set(t.units, at, kind);
+    if (kind == 1) {
+        for (int pass = 0; pass < 2; pass += 1) {
+            for (int j = 0; j < 3; j += 1) {
+                ByteInt v = 0;
+                if (plane == 0 || j > 0) {
+                    v = block_read_near(t, video_between(-128, 0, video_signed(t.wide, AV1_WIENER_TAPS_MIN + j)), video_at_most(av1_small(t, AV1_WIENER_TAPS_MAX + j), 127), j + 1, t.refs[plane * 8 + pass * 3 + j]);
+                    t.refs[plane * 8 + pass * 3 + j] = v;
+                }
+                video_set(t.units, at + 1 + pass * 3 + j, v + 64);
+            }
+        }
+    }
+    if (kind == 2) {
+        ByteInt set = av1_literal(t.b, 4) & 15;
+        video_set(t.units, at + 7, set);
+        for (int i = 0; i < 2; i += 1) {
+            ByteInt least = video_between(-128, 0, video_signed(t.wide, AV1_SGRPROJ_XQD_MIN + i));
+            ByteInt most = video_at_most(av1_small(t, AV1_SGRPROJ_XQD_MAX + i), 127);
+            ByteInt v = 0;
+            if (av1_small(t, AV1_SGR_PARAMS + set * 4 + i * 2) > 0) {
+                v = block_read_near(t, least, most, 4, t.refs[plane * 8 + 6 + i]);
+            } else if (i == 1) {
+                v = video_between(least, most, 128 - t.refs[plane * 8 + 6]);
+            }
+            t.refs[plane * 8 + 6 + i] = v;
+            video_set(t.units, at + 8 + i, v + 128);
+        }
+    }
+}
+
+// Reads how the units are restored that begin in this large square.
+//! needs 0 <= row, row <= 16384, 0 <= col, col <= 16384
+void block_read_units(Av1 t, ByteInt row, ByteInt col) {
+    if (t.x.h[AV1_H_COPY] == 1) { return; }
+    for (int plane = 0; plane < 3; plane += 1) {
+        if (plane < t.planes && t.x.h[AV1_H_RESTORE + plane] != 0) {
+            ByteInt size = video_between(0, 256, t.x.h[AV1_H_RESTORE_SIZE + plane]);
+            if (size < 32) { return; }
+            ByteInt each = 4 - 2 * video_is(plane > 0);
+            ByteInt top = video_between(0, 1024, (row * each + size - 1) / size);
+            ByteInt foot = video_less(av1_units_down(t, plane), ((row + t.large) * each + size - 1) / size);
+            ByteInt along = each * video_between(8, 16, t.x.h[AV1_H_NARROW]);
+            ByteInt below = size * 8;
+            ByteInt left = video_between(0, 1024, (col * along + below - 1) / below);
+            ByteInt right = video_less(av1_units_across(t, plane), ((col + t.large) * along + below - 1) / below);
+            for (int i = 0; i < 5; i += 1) {
+                for (int j = 0; j < 9; j += 1) { if (top + i < foot && left + j < right) { block_read_unit(t, plane, av1_unit(t, plane, top + i, left + j)); } }
+            }
+        }
+    }
+}
+
+// ---- a tile ---------------------------------------------------------------------------
+
+// Notes that nothing of a large square is drawn, but that what is above it and to its left is.
+//! needs 0 <= row, row <= 16384, 0 <= col, col <= 16384
+void block_begin_large(Av1 t, ByteInt row, ByteInt col) {
+    for (int plane = 0; plane < 3; plane += 1) {
+        ByteInt half = video_is(plane > 0);
+        ByteInt wide = (t.to - col) >> half;
+        ByteInt high = (t.bottom - row) >> half;
+        ByteInt side = t.large >> half;
+        for (int y = 0; y < 34; y += 1) {
+            for (int x = 0; x < 34; x += 1) {
+                ByteInt there = 0;
+                if ((y == 0 && x - 1 < wide) || (x == 0 && y - 1 < high)) { there = 1; }
+                if (x == 0 && y == side + 1) { there = 0; }
+                video_set(t.done, (plane * 34 + y) * 34 + x, there);
+            }
+        }
+    }
+    for (int i = 0; i < 2; i += 1) { for (int j = 0; j < 2; j += 1) { if (i * 16 < t.large && j * 16 < t.large) { video_set(t.cdef, ((row >> 4) + i) * AV1_CDEF_ROW + (col >> 4) + j, 255); } } }
+}
+
+// Reads a tile, from t.top and t.from to before t.bottom and t.to. The bits have been begun.
+export void av1_tile(Av1Kit k) {
+    Av1 t = k.t;
+    for (int plane = 0; plane < 3; plane += 1) {
+        video_fill(t.above_level, plane * AV1_ROW_CELLS + t.from, t.to - t.from + 32, 0);
+        video_fill(t.above_sign, plane * AV1_ROW_CELLS + t.from, t.to - t.from + 32, 0);
+        for (int i = 0; i < 6; i += 1) { t.refs[plane * 8 + i] = video_between(-128, 127, video_signed(t.wide, AV1_WIENER_TAPS_MID + i % 3)); }
+        for (int i = 0; i < 2; i += 1) { t.refs[plane * 8 + 6 + i] = video_between(-128, 127, video_signed(t.wide, AV1_SGRPROJ_XQD_MID + i)); }
+    }
+    video_fill(t.above_guess, t.from, t.to - t.from + 32, 0);
+    for (int i = 0; i < 4; i += 1) { t.soft[i] = 0; }
+    t.step = video_between(0, 255, t.x.h[AV1_H_STEP]);
+    for (int i = 0; i < 1024 && t.top + i * 16 < t.bottom; i += 1) {
+        ByteInt row = t.top + i * 16;
+        if (t.large == 16 || (i & 1) == 0) {
+            video_fill(t.left_level, 0, 96, 0);
+            video_fill(t.left_sign, 0, 96, 0);
+            video_fill(t.left_guess, 0, 32, 0);
+            for (int j = 0; j < 1024 && t.from + j * 16 < t.to; j += 1) {
+                ByteInt col = t.from + j * 16;
+                if ((t.large == 16 || (j & 1) == 0) && !t.broken) {
+                    t.deltas = video_between(0, 255, t.x.h[AV1_H_STEP_VARIES]);
+                    block_begin_large(t, row, col);
+                    block_read_units(t, row, col);
+                    block_large(k, row, col);
+                }
+            }
+        }
+    }
+}

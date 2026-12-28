@@ -1,0 +1,250 @@
+// Shanty: a frame of Opus sound, whichever way it is written (RFC 6716, section 4.5).
+//
+// A frame is a voice, or tones, or both at once: a voice below 8,000 Hz and tones above. Where the way changes, a
+// frame can hold 5 ms more of tones to bridge the two. Without them, what was heard last fades into the new sound.
+
+import "opus_tones.cap";
+import "voice_sound.cap";
+
+const int MIX_NONE = 0;
+const int MIX_VOICE = 1;
+const int MIX_BOTH = 2;
+const int MIX_TONES = 3;
+
+//! always 0 <= before, before <= 3, mix.len() == 5760, bridge.len() == 480, last.len() == 2
+export struct OpusMix {
+    OpusTones tones;
+    OpusVoice voice;
+    OpusBits bits;
+    int before;                 // how the last frame was written
+    bool bridged;               // whether it ended with a bridge to tones
+    List<ByteInt> mix;          // the frame's moments, 2,880 for each speaker
+    List<ByteInt> bridge;       // 240 for each speaker
+    List<ByteInt> last;         // the last moment of each speaker
+}
+
+export OpusMix opus_mix_new() {
+    return new OpusMix{
+        tones: opus_tones_new(), voice: opus_voice_new(), bits: opus_bits(), before: MIX_NONE, bridged: false, mix: opus_zeros(5760), bridge: opus_zeros(480), last: opus_zeros(2)
+    };
+}
+
+// Forgets everything that came before.
+export void opus_mix_reset(OpusMix o) {
+    opus_tones_reset(o.tones);
+    opus_voice_reset(o.voice);
+    o.before = MIX_NONE;
+    o.bridged = false;
+    opus_clear(o.last, 0, 2);
+}
+
+// Moment i of the last frame for a speaker, in units of 1/4096 of the smallest step.
+//! needs 0 <= c, c <= 1, 0 <= i, i <= 2880
+//! gives 0 - 268435456 <= result, result <= 268435456
+export ByteInt opus_mix_moment(OpusMix o, int c, int i) { return opus_get(o.mix, c * 2880 + i, 268435456); }
+
+// ---- the parts of a frame -------------------------------------------------------------
+
+// Reads 120 << size moments of tones out of what `o.tones.s.bits` has begun, and puts them into a list, `apart` from
+// one speaker to the next.
+//! needs 0 <= apart, apart <= 2880, 0 <= first, first <= 20, first < past, past <= 21, 0 <= size, size <= 3, 1 <= channels, channels <= 2, 1 <= speakers, speakers <= 2, 0 <= bytes, bytes <= 1275
+//! gives to.len() == was(to.len())
+void opus_mix_tones(OpusMix o, List<ByteInt> to, int apart, ByteInt bytes, int first, int past, int size, int channels, int speakers) {
+    opus_tones_frame(o.tones, bytes, first, past, size, channels, speakers);
+    int n = 120 << size;
+    for (int c = 0; c < speakers; c += 1) {
+        int from = 0;
+        if (c > 0) { from = apart; }
+        if (c <= 1) { for (int i = 0; i < n; i += 1) { opus_put(to, from + i, opus_moment(o.tones, c, i)); } }
+    }
+}
+
+// Fades 120 moments of the frame, from place `at` on, into those of the bridge from `begin` on, or out of them.
+//! needs 0 <= at, at <= 2880, 0 <= begin, begin <= 240, 0 <= c, c <= 1
+void opus_mix_fade(OpusMix o, int c, int at, int begin, bool into) {
+    for (int i = 0; i < 120; i += 1) {
+        ByteInt w = opus_get(o.tones.t.window, i, 4194304);
+        w = opus_between(0, 4194304, (w * w) >>> 22);
+        if (!into) { w = 4194304 - w; }
+        ByteInt other = opus_get(o.bridge, c * 240 + begin + i, 268435456);
+        ByteInt own = opus_get(o.mix, c * 2880 + at + i, 268435456);
+        opus_put(o.mix, c * 2880 + at + i, (other * w + own * (4194304 - w)) >> 22);
+    }
+}
+
+// How many bytes at the end of a frame are a bridge, times two, and one more if it comes at the beginning. Or 0.
+//! needs 0 <= bytes, bytes <= 1275
+//! gives 0 <= result, result <= 2551
+ByteInt opus_mix_bridge(OpusMix o, ByteInt bytes, int way) {
+    OpusBits b = o.bits;
+    ByteInt least = 17;
+    if (way == MIX_BOTH) { least = 37; }
+    if (opus_used(b) + least > bytes * 8) { return 0; }
+    if (way == MIX_BOTH) { if (opus_yes(b, 12) == 0) { return 0; } }
+    ByteInt begins = opus_yes(b, 1);
+    ByteInt n = 0;
+    if (way == MIX_BOTH) { n = opus_even(b, 256) + 2; } else { n = bytes - ((opus_used(b) + 7) >> 3); }
+    n = opus_between(0, 1275, n);
+    if (n > bytes || (bytes - n) * 8 < opus_used(b)) { return 0; }
+    return n * 2 + begins;
+}
+
+// ---- one frame ------------------------------------------------------------------------
+
+// Reads the frame that is the data from `from`, of `bytes` bytes. `kind` is what the packet says of it, from 0 to 31.
+//! needs 0 <= from, from <= 1048576, 0 <= bytes, bytes <= 1275, 0 <= kind, kind <= 31, 1 <= channels, channels <= 2, 1 <= speakers, speakers <= 2
+export void opus_mix_frame(OpusMix o, Bytes data, ByteInt from, ByteInt bytes, int kind, int channels, int speakers) {
+    ByteInt n = bytes;
+    if (n < 2) { n = 0; }
+    int long = opus_mix_long(kind);
+    if (n == 0 && kind < 16) {
+        opus_mix_quiet(o, speakers);
+    } else {
+        opus_bits_begin(o.bits, data, from, from + n);
+        if (kind >= 16) { opus_mix_music(o, n, kind, channels, speakers); } else { opus_mix_voiced(o, data, from, n, kind, channels, speakers); }
+    }
+    for (int c = 0; c < 2; c += 1) { opus_put(o.last, c, opus_mix_moment(o, c, long - 1)); }
+}
+
+// How many moments a frame of some kind has.
+//! needs 0 <= kind, kind <= 31
+//! gives 120 <= result, result <= 2880
+export int opus_mix_long(int kind) {
+    if (kind >= 16) { return 120 << (kind % 4); }
+    if (kind >= 12) { return 480 * (1 + kind % 2); }
+    int pieces = kind % 4;
+    if (pieces < 1) { return 480; }
+    return 960 * pieces;
+}
+
+// Just past the highest band of tones that a frame of some kind has.
+//! gives 13 <= result, result <= 21
+int opus_mix_past(int kind) {
+    if (kind >= 28) { return 21; }
+    if (kind >= 24) { return 19; }
+    if (kind >= 20) { return 17; }
+    if (kind >= 16) { return 13; }
+    if (kind >= 14) { return 21; }
+    if (kind >= 12) { return 19; }
+    if (kind >= 4) { return 17; }
+    return 13;
+}
+
+// Reads a frame that has only tones.
+//! needs 0 <= bytes, bytes <= 1275, 16 <= kind, kind <= 31, 1 <= channels, channels <= 2, 1 <= speakers, speakers <= 2
+void opus_mix_music(OpusMix o, ByteInt bytes, int kind, int channels, int speakers) {
+    bool fades = false;
+    if (o.before == MIX_VOICE || o.before == MIX_BOTH) { fades = !o.bridged; }
+    if (fades) { opus_tones_reset(o.tones); }
+    opus_bits_go_on(o.tones.s.bits, o.bits);
+    opus_mix_tones(o, o.mix, 2880, bytes, 0, opus_mix_past(kind), kind % 4, channels, speakers);
+    if (fades) { opus_mix_from_last(o, speakers); }
+    o.before = MIX_TONES;
+    o.bridged = false;
+}
+
+// Reads a frame with a voice, and what bridges it to tones before it or after.
+//! needs 0 <= from, from <= 1048576, 2 <= bytes, bytes <= 1275, 0 <= kind, kind <= 15, 1 <= channels, channels <= 2, 1 <= speakers, speakers <= 2
+void opus_mix_voiced(OpusMix o, Bytes data, ByteInt from, ByteInt bytes, int kind, int channels, int speakers) {
+    int way = MIX_BOTH;
+    if (kind < 12) { way = MIX_VOICE; }
+    int long = opus_mix_long(kind);
+    if (o.before == MIX_TONES) { opus_voice_reset(o.voice); }
+    opus_mix_speak(o, kind, channels, speakers);
+    ByteInt found = opus_mix_bridge(o, bytes, way);
+    ByteInt extra = opus_between(0, bytes, found >>> 1);
+    ByteInt left = bytes - extra;
+    bool ahead = false;
+    bool behind = false;
+    if (extra > 0) { if ((found & 1) == 1) { ahead = true; } else { behind = true; } }
+    if (ahead) { opus_mix_read_bridge(o, data, from + left, extra, kind, channels, speakers); }
+    opus_bits_shorten(o.bits, extra);
+    opus_mix_upper(o, left, kind, channels, speakers, ahead);
+    opus_mix_add_voice(o, long, speakers);
+    if (ahead) { opus_mix_begin_bridge(o, speakers); }
+    if (o.before == MIX_TONES && !ahead) { opus_mix_from_last(o, speakers); }
+    if (behind) {
+        opus_tones_reset(o.tones);
+        opus_mix_read_bridge(o, data, from + left, extra, kind, channels, speakers);
+        for (int c = 0; c < speakers; c += 1) { if (c <= 1) { opus_mix_fade(o, c, long - 120, 120, true); } }
+    }
+    o.before = way;
+    o.bridged = behind;
+}
+
+//! needs 0 <= kind, kind <= 15, 1 <= channels, channels <= 2, 1 <= speakers, speakers <= 2
+void opus_mix_speak(OpusMix o, int kind, int channels, int speakers) {
+    int rate = 2;
+    int pieces = 1;
+    int parts = 2 + 2 * (kind % 2);
+    if (kind < 12) {
+        rate = kind / 4;
+        parts = 4;
+        pieces = kind % 4;
+        if (pieces < 1) { parts = 2; pieces = 1; }
+    }
+    opus_voice_sound(o.voice, o.bits, rate, parts, pieces, channels, speakers);
+}
+
+//! needs 0 <= long, long <= 2880, 1 <= speakers, speakers <= 2
+void opus_mix_add_voice(OpusMix o, int long, int speakers) {
+    for (int c = 0; c < speakers; c += 1) {
+        if (c <= 1) { for (int i = 0; i < long; i += 1) { opus_put(o.mix, c * 2880 + i, opus_mix_moment(o, c, i) + opus_get(o.voice.out, c * 2880 + i, 268435456)); } }
+    }
+}
+
+//! needs 0 <= from, from <= 2097152, 0 <= bytes, bytes <= 1275, 0 <= kind, kind <= 15, 1 <= channels, channels <= 2, 1 <= speakers, speakers <= 2
+void opus_mix_read_bridge(OpusMix o, Bytes data, ByteInt from, ByteInt bytes, int kind, int channels, int speakers) {
+    opus_bits_begin(o.tones.s.bits, data, from, from + bytes);
+    opus_mix_tones(o, o.bridge, 240, bytes, 0, opus_mix_past(kind), 1, channels, speakers);
+}
+
+// Begins the frame with the bridge, which its own sound then fades into.
+//! needs 1 <= speakers, speakers <= 2
+void opus_mix_begin_bridge(OpusMix o, int speakers) {
+    for (int c = 0; c < speakers; c += 1) {
+        if (c <= 1) {
+            for (int i = 0; i < 120; i += 1) { opus_put(o.mix, c * 2880 + i, opus_get(o.bridge, c * 240 + i, 268435456)); }
+            opus_mix_fade(o, c, 120, 120, false);
+        }
+    }
+}
+
+// The tones of a frame with a voice: those above it, or only what is left of the last frame's.
+//! needs 0 <= bytes, bytes <= 1275, 0 <= kind, kind <= 15, 1 <= channels, channels <= 2, 1 <= speakers, speakers <= 2
+void opus_mix_upper(OpusMix o, ByteInt bytes, int kind, int channels, int speakers, bool ahead) {
+    if (kind >= 12) {
+        if (o.before != MIX_NONE && o.before != MIX_BOTH && !o.bridged) { opus_tones_reset(o.tones); }
+        opus_bits_go_on(o.tones.s.bits, o.bits);
+        int past = 19;
+        if (kind >= 14) { past = 21; }
+        opus_mix_tones(o, o.mix, 2880, bytes, 17, past, 2 + kind % 2, channels, speakers);
+        return;
+    }
+    opus_clear(o.mix, 0, 5760);
+    if (o.before == MIX_BOTH && !(ahead && o.bridged)) {
+        opus_bits_begin(o.tones.s.bits, bytes(""), 0, 0);
+        opus_mix_tones(o, o.mix, 2880, 0, 0, opus_mix_past(kind), 0, channels, speakers);
+    }
+}
+
+// ---- where nothing joins two frames ---------------------------------------------------
+
+// A frame that the sender left out, because there was next to nothing to hear.
+//! needs 1 <= speakers, speakers <= 2
+void opus_mix_quiet(OpusMix o, int speakers) {
+    opus_clear(o.mix, 0, 5760);
+    opus_mix_from_last(o, speakers);
+    opus_mix_reset(o);
+}
+
+// Lets the last moment of the frame before fade out where this one fades in.
+//! needs 1 <= speakers, speakers <= 2
+void opus_mix_from_last(OpusMix o, int speakers) {
+    for (int c = 0; c < speakers; c += 1) {
+        if (c <= 1) {
+            for (int i = 0; i < 120; i += 1) { opus_put(o.bridge, c * 240 + i, opus_get(o.last, c, 268435456)); }
+            opus_mix_fade(o, c, 0, 0, false);
+        }
+    }
+}
