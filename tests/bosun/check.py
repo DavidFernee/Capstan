@@ -10,7 +10,8 @@
    that program, so a fault in the library is never taken for the refusal.
 3. Runs the database in a directory on a disk that the test plays, which fails, crashes or lets
    another program in at every operation. The module lets no program supply a disk, so this links a
-   copy of it whose only difference is that four declarations are exported (OPENED).
+   copy of it whose only difference is that four declarations are exported (OPENED), and the
+   fields of LkDevice are public (DEVICE).
 4. Runs several programs on one real directory at once, kills some of them at random, and checks
    that every commit they reported is there and that no update was lost.
 5. Runs one program whose actors share a database through a LockerKeeper, with several numbers of
@@ -30,6 +31,7 @@ SHAPES = [(1, 1, 30, 0), (2, 3, 30, 7), (4, 8, 25, 1), (4, 24, 8, 5), (3, 8, 25,
 KEEPER_KILLS, KEEPER_TAKEN = 10, 4
 LOCKER = os.path.join(ROOT, "lib/bosun/locker.cap")
 OPENED = ("struct LkFolders {", "struct LkDevice {", "LockerCreated<D> lk_create_on<D>(", "LockerOpened<D> lk_open_on<D>(")
+DEVICE = ("LkFolders? real;", "fn(string, string, Tainted) -> int make;", "fn(string, int) -> Tainted? read;", "fn(string) -> List<Tainted>? list;", "fn(string) -> int remove;")
 WORKERS, ROUNDS, KILLS = 3, 12, 12
 
 
@@ -50,6 +52,10 @@ def disk(capstan, tmp):
         if text.count("\n" + line) != 1:
             return f"locker.cap: {line!r} is not there once"
         text = text.replace("\n" + line, "\nexport " + line)
+    for field in DEVICE:
+        if text.count("\n    " + field) != 1:
+            return f"locker.cap: {field!r} is not there once"
+        text = text.replace("\n    " + field, "\n    public " + field)
     copy = os.path.join(tmp, "locker.cap")
     with open(copy, "w") as f:
         f.write(text)

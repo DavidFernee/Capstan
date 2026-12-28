@@ -1081,6 +1081,10 @@ Node parse_actor(Parser p) {
             parse_fail(p, "everything in an actor is already private to it; remove 'private'");
             return st;
         }
+        if (at(p, "public")) {
+            parse_fail(p, "everything in an actor is private to it, so nothing in it can be public; other actors reach it only through its behaviours; remove 'public'");
+            return st;
+        }
         Node fd = node_here(p, N_FIELD);
         string role = "method";
         if (at(p, "new") && at_k(p, 1, "(")) {
@@ -1338,18 +1342,28 @@ Node parse_decl(Parser p) {
         for (int sp = 0; sp < stp.len(); sp += 1) { st.kids.push(stp[sp]); }
         expect(p, "{");
         while (!at(p, "}") && !is_eof(p)) {
-            bool private_field = false;
-            if (at(p, "private")) {
-                private_field = true;
+            // A field is private to its file unless marked `public` (David's decision of 27 December
+            // 2026). `private` states the default, so the tree keeps no trace of it.
+            bool public_field = at(p, "public");
+            bool private_field = at(p, "private");
+            if (public_field || private_field) {
                 advance(p);
+                if (at(p, "public") || at(p, "private")) {
+                    parse_fail(p, "a field is either public or private, written once");
+                    return st;
+                }
             }
             Node fd = node_here(p, N_FIELD);
-            if (private_field) { fd.s2 = "private"; }
+            if (public_field) { fd.s2 = "public"; }
             fd.ty = parse_type(p);
             fd.s = expect_ident(p);
             if (at(p, "(")) {
                 if (private_field) {
                     parse_fail(p, "private currently applies only to struct fields, not methods");
+                    return st;
+                }
+                if (public_field) {
+                    parse_fail(p, "a method can be called wherever its struct can be named, so only fields are marked public; remove 'public'");
                     return st;
                 }
                 // A method: a function named Struct__name whose first parameter is `self`.
@@ -1375,6 +1389,10 @@ Node parse_decl(Parser p) {
                 }
                 p.extra.push(fn);
             } else {
+                if (public_field && saw_opaque) {
+                    parse_fail(p, "every field of an opaque struct is private, so '" + fd.s + "' cannot be public; remove 'public', or 'opaque' from " + st.s);
+                    return st;
+                }
                 expect(p, ";");
                 st.kids.push(fd);
             }

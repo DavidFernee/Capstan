@@ -652,6 +652,9 @@ class Parser:
             self.eat("{")
             fields = []
             while not self.at("}"):
+                # A field's visibility (`public`, or `private`, the default) is the checker's.
+                if self.at("public") or (self.peek().kind == "id" and self.peek().text == "private"):
+                    self.p += 1
                 fty = self.parse_type()
                 fopt = self.ty_opt
                 fname = self.ident()

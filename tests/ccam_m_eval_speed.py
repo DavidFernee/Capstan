@@ -41,6 +41,7 @@ build/ccam_pins.cap). Prints one "pass" line per check, or the failures, and exi
 import concurrent.futures
 import hashlib
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -90,6 +91,7 @@ MUTANTS = [
 # of the new evaluator lasts about 0.2 s or more; the old one is slower on every workload).
 WORKLOADS = [(1, "scalar", 1, 2), (2, "calls", 1, 2), (3, "alloc", 1, 16), (4, "alloc-collect", 1, 10)]
 RUNS = 2
+STRUCT = re.compile(r"^[a-z ]*\bstruct (\w+) \{\n.*?^\}", re.M | re.S)
 # Set from the measurements in the pull request that added this test (x86-64, 2 cores): the new
 # evaluator 24-31M, 16-22M, 1.9-3.8M and 1.3-2.1M steps per second, 1.5-2.0, 1.4-1.5, 5-12 and
 # 5-6.5 times the old one; under load a reviewer saw 1.2 times on calls and about 3.2 on the
@@ -102,6 +104,22 @@ RATIO_FLOOR = {"scalar": 1.0, "calls": 1.0, "alloc": 2.5, "alloc-collect": 2.5}
 def fail(msg):
     print("FAIL " + msg)
     sys.exit(1)
+
+
+def with_marks_of(old, new):
+    """`old` with `public` before the struct fields that `new` marks. The base evaluator was written
+    when fields were public unless marked `private`; since then a field another file uses is marked.
+    Only the scratch copy gains the marks: the base file keeps its text and its SHA-256."""
+    marked = {}
+    for m in STRUCT.finditer(new):
+        marked[m.group(1)] = set(re.findall(r"^    public ([^;=]+;)", m.group(0), re.M))
+
+    def mark(m):
+        fields = marked.get(m.group(1), set())
+        return re.sub(r"^    ([^;=/]+;)", lambda f: "    " + ("public " if f.group(1) in fields else "") + f.group(1),
+                      m.group(0), flags=re.M)
+
+    return STRUCT.sub(mark, old)
 
 
 def make_tree(top, name, evaluator):
@@ -200,7 +218,7 @@ def main():
 
     top = tempfile.mkdtemp(prefix="ccam-eval-speed-")
     try:
-        trees = {"new": make_tree(top, "new", new), "base": make_tree(top, "base", base.decode("utf-8"))}
+        trees = {"new": make_tree(top, "new", new), "base": make_tree(top, "base", with_marks_of(base.decode("utf-8"), new))}
         for i, (name, text) in enumerate(mutants):
             trees["mutant%d" % i] = make_tree(top, "mutant%d" % i, text)
         jobs = {}

@@ -157,7 +157,7 @@ int ag_source_field_index(Node record, string name) {
     if (record.kids.len() > AG_SCHEMA_MAX_RECORD_FIELDS) { return -1; }
     for (int i = 0; i < record.kids.len(); i += 1) {
         Node field = record.kids[i];
-        if (field.k == N_FIELD && field.s == name && field.s2 == "") { return i; }
+        if (field.k == N_FIELD && field.s == name && (field.s2 == "" || field.s2 == "public")) { return i; }
     }
     return -1;
 }
@@ -225,7 +225,7 @@ int ag_source_construct(AGSourceContext c, Node e, AGSourceShape shape, int dept
         for (int i = 0; i < record.kids.len(); i += 1) {
             Node field = record.kids[i];
             AGSourceShape field_shape = ag_source_shape(ty_of(field), c.records);
-            if (field.k != N_FIELD || field.s2 != "" || field_shape.kind == 0) { return -1; }
+            if (field.k != N_FIELD || (field.s2 != "" && field.s2 != "public") || field_shape.kind == 0) { return -1; }
             layout.push(field_shape.kind); layout.push(field_shape.descriptor);
         }
         if (!ag_source_emit(c, AG_OP_RECORD_ALLOC, AG_SCHEMA_REF, layout)) { return -1; }
@@ -1029,8 +1029,8 @@ bool ag_source_statement(AGSourceContext c, Node statement, AGSourceShape result
 }
 
 export struct AGSourceFunction {
-    AGFunction function;
-    AGNominalSignature signature;
+    public AGFunction function;
+    public AGNominalSignature signature;
 }
 
 export AGSourceFunction? ag_source_lower_function(Node f, Map<int> records, Map<Node> record_nodes, Map<Node> constants,

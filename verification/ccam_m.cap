@@ -28,46 +28,46 @@ export const string CCAM_M_PROFILE = "ccam-0.2-m";
 export const string CCAM_M_DEFAULT_MODULE = "";
 
 export struct CCAMMField {
-    string type;
-    bool mutable;
+    public string type;
+    public bool mutable;
     // Amendment 1, G2-4: "" for a field any module may read and write, otherwise the one module
     // that may (a private field, or a private constant in the globals record).
-    string private_to;
+    public string private_to;
     // Re-review of the stack (N2): for a field of the globals record, the module that declares
     // the constant and whether it exports it (CAP-PRIVATE, and Seachest's CWE-284 rule, for
     // constants as for functions). Empty and false for every other field.
-    string module;
-    bool exported;
+    public string module;
+    public bool exported;
 }
 
 // kind is "record", "array" or "variant_group". A record uses only fields, an array only
 // element, a variant group only members; the unused parts must be empty.
 export struct CCAMMDescriptor {
-    string kind;
-    string name;
+    public string kind;
+    public string name;
     // G2-4: the module that declares it, and its attributes: "opaque" on a record or a variant
     // group (an opaque enum); "sensitive" on a record (G2-4b); "linear" on a record, whose values
     // the validator checks are released exactly once (G2-14); "variant" on a record the lowering
     // made for an enum's variant (review of #1137); "lockable" refused as undecided:G3-4.
-    string module;
+    public string module;
     // Review of #1131 (blocking 1): whether another module may name it in a type. False is
     // private, as in the source, where a declaration without `export` is private to its file
     // (CAP-PRIVATE); the constructors leave it false.
-    bool exported;
-    List<string> attributes;
+    public bool exported;
+    public List<string> attributes;
     // G2-4b: for the record that is SPEC's `Grant<P>`, the name of policy P's function; "".
-    string grant_of;
+    public string grant_of;
     // G2-6: "" or the sink type this record is (CCAM_M_SINK_KINDS).
-    string sink;
-    List<CCAMMField> fields;
-    string element;
-    List<string> members;
+    public string sink;
+    public List<CCAMMField> fields;
+    public string element;
+    public List<string> members;
 }
 
 export struct CCAMMDiagnostic {
-    string message;
-    int cwe;
-    string location;
+    public string message;
+    public int cwe;
+    public string location;
 }
 
 // One instruction. The operand layout of each opcode is fixed (see ccam_m_validate_instruction
@@ -79,52 +79,52 @@ export struct CCAMMDiagnostic {
 // the destination is regs[0]. Every part an opcode does not use must hold its default
 // (empty, zero or false), as the schema's closed objects require.
 export struct CCAMMInstr {
-    string op;
-    List<int> regs;
-    bool has_dst;
-    int imm;
-    List<int> targets;
-    bool flag;
-    string name;
-    List<int> args;
+    public string op;
+    public List<int> regs;
+    public bool has_dst;
+    public int imm;
+    public List<int> targets;
+    public bool flag;
+    public string name;
+    public List<int> args;
     // match_tag only: the member descriptor of each case, in the order of `args` (the narrowed
     // destination registers) and `targets`.
-    List<string> cases;
+    public List<string> cases;
 }
 
 export struct CCAMMFunction {
-    string name;
+    public string name;
     // G2-4: the module the function belongs to.
-    string module;
+    public string module;
     // Review of #1131 (blocking 1): whether another module may call it; false (the
     // constructors\' default) is private to the module (CAP-PRIVATE).
-    bool exported;
+    public bool exported;
     // G2-4b: "" for ordinary code, or "policy", "protected", "authorize", "test" or "bound" (the
     // generated binding policy P$bound, review B2); and, for protected, authorize and bound, the
     // name of the policy function P.
-    string role;
-    string policy_name;
+    public string role;
+    public string policy_name;
     // G2-14b: the parameters the function borrows rather than takes (SPEC: a method borrows its
     // receiver): it may read them, never release, store or keep them.
-    List<int> borrowed;
-    List<string> register_types;
-    int parameter_count;
-    string return_type;
-    List<CCAMMInstr> instructions;
+    public List<int> borrowed;
+    public List<string> register_types;
+    public int parameter_count;
+    public string return_type;
+    public List<CCAMMInstr> instructions;
 }
 
 export struct CCAMMProgram {
-    string profile;
-    string entry;
+    public string profile;
+    public string entry;
     // The globals record descriptor and the function that initialises it before the entry
     // runs (§5a); both empty for a program without constants.
-    string globals;
-    string init;
-    List<string> manifest;
-    List<CCAMMDescriptor> descriptors;
-    List<List<int>> literals;
-    List<CCAMMDiagnostic> diagnostics;
-    List<CCAMMFunction> functions;
+    public string globals;
+    public string init;
+    public List<string> manifest;
+    public List<CCAMMDescriptor> descriptors;
+    public List<List<int>> literals;
+    public List<CCAMMDiagnostic> diagnostics;
+    public List<CCAMMFunction> functions;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -174,16 +174,16 @@ export const int CCAM_M_MAX_NAME_BYTES = 256;
 export const int CCAM_M_MAX_TEXT_BYTES = 4096;
 
 export struct CCAMMType {
-    int kind;
-    bool optional;
-    int desc;
-    int label;
+    public int kind;
+    public bool optional;
+    public int desc;
+    public int label;
     int cap;
 }
 
 export struct CCAMMDesc {
     int kind;
-    string name;
+    public string name;
     string module;
     bool exported;
     bool is_opaque;
@@ -194,26 +194,26 @@ export struct CCAMMDesc {
     string sink;
     // Per field: the module that alone may read or write it, or "" (G2-4).
     List<string> field_private_to;
-    List<CCAMMType> field_types;
-    List<bool> field_mutable;
-    CCAMMType element;
+    public List<CCAMMType> field_types;
+    public List<bool> field_mutable;
+    public CCAMMType element;
     List<int> members;
     int group;
 }
 
 export struct CCAMMRFunction {
-    string name;
+    public string name;
     string module;
     bool exported;
     string role;
     string policy_name;
     List<int> borrowed;
-    List<CCAMMType> types;
-    int parameter_count;
-    CCAMMType return_type;
-    List<CCAMMInstr> instructions;
+    public List<CCAMMType> types;
+    public int parameter_count;
+    public CCAMMType return_type;
+    public List<CCAMMInstr> instructions;
     // For a call, the callee's index; -1 elsewhere.
-    List<int> callees;
+    public List<int> callees;
 }
 
 // The resolved program is opaque: only the validator in this file builds or reads it. The
@@ -241,12 +241,12 @@ export opaque struct CCAMMValidated {
 }
 
 export struct CCAMMValidation {
-    bool ok;
-    string error;
+    public bool ok;
+    public string error;
     // Where the first error was found: function and instruction index, -1 where not applicable.
-    int function;
-    int pc;
-    CCAMMValidated? validated;
+    public int function;
+    public int pc;
+    public CCAMMValidated? validated;
 }
 
 // ---------------------------------------------------------------------------------------------
