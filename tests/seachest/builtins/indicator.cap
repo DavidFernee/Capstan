@@ -3,8 +3,7 @@
 // built with lib/seachest/api.cap by tests/seachest/builtins/check.py, which runs one case per
 // process (the argument). Each prints the indicator before and after:
 //   hash       hash("abc"), inside the registration
-//   pbkdf2     hash_password and verify_password with a 13-byte password
-//   short      hash_password("abc"), a password shorter than the registered 8 bytes
+//   verify     hash_verify() of the record hash() makes
 //   long       hash() of 8,193 bytes, more than the registered message length
 // check.py says what each must print, natively and in a C build. It uses only the services, so
 // it builds as an ordinary program (no --seachest-tests), as an application would; a failure
@@ -15,12 +14,8 @@ int main() {
     Tainted mode = taint("hash");
     if (a.len() > 0) { mode = a[a.len() - 1]; }
     println("before " + to_text(seachest_builtins_approved()));
-    if (mode == "pbkdf2") {
-        string r = hash_password("correct horse");
-        println("verified " + to_text(verify_password("correct horse", r)));
-    } else if (mode == "short") {
-        string r = hash_password("abc");
-        println("verified " + to_text(verify_password("abc", r)));
+    if (mode == "verify") {
+        println("verified " + to_text(hash_verify("correct horse", hash("correct horse"))));
     } else if (mode == "long") {
         List<string> parts = new List<string>();
         for (int i = 0; i < 8193; i += 1) { parts.push("a"); }

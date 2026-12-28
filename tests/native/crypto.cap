@@ -1,10 +1,7 @@
-// Native backend differential test: the crypto builtins. tests/run.sh builds this with
-// both backends: hashes must match, a password record made by either build must verify
-// in the other, and both must agree on every malformed record.
+// Native backend differential test: the hash builtins. tests/run.sh builds this with both
+// backends: hashes must match, and a record made by either build must verify in the other.
 //   crypto hash FILE        hash of each line of FILE, escaped as escape_json() does
-//   crypto make PASSWORD    a new password record
-//   crypto verify PASSWORD RECORD
-//   crypto records          verify_password and needs_rehash on malformed records
+//   crypto verify TEXT RECORD
 int main() {
     List<Tainted> a = args(8, 4096, 65536);
     if (a.len() == 2 && a[0] == "hash") {
@@ -24,32 +21,10 @@ int main() {
         }
         return 1;
     }
-    if (a.len() == 2 && a[0] == "make") {
-        println(hash_password(a[1]));
-        return 0;
-    }
     if (a.len() == 3 && a[0] == "verify") {
         // The stored hash is the operator's argument: escape_c() is the conversion of untrusted text to a
         // string (a hash record holds no byte it changes).
-        string stored = escape_c(a[2]);
-        println(to_text(verify_password(a[1], stored)) + " " + to_text(needs_rehash(stored)));
-        return 0;
-    }
-    if (a.len() == 1 && a[0] == "records") {
-        string good = "cap1$pbkdf2-sha256$600000$000102030405060708090a0b0c0d0e0f$" + "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
-        List<string> recs = new List<string>();
-        recs.push(good);
-        recs.push(good.slice(0, 122));
-        recs.push(good + "0");
-        recs.push("cap1$pbkdf2-sha256$0600000$000102030405060708090a0b0c0d0e0f$00112233445566778899aabbccddeeff00112233445566778899aabbccddeef");
-        recs.push("cap1$pbkdf2-sha256$600001$000102030405060708090a0b0c0d0e0f$00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff");
-        recs.push("cap1$pbkdf2-sha256$600000$000102030405060708090A0B0C0D0E0F$00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff");
-        recs.push("cap1$pbkdf2-sha255$600000$000102030405060708090a0b0c0d0e0f$00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff");
-        recs.push("cap1$pbkdf2-sha256$600000$000102030405060708090a0b0c0d0e0f+00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff");
-        recs.push("");
-        for (int r = 0; r < recs.len(); r += 1) {
-            println(int_to_str(r) + " " + to_text(needs_rehash(recs[r])) + " " + to_text(verify_password("pw", recs[r])));
-        }
+        println(to_text(hash_verify(escape_json(a[1]), escape_c(a[2]))));
         return 0;
     }
     return 2;

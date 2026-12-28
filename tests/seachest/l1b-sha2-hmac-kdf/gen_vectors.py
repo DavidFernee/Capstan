@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Download and trim the known-answer vectors for stage L1b (SHA-384, SHA-512, HMAC,
-HKDF, PBKDF2) into vectors/*.json, which check.py reads. Run by hand, with network:
+HKDF) into vectors/*.json, which check.py reads. Run by hand, with network:
 
     python3 -I tests/seachest/l1b-sha2-hmac-kdf/gen_vectors.py [ACVP-SERVER-REF]
 
@@ -11,10 +11,6 @@ Sources (all U.S. Government works or IETF test vectors):
   transcribed by pyca/cryptography's test-vector files (raw.githubusercontent.com; the
   RFC editor's site is not reachable from the build machines). pyca leaves out RFC
   4231 test case 5 (truncation); ACVP's HMAC vectors truncate to 80..160 bits instead.
-- RFC 7914 §11, the two PBKDF2-HMAC-SHA-256 vectors, written out below.
-- ACVP's PBKDF file covers only HMAC-SHA2-224, which Seachest does not offer, so the
-  PBKDF2-HMAC-SHA-256/512 vectors with approved bounds (salt >= 16 bytes) are
-  generated here from a fixed seed and computed with hashlib.
 
 Every vector is cross-checked here against Python's hashlib/hmac and the
 `cryptography` package, so a transcription or trimming mistake fails now rather than
@@ -31,7 +27,6 @@ import hashlib, hmac, json, os, random, sys, urllib.request
 
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
-from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 
 REF = sys.argv[1] if len(sys.argv) > 1 else "c719d09ba78c58c8a2083f0967c23fafb2e088bc"
 FETCHED = "2026-12-02"
@@ -219,35 +214,11 @@ def hkdf_vectors():
     return len(doc["cases"])
 
 
-def pbkdf2_vectors():
-    """Each case: alg, label, password, salt, iterations, dkLen, expected DK."""
-    doc = {"sources": [{"what": "RFC 7914 §11 (PBKDF2-HMAC-SHA-256)"},
-                       {"what": "generated from random.Random(20261202), computed with hashlib.pbkdf2_hmac and cryptography's PBKDF2HMAC"}],
-           "cases": []}
-    rfc = [(b"passwd", b"salt", 1, 64, "55ac046e56e3089fec1691c22544b605f94185216dde0465e68b9d57c20dacbc49ca9cccf179b645991664b39d77ef317c71b845b1e30bd509112041d3a19783"),
-           (b"Password", b"NaCl", 80000, 64, "4ddcd8f60b98be21830cee5ef22701f9641a4418d04c0414aeff08876b34ab56a1d425a1225833549adb841b51c9b3176a272bdebba1d078478f62b397f33c8d")]
-    for i, (pw, salt, c, n, dk) in enumerate(rfc):
-        check(hashlib.pbkdf2_hmac("sha256", pw, salt, c, n).hex() == dk, "RFC 7914")
-        doc["cases"].append([256, f"rfc7914-{i + 1}", pw.hex(), salt.hex(), c, n, dk])
-    rng = random.Random(20261202)
-    shapes = [(1, 32), (2, 32), (1000, 32), (1, 1), (3, 65), (1, 1024), (4096, 64), (10000, 14), (50, 200), (2, 129)]
-    for alg in (256, 512):
-        for j, (c, n) in enumerate(shapes):
-            pw = bytes(rng.randrange(256) for _ in range(rng.choice([0, 1, 8, 20, 64, 65, 128, 129, 256])))
-            salt = bytes(rng.randrange(256) for _ in range(rng.choice([16, 17, 32, 64, 128, 1024])))
-            dk = hashlib.pbkdf2_hmac(f"sha{alg}", pw, salt, c, n)
-            check(PBKDF2HMAC(CHASH[alg](), n, salt, c).derive(pw) == dk, "PBKDF2 cross-check")
-            doc["cases"].append([alg, f"gen-{alg}-{j}", pw.hex(), salt.hex(), c, n, dk.hex()])
-    save("pbkdf2.json", doc)
-    return len(doc["cases"])
-
-
 def main():
     os.makedirs(OUT, exist_ok=True)
     print("sha2 (aft, mct):", sha2())
     print("hmac:", hmac_vectors())
     print("hkdf:", hkdf_vectors())
-    print("pbkdf2:", pbkdf2_vectors())
 
 
 if __name__ == "__main__":

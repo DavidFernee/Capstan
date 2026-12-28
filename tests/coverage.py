@@ -559,7 +559,7 @@ COMPILER_UNIT_TESTS = tuple([f if f.startswith("--") else os.path.join(ROOT, f) 
 SENDABLE_TABLES = (("tests/sendable/table.cap",), ("tests/sendable/seachest/probe.cap", "lib/seachest/*.cap"))
 
 # Checkers that tests/run.sh runs as `checker.py CAPSTANC CC CFLAGS...`.
-# tests/seachest/check.py took the place of tests/crypto/check.py when the hash and password
+# tests/seachest/check.py took the place of tests/crypto/check.py when the hash
 # builtins moved from the C runtime to Seachest (2 December 2026).
 RUNTIME_CHECKERS = ("tests/shroud/check.py", "tests/shroud/wayland_host.py", "tests/shroud/inbound_fd.py", "tests/seachest/check.py",
                     "tests/keel/check.py", "tests/keel/mesh_check.py",
@@ -668,12 +668,12 @@ def runtime(work, counts, branches=None):
         if b"this volume folds names itself" in r.stdout:
             raise ValueError(f"{script}: the volume folds names, so the simulated folding lookups did not run")
     # tests/run.sh's checkers that take the C compiler from CC and build programs of their own:
-    # CSource written out with arg_write_c() under every C dialect found, and Seachest's password
-    # scheme tables, whose removed schemes stop the program through seachest_fail_closed().
+    # CSource written out with arg_write_c() under every C dialect found, and Seachest's hash
+    # scheme tables, whose malformed tables stop the program through seachest_fail_closed().
     tw = tempfile.mkdtemp(dir=d)
     for label, args, marker in (
             ("tests/unit/csource_tokens.py", [capstanc, "300", "1"], "compile as one token each under"),
-            ("tests/crypto/password_schemes.py", [ROOT, capstanc, cc, os.path.join(tw, "pw")], "scheme tables identical in Seachest and stage 0")):
+            ("tests/crypto/hash_schemes.py", [ROOT, capstanc, cc, os.path.join(tw, "pw")], "scheme tables identical in Seachest and stage 0")):
         r = checked_workload(label + " (instrumenting C compiler)", [sys.executable, "-I", os.path.join(ROOT, label)] + args,
                              timeout=3000, env=instrumenting(os.environ, cc), cwd=ROOT)
         expect_output(label, r, (marker,))

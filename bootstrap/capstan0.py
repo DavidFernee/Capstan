@@ -1027,7 +1027,7 @@ BUILTINS = {
     "print", "println", "int_to_str", "char_str", "read_line",
     "args", "exit", "join", "assert", "validate_ident", "validate_int", "escape_c",
     "escape_html", "escape_log", "taint", "unmark", "build_source_pins", "sql_query", "run", "secret_env",
-    "secret_eq", "hash", "hash_verify", "hash_password", "verify_password", "needs_rehash", "os_random_bytes", "seachest_fail_closed", "seachest_process_flags", "seachest_code_block", "seachest_code_digest", "seachest_clock_ns", "seachest_jitter_steps", "seachest_darwin",
+    "secret_eq", "hash", "hash_verify", "os_random_bytes", "seachest_fail_closed", "seachest_process_flags", "seachest_code_block", "seachest_code_digest", "seachest_clock_ns", "seachest_jitter_steps", "seachest_darwin",
     "escape_csv", "c_ident", "c_digits", "c_string", "validate_path", "validate_name", "path_join", "path_text", "validate_range", "to_text",
     "bytes", "bytes_of_text", "bytes_of_list", "byte_buffer", "text_of_bytes",
     "wrapping_add", "wrapping_sub", "wrapping_mul", "wrapping_shl", "read_bytes", "flush", "escape_json", "taint_char",
@@ -2366,11 +2366,9 @@ def b_env_get(e, n, mx):
     return value.decode("latin-1")
 def b_secret_eq(a, b):
     import hmac; return hmac.compare_digest(a.encode("latin-1"), b.encode("latin-1"))
-# Hash and password scheme tables (docs/SPEC.md), "<state>:<scheme>", as in both
-# runtimes: the first and only "current" entry makes new hashes; "deprecated" entries
-# still verify (needs_rehash); "removed" entries never verify.
+# Hash scheme table (docs/SPEC.md), "<state>:<scheme>", as in Seachest: the first and only
+# "current" entry makes new hashes; "deprecated" entries still verify; "removed" entries never do.
 HASH_SCHEMES = ["current:sha256"]
-PASSWORD_SCHEMES = ["current:pbkdf2-sha256$600000"]
 def _scheme(table, k):
     state, _, name = table[k].partition(":")
     if state not in ("current", "deprecated", "removed") or not name or (k == 0) != (state == "current"):
@@ -2380,7 +2378,6 @@ def b_hash(d): return "cap1$sha256$" + hashlib.sha256(d.encode("latin-1")).hexdi
 def b_hash_verify(d, t):
     live = [_scheme(HASH_SCHEMES, k) for k in range(len(HASH_SCHEMES))]
     return any(st != "removed" and t.startswith("cap1$" + n + "$") for st, n in live) and b_secret_eq(b_hash(d), t)
-def _pw_iter(k): return int(_scheme(PASSWORD_SCHEMES, k)[1].split("$")[1])
 def b_os_random_bytes(n):
     if n < 1 or n > 256: _panic("os_random_bytes() count outside 1..256", "CWE-789")
     return list(os.urandom(n))
@@ -2406,29 +2403,6 @@ def b_seachest_code_digest():
     return []
 def b_seachest_fail_closed(what, cwe):
     _panic(what, cwe)
-def b_hash_password(p):
-    s = os.urandom(16)
-    dk = hashlib.pbkdf2_hmac("sha256", p.encode("latin-1"), s, _pw_iter(0)).hex()
-    return "cap1$%s$%s$%s" % (_scheme(PASSWORD_SCHEMES, 0)[1], s.hex(), dk)
-def _pw_record(t):
-    # The cost is the table's, never the record's: only an exact table entry is accepted.
-    for k in range(len(PASSWORD_SCHEMES)):
-        state, sch = _scheme(PASSWORD_SCHEMES, k)
-        if state == "removed": continue
-        head = "cap1$" + sch + "$"
-        if len(t) == len(head) + 97 and t.startswith(head) and t[len(head) + 32] == "$":
-            salt, want = t[len(head):len(head) + 32], t[len(head) + 33:]
-            if all(c in "0123456789abcdef" for c in salt + want): return k, bytes.fromhex(salt), want
-            return None
-    return None
-def b_verify_password(p, t):
-    r = _pw_record(t)
-    if r is None or len(p.encode("latin-1")) > 256: return False
-    dk = hashlib.pbkdf2_hmac("sha256", p.encode("latin-1"), r[1], _pw_iter(r[0])).hex()
-    return b_secret_eq(dk, r[2])
-def b_needs_rehash(t):
-    r = _pw_record(t)
-    return r is None or r[0] != 0
 '''
 
 METHODS = {
@@ -2469,7 +2443,7 @@ def _uses_try(t):
 
 
 SEACHEST_BUILTIN_TARGETS = {"seachest_builtin_" + f for f in
-                            ("hash", "hash_verify", "hash_password", "verify_password", "needs_rehash")}
+                            ("hash", "hash_verify")}
 SEACHEST_FILES = set()  # the loaded files that are part of Seachest (_seachest_member)
 SOURCE_PINS = []        # SHA-256 of each loaded file, for build_source_pins() (decision 16)
 _SEACHEST_PINS = None
@@ -3234,7 +3208,7 @@ def main():
             raise SystemExit(_pin_refusal(written, why))
     for name, (home, _exported) in FN_FILES.items():
         if name in SEACHEST_BUILTIN_TARGETS and home not in SEACHEST_FILES:
-            raise SystemExit(f"{home}: error[CWE-494]: '{name}' is a name of Seachest's hash and password "
+            raise SystemExit(f"{home}: error[CWE-494]: '{name}' is a name of Seachest's hash "
                              "builtins (lib/seachest/builtins.cap); only Seachest, as this compiler pins it, may declare it")
     with open(out_path, "w", encoding="latin-1") as f:
         try:

@@ -27,7 +27,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DIGESTS = {"SHA2-256": 256, "SHA2-384": 384, "SHA2-512": 512, "SHA3-256": 3256, "SHA3-512": 3512}
 MACS = {"HMAC-SHA2-256": (256, 32), "HMAC-SHA2-384": (384, 48), "HMAC-SHA2-512": (512, 64)}
 KDF_HASH = {"SHA2-256": 256, "SHA2-384": 384, "SHA2-512": 512}
-PBKDF_HASH = {"SHA2-256": 256, "SHA2-512": 512}
 CURVES = {"P-256": 256, "P-384": 384}
 SIG_HASH = {"P-256": "SHA2-256", "P-384": "SHA2-384"}
 MLKEM = {"ML-KEM-512": 512, "ML-KEM-768": 768, "ML-KEM-1024": 1024}
@@ -156,23 +155,6 @@ def hmac_group(alg, g, run):
         if failed(r):
             raise RuntimeError(" ".join(r))
         out.append({"tcId": t["tcId"], "mac": r[0].upper()})
-    return {"tgId": g["tgId"], "tests": out}
-
-
-def pbkdf_group(g, run):
-    if g["hmacAlg"] not in PBKDF_HASH:
-        raise Skip("PBKDF2 with " + g["hmacAlg"] + " (Seachest: SHA2-256, SHA2-512)")
-    out = []
-    for t in g["tests"]:
-        n = int(t["keyLen"])
-        it = int(t["iterationCount"])
-        blocks = -(-(n // 8) // (PBKDF_HASH[g["hmacAlg"]] // 8))
-        if n % 8 or not 14 <= n // 8 <= 512 or not 1000 <= it <= 600000 // blocks:
-            raise Skip("key length or iteration count outside the registration")
-        r = run.ask(4, PBKDF_HASH[g["hmacAlg"]], t["iterationCount"], n // 8, h(t["password"].encode().hex()), h(t["salt"]))
-        if failed(r):
-            raise RuntimeError(" ".join(r))
-        out.append({"tcId": t["tcId"], "derivedKey": r[0].upper()})
     return {"tgId": g["tgId"], "tests": out}
 
 
@@ -540,8 +522,6 @@ def answer_group(prompt, g, run, replay):
         return digest_group(a, g, run)
     if a in MACS:
         return hmac_group(a, g, run)
-    if a == "PBKDF":
-        return pbkdf_group(g, run)
     if a == "ACVP-AES-GCM":
         return gcm_group(g, run)
     if a == "ACVP-AES-GMAC":

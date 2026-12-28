@@ -2612,8 +2612,7 @@ static bool cap_secret_eq(CapStr *a, CapStr *b) { return cap_ct_eq(a->data, a->l
 /* ------------------------------------------------------------------ */
 /* Cryptography                                                         */
 /* ------------------------------------------------------------------ */
-/* hash(), hash_verify(), hash_password(), verify_password() and
-   needs_rehash() compile to calls into Seachest, Capstan's cryptographic
+/* hash() and hash_verify() compile to calls into Seachest, Capstan's cryptographic
    module (lib/seachest/builtins.cap), in both backends; the runtime holds no
    cryptographic primitive (tests/seachest/inventory.py). Its only part is
    the operating-system randomness Seachest's DRBG is seeded from

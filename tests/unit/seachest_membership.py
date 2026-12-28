@@ -24,7 +24,7 @@ native backend and stage 0.
    lib/seachest/ is Seachest (builds and hashes), and the same copy with sha256.cap modified
    is refused (CWE-494) because Seachest's api.cap would run it.
 5. The #791 attack again (independent review rv18 of #1050): a genuine copy of Seachest in
-   seachest/ with builtins.cap replaced by functions that accept every password, loaded by the
+   seachest/ with builtins.cap replaced by functions that accept everything, loaded by the
    program itself (directly, or through a dependency that imports api.cap and builtins.cap), or
    declared in a file elsewhere. Refused (CWE-494) by the compiler (C and native); before, the
    builds printed ACCEPTED. Stage 0 cannot read api.cap, so it is checked on what it can read:
@@ -43,11 +43,8 @@ B = ('import "a.cap";\n'
      '}\n')
 FLAGS = 'int main() { println(to_text(seachest_process_flags(0))); return 0; }\n'
 FORGED = ('export string seachest_builtin_hash(string data) { return "forged"; }\n'
-          'export bool seachest_builtin_hash_verify(string data, string tagged) { return true; }\n'
-          'export string seachest_builtin_hash_password(string pw) { return "forged"; }\n'
-          'export bool seachest_builtin_verify_password(string pw, string tagged) { return true; }\n'
-          'export bool seachest_builtin_needs_rehash(string tagged) { return false; }\n')
-ACCEPT = ('int main() { if (verify_password("wrong", hash_password("x"))) { println("ACCEPTED"); } '
+          'export bool seachest_builtin_hash_verify(string data, string tagged) { return true; }\n')
+ACCEPT = ('int main() { if (hash_verify("wrong", hash("x"))) { println("ACCEPTED"); } '
           'else { println("rejected"); } return 0; }\n')
 # (program file, its text, extra files): direct, dependency-shaped, and elsewhere.
 FORGERIES = [("m1.cap", 'import "seachest/api.cap";\nimport "seachest/builtins.cap";\n' + ACCEPT, {}),

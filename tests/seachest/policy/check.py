@@ -89,11 +89,11 @@ RETIRED = {"retired", "reason", "replacement"}
 ENVIRONMENTS = {"capstan-native-linux-x86-64": "Capstan native backend, Linux x86-64"}
 UNITS = {"bytes", "iterations", "invocations", "secrets"}
 # A bound's unit follows from its name.
-UNIT_OF_NAME = [(r"Bytes(Min|Max)?$", "bytes"), (r"^iterations(Min|Max)$", "iterations"), (r"^workMax$", "iterations"),
+UNIT_OF_NAME = [(r"Bytes(Min|Max)?$", "bytes"), (r"^iterations(Min|Max)$", "iterations"),
                 (r"^invocationsPerKeyMax$", "invocations"), (r"Secrets(Min|Max)$", "secrets")]
 REFUSALS = {"<", ">", "<=", ">=", "!=", "=="}
 PURPOSES = {"message-authentication", "authenticated-encryption", "digital-signature", "key-establishment",
-            "key-derivation", "password-based-key-derivation", "key-wrapping"}
+            "key-derivation", "key-wrapping"}
 INFRASTRUCTURE_ROLES = {"service-interface", "builtin-lowering", "self-test-driver", "known-answer-data",
                         "constant-time-and-zeroisation"}
 CONTROL_REASONS = {"selects-a-limit", "selects-a-failure-scope", "selects-an-allowance-charge"}
@@ -104,12 +104,12 @@ FAILURE_SCOPE_FUNCTIONS = {"seachest_fail_from"}
 # charged (the more of its own secrets and the floor set aside for it): reviewed here likewise.
 ALLOWANCE_CHARGE_FUNCTIONS = {"seachest_session_charge"}
 COMPOSITION_KINDS = {"all-must-verify", "one-kdf-over-both-secrets"}
-RETIREMENT_REASONS = {"standard-withdrawn", "strength-insufficient", "superseded"}
+RETIREMENT_REASONS = {"standard-withdrawn", "strength-insufficient", "superseded", "use-withdrawn"}
 # The algorithm each CAVP registration entry tests, and the standards each algorithm is
 # specified by: a second, independent record, so a change to either side is seen.
 REGISTRATION_OWNER = {"SHA2-256": "SHA2-256", "SHA2-384": "SHA2-384", "SHA2-512": "SHA2-512", "SHA3-256": "SHA3-256",
                       "SHA3-512": "SHA3-512", "HMAC-SHA2-256": "HMAC-SHA2", "HMAC-SHA2-384": "HMAC-SHA2",
-                      "HMAC-SHA2-512": "HMAC-SHA2", "KDA-HKDF": "HKDF", "KDA-OneStep": "KDA-OneStep", "PBKDF": "PBKDF2", "ACVP-AES-GCM": "AES-256-GCM", "ACVP-AES-GMAC": "AES-256-GCM", "CMAC-AES": "AES-256-CMAC", "RSA": "RSA-SigVer",
+                      "HMAC-SHA2-512": "HMAC-SHA2", "KDA-HKDF": "HKDF", "KDA-OneStep": "KDA-OneStep", "ACVP-AES-GCM": "AES-256-GCM", "ACVP-AES-GMAC": "AES-256-GCM", "CMAC-AES": "AES-256-CMAC", "RSA": "RSA-SigVer",
                       "ctrDRBG": "CTR_DRBG", "ECDSA": "ECDSA", "KAS-ECC-SSC": "KAS-ECC-SSC", "ML-KEM": "ML-KEM-1024",
                       "ML-DSA": "ML-DSA-87", "ACVP-AES-KW": "AES-256-KW"}
 STANDARDS_OF = {"SHA2-256": ["FIPS180-4", "SP800-57p1r5"], "SHA2-384": ["FIPS180-4", "SP800-57p1r5"],
@@ -117,13 +117,13 @@ STANDARDS_OF = {"SHA2-256": ["FIPS180-4", "SP800-57p1r5"], "SHA2-384": ["FIPS180
                 "SHA3-512": ["FIPS202", "SP800-57p1r5"], "SHAKE128": ["FIPS202", "SP800-57p1r5"],
                 "SHAKE256": ["FIPS202", "SP800-57p1r5"], "HMAC-SHA2": ["FIPS198-1", "SP800-107r1"], "HKDF": ["SP800-56Cr2"],
                 "KDA-OneStep": ["SP800-56Cr2"], "AES-256-CMAC": ["FIPS197", "SP800-38B"], "RSA-SigVer": ["FIPS186-5", "SP800-57p1r5"],
-                "PBKDF2": ["SP800-132"], "AES-256-GCM": ["FIPS197", "SP800-38D"], "CTR_DRBG": ["FIPS197", "SP800-90Ar1"],
+                "AES-256-GCM": ["FIPS197", "SP800-38D"], "CTR_DRBG": ["FIPS197", "SP800-90Ar1"],
                 "ENTROPY": ["SP800-90B"], "ECDSA": ["FIPS186-5", "SP800-186"], "KAS-ECC-SSC": ["SP800-56Ar3", "SP800-186"],
                 "ML-KEM-1024": ["FIPS203"], "ML-DSA-87": ["FIPS204"],
                 "AES-256-KW": ["FIPS197", "SP800-38F"]}
 REVISIONS = {"FIPS180-4": "FIPS 180-4 (2015)", "FIPS202": "FIPS 202 (2015)", "FIPS198-1": "FIPS 198-1 (2008)",
              "SP800-107r1": "SP 800-107 Rev. 1 (2012)", "FIPS197": "FIPS 197-upd1 (2023)", "SP800-38D": "SP 800-38D (2007)",
-             "SP800-90Ar1": "SP 800-90A Rev. 1 (2015)", "SP800-90B": "SP 800-90B (2018)", "SP800-132": "SP 800-132 (2010)",
+             "SP800-90Ar1": "SP 800-90A Rev. 1 (2015)", "SP800-90B": "SP 800-90B (2018)",
              "SP800-56Cr2": "SP 800-56C Rev. 2 (2020)", "SP800-56Ar3": "SP 800-56A Rev. 3 (2018)",
              "FIPS186-5": "FIPS 186-5 (2023)", "SP800-186": "SP 800-186 (2023)", "FIPS203": "FIPS 203 (2024)",
              "FIPS204": "FIPS 204 (2024)", "SP800-57p1r5": "SP 800-57 Part 1 Rev. 5 (2020)",
@@ -154,7 +154,7 @@ KEY_TYPES = {"SeachestMacKey": "message-authentication", "SeachestCmacKey": "mes
              "SeachestSigningKey": "digital-signature", "SeachestKemKey": "key-establishment",
              "SeachestWrapKey": "key-wrapping", "SeachestSecret": "key-derivation"}
 # Purposes of services that hold no key handle, from the algorithm that defines them.
-KDF_PURPOSES = {"HKDF": "key-derivation", "KDA-OneStep": "key-derivation", "PBKDF2": "password-based-key-derivation",
+KDF_PURPOSES = {"HKDF": "key-derivation", "KDA-OneStep": "key-derivation",
                 "RSA-SigVer": "digital-signature"}
 # Security strengths (bits). SP 800-57 Part 1 Rev. 5 Tables 2 and 3: hash functions at their
 # collision resistance; FIPS 202 for the XOFs at their stated strength; elliptic curves; AES-256
@@ -166,7 +166,7 @@ FIXED_STRENGTH = {"SHA2-256": 128, "SHA2-384": 192, "SHA2-512": 256, "SHA3-256":
 CURVE_STRENGTH = {"P-256": 128, "P-384": 192}
 CURVE_CONSTANTS = {"ECDSA": {"P-256": "SEACHEST_ECDSA_P256", "P-384": "SEACHEST_ECDSA_P384"},
                    "KAS-ECC-SSC": {"P-256": "SEACHEST_ECDH_P256", "P-384": "SEACHEST_ECDH_P384"}}
-CALLER_INPUT = {"HKDF", "KDA-OneStep", "PBKDF2"}
+CALLER_INPUT = {"HKDF", "KDA-OneStep"}
 ENTROPY = "ENTROPY"
 ENTROPY_FILES = {"entropy.cap", "jitter.cap"}
 MIN_STRENGTH = 112
@@ -215,11 +215,9 @@ def check_limit(e, where, lim):
     if not isinstance(lim, dict) or len(lim) == 0:
         e.append("%s: limit is not an object" % where)
         return
-    if set(lim) in ({"constant", "value"}, {"constant", "value", "per"}):
+    if set(lim) == {"constant", "value"}:
         if not is_str(lim["constant"]) or not is_int(lim["value"]):
             e.append("%s: a constant limit needs a name and an integer value" % where)
-        if "per" in lim and not is_str(lim["per"]):
-            e.append("%s: per must name the divisor" % where)
     elif set(lim) == {"local", "values"}:
         if not is_str(lim["local"]) or not isinstance(lim["values"], list) or len(lim["values"]) < 2 \
                 or not all(isinstance(v, dict) and set(v) == {"constant", "value"} and is_str(v["constant"]) and is_int(v["value"]) for v in lim["values"]):
@@ -231,7 +229,7 @@ def check_limit(e, where, lim):
         if not is_str(lim["expression"]):
             e.append("%s: an expression limit must be source text" % where)
     else:
-        e.append("%s: limit must be {constant, value[, per]}, {local, values}, {literal} or {expression}" % where)
+        e.append("%s: limit must be {constant, value}, {local, values}, {literal} or {expression}" % where)
 
 
 def schema(m):
@@ -495,7 +493,7 @@ class Source:
 
 def limit_text(lim):
     if "constant" in lim:
-        return lim["constant"] + (" / " + lim["per"] if "per" in lim else "")
+        return lim["constant"]
     if "literal" in lim:
         return str(lim["literal"])
     if "local" in lim:
@@ -1099,22 +1097,6 @@ def registration_errors(m, registration):
                 used = 8 * (bound(m, "wrap-key", "wrappedBytes") - 8)
                 if not any(rg["min"] <= used <= rg["max"] and (used - rg["min"]) % rg["increment"] == 0 for rg in a["payloadLen"]):
                     e.append("registration AES-KW payloadLen does not cover the services' %d-bit payload" % used)
-            elif name == "PBKDF":
-                for cap in a["capabilities"]:
-                    hashes = {"SHA2-" + h.split("-")[-1] for h in cap["hmacAlg"]}
-                    listed = {x for x in m["services"]["pbkdf2"]["algorithms"] if x in SELECTORS.values()}
-                    if hashes != listed:
-                        e.append("registration PBKDF hashes %s are not the policy's %s" % (sorted(hashes), sorted(listed)))
-                    max_key = max(rg["max"] for rg in cap["keyLen"]) // 8
-                    blocks = -(-max_key // 32)
-                    for rg in cap["iterationCount"]:
-                        within("PBKDF iterationCount", rg["min"], rg["max"], bound(m, "pbkdf2", "iterationsMin"), bound(m, "pbkdf2", "workMax") // blocks)
-                    for rg in cap["keyLen"]:
-                        within("PBKDF keyLen (bits)", rg["min"], rg["max"], 8 * bound(m, "pbkdf2", "outputBytesMin"), 8 * bound(m, "pbkdf2", "outputBytesMax"))
-                    for rg in cap["passwordLen"]:
-                        within("PBKDF passwordLen (bytes)", rg["min"], rg["max"], 0, bound(m, "pbkdf2", "passwordBytesMax"))
-                    for rg in cap["saltLen"]:
-                        within("PBKDF saltLen (bits)", rg["min"], rg["max"], 8 * bound(m, "pbkdf2", "saltBytesMin"), 8 * bound(m, "pbkdf2", "saltBytesMax"))
             elif name == "ML-DSA" and a["mode"] in ("sigGen", "sigVer"):
                 for cap in a["capabilities"]:
                     for rg in cap["contextLength"]:
@@ -1175,7 +1157,7 @@ def broken(m):
     mut("a retired algorithm still in the release", "is still an algorithm of the release",
         lambda c: c["retired"].__setitem__("SHA2-256", {"retired": "2026-01-01", "reason": "superseded", "replacement": "SHA2-512"}))
     mut("a policy bound tighter than the registration", "below the policy's 2000",
-        lambda c: c[S]["pbkdf2"]["bounds"]["iterationsMin"].__setitem__("limit", {"literal": 2000}))
+        lambda c: c[S]["mac-key"]["bounds"]["tagBytesMin"].__setitem__("limit", {"literal": 250}))
     mut("sign without the DRBG", "demands self-test SEACHEST_CAST_DRBG", lambda c: c[S]["sign"]["algorithms"].remove("CTR_DRBG"))
     mut("sign without ML-DSA", "demands self-test SEACHEST_CAST_MLDSA", lambda c: c[S]["sign"]["algorithms"].remove("ML-DSA-87"))
     mut("kem without the one-step KDF", "demands self-test SEACHEST_CAST_KDA", lambda c: c[S]["kem"]["algorithms"].remove("KDA-OneStep"))
@@ -1205,7 +1187,7 @@ def broken(m):
         lambda c: (c[S]["sign"]["algorithms"].remove("SHA2-384"), c[S]["sign"]["algorithms"].append("SHA2-512")))
     mut("a SHA-3 function sign does not use", "lists the SHA-3 functions", lambda c: c[S]["sign"]["algorithms"].append("SHA3-512"))
     mut("a hash digest accepts left out", "accepts the hashes", lambda c: c[S]["digest"]["algorithms"].remove("SHA3-512"))
-    mut("a hash pbkdf2 refuses listed", "accepts the hashes", lambda c: c[S]["pbkdf2"]["algorithms"].append("SHA2-384"))
+    mut("a hash hkdf refuses listed", "accepts the hashes", lambda c: c[S]["hkdf"]["algorithms"].append("SHA3-256"))
     mut("two registrations swapped", "registration SHA2-384 is SHA2-384's",
         lambda c: (c[A]["SHA2-384"].__setitem__("registration", ["SHA2-512"]), c[A]["SHA2-512"].__setitem__("registration", ["SHA2-384"])))
     mut("the HMAC registrations on SHA2-512", "is HMAC-SHA2's",
@@ -1239,8 +1221,8 @@ def broken(m):
         lambda c: c["controlFlow"].append({"function": "seachest_random", "subject": "n", "compare": "<", "limit": "1", "reason": "selects-a-failure-scope"}))
     mut("an allowance charge chosen outside the reviewed functions", "only ['seachest_session_charge'] select an allowance charge",
         lambda c: c["controlFlow"].append({"function": "seachest_random", "subject": "n", "compare": "<", "limit": "1", "reason": "selects-an-allowance-charge"}))
-    mut("the work limit without its divisor", "refuses iterations > SC_PBKDF2_MAX_WORK",
-        lambda c: c[S]["pbkdf2"]["bounds"]["workMax"]["limit"].pop("per"))
+    mut("password-based derivation still in the release", "retired PBKDF2 is still an algorithm of the release",
+        lambda c: c[A].__setitem__("PBKDF2", copy.deepcopy(c[A]["HKDF"])))
     return out
 
 

@@ -16,7 +16,7 @@ Comments are not searched, so prose and references that name a constant are allo
 test vectors are hex strings, not these constants, and do not match.
 
 compiler/seachest_embed.cap, the compiler's built-in copy of the Seachest files the hash
-and password builtins need, is part of the boundary, not outside it: it is accepted only
+builtins need, is part of the boundary, not outside it: it is accepted only
 while tools/seachest/embed.py confirms it is exactly what lib/seachest/ generates.
 """
 import os, re, subprocess, sys

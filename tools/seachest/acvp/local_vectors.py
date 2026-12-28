@@ -4,7 +4,7 @@
     local_vectors.py OUT_DIR
 
 NIST's sample vector sets (usnistgov/ACVP-Server, gen-val/json-files) are one random draw
-per algorithm, and that draw has no AES-256-GCM, no PBKDF2 with SHA2-256 or SHA2-512 and no
+per algorithm, and that draw has no AES-256-GCM and no
 ephemeral-unified ECDH on P-256 or P-384, all of which Seachest registers, and no CTR_DRBG
 at the nonce and personalisation-string lengths the module itself uses. This writes those
 sets, in the same layout (prompt.json, expectedResults.json, internalProjection.json), from
@@ -20,7 +20,6 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 
 R = random.Random(20261202)
 
@@ -83,26 +82,15 @@ def gcm(out):
     write(out, "LOCAL-AES-256-GCM", dict(base, testGroups=pg), dict(base, testGroups=eg), dict(base, testGroups=pg))
 
 
-def pbkdf(out):
-    pg, eg = [], []
-    tc = 1
-    algs = {"SHA2-256": hashes.SHA256, "SHA2-512": hashes.SHA512}
-    for tg, name in enumerate(algs, start=1):
-        g = {"tgId": tg, "testType": "AFT", "hmacAlg": name, "tests": []}
-        e = {"tgId": tg, "tests": []}
-        for i in range(6):
-            key_len = R.choice([16, 32, 48, 64, 112])
-            pw = "".join(R.choice("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") for _ in range(R.randint(8, 64)))
-            salt = rb(R.choice([16, 24, 32, 64]))
-            iters = R.choice([1000, 1001, 1500, 2048])
-            dk = PBKDF2HMAC(algorithm=algs[name](), length=key_len, salt=salt, iterations=iters).derive(pw.encode())
-            g["tests"].append({"tcId": tc, "keyLen": key_len * 8, "salt": H(salt), "password": pw, "iterationCount": iters})
-            e["tests"].append({"tcId": tc, "derivedKey": H(dk)})
-            tc += 1
-        pg.append(g)
-        eg.append(e)
-    base = {"vsId": 900002, "algorithm": "PBKDF", "revision": "1.0", "isSample": True}
-    write(out, "LOCAL-PBKDF-SHA2", dict(base, testGroups=pg), dict(base, testGroups=eg), dict(base, testGroups=pg))
+def skip_withdrawn_set():
+    """Make the draws of the PBKDF2 set that stood here until Seachest dropped PBKDF2 (Capstan
+    has no passwords), so that every set after it stays byte for byte what it was."""
+    for _ in range(12):
+        R.choice([16, 32, 48, 64, 112])
+        for _ in range(R.randint(8, 64)):
+            R.choice("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
+        rb(R.choice([16, 24, 32, 64]))
+        R.choice([1000, 1001, 1500, 2048])
 
 
 def kas(out):
@@ -419,7 +407,7 @@ def main(argv):
         print(__doc__)
         return 2
     gcm(argv[1])
-    pbkdf(argv[1])
+    skip_withdrawn_set()
     kas(argv[1])
     drbg(argv[1])
     kda_onestep(argv[1])

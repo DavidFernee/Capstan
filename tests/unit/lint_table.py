@@ -50,7 +50,7 @@ for marker in ["TODO", "FIXME", "XXX", "HACK", "todo", "Fixme"]:
         ROWS.append((f"comment: {marker} {topic}", f"// {marker}: {topic} check\nint main() {{ return 0; }}", "CWE-546"))
 ROWS.append(("comment: backdoor", "/* debug backdoor */\nint main() { return 0; }", "CWE-546"))
 ROWS.append(("comment: TODO about something else", "// TODO: tidy up the output format\nint main() { return 0; }", None))
-ROWS.append(("comment: security note without a marker", "// passwords are hashed with PBKDF2\nint main() { return 0; }", None))
+ROWS.append(("comment: security note without a marker", "// sign-in is with a security key\nint main() { return 0; }", None))
 
 # CWE-20: untrusted bytes stay untrusted through every arithmetic and bitwise operator.
 for expr in ["b + 0", "b - 0", "b * 1", "b / 1", "b % 256", "b & 255", "b | 0", "b ^ 0", "b << 0", "b >> 0", "b >>> 0",

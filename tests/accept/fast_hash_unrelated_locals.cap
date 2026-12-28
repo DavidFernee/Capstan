@@ -1,14 +1,13 @@
 // Locals that never hold a password may be hashed with the fast integrity hash, even
-// in a function that also handles a password (with hash_password()).
+// in a function that also holds one.
 // spec: builtins.crypto
 struct Login { string user; string passwd; }
 int main() {
     Login l = new Login{user: "alice", passwd: "correct " + int_to_str(4096)};
     string name = l.user;
     string copy = name + "@example";
-    string record = hash_password(l.passwd);
     string tag = hash(copy);
     if (hash_verify(copy, tag)) { println("integrity ok"); }
-    if (verify_password(l.passwd, record) && !needs_rehash(record)) { println("password ok"); }
+    if (l.passwd.len() == 12) { println("password not hashed"); }
     return 0;
 }

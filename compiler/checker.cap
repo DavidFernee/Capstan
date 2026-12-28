@@ -2912,9 +2912,12 @@ struct HtmlScan {
     bool end_tag;
     string buf;                 // recent characters, for comment and raw-text ends
     int inner;                  // HS_RAW or HS_RCDATA, while in HS_RAW_END
+    bool password;              // a password field was read (Capstan has no passwords)
+    bool scheme;                // before the first ':', '/', '?' or '#' of the attribute's value
+    bool inner_page;            // an attribute holding a whole page of its own was read
 }
 
-HtmlScan html_scan_new() { return new HtmlScan{st: HS_TEXT, tag: "", attr: "", end_tag: false, buf: "", inner: 0}; }
+HtmlScan html_scan_new() { return new HtmlScan{st: HS_TEXT, tag: "", attr: "", end_tag: false, buf: "", inner: 0, password: false, scheme: false, inner_page: false}; }
 
 bool html_ws(int ch) { return ch == ' ' || ch == 9 || ch == 10 || ch == 12 || ch == 13; }
 bool html_alpha(int ch) { return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z'); }
@@ -2959,6 +2962,43 @@ void html_tag_end(HtmlScan h) {
         return;
     }
     h.st = HS_TEXT;
+}
+
+// Whether the attribute being read is an <input>'s type, which decides whether the browser asks
+// for a password.
+bool html_input_type(HtmlScan h) { return h.tag == "input" && h.attr == "type" && !h.end_tag; }
+
+// Whether the attribute being read is the address of a page shown inside this one.
+bool html_frame_address(HtmlScan h) {
+    if (h.tag == "iframe" || h.tag == "embed") { return h.attr == "src"; }
+    return h.tag == "object" && h.attr == "data";
+}
+
+// A frame's address may be relative, http: or https:. Any other scheme (data:, javascript:) can
+// hold a page in the address itself, and that page's markup is not read here. A character
+// reference before the scheme ends could spell one, so it is refused as well.
+void html_frame_byte(HtmlScan h, int ch) {
+    if (!h.scheme) { return; }
+    if (ch == '/' || ch == '?' || ch == '#') { h.scheme = false; }
+    if (ch == '&') { h.inner_page = true; }
+    if (ch == ':') {
+        if (h.buf != "http" && h.buf != "https") { h.inner_page = true; }
+        h.scheme = false;
+    }
+}
+
+// A byte of an attribute's value. A character reference in an <input>'s type could spell
+// "password" in another way, and no type needs one, so it counts as a password field too.
+void html_value_byte(HtmlScan h, int ch) {
+    if (ch == '&' && html_input_type(h)) { h.password = true; }
+    if (html_frame_address(h)) { html_frame_byte(h, ch); }
+    html_keep(h, ch);
+}
+
+// The end of an attribute's value.
+void html_value_end(HtmlScan h) {
+    if (html_input_type(h) && h.buf == "password") { h.password = true; }
+    h.buf = "";
 }
 
 void html_feed(HtmlScan h, int ch) {
@@ -3041,6 +3081,10 @@ void html_feed(HtmlScan h, int ch) {
     }
     if (st == HS_BEFORE_VALUE) {
         if (html_ws(ch)) { return; }
+        h.buf = "";
+        h.scheme = true;
+        // srcdoc's value is a page: nothing here reads its markup, so it is never written
+        if (h.attr == "srcdoc") { h.inner_page = true; }
         if (ch == '"') {
             h.st = HS_VAL_DQ;
         } else if (ch == 39) {
@@ -3049,22 +3093,37 @@ void html_feed(HtmlScan h, int ch) {
             html_tag_end(h);
         } else {
             h.st = HS_VAL_UNQ;
+            html_value_byte(h, ch);
         }
         return;
     }
     if (st == HS_VAL_DQ) {
-        if (ch == '"') { h.st = HS_IN_TAG; }
+        if (ch == '"') {
+            html_value_end(h);
+            h.st = HS_IN_TAG;
+        } else {
+            html_value_byte(h, ch);
+        }
         return;
     }
     if (st == HS_VAL_SQ) {
-        if (ch == 39) { h.st = HS_IN_TAG; }
+        if (ch == 39) {
+            html_value_end(h);
+            h.st = HS_IN_TAG;
+        } else {
+            html_value_byte(h, ch);
+        }
         return;
     }
     if (st == HS_VAL_UNQ) {
         if (html_ws(ch)) {
+            html_value_end(h);
             h.st = HS_IN_TAG;
         } else if (ch == '>') {
+            html_value_end(h);
             html_tag_end(h);
+        } else {
+            html_value_byte(h, ch);
         }
         return;
     }
@@ -3193,6 +3252,7 @@ string html_text_context(HtmlScan h) {
         for (int u2 = 0; u2 < meaning.len(); u2 += 1) {
             if (attr == meaning[u2]) { return "in the attribute '" + attr + "', whose value has security meaning"; }
         }
+        if (html_input_type(h)) { return "in the type of an <input>, which decides whether the page asks for a password"; }
         if (h.tag == "script" || h.tag == "style") { return "inside a <" + h.tag + "> element"; }
         return "";
     }
@@ -3939,6 +3999,14 @@ HtmlScan html_scan_join(Checker c, List<Node> parts) {
         Node p = parts[i];
         if (p.k == N_STR) {
             html_feed_text(h, html_literal(p.s));
+            if (h.password) {
+                error_at(c.ctx, p, "CWE-309", "this page asks for a password, and Capstan has no passwords; people sign in with a passkey or a security key (Shackle, lib/shackle). Write an <input>'s type as plain text other than password");
+                h.password = false;
+            }
+            if (h.inner_page) {
+                error_at(c.ctx, p, "CWE-79", "this puts a whole page inside an attribute (srcdoc, or a frame's address that is not relative, http: or https:), where its markup is not checked and could run a script or ask for a password; give the frame the address of a page of its own");
+                h.inner_page = false;
+            }
             continue;
         }
         Type pt = ty_of(p);
@@ -3957,7 +4025,9 @@ HtmlScan html_scan_join(Checker c, List<Node> parts) {
             if (why != "") {
                 string what = "escape_html() output";
                 if (p.k != N_CALL || p.s != "escape_html") { what = "a number or truth value"; }
-                error_at(c.ctx, p, "CWE-79", what + " lands " + why + ", where HTML escaping does not stop script injection; use it only in element text or a quoted, non-URL, non-event attribute");
+                string risk = "script injection";
+                if (html_input_type(h)) { risk = "it"; }
+                error_at(c.ctx, p, "CWE-79", what + " lands " + why + ", where HTML escaping does not stop " + risk + "; use it only in element text or a quoted, non-URL, non-event attribute");
             }
             h.buf = "";
             continue;
@@ -4158,7 +4228,7 @@ Type check_binary(Checker c, Node e) {
         bool ok = (a.k == TY_INT && b.k == TY_INT) || (a.k == TY_BOOL && b.k == TY_BOOL) || (is_stringish(a) && is_stringish(b));
         if (!ok) { error_at(c.ctx, e, "", "cannot compare " + type_str(a) + " with " + type_str(b)); }
         if (ok && is_stringish(a) && (mentions_name(e.kids[0], 1) || mentions_name(e.kids[1], 1) || mentions_name(e.kids[0], 2) || mentions_name(e.kids[1], 2))) {
-            error_at(c.ctx, e, "CWE-208", "comparing credentials with '" + op + "' leaks timing information; load them as Secret and use secret_eq(), or store hashes and use verify_password()");
+            error_at(c.ctx, e, "CWE-208", "comparing credentials with '" + op + "' leaks timing information; load them as Secret and use secret_eq()");
         }
         return mk_type(TY_BOOL);
     }
@@ -4550,8 +4620,8 @@ Type check_method(Checker c, Node e) {
         // IMPLICIT-FLOW-V0.1 R1 and R2: the length and the bytes of input are input (Tainted int),
         // and byte or positional access to input (at, slice) is reserved for audited decoders:
         // a file pinned in decoder_pins, or any file of the compiler's own whole pinned program
-        // (decision 16), or a file of Seachest, which is pinned as well and reads passwords and
-        // stored hashes as bytes. Everywhere else input is decomposed by declared operations only
+        // (decision 16), or a file of Seachest, which is pinned as well and reads what
+        // it hashes as bytes. Everywhere else input is decomposed by declared operations only
         // (validators, regex with a constant pattern, lib/std/text's split and searches).
         Type scalar = mk_type(TY_INT);
         if (rt.k == TY_TAINT && !compiler_module(c, e.file)) { scalar = mk_labelled(TY_INT); }
@@ -4916,8 +4986,8 @@ bool const_text(Checker c, Node e, int depth) {
 //   --seachest-tests, to its pinned tests and the pinned compiler modules whose native
 //   backend hashes Seachest's sealed image and whose loader pins Seachest's files, by their
 //   text and never by their path (seachest_internals_granted). So a program can reach the module only through api.cap,
-//   where the self-tests, the error state and the key handles are enforced. The hash and
-//   password builtins reach builtins.cap through code generation, not through a call the
+//   where the self-tests, the error state and the key handles are enforced. The hash
+//   builtins reach builtins.cap through code generation, not through a call the
 //   program wrote. Which files are Seachest is decided by the loader from the module's
 //   pinned identity, never from a file's path (file_in_seachest; compiler/seachest_pin.cap,
 //   seachest_member): a file is part of the module only if its text is the text pinned for its
@@ -5132,13 +5202,13 @@ export bool path_in_seachest(string path) {
     return path_in_dir(path, "lib/seachest/");
 }
 
-// The Seachest function a hash or password builtin compiles to (lib/seachest/builtins.cap),
+// The Seachest function a hash builtin compiles to (lib/seachest/builtins.cap),
 // or "" for any other name. The checker still checks these calls under the builtins' own
 // rules (CWE-916, CWE-532, ...); only code generation calls the function. A call resolves
 // to the program's own function of the same name when it declares one (the checker checks
 // it against that function), so code generation lowers to Seachest only when it does not.
 export string seachest_builtin_fn(string f) {
-    if (f == "hash" || f == "hash_verify" || f == "hash_password" || f == "verify_password" || f == "needs_rehash") { return "seachest_builtin_" + f; }
+    if (f == "hash" || f == "hash_verify") { return "seachest_builtin_" + f; }
     return "";
 }
 
@@ -5160,7 +5230,7 @@ List<string> builtin_names() {
     b.push("read_line"); b.push("write_file"); b.push("write_html_file"); b.push("write_log_file"); b.push("write_csv_file"); b.push("args"); b.push("exit"); b.push("join"); b.push("assert");
     b.push("url"); b.push("validate_ident"); b.push("validate_int"); b.push("escape_c"); b.push("escape_html"); b.push("escape_log");
     b.push("unmark"); b.push("build_source_pins"); b.push("trust"); b.push("taint"); b.push("sql_query"); b.push("run"); b.push("secret_env"); b.push("secret_eq");
-    b.push("hash"); b.push("hash_verify"); b.push("hash_password"); b.push("verify_password"); b.push("needs_rehash");
+    b.push("hash"); b.push("hash_verify");
     b.push("os_random_bytes"); b.push("seachest_fail_closed"); b.push("seachest_process_flags");
     b.push("seachest_code_block"); b.push("seachest_code_digest"); b.push("seachest_clock_ns"); b.push("seachest_jitter_steps");
     b.push("seachest_darwin");
@@ -5193,10 +5263,22 @@ List<string> builtin_names() {
     return b;
 }
 
+// The password builtins, removed because Capstan has no passwords
+// (docs/architecture/DECISIONS-2026-12-13.md, decision 7). Their names stay reserved, so no
+// dependency can bring a password check back under a name that reads like the language's own.
+bool removed_password_fn(string name) {
+    return name == "hash_password" || name == "verify_password" || name == "needs_rehash";
+}
+
+string removed_password_text(string name) {
+    return name + "() was removed: Capstan has no passwords; people sign in with a passkey or a security key (Shackle, lib/shackle)";
+}
+
 string banned_hint(string name) {
     if (name == "md5" || name == "sha1" || name == "des" || name == "rc4" || name == "crc32") {
-        return "CWE-327|weak cryptographic primitive '" + name + "' does not exist in Capstan; use hash(), or hash_password() for passwords";
+        return "CWE-327|weak cryptographic primitive '" + name + "' does not exist in Capstan; use hash()";
     }
+    if (removed_password_fn(name)) { return "CWE-309|" + removed_password_text(name); }
     if (name == "system" || name == "popen" || name == "exec" || name == "shell" || name == "execl") {
         return "CWE-78|there is no shell execution in Capstan; use run(\"program\", args...) which never invokes a shell";
     }
@@ -5450,7 +5532,7 @@ Type? check_dir_op(Checker c, Node e, string f, string shown) {
             if (f == "dir_write_png" || f == "dir_write_bin" || f == "dir_write_asm" || f == "dir_write_cap" || f == "dir_write_exec") { expected = fmt_type("FileBytes"); }
             bool generic = f == "dir_write" || f == "dir_create";
             if (mentions_deep(e.kids[2], 2)) {
-                error_at(c.ctx, e.kids[2], "CWE-256", "passwords must never be written out; store hash_password() of it instead");
+                error_at(c.ctx, e.kids[2], "CWE-256", "passwords must never be written out, and Capstan has no form in which to store one; people sign in with a passkey or a security key");
             } else if (generic && is_contextual_text(wt)) {
                 error_at(c.ctx, e.kids[2], "CWE-116", "context-encoded " + type_str(wt) + " cannot pass through format-agnostic " + shown + "(); use the matching typed sink (dir_write_html, dir_write_log, dir_write_csv, dir_write_json, dir_write_c)");
             } else if (wt.k == TY_TAINT) {
@@ -6439,20 +6521,20 @@ Type check_call(Checker c, Node e) {
         }
         return mk_type(TY_BOOL);
     }
-    if (f == "hash" || f == "hash_password" || f == "hash_verify" || f == "verify_password") {
+    if (f == "hash" || f == "hash_verify") {
         int want = 1;
-        if (f == "hash_verify" || f == "verify_password") { want = 2; }
+        if (f == "hash_verify") { want = 2; }
         want_args(c, e, 0, want, f);
         if (n >= 1) {
             Type dt = ty_of(e.kids[0]);
             if (dt.k != TY_SECRET && !is_stringish(dt)) { expect_type(c, e, dt, mk_type(TY_STR), f + "()"); }
             if (f == "hash" && dt.k == TY_SECRET) {
-                error_at(c.ctx, e, "CWE-532", "hash() of a Secret gives printable text from which a short or guessable secret can be recovered by trying values offline; compare secrets with secret_eq() or hash_verify(), and store passwords with hash_password()");
+                error_at(c.ctx, e, "CWE-532", "hash() of a Secret gives printable text from which a short or guessable secret can be recovered by trying values offline; compare secrets with secret_eq() or hash_verify()");
             }
-            if ((f == "hash" || f == "hash_verify") && dt.k == TY_TAINT) {
-                error_at(c.ctx, e, "CWE-916", f + "() rejects Tainted input because it may be a password; use hash_password()/verify_password(), or seachest_digest() (lib/seachest/api.cap) for data that is not a password");
-            } else if ((f == "hash" || f == "hash_verify") && mentions_name(e.kids[0], 2)) {
-                error_at(c.ctx, e, "CWE-916", f + "() is a fast, unsalted hash and must not be used for passwords; use hash_password() and verify_password()");
+            if (dt.k == TY_TAINT) {
+                error_at(c.ctx, e, "CWE-916", f + "() rejects Tainted input because it may be a password, which Capstan does not store in any form; use seachest_digest() (lib/seachest/api.cap) for data that is not a password");
+            } else if (mentions_name(e.kids[0], 2)) {
+                error_at(c.ctx, e, "CWE-916", f + "() is a fast, unsalted hash and must not be used for passwords, which Capstan does not store in any form; people sign in with a passkey or a security key");
             }
         }
         // A stored hash is read back from a file or a database: it is input, and it is only compared.
@@ -6573,11 +6655,6 @@ Type check_call(Checker c, Node e) {
             error_at(c.ctx, e, "CWE-284", "seachest_fail_closed() is internal to Seachest");
         }
         return mk_type(TY_VOID);
-    }
-    if (f == "needs_rehash") {
-        want_args(c, e, 0, 1, f);
-        if (n == 1 && !is_stringish(ty_of(e.kids[0]))) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_STR), f + "()"); }
-        return mk_type(TY_BOOL);
     }
     string hint = banned_hint(f);
     if (starts_with(f, "$spawn$")) {
@@ -8155,9 +8232,13 @@ bool is_builtin_name(string name) {
 void register(Checker c, Node d) {
     if (d.k == N_STRUCT || d.k == N_FN || d.k == N_POLICY || d.k == N_CONST || d.k == N_ENUM) {
         // A declaration named like a builtin would replace it for the whole program, so a
-        // dependency could swap verify_password() or escape_html() for its own (CWE-694).
+        // dependency could swap hash_verify() or escape_html() for its own (CWE-694).
         if (is_builtin_name(d.s)) {
             error_at(c.ctx, d, "CWE-694", "'" + d.s + "' is a builtin; a declaration of the same name would replace it for the whole program");
+            return;
+        }
+        if (removed_password_fn(d.s)) {
+            error_at(c.ctx, d, "CWE-309", removed_password_text(d.s) + "; its name stays reserved");
             return;
         }
         if (taken(c, d.s)) {
@@ -10919,6 +11000,11 @@ void check_reserved_type_names(Ctx ctx, List<Node> decls) {
         if (d.k == N_STRUCT) { reserve_type_name(ctx, reserved, d, d.s, "a struct"); }
         if (d.k == N_ENUM) { reserve_type_name(ctx, reserved, d, d.s, "an enum"); }
         if (d.k == N_INTERFACE) { reserve_type_name(ctx, reserved, d, d.s, "an interface"); }
+        // register() refuses the other declarations; an interface or a generic never reaches it by
+        // this name
+        if ((d.k == N_INTERFACE || is_generic_decl(d)) && removed_password_fn(d.s)) {
+            error_at(ctx, d, "CWE-309", removed_password_text(d.s) + "; its name stays reserved");
+        }
         if (d.k == N_STRUCT || d.k == N_ENUM || d.k == N_FN || d.k == N_INTERFACE) {
             for (int a = 0; a < d.kids.len(); a += 1) {
                 if (d.kids[a].k == N_TYPEARG) { reserve_type_name(ctx, reserved, d.kids[a], d.kids[a].s, "a type parameter"); }
@@ -13333,18 +13419,18 @@ export int const_literal_value(Node d) {
 }
 
 // True for a constant of Seachest, which is initialised before the program's constants.
-// The hash and password builtins compile to calls of seachest_builtin_* functions, chosen by
+// The hash builtins compile to calls of seachest_builtin_* functions, chosen by
 // name (seachest_builtin_fn), so a declaration of such a name outside Seachest would take them
-// over: a forged builtins.cap whose verify_password accepts every password. Only a file of
+// over: a forged builtins.cap whose hash_verify accepts everything. Only a file of
 // Seachest (file_in_seachest: its text is the pinned text) may declare one of those names
-// (seachest_builtin_hash, ..._verify_password, ...); elsewhere it is refused (CWE-494).
+// (seachest_builtin_hash, seachest_builtin_hash_verify); elsewhere it is refused (CWE-494).
 void check_seachest_builtin_targets(Checker c, List<Node> decls) {
     string pre = "seachest_builtin_";
     for (int i = 0; i < decls.len(); i += 1) {
         Node d = decls[i];
         bool target = d.s.len() > pre.len() && d.s.slice(0, pre.len()) == pre && seachest_builtin_fn(d.s.slice(pre.len(), d.s.len())) == d.s;
         if (d.k != N_IMPORT && target && !file_in_seachest(c, d.file)) {
-            error_at(c.ctx, d, "CWE-494", "'" + d.s + "' is a name of Seachest's hash and password builtins (lib/seachest/builtins.cap); only Seachest, as this compiler pins it, may declare it");
+            error_at(c.ctx, d, "CWE-494", "'" + d.s + "' is a name of Seachest's hash builtins (lib/seachest/builtins.cap); only Seachest, as this compiler pins it, may declare it");
         }
     }
 }
@@ -15448,9 +15534,8 @@ export string blocks_builtin(string f) {
     if (f == "ByteBuffer.len" || f == "ByteBuffer.at" || f == "ByteBuffer.set" || f == "ByteBuffer.push" || f == "ByteBuffer.append" || f == "ByteBuffer.freeze") { return ""; }
     if (f == "validate_name" || f == "path_join" || f == "path_text" || f == "path_name" || f == "path_parent" || f == "arg_name") { return ""; }
     // The hash builtins run Seachest's functions (followed by co_target); these classes stand
-    // when Seachest's function is not in the program. hash_password draws a salt from the
-    // entropy source, which may wait.
-    if (f == "hash" || f == "hash_verify" || f == "verify_password" || f == "needs_rehash") { return ""; }
+    // when Seachest's function is not in the program.
+    if (f == "hash" || f == "hash_verify") { return ""; }
     if (f == "seachest_process_flags" || f == "seachest_code_block" || f == "seachest_code_digest" || f == "seachest_clock_ns") { return ""; }
     if (f == "seachest_jitter_steps" || f == "seachest_test_build" || f == "seachest_fail_closed" || f == "seachest_darwin") { return ""; }
     if (f == "args" || f == "secret_env" || f == "host_env" || f == "env_get" || f == "host_arg_address" || f == "net_address") { return ""; }
@@ -15472,7 +15557,7 @@ export string blocks_builtin(string f) {
     if (f == "dir_remove_dir" || f == "dir_write_html" || f == "dir_write_log" || f == "dir_write_csv" || f == "dir_write_json") { return "blocks"; }
     if (f == "dir_write_c" || f == "dir_write_png" || f == "dir_write_bin" || f == "dir_write_asm" || f == "dir_write_cap" || f == "dir_write_exec") { return "blocks"; }
     if (f == "arg_write" || f == "arg_write_c") { return "blocks"; }
-    if (f == "run" || f == "sql_query" || f == "os_random_bytes" || f == "hash_password" || f == "host_close") { return "blocks"; }
+    if (f == "run" || f == "sql_query" || f == "os_random_bytes" || f == "host_close") { return "blocks"; }
     if (f == "host_display" || f == "display_send" || f == "display_receive" || f == "display_read_fd") { return "blocks"; }
     if (f == "host_shm" || f == "shm_create" || f == "shm_write_pixels") { return "blocks"; }
     if (f == "tcp_connect" || f == "tcp_send" || f == "tcp_receive" || f == "udp_send" || f == "udp_receive") { return "blocks"; }
@@ -17034,7 +17119,7 @@ void pw_report(Checker c, Map<int> d, Node n) {
         Type at = ty_of(a);
         // Already reported by check_builtin: Secret, Tainted, or a password named in a.
         if (at.k != TY_SECRET && at.k != TY_TAINT && !mentions_name(a, 2) && pw_derived(d, a)) {
-            error_at(c.ctx, n, "CWE-916", n.s + "() of a value assigned from a password: it is a fast, unsalted hash and must not be used for passwords; use hash_password() and verify_password()");
+            error_at(c.ctx, n, "CWE-916", n.s + "() of a value assigned from a password: it is a fast, unsalted hash and must not be used for passwords, which Capstan does not store in any form; people sign in with a passkey or a security key");
         }
     }
     for (int k = 0; k < n.kids.len(); k += 1) { pw_report(c, d, n.kids[k]); }
@@ -17177,7 +17262,7 @@ string rt_effect_builtin(string f) {
     if (f == "bytes" || f == "bytes_of_text" || f == "bytes_of_list" || f == "byte_buffer" || f == "text_of_bytes") { return ""; }
     if (f == "Bytes.len" || f == "Bytes.at" || f == "Bytes.slice" || f == "Bytes.eq" || f == "ByteBuffer.len" || f == "ByteBuffer.at") { return ""; }
     if (f == "wrapping_add" || f == "wrapping_sub" || f == "wrapping_mul" || f == "wrapping_shl") { return ""; }
-    if (f == "hash" || f == "hash_verify" || f == "verify_password" || f == "needs_rehash" || f == "secret_eq") { return ""; }
+    if (f == "hash" || f == "hash_verify" || f == "secret_eq") { return ""; }
     if (f == "clock_now_ms" || f == "boot_clock_now_ms") { return ""; }
     return f;
 }
@@ -18805,7 +18890,7 @@ const int CH_MAX_ROUNDS = 1000;
 // The builtins ch_own_answer() names one by one.
 // (CH_HOST: the answer also depends on which of the host's handles are open.)
 const string CH_HOST = " host_close host_display host_shm host_clock host_boot_clock host_wall_clock host_stdout clock_now_ms boot_clock_now_ms wall_clock_read net_deadline_after net_deadline_left_ms stdout_write flush ";
-const string CH_OWN_ANSWER = " int_to_str char_str join exit url unmark build_source_pins taint secret_eq hash hash_verify hash_password verify_password needs_rehash os_random_bytes c_ident c_digits c_string bytes bytes_of_text bytes_of_list byte_buffer Bytes ByteBuffer ByteInt text_of_bytes path_join path_text path_name path_parent to_text flush print println stdout_write taint_char destroy host_close host_display host_shm host_clock host_boot_clock host_wall_clock host_stdout net_address dir_error json_text file_bytes sql_query assert ";
+const string CH_OWN_ANSWER = " int_to_str char_str join exit url unmark build_source_pins taint secret_eq hash hash_verify os_random_bytes c_ident c_digits c_string bytes bytes_of_text bytes_of_list byte_buffer Bytes ByteBuffer ByteInt text_of_bytes path_join path_text path_name path_parent to_text flush print println stdout_write taint_char destroy host_close host_display host_shm host_clock host_boot_clock host_wall_clock host_stdout net_address dir_error json_text file_bytes sql_query assert ";
 
 struct ChVal {
     int bits;

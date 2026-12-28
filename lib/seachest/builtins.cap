@@ -1,39 +1,27 @@
-// Seachest: the language's hash and password builtins. The compiler lowers hash(),
-// hash_verify(), hash_password(), verify_password() and needs_rehash() to the functions
-// below (design §2.3), adding this file and its imports to every program that calls one
-// of them: from the program's own lib/seachest/ directory when it loads Seachest, or else
-// from the copy built into the compiler (compiler/seachest_embed.cap, which
+// Seachest: the language's hash builtins. The compiler lowers hash() and hash_verify() to
+// the functions below (design §2.3), adding this file and its imports to every program that
+// calls one of them: from the program's own lib/seachest/ directory when it loads Seachest,
+// or else from the copy built into the compiler (compiler/seachest_embed.cap, which
 // tests/seachest/embed.py keeps identical to these files).
 //
-// Each call runs the self-tests of the algorithms it uses (a builtin has no module
-// handle to remember them on). hash_password() draws its 16-byte salt from a CTR_DRBG
-// seeded through the entropy source's health tests, as the module's services do. If a
-// self-test or the entropy source fails, the program stops (fail closed): no builtin
-// ever returns a result computed by a failed algorithm.
+// Each call runs the self-test of the algorithm it uses (a builtin has no module handle to
+// remember it on). If a self-test fails, the program stops (fail closed): no builtin ever
+// returns a result computed by a failed algorithm.
 //
-// The record formats and scheme tables are those of docs/SPEC.md ("Hash and password
-// schemes"), unchanged from the runtimes they replace:
-// - hash(): "cap1$sha256$<64 hex>"; hash_verify() accepts a current or deprecated tag by
-//   exact match and compares in constant time.
-// - hash_password(): "cap1$pbkdf2-sha256$<iterations>$<32 hex salt>$<64 hex key>";
-//   verify_password() accepts a record only if its scheme is exactly a current or
-//   deprecated table entry (never a cost the record chooses); needs_rehash() is true for
-//   every record not made with the current entry. Passwords are at most 256 bytes.
+// The record format and scheme table are those of docs/SPEC.md ("Hash schemes"), unchanged
+// from the runtimes they replace: hash() gives "cap1$sha256$<64 hex>"; hash_verify() accepts
+// a current or deprecated tag by exact match and compares in constant time. There is no
+// password hash: Capstan has no passwords (docs/architecture/DECISIONS-2026-12-13.md,
+// decision 7).
 // Stage 0 (bootstrap/capstan0.py) keeps its own hashlib implementation as the
 // independent reference these are checked against (tests/native/crypto.cap,
-// tests/crypto/password_schemes.py).
+// tests/crypto/hash_schemes.py).
 
 import "selftest.cap";
 
-const int SC_BUILTIN_SALT_BYTES = 16;
-const int SC_BUILTIN_PASSWORD_MAX = 256;
-const int SC_BUILTIN_PBKDF2_MAX = 600000;
-// The CAVP registration's ranges for what the builtins do (tools/seachest/acvp/registration.json;
-// tests/seachest/builtins/check.py checks these against it). A request outside them is served but
+// The CAVP registration's range for what the builtins do (tools/seachest/acvp/registration.json;
+// tests/seachest/builtins/check.py checks this against it). A request outside it is served but
 // marked (process flag 4), so the builtins' indicator reports it.
-const int SC_BUILTIN_REG_PASSWORD_MIN = 8;
-const int SC_BUILTIN_REG_PASSWORD_MAX = 128;
-const int SC_BUILTIN_REG_PBKDF2_ITER_MAX = 600000;  // for a 256-bit key
 const int SC_BUILTIN_REG_SHA256_MAX_BYTES = 8192;   // 65,536 bits
 
 // Mark that a builtin served a request outside the registration.
@@ -52,18 +40,7 @@ List<string> sc_builtin_hash_schemes() {
     return t;
 }
 
-// Password schemes, "<state>:pbkdf2-sha256$<iterations>", iterations 1..600000 in
-// canonical decimal. Salting is an invariant of every entry (16 bytes, drawn by
-// hash_password(), never supplied by the caller). No unsalted or fast-hash scheme may
-// enter this table (tests/crypto/password_schemes.py).
-List<string> sc_builtin_password_schemes() {
-    List<string> t = new List<string>();
-    t.push("current:pbkdf2-sha256$600000");
-    return t;
-}
-
-// Stop the program: a self-test or the entropy source failed, or a scheme table is
-// malformed.
+// Stop the program: a self-test failed, or the scheme table is malformed.
 void sc_builtin_stop(string what, string cwe) {
     seachest_fail_closed(what, cwe);
 }
@@ -135,27 +112,6 @@ string sc_builtin_hex(List<Tainted int> b) {
 // (the distance from '9' + 1 to 'a') from 10 up.
 Tainted int sc_builtin_hex_digit(Tainted int d) { return 48 + d + (((9 - d) >> 63) & 39); }
 
-// Lowercase hexadecimal only; an empty list if any digit is not one.
-List<Tainted int> sc_builtin_unhex(List<Tainted int> t, int from, int n) {
-    List<Tainted int> out = new List<Tainted int>();
-    for (int i = 0; i < n; i += 1) {
-        Tainted int v = 0;
-        for (int k = 0; k < 2; k += 1) {
-            Tainted int c = t[from + 2 * i + k];
-            v = v * 16;
-            if (c >= '0' && c <= '9') {
-                v = v + (c - '0');
-            } else if (c >= 'a' && c <= 'f') {
-                v = v + (c - 'a' + 10);
-            } else {
-                return new List<Tainted int>();
-            }
-        }
-        out.push(v);
-    }
-    return out;
-}
-
 // Equal strings, compared without an early exit (lengths public).
 Tainted bool sc_builtin_ct_eq(Tainted a, Tainted b) {
     return sc_ct_equal(sc_builtin_bytes(a), sc_builtin_bytes(b));
@@ -195,122 +151,4 @@ bool seachest_builtin_hash_verify(Tainted data, Tainted tagged) {
         }
     }
     return false;
-}
-
-// --- Passwords ------------------------------------------------------------------------
-
-// The iteration count of password table entry k; a malformed entry stops the program.
-int sc_builtin_password_iter(int k) {
-    string e = sc_builtin_scheme_name(sc_builtin_password_schemes(), k);
-    if (e.len() < 15 || e.slice(0, 14) != "pbkdf2-sha256$") {
-        sc_builtin_stop("password scheme table names an algorithm Seachest lacks", "CWE-327");
-    }
-    if (e.at(14) < '1' || e.at(14) > '9') { sc_builtin_stop("malformed password scheme table", "CWE-1188"); }
-    int iter = 0;
-    for (int i = 14; i < e.len(); i += 1) {
-        if (e.at(i) < '0' || e.at(i) > '9' || iter > SC_BUILTIN_PBKDF2_MAX) { sc_builtin_stop("malformed password scheme table", "CWE-1188"); }
-        iter = iter * 10 + (e.at(i) - '0');
-    }
-    if (iter > SC_BUILTIN_PBKDF2_MAX) { sc_builtin_stop("malformed password scheme table", "CWE-1188"); }
-    return iter;
-}
-
-// The self-tests PBKDF2-HMAC-SHA-256 depends on.
-void sc_builtin_password_casts() {
-    if (!sc_cast_sha256(false)) { sc_builtin_stop("Seachest: SHA-256 self-test failed", "CWE-1240"); }
-    if (!sc_cast_hmac(false)) { sc_builtin_stop("Seachest: HMAC self-test failed", "CWE-1240"); }
-    if (!sc_cast_pbkdf2(false)) { sc_builtin_stop("Seachest: PBKDF2 self-test failed", "CWE-1240"); }
-}
-
-// PBKDF2-HMAC-SHA-256 of pw with salt, 32 bytes. The salt may be the record's (any 16
-// bytes), so the module's 128-bit minimum is met by construction.
-List<Tainted int> sc_builtin_pbkdf2(Tainted pw, List<Tainted int> salt, int iter) {
-    if (pw.len() < SC_BUILTIN_REG_PASSWORD_MIN || pw.len() > SC_BUILTIN_REG_PASSWORD_MAX || iter > SC_BUILTIN_REG_PBKDF2_ITER_MAX) { sc_builtin_unregistered(); }
-    List<Tainted int> p = sc_builtin_bytes(pw);
-    List<Tainted int> dk = sc_pbkdf2(SC_HMAC_SHA256, p, salt, iter, 32);
-    sc_ct_wipe(p);
-    return dk;
-}
-
-// A fresh 16-byte salt from a CTR_DRBG seeded through the entropy source's health
-// tests; the program stops if the DRBG or the entropy source fails.
-List<Tainted int> sc_builtin_salt() {
-    if (!sc_cast_sha512(false) || !sc_cast_drbg(false)) { sc_builtin_stop("Seachest: CTR_DRBG self-test failed", "CWE-1240"); }
-    ScEntropy e = sc_entropy_new(sc_entropy_h());
-    ScJitter j = sc_jitter_open();
-    ScDrbg d = sc_seed_drbg(e, j, sc_noise_samples(j, 1024), sc_text_bytes("Seachest hash_password salt"));
-    if (!sc_drbg_live(d)) { sc_builtin_stop("Seachest: entropy source failed a health test: " + sc_entropy_reason(e), "CWE-330"); }
-    List<Tainted int> salt = new List<Tainted int>();
-    match (sc_drbg_generate(d, SC_BUILTIN_SALT_BYTES, new List<Tainted int>(), false, new List<Tainted int>())) {
-        case Ok(bytes) { salt = bytes; }
-        case ReseedRequired { sc_builtin_stop("Seachest: DRBG needs a reseed", "CWE-330"); }
-        case Error(why) { sc_builtin_stop("Seachest: DRBG failed: " + why, "CWE-330"); }
-    }
-    sc_drbg_uninstantiate(d);
-    if (salt.len() != SC_BUILTIN_SALT_BYTES) { sc_builtin_stop("password salt is not 16 bytes", "CWE-760"); }
-    return salt;
-}
-
-string seachest_builtin_hash_password(Tainted pw) {
-    sc_builtin_check_process();
-    if (pw.len() > SC_BUILTIN_PASSWORD_MAX) { sc_builtin_stop("password exceeds the 256-byte limit", "CWE-789"); }
-    int iter = sc_builtin_password_iter(0);
-    sc_builtin_password_casts();
-    List<Tainted int> salt = sc_builtin_salt();
-    List<Tainted int> dk = sc_builtin_pbkdf2(pw, salt, iter);
-    string record = "cap1$" + sc_builtin_scheme_name(sc_builtin_password_schemes(), 0) + "$" + sc_builtin_hex(salt) + "$" + sc_builtin_hex(dk);
-    sc_ct_wipe(dk);
-    sc_ct_wipe(salt);
-    return record;
-}
-
-// A stored record "cap1$<scheme>$<32 hex salt>$<64 hex key>" with <scheme> exactly a
-// current or deprecated entry: [k] followed by the 16 salt bytes and the 32 key bytes, or
-// an empty list. Stored records are untrusted input.
-List<Tainted int> sc_builtin_password_record(Tainted stored) {
-    List<Tainted int> t = sc_builtin_bytes(stored);
-    List<string> schemes = sc_builtin_password_schemes();
-    for (int k = 0; k < schemes.len(); k += 1) {
-        string name = sc_builtin_scheme_name(schemes, k);
-        int i = 5 + name.len();
-        int sh = 2 * SC_BUILTIN_SALT_BYTES;
-        if (sc_builtin_scheme_state(schemes, k) != SC_SCHEME_REMOVED && t.len() == i + 1 + sh + 1 + 64 && sc_builtin_has(t, 0, "cap1$" + name + "$") && sc_builtin_has(t, i + 1 + sh, "$")) {
-            List<Tainted int> salt = sc_builtin_unhex(t, i + 1, SC_BUILTIN_SALT_BYTES);
-            List<Tainted int> want = sc_builtin_unhex(t, i + 2 + sh, 32);
-            if (salt.len() != SC_BUILTIN_SALT_BYTES || want.len() != 32) { return new List<Tainted int>(); }
-            List<Tainted int> rec = new List<Tainted int>();
-            rec.push(k);
-            for (int s = 0; s < SC_BUILTIN_SALT_BYTES; s += 1) { rec.push(salt[s]); }
-            for (int w = 0; w < 32; w += 1) { rec.push(want[w]); }
-            return rec;
-        }
-    }
-    return new List<Tainted int>();
-}
-
-bool seachest_builtin_verify_password(Tainted pw, Tainted tagged) {
-    sc_builtin_check_process();
-    if (pw.len() > SC_BUILTIN_PASSWORD_MAX) { return false; }
-    List<Tainted int> rec = sc_builtin_password_record(tagged);
-    if (rec.len() != 49) { return false; }
-    sc_builtin_password_casts();
-    List<Tainted int> salt = new List<Tainted int>();
-    List<Tainted int> want = new List<Tainted int>();
-    for (int i = 0; i < SC_BUILTIN_SALT_BYTES; i += 1) { salt.push(rec[1 + i]); }
-    for (int j = 0; j < 32; j += 1) { want.push(rec[17 + j]); }
-    int iter = 0;
-    for (int k = 0; k < sc_builtin_password_schemes().len(); k += 1) {
-        if (rec[0] == k) { iter = sc_builtin_password_iter(k); }
-    }
-    List<Tainted int> got = sc_builtin_pbkdf2(pw, salt, iter);
-    Tainted bool ok = sc_ct_equal(got, want);
-    sc_ct_wipe(got);
-    sc_ct_wipe(want);
-    sc_ct_wipe(rec);
-    return sc_yes(ok);
-}
-
-bool seachest_builtin_needs_rehash(Tainted tagged) {
-    List<Tainted int> rec = sc_builtin_password_record(tagged);
-    return sc_yes(rec.len() != 49 || rec[0] != 0);
 }

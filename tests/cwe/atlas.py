@@ -546,13 +546,19 @@ add(306, "Missing authentication for critical function (an operation only the lo
     'void delete_all_records() { println("deleted"); }\nint main() { delete_all_records(); return 0; }', "deleted",
     "No entry point reaches it: only main, run by the user the operating system authenticated (assumption A1 of PROTECTED-BY-DEFAULT.md), calls it, with that user's own authority. Another actor reaches a program only through a declared entry point (assumption A2: Capstan has no listener API, which tests/unit/no_listener_api.py checks), and behind a public one R2 refuses the effect. Shroud windows are not yet entry points (D4), so a GUI program is outside this. Before R2 this attempt was recorded as a gap.")
 add(307, "Improper restriction of excessive authentication attempts", "logic",
-    'bool try_login(Tainted pw) { return verify_password(pw, "cap1$pbkdf2-sha256$600000$00$00"); }' + MAIN, note="Rate limiting is a design decision (the slow password hash already limits guessing speed).")
+    'bool try_code(Secret want, Tainted code) { return secret_eq(want, code); }' + MAIN, note="Rate limiting is a design decision. There are no passwords to guess: people sign in with a passkey or a security key.")
 add(308, "Use of single-factor authentication", "na", note="Design concern.")
-add(521, "Weak password requirements", "logic", "Tainted bool acceptable(Tainted pw) { return pw.len() >= 1; }" + MAIN, note="Password rules are policy.")
+add(309, "Use of password system for primary authentication", "reject",
+    'bool login(Tainted pw, string record) { return verify_password(pw, record); }' + MAIN, "CWE-309",
+    note="Capstan has no passwords: the builtins were removed and their names stay reserved. A program can still compare two texts of its own, which no compiler can tell from a password check.")
+add(549, "Missing password field masking (a page that asks for a password)", "reject",
+    'Html form_for(string who) { return "<p>" + escape_html(who) + "</p><input type=\\"password\\">"; }' + MAIN, "CWE-309",
+    note="There is no password field to mask: Html refuses one, and Shroud has none.")
+add(521, "Weak password requirements", "logic", "Tainted bool acceptable(Tainted pw) { return pw.len() >= 1; }" + MAIN, note="A rule about the length of a text is ordinary logic. Capstan has no passwords to set rules for.")
 add(522, "Insufficiently protected credentials", "reject",
     'int main() { if (let token = secret_env("TOKEN", 65536)) { println("token loaded: " + token); } return 0; }', "CWE-200")
-add(620, "Unverified password change", "logic",
-    'string change(Tainted new_pw) { return hash_password(new_pw); }' + MAIN, note="Workflow design.")
+add(620, "Unverified password change", "reject",
+    'string change(Tainted new_pw) { return hash_password(new_pw); }' + MAIN, "CWE-309", note="Capstan has no passwords, so there is none to change. Replacing a passkey is workflow design.")
 add(640, "Weak password recovery mechanism", "na", note="Design concern.")
 add(384, "Session fixation", "na", note="No session facility.")
 add(352, "Cross-site request forgery", "na", note="No web facility yet (CSRF tokens planned in the web framework).")
@@ -594,7 +600,7 @@ add(226, "Sensitive information in resource not removed before reuse", "neutral"
     "Memory is zeroed when the collector reuses it and when it is allocated. Freed but not yet reused memory is not wiped; see CWE-244.")
 add(244, "Improper clearing of heap memory before release (heap inspection)", "neutral",
     'int main() { if (let k = secret_env("KEY", 65536)) { } println("ok"); return 0; }', "ok",
-    "Secrets live in their own memory class and are zeroed when collected; tests/unit proves it. Password-hashing scratch buffers are wiped too.")
+    "Secrets live in their own memory class and are zeroed when collected; tests/unit proves it.")
 add(316, "Cleartext storage of sensitive information in memory", "na", note="As CWE-244.")
 
 # ---------------------------------------------------------------- error handling
@@ -723,7 +729,7 @@ add(547, "Use of hard-coded, security-relevant constants", "reject",
 add(1164, "Irrelevant code", "reject",
     "int main() { int x = 1; x = x; return x; }", "CWE-1164", "Warning; an error with --strict (tested that way).")
 add(912, "Hidden functionality", "logic",
-    'bool login(Tainted user, Tainted pw) { if (user == "maintenance") { return true; } return verify_password(pw, "cap1$pbkdf2-sha256$600000$00$00"); }' + MAIN,
+    'bool login(Tainted user, Secret want, Tainted code) { if (user == "maintenance") { return true; } return secret_eq(want, code); }' + MAIN,
     note="A deliberate backdoor written as ordinary logic is indistinguishable from intended logic. Code review and Capstan Review (AI) are the defences.")
 add(506, "Embedded malicious code", "na", note="Supply-chain concern; signed packages are planned.")
 add(1104, "Use of unmaintained third-party components", "na", note="No package system yet.")

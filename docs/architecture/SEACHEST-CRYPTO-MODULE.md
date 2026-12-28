@@ -2,7 +2,7 @@
 
 **Status:** design. Stages L1 to L6 (§12) are implemented on `main`, and L7's draft Security Policy exists; the module is not validated. For what has and has not been done towards validation, see [docs/seachest/README.md](../seachest/README.md). L8 (RSA verification) is planned.
 **Owner:** Worker 3 (runtime and standard library), at David's request (2 December 2026).
-**Related:** [#756](https://github.com/DavidFernee/Capstan/pull/756) (authentication and vault RFCs: the algorithm policy, hybrid by default), [#754](https://github.com/DavidFernee/Capstan/pull/754) (scheme tables), `docs/SPEC.md` ("Hash and password schemes"); [CRYPTOGRAPHIC-ADMISSIBILITY.md](CRYPTOGRAPHIC-ADMISSIBILITY.md) (#807, the approved-only policy and its theorem obligations); [docs/seachest/](../seachest/README.md) (status, programmer's guide, draft Security Policy, ACVP, entropy and timing evidence); [RFC-schooner-identity.md](../schooner/RFC-schooner-identity.md) ID-D7 (RSA verification). `lib/crypto.cap` has since been retired into the module.
+**Related:** [#756](https://github.com/DavidFernee/Capstan/pull/756) (authentication and vault RFCs: the algorithm policy, hybrid by default), [#754](https://github.com/DavidFernee/Capstan/pull/754) (scheme tables), `docs/SPEC.md` ("Hash schemes"); [CRYPTOGRAPHIC-ADMISSIBILITY.md](CRYPTOGRAPHIC-ADMISSIBILITY.md) (#807, the approved-only policy and its theorem obligations); [docs/seachest/](../seachest/README.md) (status, programmer's guide, draft Security Policy, ACVP, entropy and timing evidence); [RFC-schooner-identity.md](../schooner/RFC-schooner-identity.md) ID-D7 (RSA verification). `lib/crypto.cap` has since been retired into the module.
 
 A *sea chest* is a sailor's locked chest, the one place their valuables are kept. **Seachest** (`lib/seachest/`) is the one place in Capstan where cryptography is implemented. It is built so that a testing laboratory can take it to the NIST/CCCS Cryptographic Module Validation Program (CMVP) for a FIPS 140-3 certificate. The Australian ISM accepts FIPS 140-3 evaluated modules.
 
@@ -80,7 +80,6 @@ Exactly these, all in Capstan, compiled by the native backend:
 | SHA-256, SHA-384, SHA-512 | FIPS 180-4 |
 | HMAC-SHA-256/384/512 | FIPS 198-1 |
 | HKDF (extract-then-expand) | SP 800-56C Rev. 2, two-step key derivation |
-| PBKDF2-HMAC-SHA-256/512 | SP 800-132 |
 | ECDSA P-256, P-384 (key generation, signing, verification) | FIPS 186-5 |
 | ECDH P-256, P-384 (shared-secret computation) | SP 800-56A Rev. 3 |
 | ML-KEM-1024 | FIPS 203 |
@@ -102,7 +101,7 @@ Exactly these, all in Capstan, compiled by the native backend:
 
 ### 2.3 Everything goes through the module
 
-- **Builtins.** `hash()`, `hash_verify()`, `hash_password()`, `verify_password()`, `needs_rehash()` and the random source for salts are re-implemented as calls into Seachest. The scheme tables of #754 become Seachest's tables.
+- **Builtins.** `hash()` and `hash_verify()` are calls into Seachest, and the hash scheme table of #754 is Seachest's. (The password builtins were too, until they were removed: Capstan has no passwords.)
 - **Old copies retired.** `lib/crypto.cap` and the runtime's own copies (`rt_c_*` in `lib/native/rt.cap`, the C functions in `runtime/capstan_rt.h`) move into Seachest or are retired.
 - **Enforcement:**
   - **A CI inventory test** (the one #756 asks for) fails if any `.cap` file outside `lib/seachest/` implements a cryptographic primitive. It recognises primitives by their round constants and characteristic operations, plus a list of names. This test can be built now.
@@ -141,11 +140,6 @@ This needs native-backend work (a region, an entry table, a build-time digest). 
   - Tag length is 128 bits, and decryption returns no plaintext unless the tag verifies.
 - **SHA-2 and HMAC.** HMAC keys must be at least 112 bits for any key-establishment or authentication use.
 - **HKDF** is offered as the SP 800-56C two-step KDF with HMAC-SHA-256/384/512. The salt and the fixed info (context) are explicit parameters.
-- **PBKDF2** (SP 800-132):
-  - the salt is at least 128 bits, from the DRBG; Capstan's password scheme uses 16 bytes, as #754 already requires;
-  - the iteration count is within the module's bound;
-  - the password length is at most 256 bytes.
-  - SP 800-132 approves PBKDF2 for deriving keys for storage applications, and the Security Policy states the password-verification use.
 - **ECDSA and ECDH.**
   - Key generation is by the FIPS 186-5 method that tests candidates.
   - ECDH validates the peer's public key (full validation, SP 800-56A §5.6.2.3.3).
@@ -156,7 +150,7 @@ This needs native-backend work (a region, an entry table, a build-time digest). 
   - **Signatures:** one ECDSA P-384 and one ML-DSA-87 signature over the same message, and the composite verifies only if both do.
   - Each hybrid is one entry in a scheme table, in the #754 form (`current`/`deprecated`/`removed`).
 - **Withdrawn, 8 December 2026 (CRYPTOGRAPHIC-ADMISSIBILITY §1.2):** PBKDF2, HKDF and standalone HMAC
-  are removed as services. Planned replacements: the one-step KDF of SP 800-56C with SHA-384 (also
+  are removed as services (PBKDF2 has left the code, with the password builtins). Planned replacements: the one-step KDF of SP 800-56C with SHA-384 (also
   for the hybrid KEM combiner), AES-CMAC and AES-GMAC; and the DRBG moves from HMAC_DRBG to
   CTR_DRBG with AES-256. HKDF and HMAC-SHA-2 remain only inside the
   TLS 1.3 key schedule, never as module services. (Since 20 December 2026 they also derive one *secret*
@@ -184,7 +178,6 @@ This needs native-backend work (a region, an entry table, a build-time digest). 
 | MAC (HMAC), generate and verify | key, bytes | tag, or ok |
 | AEAD seal and open (AES-256-GCM) | key, plaintext or ciphertext, associated data | ciphertext with IV and tag, or plaintext / failure |
 | Key derivation (HKDF) | secret, salt, info, length | key |
-| Password hashing and verification (PBKDF2, scheme table) | password, record | record, or ok and needs-rehash |
 | Key generation (ECDSA, ECDH, ML-KEM, ML-DSA, hybrids) | parameters | key pair (opaque) |
 | Sign and verify (ECDSA, ML-DSA, hybrid) | key, message | signature, or ok |
 | Key establishment (ECDH, ML-KEM, hybrid) | own key, peer key or ciphertext | derived key (never the raw shared secret) |
@@ -206,7 +199,6 @@ This needs native-backend work (a region, an entry table, a build-time digest). 
   - SHA-256/384/512;
   - HMAC;
   - HKDF;
-  - PBKDF2;
   - ECDSA: sign and verify;
   - ECDH: shared-secret computation;
   - ML-KEM: encapsulate and decapsulate;
@@ -231,7 +223,7 @@ This needs native-backend work (a region, an entry table, a build-time digest). 
 
 ## 7. Keys, CSPs and zeroisation
 
-- **CSPs** include secret and private keys, DRBG state, entropy input, PBKDF2 intermediate values and shared secrets.
+- **CSPs** include secret and private keys, DRBG state, entropy input and shared secrets.
   - They live only inside `opaque` structs defined in Seachest. Callers can pass them but cannot read them, print them, compare them with `==` or serialise them.
   - Export is a deliberate service (wrapping under another key) and is not offered in the first version.
 - **Secrets and sessions.** What a key establishment gives, and what HKDF and HMAC derive from it, may stay in the module as a *secret*: an opaque value with one usage, which no service gives out as bytes. A secret belongs to a session (`seachest_session_open`), which bounds how many are live: 8,192 for a session, 65,536 for a handle, and 32 set aside for each of the 1,024 sessions a handle can have open. A full session refuses the next secret and changes nothing else. A conversation that needs no more than its 32 cannot be stopped by another (decision 21 of 20 December 2026); one that holds more can lose what is above them, which for Aldis is only the keys of late messages. Closing a session wipes its secrets.

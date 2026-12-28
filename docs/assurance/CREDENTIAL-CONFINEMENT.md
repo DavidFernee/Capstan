@@ -1,5 +1,8 @@
 # Credential confinement and CWE-916 — proposed normative contract
 
+> **Withdrawn, 28 December 2026.** Capstan has no passwords, so there is no password to confine and no
+> `PasswordHash` to store. Kept as a record.
+
 Status: candidate; not implemented or proved. Tracks #232. The supported credential profile mediates credential acquisition and verifier storage. Arbitrary public bytes cannot be classified by human intent.
 
 ## Typing and effects

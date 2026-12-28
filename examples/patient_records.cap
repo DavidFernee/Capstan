@@ -60,11 +60,12 @@ int main() {
 
     search(taint("'; DROP TABLE records; --"));
 
-    // Passwords: stored with an algorithm tag so future versions can upgrade them.
-    string stored = hash_password(taint("correct horse battery staple"));
-    println("password ok: " + bool_str(verify_password(taint("correct horse battery staple"), stored)));
-    println("wrong password ok: " + bool_str(verify_password(taint("guess"), stored)));
-    println("needs rehash: " + bool_str(needs_rehash(stored)));
+    // The record's integrity: a tag made when it is stored shows later whether it was changed.
+    // (It is no password check: Capstan has no passwords. People sign in with a passkey or a
+    // security key, which Shackle, lib/shackle, checks.)
+    string tag = hash(rec.notes);
+    println("record unchanged: " + bool_str(hash_verify(rec.notes, tag)));
+    println("changed record accepted: " + bool_str(hash_verify("BP 180/80, no review", tag)));
     return 0;
 }
 

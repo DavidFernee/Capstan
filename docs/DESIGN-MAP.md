@@ -300,7 +300,7 @@ operating system underneath remains outside Capstan.
 5. **Friction only where risk is.** Mandatory tests apply to policies and other
    security-critical code, not to everything.
 6. **Agility without code changes.** Security primitives are abstract (`hash`,
-   `hash_password`), their outputs are self-describing, and upgrading the language
+   `seachest_sign`), their outputs are self-describing, and upgrading the language
    version upgrades the algorithms.
 7. **Dogfooding.** The compiler is written in Capstan and must pass `--strict`.
 8. **Honest claims.** The coverage document states what is not prevented.
@@ -1154,7 +1154,7 @@ classes are costly and assurance must be demonstrated. Work needed for that audi
   ACSC, recommend that organisations move to memory-safe languages. Capstan should
   publish a short statement mapping its guarantees to that guidance
   ([assurance/MEMORY-SAFETY.md](assurance/MEMORY-SAFETY.md)).
-- **Approved cryptography.** Align the defaults behind `hash()`, `hash_password()` and
+- **Approved cryptography.** Align the defaults behind `hash()` and
   the future `seal()` with ASD's approved cryptographic algorithms and NSA's
   CNSA 2.0 suite (for example SHA-384 and AES-256 for higher classifications).
   Algorithm tagging makes that a version change, not a code change.

@@ -2222,17 +2222,18 @@ if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
      grep -q 'error\[CWE-121\]: this function needs 8193 words' "$tmp/frame_big.err"; then
     ok "a frame of 8192 words runs natively; 8193 is refused at compile time (CWE-121), no executable"
   else bad "native frame bound" "$(head -2 "$tmp/frame_big.err")"; fi
-  # Secrets and the crypto builtins: hashes identical, records made by either build verify
-  # in the other, and both agree on malformed records.
+  # The hash builtins: hashes identical, and a record made by either build verifies in the other
+  # (malformed records: tests/crypto/builtins_reference.py).
   if native_pair cry "$ROOT/lib/std/text.cap" "$ROOT/tests/native/crypto.cap"; then
     (head -c 2000 /dev/urandom; cat "$ROOT/compiler/lexer.cap") >"$tmp/cry.in"
     cfail=0
     native_same cry -- hash "$tmp/cry.in" || { bad "native hash" "differs from the C build"; cfail=1; }
-    native_same cry -- records || { bad "native password records" "parsing differs from the C build"; cfail=1; }
-    nrec="$("$tmp/cry.n" make "correct horse")"; crec="$("$tmp/cry.c" make "correct horse")"
-    [[ "$("$tmp/cry.c" verify "correct horse" "$nrec")" == "true false" && "$("$tmp/cry.c" verify "Correct horse" "$nrec")" == "false false" ]] || { bad "native hash_password" "C build does not verify the native record"; cfail=1; }
-    [[ "$("$tmp/cry.n" verify "correct horse" "$crec")" == "true false" ]] || { bad "native verify_password" "native build does not verify the C record"; cfail=1; }
-    (( cfail )) || ok "crypto: hashes identical; password records made by each build verify in the other; malformed records agree"
+    # crypto.cap prints each line's record before its verdicts: one made by each build, checked by the other.
+    printf 'correct horse' >"$tmp/cry.one"
+    nrec="$("${LAUNCH[@]}" "$tmp/cry.n" hash "$tmp/cry.one")"; crec="$("${LAUNCH[@]}" "$tmp/cry.c" hash "$tmp/cry.one")"; nrec="${nrec%% *}"; crec="${crec%% *}"
+    [[ "$("$tmp/cry.c" verify "correct horse" "$nrec")" == "true" && "$("$tmp/cry.c" verify "Correct horse" "$nrec")" == "false" ]] || { bad "native hash" "C build does not verify the native record"; cfail=1; }
+    [[ "$("$tmp/cry.n" verify "correct horse" "$crec")" == "true" && "$("$tmp/cry.n" verify "Correct horse" "$crec")" == "false" ]] || { bad "native hash_verify" "native build does not verify the C record"; cfail=1; }
+    (( cfail )) || ok "crypto: hashes identical; records made by each build verify in the other"
   else bad "native crypto" "build failed"; fi
   # Milestone N1: the compiler's own lexer, compiled natively, on every source file.
   if native_pair lex "$ROOT/tests/native/lexdump.cap" "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap"; then
@@ -2641,12 +2642,11 @@ if out="$($PY "$ROOT/tests/unit/import_graph_budget.py" "$C" 2>&1)"; then ok "$o
 if out="$($PY "$ROOT/tests/unit/stage0_import_graph_budget.py" "$ROOT/bootstrap/capstan0.py" 2>&1)"; then ok "$out"; else bad "bootstrap: stage-0 import graph budgets" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/seachest_membership.py" "$ROOT" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "Seachest membership is the pinned identity, not the path" "$out"; fi
 
-section "crypto: the hash and password builtins, compiled to Seachest"
-# Hash and password scheme tables: identical in the three runtimes, no entry below the
-# floor; a simulated upgrade (new scheme first, old one kept, then retired) and records
-# forged at costs not in the table, in the C build and, on Linux x86-64, the native one.
+section "crypto: the hash builtins, compiled to Seachest"
+# The hash scheme table: identical in Seachest and stage 0, with no password scheme; removed,
+# unknown and malformed tables, in the C build and, on Linux x86-64, the native one.
 PWN=""; [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]] && PWN="--native"
-if out="$($PY "$ROOT/tests/crypto/password_schemes.py" "$ROOT" "$CT" "$CC" "$tmp/pwschemes" $PWN 2>&1)"; then ok "$out"; else bad "password schemes" "$out"; fi
+if out="$($PY "$ROOT/tests/crypto/hash_schemes.py" "$ROOT" "$CT" "$CC" "$tmp/hashschemes" $PWN 2>&1)"; then ok "$out"; else bad "hash schemes" "$out"; fi
 if out="$($PY "$ROOT/tests/crypto/builtins_reference.py" "$C" "$CC" "$tmp/builtinsref" $PWN 2>&1)"; then ok "$out"; else bad "builtins against hashlib" "$out"; fi
 
 fi  # shard rest

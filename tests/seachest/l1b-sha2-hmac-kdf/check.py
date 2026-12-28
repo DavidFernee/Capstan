@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage L1b: SHA-384, SHA-512, HMAC, HKDF, PBKDF2 and the constant-time comparison
+"""Stage L1b: SHA-384, SHA-512, HMAC, HKDF and the constant-time comparison
 agree with NIST's ACVP vectors, the RFC vectors and Python's hashlib/hmac.
 
     check.py CAPSTANC CC [CFLAGS...]
@@ -13,8 +13,7 @@ in vectors/ (made by gen_vectors.py; there is no network in CI):
   Monte Carlo tests in full (SHA2-384 standard, SHA2-512 alternate);
 - hmac.json: RFC 4231 and ACVP HMAC-SHA2-256/384/512 (a third of each group);
 - hkdf.json: RFC 5869 and ACVP KDA-HKDF-Sp800-56Cr2 (SHA2-256/384/512, AFT and VAL;
-  a VAL case marked as failing must give a different result);
-- pbkdf2.json: RFC 7914 and generated PBKDF2-HMAC-SHA-256/512 cases.
+  a VAL case marked as failing must give a different result).
 
 Then inputs from a seeded generator are checked against hashlib and hmac, and
 parameters outside each function's bounds must be refused (an empty result, "-").
@@ -73,10 +72,6 @@ def plan_vectors(p):
             p.add(f"{src} HKDF-SHA2-{alg}", cmd, okm)
         else:
             p.add(f"{src} HKDF-SHA2-{alg} VAL (must differ)", cmd, ("!=", okm))
-    for alg, label, pw, salt, it, n, dk in load("pbkdf2.json")["cases"]:
-        src = "RFC 7914" if label.startswith("rfc") else "generated"
-        op = "pbkdf2any" if len(salt) < 32 else "pbkdf2"
-        p.add(f"{src} PBKDF2-HMAC-SHA2-{alg}", f"{op} {alg} {pw or '-'} {salt or '-'} {it} {n}", dk)
 
 
 def plan_generated(p):
@@ -113,23 +108,6 @@ def plan_generated(p):
     for alg in (224, 0, 1):
         p.add("unsupported algorithm refused", f"hmac {alg} 00 00 32", "-")
         p.add("unsupported algorithm refused", f"hkdf {alg} - 00 - 16", "-")
-        p.add("unsupported algorithm refused", f"pbkdf2 {alg} 00 {h(bytes(16))} 1 16", "-")
-    p.add("unsupported algorithm refused", f"pbkdf2 384 00 {h(bytes(16))} 1 16", "-")
-    pw, salt = b"correct horse", bytes(range(16))
-    p.add("PBKDF2 at the work bound (600,000 x 1 block)", f"pbkdf2 256 {h(pw)} {h(salt)} 600000 32",
-          hashlib.pbkdf2_hmac("sha256", pw, salt, 600000, 32).hex())
-    for cmd in (f"pbkdf2 256 {h(pw)} {h(salt[:15])} 1 32",          # salt under 128 bits
-                f"pbkdf2 256 {h(pw)} {h(rb(1025))} 1 32",           # salt over 1024 bytes
-                f"pbkdf2any 256 {h(pw)} {h(rb(1025))} 1 32",
-                f"pbkdf2 256 {h(rb(257))} {h(salt)} 1 32",          # password over 256 bytes
-                f"pbkdf2 512 {h(pw)} {h(salt)} 1 0",                 # empty key
-                f"pbkdf2 512 {h(pw)} {h(salt)} 1 1025",              # key over 1024 bytes
-                f"pbkdf2 256 {h(pw)} {h(salt)} 0 32",                # no iterations
-                f"pbkdf2 256 {h(pw)} {h(salt)} 600001 32",           # work over 600,000
-                f"pbkdf2 256 {h(pw)} {h(salt)} 300001 64",           # 2 blocks x 300,001
-                f"pbkdf2 512 {h(pw)} {h(salt)} 37501 1024"):        # 16 blocks x 37,501
-        p.add("PBKDF2 refuses an out-of-range parameter", cmd, "-")
-    p.add("PBKDF2 at the edge of every bound", f"pbkdf2 512 {h(rb(256))} {h(rb(1024))} 1 1024", None)
     for a, b, eq in ((b"", b"", True), (b"\x01", b"\x01", True), (rb(64), None, True),
                      (b"abc", b"abd", False), (b"abc", b"bbc", False), (b"abc", b"ab", False),
                      (b"", b"\x00", False), (b"\x80", b"\x00", False), (b"\x00" * 31 + b"\x01", bytes(32), False)):
@@ -151,11 +129,6 @@ def main():
     p = Plan()
     plan_vectors(p)
     plan_generated(p)
-    # The edge-of-bounds PBKDF2 case: compute its answer here (it is slow-ish in Python too).
-    for i, (kind, want) in enumerate(p.want):
-        if want == [None]:
-            f = p.cmds[i].split()
-            p.want[i] = (kind, [hashlib.pbkdf2_hmac("sha512", bytes.fromhex(f[2]), bytes.fromhex(f[3]), int(f[4]), int(f[5])).hex()])
     srcs = [os.path.join(LIB, n) for n in ("kdf.cap", "ct.cap")] + [os.path.join(HERE, "l1b.cap")]
     with tempfile.TemporaryDirectory() as d:
         c, exe = os.path.join(d, "l1b.c"), os.path.join(d, "l1b")
@@ -187,7 +160,7 @@ def main():
         return 1
     for kind in sorted(p.tally):
         print(f"  {p.tally[kind]:5d}  {kind}")
-    print(f"seachest L1b: {len(p.cmds)} cases pass (SHA-384/512, HMAC, HKDF, PBKDF2, constant-time compare), "
+    print(f"seachest L1b: {len(p.cmds)} cases pass (SHA-384/512, HMAC, HKDF, constant-time compare), "
           "including ACVP and RFC vectors and every refused parameter")
     return 0
 
