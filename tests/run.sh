@@ -2921,7 +2921,7 @@ if "$C" build --strict -o "$tmp/phone_forged.c" "${SCHOONER_PHONE[@]}" "$ROOT/te
 elif grep -q 'CAP-PRIVATE.*PhoneSignedIn may be constructed only within its defining module' "$tmp/log"; then
   ok "schooner phone sign-in: a program cannot make its own proof of sign-in (does not compile)"
 else bad "schooner phone sign-in" "$(tail -5 "$tmp/log")"; fi
-SCHOONER_APPROVER=("${SCHOONER_PHONE[@]}" "$ROOT/lib/schooner/approver.cap")
+SCHOONER_APPROVER=("${SCHOONER_PHONE[@]}" "$ROOT/lib/schooner/scan_code.cap" "$ROOT/lib/schooner/approver.cap")
 if "$C" test --strict -o "$tmp/approver.c" "${SCHOONER_APPROVER[@]}" "$ROOT/tests/schooner/approver_test.cap" >"$tmp/log" 2>&1 \
    && "$CC" $WFLAGS "$tmp/approver.c" -o "$tmp/approver" >>"$tmp/log" 2>&1 && "$tmp/approver" >>"$tmp/log" 2>&1; then
   ok "schooner approver: an administrator's phone opens the one site shown, once; a taken-over desktop gets no approval"
@@ -2934,6 +2934,14 @@ if "$C" build --strict -o "$tmp/approver_forged.c" "${SCHOONER_APPROVER[@]}" "$R
 elif grep -q 'CAP-PRIVATE.*ApproverGrant may be constructed only within its defining module' "$tmp/log"; then
   ok "schooner approver: a program cannot make its own approval (does not compile)"
 else bad "schooner approver" "$(tail -5 "$tmp/log")"; fi
+if "$C" test --strict -o "$tmp/scan.c" "$ROOT/lib/schooner/scan_code.cap" "$ROOT/tests/schooner/scan_code_test.cap" >"$tmp/log" 2>&1 \
+   && "$CC" $PSAN "$tmp/scan.c" -o "$tmp/scan" >>"$tmp/log" 2>&1 && "$tmp/scan" >>"$tmp/log" 2>&1; then
+  ok "schooner approver: the code for a phone's camera is the one that two other encoders make"
+else bad "schooner approver (code for a camera)" "$(tail -5 "$tmp/log")"; fi
+if "$C" build --strict -o "$tmp/seen.c" "$ROOT"/lib/shroud/{geom,color,ttf,path,raster,png}.cap "$ROOT"/lib/schooner/{scan_code,approver_screen}.cap "$ROOT/tests/schooner/approver_screen_test.cap" >"$tmp/log" 2>&1 \
+   && "$CC" $WFLAGS "$tmp/seen.c" -o "$tmp/seen" >>"$tmp/log" 2>&1 && (cd "$ROOT" && "$tmp/seen") >>"$tmp/log" 2>&1; then
+  ok "schooner approver: its picture has the whole code and the whole name of the site, and its buttons are where they are drawn"
+else bad "schooner approver (picture)" "$(tail -5 "$tmp/log")"; fi
 if out="$($PY "$ROOT/tests/schooner/phone_model.py" 2>&1)"; then ok "schooner phone sign-in, attack search on a model: $out"; else bad "schooner phone sign-in (attack search)" "$out"; fi
 
 section "net: the proof that nothing sent to a machine can make lib/net fail"

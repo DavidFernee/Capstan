@@ -1,0 +1,163 @@
+// Schooner: the code that the approver shows for a phone's camera to read, a QR code
+// (ISO/IEC 18004). What it holds is PhoneOfferResult's `code` (lib/schooner/phone.cap).
+//
+// That is always 113 bytes, so there is one size and nothing to choose: version 7, 45 modules a side,
+// error correction M, one segment of bytes, mask 0. The standard has the encoder try all eight masks
+// and keep the one that is easiest to read. Every reader takes any of them, and what is shown here is
+// digests and random numbers, which leave no large plain areas, so this file always uses the same one.
+//
+// The code holds a one-time secret. No branch and no place in a list depends on its bytes here.
+
+export const int SCAN_BYTES = 113;
+export const int SCAN_SIDE = 45;
+export const int SCAN_QUIET = 4;        // how many modules round it must stay light
+
+const int SC_BLOCKS = 4;
+const int SC_DATA = 31;                 // codewords of a block
+const int SC_CHECK = 18;                // and those that correct errors
+const int SC_FORMAT = 0x5412;           // correction M and mask 0, with their own correction
+const int SC_VERSION = 0x07C94;         // version 7, likewise
+
+// The product in the field of 256 elements that the standard uses.
+Tainted int sc_times(Tainted int a, Tainted int b) {
+    Tainted int product = 0;
+    Tainted int power = a;
+    for (int i = 0; i < 8; i += 1) {
+        product = product ^ (power * ((b >> i) & 1));
+        power = (power << 1) ^ (0x11D * ((power >> 7) & 1));
+    }
+    return product;
+}
+
+// The polynomial whose roots are the first SC_CHECK powers of 2, without its leading 1, highest first.
+List<Tainted int> sc_generator() {
+    List<Tainted int> g = new List<Tainted int>(SC_CHECK, 0);
+    g[SC_CHECK - 1] = 1;
+    Tainted int root = 1;
+    for (int i = 0; i < SC_CHECK; i += 1) {
+        for (int j = 0; j < SC_CHECK; j += 1) {
+            g[j] = sc_times(g[j], root);
+            if (j + 1 < SC_CHECK) { g[j] = g[j] ^ g[j + 1]; }
+        }
+        root = sc_times(root, 2);
+    }
+    return g;
+}
+
+List<Tainted int> sc_check(List<Tainted int> data, int from, List<Tainted int> generator) {
+    List<Tainted int> left = new List<Tainted int>(SC_CHECK, 0);
+    for (int i = 0; i < SC_DATA; i += 1) {
+        Tainted int lead = data[from + i] ^ left[0];
+        for (int j = 0; j < SC_CHECK; j += 1) {
+            Tainted int next = 0;
+            if (j + 1 < SC_CHECK) { next = left[j + 1]; }
+            left[j] = next ^ sc_times(generator[j], lead);
+        }
+    }
+    return left;
+}
+
+// Everything in the order in which it is drawn.
+List<Tainted int> sc_codewords(List<Tainted int> bytes) {
+    // 4 bits say that bytes follow, 8 how many, and 4 zeros end them, so each byte lies across two.
+    List<Tainted int> data = new List<Tainted int>();
+    data.push(0x40 | (SCAN_BYTES >> 4));
+    Tainted int before = SCAN_BYTES;
+    for (int i = 0; i < SCAN_BYTES; i += 1) {
+        data.push(((before & 15) << 4) | (bytes[i] >> 4));
+        before = bytes[i];
+    }
+    data.push((before & 15) << 4);
+    int pad = 0xEC;
+    while (data.len() < SC_BLOCKS * SC_DATA) {
+        data.push(pad);
+        pad = 0xEC ^ 0x11 ^ pad;
+    }
+    List<Tainted int> generator = sc_generator();
+    List<List<Tainted int>> checks = new List<List<Tainted int>>();
+    for (int b = 0; b < SC_BLOCKS; b += 1) { checks.push(sc_check(data, b * SC_DATA, generator)); }
+    List<Tainted int> out = new List<Tainted int>();
+    for (int i = 0; i < SC_DATA; i += 1) {
+        for (int b = 0; b < SC_BLOCKS; b += 1) { out.push(data[b * SC_DATA + i]); }
+    }
+    for (int i = 0; i < SC_CHECK; i += 1) {
+        for (int b = 0; b < SC_BLOCKS; b += 1) { out.push(checks[b][i]); }
+    }
+    return out;
+}
+
+int sc_far(int a, int b) {
+    int across = a;
+    if (a < 0) { across = -a; }
+    int down = b;
+    if (b < 0) { down = -b; }
+    if (across > down) { return across; }
+    return down;
+}
+
+// The patterns by which a camera finds the code: 1 dark, 0 light, and -1 where the data goes.
+int sc_pattern(int x, int y) {
+    int end = SCAN_SIDE - 1;
+    // Three corners, each with a light edge.
+    int corner = sc_far(x - 3, y - 3);
+    int right = sc_far(x - (end - 3), y - 3);
+    int below = sc_far(x - 3, y - (end - 3));
+    if (right < corner) { corner = right; }
+    if (below < corner) { corner = below; }
+    if (corner <= 4) {
+        if (corner == 2 || corner == 4) { return 0; }
+        return 1;
+    }
+    // What correction and mask it has, twice, and the one module that is always dark.
+    if (x == 8 && y == end - 7) { return 1; }
+    int bit = -1;
+    if (x == 8 && y < 6) { bit = y; }
+    if (x == 8 && (y == 7 || y == 8)) { bit = y - 1; }
+    if (y == 8 && x == 7) { bit = 8; }
+    if (y == 8 && x < 6) { bit = 14 - x; }
+    if (y == 8 && x > end - 8) { bit = end - x; }
+    if (x == 8 && y > end - 7) { bit = y - (end - 14); }
+    if (bit >= 0) { return (SC_FORMAT >> bit) & 1; }
+    // Which version it is, twice.
+    if (x < 6 && y >= end - 10 && y <= end - 8) { return (SC_VERSION >> (3 * x + y - (end - 10))) & 1; }
+    if (y < 6 && x >= end - 10 && x <= end - 8) { return (SC_VERSION >> (3 * y + x - (end - 10))) & 1; }
+    // Small squares at 6, 22 and 38, but for the corners.
+    int nearest_x = 6 + 16 * ((x + 2) / 16);
+    int nearest_y = 6 + 16 * ((y + 2) / 16);
+    bool in_corner = (nearest_x == 6 && nearest_y != 22) || (nearest_y == 6 && nearest_x != 22);
+    int small = sc_far(x - nearest_x, y - nearest_y);
+    if (small <= 2 && !in_corner) { return 1 - small % 2; }
+    if (x == 6 || y == 6) { return 1 - (x + y) % 2; }
+    return -1;
+}
+
+// The code as SCAN_SIDE rows of SCAN_SIDE modules, 1 for dark, or none unless `bytes` is SCAN_BYTES bytes.
+export List<Tainted int>? scan_code(List<Tainted int> bytes) {
+    if (bytes.len() != SCAN_BYTES) { return none; }
+    for (int i = 0; i < bytes.len(); i += 1) {
+        if (bytes[i] < 0 || bytes[i] > 255) { return none; }
+    }
+    List<Tainted int> words = sc_codewords(bytes);
+    List<Tainted int> out = new List<Tainted int>();
+    for (int i = 0; i < SCAN_SIDE * SCAN_SIDE; i += 1) { out.push(sc_pattern(i % SCAN_SIDE, i / SCAN_SIDE)); }
+    // Two columns at a time from the right, up and then down, past the column of the timing pattern.
+    int next = 0;
+    bool up = true;
+    for (int right = SCAN_SIDE - 1; right > 0; right -= 2) {
+        if (right == 6) { right = 5; }
+        for (int i = 0; i < SCAN_SIDE; i += 1) {
+            int y = i;
+            if (up) { y = SCAN_SIDE - 1 - i; }
+            for (int side = 0; side < 2; side += 1) {
+                int x = right - side;
+                if (sc_pattern(x, y) >= 0) { continue; }
+                Tainted int bit = 0;
+                if (next / 8 < words.len()) { bit = (words[next / 8] >> (7 - next % 8)) & 1; }
+                out[y * SCAN_SIDE + x] = bit ^ (1 - (x + y) % 2);
+                next += 1;
+            }
+        }
+        up = !up;
+    }
+    return out;
+}

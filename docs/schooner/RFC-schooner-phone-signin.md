@@ -447,7 +447,7 @@ missing piece makes the plan refuse to start, and that an approval is refused wh
 | Its own screen and input, and the door for approvals | the kernel (`kernel/helm/attention.cap`, `RFC-schooner-robot.md` §9.5) | tested on emulated boards |
 | The network program's side | `kernel/network_stack.cap` | tested with an approver of its own (`tests/helm/internet.py`), not yet in one image with this one |
 | The approver as a program | `kernel/approver.cap`, and `kernel/helm/consent.cap` for the desktop | runs on the emulated ARM board (`tests/helm/approve.py`). **The person and both phones there are simulated,** the phones inside the approver's own memory, and the network program is a stand-in |
-| Its picture, with the code to scan | nowhere | next |
+| Its picture, with the code to scan | `lib/schooner/approver_screen.cap`, `lib/schooner/scan_code.cap` | drawn and tested on an ordinary computer; not yet on the emulated board's screen, nor read by a real phone's camera |
 | Finger and face readers, security keys, radio | nowhere | need drivers |
 | Making or removing an administrator, settings | nowhere | each needs its own request type |
 

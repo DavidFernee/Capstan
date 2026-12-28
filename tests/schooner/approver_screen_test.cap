@@ -1,0 +1,147 @@
+// What the approver draws (lib/schooner/approver_screen.cap). Run from the repository's root, where its fonts are.
+// With "write" as its first argument it also writes the pictures to the current directory, to be looked at.
+
+void wrong(string why) {
+    println("FAIL " + why);
+    exit(1);
+}
+
+Tainted font_file(Tainted? found) {
+    if (let data = found) { return data; }
+    wrong("no font");
+    return taint("");
+}
+
+List<Tainted int> code_of(int first) {
+    List<Tainted int> code = new List<Tainted int>();
+    for (int i = 0; i < SCAN_BYTES; i += 1) { code.push((i * 73 + first) % 256); }
+    return code;
+}
+
+// Whether the code is in the picture: whole, black on white, with its light edge. It is looked for as a camera would, by where the
+// dark begins below the site's title, and then module by module.
+bool shows_code(ApproverScreen s, int w, int h, List<Tainted int> code) {
+    if (let modules = scan_code(code)) {
+        for (int y = h / 5; y < h / 2; y += 1) {
+            for (int x = w / 10; x < w / 2; x += 1) {
+                if (approver_pixel(s, x, y) != 0) { continue; }
+                int each = 0;                                   // the top of the corner is 7 dark modules
+                while (x + each < w && approver_pixel(s, x + each, y) == 0) { each += 1; }
+                if (each % 7 != 0) { return false; }
+                each = each / 7;
+                for (int v = -SCAN_QUIET; v < SCAN_SIDE + SCAN_QUIET; v += 1) {
+                    for (int u = -SCAN_QUIET; u < SCAN_SIDE + SCAN_QUIET; u += 1) {
+                        Tainted int want = 0xFFFFFF;
+                        if (u >= 0 && v >= 0 && u < SCAN_SIDE && v < SCAN_SIDE) { want = 0xFFFFFF * (1 - modules[v * SCAN_SIDE + u]); }
+                        if (approver_pixel(s, x + u * each, y + v * each) != want) { return false; }
+                        if (approver_pixel(s, x + u * each + each - 1, y + v * each + each - 1) != want) { return false; }
+                    }
+                }
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+List<Tainted int> picture(ApproverScreen s, int w, int h) {
+    List<Tainted int> all = new List<Tainted int>();
+    for (int i = 0; i < w * h; i += 1) { all.push(approver_pixel(s, i % w, i / w)); }
+    return all;
+}
+
+int differ(List<Tainted int> a, List<Tainted int> b) {
+    int n = 0;
+    for (int i = 0; i < a.len(); i += 1) {
+        if (a[i] != b[i]) { n += 1; }
+    }
+    return n;
+}
+
+void save(ApproverScreen s, Directory d, bool write, string name) {
+    if (!write) { return; }
+    Pixmap pm = new_pixmap(1280, 800);
+    for (int i = 0; i < 1280 * 800; i += 1) { pm.px[i] = 0xFF000000 | approver_pixel(s, i % 1280, i / 1280); }
+    if (let p = validate_name(name)) {
+        if (png_write(d, p, pm)) { return; }
+    }
+    wrong("a picture was not written");
+}
+
+string repeated(string part, int times) {
+    string all = "";
+    for (int i = 0; i < times; i += 1) { all += part; }
+    return all;
+}
+
+// Where a button answers must be where it is drawn, and nowhere else.
+void buttons(ApproverScreen s, int w, int h, bool checking) {
+    int phone = 0;
+    int dont = 0;
+    int bare = 0;                       // places on the white of the card: only those round the corners
+    for (int y = 0; y < h; y += 4) {
+        for (int x = 0; x < w; x += 4) {
+            int which = approver_button_at(s, checking, x, y);
+            if (which == APPROVER_NOTHING) { continue; }
+            if (which == APPROVER_USE_PHONE) { phone += 1; } else { dont += 1; }
+            if (approver_pixel(s, x, y) == 0xFFFFFF) { bare += 1; }
+        }
+    }
+    if (bare * 50 > phone + dont) { wrong("a button answers where none is drawn"); }
+    if (dont == 0 || (phone == 0) != checking) { wrong("a button is missing, or there is one too many"); }
+    List<Tainted int> far = new List<Tainted int>(3, -1);
+    far[1] = -9223372036854775807;
+    far[2] = 9223372036854775807;
+    for (int i = 0; i < far.len(); i += 1) {
+        if (approver_button_at(s, checking, far[i], far[i]) != APPROVER_NOTHING) { wrong("a button beyond the screen"); }
+    }
+}
+
+int main() {
+    List<Tainted> said = args(1, 16, 16);
+    bool write = false;
+    if (said.len() == 1 && said[0] == "write") { write = true; }
+    if (let d = host_start_directory("read,write,create")) {
+        Tainted plain = font_file(dir_read(d, "lib/shroud/fonts/DejaVuSans-Latin.ttf", 16777216));
+        Tainted bold = font_file(dir_read(d, "lib/shroud/fonts/DejaVuSans-Bold-Latin.ttf", 16777216));
+        if (let _s = approver_screen(800, 600, plain, bold)) { wrong("a screen too small to read was taken"); }
+        if (let _s = approver_screen(1280, 800, plain, taint("no font"))) { wrong("a bad font was taken"); }
+        string site = "timber-frames.example";
+        // As long as a name may be, but for its last part: they differ in nothing else, and that must be seen.
+        string long = repeated(repeated("m", 62) + ".", 3) + repeated("m", 55) + ".";
+        List<int> sizes = new List<int>();
+        sizes.push(1280);
+        sizes.push(800);
+        sizes.push(1920);
+        sizes.push(1080);
+        for (int i = 0; i < sizes.len(); i += 2) {
+            int w = sizes[i];
+            int h = sizes[i + 1];
+            if (let s = approver_screen(w, h, plain, bold)) {
+                bool pictures = write && i == 0;
+                approver_draw_question(s, site, "");
+                save(s, d, pictures, "approver-question.png");
+                buttons(s, w, h, false);
+                if (!approver_draw_code(s, site, code_of(11))) { wrong("no code"); }
+                save(s, d, pictures, "approver-code.png");
+                buttons(s, w, h, true);
+                if (!shows_code(s, w, h, code_of(11))) { wrong("the code in the picture is not the one asked for"); }
+                if (shows_code(s, w, h, code_of(12))) { wrong("another code passes for it"); }
+                approver_draw_question(s, long + "mmmmm", long + "mmmmm");
+                save(s, d, pictures, "approver-long.png");
+                buttons(s, w, h, false);
+                List<Tainted int> one = picture(s, w, h);
+                approver_draw_question(s, long + "mmmmw", long + "mmmmm");
+                if (differ(one, picture(s, w, h)) == 0) { wrong("the end of a long name is not shown"); }
+                if (!approver_draw_code(s, long + "mmmmm", code_of(11))) { wrong("no code"); }
+                save(s, d, pictures, "approver-long-code.png");
+                if (!shows_code(s, w, h, code_of(11))) { wrong("a long name hides the code"); }
+                buttons(s, w, h, true);
+                if (approver_draw_code(s, site, new List<Tainted int>(3, 1))) { wrong("something else than a code was drawn"); }
+            } else { wrong("no screen"); }
+        }
+        println("ok");
+        return 0;
+    }
+    return 1;
+}
