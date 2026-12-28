@@ -7,3 +7,9 @@
   instead of being copied over it.
 - **Shroud has a `long_list`**, which makes only the rows that show, and Tab now scrolls the focused
   control into view. An ordinary scroll view taller than 32,768 pixels no longer stops the program.
+- **Shroud has a new look on every system.** The built-in light and dark themes have white or dark
+  gray controls with 7 dp corners, one blue accent and 13 dp text, and Figtree Medium and Bold, the
+  lettering of Schooner's screens, replace DejaVu Sans. Programs load
+  `lib/shroud/fonts/Figtree-Medium-Latin.ttf` and `Figtree-Bold-Latin.ttf`; the DejaVu files are gone.
+  Figtree has no check mark (U+2713), which now shows as an empty box. The field being typed in has an
+  accent outline instead of a line below it.

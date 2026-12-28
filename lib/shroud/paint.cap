@@ -218,8 +218,12 @@ void paint_field<M>(Ui<M> ui, Canvas cv, Laid<M> l) {
     if (ui.hover == l.id && !focused) { fill = t.surface_hover; }
     if (v.disabled) { fill = t.surface_disabled; }
     cv.fill_round_rect(f, r, solid(fill));
-    cv.stroke_round_rect(f, r, dp(ui, 1), solid(t.border));
-    if (focused) { cv.fill_rect(rect(f.x + r, f.bottom() - dp(ui, 2), f.w - 2 * r, dp(ui, 2)), solid(t.accent)); }
+    // The field being typed in has an accent outline, unless the focus ring already surrounds it.
+    if (focused && !ui.focus_visible) {
+        cv.stroke_round_rect(f, r, dp(ui, 2), solid(t.accent));
+    } else {
+        cv.stroke_round_rect(f, r, dp(ui, 1), solid(t.border));
+    }
     Rect box = f.inset(scaled_pad(ui, v));
     Font font = font_of(ui, v);
     Tainted int size = text_size_of(ui, v);

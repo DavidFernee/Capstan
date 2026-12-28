@@ -28,7 +28,7 @@ import hashlib, os, random, re, struct, subprocess, sys, tempfile, zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 LIB = sorted(os.path.join("lib/shroud", f) for f in os.listdir(os.path.join(ROOT, "lib/shroud")) if f.endswith(".cap"))
-FONTS = ["lib/shroud/fonts/DejaVuSans-Latin.ttf", "lib/shroud/fonts/DejaVuSans-Bold-Latin.ttf"]
+FONTS = ["lib/shroud/fonts/Figtree-Medium-Latin.ttf", "lib/shroud/fonts/Figtree-Bold-Latin.ttf"]
 GOLDEN = os.path.join(ROOT, "tests/shroud/golden.txt")
 
 

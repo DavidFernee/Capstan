@@ -144,14 +144,14 @@ do. Shroud takes the second approach, for three reasons:
 | `lib/shroud/ttf.cap` | TrueType parser: `cmap` formats 4 and 12, `hmtx`, simple and composite `glyf` outlines with transforms, and a glyph cache. Resource bounds include a 32 MiB font, 4,096 points per glyph, composite depth 8 / 64 parts, aggregate 16,384 points / 256 components per root glyph, 4,096 cached glyphs, 262,144 pixels per glyph mask and 1,048,576 cached alpha pixels per font. The SFNT directory, `cmap` subtables, `loca` entries and `hmtx` reads are constrained to validated table spans. Composite glyph component arguments, transforms and instructions are checked against each glyph's own `loca`-delimited span. |
 | `lib/shroud/text.cap` | Strict UTF-8 decoding (maximal-subpart replacement, as Unicode specifies), safe display of untrusted text, measuring, glyph drawing at quarter-pixel positions, and line wrapping |
 | `lib/shroud/view.cap` | Views and modifiers: text, user text, button (standard, accent, subtle, danger), row, column, stack, spacer, checkbox, radio, switch, text field, password field, slider, progress bar, divider, box, scroll view, long list; made by `Views<M>` for a program whose actions are `M` |
-| `lib/shroud/theme.cap` | Light and dark themes in current desktop style, each checked against WCAG 2.2 contrast |
+| `lib/shroud/theme.cap` | Light and dark themes, one look on every system, each checked against WCAG 2.2 contrast |
 | `lib/shroud/layout.cap` | One-pass constraint layout: flex rows and columns with grow factors, alignment, space-between, stacks, vertical scroll views, size limits, padding, high-DPI scaling, and pixel snapping |
 | `lib/shroud/paint.cap` | Draws every widget in every state (hover, pressed, focused, disabled, checked), focus rings after keyboard use, and scroll bars |
 | `lib/shroud/ui.cap` | The window: rendering, hit testing against the frame the user saw, pointer and wheel input, keyboard navigation (Tab and Shift+Tab, Enter, Space, arrows, Home, End, Page Up and Page Down), text editing on UTF-8 boundaries, and activation guards |
 | `lib/shroud/a11y.cap` | The accessibility tree (roles, names, values, states, bounds) as JSON, and accessibility checks |
 | `lib/shroud/wayland_client.cap` | The first platform embedder (S1, Linux/Wayland): registry, xdg-shell window, `wl_shm` buffers, pointer input, activation, resize and close, all in Capstan over the host-I/O builtins ([SHROUD-LINUX-HOST.md](SHROUD-LINUX-HOST.md)) |
 | `lib/shroud/host_errors.cap` | Stable error codes of the host-I/O builtins |
-| `lib/shroud/fonts/` | DejaVu Sans and DejaVu Sans Bold, subset to Latin (about 16 KB each), under the Bitstream Vera licence |
+| `lib/shroud/fonts/` | Figtree Medium and Figtree Bold, the lettering of Schooner's screens, subset to Latin (about 17 KB each) by `subset.py` there, under the SIL Open Font License 1.1 |
 
 `examples/shroud/window.cap` opens a real window on Linux under Wayland and runs a small form in it.
 `examples/shroud/gallery.cap` shows every control in a small form, driven by a script of input
