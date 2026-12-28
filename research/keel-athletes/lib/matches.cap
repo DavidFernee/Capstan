@@ -29,10 +29,10 @@ export struct Act { Athlete a;Movement m;Played g;Paints p;int gear;int ball;int
 }
 // A cloth cap: the skull's own shape a little larger and cut off level, six panels sewn together under a button, and a curved peak.
 export Carved cap_on(Sculptor s,Clay q,int rgb){
-    int u=s.u;P3 o=s.p(0,700,-300);At_ h=s.f;Cast m=q.mould(36,12*u,p3(o.x-5200,o.y-5200,o.z-5200),p3(o.x+5200,o.y+5200,o.z+5200));List<int> g=new List<int>();P3 top=p3(0,0,0);for(int i=0;i<m.near.len();i+=1){P3 v=h.back(p3(m.f.pos[i*3],m.f.pos[i*3+1],m.f.pos[i*3+2]));if(v.y>top.y){top=v;}g.push(35*u-v.y+(v.z+90*u)/11);}
+    int u=s.u;P3 o=s.p(0,700,-300);At_ h=s.f;Cast m=q.mould(36,12*u,p3(o.x-5200,o.y-5200,o.z-5200),p3(o.x+5200,o.y+5200,o.z+5200));List<int> g=new List<int>();P3 top=p3(0,0,0);for(int i=0;i<m.near.len();i+=1){P3 v=h.back(place_at(m.f.pos,i*3));if(v.y>top.y){top=v;}g.push(35*u-v.y+(v.z+90*u)/11);}
     Cast c=cut_along(m,g);P3 mid=p3(0,0,top.z);List<int> in_=new List<int>();
     // Where two panels meet the cloth dips by a millimetre, less towards the button; and it is taken in a little at the band.
-    for(int i=0;i<c.f.pos.len();i+=3){P3 v=h.back(p3(c.f.pos[i],c.f.pos[i+1],c.f.pos[i+2]));int x=v.x-mid.x;int z=v.z-mid.z;int out=m_max(whole_root_(x*x+z*z),1);int near=1<<30;for(int k=0;k<3;k+=1){int a=(k*2+1)*WHOLE_TURN/12;near=m_min(near,m_abs((x*(turn_cosine_(a)>>8)-z*(turn_sine_(a)>>8))>>12));}
+    for(int i=0;i<c.f.pos.len();i+=3){P3 v=h.back(place_at(c.f.pos,i));int x=v.x-mid.x;int z=v.z-mid.z;int out=m_max(whole_root_(x*x+z*z),1);int near=1<<30;for(int k=0;k<3;k+=1){int a=(k*2+1)*WHOLE_TURN/12;near=m_min(near,m_abs((x*(turn_cosine_(a)>>8)-z*(turn_sine_(a)>>8))>>12));}
         int dip=m_max(5*u-near,0)*1000/(5*u);in_.push(dip*dip/1000*u*15/10000*m_min(out,30*u)/(30*u));}
     for(int i=0;i<in_.len();i+=1){for(int k=0;k<3;k+=1){c.f.pos[i*3+k]=c.f.pos[i*3+k]-((c.f.nor[i*3+k]*in_[i])>>14);}}turned_again_(c.f,in_);
     c.f.parts[0]=stock_of(OF_PLAIN,rgb,3,860);

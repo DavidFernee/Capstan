@@ -35,7 +35,7 @@ export Laid_ muscles_laid(Cast m,Physique b,Rig r){List<List<int>> l=lines_(STRA
     // the broad sinew of the back is one sheet, so its edge is smooth from strand to strand
     for(int turn=0;turn<14;turn+=1){List<int> sum=new List<int>(n,0);List<int> many=new List<int>(n,0);for(int t=0;t<f.tri.len();t+=1){int v=f.tri[t];int c=f.tri[t/3*3+(t+1)%3];if(out.of_[v]%100==21&&out.of_[c]%100==21){sum[v]=sum[v]+out.pale[c];many[v]=many[v]+1;}}for(int v=0;v<n;v+=1){if(many[v]>0){out.pale[v]=(out.pale[v]+sum[v]/many[v])/2;}}}
     // round the ankle all is tendon and bone
-    for(int v=0;v<n;v+=1){int tag=m.near[v];if(tag<60||tag>=70){continue;}P3 q=r.shin[tag%2].back(p3(f.pos[v*3],f.pos[v*3+1],f.pos[v*3+2]));out.pale[v]=m_max(out.pale[v],rise_(-q.y*1000/r.shank,840,930));}
+    for(int v=0;v<n;v+=1){int tag=m.near[v];if(tag<60||tag>=70){continue;}P3 q=r.shin[tag%2].back(place_at(f.pos,v*3));out.pale[v]=m_max(out.pale[v],rise_(-q.y*1000/r.shank,840,930));}
     // a corner goes with most of its neighbours
     for(int turn=0;turn<4;turn+=1){List<int> who=new List<int>(n,-2);List<int> votes=new List<int>(n,0);List<int> from=new List<int>(n,0);for(int t=0;t<f.tri.len();t+=1){int v=f.tri[t];int c=f.tri[t/3*3+(t+1)%3];int g=out.of_[c];if(votes[v]==0){who[v]=g;votes[v]=1;from[v]=c;}else if(who[v]==g){votes[v]=votes[v]+1;}else{votes[v]=votes[v]-1;}}
         for(int v=0;v<n;v+=1){if(votes[v]>1&&who[v]!=out.of_[v]){out.of_[v]=who[v];out.pale[v]=out.pale[from[v]];out.fibre[v]=out.fibre[from[v]];}}}
@@ -48,7 +48,7 @@ export void parted(Cast m,Laid_ l,Physique b){int per=PER_MM*(b.tall*1000/1750)/
 // The muscle uppermost at a place on a limb: `bone` as in the strands (2 upper arm, 3 forearm, 4 thigh, 5 shin), thousandths of the way down it, and which
 // way out from its middle, as on a clock: 0 to the front, 3 away from the body, 6 behind, 9 towards the other limb. -1: no surface there.
 export int muscle_at(Cast m,Laid_ l,Rig r,int bone,int i,int down,int hour){At_ f=r.upper[i];int long=r.arm;int tag=30;if(bone==3){f=r.fore[i];long=r.forearm;tag=40;}if(bone==4){f=r.thigh[i];long=r.leg;tag=50;}if(bone==5){f=r.shin[i];long=r.shank;tag=60;}
-    int most=7000;int got=-1;int ahead=clock_(hour);int aside=clock_(hour+9);int s=1-2*i;for(int v=0;v<m.near.len();v+=1){int g=m.near[v];if(g!=tag+i&&(bone!=2||g!=100)){continue;}P3 q=f.back(p3(m.f.pos[v*3],m.f.pos[v*3+1],m.f.pos[v*3+2]));int off=m_abs(-q.y-long*down/1000);if(off>long*25/1000){continue;}
+    int most=7000;int got=-1;int ahead=clock_(hour);int aside=clock_(hour+9);int s=1-2*i;for(int v=0;v<m.near.len();v+=1){int g=m.near[v];if(g!=tag+i&&(bone!=2||g!=100)){continue;}P3 q=f.back(place_at(m.f.pos,v*3));int off=m_abs(-q.y-long*down/1000);if(off>long*25/1000){continue;}
         int out=m_max(whole_root_(q.x*q.x+q.z*q.z),1);if(g==100&&out>80*PER_MM){continue;}int near_=(q.x*s*aside+q.z*ahead)/out*8-off*400/long;if(near_>most){most=near_;got=l.of_[v];}}
     if(got>=100){return got-100;}return got;}
 int clock_(int hour){int h=hour%12;if(h>6){h=12-h;}int s=1000;if(h>3){h=6-h;s=-1000;}if(h==1){return s*866/1000;}if(h==2){return s/2;}if(h==3){return 0;}return s;}

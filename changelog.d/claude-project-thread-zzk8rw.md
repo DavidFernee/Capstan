@@ -30,5 +30,6 @@
   bones too, and a straight arm lifted past level no longer turns over and tears the shoulder.
   Swimmers' chests and shoulders are narrower and their waists wider, as tapes found them, women
   who swim are now held to measured women, and with an arm overhead the edge of the ribs shows on
-  somebody lean.
+  somebody lean. Full women's hips swell slowly from the waist and are widest at the tops of the
+  thighs, with no shelf below the waist.
   `research/keel-athletes/`, Capstan only. The language is unchanged.

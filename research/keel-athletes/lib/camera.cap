@@ -23,7 +23,11 @@ export struct Camera_ { P3 from;P3 to;int lens;int stop;List<Thing> l;Thing? law
     // What stood here in the last picture and has only moved or bent since: `was` is what this gave then. Finding what a ray meets is then ready in a tenth of the time.
     Thing stand_again(Thing was,Carved f){Thing t=new Thing{f:f,t:glade_moved(was.t,f),blur:p3(0,0,0)};self.l.push(t);return t;}
     void moving(Carved f,P3 blur){Thing t=thing(f);t.blur=blur;self.l.push(t);}
-    int chance(){int d=self.dim;self.dim+=1;int h=(self.seed*374761+d*668265+1274126)&0x3FFFFFFF;h=((h^(h>>13))*127413)&0x3FFFFFFF;h=((h^(h>>11))*60493)&0x3FFFFFFF;h=h^(h>>15);int i=self.turn^(h&self.cut_);self.two=self.sobol[i]^((h>>7)&65535);return self.flip_[i]^((h>>14)&65535);}
+    int chance(){int d=self.dim;self.dim+=1;int h=(self.seed*374761+d*668265+1274126)&0x3FFFFFFF;h=((h^(h>>13))*127413)&0x3FFFFFFF;h=((h^(h>>11))*60493)&0x3FFFFFFF;h=h^(h>>15);int g=((h^0x2A5F31)*91193)&0x3FFFFFFF;g=g^(g>>14);
+        // Each choice a ray makes has the rays of its dot in an order of its own (Laine and Karras 2011, as in Burley 2020). In one and the same order, which light is asked and which way
+        // the ray goes on would hang together, and in the shade one dot would miss with all its rays what the next one finds. Found by the Dying Swan's thread.
+        int r=((self.flip_[self.turn]>>6)+g)&1023;r=r^((r*((g>>10)&1022))&1023);r=(r+(g>>20))&1023;r=r^((r*((h>>3)&1022))&1023);
+        self.two=self.sobol[self.flip_[r]>>6]^(g&65535);return (r<<6)^((h>>14)&65535);}
     // What a ray meets first among the things, starting it near each so that nothing is lost to rounding.
     bool seek(int ox,int oy,int oz,int dx,int dy,int dz,int far,bool any){
         List<Thing> l=self.l;int best=far;int hit=-1;int lot=-1;int wb=0;int wc=0;int ix=inv_(dx);int iy=inv_(dy);int iz=inv_(dz);
@@ -74,7 +78,7 @@ export struct Camera_ { P3 from;P3 to;int lens;int stop;List<Thing> l;Thing? law
             if(dy< -8){int t=oy*WHOLE/-dy;if(t<self.at_&&t<2000000){self.at_=t;self.lot=-1;found=true;}}
             if(!found){heaven_(self,dx,dy,dz,ox,oy,oz,depth==0);self.add(first,self.r,self.g,self.b,tr,tg,tb,depth);return;}
             int d=self.at_;int vx=dx>>6;int vy=dy>>6;int vz=dz>>6;gone+=d;int px=ox+((dx*d)>>20);int py=oy+((dy*d)>>20);int pz=oz+((dz*d)>>20);self.surface(px,py,pz,vx,vy,vz,m_max(((gone>>6)*spread)>>14,1),depth==0);
-            int nx=self.nx;int ny=self.ny;int nz=self.nz;int ar=k.r;int ag=k.g;int ab=k.b;int rough=k.rough;bool hair=self.lot>=0&&k.sheen<0;
+            int nx=self.nx;int ny=self.ny;int nz=self.nz;int ar=k.r;int ag=k.g;int ab=k.b;if(k.through==OF_TEETH_){ar=ar*2/5;ag=ag*2/5;ab=ab*2/5;}int rough=k.rough;bool hair=self.lot>=0&&k.sheen<0;
             if(depth==0){self.lot0=self.lot;self.a0=ar;self.a1=ag;self.a2=ab;self.n0=nx;self.n1=ny;self.n2=nz;self.far0=d;self.gloss0=rough;if(k.through==-1){self.skin0=1;}}
             int a=self.chance();int w=whole_root_(self.two*4)*19;int lx=bx0+((self.ring[a>>6]*w)>>10);int ly=by0+((self.ring[((a>>6)+256)&1023]*w)>>10);int lz=bz0;int into=first;if(depth==0){into=1;}
             if(hair){ // Kajiya and Kay's thread, with a second, coloured gleam further along it (after Marschner and others 2003)
@@ -83,8 +87,8 @@ export struct Camera_ { P3 from;P3 to;int lens;int stop;List<Thing> l;Thing? law
                     int c1=(sl*sv-tl*(tv-1100))>>14;int c2=(sl*sv-tl*(tv+1500))>>14;int g1=lobe_(c1,6);int g2=lobe_(c2,3);int go2=2;if(depth>0){go2=first;}int s1=g1*wrap/16384*46/1000;int s2=g2*wrap/16384*330/1000;self.add(go2,((self.sun_r*(s1+s2*ar/2600))>>14),((self.sun_g*(s1+s2*ag/2600))>>14),((self.sun_b*(s1+s2*ab/2600))>>14),tr,tg,tb,depth);}
                 if(depth==0){first=1;}tr=tr*ar/4096;tg=tg*ag/4096;tb=tb*ab/4096;}
             else{
-                int nv=m_max(-(nx*vx+ny*vy+nz*vz)>>14,200);int graze=16384-nv;int q2=(graze*graze)>>14;int q5=(((q2*q2)>>14)*graze)>>14;int fr=k.shine+(16384-k.shine)*q5/16384*(1000-rough*8/10)/1000;
-                ox=px+((self.gx*12)>>14);oy=py+((self.gy*12)>>14);oz=pz+((self.gz*12)>>14);int nl=(nx*lx+ny*ly+nz*lz)>>20;int gl=(self.gx*lx+self.gy*ly+self.gz*lz)>>20;
+                int nv=m_max(-(nx*vx+ny*vy+nz*vz)>>14,200);int graze=16384-nv;int q2=(graze*graze)>>14;int q5=(((q2*q2)>>14)*graze)>>14;int edge_=1000-rough*8/10;if(k.through==-1){edge_=edge_*42/100;}int fr=k.shine+(16384-k.shine)*q5/16384*edge_/1000;      // skin is furrowed: seen aslant its furrows hide one another, and it does not mirror what is behind as something smooth does
+                ox=px+((self.gx*12)>>14);oy=py+((self.gy*12)>>14);oz=pz+((self.gz*12)>>14);if(k.through==OF_TEETH_){int e=nv*3/10;self.add(into,((self.sun_r*e)>>14)*ar/4096,((self.sun_g*e)>>14)*ag/4096,((self.sun_b*e)>>14)*ab/4096,tr,tg,tb,depth);}int nl=(nx*lx+ny*ly+nz*lz)>>20;int gl=(self.gx*lx+self.gy*ly+self.gz*lz)>>20;
                 if(k.through>0&&gl<0){ // light through a blade, or thin cloth
                     int fx_=px-((self.gx*12)>>14);int fy_=py-((self.gy*12)>>14);int fz_=pz-((self.gz*12)>>14);if(!self.dark(fx_,fy_,fz_,lx,ly,lz)){int e=-gl*k.through/1024;self.add(into,((self.sun_r*e)>>14)*ar/4096,((self.sun_g*e)>>14)*ag/4096,((self.sun_b*e)>>14)*ab/4096,tr,tg,tb,depth);}}
                 else if(nl>0&&gl>0){if(!self.dark(ox,oy,oz,lx,ly,lz)){int e=(16384-fr)*nl/16384;if(k.sheen>0){e+=k.sheen*q5/16384*nl/16384;}self.add(into,((self.sun_r*e)>>14)*ar/4096,((self.sun_g*e)>>14)*ag/4096,((self.sun_b*e)>>14)*ab/4096,tr,tg,tb,depth);

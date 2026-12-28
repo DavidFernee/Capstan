@@ -24,7 +24,7 @@ make_ door_checks $SKILLED $FOOTWORK $POSSIBLE $DRILLS $BRAWN $WALKED $PULLS $SQ
 make_ by_themselves_checks $SKILLED $FOOTWORK $POSSIBLE $DRILLS $BRAWN $WALKED $PULLS $SQUATS $GROUNDED $OFF_THE_BACK $SPENT research/keel/doors/athletes.cap research/keel/doors/strides.cap "$N/programs/watching.cap" "$N/programs/seen_at_the_door.cap" "$N/programs/by_themselves_checks.cap"; "$N/build/by_themselves_checks" || bad=1
 make_ lift_checks $SKILLED $PULLS $FOOTWORK $BRAWN $POSSIBLE $LIFTING "$N/lifting/who.cap" "$N/programs/watching.cap" "$N/lifting/programs/lift_checks.cap"; for k in 0 1 2 3 4 5 6 7 8; do "$N/build/lift_checks" $k || bad=1; done
 make_ lift_plan $SKILLED $PULLS $FOOTWORK $BRAWN $LIFTING "$N/lifting/who.cap" "$N/lifting/programs/lift_plan.cap"; "$N/build/lift_plan" 8 1000 >/dev/null || bad=1
-make_ workout $(calm $(boatless $(without "outline scenes likeness crowd feeling tape girths ready touch three sports gait holding"))) $PULLS "$N/lifting/named.cap" "$N/lifting/gym.cap" "$N/lifting/programs/workout.cap"      # built, not run: it takes minutes to make a person
+make_ workout $(calm $(boatless $(without "outline scenes likeness crowd feeling tape girths ready touch three sports gait holding suit swim_cap whiskers"))) "$N/lib/no_swimmers.cap" $PULLS "$N/lifting/named.cap" "$N/lifting/gym.cap" "$N/lifting/programs/workout.cap"      # built, not run: it takes minutes to make a person
 make_ floor_checks $MOVING $PULLS $FOOTWORK $SQUATS $PILATES "$N/programs/watching.cap" "$N/floor/programs/floor_checks.cap"; "$N/build/floor_checks" || bad=1
 make_ floor_look lib/shroud/png.cap $MOVING $EASEL $PULLS $FOOTWORK $SQUATS $PILATES "$N/floor/programs/floor_look.cap"
 ( . "$N/floor/sources.sh"; make_ mat $MAT "$N/floor/programs/mat.cap"; make_ hang_look $MAT "$N/floor/programs/hang_look.cap" ) || bad=1
@@ -87,7 +87,7 @@ make_ bysport_checks $BODIES $BYSPORT "$N/programs/bysport_checks.cap"; "$N/buil
 make_ breath_checks $DRESSED "$N/programs/breath_checks.cap"; "$N/build/breath_checks" || bad=1
 make_ build_checks $(bare $BODIES) "$N/programs/build_checks.cap"; "$N/build/build_checks" || bad=1
 make_ lung_checks $AIR "$N/programs/lung_checks.cap"; "$N/build/lung_checks" || bad=1
-make_ carried $DRESSED "$N/programs/carried.cap"
+make_ carried $(leaving "suit swim_cap" $DRESSED) "$N/lib/no_swimmers.cap" "$N/programs/carried.cap"
 make_ borne_fit $(bare $(without "likeness feeling anyone outline tape girths scenes viewing oval crowd ready three sports gait veins")) $N/lib/plain_arms.cap "$N/programs/borne_fit.cap"
 make_ minding $BODIES $EASEL "$N/programs/minding.cap"
 make_ chins $BODIES $EASEL "$N/programs/chins.cap"
@@ -99,6 +99,7 @@ make_ turns $BODIES "$N/programs/turns.cap"
 make_ glance $DRESSED "$N/programs/glance.cap"
 make_ faces $BODIES "$N/lib/scalp.cap" "$N/programs/faces.cap"
 make_ crowd $BODIES "$N/programs/crowd.cap"
+make_ survey $PEOPLE "$N/programs/survey.cap"; "$N/build/survey" 0 16 || bad=1
 make_ people $DRESSED "$N/programs/people.cap"
 make_ play $DRESSED "$N/programs/play.cap"
 if tail -n +2 "$N/lib/points.cap" | grep -vxFf research/keel-k7/lib/core/mesh.cap; then echo "FAIL: lib/points.cap has the lines above, which research/keel-k7/lib/core/mesh.cap has not"; bad=1; fi

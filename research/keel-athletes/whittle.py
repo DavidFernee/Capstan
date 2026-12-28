@@ -4,7 +4,7 @@
     python3 -I whittle.py OUT FILE...
 
 Writes each FILE under the folder OUT with every top-level function, class and constant that `main`
-cannot reach left out, and every method whose name nothing in use says, and prints the new names, in order. The compiler takes at most 250,000 parts in one program, and
+cannot reach left out, and every method whose name nothing in use says, says some of the rest in fewer parts, and prints the new names, in order. The compiler takes at most 250,000 parts in one program, and
 a person drawn whole is most of that, so a program that also moves, dresses and writes them out goes past it on code it
 never calls. Names are unique over a whole program, so a name that appears anywhere in something used counts as used:
 this can keep too much, and never too little (a name wrongly left out would be a compiler error, not a quiet fault).
@@ -47,6 +47,27 @@ def kinds_then_called(toks, k):
         if t not in "<>,?" and not NAME.fullmatch(t):
             return False
     return False
+
+
+AGAIN = re.compile(r"(?<=[;{}\s])([a-z_][\w.]*(?:\[\w+\])?)=\1\+([^;=<>&|?:]+);")       # the compiler takes `a[i]+=` and `a[2]+=`, not `a[i*3+k]+=`
+LONG = re.compile(r"\bwhole_root_\((\w+)\.x\*\1\.x\+\1\.y\*\1\.y\+\1\.z\*\1\.z\)")
+OWN = re.compile(r"\bPER_MM\*\((\w+)\.tall\*1000/1750\)/1000")
+CORNER = re.compile(r"\bp3\(([\w.]+)\[([^][,()]+)\],\1\[\2\+1\],\1\[\2\+2\]\)")
+
+
+TIMES = re.compile(r"(?<![\w.)\]*/%])(\d+)\*(\d+|PER_MM)\b(?!\.)")
+
+
+def shorter(text, corners):
+    """The same said in fewer parts: `a[i]=a[i]+b;` as `a[i]+=b;`, and three things that are said often by their names in lib/clay, if the program has it.
+    A product of two plain numbers is worked out here, where nothing before it takes hold first."""
+    known = {"PER_MM": 32}                                  # keel-furniture/lib/carved
+    text = TIMES.sub(lambda m: str(int(m[1]) * int(known.get(m[2], m[2]))), text)
+    text = AGAIN.sub(r"\1+=\2;", text)
+    if corners:
+        for found, name, by in ((CORNER, "place_at(", r"place_at(\1,\2)"), (LONG, "size_of_way(", r"size_of_way(\1)"), (OWN, "own_mm(", r"own_mm(\1)")):
+            text = "\n".join(line if line.startswith("export") and f" {name}" in line else found.sub(by, line) for line in text.split("\n"))
+    return text
 
 
 def said_in(toks):
@@ -157,6 +178,8 @@ def methods(text, first, last):
 def main():
     out, files = sys.argv[1], list(dict.fromkeys(sys.argv[2:]))
     texts = {f: open(f, encoding="utf-8").read() for f in files}
+    corners = any(f.endswith("keel-athletes/lib/clay.cap") for f in files)
+    texts = {f: t if f.startswith("lib/") else shorter(t, corners) for f, t in texts.items()}
     cut = {f: list(pieces(texts[f])) for f in files}
     uses, theirs, spare = {}, {}, {f: [] for f in files}      # what each name uses; the methods of each struct; and where each method is
     todo = ["main("]

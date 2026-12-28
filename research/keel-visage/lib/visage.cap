@@ -378,15 +378,15 @@ void folds(Face_ h,Mouth m,bool necked){
     }
     for(int k=0;k<4&&necked;k+=1){int d=old*(56-k*6)/100+fx_max(q.flesh,0)*14/100;List<Spot> w=new List<Spot>();List<int> r=new List<int>();for(int e=-6;e<=6;e+=1){int a=e*2300;w.push(spot(-430+fx_abs(e)*30,-1270-k*112+((fx_noise(e*9000,k*70000,3,14,8)*16)>>16)-e*e*2,(fx_sin(a)*460)>>16));r.push(16);}s.stroke(w,r,-d);}
 }
-// Ears are made at their usual size about the hole, each side by its own numbers (see lib/ear), then grown, turned and stood out from the head.
+// Ears are made a tenth over the usual size of the sculpture, at which they came out 55 mm long on men and 50 on women where people's are 59 and 56 (keel-athletes README, "Held to surveys"), about the hole, each side by its own numbers (see lib/ear), then grown, turned and stood out from the head.
 // The rim lies on the edge of a sheet of gristle that joins it to the bowl all the way round, so that there is skin wherever there is ear.
 export void ears(Putty s,Face_ h){for(int i=1;i>=-1;i-=2){Ear n=h.who.left;if(i<0){n=h.who.right;}one_ear(s,h,n,i);}}
 // A place on the ear's own slope: it leans out from the head the further back it goes.
 Spot ear_at(int x,int y,int z,int i){return spot(x,y,(z+(x+62)*60/100)*i);}
 void one_ear(Putty s,Face_ h,Ear n,int i){
-    Shaping q=h.who.shape;int size=100+q.ear_size+n.size+grown_on(h.who)*18/100;int from=s.l.len();int hang_=q.lobe+n.lobe+slack(h.who)*12/100;int lobe=hang_;if(hang_>6){lobe=6+(hang_-6)*10/(24+hang_-6);}   // however much is asked for, a lobe is a soft pad and not a drip
-    // Long hair holds the ears close.
-    int stands=fx_max(100+q.ear_out+n.out,40);if(h.who.mane.style==FALLING||h.who.mane.style==BRAIDED_){stands=fx_min(stands,50);}
+    Shaping q=h.who.shape;int size=110+q.ear_size+n.size+grown_on(h.who)*18/100;int from=s.l.len();int hang_=q.lobe+n.lobe+slack(h.who)*12/100;int lobe=hang_;if(hang_>6){lobe=6+(hang_-6)*10/(24+hang_-6);}   // however much is asked for, a lobe is a soft pad and not a drip
+    // Two chances add up here, their people's and their own, so the sum is held to 26 mm out from the head, where 20 is usual. Long hair holds the ears close.
+    int stands=fx_clamp(100+q.ear_out+n.out,40,130);if(h.who.mane.style==FALLING||h.who.mane.style==BRAIDED_){stands=fx_min(stands,50);}
     int e=728+q.skull_wide/2;int w=n.wide;int top=262+n.peak;int over=48+n.peak_at;int rim=fx_clamp(24+n.roll,15,36);int thin=100-fx_clamp(n.thin,-60,60)/2;
     // The rim, from inside the bowl forward, up, over the top, and down the back to the lobe.
     List<Spot> way=curve(way6(ear_at(-60,-8,e,i),ear_at(-66,112,e,i),ear_at(over-46,top-30,e,i),ear_at(over+72+w/2,top-34,e,i),ear_at(186+w+n.back/2,70,e,i),ear_at(158+w+n.back,-92,e,i)),5);
@@ -427,6 +427,8 @@ void one_ear(Putty s,Face_ h,Ear n,int i){
         int out_=fx_abs(l[o+6])-root;if(l[o+6]*i<0){out_=0;}l[o+6]=i*(root+out_*size/100+(fx_max(l[o+4]+tenths(66),0)/100)*lean/100);
         if(l[o+1]==LIMB_){int dx=l[o+7]*size/100;int dy=l[o+8]*size/100;l[o+7]=(dx*c_-dy*s_)>>16;l[o+8]=(dx*s_+dy*c_)>>16;l[o+9]=l[o+9]*size/100+i*(l[o+7]/100)*lean/100;l[o+10]=l[o+10]*(size+100)/200;l[o+11]=l[o+11]*(size+100)/200;l[o+12]=fx_max(l[o+7]*l[o+7]+l[o+8]*l[o+8]+l[o+9]*l[o+9],1);}
         else{l[o+7]=l[o+7]*size/100;l[o+8]=l[o+8]*size/100;}
+        // The ball that holds the lump goes along, with room for the lean: left behind, it cut pieces out of an ear larger than most.
+        if(l[o+27]>0){int bx=l[o+24]*size/100;int by=l[o+25]*size/100;l[o+24]=(bx*c_-by*s_)>>16;l[o+25]=(bx*s_+by*c_)>>16;int off=fx_abs(l[o+26])-root;if(l[o+26]*i<0){off=0;}l[o+26]=i*(root+off*size/100+(fx_max(l[o+24]+tenths(66),0)/100)*lean/100);l[o+27]=l[o+27]*(size+fx_abs(lean)/80+25)/100;}
     }
 }
 int along_arch(int z,int front,int bend){return front-z*z/bend;}

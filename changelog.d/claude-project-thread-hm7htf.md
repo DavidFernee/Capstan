@@ -36,4 +36,10 @@
   corner at the temple, brows sit lower towards the nose, no pinholes are left in the skin of a face, and brown skin no
   longer gets fair or brightly dyed hair by chance. Hairlines are squarer and foreheads flatter, a broad smile shows
   the teeth, and a singlet's hem is wide enough for a lifted hip.
+  Every face is now made whole from a fine mesh of its own, crowds' faces too, so that people of different places and builds
+  look like themselves; smiles lift the cheeks and show teeth, and necklines, armholes and hems run smooth. Necks are
+  some 17 mm shorter, as people's are, so statures come out nearer what a build asks for. Lips are as full as
+  measured in each part of the world, where before they hardly differed, and eyes are as long as people's. Brows are single fine hairs with skin between them.
+  Finished heads are held to published surveys of real people, and a check keeps them there: faces and noses are
+  shorter, foreheads lower, skulls broader, pupils further apart, and feet a quarter broader, with shoes to fit.
   `research/keel-athletes/`, Capstan only. The language is unchanged.

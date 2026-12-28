@@ -1,0 +1,201 @@
+// Keel athletes: own face. The front of anybody's head, made whole from the usual face (`lib/face_table`) and what is theirs.
+//
+//   own_face(looks,pulls,fat,woman)       a `FaceSheet` for `sheeted`: how far out the skin is and what colour, every way from a place inside the head
+//
+// The usual face is a mean of many people's, so it has all that a face has, in the right places. What makes it somebody's is laid over it in this order:
+//   1. their `Shaping`, as `lib/folk` drew it: each number moves the marks about one feature, both sides alike (`shaped_`)
+//   2. where they are from, what they weigh, the build of their skull and what is theirs alone (keel-visage lib/measured), each as measured
+//   3. the lips meet, and the lids are laid on the eyeballs again
+//   4. the muscles of the face pull, by the same names as everywhere (`Pulls`): a smile, a jaw that drops, lips that part, a brow that knits (`pulled_`)
+//   5. Loop's rule (Charles Loop, "Smooth subdivision surfaces based on triangles", 1987) makes 540 marks a smooth face of 67,000 triangles.
+// Then it is coloured where blood, hair, thin skin and shade are.
+const int MARK_=256;                                 // the marks here are in 1/256 mm
+const int FACE_WIDE=512;
+// Whole numbers with one space between them.
+List<int> marks_of(string s){List<int> l=new List<int>();int n=0;int way=1;for(int i=0;i<s.len();i+=1){int c=s.at(i);if(c==32){l.push(n*way);n=0;way=1;}else if(c==45){way=-1;}else{n=n*10+c-48;}}l.push(n*way);return l;}
+const int FROM_MARKS_=468;                         // the marks after these are the two rings outside the face
+export struct FaceMesh_ { List<int> at;List<int> of_; }
+struct FaceEdges_ { List<int> first;List<int> next;List<int> to;List<int> one;List<int> two;
+    int edge(int a,int b,int c){int lo=m_min(a,b);int hi=m_max(a,b);int e=self.first[lo];while(e>=0){if(self.to[e]==hi){self.two[e]=c;return e;}e=self.next[e];}
+        int id=self.to.len();self.to.push(hi);self.next.push(self.first[lo]);self.first[lo]=id;self.one.push(c);self.two.push(-1);return id;}
+}
+FaceEdges_ edges_of_(int n){return new FaceEdges_{first:new List<int>(n,-1),next:new List<int>(),to:new List<int>(),one:new List<int>(),two:new List<int>()};}
+// Every triangle into four, by Loop's rule. Marks keep their numbers.
+FaceMesh_ face_finer_(FaceMesh_ m){int n=m.at.len()/3;int nt=m.of_.len()/3;FaceEdges_ g=edges_of_(n);List<int> mid=new List<int>();
+    for(int t=0;t<nt;t+=1){int a=m.of_[t*3];int b=m.of_[t*3+1];int c=m.of_[t*3+2];mid.push(g.edge(a,b,c));mid.push(g.edge(b,c,a));mid.push(g.edge(c,a,b));}
+    List<int> sum=new List<int>(n*3,0);List<int> many=new List<int>(n,0);List<int> rim=new List<int>(n*3,0);List<bool> open=new List<bool>(n,false);
+    List<int> mine=new List<int>(g.to.len()*3,0);
+    for(int a=0;a<n;a+=1){int e=g.first[a];while(e>=0){int b=g.to[e];many[a]=many[a]+1;many[b]=many[b]+1;bool edge_=g.two[e]<0;if(edge_){open[a]=true;open[b]=true;}
+        for(int k=0;k<3;k+=1){int pa=m.at[a*3+k];int pb=m.at[b*3+k];int ia=a*3+k;int ib=b*3+k;sum[ia]=sum[ia]+pb;sum[ib]=sum[ib]+pa;if(edge_){rim[ia]=rim[ia]+pb;rim[ib]=rim[ib]+pa;mine[e*3+k]=(pa+pb)/2;}else{mine[e*3+k]=((pa+pb)*3+m.at[g.one[e]*3+k]+m.at[g.two[e]*3+k])/8;}}e=g.next[e];}}
+    List<int> at_=new List<int>();
+    for(int v=0;v<n;v+=1){int each=0;if(many[v]==3){each=12288;}else if(many[v]>0){each=24576/many[v];}for(int k=0;k<3;k+=1){int i=v*3+k;if(open[v]){at_.push((m.at[i]*6+rim[i])/8);}else{at_.push((m.at[i]*(65536-each*many[v])+sum[i]*each)/65536);}}}
+    for(int i=0;i<mine.len();i+=1){at_.push(mine[i]);}
+    List<int> of2=new List<int>();for(int t=0;t<nt;t+=1){int a=m.of_[t*3];int b=m.of_[t*3+1];int c=m.of_[t*3+2];int ab=n+mid[t*3];int bc=n+mid[t*3+1];int ca=n+mid[t*3+2];
+        of2.push(a);of2.push(ab);of2.push(ca);of2.push(ab);of2.push(b);of2.push(bc);of2.push(ca);of2.push(bc);of2.push(c);of2.push(ab);of2.push(bc);of2.push(ca);}
+    return new FaceMesh_{at:at_,of_:of2};}
+// Where the marks of a mesh end up once it is as fine as can be.
+List<int> landed_(FaceMesh_ m){int n=m.at.len()/3;FaceEdges_ g=edges_of_(n);for(int t=0;t<m.of_.len();t+=3){g.edge(m.of_[t],m.of_[t+1],m.of_[t+2]);g.edge(m.of_[t+1],m.of_[t+2],m.of_[t]);g.edge(m.of_[t+2],m.of_[t],m.of_[t+1]);}
+    List<int> sum=new List<int>(n*3,0);List<int> many=new List<int>(n,0);for(int a=0;a<n;a+=1){int e=g.first[a];while(e>=0){int b=g.to[e];many[a]=many[a]+1;many[b]=many[b]+1;for(int k=0;k<3;k+=1){int ia=a*3+k;int ib=b*3+k;sum[ia]=sum[ia]+m.at[ib];sum[ib]=sum[ib]+m.at[ia];}e=g.next[e];}}
+    List<int> o=new List<int>();for(int v=0;v<n;v+=1){int k_=m_max(many[v],1);int each=24576/k_;if(k_==3){each=12288;}int x=65536*1024/(24576*1024/each+k_*1024);for(int k=0;k<3;k+=1){int i=v*3+k;o.push((m.at[i]*(65536-k_*x)+sum[i]*x)/65536);}}return o;}
+struct FaceShaper_ { List<int> was;List<int> at;
+    int x(int i){return self.at[i*3];} int y(int i){return self.at[i*3+1];} int z(int i){return self.at[i*3+2];}
+    // The marks about mark i move, tenths of a millimetre, half as much some `wide` millimetres off, dying away. On both sides alike: dx is outward.
+    // The jaw and all that hangs from it goes in or out to the sides together.
+    void under(int i,int wide,int dx){int cy=self.was[i*3+1];for(int v=0;v<self.was.len();v+=3){int x=self.was[v];int y=self.was[v+1]-cy;int w=m_clamp((wide*MARK_-y)*1000/(wide*MARK_),0,1000);w=w*w/1000*(3000-2*w)/1000;int side=m_clamp(x*1000/(48*MARK_),-1000,1000);self.at[v]=self.at[v]+dx*MARK_/10*w/1000*side/1000;}}
+    // The whole mouth up or down, tenths of a millimetre, corners and all: from the base of the nose, which stays, to the hollow over the chin.
+    void mouth_(int dy){for(int v=0;v<self.was.len();v+=3){int y=self.was[v+1]*10/MARK_;int x=m_abs(self.was[v])*10/MARK_;int w=m_clamp((-480-y)*1024/90,0,1024);w=m_min(w,m_clamp((y+1080)*1024/280,0,1024));w=m_min(w,m_clamp((480-x)*1024/200,0,1024));w=w*w/1024*(3072-2*w)/1024;int b=v+1;self.at[b]=self.at[b]+dy*MARK_/10*w/1024;}}
+    void both(int i,int wide,int dx,int dy,int dz){int cx=m_abs(self.was[i*3]);int cy=self.was[i*3+1];int cz=self.was[i*3+2];int far=wide*wide*MARK_*MARK_*4;int each=far/1024;
+        for(int v=0;v<self.was.len();v+=3){int x=self.was[v];int ax=m_abs(x)-cx;int ay=self.was[v+1]-cy;int az=self.was[v+2]-cz;int d=ax*ax+ay*ay+az*az;if(d>=far){continue;}int w=1024-d/each;w=w*w/1024;w=w*w/1024;int side=m_clamp(x*1024/(6*MARK_),-1024,1024);
+            self.at[v]=self.at[v]+dx*MARK_/10*w/1024*side/1024;int b=v+1;self.at[b]=self.at[b]+dy*MARK_/10*w/1024;int c=v+2;self.at[c]=self.at[c]+dz*MARK_/10*w/1024;}}
+}
+int off_usual_(int a,int b,int c){return a-(b+c)/2;}
+// The numbers of a face, less those of the mean of a plain man and a plain woman, which is what the usual face is.
+void shaped_(FaceShaper_ s,Shaping q,Shaping m,Shaping w,int fat,bool woman){
+    // From the nose to the red of the lip a man has some 15 mm and a woman 13; the usual face has less, so its mouth goes down and the base of its nose, which was as much too low, goes up.
+    if(woman){s.mouth_(-24);s.both(2,13,0,24,0);s.both(4,13,0,14,0);}else{s.mouth_(-42);s.both(2,13,0,38,0);s.both(4,13,0,24,0);}
+    int nw=off_usual_(q.nose_wide,m.nose_wide,w.nose_wide);int no=off_usual_(q.nose_out,m.nose_out,w.nose_out);int nl=off_usual_(q.nose_long,m.nose_long,w.nose_long);int hp=off_usual_(q.hump,m.hump,w.hump);int up=off_usual_(q.tip_up,m.tip_up,w.tip_up);int tf=off_usual_(q.tip_full,m.tip_full,w.tip_full);int rt=off_usual_(q.root,m.root,w.root);int rw=off_usual_(q.ridge_wide,m.ridge_wide,w.ridge_wide);
+    s.both(48,10,nw/2,0,-m_abs(nw)/12);s.both(98,7,nw/4,0,0);s.both(4,12,0,-nl+up,no);s.both(2,8,0,-nl*9/10+up/2,no*6/10);s.both(48,9,0,-nl*7/10,no/3);s.both(195,11,0,-nl/3,no/2+hp);s.both(45,7,tf*6/20,0,tf/10);
+    s.both(6,12,0,0,-rt+hp/2);s.both(168,10,0,0,-rt*7/10);s.both(122,8,rw/8,0,0);s.both(198,8,rw/7+tf/12,0,0);
+    int jw=off_usual_(q.jaw_wide,m.jaw_wide,w.jaw_wide);int jl=off_usual_(q.jaw_low,m.jaw_low,w.jaw_low);int cl=off_usual_(q.chin_long,m.chin_long,w.chin_long);int cw=off_usual_(q.chin_wide,m.chin_wide,w.chin_wide);int sq=q.jaw_square;
+    int jn=m_max(jw*4/10+sq/4,-60);int broad=70;if(woman){broad=-10;}if(jn>broad){jn=broad+(jn-broad)/2;}s.both(172,27,0,-jl-sq/4,-q.jaw_back/3);s.under(172,46,jn*9/10);s.both(136,20,jw/5+sq/6,-sq/8,0);int she=0;if(cw<0){she=m_min(-cw,120);}s.both(150,16,-she/8,she/5,0);s.both(152,24,0,-cl,off_usual_(q.chin_out,m.chin_out,w.chin_out));s.both(176,16,cw*4/10,-cw/12,0);s.both(149,16,cw*3/10,-cw/6,0);if(q.cleft>0){s.both(199,4,0,0,-q.cleft/10);}
+    int rg=off_usual_(q.ridge,m.ridge,w.ridge);int bh=off_usual_(q.brow_high,m.brow_high,w.brow_high);int ba=off_usual_(q.brow_arch,m.brow_arch,w.brow_arch);int bt=off_usual_(q.brow_tilt,m.brow_tilt,w.brow_tilt);int bg=off_usual_(q.brow_gap,m.brow_gap,w.brow_gap);
+    s.both(105,17,0,bh/2,rg*8/10);s.both(107,13,bg/3,bh/2,rg);s.both(9,14,0,0,rg*6/10);s.both(63,10,0,ba/2,0);s.both(70,12,0,bt/2,0);s.both(10,46,0,0,(off_usual_(q.brow_out,m.brow_out,w.brow_out))*8/10);
+    int eo=off_usual_(q.eye_open,m.eye_open,w.eye_open);int ew=off_usual_(q.eye_wide,m.eye_wide,w.eye_wide);int et=off_usual_(q.eye_tilt,m.eye_tilt,w.eye_tilt);
+    s.both(159,17,q.eye_apart/2,0,-(off_usual_(q.eye_deep,m.eye_deep,w.eye_deep))/2);s.both(159,7,0,eo/3,0);s.both(145,7,0,-eo/7,0);s.both(33,9,ew/4+70,et/2,-95);s.both(133,6,-ew/6-60,-et/5,0);s.both(159,9,0,22,0);s.both(145,9,0,-12,0);
+    // A fold that hangs over the lid fills the hollow above it; one over the inner corner covers that.
+    s.both(27,8,0,-q.hood/5,q.hood/3);s.both(29,8,0,-q.hood/6,q.hood/4);s.both(190,6,-q.fold/14,-q.fold/12,q.fold/8);
+    int bn=off_usual_(q.bone,m.bone,w.bone);s.both(117,18,bn/4+q.bone_wide/4,q.bone_high/3,bn/2);s.both(116,18,q.bone_wide/2,q.bone_high/3,0);s.both(205,17,-q.hollow/4,0,-q.hollow/3);
+    s.both(205,19,fat*2/10,-fat/14,fat*22/100);s.both(214,20,fat*3/10,-fat/12,fat/10);s.both(149,20,fat/12,-fat/7,fat/16);
+    int lu=off_usual_(q.lip_up,m.lip_up,w.lip_up);int ll=off_usual_(q.lip_low,m.lip_low,w.lip_low);int mw=off_usual_(q.mouth_wide,m.mouth_wide,w.mouth_wide);int bow=off_usual_(q.bow,m.bow,w.bow);
+    s.both(37,9,0,lu*3/10,lu/6);s.both(13,7,0,0,(lu+ll)/9);s.both(17,9,0,-ll*3/10,ll/6);s.both(61,10,mw/2,0,-mw/6);s.both(0,4,0,-bow/12,0);s.both(37,5,0,bow/14,0);
+    // The red of the lips, row by row from the skin above to the skin below, as high and as full as measured (lib/folk): the line between them sinks a little for a full upper lip.
+    int up_=m_clamp(lu,-24,110);int lo_=m_clamp(ll,-24,90);List<int> red=marks_of(LIP_ROWS_);List<int> go=marks_of(LIP_GOES_);
+    for(int i=0;i<red.len();i+=1){int r=i/9*4;int v=red[i]*3+1;int by=go[40+i%9]*MARK_/100;s.at[v]=s.at[v]+((go[r]-60)*up_+(go[r+1]-60)*lo_)*by/1000;v+=1;s.at[v]=s.at[v]+(go[r+2]*up_+go[r+3]*lo_)*by/1000;}
+    s.both(13,20,0,0,off_usual_(q.jut,m.jut,w.jut));s.both(203,13,0,0,off_usual_(q.flat,m.flat,w.flat));
+    int fw=off_usual_(q.face_wide,m.face_wide,w.face_wide);int fl=off_usual_(q.face_long,m.face_long,w.face_long);for(int v=0;v<s.at.len();v+=3){int x=s.at[v];int far=m_clamp(m_abs(x)-30*MARK_,0,30*MARK_);s.at[v]=x*(6000*MARK_+fw*far)/(6000*MARK_);int b=v+1;int y=s.at[b];if(y<-14*MARK_){s.at[b]=y+(y+14*MARK_)*fl/100;}}
+}
+// Ten rows of marks across the lips, from the skin above to the skin below: from the middle to one corner, then to the other. Then how each row goes, hundredths: up, 60 being nought, and out, by how full the
+// upper lip is and the lower; and at the end how much less it is towards the corners.
+const string LIP_ROWS_="164 167 165 92 186 393 391 322 410 0 37 39 40 185 267 269 270 409 11 72 73 74 184 302 303 304 408 12 38 41 42 183 268 271 272 407 13 82 81 80 191 312 311 310 415 14 87 178 88 95 317 402 318 324 15 86 179 89 96 316 403 319 325 16 85 180 90 77 315 404 320 307 17 84 181 91 146 314 405 321 375 18 83 182 106 43 313 406 335 273";
+const string LIP_GOES_="76 60 0 0 96 60 8 0 72 60 16 0 54 60 12 0 42 60 0 0 42 60 0 0 42 48 0 12 42 32 0 16 42 15 0 8 48 36 0 0 100 100 94 70 34 100 94 70 34";
+const string LIDS_="33 7 163 144 145 153 154 155 133 173 157 158 159 160 161 246";
+const string LIDS_LEFT_="362 382 381 380 374 373 390 249 263 466 388 387 386 385 384 398";
+// The edges of the lids, laid on the ball of the eye, and all about them with them.
+void lids_laid_(FaceMesh_ m,P3 right,P3 left,int fold){List<P3> on=new List<P3>();for(int go=0;go<3;go+=1){List<int> now=landed_(m);for(int e=0;e<2;e+=1){List<int> l=marks_of(LIDS_);P3 c=right;if(e==1){l=marks_of(LIDS_LEFT_);c=left;}List<int> by=new List<int>();
+        for(int i=0;i<l.len();i+=1){int o=l[i]*3;
+            // The lids meet beyond the ball, which is 24 mm across where the opening is 30: there they lie on what fills its corners (lib/person_parts, eyes_of). A fold over the inner corner hides much of that one.
+            if(go==0){P3 v=along_by(c,one_long(less(p3(now[o],now[o+1],now[o+2]),c)),1235*MARK_/100);bool out_=v.x<c.x;int past=m_max(m_abs(v.x-c.x)*10/MARK_-66,0);past=past*past*46/2916*MARK_/10;if(out_==(e==1)){past=past*(168-fold)/100;}else{past=past*88/100;}v.z+=past*32/100;if(out_){past=-past;}v.x+=past;on.push(v);}
+            P3 to=on[e*16+i];by.push(to.x-now[o]);by.push(to.y-now[o+1]);by.push(to.z-now[o+2]);}
+        for(int v=0;v<FROM_MARKS_*3;v+=3){P3 d=p3(m.at[v]-c.x,m.at[v+1]-c.y,m.at[v+2]-c.z);int far=(d.x*d.x+d.y*d.y+(d.z-12*MARK_)*(d.z-12*MARK_))/(MARK_*MARK_);if(far>900){continue;}int w=1024-far*1024/900;w=w*w/1024;int a=0;int b=0;int f=0;int sum=0;
+            for(int i=0;i<l.len();i+=1){int o=l[i]*3;int ex=now[o]-now[v];int ey=now[o+1]-now[v+1];int ez=now[o+2]-now[v+2];int near=(ex*ex+ey*ey+ez*ez)*16/(MARK_*MARK_);int k=4096/(near*near/64+1);if(near==0){k=4096000;}a+=by[i*3]*k;b+=by[i*3+1]*k;f+=by[i*3+2]*k;sum+=k;}
+            if(sum==0){continue;}m.at[v]=m.at[v]+a/sum*w/1024;int v1=v+1;m.at[v1]=m.at[v1]+b/sum*w/1024;int v2=v+2;m.at[v2]=m.at[v2]+f/sum*w/1024;}}}}
+// What is painted on: a square seen from the place inside the head.
+struct FaceRing_ { List<int> x;List<int> y;
+    int off(bool closed,int x,int y){int n=self.x.len();int best=1<<40;bool in_=false;int m=n;if(!closed){m=n-1;}for(int i=0;i<m;i+=1){int j=i+1;if(j==n){j=0;}int ax=self.x[i];int ay=self.y[i];int dx=self.x[j]-ax;int dy=self.y[j]-ay;int t=m_clamp(((x-ax)*dx+(y-ay)*dy)*1024/m_max(dx*dx+dy*dy,1),0,1024);int ex=x-ax-dx*t/1024;int ey=y-ay-dy*t/1024;best=m_min(best,ex*ex+ey*ey);if(closed&&((ay>y)!=(ay+dy>y))){int at_=ax+dx*(y-ay)/dy;if(x<at_){in_=!in_;}}}
+        int d=whole_root_(best);if(in_){return -d;}return d;}
+}
+// A smooth closed line through marks (Catmull and Rom).
+FaceRing_ smooth_ring_(FacePaper_ p,List<int> l){FaceRing_ q=new FaceRing_{x:new List<int>(),y:new List<int>()};int n=l.len();for(int i=0;i<n;i+=1){int a=l[(i+n-1)%n];int b=l[i];int c=l[(i+1)%n];int d=l[(i+2)%n];for(int k=0;k<5;k+=1){int t=k*1024/5;int t2=t*t/1024;int t3=t2*t/1024;
+        q.x.push((2048*p.px[b]+(p.px[c]-p.px[a])*t+(2*p.px[a]-5*p.px[b]+4*p.px[c]-p.px[d])*t2+(3*p.px[b]-p.px[a]-3*p.px[c]+p.px[d])*t3)/2048);q.y.push((2048*p.py[b]+(p.py[c]-p.py[a])*t+(2*p.py[a]-5*p.py[b]+4*p.py[c]-p.py[d])*t2+(3*p.py[b]-p.py[a]-3*p.py[c]+p.py[d])*t3)/2048);}}return q;}
+struct FacePaper_ { int wide;List<int> far;List<int> r;List<int> g;List<int> b;List<int> px;List<int> py;
+    // How far each dot near a line through these marks is from it, 1/16 dot; inside a closed one, under nothing. Then the colour there is multiplied, thousandths, and the skin sunk, 1/256 mm: a crease begins and ends at nothing.
+    void line(List<int> l,bool closed,bool fill,int soft,int cr,int cg,int cb,int deep){int n=l.len();FaceRing_ q=self.through(l);int x0=1<<30;int y0=1<<30;int x1=0;int y1=0;for(int i=0;i<n;i+=1){x0=m_min(x0,self.px[l[i]]);x1=m_max(x1,self.px[l[i]]);y0=m_min(y0,self.py[l[i]]);y1=m_max(y1,self.py[l[i]]);}
+        int more=soft*2+16;for(int j=m_max((y0-more)/16,0);j<=m_min((y1+more)/16,self.wide-1);j+=1){for(int i=m_max((x0-more)/16,0);i<=m_min((x1+more)/16,self.wide-1);i+=1){int d=q.off(closed,i*16,j*16);int w=0;if(fill){w=m_clamp((soft-d)*512/soft,0,1024);w=w*w/1024*(3072-2*w)/1024;}else{w=m_max(1024-d*d*256/(soft*soft),0);w=w*w/1024;w=w*w/1024;if(deep>0){int ax=i*16-q.x[0];int ay=j*16-q.y[0];int bx=i*16-q.x[n-1];int by=j*16-q.y[n-1];w=w*m_min(m_min(ax*ax+ay*ay,bx*bx+by*by)*1024/(soft*soft*16),1024)/1024;}}if(w>0){self.tint(j*self.wide+i,w,cr,cg,cb,deep);}}}}
+    FaceRing_ through(List<int> l){FaceRing_ q=new FaceRing_{x:new List<int>(),y:new List<int>()};for(int i=0;i<l.len();i+=1){q.x.push(self.px[l[i]]);q.y.push(self.py[l[i]]);}return q;}
+    void tint(int o,int w,int cr,int cg,int cb,int deep){self.r[o]=self.r[o]*(1024000+w*(cr-1000))/1024000;self.g[o]=self.g[o]*(1024000+w*(cg-1000))/1024000;self.b[o]=self.b[o]*(1024000+w*(cb-1000))/1024000;self.far[o]=self.far[o]-deep*w/1024;}
+    // About a mark, so many dots each way.
+    void about(int i,int dx,int dy,int sx,int sy,int most,int cr,int cg,int cb){int cx=self.px[i]/16+dx;int cy=self.py[i]/16+dy;for(int y=m_max(cy-sy*2,0);y<=m_min(cy+sy*2,self.wide-1);y+=1){for(int x=m_max(cx-sx*2,0);x<=m_min(cx+sx*2,self.wide-1);x+=1){int w=1024-(x-cx)*(x-cx)*256/(sx*sx)-(y-cy)*(y-cy)*256/(sy*sy);if(w<=0){continue;}w=w*w/1024;w=w*w/1024;self.tint(y*self.wide+x,w*most/1000,cr,cg,cb,0);}}}
+}
+// Which way each place of the face lies, 1/1024 of a dot, and how far, 1/256 mm.
+void laid_flat_(FaceMesh_ m,FacePaper_ p,List<int> hue){int n=m.at.len()/3;int w=p.wide;List<int> u=new List<int>();List<int> v=new List<int>();List<int> r=new List<int>();
+    for(int i=0;i<n;i+=1){int x=m.at[i*3];int y=m.at[i*3+1]+30*MARK_;int z=m.at[i*3+2];int far=whole_root_(x*x+y*y+z*z);int d=m_max(far+z,1);u.push(x*(w/2)*1024/d+w*512-512);v.push(y*(w/2)*1024/d+w*512-512);r.push(far);}
+    for(int i=0;i<FROM_MARKS_;i+=1){p.px.push(u[i]/64);p.py.push(v[i]/64);}
+    for(int t=0;t<m.of_.len();t+=3){int a=m.of_[t];int b=m.of_[t+1];int c=m.of_[t+2];int ax=u[a];int ay=v[a];int bx=u[b]-ax;int by=v[b]-ay;int cx=u[c]-ax;int cy=v[c]-ay;int all_=bx*cy-by*cx;if(all_==0){continue;}
+        int x0=m_max((ax+m_min(0,m_min(bx,cx)))/1024,0);int x1=m_min((ax+m_max(0,m_max(bx,cx)))/1024+1,w-1);int y0=m_max((ay+m_min(0,m_min(by,cy)))/1024,0);int y1=m_min((ay+m_max(0,m_max(by,cy)))/1024+1,w-1);int slack_=m_abs(all_)/64;
+        for(int j=y0;j<=y1;j+=1){for(int i=x0;i<=x1;i+=1){int qx=i*1024-ax;int qy=j*1024-ay;int wb=qx*cy-qy*cx;int wc=bx*qy-by*qx;if(all_<0){wb=-wb;wc=-wc;}int whole=m_abs(all_);if(wb< -slack_||wc< -slack_||wb+wc>whole+slack_){continue;}int o=j*w+i;p.far[o]=m_max(p.far[o],r[a]+((r[b]-r[a])*(wb/16)+(r[c]-r[a])*(wc/16))/m_max(whole/16,1));hue[o]=1;}}}}
+// An eye goes where its lids went, all but their opening.
+P3 eye_behind_(FaceShaper_ s,List<int> l,P3 was){for(int i=0;i<16;i+=1){int o=l[i]*3;was.x+=(s.at[o]-s.was[o])/16;was.y+=(s.at[o+1]-s.was[o+1])/16;was.z+=(s.at[o+2]-s.was[o+2])/16;}return was;}
+// Blood nearer the skin on the nose, cheeks and chin; thin skin round the eyes; the red of the lips; the creases, sunk and shaded; and the dark of the nostrils and of the line between the lips.
+void face_coloured_(FacePaper_ p,Looks_ k,bool open,int smile){int dark=m_clamp((k.hide.melanin-90)*1000/160,0,1000);
+    p.about(1,0,0,20,15,1000,1000,850,870);p.about(129,0,0,8,8,600,1000,850,870);p.about(358,0,0,8,8,600,1000,850,870);p.about(50,0,0,31,24,1000,1000,915,935);p.about(280,0,0,31,24,1000,1000,915,935);p.about(175,0,0,24,15,1000,1000,945,955);
+    p.line(marks_of(LIDS_),true,true,110,920,870,890,0);p.line(marks_of(LIDS_LEFT_),true,true,110,920,870,890,0);
+    p.line(marks_of("33 247 30 29 27 28 56 190 133 173 157 158 159 160 161 246"),true,true,30,930,840,860,0);p.line(marks_of("263 467 260 259 257 258 286 414 362 398 384 385 386 387 388 466"),true,true,30,930,840,860,0);
+    p.line(marks_of("33 247 30 29 27 28 56 190"),false,false,26,1000,1000,1000,230);p.line(marks_of("263 467 260 259 257 258 286 414"),false,false,26,1000,1000,1000,230);
+    int age=m_clamp(130+kept(k,k.life.smiles)*3+smile*3,130,560);p.line(marks_of("129 203 206 216 212"),false,false,70,1000,1000,1000,age);p.line(marks_of("358 423 426 436 432"),false,false,70,1000,1000,1000,age);
+    p.line(marks_of("61 146 91 181 84 17 314 405 321 375 291 409 270 269 267 0 37 39 40 185"),true,true,18,900-dark*40/1000,660+dark*80/1000,740+dark*60/1000,0);
+    List<int> gap=marks_of("78 191 80 81 82 13 312 311 310 415 308");if(open){p.line(marks_of(UPPER_LINE_),false,false,20,620,470,520,0);p.line(marks_of(LOWER_LINE_),false,false,20,720,560,600,0);}else{p.line(gap,false,false,22,420,280,350,0);p.line(gap,false,false,30,1000,1000,1000,300);}
+    p.line(marks_of("107 66 105 63 53 52 65 55"),true,true,44,760,740,740,0);p.line(marks_of("336 296 334 293 283 282 295 285"),true,true,44,760,740,740,0);
+    int hole=0;for(int e=0;e<2;e+=1){List<int> l=marks_of("60 75 20 242 97");if(e==1){l=marks_of("290 305 250 462 326");}hole=l[1];p.about(hole,0,0,6,3,1000,160,100,120);p.about(l[2],0,0,5,3,900,200,130,150);}
+    p.line(marks_of("33 246 161 160 159 158 157 173 133"),false,false,25,200,160,160,0);p.line(marks_of("263 466 388 387 386 385 384 398 362"),false,false,25,200,160,160,0);
+    p.line(marks_of("33 7 163 144 145 153 154 155"),false,false,12,840,800,820,0);p.line(marks_of("263 249 390 373 374 380 381 382"),false,false,12,840,800,820,0);
+}
+const string UPPER_LINE_="78 191 80 81 82 13 312 311 310 415 308";
+const string LOWER_LINE_="78 95 88 178 87 14 317 402 318 324 308";
+const string LOWER_LIP_="95 88 178 87 14 317 402 318 324 96 89 179 86 15 316 403 319 325 77 90 180 85 16 315 404 320 307 146 91 181 84 17 314 405 321 375";
+// What the muscles do, 0 to 100 each. How far each moves the skin is ours, set beside the movements that the facial action coding system describes.
+void pulled_(FaceShaper_ s,Pulls p){int sm=p.mean(AU_SMILE);int cheek=p.mean(AU_CHEEK);int lids=p.mean(AU_LIDS);int knit=p.mean(AU_KNIT);int nose=p.mean(AU_NOSE);int lift=p.mean(AU_LIFT);int down=p.mean(AU_FROWN);int wide=p.mean(AU_STRETCH);int purse=p.mean(AU_PURSE);
+    s.both(61,13,sm*92/100+wide*50/100-purse*60/100,sm*98/100-down*45/100,-sm*50/100+purse*20/100);s.both(37,13,sm*10/100,sm*18/100+lift*30/100,-sm*14/100+purse*40/100);s.both(17,12,0,sm*8/100+p.mean(AU_CHIN)*20/100-p.mean(AU_LOWER)*40/100,-sm*12/100+purse*40/100);
+    s.both(205,17,sm*22/100,sm*50/100+cheek*14/100,sm*60/100);s.both(117,15,sm*4/100,sm*22/100+cheek*16/100,sm*16/100+cheek*10/100);s.both(98,9,sm*12/100+nose*12/100,sm*8/100+nose*22/100+lift*10/100,0);
+    s.both(145,7,0,sm*10/100+cheek*7/100+lids*12/100,0);s.both(159,7,0,p.mean(AU_WIDE)*16/100-lids*9/100-p.mean(AU_DROOP)*70/100,0);
+    s.both(107,14,-knit*22/100,p.mean(AU_INNER)*60/100-knit*34/100,knit*10/100);s.both(105,13,-knit*8/100,p.mean(AU_INNER)*20/100+p.mean(AU_OUTER)*28/100-knit*26/100,0);s.both(70,14,0,p.mean(AU_OUTER)*56/100-sm*4/100,0);}
+// The jaw drops about its hinge before the ears, and the lips part. True when there is something to see between them.
+bool mouth_opened_(FaceMesh_ m,Pulls p){int jaw=p.mean(AU_JAW);int part=p.mean(AU_PART);int sm=p.mean(AU_SMILE);if(jaw+part<9){return false;}int n=m.at.len()/3;List<int> with_=new List<int>(n,0);int line=m.at[14*3+1];int corner=m_abs(m.at[61*3]);
+    for(int v=0;v<n;v+=1){int y=m.at[v*3+1];int off=m_clamp(m_abs(m.at[v*3])-corner,0,14*MARK_);with_[v]=m_clamp((line+4*MARK_+off/2-y)*1000/(20*MARK_+off),0,1000);}
+    List<int> up=marks_of("61 185 40 39 37 0 267 269 270 409 291 184 74 73 72 11 302 303 304 408 183 42 41 38 12 268 271 272 407 191 80 81 82 13 312 311 310 415");for(int i=0;i<up.len();i+=1){with_[up[i]]=0;}List<int> lo=marks_of(LOWER_LIP_);for(int i=0;i<lo.len();i+=1){int x=m_abs(m.at[lo[i]*3]);with_[lo[i]]=m_clamp((corner-x)*2400/corner,300,1000);}with_[61]=350;with_[291]=350;with_[78]=350;with_[308]=350;
+    int turn=jaw*23*WHOLE_TURN/36000;for(int v=0;v<n;v+=1){int a=turn*with_[v]/1000;if(a==0){continue;}int sn=turn_sine_(a)>>4;int cs=turn_cosine_(a)>>4;int o=v*3+1;int y=m.at[o]+20*MARK_;int e=v*3+2;int z=m.at[e]-6*MARK_;m.at[o]=((y*cs-z*sn)>>16)-20*MARK_;m.at[e]=((z*cs+y*sn)>>16)+6*MARK_;}
+    List<int> a=marks_of(UPPER_LINE_);List<int> b=marks_of(LOWER_LINE_);int half=m_max(m_abs(m.at[78*3]),1);for(int i=1;i<10;i+=1){int x=m_abs(m.at[a[i]*3]);int near_=x*x/half*1000/half;int w=m_clamp(1000-near_,0,1000);int wide_=m_clamp(1000-near_*near_/1000,0,1000);int u=a[i]*3+1;int d=b[i]*3+1;m.at[u]=m.at[u]+(part*24+sm*30)*MARK_/1000*w/1000;m.at[d]=m.at[d]-(part*28+sm*10)*MARK_/1000*wide_/1000;}          // the lower lip hangs in a wide curve, not to a point
+    // Corners that are drawn up take the sides of the lower lip with them, and left it hanging to a point in the middle: along its edge it is one even curve, and what is under it goes half as far.
+    int mid=m.at[14*3+1];int rise=(m.at[78*3+1]+m.at[308*3+1])/2-mid;half=m_max(m_abs(m.at[78*3]),1);List<int> under=marks_of("95 88 178 87 317 402 318 324 96 89 179 86 316 403 319 325 77 90 180 85 315 404 320 307 146 91 181 84 314 405 321 375");List<int> at_=new List<int>();for(int i=0;i<8;i+=1){int x=m_abs(m.at[under[i]*3]);at_.push(mid+rise*(x*1000/half)/1000*(x*1000/half)/1000-m.at[under[i]*3+1]);}
+    for(int i=0;i<under.len();i+=1){int full=1000-i/8*220;int d=under[i]*3+1;m.at[d]=m.at[d]+at_[i%8]*full/1000;}
+    return m.at[13*3+1]-m.at[14*3+1]>MARK_;}
+// The marks span the mouth from lip to lip, which holds the lips to each other as they are made finer. Parted, each has an edge of its own, and what spanned them goes into `gap`: it is cut away later along that edge.
+FaceMesh_ lips_apart_(FaceMesh_ m,FaceMesh_ gap){List<bool> lip=new List<bool>(m.at.len()/3,false);List<int> all_l=marks_of(UPPER_LINE_+" "+LOWER_LINE_);for(int i=0;i<all_l.len();i+=1){lip[all_l[i]]=true;}List<int> l=new List<int>();for(int t=0;t<m.of_.len();t+=3){int all_=0;for(int e=0;e<3;e+=1){if(lip[m.of_[t+e]]){all_+=1;}}for(int e=0;e<3;e+=1){if(all_==3){gap.of_.push(m.of_[t+e]);}else{l.push(m.of_[t+e]);}}}return new FaceMesh_{at:m.at,of_:l};}
+// The edge of the jaw is a bone under some millimetres of skin and fat: it turns under in a curve, where the marks have a fold. l: the marks along it.
+void jaw_rounded_(FacePaper_ p,List<int> there,List<int> l){int w=p.wide;List<int> much=new List<int>(w*w,0);int out=w*15/512;
+    for(int i=0;i<l.len()-1;i+=1){int ax=p.px[l[i]]/16;int ay=p.py[l[i]]/16;int bx=p.px[l[i+1]]/16;int by=p.py[l[i+1]]/16;for(int k=0;k<12;k+=1){int x=ax+(bx-ax)*k/12;int y=ay+(by-ay)*k/12;for(int j=m_max(y-out,0);j<=m_min(y+out,w-1);j+=1){for(int g=m_max(x-out,0);g<=m_min(x+out,w-1);g+=1){int d=((j-y)*(j-y)+(g-x)*(g-x))*1000/(out*out);if(d<1000){int c=j*w+g;much[c]=m_max(much[c],m_min((1000-d)*14/10,1000));}}}}}
+    int by_=w*7/512;for(int turn=0;turn<4;turn+=1){int step=1+(turn%2)*(w-1);List<int> next=new List<int>();for(int c=0;c<w*w;c+=1){next.push(p.far[c]);if(much[c]==0||there[c]==0){continue;}int sum=0;int n=0;for(int k=-by_;k<=by_;k+=1){int o=c+k*step;if(o>=0&&o<w*w&&there[o]!=0){sum+=p.far[o];n+=1;}}if(n>0){next[c]=p.far[c]+(sum/n-p.far[c])*much[c]/1000;}}p.far=next;}}
+struct Marked_ { FaceMesh_ m;P3 right;P3 left; }
+// Where the 468 marks of somebody's face are, 1/256 mm of a usual head: x, y and z of each, for measuring them as a surveyor does.
+export List<int> own_marks(Looks_ k,Pulls pull,int fat,bool woman){return marked_(k,pull,fat,woman).m.at;}
+Marked_ marked_(Looks_ k,Pulls pull,int fat,bool woman){FaceMesh_ m=new FaceMesh_{at:marks_of(FACE_MARKS),of_:marks_of(FACE_CORNERS)};for(int i=0;i<m.at.len();i+=1){m.at[i]=m.at[i]*MARK_/100;}
+    FaceShaper_ s=new FaceShaper_{was:new List<int>(),at:m.at};for(int i=0;i<m.at.len();i+=1){s.was.push(m.at[i]);}
+    shaped_(s,k.shape,plain_looks(30).shape,plain_woman(30).shape,fat,woman);
+    List<int> eye=marks_of(FACE_EYE);int apart=k.shape.eye_apart*MARK_/20;P3 right=p3(eye[0]*MARK_/100-apart,eye[1]*MARK_/100,eye[2]*MARK_/100);
+    List<Setting> sets=new List<Setting>();sets.push(home_setting(k.shape));sets.push(fat_setting(woman,fat));sets.push(build_setting(k.seed));sets.push(own_setting(k.seed));P3 left=p3(-right.x,right.y,right.z);
+    for(int v=0;v<m.at.len();v+=3){for(int i=0;i<sets.len();i+=1){P3 d=sets[i].off(s.was[v]*1000/MARK_,s.was[v+1]*1000/MARK_,s.was[v+2]*1000/MARK_);m.at[v]=m.at[v]+d.x*MARK_/1000;int b=v+1;m.at[b]=m.at[b]+d.y*MARK_/1000;int c=v+2;m.at[c]=m.at[c]+d.z*MARK_/1000;}P3 h=as_surveyed(woman,s.was[v]*1000/MARK_,s.was[v+1]*1000/MARK_,s.was[v+2]*1000/MARK_);m.at[v]=m.at[v]+h.x*MARK_/1000;int up=v+1;m.at[up]=m.at[up]+h.y*MARK_/1000;}
+    int apart_more=24*MARK_/10;if(woman){apart_more=22*MARK_/10;}          // the pupils stand in the middle of the opening, 64.5 mm apart on men and 61.9 on women
+    right=eye_behind_(s,marks_of(LIDS_),p3(right.x+apart-apart_more,right.y,right.z));left=eye_behind_(s,marks_of(LIDS_LEFT_),p3(left.x-apart+apart_more,left.y,left.z));pulled_(s,pull);lids_laid_(m,right,left,m_clamp(k.shape.fold,0,70));
+    // The lips meet.
+    List<int> meet=marks_of("13 14 82 87 312 317 81 178 311 402 80 88 310 318 191 95 415 324");for(int i=0;i<meet.len();i+=2){int a=meet[i]*3;int b=meet[i+1]*3;for(int c=0;c<3;c+=1){int mid=(m.at[a+c]+m.at[b+c])/2;m.at[a+c]=mid;m.at[b+c]=mid;}int a1=a+1;m.at[a1]=m.at[a1]+26;int b1=b+1;m.at[b1]=m.at[b1]-26;}
+    return new Marked_{m:m,right:right,left:left};}
+export FaceSheet own_face(Looks_ k,Pulls pull,int fat,bool woman){Marked_ all_=marked_(k,pull,fat,woman);FaceMesh_ m=all_.m;P3 right=all_.right;P3 left=all_.left;
+    bool open=mouth_opened_(m,pull);FaceMesh_ gap=new FaceMesh_{at:m.at,of_:new List<int>()};if(open){m=lips_apart_(m,gap);}FaceMesh_ f=face_finer_(face_finer_(face_finer_(m)));int w=FACE_WIDE;int n=w*w;FacePaper_ p=new FacePaper_{wide:w,far:new List<int>(n,0),r:new List<int>(n,4096),g:new List<int>(n,4096),b:new List<int>(n,4096),px:new List<int>(),py:new List<int>()};List<int> there=new List<int>(n,0);laid_flat_(f,p,there);if(open){laid_flat_(face_finer_(face_finer_(face_finer_(gap))),p,there);}jaw_rounded_(p,there,marks_of("172 136 150 149 176 148 152 377 400 378 379 365 397"));
+    face_coloured_(p,k,open,pull.mean(AU_SMILE));
+    List<int> outer=marks_of("10 338 297 332 284 251 389 356 454 323 361 288 397 365 379 378 400 377 152 148 176 149 150 136 172 58 132 93 234 127 162 21 54 103 67 109");FaceRing_ edge_=p.through(outer);FaceRing_ lr=smooth_ring_(p,marks_of(LIDS_));FaceRing_ ll=smooth_ring_(p,marks_of(LIDS_LEFT_));
+    List<int> inner=marks_of("78 95 88 178 87 14 317 402 318 324 308 415 310 311 312 13 82 81 80 191");FaceRing_ lm=smooth_ring_(p,inner);FaceSheet o=new FaceSheet{wide:w,open:open,brow:new List<int>(),eyes:new List<P3>(),a:new List<int>(),b:new List<int>()};o.eyes.push(p3(right.x*PER_MM/MARK_,right.y*PER_MM/MARK_,right.z*PER_MM/MARK_));o.eyes.push(p3(left.x*PER_MM/MARK_,left.y*PER_MM/MARK_,left.z*PER_MM/MARK_));
+    List<int> bl=marks_of("107 66 105 63 70 55 65 52 53 46 336 296 334 293 300 285 295 282 283 276");List<int> lift=marks_of("0 0 8 30 52 0 0 12 42 64");for(int i=0;i<bl.len();i+=1){o.brow.push(p.px[bl[i]]);o.brow.push(p.py[bl[i]]+lift[i%10]);}          // the marks run down past the brow's end: most brows end level with where they start
+    for(int j=0;j<w;j+=1){for(int i=0;i<w;i+=1){int c=j*w+i;if(there[c]==0){o.a.push(1<<24);o.b.push((110<<16)|(110<<8)|110);continue;}int in_=-edge_.off(true,i*16,j*16)*180*10/(16*(w/2));          // tenths of a millimetre within the face's edge
+        int gu=m_abs(i*2+1-w)*1000/w;int gv=(j*2+1-w)*1000/w;int side=m_clamp((gu-500)*1000/120,0,1000)*m_clamp((gv+320)*1000/140,0,1000)/1000;int low=m_clamp((-300-gv)*10,0,1000)*m_clamp((520-gu)*1000/150,0,1000)/1000;int off=170-130*side/1000;off=off+(400-off)*low/1000;int over=140;if(low>500){over=170;}int wt=m_clamp((in_+off)*1000/over,0,1000);wt=wt*wt/1000*(3000-2*wt)/1000;
+        int lid=1;if(m_abs(i*16-p.px[159])<700&&m_abs(j*16-p.py[159])<500){lid=m_clamp(128-lr.off(true,i*16,j*16)*24/16,1,255);}else if(m_abs(i*16-p.px[386])<700&&m_abs(j*16-p.py[386])<500){lid=m_clamp(128-ll.off(true,i*16,j*16)*24/16,1,255);}else if(open&&m_abs(i*16-(p.px[13]+p.px[14])/2)<900&&m_abs(j*16-(p.py[13]+p.py[14])/2)<700){lid=m_clamp(128-lm.off(true,i*16,j*16)*24/16,1,255);}
+        int use=m_clamp(in_*1000/110,0,1000);o.a.push(m_clamp(p.far[c],0,65535)|((wt*255/1000)<<16)|(lid<<24));int r=m_clamp(110+(p.r[c]-4096)*110/4096*use/1000,1,255);int g=m_clamp(110+(p.g[c]-4096)*110/4096*use/1000,1,255);int b=m_clamp(110+(p.b[c]-4096)*110/4096*use/1000,1,255);o.b.push((r<<16)|(g<<8)|b|((use*255/1000)<<24));}}
+    return o;}
+// The brows, hair by hair. Each grows from the skin between the brow's upper edge and its lower: upwards at the inner end, then outwards, and at the last downwards, those
+// below leaning up and those above leaning down so that they meet in a ridge. `full`: hundredths of the usual.
+export Carved brows_on_sheet(FaceSheet s,At_ h,int u,int rgb,int full,int thick,int seed){Carved o=carved();int part=o.part(OF_HAIR,rgb,7);if(s.brow.len()<40){return o;}
+    for(int e=0;e<2;e+=1){int from=e*20;int many=m_clamp(430*full/100*(120+thick)/120,120,760);for(int k=0;k<many;k+=1){int roll=dice(seed*31+k*2+e,3);int t=(roll*7+roll*roll/1024*3)/10*4;int i=m_min(t/1024,3);int f=t-i*1024;
+        int ux=s.brow[from+i*2]*(1024-f)+s.brow[from+i*2+2]*f;int uy=s.brow[from+i*2+1]*(1024-f)+s.brow[from+i*2+3]*f;int lx=s.brow[from+10+i*2]*(1024-f)+s.brow[from+12+i*2]*f;int ly=s.brow[from+11+i*2]*(1024-f)+s.brow[from+13+i*2]*f;
+        int up=512+((dice(k*3+e,7)+dice(k*3+e,8)-1023)*(500+thick*3)/1024)*(4096-m_max(t-2400,0)*3/4)/4096;int x=(lx+(ux-lx)/1024*up)/16;int y=(ly+(uy-ly)/1024*up)/16;         // 1/1024 of a dot
+        int ax=s.brow[from+8]-s.brow[from];int ay=s.brow[from+9]-s.brow[from+1];int al=m_max(whole_root_(ax*ax+ay*ay),1);int bx=(ux-lx)/1024;int by=(uy-ly)/1024;int bl=m_max(whole_root_(bx*bx+by*by),1);
+        int turn=m_clamp(72-t*24/1024,-22,72)-(up-512)*52/1024+(dice(k,11)-512)*26/1024;int cs=turn_cosine_((turn*WHOLE_TURN/360)&65535)>>10;int sn=turn_sine_((turn*WHOLE_TURN/360)&65535)>>10;int dx=ax*cs/al+bx*sn/bl;int dy=ay*cs/al+by*sn/bl;int long_=(5+dice(k,13)*5/1024)*1024-m_max(t-2600,0);int first=o.pos.len()/3;int thin=3+dice(k,17)*4/1024-m_max(t-2600,0)/900;
+        for(int j=0;j<=4;j+=1){int w=j*256;int px=x+dx*long_/1024*w/1024+ax*(w*w/1024)*2/al;int py=y+dy*long_/1024*w/1024+ay*(w*w/1024)*2/al;P3 q=place_between_(s,px,py);P3 n=one_long(p3(q.x,q.y+20*PER_MM*256,q.z));int lift=(w*(1024-w)/1024*3/1024+(w*w/1024)*5/1024+2)*256;q=p3((q.x+(((n.x>>10)*lift)>>10))*u/PER_MM/256,(q.y+(((n.y>>10)*lift)>>10))*u/PER_MM/256,(q.z+(((n.z>>10)*lift)>>10))*u/PER_MM/256);
+            P3 c=one_long(p3(-dy,dx,0));int half=(5-j)*thin/2;for(int g=0;g<2;g+=1){int off=(g*2-1)*half;P3 a=h.put(q.x+(((c.x>>10)*off)>>13),q.y+(((c.y>>10)*off)>>13),q.z);P3 nn=h.way(n.x>>10,n.y>>10,n.z>>10);corner_at(o,a,nn);o.grain.push(0);o.grain.push(0);o.grain.push(0);}
+            if(j>0){int a=first+j*2;o.face_(part,a-2,a-1,a,false);o.face_(part,a-1,a+1,a,false);}}}}
+    size_up(o);return o;}
+// A place on the sheet between dots, 256 times finer than the rest is measured.
+P3 place_between_(FaceSheet s,int x,int y){int i=m_clamp(x>>10,0,s.wide-2);int j=m_clamp(y>>10,0,s.wide-2);int fx=x&1023;int fy=y&1023;P3 a=sheet_place_(s,i,j);P3 b=sheet_place_(s,i+1,j);P3 c=sheet_place_(s,i,j+1);P3 d=sheet_place_(s,i+1,j+1);
+    return p3(((a.x*(1024-fx)+b.x*fx)/1024*(1024-fy)+(c.x*(1024-fx)+d.x*fx)/1024*fy)/1024,((a.y*(1024-fx)+b.y*fx)/1024*(1024-fy)+(c.y*(1024-fx)+d.y*fx)/1024*fy)/1024,((a.z*(1024-fx)+b.z*fx)/1024*(1024-fy)+(c.z*(1024-fx)+d.z*fx)/1024*fy)/1024);}
+// The eyes, moved to lie behind the lids of the sheet.
+export void eyes_to_sheet(Carved f,FaceSheet s,Sculptor c){int n=f.pos.len()/6;for(int k=0;k<2;k+=1){P3 to=s.eyes[k];P3 was=c.f.back(c.p((k*2-1)*c.eye_x,c.eye_y,c.eye_z));for(int i=k*n;i<(k+1)*n;i+=1){P3 q=c.f.back(place_at(f.pos,i*3));P3 v=p3((q.x-was.x)*PER_MM/c.u+to.x,(q.y-was.y)*PER_MM/c.u+to.y,(q.z-was.z)*PER_MM/c.u+to.z);
+        // Outside the opening no part of the eye comes out through the skin.
+        P3 w=s.way_of(v);int open=s.read(s.a,w,24,255)/256-128;int most=s.read(s.a,w,0,65535)/256*PER_MM/256-22-m_clamp(-open/4,0,14);if(open<6&&w.z>most&&most>0){v=p3(v.x*most/w.z,(v.y+SHEET_LOW*PER_MM)*most/w.z-SHEET_LOW*PER_MM,v.z*most/w.z);}
+        P3 p=c.f.put(v.x*c.u/PER_MM,v.y*c.u/PER_MM,v.z*c.u/PER_MM);f.pos[i*3]=p.x;f.pos[i*3+1]=p.y;f.pos[i*3+2]=p.z;}}size_up(f);}

@@ -33,8 +33,10 @@ export Clay body_clay_(Physique b,Rig r,bool hands){return laid_clay_(b,r,hands,
 export Clay bare_clay_(Physique b,Rig r){return laid_clay_(b,r,true,0);}
 // The way between two ways.
 P3 between_ways_(P3 a,P3 b){return one_long(p3((a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2));}
-// A back worked past the ordinary grows out to the side far more than it grows thick: `of` thousandths of what it is over the ordinary make it thicker.
-int broad_(Physique b,int of){int s=share_of(b,M_BACK);return s-m_max(s-1000,0)*(1000-of)/1000;}
+// How far somebody's sport has worked their back past the ordinary, thousandths. What they were born with, more or less than others, is not in it.
+int pulled_past_(Physique b){if(b.shares.len()!=MUSCLES_){return 0;}return m_clamp(b.shares[M_BACK]-1000,0,600);}
+// A back worked past the ordinary grows out to the side far more than it grows thick: `of` thousandths of what the work gave it make it thicker.
+int broad_(Physique b,int of){return share_of(b,M_BACK)-pulled_past_(b)*(1000-of)/1000;}
 Clay laid_clay_(Physique b,Rig r,bool hands,int fat){
     Clay c=clay();c.stout=b.stout;int h=b.tall*1000/1750;int mus=860+b.muscle*280/1000;int w=0;if(b.woman){w=1;}int per=PER_MM*h/1000;int ff=m_min(fat,900);List<int> sw=r.swell;if(sw.len()==0){sw=swells_of(b,r);}      // how full each muscle is in this pose
     int spine=b.tall*(1000-b.legs)/1000*PER_MM;      // hip joints to crown
@@ -45,8 +47,10 @@ Clay laid_clay_(Physique b,Rig r,bool hands,int fat){
     int belt=111+b.muscle*11/1000+v.belt+m_max(450-b.muscle,0)*m_max(600-fat,0)*42/600000;int draw=4;int deep=712+fat*140/1000-m_max(600-fat,0)*70/600;if(b.woman){draw=9;belt=96+(800-m_min(b.muscle,800))*14/1000+b.muscle*7/1000+m_max(b.muscle-500,0)*52/1000+v.belt;deep=720+fat*130/1000;}belt+=carries_high(b)/100+pushed_out(b);
     int seat=113+v.seat;if(b.woman){seat=115+(800-m_min(b.muscle,800))*2/1000+v.seat;}
     c.flatten(t.z,ribs_);c.bar(t.put(0,20*per,2*per),t.put(0,120*per,2*per),rib*per*96/100,rib*per,0);c.bar(t.put(0,120*per,2*per),t.put(0,258*per,-30*per),rib*per,rib*per*50/100,3*per);
-    int light_=1000-m_max(1000-share_of(b,M_BACK),0)/10+m_max(share_of(b,M_BACK)-1000,0)*(330-w*30)/1000;c.flatten(a.z,deep);belt=belt*light_/1000;c.bar(p.put(0,95*per,2*per),t.put(0,10*per,2*per),belt*per,belt*per*105/100,-draw*per);
-    c.flatten(p.y,800);c.bar(p.put(-(seat-84)*per,26*per,0),p.put((seat-84)*per,26*per,0),88*per,88*per,0);c.flatten(p.z,760-fat*30/1000);c.bar(p.put(0,(20+fat*24/1000)*per,0),p.put(0,(100+w*24)*per,0),(seat+8)*per,belt*per*(104-w*3)/100,-w*7*per);
+    int light_=1000-m_max(1000-share_of(b,M_BACK),0)/10+m_max(share_of(b,M_BACK)-1000,0)*140/1000+pulled_past_(b)*(190-w*30)/1000;c.flatten(a.z,deep);belt=belt*light_/1000;c.bar(p.put(0,95*per,2*per),t.put(0,10*per,2*per),belt*per,belt*per*105/100,-draw*per);
+    // The fuller a woman, the lower she is widest: from the bones of the hip down to the tops of the thighs, with one slow swell from the waist to there.
+    int lower=w*m_clamp(fat-450,0,1100);
+    c.flatten(p.y,800);c.bar(p.put(-(seat-84+lower*9/1000)*per,(26-lower*60/1000)*per,0),p.put((seat-84+lower*9/1000)*per,(26-lower*60/1000)*per,0),88*per,88*per,0);c.flatten(p.z,760-fat*30/1000);c.bar(p.put(0,(20+fat*24/1000-lower*42/1000)*per,0),p.put(0,(100+w*24)*per,0),(seat+8-lower*42/1000)*per,belt*per*(104-w*3)/100,-w*7*per);
     // Yoke of the shoulders, and the slope of the neck.
     int sx=b.shoulder*b.tall/2000*PER_MM;int sy=spine*340/1000;int sd=shoulder_drop(b)*per;c.k=26*per;
     for(int i=0;i<2;i+=1){int s=1-2*i;At_ u=r.upper[i];int g=mus;int trap=19;if(b.woman){g=g*92/100;trap=14;}
@@ -57,7 +61,7 @@ Clay laid_clay_(Physique b,Rig r,bool hands,int fat){
         P3 blade=moved_(t.put(s*(80+up_*8/1000)*per,sy-84*per-sd*40/100,-74*per),all_,750);P3 low_=moved_(t.put(s*(84+up_*34/1000)*per,sy-(150-up_*16/1000)*per,-(74-up_*14/1000)*per),all_,650);
         P3 point=moved_(t.put(s*(sx-20*per),sy+(24-w*6)*per-sd,-30*per),all_,1000);P3 rear=u.put(-s*4*per,-6*per,-20*per);
         // trapezius: from the neck, from between the blades and from low on the spine, all to the point of the shoulder
-        c.stout=b.stout*share_of(b,M_TRAPS)/1000;c.k=30*per;c.flatten(t.z,800);int root=(trap+4-w*4)*g/1000;root+=up_*(2-w)/1000;root=root*(1000+r.working[i*THEWS+TRAPEZIUS]*200/1000)/1000;P3 bend_=moved_(r.nape[0].put(s*(46-w*2)*per,-(22+w*3)*per,-(2-w*4)*per),all_,140);        // it hardly rises with the arm: moved more than this it made a collar behind the neck
+        c.stout=b.stout*share_of(b,M_TRAPS)/1000;c.k=30*per;c.flatten(t.z,800);int root=(trap+4-w*4)*g/1000;root+=up_*(2-w)/1000;root=root*(1000+r.working[i*THEWS+TRAPEZIUS]*200/1000)/1000;P3 bend_=moved_(r.nape[0].put(s*(46-w*2)*per,-(32+w*3)*per,-(2-w*4)*per),all_,140);        // it hardly rises with the arm: moved more than this it made a collar behind the neck
         // its upper part comes down the neck from the back of the skull, and turns out over the shoulder at the neck's root, which hardly turns with the head
         c.bar(r.nape[3].put(s*(15+w)*per,0,-(18-w*2)*per),bend_,(11-w*4)*per,root*per,-(2-w)*per);c.bar(bend_,point,root*per,(trap-w*2)*per,(3+b.muscle*5/1000)*(4-w*3)/4*per);c.bar(t.put(s*20*per,sy-(14+w*22)*per,-(58-w*6)*per),point,(36-w*12)*g/1000*per,(22-w*5)*per,2*per);c.bar(t.put(s*18*per,sy-70*per,-72*per),partly_to(blade,point,500),36*per,24*per,0);c.flatten(t.z,520);c.bar(t.put(s*14*per,sy-200*per,-70*per),blade,22*per,30*per,4*per);
         c.stout=b.stout*broad_(b,250)/1000;
@@ -90,7 +94,7 @@ Clay laid_clay_(Physique b,Rig r,bool hands,int fat){
     }
     if(fat>0){padded_(c,b,r,per,belt);}breathed_(c,b,r,per);
     // ---- neck: a column that follows its joints, and round it the muscles that move the head, each from the bone it begins on to the bone it ends on
-    c.stout=1000;c.start(NECK,IN_TRUNK,r.neck.put(0,-33*per,0),34*per,220*per);c.tag=110;int nr=33+b.muscle*7/1000+fat*7/1000;int cord=1000;if(b.woman){cord=780;nr=34+b.muscle*4/1000+fat*7/1000;}
+    c.stout=1000;c.start(NECK,IN_TRUNK,r.neck.put(0,-33*per,0),34*per,220*per);c.tag=110;int nr=33+b.muscle*7/1000+fat*7/1000;int cord=1000;if(b.woman){cord=780;nr=32+b.muscle*4/1000+fat*7/1000;}
     c.round_();c.k=18*per;P3 from=t.put(0,sy-10*per,-34*per);for(int i=0;i<=JOINTS_;i+=1){P3 to=r.head.put(0,-26*per,-22*per);if(i<JOINTS_){to=r.nape[i].put(0,0,m_max(11+w*2-i*5,0)*per);int room=far_apart(to,r.head.put(0,-100*per,66*per));if(room<(nr+18)*per){to=along_by(to,less_(r.nape[i].z),m_min((nr+18)*per-room,9*per));}}int wide=nr;if(i<2){wide=nr+(2-i-w);}int top_=nr;if(i>3){top_=nr-(i-3)*2;}if(i>4){wide=nr-(i-4)*2;}c.bar(from,to,wide*per,top_*per,0);from=to;}
     for(int i=0;i<2;i+=1){int s=1-2*i;At_ u=r.upper[i];P3 rest=t.put(s*sx,spine*338/1000-sd,-spine*30/1000);P3 all_=p3(u.o.x-rest.x,u.o.y-rest.y,u.o.z-rest.z);
         // Sternomastoid: from the bone behind the ear round the side of the neck to the breastbone, with a second head to the collarbone. It thickens as it shortens.
@@ -106,12 +110,12 @@ Clay laid_clay_(Physique b,Rig r,bool hands,int fat){
         int side_=1000+(r.working[i*THEWS+SCALENES]+r.working[i*THEWS+LEVATOR])*70/1000;c.k=26*per;c.bar(r.nape[3].put(s*20*per,0,-6*per),t.put(s*38*per,sy+12*per,-22*per),13*per*cord/1000*side_/1000,14*per*cord/1000*side_/1000,0);}
     // The hyoid sits against the front of the neck behind the chin and goes with the neck. From the inner edge of the jaw all round back to it runs the
     // floor of the mouth, a broad sheet, and from it down the voice box and windpipe. A chin that comes too near pushes it back.
-    int lx=10;if(b.woman){lx=6;}int hu=head_unit(b);P3 chin=r.head.put(0,-100*hu,58*hu);P3 lay=r.level.put(0,-(101-w*3)*hu,(17-w)*hu);P3 rel=r.straight.back(lay);P3 hyoid=r.nape[4].put(rel.x,rel.y,rel.z);int gap=far_apart(hyoid,chin);if(gap<34*hu){hyoid=along_by(chin,one_long(less(hyoid,chin)),34*hu);}
+    int lx=10;if(b.woman){lx=6;}int hu=head_unit(b);P3 chin=r.head.put(0,-100*hu,58*hu);P3 lay=r.level.put(0,-(101-w*3)*hu,(17-w)*hu);P3 rel=r.straight.back(lay);P3 hyoid=r.nape[4].put(rel.x,rel.y,rel.z);int gap=far_apart(hyoid,chin);if(gap<40*hu){hyoid=along_by(chin,one_long(less(hyoid,chin)),40*hu);}
     int pad=m_clamp((fat-350)*9/1000,0,12)+m_clamp((b.age.years()-45)/7,0,3);P3 voice=r.nape[2].put(0,0,(nr-7)*per);gap=far_apart(voice,chin);if(gap<48*hu){voice=along_by(chin,one_long(less(voice,chin)),48*hu);}
     // one broad mass from within the arch of the jaw, narrowing to the hyoid, and a smaller one each side where the glands are
     int thick=17+pad/2;P3 above=p3(hyoid.x+(((r.nape[4].y.x-r.nape[4].z.x)*(thick-10)*per)>>20),hyoid.y+(((r.nape[4].y.y-r.nape[4].z.y)*(thick-10)*per)>>20),hyoid.z+(((r.nape[4].y.z-r.nape[4].z.z)*(thick-10)*per)>>20));
     c.k=(14+pad)*per;c.flatten(r.head.x,1250);c.bar(r.head.put(0,-(76-pad/3)*hu,37*hu),above,(23+pad/3)*per,thick*per,(pad-1)*per);c.round_();for(int s=-1;s<=1;s+=2){c.bar(r.head.put(s*30*hu,-60*hu,8*hu),r.nape[4].put(s*20*per,0,(nr-20)*per),14*per,16*per,(pad/3)*per);}
-    c.k=16*per;c.flatten(r.nape[3].x,1300);c.bar(hyoid,voice,(10+pad/3)*per,(11+lx/2)*per,0);c.round_();P3 notch=t.put(0,sy+10*per,20*per);P3 under_=r.head.put(0,-113*hu,78*hu);P3 pipe=partly_to(voice,notch,512);int near_=far_apart(pipe,under_);if(near_<42*hu){pipe=along_by(pipe,less_(r.nape[1].z),m_min(42*hu-near_,26*hu));}c.bar(voice,pipe,(12+lx/2)*per,12*per,0);c.bar(pipe,notch,12*per,13*per,0);if(!b.woman){c.k=9*per;c.lump(partly_to(hyoid,voice,640),12*per);}
+    c.k=16*per;c.flatten(r.nape[3].x,1300);c.bar(hyoid,voice,(10+pad/3)*per,(11+lx/2)*per,0);c.round_();P3 notch=t.put(0,sy+10*per,20*per);P3 under_=r.head.put(0,-113*hu,78*hu);P3 pipe=partly_to(voice,notch,512);int near_=far_apart(pipe,under_);if(near_<50*hu){pipe=along_by(pipe,less_(r.nape[1].z),m_min(50*hu-near_,34*hu));}c.bar(voice,pipe,(12+lx/2)*per,12*per,0);c.bar(pipe,notch,12*per,13*per,0);if(!b.woman){c.k=9*per;c.lump(partly_to(hyoid,voice,640),12*per);}
     c.stout=b.stout;
     // ---- arms
     for(int i=0;i<2;i+=1){int s=1-2*i;At_ u=r.upper[i];At_ f=r.fore[i];At_ d=r.hand[i];int g=mus*(102+b.muscle*7/1000+fat*2/1000)/100;if(b.woman){g=g*85/100;}
@@ -172,7 +176,10 @@ Clay laid_clay_(Physique b,Rig r,bool hands,int fat){
         // the tendons over the front, which fill the corner between shin and instep
         c.k=22*per;c.bar(o.at_(-4,900,8),d.put(-s*4*per,-14*per,40*per),13*per,15*per,0);
         // foot
-        c.tag=70+i;c.k=16*per;int fl=b.tall*152/1000*PER_MM;c.bar(d.put(0,-12*per,-34*per),d.put(0,-22*per-dug,-36*per),27*per,25*per,0);if(dug>0){c.bar(d.put(s*9*per,-32*per-dug,-14*per),d.put(s*13*per,-33*per-dug,fl*40/100),17*per,14*per,0);}c.flatten(d.y,760);c.bar(d.put(0,-11*per,2*per),d.put(-s*4*per,-26*per-dug,fl*48/100),30*per,34*per-dug/6,2*per);c.bar(d.put(-s*10*per,-32*per-dug,fl*46/100),d.put(-s*14*per,-36*per-dug,fl*64/100),20*per,13*per,0);c.bar(d.put(s*18*per,-34*per-dug,fl*36/100),d.put(s*10*per,-38*per-dug,fl*58/100),18*per,10*per,0);c.round_();}
+        c.tag=70+i;c.k=16*per;int fl=b.tall*152/1000*PER_MM;c.bar(d.put(0,-12*per,-34*per),d.put(0,-18*per-dug,-36*per),28*per,29*per,0);if(dug>0){c.bar(d.put(s*9*per,-32*per-dug,-14*per),d.put(s*13*per,-33*per-dug,fl*40/100),17*per,14*per,0);}c.flatten(d.y,760);c.bar(d.put(0,-11*per,2*per),d.put(-s*4*per,-26*per-dug,fl*48/100),30*per,34*per-dug/6,2*per);
+        // The ball: from the great toe's joint across to the little toe's, which lies 26 mm further back, 38 parts in 100 of the foot's length and no less. It was 29 parts in 100, on everybody (README, "Held to surveys").
+        c.bar(d.put(-s*12*per,-28*per-dug,fl*22/100),d.put(-s*24*per,-31*per-dug,fl*45/100),17*per,18*per,0);c.bar(d.put(-s*24*per,-31*per-dug,fl*45/100),d.put(-s*22*per,-35*per-dug,fl*60/100),18*per,13*per,0);
+        c.k=26*per;c.bar(d.put(s*17*per,-33*per-dug,fl*4/100),d.put(s*31*per,-35*per-dug,fl*34/100),17*per,14*per,0);c.bar(d.put(s*31*per,-35*per-dug,fl*34/100),d.put(s*19*per,-37*per-dug,fl*57/100),14*per,11*per,0);c.round_();}
     return c;}
 // The knee. The end of the thigh bone is two wide rounded runners with a groove between them in front, and the kneecap is a flat plate, twice as wide as it is thick
 // (Huang and others 2015, doi 10.1016/j.knee.2015.05.010), that slides down that groove as the knee bends, turning two degrees for each three of the bend. The thigh's tendon
