@@ -11,7 +11,8 @@
   (`verification/ccam_core.cap`, `verification/ccam_calls.cap`) is read into Lean as syntax trees, and
   every step and every whole run of a valid v0.1 program is proved to end as the Lean model says. The
   validator is proved to accept only valid programs, and an accepted program to start in the model's
-  first state. For a program without calls, the older model in `Machine.lean` is proved to be the same
+  first state. The validator is also proved to answer every program, valid or not, without ever
+  stopping on a runtime check. For a program without calls, the older model in `Machine.lean` is proved to be the same
   machine. New tests fail if the source and the trees differ, or if Lean and Capstan disagree on what the source
   does. `docs/architecture/LEAN-EVALUATOR-PROOF.md` states what is covered and what stays trusted.
 - **Lean model of inheritance.** The rules of the inheritance design are modelled in Lean, and two

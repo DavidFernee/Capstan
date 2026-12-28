@@ -35,6 +35,7 @@ The files are in `verification/lean/CapstanVerification/Source/`.
 | `Drive.unique` | It ends in one way only. |
 | `compiled_as_evaluated` | The machine code of the Lean compiler stops and shows the outcome that the evaluator's source ends with. |
 | `validator_sound` | If `ccam_validate_multi_function` returns and accepts a program, the program is valid in the model (`Valid`, CCAM.md section 3.1). It does not change the program. |
+| `validator_answers` | `ccam_validate_multi_function` always returns, for every list of functions, valid or not: its loops end, no integer overflows and no index is outside its list. With `validator_sound`: it always answers, and what it accepts is valid. |
 | `copy_function_ok` | If `ccam_copy_function` returns, what it returns is a true copy, made of new records. |
 | `create_sound` | If `ccam_call_machine_create` returns and accepts, the program is valid and the machine stands for the model's first state under the limits asked for. |
 | `evaluator_sound` | From the caller's records: if `ccam_call_machine_create` returns and accepts, the loop on its machine ends, with the outcome that the model gives. That the program is valid is a conclusion here, not an assumption. |
@@ -46,9 +47,12 @@ uses an index outside a list while it does this.
 
 ### Limits of the theorems on the validator and on creating the machine
 
-* **They say "if it returns".** They do not say that the validator and the creation of the machine
-  always return, or that neither ever stops on a runtime check. A program that is stopped there never
-  runs, so this is not needed for safety, but it is not proved.
+* **Creating the machine: "if it returns".** The validator is proved to return always. The rest of
+  `ccam_call_machine_create`, which copies the program and makes the machine, is not. A program that is
+  stopped there never runs, so this is not needed for safety.
+* **The validator is given records of the right shape:** functions whose fields and lists are there,
+  with values of their types, as Capstan's checker makes sure. A literal has fewer than 2^63 - 1 bytes. That
+  the computer has the time and the memory is not part of the meaning.
 * **They go one way.** An accepted program is valid. That every valid program is accepted is not
   proved, and is not true: the evaluator also limits sizes. Which programs are refused, and with which
   error, is tested.
@@ -101,7 +105,7 @@ The numbers are those of the G2 acceptance matrix.
 
 ## What is not proved
 
-* **That the validator and the creation of the machine always return,** and that they accept every valid
+* **That the creation of the machine always returns,** and that it and the validator accept every valid
   program within the limits. See above.
 * **Byte output and memory regions.** `EMIT_BYTES` and the memory operations are not in v0.1. The
   theorems cover a machine with no open region, which is the only kind a v0.1 program has.

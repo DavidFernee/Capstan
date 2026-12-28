@@ -58,7 +58,7 @@ that is proved today.
 | 0 | The machine code record is about today's compiler, and a check keeps it so | nothing | done with this page | Lean proofs |
 | 1 | The scalar emitter's own source (`verification/ccam_native_x64.cap`) gives what the proved `compile` gives | nothing | done: `emitter_correct`, given that the emitter returns | Lean proofs |
 | 2 | The direct route (`verification/ccam_direct_elf.cap`) down to the bytes of the file: decoding, `_start`, the result record, the exit status. It needs no assembler or linker | 1's method; contracts I03 and I06 | done: `direct_backend_correct`, given that the backend returns. The start-up check that the command line adds is left | Lean proofs |
-| 3 | The reader of CCAM files gives the program that the file says, and the validator always returns | the G2 thread's decoder | S | Lean proofs, with G2 |
+| 3 | The reader of CCAM files gives the program that the file says, and the validator always returns | the G2 thread's decoder | S; the validator is done: `validator_answers` | Lean proofs, with G2 |
 | 4 | The scalar lowering's own source keeps the meaning. With 1 to 3: **a theorem from scalar source to a running file** | a Lean meaning for scalar source, compared with HOL's | M | Lean proofs |
 | 5 | A Lean meaning for all of CCAM v0.2-M, tied to its evaluator as v0.1's is | the profile being frozen (step 2 of the [migration plan](CCAM-V02-MIGRATION-PLAN.md), #1398) | L | Lean proofs, reviewed by CCAM |
 | 6 | The lowering of the whole language keeps the meaning | 5, #1398 | L | Lean proofs, with CCAM |

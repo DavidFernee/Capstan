@@ -46,6 +46,7 @@ import CapstanVerification.Compiler.Direct.Example
 import CapstanVerification.Source.OneFrame
 import CapstanVerification.Source.Emitter
 import CapstanVerification.Source.DirectTop
+import CapstanVerification.Source.AlwaysProgram
 
 
 #print axioms CredentialConfinement.integrity_excludes_credentials
@@ -676,3 +677,8 @@ import CapstanVerification.Source.DirectTop
 #print axioms CapstanVerification.Source.round_ok
 #print axioms CapstanVerification.Source.reason_latin
 #print axioms CapstanVerification.Source.decode_call
+#print axioms CapstanVerification.Source.validator_answers
+#print axioms CapstanVerification.Source.multi_tot
+#print axioms CapstanVerification.Source.single_tot
+#print axioms CapstanVerification.Source.sites_tot
+#print axioms CapstanVerification.Source.flow_tot
