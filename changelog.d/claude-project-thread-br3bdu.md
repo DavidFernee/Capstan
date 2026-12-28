@@ -43,3 +43,4 @@
   A spectator's cup has fingers round it and a telephone lies along the hand; both had hung in the air before a shut fist.
   Spectators half a metre apart no longer sit in each other: their knees did, by up to 117 mm. Nobody sits back in a seat with a bag on.
   The shared joint limits know where the head is. They had it about 45 mm too high, so a hand could not come down on it, and the chin was left out.
+  Somebody lying on a side rests on the shoulder too, so the arm underneath no longer goes into the ground.
