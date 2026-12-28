@@ -934,6 +934,9 @@ fi
 section "Bosun's Locker: typed tables, strictly serializable transactions, sealed log (lib/bosun/locker.cap)"
 if out="$($PY "$ROOT/tests/bosun/check.py" "$ROOT/bin/capstan" 2>&1)"; then ok "$out"; else bad "Bosun's Locker" "$out"; fi
 
+section "Schooner: files above a sign-in's level are not shown (lib/schooner/files.cap)"
+if out="$($PY "$ROOT/tests/schooner/files_check.py" "$ROOT/bin/capstan" 2>&1)"; then ok "$out"; else bad "Schooner's files by classification" "$out"; fi
+
 section "std/core and std/collections: Result, Ordered, sorting, searching, Set and Queue (lib/std/)"
 if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/tests/std/collections_tests.cap" 2>&1)"; then
   ok "std/collections: $(tail -n 1 <<<"$out")"

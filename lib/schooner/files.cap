@@ -1,0 +1,429 @@
+// Schooner's files by classification (docs/schooner/RFC-schooner-file-visibility.md).
+//
+// A file above the level that somebody is signed in at is not shown, and nothing says that it is
+// there. The rule is kept by where files lie and not by a check that hides them:
+//
+//   FileStore     the machine's files: one shelf for each level, each with its own tree of folders
+//   FileContext   one sign-in, or one program within it, at one level
+//   FileFolder    a folder as one context sees it: the folders of that name on the shelves up to its level
+//   FileItem      one file, as one context reached it
+//
+// Every function here looks only at the shelves up to its context's level. A name that is only on a
+// higher shelf is therefore not found, exactly as one that was never used, and it can be used
+// again: the new file then lies on the lower shelf, and a higher context sees both.
+//
+// A context changes only its own shelf. It reads the lower ones. So nothing that was read at a
+// higher level can be written where a lower one sees it, by a mistake or by a hostile program.
+//
+// What a lower context does learn: how much of the disk is used in all (files_space, and a refusal
+// when the disk is full). David decided that on 28 December 2026.
+//
+// What this file does not do:
+// - It keeps files in memory. The disk, and a key for each shelf, come with the storage service.
+// - It does not check who is signing in. files_enter takes the identity service's word for the
+//   level that a person is cleared for.
+// - It has no format or provenance labels yet (FS-D1), and does not keep two people's files apart.
+//
+// Times are given by the caller, in seconds.
+
+import std "text";
+
+const int FL_BLOCK = 512;
+const int FL_NC = 0;
+const int FL_OS = 1;
+const int FL_P = 2;
+const int FL_S = 3;
+const int FL_TS = 4;
+const int FL_LEVELS = 5;
+const int FL_ROOT = 0;
+
+export const int FILES_MAX_NAME = 120;      // bytes
+export const int FILES_MAX_DEPTH = 32;      // folders inside each other
+
+// The ISM's levels, lowest first (CLASSIFICATION-RFC section 3).
+export data enum FileLevel { NonClassified, OfficialSensitive, Protected, Secret, TopSecret }
+
+struct FlThing {
+    int number;                 // never used twice on its shelf
+    int parent;
+    Tainted name;
+    bool folder;
+    List<Tainted int> bytes;
+    int changed;
+}
+
+struct FlShelf {
+    List<FlThing> things;
+    int next;                   // each shelf counts for itself, so that a number tells nothing of another
+}
+
+export opaque struct FileStore {
+    List<FlShelf> shelves;
+    int ceiling;                // the machine's own level
+    int blocks;
+    Tainted int used;           // in blocks; it follows from what programs wrote
+}
+
+struct FlLogin { bool open; }
+
+export opaque struct FileContext {
+    FileStore store;
+    FlLogin login;              // shared by every program of this sign-in
+    int level;
+}
+
+export opaque struct FileFolder {
+    FileContext who;
+    List<Tainted> path;
+    int depth;                  // how many names the path has
+    List<int> at;               // the folder's number on each shelf up to the context's level, or -1
+}
+
+export opaque struct FileItem {
+    FileContext who;
+    int level;
+    int number;
+}
+
+// One line of a list. The name may be there twice, at two levels, so a list always says the level.
+export struct FileEntry {
+    Tainted name;
+    FileLevel level;
+    bool folder;
+    Tainted int size;
+    int changed;
+}
+
+export struct FileSpace { Tainted int used; int size; }     // bytes, of the whole disk
+
+// No reason is given: not cleared, above the machine's level and signed out read alike.
+export opaque enum FilesEntered { Entered(FileContext context), Refused }
+export opaque enum FoldersFound { Found(FileFolder folder), Missing }
+export opaque enum FilesFound { Found(FileItem file), Missing }
+export opaque enum FilesRead { Bytes(List<Tainted int> bytes), Missing }
+
+// Lower: it lies on a lower shelf, which this context reads and does not change.
+export enum FilesChanged { Done, Missing, Taken, Lower, NotEmpty, BadName, TooDeep, DiskFull }
+
+// --- Levels --------------------------------------------------------------------------------
+
+int fl_rank(FileLevel level) {
+    match (level) {
+        case NonClassified { return FL_NC; }
+        case OfficialSensitive { return FL_OS; }
+        case Protected { return FL_P; }
+        case Secret { return FL_S; }
+        case TopSecret { return FL_TS; }
+    }
+}
+
+FileLevel fl_level(int rank) {
+    if (rank == FL_NC) { return FileLevel.NonClassified; }
+    if (rank == FL_OS) { return FileLevel.OfficialSensitive; }
+    if (rank == FL_P) { return FileLevel.Protected; }
+    if (rank == FL_S) { return FileLevel.Secret; }
+    return FileLevel.TopSecret;
+}
+
+export string file_level_name(FileLevel level) {
+    match (level) {
+        case NonClassified { return "Non-classified"; }
+        case OfficialSensitive { return "OFFICIAL: Sensitive"; }
+        case Protected { return "PROTECTED"; }
+        case Secret { return "SECRET"; }
+        case TopSecret { return "TOP SECRET"; }
+    }
+}
+
+// --- One shelf -----------------------------------------------------------------------------
+// These take a shelf and know nothing of the others.
+
+int fl_find(FlShelf shelf, int parent, Tainted name) {
+    for (int i = 0; i < shelf.things.len(); i += 1) {
+        if (shelf.things[i].parent == parent && shelf.things[i].name == name) { return i; }
+    }
+    return -1;
+}
+
+int fl_place(FlShelf shelf, int number) {
+    for (int i = 0; i < shelf.things.len(); i += 1) {
+        if (shelf.things[i].number == number) { return i; }
+    }
+    return -1;
+}
+
+// The number of the folder `name` in `parent`, or -1.
+int fl_folder(FlShelf shelf, int parent, Tainted name) {
+    if (parent < 0) { return -1; }
+    int i = fl_find(shelf, parent, name);
+    if (i < 0 || !shelf.things[i].folder) { return -1; }
+    return shelf.things[i].number;
+}
+
+bool fl_there(FlShelf shelf, int folder) {
+    if (folder == FL_ROOT) { return true; }
+    return folder > 0 && fl_place(shelf, folder) >= 0;
+}
+
+Tainted int fl_cost(Tainted int bytes) { return 1 + (bytes + FL_BLOCK - 1) / FL_BLOCK; }
+
+FileEntry fl_entry(FlThing t, int rank) {
+    return new FileEntry{name: t.name, level: fl_level(rank), folder: t.folder, size: t.bytes.len(), changed: t.changed};
+}
+
+bool fl_good_name(Tainted name) {
+    if (name.len() < 1 || name.len() > FILES_MAX_NAME) { return false; }
+    if (name == "." || name == "..") { return false; }
+    for (int i = 0; i < name.len(); i += 1) {
+        Tainted int c = text_byte(name, i);
+        if (c < 32 || c == 127 || c == 47 || c == 92) { return false; }
+    }
+    return true;
+}
+
+List<Tainted int> fl_copy(List<Tainted int> bytes) {
+    List<Tainted int> out = new List<Tainted int>();
+    for (int i = 0; i < bytes.len(); i += 1) { out.push(bytes[i]); }
+    return out;
+}
+
+// --- Signing in ----------------------------------------------------------------------------
+
+export FileStore files_new(FileLevel ceiling, int blocks) {
+    List<FlShelf> shelves = new List<FlShelf>();
+    for (int i = 0; i < FL_LEVELS; i += 1) {
+        shelves.push(new FlShelf{things: new List<FlThing>(), next: FL_ROOT + 1});
+    }
+    return new FileStore{shelves: shelves, ceiling: fl_rank(ceiling), blocks: blocks, used: 0};
+}
+
+// Somebody cleared up to `cleared` signs in at `level`. To see more, they sign in again, higher:
+// a context that is there already never gains a level.
+export FilesEntered files_enter(FileStore store, FileLevel cleared, FileLevel level) {
+    int rank = fl_rank(level);
+    if (rank > fl_rank(cleared) || rank > store.ceiling) { return FilesEntered.Refused; }
+    return FilesEntered.Entered(new FileContext{store: store, login: new FlLogin{open: true}, level: rank});
+}
+
+// The context for a program that may see no more than `ceiling`. It ends with the sign-in.
+export FileContext files_for_program(FileContext who, FileLevel ceiling) {
+    int rank = fl_rank(ceiling);
+    if (rank > who.level) { rank = who.level; }
+    return new FileContext{store: who.store, login: who.login, level: rank};
+}
+
+// Ends the sign-in, and with it every program's context, folder and file that came from it.
+export void files_leave(FileContext who) { who.login.open = false; }
+
+export FileLevel files_level(FileContext who) { return fl_level(who.level); }
+
+// --- Looking -------------------------------------------------------------------------------
+
+export FileFolder files_top(FileContext who) {
+    List<int> at = new List<int>();
+    for (int i = 0; i <= who.level; i += 1) { at.push(FL_ROOT); }
+    return new FileFolder{who: who, path: new List<Tainted>(), depth: 0, at: at};
+}
+
+bool fl_seen(FileFolder f) {
+    if (!f.who.login.open) { return false; }
+    for (int i = 0; i < f.at.len(); i += 1) {
+        if (fl_there(f.who.store.shelves[i], f.at[i])) { return true; }
+    }
+    return false;
+}
+
+export FoldersFound files_folder(FileFolder inside, Tainted name) {
+    if (!fl_seen(inside)) { return FoldersFound.Missing; }
+    List<int> at = new List<int>();
+    bool any = false;
+    for (int i = 0; i < inside.at.len(); i += 1) {
+        int n = fl_folder(inside.who.store.shelves[i], inside.at[i], name);
+        at.push(n);
+        if (n >= 0) { any = true; }
+    }
+    if (!any) { return FoldersFound.Missing; }
+    List<Tainted> path = new List<Tainted>();
+    for (int i = 0; i < inside.depth; i += 1) { path.push(inside.path[i]); }
+    path.push(name);
+    return FoldersFound.Found(new FileFolder{who: inside.who, path: path, depth: inside.depth + 1, at: at});
+}
+
+export List<FileEntry> files_list(FileFolder f) {
+    List<FileEntry> out = new List<FileEntry>();
+    if (!f.who.login.open) { return out; }
+    for (int i = 0; i < f.at.len(); i += 1) {
+        if (f.at[i] < 0) { continue; }
+        FlShelf shelf = f.who.store.shelves[i];
+        for (int k = 0; k < shelf.things.len(); k += 1) {
+            if (shelf.things[k].parent == f.at[i]) { out.push(fl_entry(shelf.things[k], i)); }
+        }
+    }
+    return out;
+}
+
+// A level above the context's own is answered before any shelf is looked at.
+export FilesFound files_file(FileFolder f, Tainted name, FileLevel level) {
+    int rank = fl_rank(level);
+    if (!f.who.login.open || rank > f.who.level || f.at[rank] < 0) { return FilesFound.Missing; }
+    FlShelf shelf = f.who.store.shelves[rank];
+    int i = fl_find(shelf, f.at[rank], name);
+    if (i < 0 || shelf.things[i].folder) { return FilesFound.Missing; }
+    return FilesFound.Found(new FileItem{who: f.who, level: rank, number: shelf.things[i].number});
+}
+
+export FilesRead files_read(FileItem file) {
+    if (!file.who.login.open) { return FilesRead.Missing; }
+    FlShelf shelf = file.who.store.shelves[file.level];
+    int i = fl_place(shelf, file.number);
+    if (i < 0) { return FilesRead.Missing; }
+    return FilesRead.Bytes(fl_copy(shelf.things[i].bytes));
+}
+
+// Everything whose name holds `words`, wherever it lies, up to the context's level.
+export List<FileEntry> files_search(FileContext who, Tainted words) {
+    List<FileEntry> out = new List<FileEntry>();
+    if (!who.login.open) { return out; }
+    for (int i = 0; i <= who.level; i += 1) {
+        FlShelf shelf = who.store.shelves[i];
+        for (int k = 0; k < shelf.things.len(); k += 1) {
+            if (text_contains(shelf.things[k].name, words)) { out.push(fl_entry(shelf.things[k], i)); }
+        }
+    }
+    return out;
+}
+
+// The files that were changed last, newest first, up to the context's level.
+export List<FileEntry> files_recent(FileContext who, int most) {
+    List<FileEntry> out = new List<FileEntry>();
+    if (!who.login.open) { return out; }
+    for (int i = 0; i <= who.level; i += 1) {
+        FlShelf shelf = who.store.shelves[i];
+        for (int k = 0; k < shelf.things.len(); k += 1) {
+            if (shelf.things[k].folder) { continue; }
+            FileEntry e = fl_entry(shelf.things[k], i);
+            int at = out.len();
+            while (at > 0 && out[at - 1].changed < e.changed) { at -= 1; }
+            out.insert(at, e);
+            if (out.len() > most) { out.remove_at(most); }
+        }
+    }
+    return out;
+}
+
+// The whole disk's, the same at every level.
+export FileSpace files_space(FileContext who) {
+    return new FileSpace{used: who.store.used * FL_BLOCK, size: who.store.blocks * FL_BLOCK};
+}
+
+// --- Changing ------------------------------------------------------------------------------
+// Only ever on the context's own shelf.
+
+int fl_add(FileContext who, int parent, Tainted name, bool folder, List<Tainted int> bytes, int now) {
+    FlShelf shelf = who.store.shelves[who.level];
+    int number = shelf.next;
+    shelf.next += 1;
+    shelf.things.push(new FlThing{number: number, parent: parent, name: name, folder: folder, bytes: fl_copy(bytes), changed: now});
+    who.store.used += fl_cost(bytes.len());
+    return number;
+}
+
+// How many folders of f's path the context's own shelf lacks, or -1 if a file there has the name of one.
+int fl_lacks(FileFolder f) {
+    FlShelf shelf = f.who.store.shelves[f.who.level];
+    int parent = FL_ROOT;
+    for (int i = 0; i < f.depth; i += 1) {
+        int k = fl_find(shelf, parent, f.path[i]);
+        if (k < 0) { return f.depth - i; }
+        if (!shelf.things[k].folder) { return -1; }
+        parent = shelf.things[k].number;
+    }
+    return 0;
+}
+
+// The folder's number on the context's own shelf, where it is made, with those it lies in, if need be.
+int fl_own(FileFolder f, int now) {
+    FlShelf shelf = f.who.store.shelves[f.who.level];
+    if (fl_there(shelf, f.at[f.who.level])) { return f.at[f.who.level]; }
+    int parent = FL_ROOT;
+    for (int i = 0; i < f.depth; i += 1) {
+        int n = fl_folder(shelf, parent, f.path[i]);
+        if (n < 0) { n = fl_add(f.who, parent, f.path[i], true, new List<Tainted int>(), now); }
+        parent = n;
+    }
+    f.at[f.who.level] = parent;
+    return parent;
+}
+
+FilesChanged fl_make(FileFolder f, Tainted name, bool folder, List<Tainted int> bytes, int now) {
+    if (!fl_seen(f)) { return FilesChanged.Missing; }
+    if (!fl_good_name(name)) { return FilesChanged.BadName; }
+    if (folder && f.depth >= FILES_MAX_DEPTH) { return FilesChanged.TooDeep; }
+    FileStore store = f.who.store;
+    FlShelf shelf = store.shelves[f.who.level];
+    int lacks = 0;
+    if (!fl_there(shelf, f.at[f.who.level])) { lacks = fl_lacks(f); }
+    if (lacks < 0) { return FilesChanged.Taken; }
+    if (lacks + fl_cost(bytes.len()) > store.blocks - store.used) { return FilesChanged.DiskFull; }
+    int parent = fl_own(f, now);
+    if (fl_find(shelf, parent, name) >= 0) { return FilesChanged.Taken; }
+    fl_add(f.who, parent, name, folder, bytes, now);
+    return FilesChanged.Done;
+}
+
+// A new file or folder, at the context's own level: there is no argument for another.
+export FilesChanged files_create(FileFolder f, Tainted name, List<Tainted int> bytes, int now) {
+    return fl_make(f, name, false, bytes, now);
+}
+
+export FilesChanged files_create_folder(FileFolder f, Tainted name, int now) {
+    return fl_make(f, name, true, new List<Tainted int>(), now);
+}
+
+export FilesChanged files_write(FileItem file, List<Tainted int> bytes, int now) {
+    if (!file.who.login.open) { return FilesChanged.Missing; }
+    FileStore store = file.who.store;
+    FlShelf shelf = store.shelves[file.level];
+    int i = fl_place(shelf, file.number);
+    if (i < 0) { return FilesChanged.Missing; }
+    if (file.level != file.who.level) { return FilesChanged.Lower; }
+    Tainted int more = fl_cost(bytes.len()) - fl_cost(shelf.things[i].bytes.len());
+    if (more > store.blocks - store.used) { return FilesChanged.DiskFull; }
+    shelf.things[i].bytes = fl_copy(bytes);
+    shelf.things[i].changed = now;
+    store.used += more;
+    return FilesChanged.Done;
+}
+
+// Removes a file or an empty folder. "Empty" is what the context's own shelf says: files of the
+// same folder on a higher shelf stay where they are, and are not mentioned.
+export FilesChanged files_remove(FileFolder f, Tainted name, FileLevel level) {
+    int rank = fl_rank(level);
+    if (!f.who.login.open || rank > f.who.level || f.at[rank] < 0) { return FilesChanged.Missing; }
+    FileStore store = f.who.store;
+    FlShelf shelf = store.shelves[rank];
+    int i = fl_find(shelf, f.at[rank], name);
+    if (i < 0) { return FilesChanged.Missing; }
+    if (rank != f.who.level) { return FilesChanged.Lower; }
+    if (shelf.things[i].folder) {
+        for (int k = 0; k < shelf.things.len(); k += 1) {
+            if (shelf.things[k].parent == shelf.things[i].number) { return FilesChanged.NotEmpty; }
+        }
+    }
+    store.used -= fl_cost(shelf.things[i].bytes.len());
+    shelf.things.remove_at(i);
+    return FilesChanged.Done;
+}
+
+export FilesChanged files_rename(FileFolder f, Tainted name, FileLevel level, Tainted to) {
+    int rank = fl_rank(level);
+    if (!f.who.login.open || rank > f.who.level || f.at[rank] < 0) { return FilesChanged.Missing; }
+    FlShelf shelf = f.who.store.shelves[rank];
+    int i = fl_find(shelf, f.at[rank], name);
+    if (i < 0) { return FilesChanged.Missing; }
+    if (rank != f.who.level) { return FilesChanged.Lower; }
+    if (!fl_good_name(to)) { return FilesChanged.BadName; }
+    if (fl_find(shelf, f.at[rank], to) >= 0) { return FilesChanged.Taken; }
+    shelf.things[i].name = to;
+    return FilesChanged.Done;
+}
