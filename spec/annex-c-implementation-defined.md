@@ -73,7 +73,7 @@ function, constant, parameter, variable or binding): `int`, `bool`, `string`, `v
 `CsvText`, `Arg`, `RelPath`, `PathName`, `CSource`, `CChunk`, `JsonText`, `FileBytes`, `Bytes`,
 `ByteBuffer`, `ByteInt`, `Grant`, `DisplayConnection`, `ShmAuthority`, `SharedMemory`,
 `MonotonicClock`, `BootClock`, `WallClock`, `Directory`, `StandardOutput`, `NetDeadline`,
-`TcpAuthority`, `TcpStream`, `UdpAuthority`, `UdpChannel` and `NetAddress`. The words `fn`, `Opt` and `to`, with which the implementation
+`TcpAuthority`, `TcpStream`, `UdpAuthority`, `UdpChannel`, `NetAddress` and `NetBytes`. The words `fn`, `Opt` and `to`, with which the implementation
 spells generated names, are not available as the name of a struct, enum, interface or type
 parameter, and remain available for the other declarations.
 

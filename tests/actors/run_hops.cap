@@ -1,0 +1,77 @@
+// spec: concurrency.actors
+// run: 0
+// Concurrency P4: two actors that answer each other for ever stop when the hops are spent, and a
+// handler with none left is told so.
+actor struct Peer {
+    new () {}
+    behaviour ping(int n, Reply<int> r) { r.answer(n + 1); }
+}
+
+actor struct Main {
+    Budget budget;
+    Link<Peer>? peer;
+    int wrong;
+
+    new (Budget budget) {
+        self.wrong = 0;
+        self.peer = start(budget.take_for(Peer));
+        self.budget = budget;
+        set_exit_status(99);
+        self.ask(0);
+    }
+
+    void ask(int n) {
+        if (let p = self.peer) {
+            if (let c = p.credit()) {
+                match (c.ping(n, reply_to(pong))) {
+                    case Sent {}
+                    case Refused(credit, kept, why) {
+                        credit.give_back();
+                        kept.release();
+                        // The constructor had 64 hops, and each round costs two.
+                        if (why != SendRefusal.HopsSpent) { self.wrong = 1; }
+                        if (n != 32) { self.wrong = 2; }
+                        if (p.notify() != NotifyOutcome.HopsSpent) { self.wrong = 3; }
+                        set_exit_status(self.wrong);
+                    }
+                }
+            }
+            self.peer = p;
+        } else {
+            self.peer = none;
+        }
+        if (n == 32) {
+            if (let b = self.budget.take_for(Peer)) {
+                match (spawn Peer() with b) {
+                    case Spawned(link) {
+                        link.release();
+                        set_exit_status(4);
+                    }
+                    case Refused(back, _kept, why) {
+                        back.give_back();
+                        if (why != SpawnRefusal.HopsSpent) { set_exit_status(5); }
+                    }
+                }
+            }
+        }
+    }
+
+    behaviour pong(Answer<int> a) {
+        match (a) {
+            case Value(n) { self.ask(n); }
+            case Refused(_why) { set_exit_status(6); }
+        }
+    }
+
+    behaviour credit_returned() { set_exit_status(7); }
+}
+
+Link<Peer>? start(Budget? given) {
+    if (let b = given) {
+        match (spawn Peer() with b) {
+            case Spawned(link) { return link; }
+            case Refused(back, _kept, _why) { back.give_back(); }
+        }
+    }
+    return none;
+}

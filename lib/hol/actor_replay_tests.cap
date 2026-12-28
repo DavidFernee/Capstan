@@ -1,0 +1,10 @@
+import "actor_replay.cap";
+
+test "actors: the same choices give the same run" {
+    ActorReplay t = actor_replay();
+    HolContext c = t.ctx;
+    assert(states(c, t.one_way_def, "ONE_WAY = (\\STEP. !c x y z. STEP c x y ==> STEP c x z ==> y = z)"));
+    assert(states(c, t.run, "RUN NIL = (\\STEP s t. s = t) /\\ (!c cs. RUN (CONS c cs) = (\\STEP s t. ?x. RUN cs STEP s x /\\ STEP c x t))"));
+    assert(states(c, t.prefix, "!c cs STEP s t. RUN (CONS c cs) STEP s t = (?x. RUN cs STEP s x /\\ STEP c x t)"));
+    assert(states(c, t.replay, "ONE_WAY STEP ==> RUN cs STEP s t ==> RUN cs STEP s u ==> t = u"));
+}
