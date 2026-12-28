@@ -21,7 +21,7 @@
   half its size, and `film_rest` leaves pictures out, so that the sound goes on.
 - **No file can make the PNG, JPEG, GIF, FLAC, VP9, AV1, Opus or WebM decoder fail.** For every operation in it that could stop a program, and every
   loop, `tools/hol_halyard_check.py` writes down why it cannot, and `lib/hol/halyard.cap` proves it in the HOL
-  kernel: 13,707 statements. `docs/media/SECURITY-PROOF.md` says exactly what is claimed, what is trusted and
+  kernel: 14,134 statements. `docs/media/SECURITY-PROOF.md` says exactly what is claimed, what is trusted and
   what is left out.
 - **A build can leave out VP9, AV1 or Opus**, and nothing that calls Halyard changes: `scripts/media-codecs.py` puts a stand-in
   there that answers `left_out`. `docs/media/CODEC-COMPLIANCE.json` records each codec's specification, conformance,

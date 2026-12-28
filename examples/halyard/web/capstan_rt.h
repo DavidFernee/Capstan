@@ -56,16 +56,18 @@ static int64_t cap_shl(int64_t a, int64_t n, int64_t l) { if (n < 0 || n > 63) c
 static int64_t cap_sar(int64_t a, int64_t n, int64_t l) { if (n < 0 || n > 63) cap_stop(l); return a >> n; }
 static int64_t cap_shr(int64_t a, int64_t n, int64_t l) { if (n < 0 || n > 63) cap_stop(l); return (int64_t)((uint64_t)a >> n); }
 static int64_t cap_wrapping_mul(int64_t a, int64_t b) { return (int64_t)((uint64_t)a * (uint64_t)b); }
+static int64_t cap_wrapping_add(int64_t a, int64_t b) { return (int64_t)((uint64_t)a + (uint64_t)b); }
+static int64_t cap_wrapping_shl(int64_t a, int64_t n, int64_t l) { if (n < 0 || n > 63) cap_stop(l); return (int64_t)((uint64_t)a << n); }
 static _Noreturn void cap_unreachable(int64_t l) { cap_stop(l); }
-#define cap_add_proved cap_add
-#define cap_sub_proved cap_sub
-#define cap_mul_proved cap_mul
-#define cap_div_proved cap_div
-#define cap_mod_proved cap_mod
-#define cap_neg_proved cap_neg
-#define cap_shl_proved cap_shl
-#define cap_sar_proved cap_sar
-#define cap_shr_proved cap_shr
+static inline int64_t cap_add_proved(int64_t a, int64_t b, int64_t loc) { (void)loc; return a + b; }
+static inline int64_t cap_sub_proved(int64_t a, int64_t b, int64_t loc) { (void)loc; return a - b; }
+static inline int64_t cap_mul_proved(int64_t a, int64_t b, int64_t loc) { (void)loc; return a * b; }
+static inline int64_t cap_div_proved(int64_t a, int64_t b, int64_t loc) { (void)loc; return a / b; }
+static inline int64_t cap_mod_proved(int64_t a, int64_t b, int64_t loc) { (void)loc; return a % b; }
+static inline int64_t cap_neg_proved(int64_t a, int64_t loc) { (void)loc; return -a; }
+static inline int64_t cap_shl_proved(int64_t a, int64_t n, int64_t loc) { (void)loc; return (int64_t)((uint64_t)a << n); }
+static inline int64_t cap_sar_proved(int64_t a, int64_t n, int64_t loc) { (void)loc; return a < 0 ? ~(int64_t)((uint64_t)~a >> n) : (int64_t)((uint64_t)a >> n); }
+static inline int64_t cap_shr_proved(int64_t a, int64_t n, int64_t loc) { (void)loc; return (int64_t)((uint64_t)a >> n); }
 #define cap_gc_wb(x) ((void)(x))
 #define cap_gc_root(p) ((void)(p))
 /* Strings */

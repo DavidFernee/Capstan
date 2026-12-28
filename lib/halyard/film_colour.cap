@@ -6,6 +6,10 @@ import "deep.cap";
 
 const int COLOUR_LARGE_HEIGHT = 720;    // from this on, colours are most often made as for high definition
 const int COLOUR_MOST_PIXELS = 8912896;
+const int COLOUR_ONES = 4398048608257;        // 1 for each of three colours, 21 bits apart
+const int COLOUR_ROOM = 9002805501102079;     // 2,047 for each
+const int COLOUR_OUTSIDE = 7881303105996544;  // the bits of each that say it is no byte
+const int COLOUR_THERE = 4503601774855168;    // what they are if it is one: 1,024 for each
 
 // How colour differences go into red, green and blue, for each habit there is.
 export ByteBuffer colour_parts() {
@@ -91,20 +95,52 @@ void colour_row(ByteBuffer frames, ByteBuffer out, ByteInt line, ByteInt colour,
     ByteInt cg = green & 1023;
     ByteInt cm = green_more & 1023;
     ByteInt cb = blue & 1023;
-    for (int i = 0; i < 8192 && i * 2 < width; i += 1) {
-        ByteInt b = colour_at(frames, colour + i, deep) - 128;
-        ByteInt r = colour_at(frames, colour + apart + i, deep) - 128;
-        ByteInt in_red = cr * r + more;
-        ByteInt in_green = more - cg * b - cm * r;
-        ByteInt in_blue = cb * b + more;
-        ByteInt v = colour_at(frames, line + i * 2, deep) * times;
-        ByteInt at = to + i * 8;
-        colour_dot(out, at, (v + in_red) >> 8, (v + in_green) >> 8, (v + in_blue) >> 8);
-        if (i * 2 + 1 < width) {
-            v = colour_at(frames, line + i * 2 + 1, deep) * times;
-            colour_dot(out, at + 4, (v + in_red) >> 8, (v + in_green) >> 8, (v + in_blue) >> 8);
+    ByteInt bright = times * COLOUR_ONES;
+    ByteInt rest = (262144 + more) * COLOUR_ONES;
+    int done = 0;
+    if (!deep) {
+        for (int k = 0; k < 2048 && k * 8 + 8 <= width; k += 1) {
+            ByteInt blues = video_four(frames, colour + k * 4);
+            ByteInt reds = video_four(frames, colour + apart + k * 4);
+            for (int j = 0; j < 2; j += 1) {
+                ByteInt four = video_four(frames, line + k * 8 + j * 4);
+                ByteInt at = to + k * 32 + j * 16;
+                ByteInt b = ((blues >>> (j * 16)) & 255) - 128;
+                ByteInt r = ((reds >>> (j * 16)) & 255) - 128;
+                ByteInt both = wrapping_add(rest, wrapping_add(cr * r - (cg * b + cm * r) * 2097152, wrapping_mul(cb * b, 4398046511104)));
+                video_put_four(out, at, colour_pack(wrapping_add(both, wrapping_mul(four & 255, bright))));
+                video_put_four(out, at + 4, colour_pack(wrapping_add(both, wrapping_mul((four >>> 8) & 255, bright))));
+                b = ((blues >>> (j * 16 + 8)) & 255) - 128;
+                r = ((reds >>> (j * 16 + 8)) & 255) - 128;
+                both = wrapping_add(rest, wrapping_add(cr * r - (cg * b + cm * r) * 2097152, wrapping_mul(cb * b, 4398046511104)));
+                video_put_four(out, at + 8, colour_pack(wrapping_add(both, wrapping_mul((four >>> 16) & 255, bright))));
+                video_put_four(out, at + 12, colour_pack(wrapping_add(both, wrapping_mul((four >>> 24) & 255, bright))));
+            }
+            done = k * 4 + 4;
         }
     }
+    for (int i = done; i < 8192 && i * 2 < width; i += 1) {
+        ByteInt b = colour_at(frames, colour + i, deep) - 128;
+        ByteInt r = colour_at(frames, colour + apart + i, deep) - 128;
+        ByteInt both = wrapping_add(rest, wrapping_add(cr * r - (cg * b + cm * r) * 2097152, wrapping_mul(cb * b, 4398046511104)));
+        ByteInt at = to + i * 8;
+        video_put_four(out, at, colour_pack(wrapping_add(both, wrapping_mul(colour_at(frames, line + i * 2, deep), bright))));
+        if (i * 2 + 1 < width) { video_put_four(out, at + 4, colour_pack(wrapping_add(both, wrapping_mul(colour_at(frames, line + i * 2 + 1, deep), bright)))); }
+    }
+}
+
+// One dot, red in the lowest byte, from its three colours in one number: 21 bits for each, in units of 1/256 and with
+// 1,024 added. Each becomes as near as a byte can be.
+//! gives 0 <= result, result <= 4294967295
+ByteInt colour_pack(ByteInt three) {
+    ByteInt dot = (three >>> 8) & COLOUR_ROOM;
+    if ((dot & COLOUR_OUTSIDE) != COLOUR_THERE) {
+        // Bit 10 says that it is not below 0, and then bits 8 and 9 that it is above 255.
+        ByteInt over = ((dot >>> 8) | (dot >>> 9)) & COLOUR_ONES;
+        ByteInt fine = (dot >>> 10) & COLOUR_ONES;
+        dot = (dot | (over * 255)) & (fine * 255);
+    }
+    return (dot & 255) | ((dot >>> 13) & 65280) | ((dot >>> 26) & 16711680) | 4278190080;
 }
 
 // Writes one dot, each colour as near as a byte can be.

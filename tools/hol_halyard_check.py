@@ -1432,6 +1432,11 @@ class Follower:
             return self.sized(st, "ByteBuffer", {}, "buffer")
         if name == "bytes" and args[0][0] == "str":
             return self.sized(st, "Bytes", con(len(args[0][1])), "bytes")
+        if name in ("wrapping_add", "wrapping_mul") and len(xs) == 2:
+            return self.symbol(st, "wrapped")       # it never stops, and nothing is known of the answer
+        if name == "wrapping_shl" and len(xs) == 2:
+            self.must(st, ("and", ("ge", xs[1]), ("ge", add(con(63), xs[1], -1))), "the shift is allowed", line)
+            return self.symbol(st, "wrapped")
         f = self.p.functions.get(name)
         if f is None or len(xs) != len(f["params"]):
             raise Refused(f"{line}: {name} is not a function this reader knows")

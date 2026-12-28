@@ -194,6 +194,225 @@ void smooth_deep_line(ByteBuffer frames, ByteInt at, ByteInt step, ByteInt level
     deep_narrow(frames, at, step, video_far(p1, p0) > most || video_far(q1, q0) > most);
 }
 
+// ---- four lines at once ---------------------------------------------------------------
+//
+// The samples of four lines that are as far from the edge are kept in one number, 16 bits for each. Where all four
+// lines need the same smoothing they get it together, and otherwise one at a time.
+const int LANE_ONES = 281479271743489;             // 1 for each of the four
+const int LANE_BYTES = 71777214294589695;          // 255 for each
+const int LANE_SUMS = 1152657617789587455;         // 4,095 for each
+
+// Four samples that follow each other.
+//! needs -4611686018427387904 <= at, at <= 4611686018427387904
+//! gives 0 <= result, result <= 71777214294589695
+ByteInt lane_row(ByteBuffer frames, ByteInt at) {
+    ByteInt v = video_four(frames, at);
+    return (v & 255) + ((v & 65280) << 8) + ((v & 16711680) << 16) + ((v & 4278190080) << 24);
+}
+
+// One sample of each of four lines.
+//! needs 0 <= way, way <= 24
+//! gives 0 <= result, result <= 71777214294589695
+ByteInt lane_column(ByteInt a, ByteInt b, ByteInt c, ByteInt d, int way) {
+    return ((a >>> way) & 255) + (((b >>> way) & 255) << 16) + (((c >>> way) & 255) << 32) + (((d >>> way) & 255) << 48);
+}
+
+// Puts four samples that follow each other.
+//! needs -4611686018427387904 <= at, at <= 4611686018427387904
+void lane_put_row(ByteBuffer frames, ByteInt at, ByteInt v) { video_put_four(frames, at, (v & 255) | ((v >>> 8) & 65280) | ((v >>> 16) & 16711680) | ((v >>> 24) & 4278190080)); }
+
+// Puts four samples of each of four lines.
+//! needs -2199023255552 <= at, at <= 2199023255552, 0 <= next, next <= 65536
+void lane_put_columns(ByteBuffer frames, ByteInt at, ByteInt next, ByteInt a, ByteInt b, ByteInt c, ByteInt d) {
+    for (int i = 0; i < 4; i += 1) {
+        int way = i * 16;
+        video_put_four(frames, at + i * next, ((a >>> way) & 255) | (((b >>> way) & 255) << 8) | (((c >>> way) & 255) << 16) | (((d >>> way) & 255) << 24));
+    }
+}
+
+// Which samples of a and b differ by more than a limit: bit 9 of each says so. `room` is 511 less the limit for each.
+//! needs 0 <= a, a <= 71777214294589695, 0 <= b, b <= 71777214294589695, 0 <= room, room <= 143835907860922879
+ByteInt lane_far(ByteInt a, ByteInt b, ByteInt room) { return (a + room - b) | (b + room - a); }
+
+// How much the samples of a and b differ.
+//! needs 0 <= a, a <= 71777214294589695, 0 <= b, b <= 71777214294589695
+//! gives 0 <= result, result <= 71777214294589695
+ByteInt lane_apart(ByteInt a, ByteInt b) {
+    ByteInt v = a + 72058693566333184 - b;
+    ByteInt less = LANE_ONES - ((v >>> 8) & LANE_ONES);
+    return ((v ^ (less * 511)) + less) & LANE_BYTES;
+}
+
+// smooth_line for four lines, each `next` from the one before.
+//! needs -1099511365632 <= at, at <= 1099511365632, 0 <= step, step <= 65536, 0 <= next, next <= 65536, 1 <= level, level <= 63, 0 <= sharp, sharp <= 7, 0 <= size, size <= 2
+void smooth_lanes(ByteBuffer frames, ByteInt at, ByteInt step, ByteInt next, ByteInt level, ByteInt sharp, ByteInt size, Tainted bool down) {
+    ByteInt limit = level;
+    if (sharp > 4) { limit = level >>> 2; } else if (sharp > 0) { limit = level >>> 1; }
+    if (sharp > 0 && limit > 9 - sharp) { limit = 9 - sharp; }
+    if (limit < 1) { limit = 1; }
+    ByteInt p3 = 0;
+    ByteInt p2 = 0;
+    ByteInt p1 = 0;
+    ByteInt p0 = 0;
+    ByteInt q0 = 0;
+    ByteInt q1 = 0;
+    ByteInt q2 = 0;
+    ByteInt q3 = 0;
+    if (down) {
+        p3 = lane_row(frames, at - 4 * step);
+        p2 = lane_row(frames, at - 3 * step);
+        p1 = lane_row(frames, at - 2 * step);
+        p0 = lane_row(frames, at - step);
+        q0 = lane_row(frames, at);
+        q1 = lane_row(frames, at + step);
+        q2 = lane_row(frames, at + 2 * step);
+        q3 = lane_row(frames, at + 3 * step);
+    } else {
+        ByteInt a = video_four(frames, at - 4);
+        ByteInt b = video_four(frames, at + next - 4);
+        ByteInt c = video_four(frames, at + 2 * next - 4);
+        ByteInt e = video_four(frames, at + 3 * next - 4);
+        p3 = lane_column(a, b, c, e, 0);
+        p2 = lane_column(a, b, c, e, 8);
+        p1 = lane_column(a, b, c, e, 16);
+        p0 = lane_column(a, b, c, e, 24);
+        a = video_four(frames, at);
+        b = video_four(frames, at + next);
+        c = video_four(frames, at + 2 * next);
+        e = video_four(frames, at + 3 * next);
+        q0 = lane_column(a, b, c, e, 0);
+        q1 = lane_column(a, b, c, e, 8);
+        q2 = lane_column(a, b, c, e, 16);
+        q3 = lane_column(a, b, c, e, 24);
+    }
+    // Bit 9 of each says that its line is to be left alone.
+    ByteInt room = (511 - limit) * LANE_ONES;
+    ByteInt rough = lane_apart(p0, q0) * 2 + ((lane_apart(p1, q1) >>> 1) & LANE_BYTES) + (1023 - 2 * (level + 2) - limit) * LANE_ONES;
+    ByteInt alone = (rough >>> 1) | lane_far(p1, p0, room) | lane_far(q1, q0, room) | lane_far(p2, p1, room) | lane_far(q2, q1, room) | lane_far(p3, p2, room) | lane_far(q3, q2, room);
+    alone = (alone >>> 9) & LANE_ONES;
+    if (alone == LANE_ONES) { return; }
+    if (alone == 0 && size > 0) {
+        ByteInt level_room = 510 * LANE_ONES;
+        ByteInt uneven = lane_far(p1, p0, level_room) | lane_far(q1, q0, level_room) | lane_far(p2, p0, level_room) | lane_far(q2, q0, level_room) | lane_far(p3, p0, level_room) | lane_far(q3, q0, level_room);
+        if (((uneven >>> 9) & LANE_ONES) == 0) {
+            if (size == 1) { lane_middle(frames, at, step, next, p3, p2, p1, p0, q0, q1, q2, q3, down); return; }
+            if (lane_wide(frames, at, step, next, p3, p2, p1, p0, q0, q1, q2, q3, down)) { return; }
+        }
+    }
+    for (int i = 0; i < 4; i += 1) {
+        if (((alone >>> (i * 16)) & 1) == 0) { smooth_line(frames, at + i * next, step, level, sharp, size); }
+    }
+}
+
+// video_middle for four lines.
+//! needs -1099511627776 <= at, at <= 1099511627776, 0 <= step, step <= 65536, 0 <= next, next <= 65536
+//! needs 0 <= p3, p3 <= 71777214294589695, 0 <= p2, p2 <= 71777214294589695, 0 <= p1, p1 <= 71777214294589695, 0 <= p0, p0 <= 71777214294589695
+//! needs 0 <= q0, q0 <= 71777214294589695, 0 <= q1, q1 <= 71777214294589695, 0 <= q2, q2 <= 71777214294589695, 0 <= q3, q3 <= 71777214294589695
+void lane_middle(ByteBuffer frames, ByteInt at, ByteInt step, ByteInt next, ByteInt p3, ByteInt p2, ByteInt p1, ByteInt p0, ByteInt q0, ByteInt q1, ByteInt q2, ByteInt q3, Tainted bool down) {
+    ByteInt near = p2 + p1 + p0 + q0 + q1 + q2 + 4 * LANE_ONES;
+    ByteInt a = ((near + 3 * p3 + p2 - q1 - q2) >>> 3) & LANE_BYTES;
+    ByteInt b = ((near + 2 * p3 + p1 - q2) >>> 3) & LANE_BYTES;
+    ByteInt c = ((near + p3 + p0) >>> 3) & LANE_BYTES;
+    ByteInt d = ((near + q3 + q0) >>> 3) & LANE_BYTES;
+    ByteInt e = ((near + 2 * q3 + q1 - p2) >>> 3) & LANE_BYTES;
+    ByteInt f = ((near + 3 * q3 + q2 - p2 - p1) >>> 3) & LANE_BYTES;
+    if (!down) {
+        lane_put_columns(frames, at - 4, next, p3, a, b, c);
+        lane_put_columns(frames, at, next, d, e, f, q3);
+        return;
+    }
+    lane_put_row(frames, at - 3 * step, a);
+    lane_put_row(frames, at - 2 * step, b);
+    lane_put_row(frames, at - step, c);
+    lane_put_row(frames, at, d);
+    lane_put_row(frames, at + step, e);
+    lane_put_row(frames, at + 2 * step, f);
+}
+
+// smooth_wide for four lines. If none of them is level so far out they get the smoothing for that, and if only some
+// are it does nothing and says so.
+//! needs -1099511627776 <= at, at <= 1099511627776, 0 <= step, step <= 65536, 0 <= next, next <= 65536
+//! needs 0 <= p3, p3 <= 71777214294589695, 0 <= p2, p2 <= 71777214294589695, 0 <= p1, p1 <= 71777214294589695, 0 <= p0, p0 <= 71777214294589695
+//! needs 0 <= q0, q0 <= 71777214294589695, 0 <= q1, q1 <= 71777214294589695, 0 <= q2, q2 <= 71777214294589695, 0 <= q3, q3 <= 71777214294589695
+Tainted bool lane_wide(ByteBuffer frames, ByteInt at, ByteInt step, ByteInt next, ByteInt p3, ByteInt p2, ByteInt p1, ByteInt p0, ByteInt q0, ByteInt q1, ByteInt q2, ByteInt q3, Tainted bool down) {
+    ByteInt p7 = 0;
+    ByteInt p6 = 0;
+    ByteInt p5 = 0;
+    ByteInt p4 = 0;
+    ByteInt q4 = 0;
+    ByteInt q5 = 0;
+    ByteInt q6 = 0;
+    ByteInt q7 = 0;
+    if (down) {
+        p7 = lane_row(frames, at - 8 * step);
+        p6 = lane_row(frames, at - 7 * step);
+        p5 = lane_row(frames, at - 6 * step);
+        p4 = lane_row(frames, at - 5 * step);
+        q4 = lane_row(frames, at + 4 * step);
+        q5 = lane_row(frames, at + 5 * step);
+        q6 = lane_row(frames, at + 6 * step);
+        q7 = lane_row(frames, at + 7 * step);
+    } else {
+        ByteInt a = video_four(frames, at - 8);
+        ByteInt b = video_four(frames, at + next - 8);
+        ByteInt c = video_four(frames, at + 2 * next - 8);
+        ByteInt e = video_four(frames, at + 3 * next - 8);
+        p7 = lane_column(a, b, c, e, 0);
+        p6 = lane_column(a, b, c, e, 8);
+        p5 = lane_column(a, b, c, e, 16);
+        p4 = lane_column(a, b, c, e, 24);
+        a = video_four(frames, at + 4);
+        b = video_four(frames, at + next + 4);
+        c = video_four(frames, at + 2 * next + 4);
+        e = video_four(frames, at + 3 * next + 4);
+        q4 = lane_column(a, b, c, e, 0);
+        q5 = lane_column(a, b, c, e, 8);
+        q6 = lane_column(a, b, c, e, 16);
+        q7 = lane_column(a, b, c, e, 24);
+    }
+    ByteInt room = 510 * LANE_ONES;
+    ByteInt uneven = lane_far(p4, p0, room) | lane_far(q4, q0, room) | lane_far(p5, p0, room) | lane_far(q5, q0, room) | lane_far(p6, p0, room) | lane_far(q6, q0, room) | lane_far(p7, p0, room) | lane_far(q7, q0, room);
+    uneven = (uneven >>> 9) & LANE_ONES;
+    if (uneven == LANE_ONES) { lane_middle(frames, at, step, next, p3, p2, p1, p0, q0, q1, q2, q3, down); return true; }
+    if (uneven != 0) { return false; }
+    ByteInt s6 = 7 * p7 + 2 * p6 + p5 + p4 + p3 + p2 + p1 + p0 + q0 + 8 * LANE_ONES;
+    ByteInt s5 = (s6 + p5 + q1 - p6 - p7) & LANE_SUMS;
+    ByteInt s4 = (s5 + p4 + q2 - p5 - p7) & LANE_SUMS;
+    ByteInt s3 = (s4 + p3 + q3 - p4 - p7) & LANE_SUMS;
+    ByteInt s2 = (s3 + p2 + q4 - p3 - p7) & LANE_SUMS;
+    ByteInt s1 = (s2 + p1 + q5 - p2 - p7) & LANE_SUMS;
+    ByteInt s0 = (s1 + p0 + q6 - p1 - p7) & LANE_SUMS;
+    ByteInt t0 = (s0 + q0 + q7 - p0 - p7) & LANE_SUMS;
+    ByteInt t1 = (t0 + q1 + q7 - q0 - p6) & LANE_SUMS;
+    ByteInt t2 = (t1 + q2 + q7 - q1 - p5) & LANE_SUMS;
+    ByteInt t3 = (t2 + q3 + q7 - q2 - p4) & LANE_SUMS;
+    ByteInt t4 = (t3 + q4 + q7 - q3 - p3) & LANE_SUMS;
+    ByteInt t5 = (t4 + q5 + q7 - q4 - p2) & LANE_SUMS;
+    ByteInt t6 = (t5 + q6 + q7 - q5 - p1) & LANE_SUMS;
+    if (!down) {
+        lane_put_columns(frames, at - 8, next, p7, s6 >>> 4, s5 >>> 4, s4 >>> 4);
+        lane_put_columns(frames, at - 4, next, s3 >>> 4, s2 >>> 4, s1 >>> 4, s0 >>> 4);
+        lane_put_columns(frames, at, next, t0 >>> 4, t1 >>> 4, t2 >>> 4, t3 >>> 4);
+        lane_put_columns(frames, at + 4, next, t4 >>> 4, t5 >>> 4, t6 >>> 4, q7);
+        return true;
+    }
+    lane_put_row(frames, at - 7 * step, s6 >>> 4);
+    lane_put_row(frames, at - 6 * step, s5 >>> 4);
+    lane_put_row(frames, at - 5 * step, s4 >>> 4);
+    lane_put_row(frames, at - 4 * step, s3 >>> 4);
+    lane_put_row(frames, at - 3 * step, s2 >>> 4);
+    lane_put_row(frames, at - 2 * step, s1 >>> 4);
+    lane_put_row(frames, at - step, s0 >>> 4);
+    lane_put_row(frames, at, t0 >>> 4);
+    lane_put_row(frames, at + step, t1 >>> 4);
+    lane_put_row(frames, at + 2 * step, t2 >>> 4);
+    lane_put_row(frames, at + 3 * step, t3 >>> 4);
+    lane_put_row(frames, at + 4 * step, t4 >>> 4);
+    lane_put_row(frames, at + 5 * step, t5 >>> 4);
+    lane_put_row(frames, at + 6 * step, t6 >>> 4);
+    return true;
+}
+
 // Four or eight samples' length of an edge, all beside one square. x and y are where it begins in the picture, in samples of brightness;
 // edge is how many quarters of 8 it is from the large square's side.
 //! needs 0 <= base, base <= 2147483648, 0 <= part, part <= 1, 0 <= x, x <= 32768, 0 <= y, y <= 32768, 0 <= edge, edge <= 15, 0 <= long, long <= 8
@@ -240,7 +459,7 @@ void smooth_piece(Vp9 d, ByteInt base, int part, Tainted bool down, ByteInt x, B
         for (int i = 0; i < 8 && i < long; i += 1) { smooth_deep_line(d.frames, at + i * next, step, level, d.head.sharp, turn); }
         return;
     }
-    for (int i = 0; i < 8 && i < long; i += 1) { smooth_line(d.frames, at + i * next, step, level, d.head.sharp, turn); }
+    for (int i = 0; i < 2 && i * 4 < long; i += 1) { smooth_lanes(d.frames, at + i * 4 * next, step, next, level, d.head.sharp, turn, down); }
 }
 
 // Smooths the picture that begins at `base`.

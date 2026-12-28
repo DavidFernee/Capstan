@@ -54,7 +54,7 @@ export struct Vp9Bench {
     ByteBuffer edge;        // the samples beside a block
     ByteBuffer near;        // part of another picture, with its edges carried on: 80 to a row
     ByteBuffer mid;         // rows that are filtered across and not yet down: 64 to a row
-    List<ByteInt> threes;   // the same, three samples to a number: 22 to a row
+    List<ByteInt> threes;   // the same, several samples to a number: 16 to a row, or 22 if samples have ten bits
     Vp9Taps taps;
     Vp9From from;
 }
@@ -291,98 +291,124 @@ void guess_copy(ByteBuffer from, ByteInt at, ByteInt along, ByteBuffer to, ByteI
     }
 }
 
-// ---- three samples at once ------------------------------------------------------------
+// ---- eight samples at once ------------------------------------------------------------
 //
-// Most of a film's work is weighted sums of samples. They are made for three samples at a time, kept in one number with
-// 20 bits for each, the first in the lowest. A sum of such numbers sums each of the three by itself, as long as none
-// needs more than its 20 bits: a weighted sum is from -261,120 to 261,120, and 262,144 is added so that none is below 0.
-const int THREE_ONES = 1099512676353;           // 1 for each of the three
-const int THREE_BYTES = 280375732470015;        // 255 for each
-const int THREE_HALVES = 288301019841167424;    // 262,144 to be above 0, and 64 so that the sum is rounded
+// Most of a film's work is weighted sums of samples. They are made for eight samples at a time, kept in two numbers
+// with 16 bits for each sample: one for the first, third, fifth and seventh, the first in the lowest bits, and one for
+// those between. A sum of such numbers sums each of the four by itself, as long as none needs more than its 16 bits: a
+// weighted sum is from -13,770 to 46,410, and 16,384 is added so that none is below 0. All 64 bits are used, so the
+// arithmetic is the kind that wraps round and never stops.
+const int EIGHT_ONES = 281479271743489;             // 1 for each of the four
+const int EIGHT_BYTES = 71777214294589695;          // 255 for each
+const int EIGHT_NINES = 143835907860922879;         // 511 for each
+const int EIGHT_HALVES = 4629771061636907072;       // 16,384 to be above 0, and 64 so that the sum is rounded
+const int EIGHT_ABOVE = 252205427482166144;         // 896 for each
 
-// Puts up to three samples there, or the average of them and those that are there.
+// The first, third, fifth and seventh of eight samples.
 //! needs -4398046511104 <= at, at <= 4398046511104
-void three_put(ByteBuffer to, ByteInt at, ByteInt three, ByteInt count, Tainted bool both) {
-    ByteInt v = three;
-    if (both) { v = (((three & THREE_BYTES) + video_three(to, at) + THREE_ONES) >>> 1) & THREE_BYTES; }
-    video_set(to, at, v & 255);
-    if (count > 1) { video_set(to, at + 1, (v >>> 20) & 255); }
-    if (count > 2) { video_set(to, at + 2, (v >>> 40) & 255); }
+//! gives 0 <= result, result <= EIGHT_BYTES
+ByteInt eight_at(ByteBuffer from, ByteInt at) { return (video_four(from, at) & 16711935) + (video_four(from, at + 4) & 16711935) * 4294967296; }
+
+// Puts up to eight samples there, or the average of them and those that are there.
+//! needs -4398046511104 <= at, at <= 4398046511104
+void eight_put(ByteBuffer to, ByteInt at, ByteInt first, ByteInt second, ByteInt count, Tainted bool both) {
+    ByteInt e = first & EIGHT_BYTES;
+    ByteInt o = second & EIGHT_BYTES;
+    if (both) {
+        ByteInt low = video_four(to, at);
+        ByteInt high = 0;
+        if (count > 4) { high = video_four(to, at + 4); }
+        e = ((e + (low & 16711935) + (high & 16711935) * 4294967296 + EIGHT_ONES) >>> 1) & EIGHT_BYTES;
+        o = ((o + ((low >>> 8) & 16711935) + ((high >>> 8) & 16711935) * 4294967296 + EIGHT_ONES) >>> 1) & EIGHT_BYTES;
+    }
+    ByteInt low = (e & 16711935) + (o & 16711935) * 256;
+    if (count < 4) {
+        for (int i = 0; i < 4 && i < count; i += 1) { video_set(to, at + i, (low >>> (i * 8)) & 255); }
+        return;
+    }
+    video_put_four(to, at, low);
+    ByteInt high = ((e >>> 32) & 16711935) + ((o >>> 32) & 16711935) * 256;
+    if (count >= 8) { video_put_four(to, at + 4, high); return; }
+    for (int i = 0; i < 4 && i + 4 < count; i += 1) { video_set(to, at + 4 + i, (high >>> (i * 8)) & 255); }
 }
 
-// Three weighted sums as samples: each divided by 128, and then as near as a byte can be.
-//! gives 0 <= result, result <= 280375732470015
-ByteInt three_near(ByteInt sums) {
-    // 2,048 is what is left of the 262,144. With 522,240 more, bit 19 says that a sum is not below 0.
-    ByteInt v = ((sums >>> 7) & 4502504409665535) + 574209500098590720;
-    ByteInt low = v & 2250702448494591;
-    ByteInt over = ((low + 576179826814615296) >>> 19) & THREE_ONES;
-    return (low | (over * 255)) & (((v >>> 19) & THREE_ONES) * 255);
+// Four weighted sums as samples: each divided by 128, and then as near as a byte can be.
+//! gives 0 <= result, result <= EIGHT_BYTES
+ByteInt eight_near(ByteInt sums) {
+    // 128 is what is left of the 16,384. With 896 more, bit 10 says that a sum is not below 0.
+    ByteInt v = ((wrapping_add(sums, EIGHT_HALVES) >>> 7) & EIGHT_NINES) + EIGHT_ABOVE;
+    ByteInt over = (v >>> 8) & EIGHT_ONES;
+    ByteInt fine = (v >>> 10) & EIGHT_ONES;
+    return (v | (over * 255)) & (fine * 255);
 }
 
-// Filters one row along itself, or takes it as it is, and puts it into row i of the threes.
+// Half of four sums of eight samples by their weights.
+ByteInt eight_half(ByteInt a, ByteInt ta, ByteInt b, ByteInt tb, ByteInt c, ByteInt tc, ByteInt d, ByteInt td) {
+    return wrapping_add(wrapping_add(wrapping_mul(a, ta), wrapping_mul(b, tb)), wrapping_add(wrapping_mul(c, tc), wrapping_mul(d, td)));
+}
+
+// Filters one row along itself, or takes it as it is, and puts it into row i of the threes, 16 numbers to a row.
 //! needs 0 <= i, i <= 71, -2199023255552 <= at, at <= 2199023255552
 //! needs threes.len() == 1584
 //! gives threes.len() == was(threes.len())
-void three_across(List<ByteInt> threes, int i, ByteBuffer from, ByteInt at, Vp9Taps t, ByteInt wide, Tainted bool filtered) {
-    int row = i * 22;
+void eight_across(List<ByteInt> threes, int i, ByteBuffer from, ByteInt at, Vp9Taps t, ByteInt wide, Tainted bool filtered) {
+    int row = i * 16;
     if (!filtered) {
-        for (int j = 0; j < 22 && j * 3 < wide; j += 1) { threes[row + j] = video_three(from, at + j * 3); }
+        for (int j = 0; j < 8 && j * 8 < wide; j += 1) {
+            threes[row + j * 2] = eight_at(from, at + j * 8);
+            threes[row + j * 2 + 1] = eight_at(from, at + j * 8 + 1);
+        }
         return;
     }
-    ByteInt ta = ((t.a + 512) & 1023) - 512;
-    ByteInt tb = ((t.b + 512) & 1023) - 512;
-    ByteInt tc = ((t.c + 512) & 1023) - 512;
-    ByteInt td = ((t.d + 512) & 1023) - 512;
-    ByteInt te = ((t.e + 512) & 1023) - 512;
-    ByteInt tf = ((t.f + 512) & 1023) - 512;
-    ByteInt tg = ((t.g + 512) & 1023) - 512;
-    ByteInt th = ((t.h + 512) & 1023) - 512;
+    ByteInt ta = t.a;
+    ByteInt tb = t.b;
+    ByteInt tc = t.c;
+    ByteInt td = t.d;
+    ByteInt te = t.e;
+    ByteInt tf = t.f;
+    ByteInt tg = t.g;
+    ByteInt th = t.h;
     // Each is a sample further on than the one before it.
-    ByteInt a = video_three(from, at - 3);
-    ByteInt b = video_three(from, at - 2);
-    ByteInt c = video_three(from, at - 1);
-    ByteInt d = video_three(from, at);
-    ByteInt e = video_three(from, at + 1);
-    for (int j = 0; j < 22 && j * 3 < wide; j += 1) {
-        ByteInt next = video_three(from, at + j * 3 + 4);
-        ByteInt f = ((e >>> 20) & 267387135) + (next & 255) * 1099511627776;
-        ByteInt g = ((f >>> 20) & 267387135) + ((next >>> 20) & 255) * 1099511627776;
-        ByteInt h = ((g >>> 20) & 267387135) + ((next >>> 40) & 255) * 1099511627776;
-        ByteInt low = (a & THREE_BYTES) * ta + (b & THREE_BYTES) * tb + (c & THREE_BYTES) * tc + (d & THREE_BYTES) * td;
-        ByteInt high = (e & THREE_BYTES) * te + (f & THREE_BYTES) * tf + (g & THREE_BYTES) * tg + (h & THREE_BYTES) * th;
-        threes[row + j] = three_near(low + high + THREE_HALVES);
-        a = d;
-        b = e;
-        c = f;
-        d = g;
-        e = h;
+    ByteInt a = eight_at(from, at - 3);
+    ByteInt b = eight_at(from, at - 2);
+    for (int j = 0; j < 8 && j * 8 < wide; j += 1) {
+        ByteInt after = eight_at(from, at + j * 8 + 5);
+        ByteInt more = eight_at(from, at + j * 8 + 6);
+        ByteInt c = (a >>> 16) | wrapping_shl(after, 48);
+        ByteInt d = (b >>> 16) | wrapping_shl(more, 48);
+        ByteInt e = (a >>> 32) | wrapping_shl(after, 32);
+        ByteInt f = (b >>> 32) | wrapping_shl(more, 32);
+        ByteInt g = (a >>> 48) | wrapping_shl(after, 16);
+        ByteInt h = (b >>> 48) | wrapping_shl(more, 16);
+        threes[row + j * 2] = eight_near(wrapping_add(eight_half(a, ta, b, tb, c, tc, d, td), eight_half(e, te, f, tf, g, tg, h, th)));
+        threes[row + j * 2 + 1] = eight_near(wrapping_add(eight_half(b, ta, c, tb, d, tc, e, td), eight_half(f, te, g, tf, h, tg, after, th)));
+        a = after;
+        b = more;
     }
 }
 
-// Filters column j of the threes down itself and puts what comes out into the picture.
-//! needs 0 <= j, j <= 21, -1099511627776 <= place, place <= 2199023255552, 0 <= stride, stride <= 65536
-void three_down(List<ByteInt> threes, int j, Vp9Taps t, ByteBuffer to, ByteInt place, ByteInt stride, ByteInt count, ByteInt high, Tainted bool both) {
-    ByteInt ta = ((t.a + 512) & 1023) - 512;
-    ByteInt tb = ((t.b + 512) & 1023) - 512;
-    ByteInt tc = ((t.c + 512) & 1023) - 512;
-    ByteInt td = ((t.d + 512) & 1023) - 512;
-    ByteInt te = ((t.e + 512) & 1023) - 512;
-    ByteInt tf = ((t.f + 512) & 1023) - 512;
-    ByteInt tg = ((t.g + 512) & 1023) - 512;
-    ByteInt th = ((t.h + 512) & 1023) - 512;
-    ByteInt a = halyard_look(threes, j);
-    ByteInt b = halyard_look(threes, 22 + j);
-    ByteInt c = halyard_look(threes, 44 + j);
-    ByteInt d = halyard_look(threes, 66 + j);
-    ByteInt e = halyard_look(threes, 88 + j);
-    ByteInt f = halyard_look(threes, 110 + j);
-    ByteInt g = halyard_look(threes, 132 + j);
+// Filters column j of the threes down itself. What comes out of each row takes that row's place.
+//! needs 0 <= j, j <= 15, threes.len() == 1584
+//! gives threes.len() == was(threes.len())
+void eight_down(List<ByteInt> threes, int j, Vp9Taps t, ByteInt high) {
+    ByteInt ta = t.a;
+    ByteInt tb = t.b;
+    ByteInt tc = t.c;
+    ByteInt td = t.d;
+    ByteInt te = t.e;
+    ByteInt tf = t.f;
+    ByteInt tg = t.g;
+    ByteInt th = t.h;
+    ByteInt a = threes[j];
+    ByteInt b = threes[16 + j];
+    ByteInt c = threes[32 + j];
+    ByteInt d = threes[48 + j];
+    ByteInt e = threes[64 + j];
+    ByteInt f = threes[80 + j];
+    ByteInt g = threes[96 + j];
     for (int i = 0; i < 64 && i < high; i += 1) {
-        ByteInt h = halyard_look(threes, 154 + i * 22 + j);
-        ByteInt low = (a & THREE_BYTES) * ta + (b & THREE_BYTES) * tb + (c & THREE_BYTES) * tc + (d & THREE_BYTES) * td;
-        ByteInt more = (e & THREE_BYTES) * te + (f & THREE_BYTES) * tf + (g & THREE_BYTES) * tg + (h & THREE_BYTES) * th;
-        three_put(to, place + i * stride, three_near(low + more + THREE_HALVES), count, both);
+        ByteInt h = threes[112 + i * 16 + j];
+        threes[i * 16 + j] = eight_near(wrapping_add(eight_half(a, ta, b, tb, c, tc, d, td), eight_half(e, te, f, tf, g, tg, h, th)));
         a = b;
         b = c;
         c = d;
@@ -397,8 +423,9 @@ void three_down(List<ByteInt> threes, int j, Vp9Taps t, ByteBuffer to, ByteInt p
 //
 // With ten bits a sample the 20 bits are just enough. The weights are at most 16, 32, 64 and 128 on either side, so a
 // sum is from -491,040 to 482,856, and 491,520 is added.
-const int THREE_TENS = 1124801467909119;             // 1,023 for each of the three
-const int THREE_TEN_HALVES = 540502839492313152;     // 491,520 to be above 0, and 64 so that the sum is rounded
+const int THREE_ONES = 1099512676353;                 // 1 for each of the three
+const int THREE_TENS = 1124801467909119;              // 1,023 for each of the three
+const int THREE_TEN_HALVES = 540502839492313152;      // 491,520 to be above 0, and 64 so that the sum is rounded
 
 // Puts up to three samples there, or the average of them and those that are there.
 //! needs -4398046511104 <= at, at <= 4398046511104
@@ -563,15 +590,17 @@ void guess_through(Vp9Bench w, ByteBuffer tables, ByteBuffer from, ByteInt at, B
     if (down != 0) { first = at - 3 * along; rows = high + 7; }
     if (across != 0) { guess_taps(t, tables, filter, across); }
     if (w.deep) { guess_through_deep(w, from, first, along, across != 0, to, place, stride, wide, high, rows, tables, filter, down, both); return; }
-    for (int i = 0; i < 71 && i < rows; i += 1) { three_across(w.threes, i, from, first + i * along, t, wide, across != 0); }
-    if (down == 0) {
-        for (int i = 0; i < 64 && i < high; i += 1) {
-            for (int j = 0; j < 22 && j * 3 < wide; j += 1) { three_put(to, place + i * stride + j * 3, halyard_look(w.threes, i * 22 + j), wide - j * 3, both); }
+    for (int i = 0; i < 71 && i < rows; i += 1) { eight_across(w.threes, i, from, first + i * along, t, wide, across != 0); }
+    if (down != 0) {
+        guess_taps(t, tables, filter, down);
+        for (int j = 0; j < 8 && j * 8 < wide; j += 1) {
+            eight_down(w.threes, j * 2, t, high);
+            eight_down(w.threes, j * 2 + 1, t, high);
         }
-        return;
     }
-    guess_taps(t, tables, filter, down);
-    for (int j = 0; j < 22 && j * 3 < wide; j += 1) { three_down(w.threes, j, t, to, place + j * 3, stride, wide - j * 3, high, both); }
+    for (int i = 0; i < 64 && i < high; i += 1) {
+        for (int j = 0; j < 8 && j * 8 < wide; j += 1) { eight_put(to, place + i * stride + j * 8, w.threes[i * 16 + j * 2], w.threes[i * 16 + j * 2 + 1], wide - j * 8, both); }
+    }
 }
 
 // The rest of guess_through for deep samples.

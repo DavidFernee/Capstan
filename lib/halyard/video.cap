@@ -177,6 +177,33 @@ export void video_narrow(ByteBuffer frames, ByteInt at, ByteInt step, Tainted bo
     }
 }
 
+// Four samples as one number, the first in the lowest byte. One look at the length is enough for all of them.
+//! needs -4611686018427387904 <= at, at <= 4611686018427387904
+//! gives 0 <= result, result <= 4294967295
+export ByteInt video_four(ByteBuffer from, ByteInt at) {
+    if (at >= 0 && at <= VIDEO_FAR) {
+        ByteInt after = at + 4;
+        if (after < from.len()) { return from.at(at) | (from.at(at + 1) << 8) | (from.at(at + 2) << 16) | (from.at(at + 3) << 24); }
+    }
+    return (video_at(from, at) & 255) + (video_at(from, at + 1) & 255) * 256 + (video_at(from, at + 2) & 255) * 65536 + (video_at(from, at + 3) & 255) * 16777216;
+}
+
+// Puts four samples from such a number.
+//! needs -4611686018427387904 <= at, at <= 4611686018427387904
+export void video_put_four(ByteBuffer to, ByteInt at, ByteInt v) {
+    if (at >= 0 && at <= VIDEO_FAR) {
+        ByteInt after = at + 4;
+        if (after < to.len()) {
+            to.set(at, v & 255);
+            to.set(at + 1, (v >>> 8) & 255);
+            to.set(at + 2, (v >>> 16) & 255);
+            to.set(at + 3, (v >>> 24) & 255);
+            return;
+        }
+    }
+    for (int i = 0; i < 4; i += 1) { video_set(to, at + i, (v >>> (i * 8)) & 255); }
+}
+
 // Three samples that follow each other, in one number with 20 bits for each, the first in the lowest.
 //! needs -4398046511104 <= at, at <= 4398046511104
 //! gives 0 <= result, result <= 280375732470015
