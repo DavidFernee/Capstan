@@ -1,0 +1,20 @@
+// Stands in for the network program in tests/helm/approve.py: it says which start of the window was given which site.
+import "helm/ask.cap";
+import "helm/plan.cap";
+import "helm/internet.cap";
+
+int main() {
+    while (true) {
+        if (receive(door_number(Door.Approve)) != SAID_DONE) { println("odd"); }
+        int start = schooner_word(0);
+        int count = schooner_word(1);
+        List<Tainted int> site = new List<Tainted int>();
+        for (int i = 0; i < count; i += 1) { site.push((schooner_word(APPROVE_WORDS + i / 8) >>> (8 * (i % 8))) & 255); }
+        string name = "no site";
+        if (let text = phone_site_name(site)) { name = text; }
+        println("start " + int_to_str(start) + " may reach " + name);
+        schooner_set_word(0, INTERNET_DONE);
+        reply(1);
+    }
+    return 0;
+}

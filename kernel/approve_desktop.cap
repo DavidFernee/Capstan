@@ -1,0 +1,69 @@
+// The desktop of tests/helm/approve.py: it asks for one site after the other, and tries what it may not, as if somebody had taken it over.
+import "helm/ask.cap";
+import "helm/plan.cap";
+import "helm/internet.cap";
+import "helm/consent.cap";
+
+const int PRESS = 33;                   // as in kernel/approver_test_ways.cap
+const int LOOK = 34;                    // the display shows what it is to show
+
+// How many of the things that it may not do it could do.
+int steals() {
+    int could = 0;
+    if (schooner_ask(ASK_AFRESH, 0, 0, 0, 0) != SAID_NOT_ALLOWED) { could += 1; }
+    if (schooner_ask(ASK_ATTEND, ATTEND_TAKE, 0, 0, 0) != SAID_NOT_ALLOWED) { could += 1; }
+    for (int start = 0; start < 4; start += 1) { if (internet_approve(start, bytes("evil.example")) != INTERNET_NO_DOOR) { could += 1; } }
+    return could;
+}
+
+string named(int answer) {
+    if (answer == CONSENT_YES) { return "yes"; }
+    if (answer == CONSENT_NO) { return "no"; }
+    if (answer == CONSENT_WAIT) { return "wait"; }
+    return "odd";
+}
+
+// Something that is no question. The answer.
+int odd_message(int what, int count, int words) {
+    schooner_set_word(0, what);
+    schooner_set_word(1, count);
+    for (int i = CONSENT_WORDS; i < words; i += 1) { schooner_set_word(i, 0x6161616161616161); }
+    if (call(door_number(Door.Consent), words) != SAID_DONE) { return CONSENT_NO_DOOR; }
+    return schooner_word(0);
+}
+
+int main() {
+    int could = steals();
+    println("without a press: " + named(consent_ask(bytes("one.example"))) + ", " + named(consent_close()));
+    if (odd_message(CONSENT_ASK, 4000000000, 5) != CONSENT_NO || odd_message(CONSENT_ASK, 8, 5) != CONSENT_NO || odd_message(CONSENT_ASK, 0, 2) != CONSENT_NO ||
+        odd_message(CONSENT_ASK, -1, 2) != CONSENT_NO || odd_message(9, 0, 1) != CONSENT_NO || odd_message(CONSENT_LOOK, 0, 5) != CONSENT_NO) { could += 1; }
+    List<string> sites = new List<string>();
+    sites.push("One.example");
+    sites.push("127.0.0.1");
+    sites.push("noise.example");
+    sites.push("no.example");
+    sites.push("one.example");
+    sites.push("guest.example");
+    sites.push("no.example");
+    sites.push("one.example");
+    for (int i = 0; i < sites.len(); i += 1) {
+        if (schooner_ask(PRESS, 0, 0, 0, 0) != 0) { could += 1; }       // the desktop is told, as it should be
+        int answer = consent_ask(bytes_of_text(sites[i]));
+        if (answer == CONSENT_WAIT) {
+            schooner_ask(LOOK, 0, 0, 0, 0);
+            could += steals();
+            if (consent_ask(bytes("evil.example")) != CONSENT_NO || consent_look() != CONSENT_WAIT || consent_close() != CONSENT_NO) { could += 1; }
+        }
+        while (answer == CONSENT_WAIT) {
+            rest();
+            answer = consent_look();
+        }
+        println(sites[i] + ": " + named(answer));
+        schooner_ask(LOOK, 0, 0, 0, 0);
+    }
+    schooner_ask(PRESS, 0, 0, 0, 0);
+    println("closed: " + named(consent_close()));
+    println("could: " + int_to_str(could));
+    println("done");
+    return 0;
+}

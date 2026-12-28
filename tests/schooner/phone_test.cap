@@ -1,0 +1,680 @@
+// Schooner's phone exchange (lib/schooner/phone.cap): the two ends together, and an attacker who
+// controls every message. The library is used only through its exported functions. The attacker's
+// phone is written again here from docs/schooner/RFC-schooner-phone-signin.md section 4, so the
+// layouts have a second implementation to agree with.
+
+void stop(string why) {
+    println("FAIL " + why);
+    exit(1);
+}
+
+SeachestModule module() { return seachest_open(); }
+
+PhoneMachine a_machine(SeachestModule m) {
+    match (phone_machine_new(m)) {
+        case Ok(x) { return x; }
+        case Error(why) { stop(why); }
+    }
+    return a_machine(m);
+}
+
+// What the machine shows and what it sends.
+struct Shown {
+    List<Tainted int> code;
+    List<Tainted int> message;
+}
+
+Shown offered(PhoneMachine pc, PhoneRequest request, int now) {
+    match (phone_machine_offer(pc, request, now)) {
+        case Ok(code, message) { return new Shown{code: code, message: message}; }
+        case Error(why) { stop(why); }
+    }
+    return offered(pc, request, now);
+}
+
+List<Tainted int> approved(PhoneApp app, PhoneAskResult r) {
+    match (r) {
+        case Ok(ask) {
+            match (phone_app_approve(app, ask)) {
+                case Ok(bytes) { return bytes; }
+                case Error(why) { stop(why); }
+            }
+        }
+        case Refused(why) { stop(why); }
+    }
+    return new List<Tainted int>();
+}
+
+List<Tainted int> enrol_answer(PhoneApp app, Shown o, string name) {
+    return approved(app, phone_app_enrol(app, o.code, o.message, name));
+}
+
+List<Tainted int> signin_answer(PhoneApp app, Shown o) {
+    return approved(app, phone_app_signin(app, o.code, o.message));
+}
+
+string enrolled(PhoneMachine pc, List<Tainted int> answer, string name, int now) {
+    match (phone_machine_enrol(pc, answer, name, now)) {
+        case Ok(digits, reveal) {
+            if (digits.len() != 6 || reveal.len() != 32) { return "wrong lengths"; }
+            // The digits are compared in their own test.
+            if (!phone_machine_confirm(pc, true, now)) { return "not confirmed"; }
+            return "ok";
+        }
+        case Refused(why) { return why; }
+    }
+}
+
+string signed_in(PhoneMachine pc, List<Tainted int> answer, int now) {
+    match (phone_machine_signin(pc, answer, now)) {
+        case Ok(p) { return "ok " + phone_signed_in_name(p); }
+        case Refused(why) { return why; }
+    }
+}
+
+string asked(PhoneAskResult r) {
+    match (r) {
+        case Ok(ask) { return phone_ask_words(ask); }
+        case Refused(why) { return why; }
+    }
+}
+
+void pair(PhoneMachine pc, PhoneApp app, string machine, string phone, int now) {
+    Shown o = offered(pc, PhoneRequest.Enrol, now);
+    string r = enrolled(pc, enrol_answer(app, o, machine), phone, now + 1);
+    if (r != "ok") { stop("pairing: " + r); }
+}
+
+List<Tainted int> flipped(List<Tainted int> a, int at) {
+    List<Tainted int> out = part(a, 0, a.len());
+    out[at] = out[at] ^ 1;
+    return out;
+}
+
+List<Tainted int> part(List<Tainted int> a, int from, Tainted int to) {
+    List<Tainted int> out = new List<Tainted int>();
+    for (int i = from; i < to; i += 1) { out.push(a[i]); }
+    return out;
+}
+
+void add(List<Tainted int> out, List<Tainted int> more) {
+    for (int i = 0; i < more.len(); i += 1) { out.push(more[i]); }
+}
+
+const string UNREAD = "the answer was not made for this code";
+const string USED = "no code is showing";
+const string NOT_THEM = "the message is not from the machine showing this code";
+
+// --- The attacker's phone: the RFC's layouts, written a second time ---------------------------
+
+List<Tainted int> text(string s) {
+    List<Tainted int> out = new List<Tainted int>();
+    for (int i = 0; i < s.len(); i += 1) { out.push(s.at(i)); }
+    return out;
+}
+
+List<Tainted int> label(string s) {
+    List<Tainted int> out = text(s);
+    for (int i = s.len(); i < 32; i += 1) { out.push(0); }
+    return out;
+}
+
+List<Tainted int> sha384(SeachestModule m, List<Tainted int> b) {
+    match (seachest_digest(m, SEACHEST_SHA384, b)) {
+        case Ok(d, _a) { return d; }
+        case Error(why) { stop(why); }
+    }
+    return new List<Tainted int>();
+}
+
+SeachestSigningKey phone_key(SeachestModule m) {
+    match (seachest_signing_key_generate(m, SEACHEST_MLDSA_87)) {
+        case Ok(k, _a) { return k; }
+        case Error(why) { stop(why); }
+    }
+    return phone_key(m);
+}
+
+// Which byte of the signed statement to change before signing; -1 for none. The statement:
+// label 0..31, request 32, machine 33..80, phone 81..128, challenge 129..160, what is approved 161..208,
+// transcript 209..256.
+List<Tainted int> forged(SeachestModule m, SeachestSigningKey key, List<Tainted int> claim, List<Tainted int> code, List<Tainted int> message, bool enrol, int change) {
+    int at = 0;
+    if (enrol) { at = 2688; }
+    List<Tainted int> info = label("schooner-phone-key-v1");
+    add(info, code);
+    match (seachest_kem_encapsulate_aead(m, SEACHEST_KEM_HYBRID, part(message, at, at + 1664), info)) {
+        case Ok(ct, session, _a) {
+            List<Tainted int> t = label("schooner-phone-transcript-v1");
+            add(t, code);
+            add(t, sha384(m, message));
+            add(t, ct);
+            List<Tainted int> s = label("schooner-phone-v1");
+            s.push(code[0]);
+            add(s, part(code, 1, 49));
+            add(s, sha384(m, claim));
+            add(s, part(code, 49, 81));
+            List<Tainted int> about = new List<Tainted int>();
+            if (code[0] == 3) { about = part(message, 1664, 1917); }
+            add(s, sha384(m, about));
+            add(s, sha384(m, t));
+            if (s.len() != 257) { stop("the statement is not 257 bytes"); }
+            if (change >= 0) { s = flipped(s, change); }
+            match (seachest_sign(m, key, s, text("schooner-phone-v1"))) {
+                case Ok(sig, _b) {
+                    List<Tainted int> plain = sha384(m, claim);
+                    if (enrol) { plain = part(claim, 0, claim.len()); }
+                    add(plain, sig);
+                    match (seachest_aead_seal(m, session, message, plain)) {
+                        case Ok(sealed, _c) {
+                            List<Tainted int> out = part(ct, 0, ct.len());
+                            add(out, sealed);
+                            return out;
+                        }
+                        case Error(why) { stop(why); }
+                    }
+                }
+                case Error(why) { stop(why); }
+            }
+        }
+        case Error(why) { stop(why); }
+    }
+    return new List<Tainted int>();
+}
+
+// --- Tests ------------------------------------------------------------------------------------
+
+test "a phone is added, then signs in, and the words name the machine as its owner named it" {
+    PhoneMachine pc = a_machine(module());
+    PhoneApp app = phone_app_new(module());
+    Shown o = offered(pc, PhoneRequest.Enrol, 100);
+    assert(o.code.len() == 113);
+    assert(asked(phone_app_enrol(app, o.code, o.message, "the study PC")) == "Use this phone to sign in to the study PC?");
+    assert(enrolled(pc, enrol_answer(app, o, "the study PC"), "my phone", 101) == "ok");
+    assert(phone_machine_count(pc) == 1);
+    Shown s = offered(pc, PhoneRequest.SignIn, 200);
+    assert(asked(phone_app_signin(app, s.code, s.message)) == "Sign in to the study PC?");
+    assert(signed_in(pc, signin_answer(app, s), 259) == "ok my phone");
+}
+
+test "a code works once, lasts 60 seconds, and stops when another is shown" {
+    PhoneMachine pc = a_machine(module());
+    PhoneApp app = phone_app_new(module());
+    pair(pc, app, "pc", "phone", 0);
+    Shown a = offered(pc, PhoneRequest.SignIn, 100);
+    List<Tainted int> one = signin_answer(app, a);
+    List<Tainted int> two = signin_answer(app, a);
+    assert(signed_in(pc, one, 101) == "ok phone");
+    // The same answer again, and a second good answer that raced it.
+    assert(signed_in(pc, one, 101) == USED);
+    assert(signed_in(pc, two, 101) == USED);
+    // The answer replayed to a later code.
+    Shown b = offered(pc, PhoneRequest.SignIn, 102);
+    assert(signed_in(pc, one, 103) == UNREAD);
+    List<Tainted int> late = signin_answer(app, b);
+    assert(signed_in(pc, late, 162) == "this code has run out");
+    assert(signed_in(pc, late, 103) == USED);
+    // A clock that went backwards.
+    Shown c = offered(pc, PhoneRequest.SignIn, 200);
+    assert(signed_in(pc, signin_answer(app, c), 199) == "this code has run out");
+    Shown d = offered(pc, PhoneRequest.SignIn, 300);
+    List<Tainted int> old = signin_answer(app, d);
+    Shown e = offered(pc, PhoneRequest.SignIn, 301);
+    assert(signed_in(pc, old, 302) == UNREAD);
+    // Noise does not use up a code.
+    assert(signed_in(pc, new List<Tainted int>(), 302) == "the answer has the wrong length");
+    assert(signed_in(pc, old, 302) == UNREAD);
+    assert(signed_in(pc, signin_answer(app, e), 303) == "ok phone");
+}
+
+test "changing any part of either message is refused, and the true answer still works" {
+    PhoneMachine pc = a_machine(module());
+    PhoneApp app = phone_app_new(module());
+    pair(pc, app, "pc", "phone", 0);
+    Shown o = offered(pc, PhoneRequest.SignIn, 100);
+    List<Tainted int> code = o.code;
+    List<Tainted int> message = o.message;
+    // The machine's message: key-establishment key 0..1663, ECDSA 1664..1759, ML-DSA after.
+    List<int> spots = new List<int>();
+    spots.push(0);
+    spots.push(95);
+    spots.push(96);
+    spots.push(1663);
+    spots.push(1664);
+    spots.push(1759);
+    spots.push(1760);
+    spots.push(6386);
+    for (int i = 0; i < spots.len(); i += 1) {
+        assert(asked(phone_app_signin(app, code, flipped(message, spots[i]))) == NOT_THEM);
+    }
+    assert(asked(phone_app_signin(app, code, part(message, 0, 6386))) == "the machine's message has the wrong length");
+    // The code: request, machine, challenge.
+    assert(asked(phone_app_signin(app, flipped(code, 0), message)) == "this is not a Schooner sign-in code");
+    assert(asked(phone_app_signin(app, flipped(code, 1), message)) == "this phone does not know that machine");
+    assert(asked(phone_app_signin(app, flipped(code, 49), message)) == NOT_THEM);
+    // A phone given the wrong secret answers, but its answer does not open.
+    assert(signed_in(pc, approved(app, phone_app_signin(app, flipped(code, 112), message)), 101) == UNREAD);
+    // The answer: ciphertext 0..1663 (ECDH, then ML-KEM), IV, sealed bytes, tag.
+    List<Tainted int> answer = signin_answer(app, o);
+    assert(answer.len() == 6367);
+    List<int> places = new List<int>();
+    places.push(0);
+    places.push(95);
+    places.push(96);
+    places.push(1663);
+    places.push(1664);
+    places.push(1676);
+    places.push(1724);
+    places.push(6350);
+    places.push(6366);
+    for (int i = 0; i < places.len(); i += 1) {
+        assert(signed_in(pc, flipped(answer, places[i]), 101) == UNREAD);
+    }
+    assert(signed_in(pc, answer, 101) == "ok phone");
+}
+
+test "a code for one purpose does not serve the other" {
+    PhoneMachine pc = a_machine(module());
+    PhoneApp app = phone_app_new(module());
+    pair(pc, app, "pc", "phone", 0);
+    Shown s = offered(pc, PhoneRequest.SignIn, 100);
+    List<Tainted int> answer = signin_answer(app, s);
+    assert(enrolled(pc, answer, "another", 101) == "this code signs in; it cannot add a phone");
+    assert(asked(phone_app_enrol(app, s.code, s.message, "x")) == "this is not a Schooner code for adding a phone");
+    PhoneApp fresh = phone_app_new(module());
+    Shown e = offered(pc, PhoneRequest.Enrol, 200);
+    assert(asked(phone_app_signin(app, e.code, e.message)) == "this is not a Schooner sign-in code");
+    assert(signed_in(pc, enrol_answer(fresh, e, "pc"), 201) == "this code adds a phone; it cannot sign anyone in");
+    assert(phone_machine_count(pc) == 1);
+}
+
+test "two machines: nothing meant for one works at the other" {
+    SeachestModule m = module();
+    PhoneMachine pc = a_machine(m);
+    PhoneMachine tv = a_machine(m);
+    PhoneApp app = phone_app_new(module());
+    pair(pc, app, "pc", "phone", 0);
+    pair(tv, app, "tv", "phone", 0);
+    Shown a = offered(pc, PhoneRequest.SignIn, 100);
+    Shown b = offered(tv, PhoneRequest.SignIn, 100);
+    List<Tainted int> answer = signin_answer(app, a);
+    assert(signed_in(tv, answer, 101) == UNREAD);
+    // The television shows the PC's code to have the phone sign for the PC. The phone says which
+    // machine it is for, and will not take the television's message with it.
+    assert(asked(phone_app_signin(app, a.code, b.message)) == NOT_THEM);
+    assert(asked(phone_app_signin(app, a.code, a.message)) == "Sign in to pc?");
+    assert(signed_in(pc, answer, 101) == "ok phone");
+}
+
+test "an attacker who read the code still needs an enrolled phone's key" {
+    SeachestModule m = module();
+    PhoneMachine pc = a_machine(module());
+    SeachestSigningKey mine = phone_key(m);
+    SeachestSigningKey theirs = phone_key(m);
+    List<Tainted int> my_public = seachest_signing_public_key(mine);
+    Shown e = offered(pc, PhoneRequest.Enrol, 0);
+    // The second implementation is accepted, so it agrees with the library.
+    assert(enrolled(pc, forged(m, mine, my_public, e.code, e.message, true, -1), "phone", 1) == "ok");
+    Shown o = offered(pc, PhoneRequest.SignIn, 100);
+    assert(signed_in(pc, forged(m, mine, my_public, o.code, o.message, false, -1), 101) == "ok phone");
+    // A stranger's phone, honestly and claiming to be the enrolled one.
+    Shown p = offered(pc, PhoneRequest.SignIn, 200);
+    assert(signed_in(pc, forged(m, theirs, seachest_signing_public_key(theirs), p.code, p.message, false, -1), 201) == "this phone is not enrolled");
+    Shown q = offered(pc, PhoneRequest.SignIn, 300);
+    List<Tainted int> code = q.code;
+    assert(signed_in(pc, forged(m, theirs, my_public, code, q.message, false, -1), 301) == "the phone's signature is wrong");
+    // That try used up the code, even for the true phone.
+    assert(signed_in(pc, forged(m, mine, my_public, code, q.message, false, -1), 302) == USED);
+    // Adding a phone whose key the attacker does not hold.
+    Shown r = offered(pc, PhoneRequest.Enrol, 400);
+    assert(enrolled(pc, forged(m, mine, seachest_signing_public_key(theirs), r.code, r.message, true, -1), "ghost", 401) == "the phone's signature is wrong");
+    assert(phone_machine_count(pc) == 1);
+}
+
+test "every field of the signed statement is checked" {
+    SeachestModule m = module();
+    PhoneMachine pc = a_machine(module());
+    SeachestSigningKey mine = phone_key(m);
+    List<Tainted int> my_public = seachest_signing_public_key(mine);
+    Shown e = offered(pc, PhoneRequest.Enrol, 0);
+    assert(enrolled(pc, forged(m, mine, my_public, e.code, e.message, true, -1), "phone", 1) == "ok");
+    List<int> fields = new List<int>();
+    fields.push(0);
+    fields.push(31);
+    fields.push(32);
+    fields.push(33);
+    fields.push(80);
+    fields.push(81);
+    fields.push(128);
+    fields.push(129);
+    fields.push(160);
+    fields.push(161);
+    fields.push(208);
+    fields.push(209);
+    fields.push(256);
+    for (int i = 0; i < fields.len(); i += 1) {
+        Shown o = offered(pc, PhoneRequest.SignIn, 100);
+        assert(signed_in(pc, forged(m, mine, my_public, o.code, o.message, false, fields[i]), 101) == "the phone's signature is wrong");
+    }
+}
+
+test "a middleman's machine is refused at enrolment" {
+    PhoneMachine pc = a_machine(module());
+    PhoneMachine evil = a_machine(module());
+    PhoneApp app = phone_app_new(module());
+    Shown good = offered(pc, PhoneRequest.Enrol, 0);
+    Shown bad = offered(evil, PhoneRequest.Enrol, 0);
+    assert(asked(phone_app_enrol(app, good.code, bad.message, "pc")) == NOT_THEM);
+    // The true machine's key with the attacker's key establishment and signature.
+    List<Tainted int> mixed = part(good.message, 0, 2688);
+    add(mixed, part(bad.message, 2688, 9123));
+    assert(asked(phone_app_enrol(app, good.code, mixed, "pc")) == NOT_THEM);
+    // The commitment behind the six digits is signed too.
+    assert(asked(phone_app_enrol(app, good.code, good.message, "pc")) == "Use this phone to sign in to pc?");
+    assert(asked(phone_app_enrol(app, good.code, flipped(good.message, 4352), "pc")) == NOT_THEM);
+    assert(asked(phone_app_enrol(app, good.code, flipped(good.message, 4399), "pc")) == NOT_THEM);
+    // An attacker who read the code signs exactly what the machine would, with another key. Only
+    // the digest in the code tells the two apart.
+    SeachestModule m = module();
+    match (seachest_signing_key_generate(m, SEACHEST_SIG_HYBRID)) {
+        case Ok(theirs, _a) {
+            List<Tainted int> kem = part(bad.message, 2688, 4352);
+            List<Tainted int> statement = label("schooner-machine-v1");
+            add(statement, part(good.code, 0, 81));
+            add(statement, sha384(m, kem));
+            List<Tainted int> commitment = part(good.message, 4352, 4400);
+            add(statement, commitment);
+            match (seachest_sign(m, theirs, statement, text("schooner-machine-v1"))) {
+                case Ok(sig, _b) {
+                    List<Tainted int> message = seachest_signing_public_key(theirs);
+                    add(message, kem);
+                    add(message, commitment);
+                    add(message, sig);
+                    assert(message.len() == good.message.len());
+                    assert(asked(phone_app_enrol(app, good.code, message, "pc")) == NOT_THEM);
+                }
+                case Error(why) { stop(why); }
+            }
+        }
+        case Error(why) { stop(why); }
+    }
+}
+
+test "an approval works once; a removed phone and a forgotten machine stop working" {
+    PhoneMachine pc = a_machine(module());
+    PhoneApp app = phone_app_new(module());
+    pair(pc, app, "pc", "phone", 0);
+    Shown o = offered(pc, PhoneRequest.SignIn, 100);
+    match (phone_app_signin(app, o.code, o.message)) {
+        case Ok(ask) {
+            match (phone_app_approve(app, ask)) {
+                case Ok(_b) { assert(true); }
+                case Error(_w) { assert(false); }
+            }
+            match (phone_app_approve(app, ask)) {
+                case Ok(_b) { assert(false); }
+                case Error(why) { assert(why == "this request has already been answered"); }
+            }
+        }
+        case Refused(_w) { assert(false); }
+    }
+    Shown again = offered(pc, PhoneRequest.Enrol, 150);
+    assert(asked(phone_app_enrol(app, again.code, again.message, "pc2")) == "this phone already knows that machine; forget it first");
+    Shown s = offered(pc, PhoneRequest.SignIn, 200);
+    List<Tainted int> answer = signin_answer(app, s);
+    assert(phone_machine_remove(pc, "phone"));
+    assert(!phone_machine_remove(pc, "phone"));
+    assert(signed_in(pc, answer, 201) == "this phone is not enrolled");
+    Shown t = offered(pc, PhoneRequest.SignIn, 300);
+    assert(phone_app_forget(app, "pc"));
+    assert(asked(phone_app_signin(app, t.code, t.message)) == "this phone does not know that machine");
+}
+
+List<Tainted int> machine_digits(PhoneEnrolResult r, List<Tainted int> reveal) {
+    match (r) {
+        case Ok(digits, shown) {
+            add(reveal, shown);
+            return digits;
+        }
+        case Refused(why) { stop(why); }
+    }
+    return new List<Tainted int>();
+}
+
+PhoneAsk enrol_ask(PhoneApp app, Shown o) {
+    match (phone_app_enrol(app, o.code, o.message, "pc")) {
+        case Ok(ask) { return ask; }
+        case Refused(why) { stop(why); }
+    }
+    return enrol_ask(app, o);
+}
+
+List<Tainted int> approve(PhoneApp app, PhoneAsk ask) {
+    match (phone_app_approve(app, ask)) {
+        case Ok(bytes) { return bytes; }
+        case Error(why) { stop(why); }
+    }
+    return new List<Tainted int>();
+}
+
+string compared(PhoneApp app, PhoneAsk ask, List<Tainted int> reveal, List<Tainted int> digits) {
+    match (phone_app_check(app, ask, reveal)) {
+        case Ok(mine) {
+            if (mine.len() != digits.len()) { return "wrong length"; }
+            for (int i = 0; i < mine.len(); i += 1) {
+                if (mine[i] < 0 || mine[i] > 9) { return "not a digit"; }
+                if (mine[i] != digits[i]) { return "different"; }
+            }
+            return "same";
+        }
+        case Refused(why) { return why; }
+    }
+}
+
+test "a new phone cannot sign in until the digits are compared, and a bystander's digits differ" {
+    PhoneMachine pc = a_machine(module());
+    PhoneApp owner = phone_app_new(module());
+    PhoneApp bystander = phone_app_new(module());
+    // Both read the same code; the bystander's answer arrives first.
+    Shown o = offered(pc, PhoneRequest.Enrol, 0);
+    PhoneAsk mine = enrol_ask(owner, o);
+    PhoneAsk theirs = enrol_ask(bystander, o);
+    assert(compared(owner, mine, new List<Tainted int>(), new List<Tainted int>()) == "this phone is not being added to a machine");
+    List<Tainted int> my_answer = approve(owner, mine);
+    List<Tainted int> reveal = new List<Tainted int>();
+    List<Tainted int> digits = machine_digits(phone_machine_enrol(pc, approve(bystander, theirs), "phone", 1), reveal);
+    assert(enrolled(pc, my_answer, "phone", 1) == USED);
+    assert(compared(bystander, theirs, reveal, digits) == "same");
+    assert(compared(owner, mine, reveal, digits) == "different");
+    assert(phone_machine_count(pc) == 0);
+    assert(!phone_machine_confirm(pc, false, 2));
+    assert(!phone_machine_confirm(pc, true, 2));
+    assert(phone_machine_count(pc) == 0);
+    // Again, with the owner's phone alone.
+    assert(phone_app_forget(owner, "pc"));
+    Shown again = offered(pc, PhoneRequest.Enrol, 10);
+    PhoneAsk ask = enrol_ask(owner, again);
+    List<Tainted int> shown = new List<Tainted int>();
+    List<Tainted int> right = machine_digits(phone_machine_enrol(pc, approve(owner, ask), "phone", 11), shown);
+    assert(compared(owner, ask, flipped(shown, 31), right) == "the reply is not from the machine showing this code");
+    assert(compared(owner, ask, reveal, right) == "the reply is not from the machine showing this code");
+    assert(compared(owner, ask, shown, right) == "same");
+    assert(phone_machine_confirm(pc, true, 130));
+    assert(phone_machine_count(pc) == 1);
+    Shown s = offered(pc, PhoneRequest.SignIn, 200);
+    assert(signed_in(pc, signin_answer(owner, s), 201) == "ok phone");
+}
+
+test "an unconfirmed phone is dropped when time runs out or another code is shown" {
+    PhoneMachine pc = a_machine(module());
+    PhoneApp app = phone_app_new(module());
+    Shown a = offered(pc, PhoneRequest.Enrol, 0);
+    List<Tainted int> r1 = new List<Tainted int>();
+    assert(machine_digits(phone_machine_enrol(pc, enrol_answer(app, a, "pc"), "phone", 1), r1).len() == 6);
+    assert(!phone_machine_confirm(pc, true, 121));
+    assert(phone_app_forget(app, "pc"));
+    Shown b = offered(pc, PhoneRequest.Enrol, 200);
+    List<Tainted int> r2 = new List<Tainted int>();
+    assert(machine_digits(phone_machine_enrol(pc, enrol_answer(app, b, "pc"), "phone", 201), r2).len() == 6);
+    Shown c = offered(pc, PhoneRequest.SignIn, 202);
+    assert(!phone_machine_confirm(pc, true, 203));
+    assert(signed_in(pc, signin_answer(app, c), 203) == "this phone is not enrolled");
+}
+
+test "what a caller is given is a copy" {
+    PhoneMachine pc = a_machine(module());
+    PhoneApp app = phone_app_new(module());
+    pair(pc, app, "pc", "phone", 0);
+    Shown o = offered(pc, PhoneRequest.SignIn, 100);
+    List<Tainted int> answer = signin_answer(app, o);
+    o.code[0] = 2;
+    o.message[0] = o.message[0] ^ 1;
+    assert(signed_in(pc, answer, 101) == "ok phone");
+}
+
+// --- Opening a site ---------------------------------------------------------------------------
+
+const string SITE = "weather.example";
+
+Shown site_offered(PhoneMachine pc, string site, int now) {
+    match (phone_machine_offer_site(pc, site, now)) {
+        case Ok(code, message) { return new Shown{code: code, message: message}; }
+        case Error(why) { stop(why); }
+    }
+    return site_offered(pc, site, now);
+}
+
+List<Tainted int> site_answer(PhoneApp app, Shown o) { return approved(app, phone_app_site(app, o.code, o.message)); }
+
+string opened(PhoneMachine pc, List<Tainted int> answer, int now) {
+    match (phone_machine_site(pc, answer, now)) {
+        case Ok(p) { return phone_site_approved_by(p) + " approved " + phone_site_approved(p); }
+        case Refused(why) { return why; }
+    }
+}
+
+test "a phone shows the site, and its approval is for that site, once" {
+    PhoneMachine pc = a_machine(module());
+    PhoneApp app = phone_app_new(module());
+    pair(pc, app, "the study PC", "my phone", 0);
+    Shown o = site_offered(pc, SITE, 100);
+    assert(o.message.len() == 6640);
+    match (phone_app_site(app, o.code, o.message)) {
+        case Ok(ask) {
+            assert(phone_ask_words(ask) == "Open this site on the study PC? It is not one of its trusted sites.");
+            assert(phone_ask_site(ask) == SITE);
+        }
+        case Refused(why) { stop(why); }
+    }
+    List<Tainted int> answer = site_answer(app, o);
+    assert(opened(pc, answer, 101) == "my phone approved weather.example");
+    assert(opened(pc, answer, 101) == USED);
+    // An approval of one site when the machine has gone on to ask about another.
+    Shown a = site_offered(pc, SITE, 200);
+    List<Tainted int> old = site_answer(app, a);
+    Shown b = site_offered(pc, "other.example", 201);
+    assert(opened(pc, old, 202) == UNREAD);
+    assert(opened(pc, site_answer(app, b), 260) == "my phone approved other.example");
+    Shown c = site_offered(pc, SITE, 300);
+    assert(opened(pc, site_answer(app, c), 360) == "this code has run out");
+}
+
+test "opening a site, signing in and adding a phone never serve as one another" {
+    PhoneMachine pc = a_machine(module());
+    PhoneApp app = phone_app_new(module());
+    pair(pc, app, "pc", "phone", 0);
+    Shown o = site_offered(pc, SITE, 100);
+    List<Tainted int> answer = site_answer(app, o);
+    assert(signed_in(pc, answer, 101) == "this code opens a site; it cannot sign anyone in");
+    assert(enrolled(pc, answer, "another", 101) == "this code opens a site; it cannot add a phone");
+    assert(asked(phone_app_signin(app, o.code, o.message)) == "this is not a Schooner sign-in code");
+    assert(asked(phone_app_enrol(app, o.code, o.message, "x")) == "this is not a Schooner code for adding a phone");
+    assert(opened(pc, answer, 101) == "phone approved weather.example");
+    Shown s = offered(pc, PhoneRequest.SignIn, 200);
+    assert(asked(phone_app_site(app, s.code, s.message)) == "this is not a Schooner code for opening a site");
+    assert(opened(pc, signin_answer(app, s), 201) == "this code does not open a site");
+    Shown e = offered(pc, PhoneRequest.Enrol, 300);
+    assert(opened(pc, enrol_answer(phone_app_new(module()), e, "pc"), 301) == "this code does not open a site");
+}
+
+test "the site is signed by the machine, and what is approved is signed by the phone" {
+    SeachestModule m = module();
+    PhoneMachine pc = a_machine(module());
+    SeachestSigningKey mine = phone_key(m);
+    List<Tainted int> my_public = seachest_signing_public_key(mine);
+    Shown e = offered(pc, PhoneRequest.Enrol, 0);
+    assert(enrolled(pc, forged(m, mine, my_public, e.code, e.message, true, -1), "phone", 1) == "ok");
+    Shown o = site_offered(pc, SITE, 100);
+    assert(opened(pc, forged(m, mine, my_public, o.code, o.message, false, -1), 101) == "phone approved weather.example");
+    List<int> fields = new List<int>();
+    fields.push(32);
+    fields.push(161);
+    fields.push(208);
+    for (int i = 0; i < fields.len(); i += 1) {
+        Shown q = site_offered(pc, SITE, 200);
+        assert(opened(pc, forged(m, mine, my_public, q.code, q.message, false, fields[i]), 201) == "the phone's signature is wrong");
+    }
+    // The site's first letter and its last zero, changed on the way to the phone.
+    PhoneApp app = phone_app_new(module());
+    pair(pc, app, "pc", "app", 300);
+    Shown p = site_offered(pc, SITE, 400);
+    assert(asked(phone_app_site(app, p.code, flipped(p.message, 1664))) == NOT_THEM);
+    assert(asked(phone_app_site(app, p.code, flipped(p.message, 1916))) == NOT_THEM);
+}
+
+string named(List<Tainted int> bytes) {
+    if (let name = phone_site_name(bytes)) { return name; }
+    return "none";
+}
+
+string times(string s, int n) {
+    string out = "";
+    for (int i = 0; i < n; i += 1) { out += s; }
+    return out;
+}
+
+void good(string s) {
+    if (named(text(s)) != s) { stop("refused a site: " + s); }
+}
+
+void bad(string s) {
+    if (named(text(s)) != "none") { stop("took for a site: " + s); }
+}
+
+test "only the whole name of a site is taken for one" {
+    good("a.b");
+    good("weather.example");
+    good("xn--bcher-kva.example");
+    good("1.2.3.example");
+    good(times("a", 63) + ".example");
+    good(times("a.", 126) + "b");
+    bad(times("a", 64) + ".example");
+    bad(times("a.", 126) + "bb");
+    bad("");
+    bad("example");
+    bad(".example");
+    bad("a..example");
+    bad("a.example.");
+    bad("-a.example");
+    bad("a-.example");
+    bad("a.-example");
+    bad("a.example-");
+    bad("A.example");
+    bad("a_b.example");
+    bad("a.example/x");
+    bad("a.example:80");
+    bad("a.example ");
+    bad("127.0.0.1");
+    bad("a.123");
+    List<Tainted int> padded = text(SITE);
+    padded.push(0);
+    padded.push(0);
+    assert(named(padded) == SITE);
+    padded.push('x');
+    assert(named(padded) == "none");
+    PhoneMachine pc = a_machine(module());
+    match (phone_machine_offer_site(pc, "127.0.0.1", 0)) {
+        case Ok(_c, _m) { assert(false); }
+        case Error(why) { assert(why == "that is not the name of a site"); }
+    }
+}

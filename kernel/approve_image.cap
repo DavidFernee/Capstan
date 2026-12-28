@@ -1,0 +1,89 @@
+// The approver at work (docs/schooner/RFC-schooner-phone-signin.md section 9a.1): tests/helm/approve.py boots this. The approver is the real
+// program, but its phones and its person are simulated, and no picture is drawn.
+import "helm/live.cap";
+import "helm/machine.cap";
+import "helm/plan.cap";
+import "helm/program.cap";
+import "helm/start.cap";
+
+const int END = 240000000;              // microseconds
+const int DESKTOP = 0;
+const int APPROVER = 1;
+const int ASK_PRINT = 1;
+const int PRESS = 33;                   // the person presses a key and lets it go. Who is told of it?
+const int LOOK = 34;                    // the display shows what it is to show
+const int SEACHEST_PAGES = 100000;      // the approver's memory: Seachest's noise source alone uses 64 MiB
+
+PlanProgram program(Role role, int budget, int memory) { return new PlanProgram{role: role, budget: budget, period: 10000, memory: memory, screen: 0, window: 0, core: 0, spares: 0}; }
+
+Plan plan() {
+    Plan p = new Plan{
+        edition: Edition.Devices, balances: false, programs: new List<PlanProgram>(), links: new List<PlanLink>(), areas: new List<PlanArea>(), sites: new List<PlanSite>(), network: none,
+        chip: 0, safety_time: 100, control_time: 100, planning_time: 9000, network_time: 800, front_time: 0
+    };
+    p.programs.push(program(Role.Screen, 300, 256));
+    p.programs.push(program(Role.Approver, 7000, SEACHEST_PAGES));
+    p.programs.push(program(Role.Network, 300, 256));
+    p.programs.push(program(Role.Visitor, 300, 256));
+    p.links.push(new PlanLink{program: DESKTOP, door: Door.Consent});
+    p.links.push(new PlanLink{program: APPROVER, door: Door.Approve});
+    p.links.push(new PlanLink{program: 3, door: Door.Internet});
+    p.network = new PlanNetwork{own_high: 0x2a00100000000000, own_low: 0x10, router: 0xfeffffffffff, directory: "directory.example", directory_high: 0x2a00200000000000, directory_low: 0x53};
+    return p;
+}
+
+string name_of(int i) {
+    if (i == DESKTOP) { return "desktop"; }
+    if (i == APPROVER) { return "approver"; }
+    if (i == 2) { return "network"; }
+    return "window";
+}
+
+// Until the desktop has ended, or one of the others has.
+void watch(Live l) {
+    while (live_time(l) < END) {
+        int i = live_until(l, live_time(l) + 20000);
+        for (int k = 0; k < l.programs.len(); k += 1) {
+            if (l.ended[k] != STILL_RUNNING) {
+                println(name_of(k) + " ended with " + int_to_str(l.ended[k]) + " after " + int_to_str(live_time(l) / 1000000) + " s");
+                return;
+            }
+        }
+        if (i < 0) { continue; }
+        Running r = live_program(l, i);
+        int asked = register_of(r, REG_RAX);
+        int said = 0;
+        if (asked == ASK_PRINT) { println(name_of(i) + ": " + program_text(r.loaded, register_of(r, REG_RDI)).slice(0, register_of(r, REG_RDI) - 1)); }
+        if (asked == LOOK) { live_seen(l, live_shown(l)); }
+        if (asked == PRESS) {
+            said = live_key(l, 30, true);
+            if (live_key(l, 30, false) != said) { said = -2; }
+        }
+        set_register(r, REG_RAX, said);
+    }
+}
+
+int count(Started system) { return system.threads.len(); }
+
+int main() {
+    Plan p = plan();
+    List<string> images = new List<string>();
+    images.push(approve_desktop_image());
+    images.push(approver_image());
+    images.push(approve_network_image());
+    images.push(approve_visitor_image());
+    match (plan_start(p, 0)) {
+        case Refused(why) { println("refused: " + why); }
+        case Running(system) {
+            match (start_planned(p, images)) {
+                case Not(why) { println(int_to_str(count(system)) + " programs did not start: " + why); }
+                case Programs(programs) {
+                    watch(live_new(system, p, programs));
+                    println("approve image: done");
+                    return 0;
+                }
+            }
+        }
+    }
+    return 1;
+}

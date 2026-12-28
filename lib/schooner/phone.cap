@@ -1,0 +1,791 @@
+// Schooner: the exchange between a machine and an enrolled phone, both ends
+// (docs/schooner/RFC-schooner-phone-signin.md section 4, step PH-2).
+//
+// A pure library: no radio, screen, camera, storage or clock. The caller carries the bytes and
+// gives the machine's monotonic time in seconds. Every message has one exact length for its kind
+// of request, so nothing in one is a length, an option or a version. All cryptography is
+// Seachest's.
+//
+//   machine                                     phone
+//   phone_machine_offer      -- code -->        (scanned from the screen)
+//                            -- radio -->       phone_app_signin, phone_app_site or phone_app_enrol
+//                                               the person reads phone_ask_words and approves
+//   phone_machine_signin,    <-- radio --       phone_app_approve
+//   phone_machine_site
+//   or phone_machine_enrol
+//
+// Adding a phone has one more step, because whoever reads the code first could answer it:
+//
+//   phone_machine_enrol      -- radio -->       phone_app_check
+//   both show six digits, and the person compares them on the machine's trusted path
+//   phone_machine_confirm
+//
+// The digits depend on a number the machine commits to in its signed message and reveals only once
+// it has taken an answer. So nobody can search for an answer whose digits match another phone's:
+// a wrong phone matches by chance, one time in a million.
+//
+// Opening a site that is on no list is a request of its own, for one site (section 9a). The
+// machine signs the site's whole name and the phone shows it. lib/schooner/approver.cap decides
+// whose approval counts.
+//
+// What this file does not do:
+// - It does not check that the phone is near. That belongs to the radio.
+// - The phone's end holds its keys in Seachest, in ordinary memory, and takes the caller's word
+//   that the person approved. It stands in for the app, whose keys will be in the phone's secure
+//   hardware and released only by a face or finger.
+// - It does not decide who may add a phone. The caller offers PhoneRequest.Enrol only from a
+//   session signed in with both factors, or from the installer.
+// - Enrolled phones are not stored, so they last as long as the PhoneMachine does.
+
+const int PH_CODE_SECONDS = 60;
+const int PH_CONFIRM_SECONDS = 120;
+const int PH_MAX_PHONES = 16;
+
+const int PH_LABEL = 32;
+const int PH_DIGEST = 48;
+const int PH_RANDOM = 32;
+const int PH_CODE = 113;            // request 1, machine digest 48, challenge 32, secret 32
+const int PH_KEM_PUBLIC = 1664;     // ECDH P-384 96, ML-KEM-1024 1568
+const int PH_KEM_CIPHERTEXT = 1664;
+const int PH_MACHINE_PUBLIC = 2688; // ECDSA P-384 96, ML-DSA-87 2592
+const int PH_MACHINE_SIG = 4723;    // ECDSA P-384 96, ML-DSA-87 4627
+const int PH_PHONE_PUBLIC = 2592;   // ML-DSA-87
+const int PH_PHONE_SIG = 4627;
+const int PH_SEAL = 28;             // IV 12, tag 16
+const int PH_SITE = 253;            // the longest name of a site; a shorter one has zeros after it
+
+// The kinds of request, as they stand in the code and in the phone's statement.
+const int PH_SIGN_IN = 1;
+const int PH_ENROL = 2;
+const int PH_OPEN_SITE = 3;
+
+const string PH_LABEL_MACHINE = "schooner-machine-v1";
+const string PH_LABEL_PHONE = "schooner-phone-v1";
+const string PH_LABEL_KEY = "schooner-phone-key-v1";
+const string PH_LABEL_CHECK = "schooner-phone-check-v1";
+const string PH_LABEL_TRANSCRIPT = "schooner-phone-transcript-v1";
+
+// What the machine asks for with phone_machine_offer. Opening a site needs the site, so it has
+// phone_machine_offer_site. There is no request that means "with fewer factors".
+export enum PhoneRequest { SignIn, Enrol }
+
+// --- The machine's types ----------------------------------------------------------------------
+
+opaque struct PhoneKnown {
+    string name;
+    int since;
+    List<Tainted int> key;
+    List<Tainted int> id;
+}
+
+export opaque struct PhoneMachine {
+    SeachestModule m;
+    SeachestSigningKey key;
+    List<Tainted int> id;
+    List<PhoneKnown> phones;
+    // The one request a machine can have open: from phone_machine_offer until an answer opens
+    // under its key, it runs out, or another replaces it. Closed, `request` is 0 and `kem` empty.
+    int request;
+    int started;
+    List<Tainted int> code;
+    List<Tainted int> message;
+    List<SeachestKemKey> kem;
+    List<Tainted int> reveal;
+    string site;                    // the site of a PH_OPEN_SITE request
+    // A phone that answered and waits for the person to compare the digits: none or one.
+    List<PhoneKnown> waiting;
+}
+
+// Proof that an enrolled phone approved a sign-in. Only phone_machine_signin makes one.
+export opaque struct PhoneSignedIn {
+    string phone;
+    List<Tainted int> id;
+    int at;
+}
+
+// Proof that an enrolled phone approved opening one site. Only phone_machine_site makes one.
+export opaque struct PhoneSiteApproved {
+    string phone;
+    List<Tainted int> id;
+    string site;
+    int at;
+}
+
+export opaque enum PhoneMachineResult { Ok(PhoneMachine machine), Error(string reason) }
+// `code` is for the trusted path's screen only: it holds the one-time secret. `message` goes over
+// the radio, and nothing in it is secret.
+export opaque enum PhoneOfferResult { Ok(List<Tainted int> code, List<Tainted int> message), Error(string reason) }
+export opaque enum PhoneSigninResult { Ok(PhoneSignedIn proof), Refused(string reason) }
+export opaque enum PhoneSiteResult { Ok(PhoneSiteApproved proof), Refused(string reason) }
+// `digits` is for the trusted path's screen. `reveal` goes over the radio.
+export opaque enum PhoneEnrolResult { Ok(List<Tainted int> digits, List<Tainted int> reveal), Refused(string reason) }
+
+// --- The phone's types ------------------------------------------------------------------------
+
+opaque struct PhonePair {
+    string name;
+    List<Tainted int> machine_key;
+    List<Tainted int> machine_id;
+    SeachestSigningKey key;
+}
+
+export opaque struct PhoneApp {
+    SeachestModule m;
+    List<PhonePair> pairs;
+}
+
+// A request whose machine has been checked, waiting for the person. It can be approved once.
+export opaque struct PhoneAsk {
+    int request;
+    string name;
+    string site;                    // what a PH_OPEN_SITE request is for
+    List<Tainted int> machine_key;
+    List<Tainted int> code;
+    List<Tainted int> message;
+    List<Tainted int> kem_public;
+    List<Tainted int> statement;    // what this phone signed; empty until approved
+    bool open;
+}
+
+export opaque enum PhoneAskResult { Ok(PhoneAsk ask), Refused(string reason) }
+export opaque enum PhoneCheckResult { Ok(List<Tainted int> digits), Refused(string reason) }
+export opaque enum PhoneAnswerResult { Ok(List<Tainted int> message), Error(string reason) }
+
+opaque enum PhBytes { Ok(List<Tainted int> bytes), Error(string reason) }
+opaque enum PhTaken { Ok(string phone, List<Tainted int> id), Refused(string reason) }
+
+// --- Bytes ------------------------------------------------------------------------------------
+
+private void ph_put(List<Tainted int> out, List<Tainted int> more) {
+    for (int i = 0; i < more.len(); i += 1) { out.push(more[i]); }
+}
+
+private List<Tainted int> ph_part(List<Tainted int> a, int from, Tainted int count) {
+    List<Tainted int> out = new List<Tainted int>();
+    for (int i = 0; i < count; i += 1) { out.push(a[from + i]); }
+    return out;
+}
+
+private List<Tainted int> ph_copy(List<Tainted int> a) { return ph_part(a, 0, a.len()); }
+
+// Equality of public values: digests and keys.
+private bool ph_same(List<Tainted int> a, List<Tainted int> b) {
+    if (a.len() != b.len()) { return false; }
+    for (int i = 0; i < a.len(); i += 1) {
+        if (a[i] != b[i]) { return false; }
+    }
+    return true;
+}
+
+private List<Tainted int> ph_text(string s) {
+    List<Tainted int> out = new List<Tainted int>();
+    for (int i = 0; i < s.len(); i += 1) { out.push(s.at(i)); }
+    return out;
+}
+
+// A label, padded with zeros to 32 bytes.
+private List<Tainted int> ph_label(string s) {
+    List<Tainted int> out = ph_text(s);
+    while (out.len() < PH_LABEL) { out.push(0); }
+    return out;
+}
+
+private int ph_request_byte(PhoneRequest request) {
+    match (request) {
+        case SignIn { return PH_SIGN_IN; }
+        case Enrol { return PH_ENROL; }
+    }
+}
+
+const string PH_SITE_CHARACTERS = "abcdefghijklmnopqrstuvwxyz0123456789-.";
+
+// Bytes as the name of a site, or none: two or more parts with dots between them, each of 1 to 63
+// small letters, digits and inner hyphens, and the last with a letter, so that no address passes for
+// a name. Whatever follows the first zero has to be zeros. The name is built from
+// PH_SITE_CHARACTERS and never holds anything else.
+export string? phone_site_name(List<Tainted int> bytes) {
+    if (bytes.len() > PH_SITE) { return none; }
+    string name = "";
+    int parts = 1;
+    int part = 0;
+    bool letter = false;
+    bool hyphen = false;
+    bool over = false;
+    for (int i = 0; i < bytes.len(); i += 1) {
+        if (bytes[i] == 0) { over = true; }
+        if (over) {
+            if (bytes[i] != 0) { return none; }
+            continue;
+        }
+        int which = -1;
+        for (int c = 0; c < PH_SITE_CHARACTERS.len(); c += 1) {
+            if (bytes[i] == PH_SITE_CHARACTERS.at(c)) { which = c; }
+        }
+        if (which < 0) { return none; }
+        name += PH_SITE_CHARACTERS.slice(which, which + 1);
+        bool dot = which == PH_SITE_CHARACTERS.len() - 1;
+        bool dash = which == PH_SITE_CHARACTERS.len() - 2;
+        if (dot || dash) {
+            if (part == 0 || (dot && hyphen)) { return none; }
+        }
+        if (dot) {
+            parts += 1;
+            part = 0;
+            letter = false;
+            hyphen = false;
+            continue;
+        }
+        part += 1;
+        if (part > 63) { return none; }
+        hyphen = dash;
+        if (which < 26) { letter = true; }
+    }
+    if (parts < 2 || part == 0 || !letter || hyphen) { return none; }
+    return name;
+}
+
+// How long the part of the machine's message is that only this kind of request has: nothing, the
+// commitment behind the digits, or the site.
+private int ph_extra_length(int request) {
+    if (request == PH_ENROL) { return PH_DIGEST; }
+    if (request == PH_OPEN_SITE) { return PH_SITE; }
+    return 0;
+}
+
+private PhBytes ph_digest(SeachestModule m, List<Tainted int> bytes) {
+    match (seachest_digest(m, SEACHEST_SHA384, bytes)) {
+        case Ok(d, _approved) { return PhBytes.Ok(d); }
+        case Error(why) { return PhBytes.Error(why); }
+    }
+}
+
+// --- What is signed and derived ---------------------------------------------------------------
+
+// The code's fields: request 1, SHA-384 of the machine's key 48, challenge 32, one-time secret 32.
+private List<Tainted int> ph_code_id(List<Tainted int> code) { return ph_part(code, 1, PH_DIGEST); }
+private List<Tainted int> ph_code_challenge(List<Tainted int> code) { return ph_part(code, 1 + PH_DIGEST, PH_RANDOM); }
+
+// What the machine signs. `extra` is as long as ph_extra_length says for the request in the code. The secret is left out: this signature crosses the radio in the clear.
+private PhBytes ph_machine_statement(SeachestModule m, List<Tainted int> code, List<Tainted int> kem_public, List<Tainted int> extra) {
+    match (ph_digest(m, kem_public)) {
+        case Ok(kem_id) {
+            List<Tainted int> out = ph_label(PH_LABEL_MACHINE);
+            ph_put(out, ph_part(code, 0, 1 + PH_DIGEST + PH_RANDOM));
+            ph_put(out, kem_id);
+            ph_put(out, extra);
+            return PhBytes.Ok(out);
+        }
+        case Error(why) { return PhBytes.Error(why); }
+    }
+}
+
+// Bound into the session key: the whole code, so the machine's identity and the one-time secret.
+private List<Tainted int> ph_key_info(List<Tainted int> code) {
+    List<Tainted int> out = ph_label(PH_LABEL_KEY);
+    ph_put(out, code);
+    return out;
+}
+
+private PhBytes ph_transcript(SeachestModule m, List<Tainted int> code, List<Tainted int> message, List<Tainted int> ciphertext) {
+    match (ph_digest(m, message)) {
+        case Ok(message_id) {
+            List<Tainted int> t = ph_label(PH_LABEL_TRANSCRIPT);
+            ph_put(t, code);
+            ph_put(t, message_id);
+            ph_put(t, ciphertext);
+            return ph_digest(m, t);
+        }
+        case Error(why) { return PhBytes.Error(why); }
+    }
+}
+
+// SHA-384 of what is approved: the site's name, with its zeros. The other kinds are for nothing
+// beyond their request, and have the digest of no bytes.
+private PhBytes ph_about(SeachestModule m, List<Tainted int> code, List<Tainted int> message) {
+    if (code[0] != PH_OPEN_SITE) { return ph_digest(m, new List<Tainted int>()); }
+    return ph_digest(m, ph_part(message, PH_KEM_PUBLIC, PH_SITE));
+}
+
+// What the phone signs: section 4.4 of the RFC, 257 bytes.
+private PhBytes ph_phone_statement(SeachestModule m, List<Tainted int> code, List<Tainted int> phone_id, List<Tainted int> message, List<Tainted int> ciphertext) {
+    match (ph_transcript(m, code, message, ciphertext)) {
+        case Ok(transcript) {
+            match (ph_about(m, code, message)) {
+                case Ok(about) {
+                    List<Tainted int> out = ph_label(PH_LABEL_PHONE);
+                    out.push(code[0]);
+                    ph_put(out, ph_code_id(code));
+                    ph_put(out, phone_id);
+                    ph_put(out, ph_code_challenge(code));
+                    ph_put(out, about);
+                    ph_put(out, transcript);
+                    return PhBytes.Ok(out);
+                }
+                case Error(why) { return PhBytes.Error(why); }
+            }
+        }
+        case Error(why) { return PhBytes.Error(why); }
+    }
+}
+
+// The six digits, each 0 to 9, that both ends show when a phone is added. They cover the whole
+// statement the phone signed, so the phone's own key as well as everything both ends sent.
+private PhBytes ph_digits(SeachestModule m, List<Tainted int> statement, List<Tainted int> reveal) {
+    List<Tainted int> t = ph_label(PH_LABEL_CHECK);
+    ph_put(t, statement);
+    ph_put(t, reveal);
+    match (ph_digest(m, t)) {
+        case Ok(d) {
+            // 48 bits, so the digits are even to within one part in 2^28.
+            Tainted int v = 0;
+            for (int i = 0; i < 6; i += 1) { v = (v << 8) | (d[i] & 0xFF); }
+            List<Tainted int> out = new List<Tainted int>();
+            for (int unit = 100000; unit > 0; unit = unit / 10) { out.push((v / unit) % 10); }
+            return PhBytes.Ok(out);
+        }
+        case Error(why) { return PhBytes.Error(why); }
+    }
+}
+
+// --- The machine ------------------------------------------------------------------------------
+
+// A machine with a new key and no phones.
+export PhoneMachineResult phone_machine_new(SeachestModule m) {
+    match (seachest_signing_key_generate(m, SEACHEST_SIG_HYBRID)) {
+        case Ok(key, _approved) {
+            match (ph_digest(m, seachest_signing_public_key(key))) {
+                case Ok(id) { return PhoneMachineResult.Ok(new PhoneMachine{m: m, key: key, id: id, phones: new List<PhoneKnown>(), request: 0, started: 0, code: new List<Tainted int>(), message: new List<Tainted int>(), kem: new List<SeachestKemKey>(), reveal: new List<Tainted int>(), site: "", waiting: new List<PhoneKnown>()}); }
+                case Error(why) { return PhoneMachineResult.Error(why); }
+            }
+        }
+        case Error(why) { return PhoneMachineResult.Error(why); }
+    }
+}
+
+export int phone_machine_count(PhoneMachine machine) { return machine.phones.len(); }
+
+// Remove an enrolled phone by the name it was given. False if there is none.
+export bool phone_machine_remove(PhoneMachine machine, string name) {
+    List<PhoneKnown> kept = new List<PhoneKnown>();
+    for (int i = 0; i < machine.phones.len(); i += 1) {
+        if (machine.phones[i].name != name) { kept.push(machine.phones[i]); }
+    }
+    bool found = kept.len() < machine.phones.len();
+    machine.phones = kept;
+    return found;
+}
+
+// Close the open request, if there is one, and wipe its secrets.
+private void ph_close(PhoneMachine machine) {
+    for (int i = 0; i < machine.kem.len(); i += 1) { seachest_kem_key_zeroise(machine.kem[i]); }
+    for (int i = 0; i < machine.code.len(); i += 1) { machine.code[i] = 0; }
+    machine.kem = new List<SeachestKemKey>();
+    machine.code = new List<Tainted int>();
+    machine.request = 0;
+    machine.site = "";
+}
+
+// Start a request. Any code this machine was already showing stops working, and a phone still waiting
+// to be confirmed is dropped.
+export PhoneOfferResult phone_machine_offer(PhoneMachine machine, PhoneRequest request, int now) { return ph_offer(machine, ph_request_byte(request), "", now); }
+
+// Start a request to open one site.
+export PhoneOfferResult phone_machine_offer_site(PhoneMachine machine, string site, int now) {
+    if (let name = phone_site_name(ph_text(site))) { return ph_offer(machine, PH_OPEN_SITE, name, now); }
+    return PhoneOfferResult.Error("that is not the name of a site");
+}
+
+private PhoneOfferResult ph_offer(PhoneMachine machine, int request, string site, int now) {
+    ph_close(machine);
+    machine.waiting = new List<PhoneKnown>();
+    match (seachest_random(machine.m, PH_RANDOM + PH_RANDOM + PH_RANDOM)) {
+        case Ok(random, _a) {
+            match (seachest_kem_key_generate(machine.m, SEACHEST_KEM_HYBRID)) {
+                case Ok(kem, _b) { return ph_offer_with(machine, request, site, now, random, kem); }
+                case Error(why) { return PhoneOfferResult.Error(why); }
+            }
+        }
+        case Error(why) { return PhoneOfferResult.Error(why); }
+    }
+}
+
+private PhoneOfferResult ph_offer_with(PhoneMachine machine, int request, string site, int now, List<Tainted int> random, SeachestKemKey kem) {
+    List<Tainted int> code = new List<Tainted int>();
+    code.push(request);
+    ph_put(code, machine.id);
+    ph_put(code, ph_part(random, 0, PH_RANDOM + PH_RANDOM));
+    List<Tainted int> reveal = ph_part(random, PH_RANDOM + PH_RANDOM, PH_RANDOM);
+    List<Tainted int> kem_public = seachest_kem_public_key(kem);
+    List<Tainted int> extra = ph_text(site);
+    if (request == PH_ENROL) {
+        match (ph_digest(machine.m, reveal)) {
+            case Ok(d) { extra = d; }
+            case Error(why) { return PhoneOfferResult.Error(why); }
+        }
+    }
+    while (extra.len() < ph_extra_length(request)) { extra.push(0); }
+    match (ph_machine_statement(machine.m, code, kem_public, extra)) {
+        case Ok(statement) {
+            match (seachest_sign(machine.m, machine.key, statement, ph_text(PH_LABEL_MACHINE))) {
+                case Ok(sig, _a) {
+                    List<Tainted int> message = new List<Tainted int>();
+                    if (request == PH_ENROL) { ph_put(message, seachest_signing_public_key(machine.key)); }
+                    ph_put(message, kem_public);
+                    ph_put(message, extra);
+                    ph_put(message, sig);
+                    machine.request = request;
+                    machine.site = site;
+                    machine.started = now;
+                    machine.code = code;
+                    machine.message = message;
+                    machine.kem.push(kem);
+                    machine.reveal = reveal;
+                    return PhoneOfferResult.Ok(ph_copy(code), ph_copy(message));
+                }
+                case Error(why) { return PhoneOfferResult.Error(why); }
+            }
+        }
+        case Error(why) { return PhoneOfferResult.Error(why); }
+    }
+}
+
+// Open an answer: the phone's key or digest, then its signature. An answer that does not open
+// changes nothing, so noise on the radio cannot use up the code. One that does open came from
+// somebody who read the code, and closes the request whatever it holds.
+private PhBytes ph_open_answer(PhoneMachine machine, List<Tainted int> answer, int now) {
+    if (machine.kem.len() != 1) { return PhBytes.Error("no code is showing"); }
+    if (now < machine.started || now - machine.started >= PH_CODE_SECONDS) {
+        ph_close(machine);
+        return PhBytes.Error("this code has run out");
+    }
+    int who = PH_DIGEST;
+    if (machine.request == PH_ENROL) { who = PH_PHONE_PUBLIC; }
+    if (answer.len() != PH_KEM_CIPHERTEXT + PH_SEAL + who + PH_PHONE_SIG) { return PhBytes.Error("the answer has the wrong length"); }
+    match (seachest_kem_decapsulate_aead(machine.m, machine.kem[0], ph_part(answer, 0, PH_KEM_CIPHERTEXT), ph_key_info(machine.code))) {
+        case Ok(key, _a) {
+            match (seachest_aead_open(machine.m, key, machine.message, ph_part(answer, PH_KEM_CIPHERTEXT, answer.len() - PH_KEM_CIPHERTEXT))) {
+                case Ok(plain, _b) {
+                    seachest_aead_key_zeroise(key);
+                    return PhBytes.Ok(plain);
+                }
+                case Error(_why) {
+                    seachest_aead_key_zeroise(key);
+                    return PhBytes.Error("the answer was not made for this code");
+                }
+            }
+        }
+        case Error(_why) { return PhBytes.Error("the answer was not made for this code"); }
+    }
+}
+
+// "" if sig is phone_key's signature of the statement for this request and answer.
+private string ph_check_phone(SeachestModule m, List<Tainted int> code, List<Tainted int> message, List<Tainted int> answer, List<Tainted int> phone_key, List<Tainted int> phone_id, List<Tainted int> sig) {
+    match (ph_phone_statement(m, code, phone_id, message, ph_part(answer, 0, PH_KEM_CIPHERTEXT))) {
+        case Ok(statement) {
+            match (seachest_verify(m, SEACHEST_MLDSA_87, phone_key, statement, ph_text(PH_LABEL_PHONE), sig)) {
+                case Ok(valid, _a) {
+                    if (valid) { return ""; }
+                    return "the phone's signature is wrong";
+                }
+                case Error(why) { return why; }
+            }
+        }
+        case Error(why) { return why; }
+    }
+}
+
+// Take an answer from a phone that is already enrolled, and close the request. The phone's name.
+private PhTaken ph_take(PhoneMachine machine, List<Tainted int> answer, int now) {
+    match (ph_open_answer(machine, answer, now)) {
+        case Ok(plain) {
+            List<Tainted int> code = ph_copy(machine.code);
+            ph_close(machine);
+            List<Tainted int> id = ph_part(plain, 0, PH_DIGEST);
+            for (int i = 0; i < machine.phones.len(); i += 1) {
+                PhoneKnown phone = machine.phones[i];
+                if (ph_same(phone.id, id)) {
+                    string bad = ph_check_phone(machine.m, code, machine.message, answer, phone.key, phone.id, ph_part(plain, PH_DIGEST, PH_PHONE_SIG));
+                    if (bad != "") { return PhTaken.Refused(bad); }
+                    return PhTaken.Ok(phone.name, ph_copy(phone.id));
+                }
+            }
+            return PhTaken.Refused("this phone is not enrolled");
+        }
+        case Error(why) { return PhTaken.Refused(why); }
+    }
+}
+
+// Check an answer to a sign-in.
+export PhoneSigninResult phone_machine_signin(PhoneMachine machine, List<Tainted int> answer, int now) {
+    if (machine.request == PH_ENROL) { return PhoneSigninResult.Refused("this code adds a phone; it cannot sign anyone in"); }
+    if (machine.request == PH_OPEN_SITE) { return PhoneSigninResult.Refused("this code opens a site; it cannot sign anyone in"); }
+    match (ph_take(machine, answer, now)) {
+        case Ok(phone, id) { return PhoneSigninResult.Ok(new PhoneSignedIn{phone: phone, id: id, at: now}); }
+        case Refused(why) { return PhoneSigninResult.Refused(why); }
+    }
+}
+
+// Check an answer to a request to open a site. The site is the one the machine asked about.
+export PhoneSiteResult phone_machine_site(PhoneMachine machine, List<Tainted int> answer, int now) {
+    if (machine.request == PH_SIGN_IN || machine.request == PH_ENROL) { return PhoneSiteResult.Refused("this code does not open a site"); }
+    string site = machine.site;
+    match (ph_take(machine, answer, now)) {
+        case Ok(phone, id) { return PhoneSiteResult.Ok(new PhoneSiteApproved{phone: phone, id: id, site: site, at: now}); }
+        case Refused(why) { return PhoneSiteResult.Refused(why); }
+    }
+}
+
+// Check an answer that adds a phone. The phone cannot sign in yet: it waits, under the name the person
+// chose on this machine, for phone_machine_confirm.
+export PhoneEnrolResult phone_machine_enrol(PhoneMachine machine, List<Tainted int> answer, string name, int now) {
+    if (machine.request == PH_SIGN_IN) { return PhoneEnrolResult.Refused("this code signs in; it cannot add a phone"); }
+    if (machine.request == PH_OPEN_SITE) { return PhoneEnrolResult.Refused("this code opens a site; it cannot add a phone"); }
+    if (machine.phones.len() >= PH_MAX_PHONES) { return PhoneEnrolResult.Refused("this machine already has 16 phones"); }
+    if (name == "") { return PhoneEnrolResult.Refused("the phone needs a name"); }
+    for (int i = 0; i < machine.phones.len(); i += 1) {
+        if (machine.phones[i].name == name) { return PhoneEnrolResult.Refused("another phone has that name"); }
+    }
+    match (ph_open_answer(machine, answer, now)) {
+        case Ok(plain) {
+            List<Tainted int> code = ph_copy(machine.code);
+            ph_close(machine);
+            List<Tainted int> key = ph_part(plain, 0, PH_PHONE_PUBLIC);
+            match (ph_digest(machine.m, key)) {
+                case Ok(id) {
+                    string bad = ph_check_phone(machine.m, code, machine.message, answer, key, id, ph_part(plain, PH_PHONE_PUBLIC, PH_PHONE_SIG));
+                    if (bad != "") { return PhoneEnrolResult.Refused(bad); }
+                    for (int i = 0; i < machine.phones.len(); i += 1) {
+                        if (ph_same(machine.phones[i].id, id)) { return PhoneEnrolResult.Refused("this phone is already enrolled"); }
+                    }
+                    match (ph_phone_statement(machine.m, code, id, machine.message, ph_part(answer, 0, PH_KEM_CIPHERTEXT))) {
+                        case Ok(statement) {
+                            match (ph_digits(machine.m, statement, machine.reveal)) {
+                                case Ok(digits) {
+                                    machine.waiting.push(new PhoneKnown{name: name, since: now, key: key, id: id});
+                                    return PhoneEnrolResult.Ok(digits, ph_copy(machine.reveal));
+                                }
+                                case Error(why) { return PhoneEnrolResult.Refused(why); }
+                            }
+                        }
+                        case Error(why) { return PhoneEnrolResult.Refused(why); }
+                    }
+                }
+                case Error(why) { return PhoneEnrolResult.Refused(why); }
+            }
+        }
+        case Error(why) { return PhoneEnrolResult.Refused(why); }
+    }
+}
+
+// The person has compared the digits on the trusted path. If they are the same, the waiting phone is
+// added; if not, it is dropped. True if a phone was added.
+export bool phone_machine_confirm(PhoneMachine machine, bool same, int now) {
+    if (machine.waiting.len() != 1) { return false; }
+    PhoneKnown phone = machine.waiting[0];
+    machine.waiting = new List<PhoneKnown>();
+    if (!same || now < phone.since || now - phone.since >= PH_CONFIRM_SECONDS) { return false; }
+    machine.phones.push(phone);
+    return true;
+}
+
+export string phone_signed_in_name(PhoneSignedIn proof) { return proof.phone; }
+export int phone_signed_in_at(PhoneSignedIn proof) { return proof.at; }
+
+export string phone_site_approved_by(PhoneSiteApproved proof) { return proof.phone; }
+export string phone_site_approved(PhoneSiteApproved proof) { return proof.site; }
+
+// SHA-384 of the phone's key. A name can be given again once its phone is removed; this can't.
+export List<Tainted int> phone_signed_in_id(PhoneSignedIn proof) { return ph_copy(proof.id); }
+export List<Tainted int> phone_site_approved_id(PhoneSiteApproved proof) { return ph_copy(proof.id); }
+
+// Whether a code is showing that can still be answered, as far as the machine knows without the time.
+export bool phone_machine_waits(PhoneMachine machine) { return machine.request != 0; }
+
+// Stop the code that is showing, if there is one.
+export void phone_machine_stop(PhoneMachine machine) { ph_close(machine); }
+
+// --- The phone --------------------------------------------------------------------------------
+
+export PhoneApp phone_app_new(SeachestModule m) { return new PhoneApp{m: m, pairs: new List<PhonePair>()}; }
+
+// Forget a machine by the name the person gave it, and wipe the key made for it.
+export bool phone_app_forget(PhoneApp app, string name) {
+    List<PhonePair> kept = new List<PhonePair>();
+    for (int i = 0; i < app.pairs.len(); i += 1) {
+        if (app.pairs[i].name == name) { seachest_signing_key_zeroise(app.pairs[i].key); } else { kept.push(app.pairs[i]); }
+    }
+    bool found = kept.len() < app.pairs.len();
+    app.pairs = kept;
+    return found;
+}
+
+// The checks every scanned code gets once the machine's key is known: `at` is where the
+// key-establishment key starts in the message, and what only this kind of request has follows it.
+private PhoneAskResult ph_ask(PhoneApp app, int request, List<Tainted int> code, List<Tainted int> message, int at, List<Tainted int> machine_key, string name) {
+    List<Tainted int> kem_public = ph_part(message, at, PH_KEM_PUBLIC);
+    int extra = ph_extra_length(request);
+    match (ph_machine_statement(app.m, code, kem_public, ph_part(message, at + PH_KEM_PUBLIC, extra))) {
+        case Ok(statement) {
+            match (seachest_verify(app.m, SEACHEST_SIG_HYBRID, machine_key, statement, ph_text(PH_LABEL_MACHINE), ph_part(message, at + PH_KEM_PUBLIC + extra, PH_MACHINE_SIG))) {
+                case Ok(valid, _a) {
+                    if (!valid) { return PhoneAskResult.Refused("the message is not from the machine showing this code"); }
+                    string site = "";
+                    if (request == PH_OPEN_SITE) {
+                        if (let named = phone_site_name(ph_part(message, at + PH_KEM_PUBLIC, PH_SITE))) { site = named; } else { return PhoneAskResult.Refused("the machine did not name a site"); }
+                    }
+                    return PhoneAskResult.Ok(new PhoneAsk{request: request, name: name, site: site, machine_key: machine_key, code: ph_copy(code), message: ph_copy(message), kem_public: kem_public, statement: new List<Tainted int>(), open: true});
+                }
+                case Error(why) { return PhoneAskResult.Refused(why); }
+            }
+        }
+        case Error(why) { return PhoneAskResult.Refused(why); }
+    }
+}
+
+// A code from a machine this phone already knows.
+private PhoneAskResult ph_ask_known(PhoneApp app, int request, List<Tainted int> code, List<Tainted int> message) {
+    if (message.len() != PH_KEM_PUBLIC + ph_extra_length(request) + PH_MACHINE_SIG) { return PhoneAskResult.Refused("the machine's message has the wrong length"); }
+    List<Tainted int> id = ph_code_id(code);
+    for (int i = 0; i < app.pairs.len(); i += 1) {
+        PhonePair pair = app.pairs[i];
+        if (ph_same(pair.machine_id, id)) { return ph_ask(app, request, code, message, 0, pair.machine_key, pair.name); }
+    }
+    return PhoneAskResult.Refused("this phone does not know that machine");
+}
+
+// Read a sign-in code and the machine's message.
+export PhoneAskResult phone_app_signin(PhoneApp app, List<Tainted int> code, List<Tainted int> message) {
+    if (code.len() != PH_CODE || code[0] != PH_SIGN_IN) { return PhoneAskResult.Refused("this is not a Schooner sign-in code"); }
+    return ph_ask_known(app, PH_SIGN_IN, code, message);
+}
+
+// Read a code that asks to open a site. The app shows phone_ask_site apart from its own words.
+export PhoneAskResult phone_app_site(PhoneApp app, List<Tainted int> code, List<Tainted int> message) {
+    if (code.len() != PH_CODE || code[0] != PH_OPEN_SITE) { return PhoneAskResult.Refused("this is not a Schooner code for opening a site"); }
+    return ph_ask_known(app, PH_OPEN_SITE, code, message);
+}
+
+// Read a code that adds this phone to a machine, under the name the person gives the machine.
+export PhoneAskResult phone_app_enrol(PhoneApp app, List<Tainted int> code, List<Tainted int> message, string name) {
+    if (code.len() != PH_CODE || code[0] != PH_ENROL) { return PhoneAskResult.Refused("this is not a Schooner code for adding a phone"); }
+    if (message.len() != PH_MACHINE_PUBLIC + PH_KEM_PUBLIC + PH_DIGEST + PH_MACHINE_SIG) { return PhoneAskResult.Refused("the machine's message has the wrong length"); }
+    if (name == "") { return PhoneAskResult.Refused("the machine needs a name"); }
+    List<Tainted int> machine_key = ph_part(message, 0, PH_MACHINE_PUBLIC);
+    match (ph_digest(app.m, machine_key)) {
+        case Ok(id) {
+            if (!ph_same(id, ph_code_id(code))) { return PhoneAskResult.Refused("the message is not from the machine showing this code"); }
+            for (int i = 0; i < app.pairs.len(); i += 1) {
+                if (ph_same(app.pairs[i].machine_id, id)) { return PhoneAskResult.Refused("this phone already knows that machine; forget it first"); }
+                if (app.pairs[i].name == name) { return PhoneAskResult.Refused("another machine has that name"); }
+            }
+            return ph_ask(app, PH_ENROL, code, message, PH_MACHINE_PUBLIC, machine_key, name);
+        }
+        case Error(why) { return PhoneAskResult.Refused(why); }
+    }
+}
+
+// What the app shows. The words come from the kind of request and the name the person gave the
+// machine, never from anything the machine sent.
+export string phone_ask_words(PhoneAsk ask) {
+    if (ask.request == PH_ENROL) { return "Use this phone to sign in to " + ask.name + "?"; }
+    if (ask.request == PH_OPEN_SITE) { return "Open this site on " + ask.name + "? It is not one of its trusted sites."; }
+    return "Sign in to " + ask.name + "?";
+}
+
+// The whole name of the site that a request to open one is for, or "". It is the one thing the app
+// shows that the machine sent, so it goes in a place of its own.
+export string phone_ask_site(PhoneAsk ask) { return ask.site; }
+
+// The person approved: sign, and give the answer to send. For a new machine this makes the key
+// the phone will use with that machine alone.
+export PhoneAnswerResult phone_app_approve(PhoneApp app, PhoneAsk ask) {
+    if (!ask.open) { return PhoneAnswerResult.Error("this request has already been answered"); }
+    ask.open = false;
+    match (ph_digest(app.m, ask.machine_key)) {
+        case Ok(machine_id) {
+            if (ask.request == PH_ENROL) {
+                match (seachest_signing_key_generate(app.m, SEACHEST_MLDSA_87)) {
+                    case Ok(key, _a) {
+                        PhoneAnswerResult answer = ph_answer(app, ask, key);
+                        match (answer) {
+                            case Ok(_message) { app.pairs.push(new PhonePair{name: ask.name, machine_key: ask.machine_key, machine_id: machine_id, key: key}); }
+                            case Error(_why) { seachest_signing_key_zeroise(key); }
+                        }
+                        return answer;
+                    }
+                    case Error(why) { return PhoneAnswerResult.Error(why); }
+                }
+            }
+            for (int i = 0; i < app.pairs.len(); i += 1) {
+                if (ph_same(app.pairs[i].machine_id, machine_id)) { return ph_answer(app, ask, app.pairs[i].key); }
+            }
+            return PhoneAnswerResult.Error("this phone no longer knows that machine");
+        }
+        case Error(why) { return PhoneAnswerResult.Error(why); }
+    }
+}
+
+private PhoneAnswerResult ph_answer(PhoneApp app, PhoneAsk ask, SeachestSigningKey key) {
+    List<Tainted int> phone_key = seachest_signing_public_key(key);
+    match (ph_digest(app.m, phone_key)) {
+        case Ok(phone_id) {
+            match (seachest_kem_encapsulate_aead(app.m, SEACHEST_KEM_HYBRID, ask.kem_public, ph_key_info(ask.code))) {
+                case Ok(ciphertext, session, _a) {
+                    match (ph_phone_statement(app.m, ask.code, phone_id, ask.message, ciphertext)) {
+                        case Ok(statement) { ask.statement = statement; }
+                        case Error(why) {
+                            seachest_aead_key_zeroise(session);
+                            return PhoneAnswerResult.Error(why);
+                        }
+                    }
+                    List<Tainted int> who = phone_id;
+                    if (ask.request == PH_ENROL) { who = phone_key; }
+                    PhoneAnswerResult answer = ph_seal_answer(app.m, ask, key, phone_id, who, ciphertext, session);
+                    seachest_aead_key_zeroise(session);
+                    return answer;
+                }
+                case Error(why) { return PhoneAnswerResult.Error(why); }
+            }
+        }
+        case Error(why) { return PhoneAnswerResult.Error(why); }
+    }
+}
+
+private PhoneAnswerResult ph_seal_answer(SeachestModule m, PhoneAsk ask, SeachestSigningKey key, List<Tainted int> phone_id, List<Tainted int> who, List<Tainted int> ciphertext, SeachestAeadKey session) {
+    match (ph_phone_statement(m, ask.code, phone_id, ask.message, ciphertext)) {
+        case Ok(statement) {
+            match (seachest_sign(m, key, statement, ph_text(PH_LABEL_PHONE))) {
+                case Ok(sig, _a) {
+                    List<Tainted int> plain = ph_copy(who);
+                    ph_put(plain, sig);
+                    match (seachest_aead_seal(m, session, ask.message, plain)) {
+                        case Ok(sealed, _b) {
+                            List<Tainted int> out = ph_copy(ciphertext);
+                            ph_put(out, sealed);
+                            return PhoneAnswerResult.Ok(out);
+                        }
+                        case Error(why) { return PhoneAnswerResult.Error(why); }
+                    }
+                }
+                case Error(why) { return PhoneAnswerResult.Error(why); }
+            }
+        }
+        case Error(why) { return PhoneAnswerResult.Error(why); }
+    }
+}
+
+// After approving a request to add this phone: the digits to show, from what the machine revealed.
+export PhoneCheckResult phone_app_check(PhoneApp app, PhoneAsk ask, List<Tainted int> reveal) {
+    if (ask.request != PH_ENROL || ask.statement.len() == 0) { return PhoneCheckResult.Refused("this phone is not being added to a machine"); }
+    if (reveal.len() != PH_RANDOM) { return PhoneCheckResult.Refused("the machine's reply has the wrong length"); }
+    match (ph_digest(app.m, reveal)) {
+        case Ok(d) {
+            if (!ph_same(d, ph_part(ask.message, PH_MACHINE_PUBLIC + PH_KEM_PUBLIC, PH_DIGEST))) { return PhoneCheckResult.Refused("the reply is not from the machine showing this code"); }
+        }
+        case Error(why) { return PhoneCheckResult.Refused(why); }
+    }
+    match (ph_digits(app.m, ask.statement, reveal)) {
+        case Ok(digits) { return PhoneCheckResult.Ok(digits); }
+        case Error(why) { return PhoneCheckResult.Refused(why); }
+    }
+}

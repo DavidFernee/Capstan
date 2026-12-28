@@ -1,0 +1,40 @@
+// Schooner: how the desktop asks for something that only the person may allow (docs/schooner/RFC-schooner-phone-signin.md section 9a.1).
+//
+// It asks the approver, on Door.Consent, for one site to be opened, and then looks now and again whether there is an answer. It learns
+// yes or no, and never why, who was asked or how. Every message is answered at once, so the desktop does not stand still meanwhile.
+import "ask.cap";
+import "plan.cap";
+import "internet.cap";
+
+export const int CONSENT_ASK = 1;           // the bytes of the site's name; the name
+export const int CONSENT_LOOK = 2;          // what became of it
+export const int CONSENT_CLOSE = 3;         // the untrusted window is closed: it starts afresh, with no site. Needs a press, as a question does
+export const int CONSENT_WORDS = 2;         // where the name begins
+
+export const int CONSENT_YES = 1;
+export const int CONSENT_NO = 2;
+export const int CONSENT_WAIT = 3;
+export const int CONSENT_NO_DOOR = 4;       // the plan does not let this program ask
+
+int consent(int words) {
+    if (call(door_number(Door.Consent), words) != SAID_DONE) { return CONSENT_NO_DOOR; }
+    return schooner_word(0);
+}
+
+// CONSENT_WAIT if the person is asked now, or CONSENT_NO.
+export int consent_ask(Bytes site) {
+    if (site.len() > PLAN_LONGEST_SITE) { return CONSENT_NO; }
+    schooner_set_word(0, CONSENT_ASK);
+    schooner_set_word(1, word_of(site.len()));
+    return consent(CONSENT_WORDS + put_bytes(CONSENT_WORDS, site, 0, site.len()));
+}
+
+export int consent_look() {
+    schooner_set_word(0, CONSENT_LOOK);
+    return consent(1);
+}
+
+export int consent_close() {
+    schooner_set_word(0, CONSENT_CLOSE);
+    return consent(1);
+}

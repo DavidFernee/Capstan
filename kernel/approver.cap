@@ -1,0 +1,136 @@
+// Schooner's approver: the one program that can say yes to what only the person may allow
+// (docs/schooner/RFC-schooner-phone-signin.md section 9a.1). The desktop asks it on Door.Consent. It has the person's screen while it
+// asks them, checks who they are, starts the untrusted window afresh and tells the network program which site that start may reach.
+//
+// What it decides is in lib/schooner/approver.cap, and what counts as the person's press is the kernel's (helm/attention.cap). How it
+// draws, hears a press and reaches a phone comes from the file it is built with, whose functions begin with way_. So far there is only the
+// one of the test, kernel/approver_test_ways.cap, whose phones are simulated.
+import "helm/ask.cap";
+import "helm/plan.cap";
+import "helm/internet.cap";
+import "helm/consent.cap";
+
+const int MINUTE = 60;                  // seconds
+const int TELLINGS = 4;                 // how often the network program is told when it does not answer, 10 seconds each time at most
+
+struct Asking {
+    Ways ways;
+    Approver rules;
+    bool open;                          // whether the person is being asked
+    int since;
+    int answer;                         // what the desktop is told: CONSENT_YES, CONSENT_NO or CONSENT_WAIT
+}
+
+int seconds() { return time_now() / 1000000; }
+
+int attend(int how) { return schooner_ask(ASK_ATTEND, how, 0, 0, 0); }
+
+// The person is not asked any longer.
+void settle(Asking q, int answer) {
+    int _given = attend(ATTEND_GIVE_BACK);          // if not, the kernel has taken the screen back already
+    q.open = false;
+    q.answer = answer;
+}
+
+// A new question. Returns what the desktop is told.
+int question(Asking q, List<Tainted int> site) {
+    if (q.open) { return CONSENT_NO; }
+    q.answer = CONSENT_NO;
+    match (approver_ask(q.rules, site, seconds())) {
+        case Show(name, replaces) {
+            way_show(q.ways, name, replaces);                                   // before the screen is up
+            if (attend(ATTEND_TAKE) != SAID_DONE) {
+                approver_unseen(q.rules);
+                return CONSENT_NO;
+            }
+            q.open = true;
+            q.since = seconds();
+            q.answer = CONSENT_WAIT;
+        }
+        case Refused(_why) {}
+    }
+    return q.answer;
+}
+
+// The untrusted window starts with no site. That takes something away, so nobody has to be checked.
+int close_window(Asking q) {
+    if (q.open || schooner_ask(ASK_AFRESH, 0, 0, 0, 0) != SAID_DONE) { return CONSENT_NO; }
+    approver_closed(q.rules);
+    return CONSENT_YES;
+}
+
+void hear_desktop(Asking q) {
+    if (receive_now(door_number(Door.Consent)) != SAID_DONE) { return; }
+    int answer = CONSENT_NO;
+    int words = schooner_word(MESSAGE_COUNT);
+    int what = schooner_word(0);
+    if (what == CONSENT_LOOK && words == 1) { answer = q.answer; }
+    if (what == CONSENT_CLOSE && words == 1) { answer = close_window(q); }
+    if (what == CONSENT_ASK && words >= CONSENT_WORDS) {
+        int count = schooner_word(1);
+        if (count > 0 && count <= PLAN_LONGEST_SITE && words == CONSENT_WORDS + (count + 7) / 8) {
+            List<Tainted int> site = new List<Tainted int>();
+            for (int i = 0; i < count; i += 1) { site.push((schooner_word(CONSENT_WORDS + i / 8) >>> (8 * (i % 8))) & 255); }
+            answer = question(q, site);
+        }
+    }
+    schooner_set_word(0, answer);
+    reply(1);
+}
+
+// An administrator approved: that site, for the next start of the window, and nothing else.
+int open_window(Asking q, ApproverGrant grant) {
+    if (let site = approver_use(q.rules, grant)) {
+        if (schooner_ask(ASK_AFRESH, 0, 0, 0, 0) == SAID_DONE) {
+            int start = schooner_word(0);
+            // While it starts, the network program answers nobody. If it did hear and only its answer was lost, it refuses the second
+            // telling and takes the approval back, so the window reaches nothing and the person can ask again.
+            int said = INTERNET_NO_DOOR;
+            for (int i = 0; i < TELLINGS && said == INTERNET_NO_DOOR; i += 1) { said = internet_approve(start, bytes_of_text(site)); }
+            if (said == INTERNET_DONE) { return CONSENT_YES; }
+        }
+        approver_closed(q.rules);
+    }
+    return CONSENT_NO;
+}
+
+void ask_person(Asking q) {
+    int now = seconds();
+    if (now - q.since >= MINUTE) {
+        approver_no(q.rules, now);
+        settle(q, CONSENT_NO);
+        return;
+    }
+    if (attend(ATTEND_COUNTS) == SAID_DONE) {
+        int pressed = way_pressed(q.ways);
+        if (pressed == WAY_OUT) {
+            approver_no(q.rules, now);
+            settle(q, CONSENT_NO);
+            return;
+        }
+        if (pressed == WAY_PHONE) {
+            match (approver_press(q.rules, now)) {
+                case Code(code, message) { way_ask_phone(q.ways, code, message); }
+                case Refused(_why) {}
+            }
+        }
+    }
+    if (let answer = way_heard(q.ways)) {
+        match (approver_answer(q.rules, answer, seconds())) {
+            case Granted(grant) { settle(q, open_window(q, grant)); }
+            case Refused(_why) { settle(q, CONSENT_NO); }
+            case Wait(_why) {}
+        }
+    }
+}
+
+int main() {
+    Ways ways = new_ways();
+    Asking q = new Asking{ways: ways, rules: way_home(ways, seconds()), open: false, since: 0, answer: CONSENT_NO};
+    while (true) {
+        hear_desktop(q);
+        if (q.open) { ask_person(q); }
+        rest();
+    }
+    return 0;
+}

@@ -1,0 +1,203 @@
+// Schooner: what the person sees while the approver asks them (lib/schooner/approver.cap holds the rules,
+// lib/schooner/scan_code.cap the code for a phone). It is a whole screen, because the kernel gives the approver all
+// of it (docs/schooner/RFC-schooner-phone-signin.md section 9a.1).
+//
+// Everything here is laid out on 1280 by 800 points and scaled to the screen, in the middle of it. The site's name is
+// always shown whole, over as many lines as it takes, and never shortened: its end says whose site it is.
+//
+// The approver is kept small, so this uses only Shroud's fonts and its filling of shapes, not its text layout or widgets.
+// Every word drawn here is this file's own or a site's name, and both are plain ASCII.
+
+export const int APPROVER_NOTHING = 0;
+export const int APPROVER_USE_PHONE = 1;
+export const int APPROVER_DONT = 2;
+
+const int AS_WIDE = 1280;
+const int AS_HIGH = 800;
+const int AS_SMALLEST = 75;                 // percent, below which the words are too small to read
+const int AS_CARD_X = 200;
+const int AS_CARD_Y = 80;
+const int AS_CARD_W = 880;
+const int AS_CARD_H = 640;
+const int AS_EDGE = 48;                     // from the card's edge to what is on it
+const int AS_BUTTON_Y = 632;
+const int AS_BUTTON_H = 52;
+const int AS_PHONE_W = 200;
+const int AS_DONT_W = 180;
+const int AS_CODE = 371;                    // a side of the code with its light edge
+
+// The colours of the desktop's design.
+const int AS_DARK = 0xFF081820;
+const int AS_WHITE = 0xFFFFFFFF;
+const int AS_NAVY = 0xFF10303C;
+const int AS_GREY = 0xFF48616B;
+const int AS_BOX = 0xFFE4EBE6;
+const int AS_LANTERN = 0xFFF2C878;
+const int AS_RUST = 0xFF9A4212;
+const int AS_BLACK = 0xFF000000;
+
+export opaque struct ApproverScreen {
+    Pixmap pm;
+    Canvas cv;
+    Font plain;
+    Font bold;
+    int scale;                              // percent
+    int left;                               // where the points begin, in pixels
+    int top;
+}
+
+int as_scale(int w, int h) { return int_min(w * 100 / AS_WIDE, h * 100 / AS_HIGH); }
+
+// None if the screen is too small to show the question, or a font would not load.
+export ApproverScreen? approver_screen(int w, int h, Tainted plain, Tainted bold) {
+    if (w < 1 || h < 1 || w > 7680 || h > 4320) { return none; }
+    int scale = as_scale(w, h);
+    if (scale < AS_SMALLEST) { return none; }
+    if (let p = font_load(plain)) {
+        if (let b = font_load(bold)) {
+            Pixmap pm = new_pixmap(w, h);
+            return new ApproverScreen{pm: pm, cv: new_canvas(pm), plain: p, bold: b, scale: scale, left: (w - AS_WIDE * scale / 100) / 2, top: (h - AS_HIGH * scale / 100) / 2};
+        }
+    }
+    return none;
+}
+
+// A pixel as the screen takes it, 0x00RRGGBB. Everything drawn here covers what is behind it.
+export Tainted int approver_pixel(ApproverScreen s, int x, int y) { return s.pm.get(x, y) & 0xFFFFFF; }
+
+private int as_fx(ApproverScreen s, int points) { return points * s.scale * FX / 100; }
+private int as_x(ApproverScreen s, int points) { return s.left * FX + as_fx(s, points); }
+private int as_y(ApproverScreen s, int points) { return s.top * FX + as_fx(s, points); }
+
+private void as_box(ApproverScreen s, int x, int y, int w, int h, int radius, int color) {
+    s.cv.fill_round_rect(rect(as_x(s, x), as_y(s, y), as_fx(s, w), as_fx(s, h)), as_fx(s, radius), solid(color));
+}
+
+private Tainted int as_wide(ApproverScreen s, Font f, string words, int from, int to, int size) {
+    Tainted int wide = 0;
+    for (int i = from; i < to; i += 1) { wide += glyph_advance(f, glyph_index(f, words.at(i)), as_fx(s, size)); }
+    return wide;
+}
+
+// Draws words[from..to) from a place in FX.
+private void as_line(ApproverScreen s, Font f, string words, int from, int to, Tainted int x, int y, int size, int color) {
+    Tainted int pen = x;
+    for (int i = from; i < to; i += 1) {
+        Tainted int g = glyph_index(f, words.at(i));
+        GlyphMask m = glyph_mask(f, g, as_fx(s, size), (pen & 255) >> 6);
+        s.cv.draw_mask(m.alpha, m.w, m.h, (pen >> 8) + m.left, fx_round(y) + m.top, solid(color));
+        pen += glyph_advance(f, g, as_fx(s, size));
+    }
+}
+
+// Where a line that starts at `from` ends: after the last space that fits, or inside a word that is too long for one line.
+private int as_line_end(ApproverScreen s, Font f, string words, int from, int room, int size) {
+    int space = -1;
+    for (int i = from; i < words.len(); i += 1) {
+        if (words.at(i) == ' ') { space = i; }
+        if (i > from && words.at(i) != ' ' && as_wide(s, f, words, from, i + 1, size) > as_fx(s, room)) {
+            if (space > from) { return space + 1; }
+            return i;
+        }
+    }
+    return words.len();
+}
+
+// Words from x on, over as many lines as they need. Returns the baseline that the next line would have.
+private int as_words(ApproverScreen s, string words, int x, int y, int room, int size, int step, bool heavy, int color) {
+    Font f = s.plain;
+    if (heavy) { f = s.bold; }
+    int line = y;
+    int from = 0;
+    while (from < words.len()) {
+        int to = as_line_end(s, f, words, from, room, size);
+        as_line(s, f, words, from, to, as_x(s, x), as_y(s, line), size, color);
+        from = to;
+        line += step;
+    }
+    return line;
+}
+
+// A site's name in a box of its own. Returns where the box ends.
+private int as_site(ApproverScreen s, string site, int x, int y, int room) {
+    int size = 25;
+    if (site.len() > 60) { size = 17; }
+    if (site.len() > 150) { size = 15; }
+    int step = size * 13 / 10;
+    int h = 22;
+    for (int from = 0; from < site.len(); from = as_line_end(s, s.bold, site, from, room - 32, size)) { h += step; }
+    as_box(s, x, y, room, h, 8, AS_BOX);
+    int _below = as_words(s, site, x + 16, y + 10 + size, room - 32, size, step, true, AS_NAVY);
+    return y + h;
+}
+
+private void as_button(ApproverScreen s, string says, int x, int w, int back, int ink) {
+    as_box(s, x, AS_BUTTON_Y, w, AS_BUTTON_H, 8, back);
+    Tainted int wide = as_wide(s, s.bold, says, 0, says.len(), 18);
+    as_line(s, s.bold, says, 0, says.len(), as_x(s, x) + (as_fx(s, w) - wide) / 2, as_y(s, AS_BUTTON_Y + 33), 18, ink);
+}
+
+private int as_phone_x() { return AS_CARD_X + AS_CARD_W - AS_EDGE - AS_PHONE_W; }
+
+private void as_card(ApproverScreen s, string title) {
+    s.pm.clear(AS_DARK);
+    as_box(s, AS_CARD_X, AS_CARD_Y, AS_CARD_W, AS_CARD_H, 14, AS_WHITE);
+    int _below = as_words(s, title, AS_CARD_X + AS_EDGE, AS_CARD_Y + 66, AS_CARD_W - 2 * AS_EDGE, 30, 38, true, AS_NAVY);
+    as_button(s, "Don't open it", AS_CARD_X + AS_EDGE, AS_DONT_W, AS_BOX, AS_NAVY);
+}
+
+// The question: open this site? `replaces` is the site whose window it takes the place of, or "".
+export void approver_draw_question(ApproverScreen s, string site, string replaces) {
+    int x = AS_CARD_X + AS_EDGE;
+    int room = AS_CARD_W - 2 * AS_EDGE;
+    as_card(s, "Only an administrator can open this site");
+    int y = as_site(s, site, x, 176, room) + 38;
+    y = as_words(s, "It isn't on the list of trusted sites. It would open alone, in the untrusted window, which shares nothing with your other things and forgets everything when it closes.", x, y, room, 18, 27, false, AS_NAVY) + 8;
+    if (replaces != "") {
+        y = as_words(s, "This site closes, and what is open in it is lost:", x, y, room, 18, 27, true, AS_RUST) - 12;
+        int _end = as_site(s, replaces, x, y, room);
+    }
+    int between = x + AS_DONT_W + 24;
+    int _line = as_words(s, "This closes by itself after a minute. If you didn't ask for this site, don't open it.", between, AS_BUTTON_Y + 22, as_phone_x() - 24 - between, 14, 20, false, AS_GREY);
+    as_button(s, "Use a phone", as_phone_x(), AS_PHONE_W, AS_LANTERN, AS_DARK);
+}
+
+// The code for the administrator's phone. False if `code` is not one that a phone would read.
+export bool approver_draw_code(ApproverScreen s, string site, List<Tainted int> code) {
+    if (let modules = scan_code(code)) {
+        int x = AS_CARD_X + AS_EDGE;
+        as_card(s, "Scan this with an administrator's phone");
+        // Whole pixels for each module, so that every edge is sharp.
+        int side = SCAN_SIDE + 2 * SCAN_QUIET;
+        int each = AS_CODE * s.scale / 100 / side;
+        int from_x = as_x(s, x) / FX;
+        int from_y = as_y(s, 190) / FX;
+        s.cv.fill_rect(rect_px(from_x, from_y, side * each, side * each), solid(AS_WHITE));
+        for (int i = 0; i < modules.len(); i += 1) {
+            int at_x = from_x + (SCAN_QUIET + i % SCAN_SIDE) * each;
+            int at_y = from_y + (SCAN_QUIET + i / SCAN_SIDE) * each;
+            s.cv.fill_rect(rect_px(at_x, at_y, each, each), solid(AS_BLACK | (0xFFFFFF * (1 - modules[i]))));
+        }
+        int right = x + AS_CODE + 30;
+        int room = AS_CARD_X + AS_CARD_W - AS_EDGE - right;
+        int y = as_words(s, "1. Open the Schooner app on the phone and point it at the code.", right, 222, room, 18, 27, false, AS_NAVY) + 14;
+        y = as_words(s, "2. Check that the phone shows this same site:", right, y, room, 18, 27, false, AS_NAVY) - 10;
+        y = as_site(s, site, right, y, room) + 38;
+        int _below = as_words(s, "3. Agree on the phone, with a finger or your face.", right, y, room, 18, 27, false, AS_NAVY);
+        return true;
+    }
+    return false;
+}
+
+private bool as_in(int v, int from, int size, Tainted int at) {
+    if (at >= v + from && at < v + from + size) { return true; }
+    return false;
+}
+
+// Which button is at a place on the screen, in pixels. `checking` is whether the code is what is shown.
+export int approver_button_at(ApproverScreen s, bool checking, Tainted int x, Tainted int y) {
+    if (!as_in(s.top, AS_BUTTON_Y * s.scale / 100, AS_BUTTON_H * s.scale / 100, y)) { return APPROVER_NOTHING; }
+    if (as_in(s.left, (AS_CARD_X + AS_EDGE) * s.scale / 100, AS_DONT_W * s.scale / 100, x)) { return APPROVER_DONT; }
+    if (!checking && as_in(s.left, as_phone_x() * s.scale / 100, AS_PHONE_W * s.scale / 100, x)) { return APPROVER_USE_PHONE; }
+    return APPROVER_NOTHING;
+}

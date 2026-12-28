@@ -57,7 +57,7 @@ behind the same high-level style; enterprise attestation.
 | Untrusted bytes (`Tainted`) with bounded access | Exists | — |
 | Linear single-use values (K1.1, #731) | In review | Kernel lane |
 | SHA-256, HMAC-SHA-256 | Through Seachest's API (`seachest_sha256`), with the relying party's module handle (#791) | Worker 3 (#759) |
-| ECDSA P-256 and P-384 verification; ECDSA P-256 signing (software authenticator only); ECDH P-256; HKDF-SHA-256; AES-256-CBC (PIN protocol 2 only); CSPRNG bytes | Missing; Seachest L1 and later | Worker 3 |
+| ECDSA P-256 and P-384 verification; ECDSA P-256 signing (software authenticator only); ECDH P-256; HKDF-SHA-256; AES-256-CBC (PIN protocol 2 only); CSPRNG bytes | ECDSA verification is joined to Shackle (SH3). The rest is not yet called from Shackle | Worker 3 |
 | A bounded JSON reader for `clientDataJSON` | Missing as a library (a CCAM design exists). Shackle needs only one strict object form, so it ships its own decoder of that form (§5.1). A general decoder can replace it later | This lane, now |
 | X.509 DER parsing (for `x5c` attestation chains) | Missing. Needed only for the `trusted` attestation policy (§5.4) | This lane, stage SH7 |
 | Typed web origins | Topsail, planned (TOPSAIL-0 to 2) | Coordinating session (D11) |
@@ -238,9 +238,9 @@ The lists in §5.2 and §5.3 are checklists: every step must pass. The implement
 exception: an assertion's sign count (§5.3 step 12) is compared only after its signature has
 verified, because an unsigned count is no evidence of cloning and must not raise the flag. The
 expensive work then happens only for otherwise valid responses, and every other step can be
-tested on its own while Seachest's ECDSA (stage L4) is pending; the sign-count rule is tested
-directly until then. Until then the signature step always
-rejects. Global uniqueness of a new credential ID (step 13) is checked by the credential store,
+tested on its own. Signatures are checked by Seachest (`seachest_verify`), which also refuses a
+public key that is not on the curve. Statements signed by a certificate (`packed` with `x5c`, and
+`fido-u2f`) are rejected until SH7 reads certificates. Global uniqueness of a new credential ID (step 13) is checked by the credential store,
 in SH4.
 
 Each step has a negative test (`tests/shackle/reject_*`) that fails exactly that step.
@@ -443,9 +443,9 @@ cryptography itself:
 - CSPRNG bytes into `Secret` and `Nonce`;
 - a P-256 and P-384 on-curve check.
 
-Until Seachest provides them, Shackle's verification code is written against that interface and
-tested with recorded vectors. The steps that need a signature check are marked in the tests and
-become live when Seachest lands, so no stub ever accepts a signature in a release build.
+ECDSA verification has been live since 27 December 2026, and is tested against the W3C's published
+examples (`tests/shackle/w3c_vectors.json`). If the module cannot check a signature, the signature is
+rejected: no stub ever accepts one.
 
 ## 10. Testing
 

@@ -1,0 +1,52 @@
+// The code for a phone's camera (lib/schooner/scan_code.cap) against one that two other encoders made
+// of the same bytes: the Python packages qrcodegen 1.8.0 and qrcode 8.3.1, version 7, correction M, mask 0.
+
+// Its rows from the top, each with its leftmost module as the highest of 45 bits.
+List<int> expected() {
+    List<int> rows = new List<int>();
+    rows.push(0x1fc99e46597f); rows.push(0x1056c41fa241); rows.push(0x17476705da5d); rows.push(0x174eae7c435d); rows.push(0x1759b9f9975d);
+    rows.push(0x10445b14d041); rows.push(0x1fd55555557f); rows.push(0x6f3117900); rows.push(0x154437f33912); rows.push(0x59911ecce18);
+    rows.push(0x1b7a5d6abda3); rows.push(0x1fa455f50f19); rows.push(0xdf88cecc000); rows.push(0x1cad81acf21c); rows.push(0x107968fc6b4c);
+    rows.push(0x1992dc90ea49); rows.push(0x5f836e6efe7); rows.push(0xa313e9310a9); rows.push(0x1f19fb1f434); rows.push(0x52ab3ae9f26);
+    rows.push(0x15f9f9f965fd); rows.push(0x1d1ed7199b13); rows.push(0x35d9b541156); rows.push(0x1f1f9d17351c); rows.push(0x1ff71bf995fc);
+    rows.push(0x18b298faa5ae); rows.push(0x8e2963760b9); rows.push(0xb32fff36850); rows.push(0x675c4733a09); rows.push(0x171086a64daa);
+    rows.push(0x1e707c7dfb83); rows.push(0x488de249d83); rows.push(0x1268fdbc3386); rows.push(0x781942cfe4d); rows.push(0x14099a8ef0f);
+    rows.push(0xf388cd5da29); rows.push(0x137a43f0cdf3); rows.push(0x1787173114); rows.push(0x1fc33155815c); rows.push(0x104f911f8316);
+    rows.push(0x175881f66df1); rows.push(0x1740d5711a01); rows.push(0x1754357c5307); rows.push(0x1040f977241e); rows.push(0x1fd62f59960b);
+    return rows;
+}
+
+List<Tainted int> sample(int count) {
+    List<Tainted int> bytes = new List<Tainted int>();
+    for (int i = 0; i < count; i += 1) { bytes.push((i * 73 + 11) % 256); }
+    return bytes;
+}
+
+bool encodes(List<Tainted int> bytes) {
+    if (let _modules = scan_code(bytes)) { return true; }
+    return false;
+}
+
+test "two other encoders make the same code" {
+    List<int> rows = expected();
+    assert(rows.len() == SCAN_SIDE);
+    if (let modules = scan_code(sample(SCAN_BYTES))) {
+        assert(modules.len() == SCAN_SIDE * SCAN_SIDE);
+        bool same = true;
+        for (int i = 0; i < modules.len(); i += 1) {
+            if (modules[i] != ((rows[i / SCAN_SIDE] >> (SCAN_SIDE - 1 - i % SCAN_SIDE)) & 1)) { same = false; }
+        }
+        assert(same);
+    } else { assert(false); }
+}
+
+test "only what the phone expects is encoded" {
+    assert(!encodes(sample(0)));
+    assert(!encodes(sample(SCAN_BYTES - 1)));
+    assert(!encodes(sample(SCAN_BYTES + 1)));
+    List<Tainted int> bytes = sample(SCAN_BYTES);
+    bytes[112] = 256;
+    assert(!encodes(bytes));
+    bytes[112] = -1;
+    assert(!encodes(bytes));
+}

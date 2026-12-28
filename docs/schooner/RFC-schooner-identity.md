@@ -4,6 +4,7 @@
 - **Author:** David Fernée (with Claude)
 - **Date:** 3 December 2026
 - **Area:** Schooner (operating system): boot and platform layer, system policy and identity service; Capstan auth libraries; Seachest
+- **Amended by:** [phone sign-in](RFC-schooner-phone-signin.md) (draft, 27 December 2026), which adds Schooner's own phone app (David's decision), televisions, devices with no screen and Macs
 - **Related:** ARCHITECTURE.md §3 ("System policy and identity") and S-12; S0 security theorem (assumptions A2 and A6); RFC-schooner-driver-model.md §7.4 (Trusted Hardware Base); Capstan auth decisions of 2 December 2026 (MFA compulsory, passkey-only sign-in allowed, trusted devices through a library function, hardware unlock factor for the vault, ASD-Approved Cryptographic Algorithms only, hybrid post-quantum by default); #807 (approved-only cryptographic policy)
 
 ## 1. Summary
@@ -56,18 +57,19 @@ These follow from earlier Capstan decisions: MFA is compulsory, there is no down
 The installer is a minimal Schooner image, signed under the release keys covered by S-12. It runs these stages in order. Any failure stops installation; there is no "skip" option and no reduced mode.
 
 1. **Verify the installer.** Firmware secure boot verifies the installer's signature. The installer measures itself into the root of trust.
-2. **Verify the device.** The installer requires a hardware root of trust: TPM 2.0 on x86-64 and ARM64, or a discrete root of trust (OpenTitan or Caliptra class) on RISC-V. It checks the root of trust's endorsement certificate against the vendor chain and records the platform's measured state.
+2. **Verify the device.** The installer requires a hardware root of trust: TPM 2.0 on x86-64 and ARM64, or a discrete root of trust (OpenTitan or Caliptra class) on RISC-V. (Macs with Apple silicon have no TPM; [phone sign-in](RFC-schooner-phone-signin.md) §7 proposes what they need instead.) It checks the root of trust's endorsement certificate against the vendor chain and records the platform's measured state.
 3. **Create the device key.** The root of trust generates a non-exportable device key pair, bound to the measured boot state. The public half becomes the device's identity.
-4. **Enrol the biometric.** The biometric is enrolled on hardware that matches in place: a match-on-sensor reader, a secure element, or a biometric FIDO2 authenticator. The template is stored there and never reaches Schooner's ordinary memory. The installer refuses sensors that do not provide liveness (presentation-attack) detection.
+4. **Enrol the biometric.** The biometric is enrolled on hardware that matches in place: a match-on-sensor reader, a secure element, or a biometric FIDO2 authenticator. The template is stored there and never reaches Schooner's ordinary memory. The installer refuses sensors that do not provide liveness (presentation-attack) detection. An ordinary webcam is refused; [phone sign-in](RFC-schooner-phone-signin.md) §8a says what a face camera needs.
 5. **Enrol the recovery factors** (§6). At least the hardware security key is enrolled at install. The federated identity and the third factor may be enrolled at install or within a bounded period afterwards; until both are, the setup screen says plainly that recovery is incomplete.
 6. **Choose the classification.** The installer asks for the system's classification (default OFFICIAL: Sensitive) and generates the OS configuration from the ISM baseline for that level. No control can later be set below that level without lowering the classification (CLASSIFICATION-RFC.md §6a, decision CL-D10).
 7. **Install.** The volume key for full-disk encryption is generated in the installer and sealed to the device key, the boot measurements and user presence. An altered boot chain therefore cannot release it.
-8. **Provision authority.** The identity service receives its capabilities from the declarative initial-configuration description (S0 assumption A6). The enrolled person's first capabilities are derived from that description, never from a default account.
+8. **Provision authority.** The identity service receives its capabilities from the declarative initial-configuration description (S0 assumption A6). The enrolled person's first capabilities are derived from that description, never from a default account. That person is the machine's first administrator (PH-D4, [phone sign-in](RFC-schooner-phone-signin.md) §9a). No password is set or asked for at any stage.
 
 ## 5. Daily unlock
 
 - **Unlock** = biometric matched in hardware **and** the device key in the root of trust, with the boot measurements matching the sealed state.
 - Both factors are local, so unlock works offline (G4).
+- Machines without a biometric sensor, televisions and devices with no screen are covered by [phone sign-in](RFC-schooner-phone-signin.md) §5 and §6.
 - In an organisation, policy may *additionally* require a sign-in to the organisation's identity provider before network resources or organisation data are released. That sign-in is extra. It never replaces the on-device factors (ID-D6).
 - After a configurable number of failed biometric attempts, or after a configured idle time, the device requires the hardware security key as well.
 
@@ -116,15 +118,15 @@ A provider is accepted only if:
 
 ## 8. Coercion, accessibility and missing hardware
 
-- **Coercion.** A "lockdown" gesture immediately makes the hardware security key compulsory for the next unlock, so a biometric alone no longer opens the machine.
-- **People who cannot use a biometric.** Their fallback is a FIDO2 security key with a PIN that is checked on the key itself and never leaves it. This is the one place where something is memorised. It is local to the authenticator, rate-limited by the key, and never sent to Schooner or to a provider. *Open question Q2.*
+- **Coercion.** A "lockdown" gesture immediately makes the hardware security key compulsory for the next unlock, so a biometric alone no longer opens the machine. A [silent call for help](RFC-schooner-duress.md) is proposed beside it.
+- **People who cannot use a biometric.** Schooner has no fallback for them. David decided on 27 December 2026 that there is no PIN anywhere, including one checked only inside a security key (PH-D2). [Phone sign-in](RFC-schooner-phone-signin.md) §8 records what this costs.
 - **Machines without a biometric sensor.** A biometric FIDO2 authenticator (a key with its own fingerprint reader) can supply the biometric. *Open question Q1.*
 - **Machines without a hardware root of trust.** Not supported. The installer refuses them (§4, stage 2).
 
 ## 9. Effect on the S0 assumption ledger and the Trusted Hardware Base
 
 - **A2 (boot hand-over):** §4 stages 1–2 and 6 give S-12's measured boot a concrete form. A2 is not discharged until the measured-boot chain is specified and checked.
-- **A6 (initial configuration is the intended policy):** §4 stage 7 requires the enrolled identity's capabilities to come from the reviewed declarative description.
+- **A6 (initial configuration is the intended policy):** §4 stage 8 requires the enrolled identity's capabilities to come from the reviewed declarative description.
 - **New Trusted Hardware Base entries** (RFC-schooner-driver-model.md §7.4): the root of trust (key generation, non-exportability, sealing); the biometric matcher (error rates, liveness, template confinement); FIDO2 authenticators (attestation, user verification).
 - **Outside the trusted base:** identity providers and the escrow service. By §6 and §7, compromising either one alone breaks no goal in §3.
 
@@ -136,8 +138,8 @@ A provider is accepted only if:
 
 ## 11. Open questions
 
-- **Q1.** On a machine with no built-in biometric sensor, should Schooner accept a biometric FIDO2 authenticator in its place, or refuse to install?
-- **Q2.** For people who cannot use a biometric, is a PIN checked on the security key acceptable, or does ID-D1 rule it out?
+- **Q1.** On a machine with no built-in biometric sensor, should Schooner accept a biometric FIDO2 authenticator in its place, or refuse to install? *Proposed answer: accept it ([phone sign-in](RFC-schooner-phone-signin.md), PH-P4).*
+- **Q2.** *Decided as PH-D2 (David, 27 December 2026): no PIN anywhere, including one checked on the security key.*
 - **Q3.** For individuals using Google or Apple, who operates the R2 escrow service: a Schooner-run service, the person's own end-to-end-encrypted cloud storage, or something else?
 - **Q4.** How long may R2 and R3 enrolment be deferred after installation (§4, stage 5)?
 - **Q5.** Should a second hardware security key be compulsory rather than recommended?

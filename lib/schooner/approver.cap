@@ -1,0 +1,173 @@
+// Schooner: the approver's rules (docs/schooner/RFC-schooner-phone-signin.md section 9a.1).
+//
+// The approver is the one program that can say yes to an administrator action. The desktop only
+// asks. This file decides what the approver does next; it draws nothing and calls no kernel. The
+// first kind of action is opening one site that is on no list, checked with an enrolled phone.
+//
+//   the desktop asks                  approver_ask         the site to show, or a refusal
+//   the kernel gives it the screen
+//   the person presses "use a phone"  approver_press       the code to show and what the radio sends
+//   the radio brings an answer        approver_answer      a grant, a refusal, or wait
+//   the window is started afresh, and the network program told
+//                                     approver_use         the site, once for each grant
+//
+// The caller must pass on only what the kernel gave to the approver. The kernel holds back whatever is
+// pressed before the picture has been up for a second (kernel/helm/attention.cap), so a press that
+// arrives here is one that the person made with the question in front of them.
+//
+// Times are the machine's monotonic time in seconds.
+//
+// What this file does not do:
+// - It has no finger or face reader and no security key. Each needs a driver that Schooner doesn't have.
+// - It makes nobody else an administrator, and changes no setting. Those come with their own requests.
+// - The mark lasts as long as the Approver does, like the enrolled phones: neither is stored yet.
+
+const int AP_SECONDS = 60;          // for the whole question, as the kernel has it
+const int AP_NOES = 2;              // refusals in a row before a pause
+const int AP_PAUSE = 300;
+
+const int AP_IDLE = 0;
+const int AP_ASKING = 1;            // the question is on the screen
+const int AP_CHECKING = 2;          // and a code, for a phone to answer
+
+export opaque struct Approver {
+    PhoneMachine machine;
+    List<List<Tainted int>> marked; // the administrators' phones, by the digest of each one's key
+    int state;
+    string site;
+    int asked;
+    int noes;
+    int paused;                     // until when no question is taken
+    string open;                    // the site that the untrusted window was last opened for, or ""
+}
+
+// One administrator approved one site. Only approver_answer makes one, and it works once.
+export opaque struct ApproverGrant {
+    string site;
+    bool used;
+}
+
+// `replaces` is the site whose window this one would take the place of, or "".
+export opaque enum ApproverAsked { Show(string site, string replaces), Refused(string reason) }
+// `code` is for the approver's own screen, and `message` goes over the radio, as PhoneOfferResult says.
+export opaque enum ApproverPressed { Code(List<Tainted int> code, List<Tainted int> message), Refused(string reason) }
+export opaque enum ApproverSaid { Granted(ApproverGrant grant), Refused(string reason), Wait(string reason) }
+
+export Approver approver_new(PhoneMachine machine) {
+    return new Approver{machine: machine, marked: new List<List<Tainted int>>(), state: AP_IDLE, site: "", asked: 0, noes: 0, paused: 0, open: ""};
+}
+
+private bool ap_same(List<Tainted int> a, List<Tainted int> b) {
+    if (a.len() != b.len()) { return false; }
+    for (int i = 0; i < a.len(); i += 1) {
+        if (a[i] != b[i]) { return false; }
+    }
+    return true;
+}
+
+// Whoever set the machine up is its first administrator. The installer calls this with the first
+// sign-in. False if there has ever been one, so it can't be used later to take the machine over.
+export bool approver_first(Approver a, PhoneSignedIn proof) {
+    if (a.marked.len() != 0) { return false; }
+    a.marked.push(phone_signed_in_id(proof));
+    return true;
+}
+
+private void ap_finish(Approver a) {
+    phone_machine_stop(a.machine);
+    a.state = AP_IDLE;
+    a.site = "";
+}
+
+// The question ended without a yes. After two in a row, no question is taken for five minutes,
+// because a taken-over desktop is given a press many times in ordinary use.
+private void ap_no(Approver a, int now) {
+    ap_finish(a);
+    a.noes += 1;
+    if (a.noes >= AP_NOES) {
+        a.noes = 0;
+        a.paused = now + AP_PAUSE;
+    }
+}
+
+private bool ap_over(Approver a, int now) { return now < a.asked || now - a.asked >= AP_SECONDS; }
+
+// The desktop asks for a site to be opened. Nothing it sends is shown but the site's name, and only if
+// it is one.
+export ApproverAsked approver_ask(Approver a, List<Tainted int> site, int now) {
+    if (a.state != AP_IDLE) {
+        if (!ap_over(a, now)) { return ApproverAsked.Refused("a question is already open"); }
+        ap_no(a, now);
+    }
+    if (now < a.paused) { return ApproverAsked.Refused("no question is taken for now"); }
+    if (a.marked.len() == 0) { return ApproverAsked.Refused("this machine has no administrator"); }
+    if (let name = phone_site_name(site)) {
+        a.state = AP_ASKING;
+        a.site = name;
+        a.asked = now;
+        return ApproverAsked.Show(name, a.open);
+    }
+    return ApproverAsked.Refused("that is not the name of a site");
+}
+
+// The person pressed "use a phone". Pressing it again shows a new code.
+export ApproverPressed approver_press(Approver a, int now) {
+    if (a.state == AP_IDLE) { return ApproverPressed.Refused("no question is open"); }
+    if (ap_over(a, now)) {
+        ap_no(a, now);
+        return ApproverPressed.Refused("the question has run out");
+    }
+    a.state = AP_CHECKING;
+    match (phone_machine_offer_site(a.machine, a.site, now)) {
+        case Ok(code, message) { return ApproverPressed.Code(code, message); }
+        case Error(why) { return ApproverPressed.Refused(why); }
+    }
+}
+
+// The person pressed the way out, or the kernel took the screen back. The desktop is told no.
+export void approver_no(Approver a, int now) {
+    if (a.state != AP_IDLE) { ap_no(a, now); }
+}
+
+// The kernel did not give the approver the screen, so nobody saw the question and nobody refused it.
+export void approver_unseen(Approver a) { ap_finish(a); }
+
+// A phone answered. Wait means that the answer wasn't one to this code, so the question stays open.
+export ApproverSaid approver_answer(Approver a, List<Tainted int> answer, int now) {
+    if (a.state != AP_CHECKING) { return ApproverSaid.Refused("no code is showing"); }
+    if (ap_over(a, now)) {
+        ap_no(a, now);
+        return ApproverSaid.Refused("the question has run out");
+    }
+    match (phone_machine_site(a.machine, answer, now)) {
+        case Ok(proof) {
+            List<Tainted int> id = phone_site_approved_id(proof);
+            for (int i = 0; i < a.marked.len(); i += 1) {
+                if (ap_same(a.marked[i], id)) {
+                    ap_finish(a);
+                    a.noes = 0;
+                    return ApproverSaid.Granted(new ApproverGrant{site: phone_site_approved(proof), used: false});
+                }
+            }
+            ap_no(a, now);
+            return ApproverSaid.Refused("this phone's owner is not an administrator");
+        }
+        case Refused(why) {
+            if (phone_machine_waits(a.machine)) { return ApproverSaid.Wait(why); }
+            ap_no(a, now);
+            return ApproverSaid.Refused(why);
+        }
+    }
+}
+
+// The site to tell the network program, for the one start of the window that this grant is for. None
+// if the grant has been used.
+export string? approver_use(Approver a, ApproverGrant grant) {
+    if (grant.used) { return none; }
+    grant.used = true;
+    a.open = grant.site;
+    return grant.site;
+}
+
+// The untrusted window was closed. That needs nobody's approval.
+export void approver_closed(Approver a) { a.open = ""; }
