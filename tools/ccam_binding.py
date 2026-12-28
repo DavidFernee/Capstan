@@ -295,7 +295,7 @@ def verify(path, root, compiler, image):
          "the published image does not hold the emitter's image")
     tool = startup()
     try:
-        tool.verify(data)
+        tool.verify(data, record["emitted"]["size"])
     except tool.Refused as e:
         raise Refused("the published image: %s" % e)
 

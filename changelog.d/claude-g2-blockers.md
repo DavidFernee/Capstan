@@ -12,6 +12,10 @@
   It now fixes every header field, wants the data at the first page after the code with zero bytes
   between, refuses bytes after the data, and refuses a symbol map with a malformed line or no function
   (`tests/native/check_image.py`: 1,045 changed images and maps; the earlier checker fails 327).
+- **The start-up check's place in a direct image is fixed** (interface I06, rule PIE07): the check must
+  be the last thing in the image, on a multiple of 16, and jump to the program's first byte, with only
+  `int3` between; an image over 1,052,678 bytes is refused by the step that adds the check and by the
+  one that verifies it (`tests/unit/ccam_startup_verify.py`, vectors N15 and N27).
 - **The native backend refuses jump distances that overlap or lie outside the code** (interface I06,
   F03), as the direct backend's linker does; no program's image changes. New tests hold the linker's,
   the label and the image limits at their exact values, and `tests/native/rel32_boundaries.py` has
