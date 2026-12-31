@@ -1,0 +1,438 @@
+// Pictures that are worked out once, before a game begins, by the card itself: dice, cloud, the grain of eight stuffs and four cards of leaves.
+// No picture is fetched, and none of them holds anything but what these steps put there. Ported from research/keel-live/light.js.
+
+export struct DrBakes { KeelPicture dice; KeelPicture puffs; KeelPicture look; KeelPicture feel; KeelPicture leaves; }
+
+// A shader for one: its input is where it is, 0 to 1 across and up, and which sheet.
+export KeelShade dr_baker(List<KeelSeen> see, int constants) { return keel_pixels(1, constants, see); }
+// Works out sheets `from` to `to` of a picture, in strips, so that a slow card is never held long enough for a browser to give up on it.
+// Constant 0 is taken for the strip: what a shader asks for begins at 1.
+export void dr_bake(KeelOrders o, KeelShade p, KeelPicture onto, int from, int to, int strip) {
+    KeelShade c = keel_corners(1, 1);
+    KeelTone k = c.where().x();
+    KeelTone right = k.under(1500).times(k.above(500)).by(2000);
+    KeelTone up = k.above(1500).by(2000);
+    KeelTone set = c.constant(0);
+    c.carry(0, c.join(right, set.x().plus(up.times(set.y())), set.z(), c.number(0)));
+    c.place(c.join(right.by(2000).add(-1000), up.by(2000).add(-1000), c.number(1000), c.number(1000)));
+    if (let g = o.program(c, p)) {
+        for (int sheet = from; sheet < to; sheet += 1) {
+            for (int y = 0; y < onto.up(); y += strip) {
+                int h = onto.up() - y;
+                if (h > strip) { h = strip; }
+                o.constant(0, y * DR_ONE / onto.up(), h * DR_ONE / onto.up(), sheet * DR_ONE, 0);
+                o.to_strip(onto, sheet, y, h);
+                o.fill_with(g, KeelLay.Finish);
+            }
+        }
+    }
+}
+
+// ---- noise that meets itself at the edges: `per` is how many cells go round ----
+KeelTone dr_dice_round(KeelTone p, KeelTone per) { return p.minus(per.times(p.add(500).over(per).floor())).dice(); }
+// Which of the eight corners of a cell k is, and which of nine or twenty-five squares about it.
+KeelTone dr_corner(KeelTone k) {
+    KeelShade s = k.from_shade();
+    KeelTone half = k.by(500).floor();
+    return s.join(k.by(500).fraction().by(2000), half.by(500).fraction().by(2000), k.by(250).floor(), s.number(0));
+}
+KeelTone dr_square(KeelTone k, int side) {
+    KeelShade s = k.from_shade();
+    KeelTone up = k.add(500).times(s.millionths(1000000 / side)).floor();
+    int half = side / 2 * 1000;
+    return s.join(k.minus(up.by(side * 1000)).add(-half), up.add(-half), s.number(0), s.number(0));
+}
+export KeelTone dr_wave(KeelTone x0, KeelTone per) {
+    KeelShade s = x0.from_shade();
+    KeelTone x = x0.times(per);
+    KeelTone i = x.floor();
+    KeelTone f = x.fraction();
+    KeelTone u = f.times(f).times(f).times(f.times(f.by(6000).add(-15000)).add(10000));
+    KeelTone o = s.hold(s.number(0));
+    KeelTone c = dr_corner(s.repeat(8));
+    KeelTone g = dr_dice_round(i.plus(c), per).by(2000).add(-1000);
+    KeelTone w = s.number(1000).minus(u).mixed(u, c);
+    s.set(o, o.plus(g.dot(f.minus(c)).times(w.x()).times(w.y()).times(w.z())));
+    s.close();
+    return o;
+}
+export KeelTone dr_waves(KeelTone x0, int per, int count) {
+    KeelShade s = x0.from_shade();
+    KeelTone sum = s.hold(s.number(0));
+    KeelTone a = s.hold(s.number(500));
+    KeelTone n = s.hold(s.number(per * 1000));
+    KeelTone x = s.hold(x0);
+    s.repeat(count);
+    s.set(sum, sum.plus(a.times(dr_wave(x, n))));
+    s.set(n, n.by(2000));
+    s.set(a, a.by(500));
+    s.set(x, x.plus(s.three(0, 0, 370)));
+    s.close();
+    return sum;
+}
+KeelTone dr_blobs(KeelTone x0, int per) {
+    KeelShade s = x0.from_shade();
+    KeelTone n = s.number(per * 1000);
+    KeelTone x = x0.times(n);
+    KeelTone i = x.floor();
+    KeelTone f = x.fraction();
+    KeelTone m = s.hold(s.number(9000));
+    KeelTone deep = s.repeat(3).add(-1000);
+    KeelTone flat = dr_square(s.repeat(9), 3);
+    KeelTone g = s.join(flat.x(), flat.y(), deep, s.number(0));
+    KeelTone d = g.plus(dr_dice_round(i.plus(g), n)).minus(f);
+    s.set(m, m.least(d.dot(d)));
+    s.close();
+    s.close();
+    return m.root();
+}
+KeelTone dr_ws(KeelTone u, int per, int count, int z) { KeelShade s = u.from_shade(); return dr_waves(s.join(u.x(), u.y(), s.number(z), s.number(0)), per, count); }
+
+struct DrThrown { KeelTone high; KeelTone which; }
+// Stones thrown about: how high, and which one.
+DrThrown dr_stones(KeelTone u, int per, int share, int z) {
+    KeelShade s = u.from_shade();
+    KeelTone n = s.number(per * 1000);
+    KeelTone x = u.times(n);
+    KeelTone i = x.floor();
+    KeelTone f = x.fraction();
+    KeelTone h = s.hold(s.number(0));
+    KeelTone id = s.hold(s.number(500));
+    KeelTone g = dr_square(s.repeat(9), 3);
+    KeelTone cell = i.plus(g).part("xyzz").times(s.three(1000, 1000, 0));
+    KeelTone r = dr_dice_round(cell.plus(s.three(0, 0, z * 1000)), n);
+    KeelTone t = dr_dice_round(cell.plus(s.three(0, 0, (z + 7) * 1000)), n);
+    s.when(s.number(share).below(t.x()).turned().add(1000));
+    KeelTone d = g.plus(r).minus(f);
+    KeelTone turn = t.y().by(6280);
+    KeelTone c = turn.cosine();
+    KeelTone k = turn.sine();
+    KeelTone a = c.times(d.x()).minus(k.times(d.y())).bare().raised(2600);
+    KeelTone b = k.times(d.x()).plus(c.times(d.y())).times(r.z().by(700).add(1000)).bare().raised(2600);
+    KeelTone size = t.z().times(t.z()).by(340).add(160);
+    KeelTone q = a.plus(b).power(s.millionths(384615)).over(size);
+    KeelTone e = s.number(1000).minus(q.times(q)).root().times(size).by(2200);
+    s.when(e.minus(h));
+    s.set(h, e);
+    s.set(id, s.join(r.z(), t.y(), t.z(), s.number(0)));
+    s.close();
+    s.close();
+    s.close();
+    return new DrThrown{high: h, which: id};
+}
+// Straws lying across one another.
+DrThrown dr_straws(KeelTone u, int per, int z) {
+    KeelShade s = u.from_shade();
+    KeelTone n = s.number(per * 1000);
+    KeelTone x = u.times(n);
+    KeelTone i = x.floor();
+    KeelTone f = x.fraction();
+    KeelTone h = s.hold(s.number(0));
+    KeelTone id = s.hold(s.number(500));
+    KeelTone g = dr_square(s.repeat(25), 5);
+    KeelTone cell = i.plus(g).part("xyzz").times(s.three(1000, 1000, 0));
+    KeelTone r = dr_dice_round(cell.plus(s.three(0, 0, z * 1000)), n);
+    KeelTone t = dr_dice_round(cell.plus(s.three(0, 0, (z + 3) * 1000)), n);
+    KeelTone d = f.minus(g).minus(r);
+    KeelTone turn = r.z().by(6280);
+    KeelTone wx = turn.cosine();
+    KeelTone wy = turn.sine();
+    KeelTone l = d.x().times(wx).plus(d.y().times(wy));
+    KeelTone c = d.y().times(wx).minus(d.x().times(wy)).plus(l.times(l).times(t.x().add(-500)).by(350));
+    KeelTone k = s.number(1000).minus(l.bare().over(t.y().by(1100).add(700)));
+    KeelTone e = s.number(1000).minus(c.bare().over(k.at_least(0).by(650).add(350).by(55)));
+    s.when(k.least(e));
+    KeelTone up = e.root().times(t.z().by(650).add(350));
+    s.when(up.minus(h));
+    s.set(h, up);
+    s.set(id, t.y());
+    s.close();
+    s.close();
+    s.close();
+    return new DrThrown{high: h, which: id};
+}
+// How far from the line between two of the nearest points: nothing on a crack.
+KeelTone dr_crack(KeelTone u, int per, int z) {
+    KeelShade s = u.from_shade();
+    KeelTone n = s.number(per * 1000);
+    KeelTone x = u.times(n);
+    KeelTone i = x.floor();
+    KeelTone f = x.fraction();
+    KeelTone near = s.hold(s.number(9000));
+    KeelTone next = s.hold(s.number(9000));
+    KeelTone g = dr_square(s.repeat(9), 3);
+    KeelTone r = dr_dice_round(i.plus(g).times(s.three(1000, 1000, 0)).plus(s.three(0, 0, z * 1000)), n);
+    KeelTone d = g.plus(r).minus(f).times(s.three(1000, 1000, 0)).length();
+    s.set(next, next.least(d.most(near)));
+    s.set(near, near.least(d));
+    s.close();
+    return next.minus(near);
+}
+
+// ---- the grain of eight stuffs: dirt, mud, litter, rock, concrete, iron, cloth, wood ----
+KeelTone dr_whitened(KeelTone a) { return a.add(1000); }
+KeelShade dr_look_of(int kind) {
+    KeelShade s = dr_baker(new List<KeelSeen>(), 1);
+    KeelTone u = s.input(0);
+    KeelTone c = s.hold(s.number(1000));
+    KeelTone h = s.hold(s.number(500));
+    KeelTone bent = u;
+    if (kind == 1 || kind == 3 || kind == 4 || kind == 6 || kind == 7) { bent = u.plus(dr_flat(dr_ws(u, 4, 4, 300), dr_ws(u, 4, 4, 700)).by(60)); }
+    if (kind == 0) {
+        KeelTone big = dr_ws(u, 3, 5, 100);
+        KeelTone fine = dr_ws(u, 48, 3, 400);
+        DrThrown s1 = dr_stones(u, 9, 300, 2);
+        DrThrown s2 = dr_stones(u, 30, 500, 5);
+        DrThrown s3 = dr_stones(u, 80, 750, 9);
+        s.set(h, big.by(420).plus(fine.by(100)).add(300));
+        s.set(c, big.times(s.three(300, 360, 400)).plus(fine.times(s.three(550, 600, 600))).add(1000).times(s.number(800).mixed(s.number(1000), big.ramp(-300, 300))));
+        s.when(s3.high.by(70).add(-20));
+        s.set(h, h.plus(s3.high.by(70)));
+        s.set(c, c.mixed(s.three(1120, 1220, 1300).times(s3.which.x().by(800).add(620)), s.number(550)));
+        s.close();
+        s.when(s2.high.by(160).add(-50));
+        s.set(h, h.most(big.by(420).add(270).plus(s2.high.by(170))));
+        s.set(c, s.three(800, 860, 920).mixed(s.three(1350, 1550, 1720), s2.which.x()).times(s2.which.y().by(300).add(800).plus(fine.by(300))));
+        s.close();
+        s.when(s1.high.add(-120));
+        s.set(h, h.most(big.by(400).add(200).plus(s1.high.by(340))));
+        s.set(c, s.three(620, 700, 780).mixed(s.three(1250, 1600, 1850), s1.which.x().times(s1.which.x())).times(s1.which.y().by(250).add(850).plus(fine.by(500)).plus(dr_ws(u, 20, 3, 900).by(500))));
+        s.close();
+    }
+    if (kind == 1) {
+        KeelTone big = dr_ws(u, 3, 4, 200);
+        KeelTone soft = dr_crack(bent, 6, 3).ramp(0, 160);
+        s.set(h, big.by(500).add(420).plus(dr_ws(u, 16, 4, 300).by(200)).minus(s.number(1000).minus(soft).by(160).times(big.ramp(-100, 200))));
+        s.set(c, big.by(450).add(1000).plus(dr_ws(u, 40, 3, 500).by(350)).times(soft.by(280).add(720)));
+    }
+    if (kind == 2) {
+        s.set(c, s.three(420, 400, 360).times(dr_whitened(dr_ws(u, 24, 3, 200))));
+        s.set(h, dr_ws(u, 6, 3, 100).by(200).add(120));
+        for (int q = 0; q < 4; q += 1) {
+            DrThrown w = dr_straws(u, 13 + q * 4, q * 5 + 1);
+            KeelTone t = w.high.by(260).add(160 + q * 150);
+            s.when(w.high.above(80).times(t.above(0)).times(h.below(t)));
+            s.set(h, t);
+            KeelTone dry = s.three(1050, 1000, 700).mixed(s.three(1850, 1660, 1160), w.which.by(7300).fraction());
+            KeelTone live = s.three(620, 950, 420).mixed(s.three(950, 1300, 580), w.which.by(3100).fraction());
+            s.set(c, live.mixed(dry, w.which.by(13700).fraction().above(500)).times(w.high.by(500).add(550)).by(550 + 160 * q));
+            s.close();
+        }
+    }
+    if (kind == 3) {
+        KeelTone big = dr_ws(bent, 3, 5, 500);
+        KeelTone bed = dr_ws(bent, 4, 3, 200);
+        KeelTone lay = dr_wave(s.join(bent.y(), s.number(0), s.number(300), s.number(0)), s.number(14000));
+        KeelTone cr = dr_crack(bent, 3, 4).least(dr_crack(bent.add(500), 7, 8).by(1600));
+        s.set(h, big.by(550).add(500).plus(bed.by(250)).plus(lay.by(160)).plus(dr_ws(u, 40, 3, 800).by(100)).minus(s.number(1000).minus(cr.ramp(0, 50)).by(300)));
+        KeelTone t = big.times(s.three(450, 500, 550)).plus(lay.times(s.three(450, 360, 300))).plus(dr_ws(u, 60, 3, 300).by(400)).add(1000).times(cr.ramp(0, 70).by(550).add(450));
+        s.set(c, t.mixed(s.three(420, 460, 500), dr_ws(u, 5, 4, 900).ramp(100, 340).by(550)));
+    }
+    if (kind == 4) {
+        KeelTone big = dr_ws(u, 2, 5, 600);
+        DrThrown pore = dr_stones(u, 70, 350, 3);
+        KeelTone line = dr_fading(dr_crack(bent, 2, 6), 8, 0).times(dr_ws(u, 2, 3, 770).ramp(100, 340)).by(550);
+        KeelTone holed = pore.high.above(100);
+        s.set(h, big.by(100).add(620).plus(dr_ws(u, 90, 2, 100).by(120)).minus(holed.by(180)).minus(line.by(350)));
+        s.set(c, big.by(420).plus(dr_ws(u, 5, 4, 200).by(250)).plus(dr_ws(u, 120, 2, 300).by(350)).add(1000).times(s.number(1000).minus(line.by(450))).times(s.number(1000).minus(holed.by(280))));
+    }
+    if (kind == 5) {
+        KeelTone rib = u.x().times(s.millionths(62831853)).cosine();
+        KeelTone rust = dr_ws(u, 6, 5, 400).plus(dr_ws(dr_flat(u.x(), s.number(300)), 22, 2, 800).by(500));
+        KeelTone plain = dr_ws(u, 3, 4, 100).by(350).plus(dr_ws(u, 80, 2, 600).by(100)).add(1000);
+        KeelTone red = s.three(1050, 520, 270).times(dr_ws(u, 40, 3, 200).add(800));
+        KeelTone t = plain.mixed(red, rust.ramp(100, 420).by(850));
+        KeelTone nx = u.x().by(5000).fraction().add(-500).by(200);
+        KeelTone ny = u.y().by(2000).add(500).fraction().add(-500).by(500);
+        KeelTone nail = dr_flat(nx, ny).length().under(12);
+        s.set(h, rib.by(400).add(500).plus(nail.by(200)));
+        KeelTone run = dr_fading(nx.bare(), 30, 0).times(ny.ramp(0, -20)).times(ny.ramp(-250, -50));
+        s.set(c, t.mixed(s.number(700), nail).times(s.number(1000).minus(run.by(300))).times(rib.by(100).add(900)));
+    }
+    if (kind == 6) {
+        KeelTone t = u.by(96000);
+        KeelTone x = t.times(s.millionths(6283185)).sine().bare();
+        KeelTone sum = t.x().floor().plus(t.y().floor()).by(500).fraction().above(400);
+        KeelTone th = x.x().mixed(x.y(), sum);
+        KeelTone fold = dr_ws(bent, 4, 4, 300);
+        s.set(h, th.by(100).add(400).plus(fold.by(900)));
+        s.set(c, th.by(240).add(860).plus(fold.by(350)).plus(dr_ws(u, 24, 3, 500).by(280)));
+    }
+    if (kind == 7) {
+        KeelTone g = dr_waves(s.join(u.x(), s.number(200), s.number(100), s.number(0)), 24, 3).plus(dr_wave(s.join(bent.x(), bent.y(), s.number(600), s.number(0)), s.number(8000)).by(400)).plus(dr_ws(bent, 32, 2, 300).by(300));
+        KeelTone cr = dr_wave(s.join(bent.x(), s.number(100), s.number(900), s.number(0)), s.number(18000)).bare().ramp(20, 200);
+        s.set(h, g.by(500).add(500).minus(s.number(1000).minus(cr).by(250)));
+        s.set(c, g.times(s.three(550, 500, 450)).add(1000).times(cr.by(450).add(550)));
+    }
+    s.colour(s.join(c.x().by(500).held(), c.y().by(500).held(), c.z().by(500).held(), h.held()));
+    return s;
+}
+// Which way each dot leans, how rough it is, and how deep it lies in a hollow, all from how high the dots about it stand.
+KeelShade dr_feel_of(int kind, int steep, int side, int levels) {
+    List<KeelSeen> see = new List<KeelSeen>();
+    see.push(KeelSeen.Sheets);
+    KeelShade s = dr_baker(see, 1);
+    KeelTone u = s.input(0);
+    KeelTone zero = s.number(0);
+    KeelTone at = s.join(u.x(), u.y(), s.number(kind * 1000), zero);
+    KeelTone c = s.see_level(0, at, zero);
+    KeelTone h = c.w();
+    int one = 1000000 / side;
+    KeelTone dx = s.see_level(0, at.plus(s.three_millionths(one, 0, 0)), zero).w().minus(s.see_level(0, at.minus(s.three_millionths(one, 0, 0)), zero).w());
+    KeelTone dy = s.see_level(0, at.plus(s.three_millionths(0, one, 0)), zero).w().minus(s.see_level(0, at.minus(s.three_millionths(0, one, 0)), zero).w());
+    KeelTone g0 = dr_flat(dx, dy).times(s.millionths(side * 500 * steep)).turned();
+    KeelTone g = g0.over(g0.dot(g0).add(1000).root());
+    KeelTone around = s.number(0);
+    for (int l = levels - 9; l < levels - 5; l += 1) { around = around.plus(s.see_level(0, at, s.number(l * 1000)).w().minus(h)); }
+    KeelTone rough = s.number(930);
+    if (kind == 4) { rough = s.number(860); }
+    if (kind == 5) { rough = s.number(900).mixed(s.number(420), c.z().ramp(450, 750)); }
+    if (kind == 6) { rough = s.number(950); }
+    s.colour(s.join(g.x().by(500).add(500), g.y().by(500).add(500), rough.minus(h.add(-600).at_least(0).at_most(300).by(300)), s.number(1000).minus(around.by(550)).at_least(250).at_most(1000)));
+    return s;
+}
+// How steep each is: the height of its tallest part over how wide one tile is, in thousandths.
+int dr_steep(int kind) {
+    if (kind == 0) { return 85; }
+    if (kind == 1) { return 70; }
+    if (kind == 2 || kind == 7) { return 50; }
+    if (kind == 3) { return 160; }
+    if (kind == 4) { return 12; }
+    if (kind == 5) { return 35; }
+    return 22;
+}
+
+// ---- leaves: four flat cards to hang on boughs or stand in the ground ----
+// 0 a gum's long hanging leaves, 1 a boab's hands of leaflets, 2 a small-leaved bush, 3 a clump of grass. Red is light and shade within the
+// card, green how dry, alpha whether there is leaf there.
+struct DrBlades { KeelShade s; KeelTone at; KeelTone best; int side; int kind; }
+KeelTone dr_die2(DrBlades b, KeelTone i, int j) { return b.s.join(i, b.s.number(j * 1000), b.s.number((b.kind * 31 + 5) * 1000), b.s.number(0)).dice(); }
+// One leaf from `a`, heading w, so long and so wide, bent like a sickle.
+void dr_blade(DrBlades b, KeelTone a, KeelTone w0, KeelTone len, KeelTone wide, KeelTone bend, KeelTone tone, KeelTone dry, int fat) {
+    KeelShade s = b.s;
+    KeelTone w = w0.times(s.three(1000, 1000, 0)).unit();
+    KeelTone d = b.at.minus(a);
+    KeelTone x = d.x().times(w.x()).plus(d.y().times(w.y())).over(len);
+    KeelTone y = d.y().times(w.x()).minus(d.x().times(w.y())).over(len).minus(bend.times(x).times(x));
+    s.when(x.above(-20).times(x.under(1020)));
+    KeelTone q = x.held();
+    KeelTone h = wide.over(len).times(q.raised(fat).by(3141).sine().raised(800));
+    KeelTone soft = s.millionths(1600000 / b.side).over(len);
+    KeelTone c = h.minus(y.bare()).ramp_to(soft.turned(), soft);
+    s.when(c.least(h));
+    KeelTone rib = y.bare().over(h.by(140)).ramp(0, 1000).by(350).add(650);
+    KeelTone t = tone.times(y.over(h).by(340).add(780)).times(rib).times(q.by(300).add(800));
+    KeelTone was = b.best.w();
+    s.set(b.best, b.best.mixed(s.join(t, dry, s.number(0), s.number(1000)), c));
+    s.set(b.best, s.join(b.best.x(), b.best.y(), s.number(0), b.best.w().most(was).most(c)));
+    s.close();
+    s.close();
+}
+KeelTone dr_even(KeelTone i) { return i.by(500).fraction().under(250).by(2000).add(-1000); }      // 1 for even, -1 for odd
+KeelShade dr_leaf_card(int kind, int side) {
+    KeelShade s = dr_baker(new List<KeelSeen>(), 1);
+    KeelTone at = s.input(0);
+    DrBlades b = new DrBlades{s: s, at: at, best: s.hold(s.four(450, 400, 0, 0)), side: side, kind: kind};
+    KeelTone none_ = s.number(0);
+    KeelTone up = s.three(0, 1000, 0);
+    KeelTone foot = s.three(500, 0, 0);
+    if (kind == 0) {
+        dr_blade(b, foot, up, s.number(950), s.number(8), s.number(80), s.number(350), s.number(1000), 500);
+        KeelTone i = s.repeat(30);
+        KeelTone a = dr_die2(b, i, 1);
+        KeelTone r = dr_die2(b, i, 2);
+        KeelTone f = i.times(s.millionths(33333));
+        KeelTone way = dr_even(i);
+        dr_blade(b, dr_flat(f.times(f).by(80).add(500), f.by(860).add(60)), dr_flat(way.times(a.x().by(900).add(350)), s.number(650).minus(a.y().by(1100))), a.z().by(200).add(240), r.x().by(10).add(17), way.times(r.y()).by(250), r.z().by(550).add(400), r.x().times(r.x()), 800);
+        s.close();
+    }
+    if (kind == 1) {
+        dr_blade(b, foot, up, s.number(900), s.number(12), s.number(50), s.number(350), s.number(1000), 500);
+        KeelTone i = s.repeat(9);
+        KeelTone a = dr_die2(b, i, 3);
+        KeelTone f = i.times(s.millionths(111111));
+        KeelTone c = dr_flat(dr_even(i).times(a.x().by(200).add(120)).add(500), f.by(720).add(140));
+        KeelTone turn = c.x().add(-500).angle(c.y().add(-200));
+        KeelTone j = s.repeat(6);
+        KeelTone r = dr_die2(b, i.by(7000).plus(j), 4);
+        KeelTone t = turn.plus(j.add(-2500).by(620));
+        dr_blade(b, c, dr_flat(t.sine(), t.cosine()), r.x().by(50).add(130), s.number(27), none_, r.y().by(500).add(450), r.z().times(r.z()).by(600), 1150);
+        s.close();
+        s.close();
+    }
+    if (kind == 2) {
+        // Two rounds of 85, a repeat going no further than 128.
+        KeelTone i = s.repeat(2).by(85000).plus(s.repeat(85));
+        KeelTone a = dr_die2(b, i, 5);
+        KeelTone r = dr_die2(b, i, 6);
+        KeelTone t = a.x().by(6283);
+        KeelTone d = a.y().root().by(400);
+        KeelTone turn = t.plus(r.x().add(-500).by(2000));
+        dr_blade(b, dr_flat(t.cosine().times(d), t.sine().times(d)).add(500), dr_flat(turn.cosine(), turn.sine()), r.y().by(50).add(100), s.number(17), none_, r.z().by(600).add(350), a.z().times(a.z()), 1000);
+        s.close();
+        s.close();
+    }
+    if (kind == 3) {
+        KeelTone i = s.repeat(46);
+        KeelTone a = dr_die2(b, i, 7);
+        KeelTone r = dr_die2(b, i, 8);
+        KeelTone x = a.x().add(-500);
+        KeelTone tall = a.y().by(550).add(420).times(s.number(1000).minus(x.times(x).by(2000)));
+        KeelTone w = dr_flat(x.by(500).plus(r.x().add(-500).by(350)), s.number(1000)).unit();
+        KeelTone root = dr_flat(x.by(620).add(500), s.number(-30));
+        KeelTone dry = r.z().above(620).by(800).plus(a.z().by(200));
+        KeelTone bend = r.x().add(-500).by(-450);
+        dr_blade(b, root, w, tall, r.y().by(6).plus(s.millionths(6500)), bend, a.z().by(500).add(500), dry, 420);
+        s.when(r.y().add(-800));
+        KeelTone tip = root.plus(w.times(tall).by(860)).plus(dr_flat(w.y().turned(), w.x()).times(bend).times(tall).by(740));
+        KeelTone j = s.repeat(5);
+        dr_blade(b, tip.plus(w.times(j).by(18)), w.plus(dr_flat(dr_even(j).by(600), s.number(200))), s.number(45), s.number(6), none_, s.number(950), s.number(1000), 800);
+        s.close();
+        s.close();
+        s.close();
+        s.set(b.best, b.best.times(s.join(at.y().ramp(0, 450).by(550).add(450), s.number(1000), s.number(1000), s.number(1000))));
+    }
+    KeelTone e = at.least(s.number(1000).minus(at));
+    KeelTone edge = e.x().least(e.y());
+    if (kind == 3) { edge = e.x().least(s.number(1000).minus(at.y())); }
+    s.colour(s.join(b.best.x().held(), b.best.y().held(), none_, b.best.w().times(edge.ramp(0, 12))));
+    return s;
+}
+
+// ---- dice, and cloud in a box ----
+KeelShade dr_dice_sheet() {
+    KeelShade s = dr_baker(new List<KeelSeen>(), 1);
+    KeelTone u = s.input(0).by(DR_DICE_SIDE * 1000).floor();
+    KeelTone p = s.join(u.x(), u.y(), s.input(0).z(), s.number(0));
+    KeelTone a = p.dice();
+    s.colour(s.join(a.x(), a.y(), a.z(), p.plus(s.three(97000, 0, 0)).dice().x()));
+    return s;
+}
+KeelTone dr_billow(KeelTone p, int per) { return p.from_shade().number(1000).minus(dr_blobs(p, per).at_most(1000)); }
+KeelShade dr_puff_sheet(int side) {
+    KeelShade s = dr_baker(new List<KeelSeen>(), 1);
+    KeelTone p = s.join(s.input(0).x(), s.input(0).y(), s.input(0).z().add(500).times(s.millionths(1000000 / side)), s.number(0));
+    KeelTone w = dr_billow(p, 4).by(625).plus(dr_billow(p, 8).by(250)).plus(dr_billow(p, 16).by(125));
+    KeelTone n = dr_waves(p, 4, 4).by(1250).add(500);
+    KeelTone a = n.minus(w.add(-1000).by(750)).over(s.number(1750).minus(w)).by(620).plus(w.by(380)).add(-80).held();
+    s.colour(s.join(a, dr_billow(p, 5).by(625).plus(dr_billow(p, 10).by(250)).plus(dr_billow(p, 20).by(125)), s.number(0), s.number(1000)));
+    return s;
+}
+export int dr_levels(int side) { int n = 1; while (side > 1) { side = side / 2; n += 1; } return n; }
+export DrBakes dr_bakes(KeelOrders o, int grain, int leaf, int cloud) {
+    KeelPicture dice = o.solid(KeelForm.Colours, DR_DICE_SIDE, 1);
+    KeelPicture puffs = o.solid(KeelForm.Colours, cloud, 1);
+    KeelPicture look = o.sheets(KeelForm.Colours, grain, 8, dr_levels(grain), 3, 3);
+    KeelPicture feel = o.sheets(KeelForm.Colours, grain, 8, dr_levels(grain), 3, 3);
+    KeelPicture leaves = o.sheets(KeelForm.Colours, leaf, 4, dr_levels(leaf), 0, 1);
+    dr_bake(o, dr_dice_sheet(), dice, 0, DR_DICE_SIDE, DR_DICE_SIDE);
+    dr_bake(o, dr_puff_sheet(cloud), puffs, 0, cloud, cloud);
+    for (int i = 0; i < 8; i += 1) { dr_bake(o, dr_look_of(i), look, i, i + 1, 256); }
+    o.smaller(look);
+    o.look(0, look);
+    for (int i = 0; i < 8; i += 1) { dr_bake(o, dr_feel_of(i, dr_steep(i), grain, dr_levels(grain)), feel, i, i + 1, 256); }
+    o.smaller(feel);
+    for (int i = 0; i < 4; i += 1) { dr_bake(o, dr_leaf_card(i, leaf), leaves, i, i + 1, 256); }
+    o.smaller(leaves);
+    return new DrBakes{dice: dice, puffs: puffs, look: look, feel: feel, leaves: leaves};
+}

@@ -1,0 +1,558 @@
+// Shaders for everything that stands, moves or grows: shapes, people on bones, leaves, grass, and the shadows of them all. What a shape is made
+// of is a number at each of its corners, its stuff. Ported from research/keel-live/live.js.
+
+export const int DR_DULL = 0;
+export const int DR_EARTH = 1;
+export const int DR_LEAF = 2;
+export const int DR_COAT = 3;              // painted for the bush, with dust on it
+export const int DR_GLASS = 4;
+export const int DR_STEEL = 5;
+export const int DR_RIPPLE = 6;            // water
+export const int DR_RUBBER = 7;
+export const int DR_IRON = 8;              // corrugated
+export const int DR_WALL = 9;              // the inside of a wall or a roof
+export const int DR_LAMP_LIT = 10;
+export const int DR_CONCRETE = 11;
+export const int DR_CLOTH = 12;
+export const int DR_SKIN = 13;
+export const int DR_POLISHED = 14;         // wood that hands have held
+export const int DR_BARK = 15;
+export const int DR_ROCK = 16;
+export const int DR_LEATHER = 17;
+export const int DR_BOARDS = 18;
+export const int DR_PATTERN = 19;          // cloth printed for the bush
+export const int DR_HAIR = 20;
+export const int DR_EYE_ = 21;
+export const int DR_FELT = 22;
+
+// What the corners hand on: place from the eye, and across a card; way, and up it; colour; place and way on the shape itself; stuff, which card, a chance, and 1 for part of a solid.
+const int DR_HANDS_ON = 6;
+
+// The way a corner faces, from the two numbers it is packed in.
+export KeelTone dr_way_of(KeelTone a) {
+    KeelShade s = a.from_shade();
+    KeelTone b = a.bare();
+    KeelTone up = s.number(1000).minus(b.x()).minus(b.y());
+    KeelTone sign = dr_flat(a.x().under(0), a.y().under(0)).by(-2000).add(1000);
+    KeelTone folded = s.number(1000).minus(b.part("yxyx")).times(sign);
+    KeelTone flat = a.mixed(folded, up.under(0));
+    return s.join(flat.x(), up, flat.y(), s.number(0)).unit();
+}
+// All that a corner hands on but its place in the picture.
+void dr_hand_on(KeelShade c, KeelTone p, KeelTone n, KeelTone chance) {
+    KeelTone look = c.input(2);
+    KeelTone stuff = look.w().by(255000).add(500).floor();
+    KeelTone code = c.input(1).z().by(127000).add(-500).floor();             // 0: none; else 1, and which corner, and four times which card
+    KeelTone corner = code.minus(code.by(250).floor().by(4000));
+    KeelTone card = code.by(250).floor().mixed(c.number(-1000), code.under(0).plus(stuff.minus(c.number(DR_LEAF * 1000)).bare().above(500)).held());
+    KeelTone across = corner.above(500).times(corner.under(2500));
+    c.carry(0, c.join(p.x(), p.y(), p.z(), across));
+    c.carry(1, c.join(n.x(), n.y(), n.z(), corner.above(1500)));
+    c.carry(2, look);
+    c.carry(3, c.input(0).times(c.constant(DR_SCALE).x()));
+    c.carry(4, dr_way_of(c.input(1)));
+    c.carry(5, c.join(stuff, card, chance, c.input(1).w().above(500)));
+}
+KeelTone dr_turned(KeelTone v, KeelTone sine, KeelTone cosine) {
+    KeelShade s = v.from_shade();
+    return s.join(v.x().times(cosine).plus(v.z().times(sine)), v.y(), v.z().times(cosine).minus(v.x().times(sine)), s.number(0));
+}
+// A copy that stands on the ground: its row is its place in 1/16000 m, its turn in 1/4096, and its size in thousandths. Or a thing that moves: its
+// place from the eye, and which way its own three sides point, in 2^-24.
+export KeelShade dr_thing_corners() {
+    KeelShade c = keel_corners(DR_SCALE + 1, DR_HANDS_ON);
+    KeelTone v = c.input(0).times(c.constant(DR_SCALE).x());
+    KeelTone w = dr_way_of(c.input(1));
+    KeelTone at = dr_sixteenths(c.input(4));
+    KeelTone p = c.hold(v);
+    KeelTone n = c.hold(w);
+    KeelTone chance = c.hold(c.number(0));
+    c.when(c.constant(DR_TINT).w());
+    KeelTone turn = c.input(4).w().times(c.millionths(1533981)).by(1);
+    KeelTone sine = turn.sine();
+    KeelTone cosine = turn.cosine();
+    KeelTone stood = dr_turned(v.times(c.input(5).x().by(1)), sine, cosine);
+    KeelTone clock = c.constant(DR_AIR).x();
+    // Leaves move in the wind, the higher the more.
+    KeelTone leaf = c.input(2).w().by(255000).add(-DR_LEAF * 1000).bare().under(500);
+    KeelTone sway = clock.by(1700).plus(at.x().by(210)).plus(at.z().by(170)).sine().by(600).plus(clock.by(4300).plus(v.x().by(1900)).plus(at.z()).sine().by(400));
+    KeelTone up = v.y().at_least(0);
+    KeelTone much = up.times(c.number(300).mixed(c.number(1300), v.y().under(1600))).at_most(1600).times(c.constant(DR_SET_).y()).times(leaf).times(sway);
+    c.set(p, stood.plus(c.three(50, 0, 35).times(much)).plus(at).minus(c.constant(DR_EYE)));
+    c.set(n, dr_turned(w, sine, cosine));
+    c.set(chance, at.x().by(370).plus(at.z().by(730)).fraction());
+    c.otherwise();
+    KeelTone way = c.finest(256);                                                  // 2^-24
+    // Made small before anything is multiplied by them: the exact sums have no room for a far place 2^24 times over.
+    KeelTone right = c.input(5).times(way);
+    KeelTone above = c.input(6).times(way);
+    KeelTone ahead = c.input(7).times(way);
+    c.set(p, right.times(v.x()).plus(above.times(v.y())).plus(ahead.times(v.z())).plus(at));
+    c.set(n, right.times(w.x()).plus(above.times(w.y())).plus(ahead.times(w.z())));
+    c.close();
+    dr_hand_on(c, p, n, chance);
+    // A flat face seen from one side only (lib/scene.cap marks it), and turned from the eye, is put out of sight.
+    KeelTone away = c.input(1).w().under(-500).times(n.dot(p).above(0)).times(c.constant(DR_SHAKE).y());
+    c.when(away);
+    c.place(c.four(2000, 2000, 2000, 1000));
+    c.otherwise();
+    c.place(dr_seen_from(c, p));
+    c.close();
+    return c;
+}
+// A body bent by its bones: every corner knows three of them and how much of the second and the third. The third's number is in the top bits of
+// the first two. A bone is three rows, from DR_BONES on.
+export KeelShade dr_body_corners(int bones) {
+    KeelShade c = keel_corners(DR_BONES + bones * 3, DR_HANDS_ON);
+    KeelTone two = c.input(3);
+    KeelTone high = two.add(500).times(c.millionths(31250)).floor();                  // over 32
+    KeelTone low = two.minus(high.by(32000)).add(500).floor();
+    KeelTone third = high.x().plus(high.y().by(8000));
+    KeelTone k = two.z().times(c.millionths(3922));
+    KeelTone h = two.w().times(c.millionths(3922));
+    KeelTone rest = c.number(1000).minus(k).minus(h);
+    KeelTone v = c.input(0).times(c.constant(DR_SCALE).x());
+    KeelTone here = dr_whole(c, v);
+    KeelTone w = dr_way_of(c.input(1));
+    KeelTone x = low.x().by(3000);
+    KeelTone y = low.y().by(3000);
+    KeelTone z = third.by(3000);
+    KeelTone r0 = dr_bone_row(c, bones, 0, x, y, z, rest, k, h);
+    KeelTone r1 = dr_bone_row(c, bones, 1, x, y, z, rest, k, h);
+    KeelTone r2 = dr_bone_row(c, bones, 2, x, y, z, rest, k, h);
+    KeelTone p = c.join(r0.dot4(here), r1.dot4(here), r2.dot4(here), c.number(0));
+    KeelTone n = c.join(r0.dot(w), r1.dot(w), r2.dot(w), c.number(0));
+    dr_hand_on(c, p, n, c.number(0));
+    c.place(dr_seen_from(c, p));
+    return c;
+}
+KeelTone dr_bone_row(KeelShade c, int bones, int row, KeelTone x, KeelTone y, KeelTone z, KeelTone a, KeelTone b, KeelTone d) {
+    int n = bones * 3;
+    return c.constant_at(DR_BONES, n, x.add(row * 1000 + 100)).times(a).plus(c.constant_at(DR_BONES, n, y.add(row * 1000 + 100)).times(b)).plus(c.constant_at(DR_BONES, n, z.add(row * 1000 + 100)).times(d));
+}
+// Grass close about the eye, where the ground is green and no floor is laid: one tuft to each square of a mat that goes along with the eye but whose
+// tufts stay where they are. It looks at how high the ground is, and at its colour.
+export KeelShade dr_grass_corners() {
+    List<KeelSeen> see = new List<KeelSeen>();
+    see.push(KeelSeen.Flat);
+    see.push(KeelSeen.Flat);
+    KeelShade c = keel_corners_seeing(DR_SCALE + 1, DR_HANDS_ON, see);
+    KeelTone set = c.constant(DR_GRASS);
+    KeelTone side = c.constant(DR_GRASS + 1).x();
+    KeelTone most = c.constant(DR_GRASS + 1).y();                                   // squares to a side of the heights
+    KeelTone n = c.where().y();
+    KeelTone row = n.add(500).over(side).floor();
+    KeelTone eye = c.constant(DR_EYE);
+    KeelTone id = dr_flat(n.minus(row.times(side)), row).minus(side.by(500).floor()).plus(eye.over(set.w()).floor().part("xzzz")).times(c.three(1000, 1000, 0));
+    KeelTone dice = id.dice();
+    KeelTone more = id.plus(c.three(0, 0, 1000)).dice();
+    KeelTone g = id.plus(dice).times(set.w());
+    KeelTone u = g.minus(set).over(set.z());
+    KeelTone i = u.floor();
+    KeelTone f = u.fraction();
+    KeelTone a = c.see_dot(0, i.add(100)).x();
+    KeelTone b = c.see_dot(0, i.add(100).plus(c.three(1000, 0, 0))).x();
+    KeelTone d = c.see_dot(0, i.add(100).plus(c.three(0, 1000, 0))).x();
+    KeelTone e = c.see_dot(0, i.add(100).plus(c.three(1000, 1000, 0))).x();
+    KeelTone near = a.plus(b.minus(a).times(f.x())).plus(e.minus(b).times(f.y()));
+    KeelTone far = a.plus(d.minus(a).times(f.y())).plus(e.minus(d).times(f.x()));
+    KeelTone h = near.mixed(far, f.x().below(f.y()));
+    KeelTone t = c.see_level(1, u.add(500).over(most.add(1000)), c.number(0));
+    KeelTone steep = b.minus(a).bare().most(d.minus(a).bare());
+    KeelTone green = t.y().minus(t.x().by(800)).ramp(0, 100).times(steep.below(set.z().by(550)));
+    KeelTone from = g.minus(eye.part("xzzz")).times(c.three(1000, 1000, 0)).length().over(side.times(set.w()).by(500));
+    KeelTone k = more.x();
+    KeelTone good = k.below(green.by(950).add(20)).times(t.x().above(240)).times(i.x().least(i.y()).above(-1)).times(i.x().most(i.y()).below(most));
+    KeelTone clear = c.hold(good);
+    KeelTone floor_ = c.constant_at(DR_FLOOR_, 8, c.repeat(8).add(100));
+    KeelTone over = floor_.x().below(g.x()).times(floor_.y().below(g.y())).times(g.x().below(floor_.z())).times(g.y().below(floor_.w()));
+    c.set(clear, clear.times(c.number(1000).minus(over)));
+    c.close();
+    KeelTone size = more.y().by(750).add(450).times(green.by(450).add(550)).times(dr_fading(from, 1000, 720)).times(clear);
+    KeelTone turn = k.by(61000);
+    KeelTone v = c.input(0).times(c.constant(DR_SCALE).x()).times(size);
+    KeelTone sine = turn.sine();
+    KeelTone cosine = turn.cosine();
+    KeelTone clock = c.constant(DR_AIR).x();
+    KeelTone sway = clock.by(1700).plus(g.x().by(210)).plus(g.y().by(170)).sine().by(600).plus(clock.by(4300).plus(v.x().by(1900)).plus(g.y()).sine().by(400)).times(v.y().at_least(0).by(1300)).times(c.constant(DR_SET_).y());
+    KeelTone p = dr_turned(v, sine, cosine).plus(c.three(50, 0, 35).times(sway)).plus(c.join(g.x(), h, g.y(), c.number(0))).minus(eye);
+    dr_hand_on(c, p, dr_turned(dr_way_of(c.input(1)), sine, cosine), g.x().by(370).plus(g.y().by(730)).fraction());
+    // Mostly the colour of the ground it grows from, and wholly so where the mat ends, so that no line shows there.
+    KeelTone own = c.input(2);
+    KeelTone tinged = own.mixed(t.times(c.three(1060, 1080, 1000)), c.number(450).mixed(c.number(900), from.ramp(450, 950)).times(t.y().minus(t.x().by(800)).ramp(0, 100)));
+    c.carry(2, c.join(tinged.x(), tinged.y(), tinged.z(), own.w()));
+    // A tuft that is not there is put behind the eye.
+    c.when(size.above(20));
+    c.place(dr_seen_from(c, p));
+    c.otherwise();
+    c.place(c.four(2000, 2000, 2000, 1000));
+    c.close();
+    return c;
+}
+
+// ---- pixels ----
+// How a card of leaves is lit, and how much of the dot it covers.
+KeelTone dr_leaf_lit(KeelShade s, KeelTone p, KeelTone v, KeelTone w0, KeelTone a0, KeelTone card, KeelTone at, KeelTone chance, KeelTone lit, int lamps, KeelTone there) {
+    KeelTone w = s.hold(w0);
+    KeelTone a = s.hold(a0);
+    KeelTone sun = s.constant(DR_SUN);
+    s.when(card.above(-500));
+    KeelTone u = s.join(at.x(), at.y(), card, s.number(0));
+    KeelTone t = s.see(DR_SEE_LEAVES, u);
+    KeelTone z = at.spread().times(s.constant(DR_LIGHT + 5).w());
+    KeelTone level = z.x().most(z.y()).at_least(1000).log2();
+    // Crisp from near by, and not thinning to nothing far off.
+    KeelTone c = t.w().times(level.by(280).add(1000));
+    s.set(there, c.add(-500).over(c.spread().at_least(1)).add(500).held());
+    KeelTone b = a.times(t.x()).by(1550);
+    KeelTone dry = b.mixed(b.dot(s.number(330)).times(s.three(1450, 1150, 620)), t.y().by(550));
+    KeelTone grass = card.above(2500);
+    s.set(a, dry.mixed(dry.dot(s.three(350, 500, 150)).mixed(dry, s.number(820)).times(s.three(960, 910, 830)), grass));
+    s.set(w, w.plus(s.three(0, 400, 0).times(grass)).unit());
+    s.close();
+    s.drop(there.below(s.constant(DR_RANGE).w()));
+    KeelTone albedo = a.times(chance.by(400).add(800));
+    KeelTone facing = w.dot(sun).at_least(0);
+    KeelTone back = v.turned().dot(sun).at_least(0).raised(3000);
+    KeelTone direct = facing.by(700).add(300).times(lit.by(880).add(120)).by(620).plus(back.by(700).add(120).times(lit).times(s.three(950, 1050, 500)));
+    KeelTone o = s.constant(DR_LIGHT).times(direct).plus(dr_sky_light(w.plus(s.three(0, 350, 0)).unit()).by(950));
+    if (lamps > 0) { o = o.plus(dr_lamps_on(p, w, 600, s.number(1000000), lamps)); }
+    return albedo.times(o);
+}
+KeelTone dr_is(KeelTone stuff, int which) { return stuff.add(-which * 1000).bare().under(500); }
+// Which way a surface faces, on the side that is seen. A sheet's other side faces the other way. Skin is shut all round and has no other side: where it
+// folds, a soft slope can lean off its own flat, and it is bent back to that; turned right over, it would be a dark patch with a jagged edge.
+KeelTone dr_way_in(KeelShade s, KeelTone stuff) {
+    KeelTone p = s.input(0);
+    KeelTone w = s.input(1).unit();
+    KeelTone flat = p.across().cross(p.down()).unit();
+    KeelTone toward = flat.times(flat.dot(p).above(0).by(-2000).add(1000));           // turned to the eye
+    KeelTone away = w.dot(toward);
+    KeelTone over = w.times(away.under(0).by(-2000).add(1000));
+    KeelTone bent = w.minus(toward.times(away.by(1050))).unit();
+    return over.mixed(bent, away.under(0).times(dr_is(stuff, DR_SKIN)));
+}
+// Grass, and nothing else.
+export KeelShade dr_grass_pixels(int lamps, bool two) {
+    KeelShade s = keel_pixels(DR_HANDS_ON, DR_SCALE + 1, dr_seeing(DR_SEE_LEAVES + 1));
+    KeelTone p = s.input(0);
+    KeelTone mark = s.mark(5);
+    KeelTone w = s.input(1).unit();
+    KeelTone there = s.hold(s.number(1000));
+    KeelTone lit = dr_lit(p, w.dot(s.constant(DR_SUN)), two);
+    KeelTone e = dr_leaf_lit(s, p, p.unit().turned(), w, s.input(2).raised(2200), mark.y(), dr_flat(p.w(), s.input(1).w()), mark.z(), lit, 0, there);
+    KeelTone c = dr_far(e, p, lamps);
+    s.colour(s.join(c.x(), c.y(), c.z(), there));
+    return s;
+}
+// What a shape is laid with as it nears the eye: which grain, how large, how deep; each stuff's own colour, roughness and shine come after.
+struct DrLaid { KeelTone q; KeelTone m; KeelTone size; KeelTone kind; KeelTone deep; }
+void dr_lay_grain(KeelShade s, DrLaid l, KeelTone stuff, int which, int size, int kind, int deep) {
+    s.when(dr_is(stuff, which));
+    s.set(l.size, s.number(size));
+    s.set(l.kind, s.number(kind * 1000));
+    s.set(l.deep, s.number(deep));
+    s.close();
+}
+KeelTone dr_n(KeelTone q) { return dr_rough(q.from_shade(), q).x(); }
+// Small bumps: leans a way by noise.
+KeelTone dr_bumped(KeelTone w, KeelTone q, KeelTone much) { KeelShade s = w.from_shade(); return w.plus(dr_rough(s, q).add(-500).times(much)).unit(); }
+export KeelTone dr_greyed(KeelTone a) { return a.dot(a.from_shade().three(350, 500, 150)); }
+// people: true for a body's shader, which is given only what people are made of and wear.
+export KeelShade dr_thing_pixels(int constants, int lamps, bool two, bool people) {
+    int pictures = DR_SEE_LAND + 2;
+    if (people) { pictures = DR_SEE_WIDE + 1; }
+    KeelShade s = keel_pixels(DR_HANDS_ON, constants, dr_seeing(pictures));
+    KeelTone one = s.number(1000);
+    KeelTone zero = s.number(0);
+    KeelTone p = s.input(0);
+    KeelTone q = s.input(3);
+    KeelTone m = s.input(4).unit();
+    KeelTone mark = s.mark(5);
+    KeelTone stuff = mark.x();
+    KeelTone sun = s.constant(DR_SUN);
+    KeelTone rain = sun.w();
+    KeelTone mud = s.constant(DR_SET_).x();
+    KeelTone v = p.unit().turned();
+    KeelTone d = p.length();
+    KeelTone w = s.hold(dr_way_in(s, stuff));
+    // The far side of a solid shows for a fraction of a dot along its outline. It is met edge on, so it would shine like glass: it is given no shine. (So the
+    // ways of a solid must point out of it. A sheet that is open to both sides is let shine on both.)
+    KeelTone front = s.hold(s.input(1).dot(w).above(0).most(mark.w().under(500)));
+    KeelTone paint = s.input(2);
+    if (!people) { paint = paint.mixed(dr_country(p.plus(s.constant(DR_EYE)).part("xzzz"), paint), dr_is(stuff, DR_EARTH)); }
+    KeelTone a = s.hold(paint.times(s.constant(DR_TINT)).raised(2200));
+    KeelTone lit = dr_lit(p, w.dot(sun), two);
+    KeelTone done = s.hold(zero);
+    KeelTone out = s.hold(s.four(0, 0, 0, 1000));
+
+    if (!people) {
+        s.when(dr_is(stuff, DR_LEAF));
+        KeelTone there = s.hold(one);
+        KeelTone e = dr_leaf_lit(s, p, v, s.input(1).unit(), a, mark.y(), dr_flat(p.w(), s.input(1).w()), mark.z(), lit, lamps, there);
+        s.set(out, s.join(e.x(), e.y(), e.z(), there));
+        s.set(done, one);
+        s.close();
+        s.when(dr_is(stuff, DR_LAMP_LIT));
+        s.set(out, s.join(a.x(), a.y(), a.z(), zero).by(16000).plus(s.four(0, 0, 0, 1000)));
+        s.set(done, one);
+        s.close();
+    }
+    s.when(done.under(500));
+    KeelTone top = m.y().above(700);
+    KeelTone cloth = dr_is(stuff, DR_CLOTH).plus(dr_is(stuff, DR_PATTERN));
+    KeelTone skin = dr_is(stuff, DR_SKIN);
+    KeelTone close = dr_fading(d, 9000, 3000);
+    DrLaid l = new DrLaid{q: s.hold(q), m: s.hold(m), size: s.hold(s.number(1700)), kind: s.hold(s.number(4000)), deep: s.hold(s.number(220))};
+    s.when(cloth);
+    s.set(l.size, s.number(130));
+    s.set(l.kind, s.number(6000));
+    s.set(l.deep, close.by(700));
+    s.close();
+    s.when(dr_is(stuff, DR_POLISHED));
+    s.set(l.q, q.part("yxzz"));
+    s.set(l.m, m.part("yxzz"));
+    s.set(l.size, s.number(220));
+    s.set(l.kind, s.number(7000));
+    s.set(l.deep, s.number(400));
+    s.close();
+    dr_lay_grain(s, l, stuff, DR_STEEL, 1100, 4, 250);
+    KeelTone lying = m.y().above(600).plus(m.z().bare().under(500)).held();
+    if (!people) {
+        dr_lay_grain(s, l, stuff, DR_COAT, 1600, 4, 70);
+        dr_lay_grain(s, l, stuff, DR_IRON, 1200, 5, 1000);
+        dr_lay_grain(s, l, stuff, DR_WALL, 2600, 4, 100);
+        dr_lay_grain(s, l, stuff, DR_CONCRETE, 3400, 4, 1000);
+        dr_lay_grain(s, l, stuff, DR_BARK, 1500, 7, 1000);
+        dr_lay_grain(s, l, stuff, DR_ROCK, 2200, 3, 1000);
+        dr_lay_grain(s, l, stuff, DR_BOARDS, 1150, 7, 450);
+        s.when(dr_is(stuff, DR_BARK));
+        s.set(l.m, m.times(s.three(1000, 0, 1000)));
+        s.close();
+        s.when(dr_is(stuff, DR_WALL).times(top));
+        s.set(l.deep, s.number(350));
+        s.close();
+        s.when(dr_is(stuff, DR_BOARDS));
+        s.set(l.q, q.part("yxzz").mixed(q.part("yzxx"), lying));
+        s.set(l.m, m.part("yxzz").mixed(m.part("yzxx"), lying));
+        s.close();
+    }
+    s.when(s.constant(DR_SCALE).y().times(l.size.above(250)));
+    s.set(l.size, l.size.by(290));
+    s.set(l.deep, l.deep.by(600));
+    s.close();
+    DrWrapped laid = dr_wrapped_(l.q, l.m, l.size, l.kind, p, w, l.deep);
+    DrGrain f = laid.grain;
+    KeelTone tint = f.tint;
+    KeelTone high = f.high.add(-600);
+    // Those with no grain of their own keep the way they face.
+    KeelTone bald = skin.plus(dr_is(stuff, DR_LEATHER)).plus(dr_is(stuff, DR_HAIR)).plus(dr_is(stuff, DR_EYE_)).plus(dr_is(stuff, DR_FELT)).plus(dr_is(stuff, DR_GLASS)).plus(dr_is(stuff, DR_RUBBER));
+    s.set(w, laid.facing.mixed(w, bald));
+    KeelTone rough = s.hold(s.number(900));
+    KeelTone f0 = s.hold(s.number(30));
+    KeelTone hole = s.hold(f.hollow.mixed(one, bald));
+    KeelTone lake = s.hold(zero);
+    KeelTone broad = dr_rough(s, q.by(5000));                // four noises, the first for all, the rest for whom they suit
+    KeelTone known = s.hold(zero);
+
+    s.when(dr_is(stuff, DR_COAT));
+    if (!people) {
+        KeelTone t = dr_n(q.times(s.three(1050, 1500, 1050)).add(4000)).by(650).plus(dr_n(q.by(2700).add(9000)).by(350));
+        KeelTone g = s.three(82, 98, 48).mixed(s.three(165, 128, 70), t.under(640)).mixed(s.three(115, 112, 58), t.under(550)).mixed(s.three(52, 60, 32), t.under(420));
+        KeelTone b = a.mixed(g, s.number(800)).times(one.mixed(tint, s.number(220)));
+        KeelTone dirt = dr_fading(q.y().plus(dr_n(q.by(3000)).by(500)).plus(high), 350, -950).by(750).plus(dr_n(q.by(8000)).by(100)).plus(w.y().ramp(700, 1000).by(160));
+        s.set(a, b.mixed(s.three(330, 135, 60).times(tint), dirt.held().times(mud)));
+        s.set(rough, s.number(620));
+        s.set(f0, s.number(35));
+        s.set(hole, one);
+    }
+    s.set(known, one);
+    s.close();
+    s.when(dr_is(stuff, DR_GLASS));
+    s.set(a, s.three(12, 17, 18));
+    s.set(rough, s.number(80));
+    s.set(f0, s.number(70));
+    s.set(known, one);
+    s.close();
+    s.when(dr_is(stuff, DR_STEEL));
+    KeelTone rust = dr_n(q.times(s.three(1700, 800, 1700)).add(3000)).plus(high.by(500)).ramp(560, 860).by(500);
+    s.set(a, a.times(tint).by(900).mixed(s.three(260, 105, 45).times(tint), rust));
+    s.set(rough, high.by(250).add(420).mixed(s.number(900), rust));
+    s.set(f0, s.number(140));
+    s.set(hole, one);
+    s.set(known, one);
+    s.close();
+    s.when(dr_is(stuff, DR_RUBBER));
+    s.set(a, a.mixed(s.three(270, 120, 58), mud.times(dr_n(q.by(4000))).by(630)));
+    s.set(rough, s.number(850));
+    s.set(known, one);
+    s.close();
+    if (!people) {
+        s.when(dr_is(stuff, DR_IRON));
+        KeelTone grime = dr_n(q.times(s.three(900, 350, 900)));
+        KeelTone stained = a.times(tint).mixed(s.three(200, 92, 45).times(tint), grime.plus(s.number(500).minus(q.y().by(800)).at_least(0).by(500)).ramp(550, 900).by(550));
+        KeelTone along = q.x().mixed(q.z(), m.z().bare().below(m.x().bare()));
+        s.set(a, stained.times(dr_rough2(s, dr_flat(along.by(3000), q.y().by(400))).x().by(300).add(840)));
+        s.set(rough, f.rough);
+        s.set(f0, s.number(60));
+        s.set(known, one);
+        s.close();
+        s.when(dr_is(stuff, DR_WALL));
+        KeelTone b = a.times(one.mixed(tint, s.number(220).mixed(s.number(600), top))).times(dr_n(q.times(s.three(1100, 600, 1100))).by(380).add(780));
+        s.set(a, b.times(q.y().add(-4200).plus(dr_n(q.by(3000)).by(300)).plus(top).ramp(0, 500).by(380).add(620)));
+        s.set(rough, f.rough.at_least(820));
+        s.set(known, one);
+        s.close();
+        s.when(dr_is(stuff, DR_CONCRETE));
+        KeelTone c = a.times(tint).times(dr_n(q.times(s.three(350, 1000, 350))).by(450).add(740));
+        KeelTone ground = dr_rough(s, s.join(q.x().by(350), s.number(7000), q.z().by(350), zero)).x().by(700).plus(dr_rough(s, s.join(q.x().by(1900), s.number(3000), q.z().by(1900), zero)).x().by(400)).ramp(450, 750).by(800);
+        s.set(a, c.mixed(s.three(270, 95, 42).times(tint), ground.times(top)));
+        KeelTone low = dr_rough2(s, q.part("xzzz").by(260)).x().by(620).plus(dr_rough2(s, q.part("xzzz").by(900).add(5000)).x().by(380)).ramp(500, 720);
+        s.set(lake, low.minus(f.high.by(350)).ramp(20, 160).times(rain).times(top));
+        s.set(rough, s.number(550));
+        s.set(f0, s.number(40));
+        s.set(known, one);
+        s.close();
+        s.when(dr_is(stuff, DR_BOARDS));
+        KeelTone at = q.y().mixed(q.z(), top).over(s.number(155));
+        KeelTone board = at.floor();
+        KeelTone edge = at.fraction();
+        KeelTone gap = edge.least(one.minus(edge)).ramp(20, 70);
+        KeelTone chance = s.join(board, q.x().by(700).floor().plus(q.z().by(700).floor()), zero, zero).dice().x();
+        KeelTone wood = a.times(one.mixed(tint, s.number(800))).times(chance.by(450).add(800)).times(gap.by(650).add(350));
+        s.set(hole, f.hollow.times(gap.by(500).add(500)));
+        s.set(a, wood.mixed(s.three(260, 190, 120).times(tint), dr_n(q.by(3100)).plus(high.add(100).by(400)).ramp(600, 800).by(700)));
+        s.set(known, one);
+        s.close();
+        s.when(dr_is(stuff, DR_BARK).plus(dr_is(stuff, DR_ROCK)));
+        s.set(a, a.times(tint));
+        s.set(rough, s.number(950).mixed(s.number(900), dr_is(stuff, DR_ROCK)));
+        s.set(known, one);
+        s.close();
+    }
+    s.when(cloth);
+    s.when(dr_is(stuff, DR_PATTERN));
+    KeelTone b = q.times(s.three(1000, 750, 1000)).plus(dr_rough(s, q.by(21000)).add(-500).by(50));
+    KeelTone n8 = dr_rough(s, b.by(8000).add(3000));
+    KeelTone n17 = dr_rough(s, b.by(17000).add(11000));
+    KeelTone g = n8.x().by(700).plus(n17.x().by(300));
+    KeelTone h = n8.y().by(700).plus(n17.y().by(300));
+    KeelTone printed = one.mixed(s.three(860, 620, 440), g.above(620)).mixed(s.three(1750, 1500, 1200), h.above(600)).mixed(s.three(360, 420, 340), g.under(400));
+    s.set(a, a.times(printed).times(s.number(1000).mixed(s.number(420), h.under(270))));
+    s.close();
+    s.set(a, a.times(one.mixed(tint, dr_fading(d, 9000, 2000))).times(dr_n(q.by(6000)).by(340).add(800)));
+    s.set(rough, s.number(950));
+    s.set(f0, s.number(12));
+    s.set(known, one);
+    s.close();
+    KeelTone nearer = dr_fading(d, 1600, 500);
+    s.when(skin);
+    KeelTone pores = dr_rough(s, q.by(420000));
+    KeelTone pore = pores.x().times(nearer);
+    KeelTone spots = dr_rough(s, q.by(19000).add(5000));
+    KeelTone flesh = dr_greyed(a).mixed(a, s.number(700)).times(dr_n(q.by(34000)).by(160).plus(pore.by(120)).add(880));
+    flesh = flesh.mixed(flesh.times(s.three(1080, 880, 820)), dr_n(q.by(13000)).by(500));
+    s.set(a, flesh.mixed(s.three(200, 85, 45), spots.x().ramp(520, 850).times(mud).by(350)));
+    s.set(w, dr_bumped(w, q.by(330000), nearer.by(100)));
+    s.set(rough, s.number(740).minus(pore.by(80)));
+    s.set(f0, s.number(14));
+    s.set(known, one);
+    s.close();
+    s.when(dr_is(stuff, DR_POLISHED));
+    s.set(a, a.times(one.mixed(tint, s.number(700))));
+    s.set(rough, s.number(420));
+    s.set(f0, s.number(50));
+    s.set(hole, one);
+    s.set(known, one);
+    s.close();
+    s.when(dr_is(stuff, DR_LEATHER));
+    s.set(a, a.times(dr_n(q.by(2300000)).times(dr_fading(d, 900, 300)).by(80).plus(dr_n(q.by(30000)).by(120)).add(900)));
+    s.set(w, dr_bumped(w, q.by(1700000), dr_fading(d, 900, 300).by(40)));
+    s.set(rough, s.number(580));
+    s.set(f0, s.number(35));
+    s.set(known, one);
+    s.close();
+    s.when(dr_is(stuff, DR_HAIR));
+    KeelTone lock = dr_n(q.times(s.three(150000, 26000, 150000)));
+    s.set(a, a.times(lock.by(550).plus(dr_n(q.times(s.three(620000, 60000, 620000))).times(dr_fading(d, 2500, 600)).by(300)).add(620)));
+    s.set(w, w.plus(dr_rough(s, q.times(s.three(210000, 30000, 210000))).add(-450).times(s.three(500, 0, 500)).times(dr_fading(d, 4000, 1000))).unit());
+    s.set(rough, s.number(520));
+    s.set(hole, lock.by(450).add(550));
+    s.set(known, one);
+    s.close();
+    s.when(dr_is(stuff, DR_FELT));
+    s.set(a, a.times(dr_n(q.by(38000)).times(dr_n(q.by(9000).add(4000))).by(840).add(720)));
+    s.set(w, dr_bumped(w, q.by(170000), dr_fading(d, 2500, 600).by(160)));
+    s.set(rough, s.number(740));
+    s.set(known, one);
+    s.close();
+    s.when(dr_is(stuff, DR_EYE_));
+    s.set(rough, s.number(100));
+    s.set(f0, s.number(25));
+    s.set(known, one);
+    s.close();
+    s.when(known.under(500));
+    s.set(a, a.times(one.mixed(tint, s.number(500))).times(broad.x().by(320).add(840)));
+    s.close();
+
+    // Rain darkens and shines what it runs down.
+    KeelTone wall = dr_is(stuff, DR_WALL);
+    KeelTone hair = dr_is(stuff, DR_HAIR).plus(dr_is(stuff, DR_EYE_));
+    KeelTone felt = dr_is(stuff, DR_FELT);
+    s.when(rain.times(one.minus(wall)));
+    KeelTone run = rain.times(w.y().by(600).add(550).held());
+    s.set(a, a.times(one.minus(rain.times(s.number(300).mixed(s.number(40), skin)))));
+    KeelTone takes = s.number(620).mixed(s.number(40), cloth).mixed(s.number(60), skin).mixed(s.number(100), hair).mixed(s.number(220), felt);
+    s.set(rough, rough.mixed(s.number(260), takes.times(run)));
+    s.set(f0, f0.most(rain.by(32).add(8).mixed(s.number(12), cloth).mixed(s.number(16), skin)));
+    s.close();
+    if (!people) {
+        s.when(lake);
+        KeelTone clock = s.constant(DR_AIR).x();
+        KeelTone ripple = s.join(dr_rough2(s, q.part("xzzz").by(5000).plus(clock.by(1300))).x().add(-500), zero, dr_rough2(s, q.part("xzzz").by(5000).add(30000).minus(clock.by(1100))).x().add(-500), zero).by(50);
+        s.set(w, w.mixed(s.three(0, 1000, 0).plus(ripple), lake).unit());
+        s.set(a, a.mixed(s.three(50, 30, 20), lake.by(700)));
+        s.set(rough, rough.mixed(s.number(40), lake));
+        s.close();
+    }
+    KeelTone facing = w.dot(sun);
+    KeelTone wrapped = facing.add(250).by(800).at_least(0);
+    KeelTone sunlit = facing.at_least(0).mixed(wrapped, skin).times(one.minus(wall));
+    KeelTone soft = cloth.plus(skin).plus(dr_is(stuff, DR_HAIR)).plus(felt).held();
+    KeelTone fres = one.minus(w.dot(v).at_least(100)).at_least(0).raised(5000).times(one.minus(rough.by(850))).times(one.mixed(s.number(140), skin).mixed(s.number(350), cloth)).times(one.minus(f0)).plus(f0).times(front);
+    KeelTone r = w.times(w.dot(v).by(2000)).minus(v);
+    KeelTone shut = w.y().by(450).add(800).at_least(350).at_most(1000).times(hole);
+    KeelTone kind = w.y().by(340).add(1020).at_least(660).at_most(1250).times(hole.by(700).add(300));
+    shut = shut.mixed(kind, soft).mixed(hole.by(300), wall);
+    KeelTone light = s.constant(DR_LIGHT);
+    KeelTone roofed = s.number(1000000).mixed(s.number(4500), wall);
+    KeelTone falls = light.times(sunlit).times(lit).plus(dr_sky_light(w).times(shut));
+    if (lamps > 0) {
+        KeelTone near = dr_lamps_on(p, w, 0, roofed, lamps);
+        KeelTone round = near;
+        if (people) { round = dr_lamps_on(p, w, 700, roofed, lamps); }
+        falls = falls.plus(near.mixed(round, soft));
+    }
+    KeelTone horizon = rough.by(500).add(60);
+    KeelTone thrown = dr_sky_light(r).mixed(dr_sky_seen(r, rough.by(7000)), r.y().ramp_to(horizon.turned(), horizon));
+    KeelTone e = a.times(falls).plus(light.times(dr_shiny(w, v, rough)).times(fres).times(sunlit).times(lit).by(3000)).plus(thrown.times(fres).times(hole).times(one.mixed(s.number(80), wall)));
+    if (lamps > 0) { e = e.plus(dr_lamps_in(p, r, s.number(120000).mixed(s.number(8000), rough), roofed, lamps).times(fres).by(3000)); }
+    s.set(out, s.join(e.x(), e.y(), e.z(), one));
+    s.close();
+    KeelTone c = dr_far(out, p, lamps);
+    s.colour(s.join(c.x(), c.y(), c.z(), out.w()));
+    return s;
+}
+// Shadows: only how deep. leaves: with the gaps between leaves let through.
+export KeelShade dr_dark_pixels(int constants, bool leaves) {
+    KeelShade s = keel_pixels(DR_HANDS_ON, constants, dr_seeing_leaves(leaves));
+    if (leaves) {
+        KeelTone card = s.mark(5).y();
+        s.when(card.above(-500));
+        s.drop(s.see(0, s.join(s.input(0).w(), s.input(1).w(), card, s.number(0))).w().under(400));
+        s.close();
+    }
+    s.colour(s.number(1000));
+    return s;
+}
+List<KeelSeen> dr_seeing_leaves(bool leaves) { List<KeelSeen> l = new List<KeelSeen>(); if (leaves) { l.push(KeelSeen.Sheets); } return l; }

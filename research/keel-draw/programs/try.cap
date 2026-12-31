@@ -1,0 +1,183 @@
+// A small lit scene that uses every kind of order: a floor and a ball, a shadow, a picture worked out by a shader, a puff laid over.
+// `try list` prints the picture list; `try exact` prints Capstan's own drawing of it, a dot to a number. tests/compare.mjs holds a card's against it.
+const int SIDE = 256;
+
+KeelProgram? noise_program(KeelOrders o) {
+    KeelShade c = keel_corners(4, 1);
+    dr_corner_to_corner(c);
+    KeelShade p = keel_pixels(1, 4, new List<KeelSeen>());
+    KeelTone at = p.input(0);
+    KeelTone total = p.hold(p.number(0));
+    KeelTone size = p.hold(p.number(4000));
+    KeelTone k = p.hold(p.number(500));
+    p.repeat(4);
+    KeelTone x = at.times(size);
+    KeelTone i = x.floor();
+    KeelTone f = x.fraction();
+    KeelTone u = f.times(f).times(p.number(3000).minus(f.by(2000)));
+    KeelTone a = i.part("xyzz").dice().x();
+    KeelTone b = i.plus(p.three(1000, 0, 0)).part("xyzz").dice().x();
+    KeelTone d = i.plus(p.three(0, 1000, 0)).part("xyzz").dice().x();
+    KeelTone e = i.plus(p.three(1000, 1000, 0)).part("xyzz").dice().x();
+    p.set(total, total.plus(a.mixed(b, u.x()).mixed(d.mixed(e, u.x()), u.y()).times(k)));
+    p.set(size, size.by(2000));
+    p.set(k, k.by(500));
+    p.close();
+    p.colour(p.join(total, total.times(total), total.root(), p.number(1000)));
+    return o.program(c, p);
+}
+KeelShade ball_corners() {
+    KeelShade c = keel_corners(80, 3);
+    KeelTone v = c.input(0).times(c.millionths(1000));              // thousandths to metres
+    KeelTone p = c.input(5).times(v.x()).plus(c.input(6).times(v.y())).plus(c.input(7).times(v.z())).times(c.millionths(1000)).plus(c.input(4).times(c.millionths(1000)));
+    KeelTone here = c.join(p.x(), p.y(), p.z(), c.number(1000));
+    c.place(c.join(c.constant(0).dot4(here), c.constant(1).dot4(here), c.constant(2).dot4(here), c.constant(3).dot4(here)));
+    c.carry(0, p);
+    KeelTone n = c.input(1);
+    c.carry(1, c.input(5).times(n.x()).plus(c.input(6).times(n.y())).plus(c.input(7).times(n.z())).unit());
+    c.carry(2, c.input(2));
+    return c;
+}
+KeelProgram? thing_program(KeelOrders o) {
+    List<KeelSeen> see = new List<KeelSeen>();
+    see.push(KeelSeen.Flat);
+    see.push(KeelSeen.Shadow);
+    KeelShade p = keel_pixels(3, 80, see);
+    KeelTone at = p.input(0);
+    KeelTone n = p.input(1).unit();
+    KeelTone sun = p.constant(8);
+    KeelTone here = p.join(at.x(), at.y(), at.z(), p.number(1000));
+    KeelTone s = p.join(p.constant(4).dot4(here), p.constant(5).dot4(here), p.constant(6).dot4(here), p.number(0)).by(500).add(500);
+    KeelTone lit = p.see_shade(1, s.plus(p.three(0, 0, -4)));
+    KeelTone grain = p.see(0, at.part("xzyy").by(300));
+    KeelTone eye = p.constant(9).minus(at).unit();
+    KeelTone half = eye.plus(sun).unit();
+    KeelTone shine = n.dot(half).at_least(0).raised(60000);
+    KeelTone colour = p.input(2).times(grain.x().by(900).add(400));
+    KeelTone light = n.dot(sun).at_least(0).times(lit).times(p.three(1500, 1350, 1100)).plus(p.three(180, 220, 300).times(n.y().by(400).add(600)));
+    p.colour(colour.times(light).plus(shine.times(lit)).part("xyzw").root());
+    return o.program(ball_corners(), p);
+}
+KeelProgram? dark_program(KeelOrders o) {
+    KeelShade p = keel_pixels(3, 80, new List<KeelSeen>());
+    p.colour(p.number(1000));
+    return o.program(ball_corners(), p);
+}
+KeelProgram? puff_program(KeelOrders o) {
+    KeelShade c = keel_corners(80, 1);
+    KeelTone k = c.where().x();
+    KeelTone up = c.number(1500).below(k);
+    KeelTone across = k.minus(up.by(2000));
+    KeelTone u = c.join(across, up, c.number(0), c.number(0)).by(2000).minus(c.three(1000, 1000, 0));
+    KeelTone at = u.by(600).plus(c.three(-900, 1100, 600));
+    KeelTone here = c.join(at.x(), at.y(), at.z(), c.number(1000));
+    c.place(c.join(c.constant(0).dot4(here), c.constant(1).dot4(here), c.constant(2).dot4(here), c.constant(3).dot4(here)));
+    c.carry(0, u);
+    KeelShade p = keel_pixels(1, 80, new List<KeelSeen>());
+    KeelTone d = p.input(0).part("xyzz").length();
+    p.drop(d.above(1000));
+    p.when(p.input(0).x().under(0));
+    p.colour(p.join(p.number(900), p.number(500), p.number(200), d.ramp(1000, 300).by(700)));
+    p.otherwise();
+    p.colour(p.join(p.number(300), p.number(600), p.number(900), d.ramp(1000, 300).by(700)));
+    p.close();
+    return o.program(c, p);
+}
+int packed4(int a, int b, int c, int d) { return dr_signed((a & 255) | ((b & 255) << 8) | ((c & 255) << 16) | ((d & 255) << 24)); }
+KeelShape ball(KeelOrders o) {
+    List<int> c = new List<int>();
+    List<int> x = new List<int>();
+    for (int j = 0; j <= 24; j += 1) {
+        for (int i = 0; i <= 48; i += 1) {
+            int a = i * DR_ONE * 1309 / 10000;
+            int b = j * DR_ONE * 1309 / 10000;
+            int nx = dr_mul(dr_sine(b), dr_cosine(a));
+            int nz = dr_mul(dr_sine(b), dr_sine(a));
+            int ny = dr_cosine(b);
+            c.push((nx * 1000) >> 32); c.push((ny * 1000) >> 32); c.push((nz * 1000) >> 32);
+            c.push(packed4((nx * 127) >> 32, (ny * 127) >> 32, (nz * 127) >> 32, 0));
+            c.push(packed4(230, 90, 60, 255));
+        }
+    }
+    for (int j = 0; j < 24; j += 1) { for (int i = 0; i < 48; i += 1) { int a = j * 49 + i; x.push(a); x.push(a + 49); x.push(a + 1); x.push(a + 1); x.push(a + 49); x.push(a + 50); } }
+    return o.shape(c, x);
+}
+KeelShape floor_(KeelOrders o) {
+    List<int> c = new List<int>();
+    List<int> x = new List<int>();
+    for (int i = 0; i < 4; i += 1) { c.push(((i & 1) * 2 - 1) * 9000); c.push(0); c.push(((i >> 1) * 2 - 1) * 9000); c.push(packed4(0, 127, 0, 0)); c.push(packed4(150, 160, 120, 255)); }
+    x.push(0); x.push(1); x.push(2); x.push(1); x.push(3); x.push(2);
+    return o.shape(c, x);
+}
+void row(List<int> l, int x, int y, int z, int size) {
+    l.push(x); l.push(y); l.push(z); l.push(0);
+    for (int i = 0; i < 12; i += 1) { if (i % 5 == 0) { l.push(size); } else { l.push(0); } }
+}
+KeelOrders scene(int wide, int high) {
+    KeelOrders o = keel_orders();
+    if (let noise = noise_program(o)) { if (let thing = thing_program(o)) { if (let dark = dark_program(o)) { if (let puff = puff_program(o)) {
+        KeelPicture grain = o.picture(KeelForm.Colours, SIDE, SIDE, 9, 3, 1);
+        KeelPicture shade = o.shadow(512);
+        KeelPicture depth = o.depth(wide, high);
+        KeelPicture colour = o.picture(KeelForm.Colours, wide, high, 1, 0, 0);
+        KeelShape globe = ball(o);
+        KeelShape ground = floor_(o);
+        List<int> l = new List<int>();
+        row(l, 0, 0, 0, 1000); row(l, 0, 1000, 0, 1000); row(l, 1900, 500, 700, 500); row(l, -2100, 700, -900, 700);
+        KeelRows rows = o.rows(l);
+        o.to_picture(grain, 0, 0);
+        o.fill_with(noise, KeelLay.Finish);
+        o.smaller(grain);
+        o.look(0, grain);
+        // The sun, 3/7 across, 6/7 up, 2/7 towards; what it sees, 5 m to each side.
+        int e = DR_ONE;
+        o.constant(8, e * 3 / 7, e * 6 / 7, e * 2 / 7, 0);
+        o.constant(9, 0, e * 2, e * 6, 0);
+        // across (2, 0, -3)/3.606, up (-18, 13, -12)/25.24
+        o.constant(4, exactly(111), 0, -exactly(166), 0);
+        o.constant(5, -exactly(143), exactly(103), -exactly(95), 0);
+        o.constant(6, -exactly(43), -exactly(86), -exactly(29), 0);
+        o.constant(3, 0, 0, 0, e);
+        dr_same_four(o, 0, 4);
+        o.to_shadow(shade);
+        o.draw(dark, globe, rows, 1, 3, KeelLay.Shadow);
+        // The eye at (0, 2, 6), looking along (0, -.243, -.97); near 0.1, far 100.
+        int f = exactly(1600);
+        o.constant(0, f * high / wide, 0, 0, 0);
+        o.constant(1, 0, dr_mul(f, exactly(970)), -dr_mul(f, exactly(243)), dr_mul(f, -exactly(970) * 2 + exactly(243) * 6));
+        o.constant(3, 0, -exactly(243), -exactly(970), exactly(243) * 2 + exactly(970) * 6);
+        int k = exactly(1002);
+        o.constant(2, 0, -dr_mul(k, exactly(243)), -dr_mul(k, exactly(970)), dr_mul(k, exactly(243) * 2 + exactly(970) * 6) - exactly(200));
+        o.look(1, shade);
+        o.to_scene(colour, depth, 1, 0, 0, wide, high, true);
+        o.draw(thing, ground, rows, 0, 1, KeelLay.Solid);
+        o.draw(thing, globe, rows, 1, 3, KeelLay.Solid);
+        o.squares(puff, 1, KeelLay.OverHidden);
+        o.settle();
+        o.to_screen(0, 0, wide, high);
+        o.look(0, colour);
+        if (let shown = keel_shown(o)) { o.fill_with(shown, KeelLay.Finish); }
+    } } } }
+    return o;
+}
+// What the light sees, given for the shadow as constants 4 to 6, set as the eye's too.
+void dr_same_four(KeelOrders o, int to, int from) {
+    o.constant(to, exactly(111), 0, -exactly(166), 0);
+    o.constant(to + 1, -exactly(143), exactly(103), -exactly(95), 0);
+    o.constant(to + 2, -exactly(43), -exactly(86), -exactly(29), 0);
+}
+int main() {
+    int wide = 480;
+    int high = 270;
+    KeelOrders o = scene(wide, high);
+    if (args(1, 16, 64).len() > 0) {
+        List<int> l = o.told();
+        for (int i = 0; i < l.len(); i += 1) { println(int_to_str(l[i])); }
+        return 0;
+    }
+    KeelExact e = keel_exact(wide, high);
+    e.do_(o.told());
+    println(e.wrong());
+    for (int y = 0; y < high; y += 1) { for (int x = 0; x < wide; x += 1) { println(int_to_str(e.dot(x, y))); } }
+    return 0;
+}

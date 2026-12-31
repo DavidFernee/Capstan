@@ -1,0 +1,56 @@
+// Shows open water with a boat's worth of it kept out, by a scene so coarse that Capstan's exact drawing of it takes a minute. `sea list`, `sea exact`; tests/compare.mjs
+// holds a card's against it.
+void numbers(List<int> l, int a, int b, int c, int d, int e) { l.push(a); l.push(b); l.push(c); l.push(d); l.push(e); }
+List<int> box_(int hx, int hy, int hz) {
+    List<int> l = new List<int>();
+    l.push(0); l.push(0); l.push(0); l.push(0); l.push(16); l.push(0); l.push(8); l.push(10);
+    for (int i = 0; i < 8; i += 1) {
+        int x = (i & 1) * 2 - 1; int y = ((i >> 1) & 1) * 2 - 1; int z = (i >> 2) * 2 - 1;
+        l.push(x * hx); l.push(y * hy); l.push(z * hz);
+        l.push(x * 9459); l.push(y * 9459); l.push(z * 9459);
+        l.push(0xB9793C); l.push(0);
+    }
+    // No top to it: one looks down into it.
+    string faces = "024426135537014415012213456657";
+    for (int i = 0; i < faces.len(); i += 1) { l.push(faces.at(i) - '0'); }
+    return l;
+}
+List<int> list(int ticks) {
+    List<int> l = new List<int>();
+    l.push(1);
+    // The eye 2.4 m up and 5 m astern of the boat, a long way from the middle of the world, looking a little down.
+    int far = 48000000;
+    numbers(l, far, 38000, -far + 80000, 16777216, 0);
+    numbers(l, 0, 0, 16128000, -4600000, 0);
+    numbers(l, -4600000, -16128000, 1250, 1, 1001);
+    numbers(l, far, 2000, -far, 16777216, 0);
+    numbers(l, 0, 0, 16777216, 0, 0);
+    numbers(l, 0, 16777216, 0xFFFFFF, 0, 0);
+    l.push(0); l.push(0);
+    l.push(3);
+    numbers(l, 12000000, -11724900, 224000, 3000, 1000 + ticks * 300);
+    numbers(l, 16000000, 5046000, 96000, 1400, 21000 + ticks * 500);
+    numbers(l, -5000000, 16014800, 56000, 700, 40000 + ticks * 700);
+    l.push(1);
+    l.push(0); l.push(11000); l.push(8000); l.push(24000); l.push(6000); l.push(600);
+    return l;
+}
+int main() {
+    int wide = 320;
+    int high = 180;
+    KeelFineness f = keel_light();
+    f.samples = 1; f.shadow = 128; f.glow = false; f.lamps = 1; f.sky = 128; f.sky_steps = 24; f.grain = 16; f.leaf = 16; f.cloud = 32; f.sea_rings = 60; f.sea_spokes = 48;
+    KeelScene s = keel_scene(f, 300, 2500000);
+    if (s.wrong() != "") { println(s.wrong()); return 1; }
+    s.weather(keel_fair());
+    s.model(1001, box_(700, 400, 1600), 400);
+    s.size(wide, high);
+    s.picture(wide, high, list(0), list(1), 32768, 5000);
+    List<int> l = s.told();
+    if (args(1, 16, 64).len() > 0) { for (int i = 0; i < l.len(); i += 1) { println(int_to_str(l[i])); } return 0; }
+    KeelExact e = keel_exact(wide, high);
+    e.do_(l);
+    println(e.wrong());
+    for (int y = 0; y < high; y += 1) { for (int x = 0; x < wide; x += 1) { println(int_to_str(e.dot(x, y))); } }
+    return 0;
+}

@@ -1,0 +1,930 @@
+// Draws First Solo through the shared renderer (research/keel-draw): the country round Avalon, the aeroplane, its cockpit and screens, the rings to fly through, and a crash.
+// It is told where everything is, once for each picture, and writes the orders for a card. It knows no rule of the game and gives nothing back to it.
+// Ported from web/draw.js and web/crash.js, which said the same to a browser's own card. The country's shaders are research/keel-draw/lib/land.cap.
+//
+// Places are in 1/16000 m, and ways and turns in 2^-24. World: x south, y up, z west, from the middle of the runway.
+//
+// Where the skin's joints and rivets run, how the skin folds where it is struck, and every look here are INVENTED. Nothing is copied from a real maker's paint or marks.
+
+const int FP_METRE = 16000;
+const int FP_NEAR = 1200;                  // the country's nearest and furthest, thousandths of a metre
+const int FP_FAR = 160000000;
+const int FP_CLOSE_FAR = 160000;
+const int FP_DEEP = 120;                   // metres, along the light, that the near shadow holds
+
+// ---- constants for one thing ----
+const int FP_AT = 64;                      // three rows that place it
+const int FP_SORT = 67;                    // how much nearer it is drawn than it is; how badly it is hurt; how clear it is; or a colour
+const int FP_HOLD = 68;                    // three rows: how what a limb holds has moved
+const int FP_FROM = 71;                    // the limb's shoulder; 1 if it holds anything
+const int FP_TO = 72;                      // its hand; how many dents
+const int FP_DENT = 73;                    // ten dents, where and how deep, and ten ways that each was pushed
+const int FP_PUSH = 83;
+const int FP_ALL = 93;
+const int FP_DENTS = 10;
+
+// What a thing is drawn as.
+const int FP_INSIDE = 0; const int FP_OUTSIDE = 1; const int FP_AFAR = 2; const int FP_WRECK = 3; const int FP_GLASS = 4; const int FP_WRECK_GLASS = 5;
+const int FP_RING = 6; const int FP_DISC = 7; const int FP_MAP = 8; const int FP_PANE = 9; const int FP_HEAD_UP = 10; const int FP_KINDS = 11;
+
+// ---- its shaders ----
+KeelTone fp_metres(KeelShade c) { return c.input(0).times(c.finest(268435)).times(c.number(1000).plus(c.finest(7301))); }      // from 1/16000 m
+KeelTone fp_by_rows(KeelShade c, int first, KeelTone p, int more) {
+    KeelTone here = c.join(p.x(), p.y(), p.z(), c.number(more));
+    return c.join(c.constant(first).dot4(here), c.constant(first + 1).dot4(here), c.constant(first + 2).dot4(here), c.number(0));
+}
+// The way a corner faces: two numbers, each in two bytes.
+KeelTone fp_unfolded(KeelShade c) {
+    KeelTone a = c.input(1);
+    KeelTone e = a.part("xzzz").plus(a.part("ywww").times(c.millionths(7874)));
+    KeelTone y = c.number(1000).minus(e.x().bare()).minus(e.y().bare());
+    KeelTone over = y.turned().at_least(0);
+    KeelTone x = e.x().minus(over.times(e.x().under(0).by(-2000).add(1000)));
+    KeelTone z = e.y().minus(over.times(e.y().under(0).by(-2000).add(1000)));
+    return c.join(x, y, z, c.number(0)).unit();
+}
+// Where it has been struck the skin goes in, most at the middle of the blow, and folds round about it; how deep it goes is told.
+KeelTone fp_fold(KeelTone p) {
+    KeelTone q = p.times(p.from_shade().three(5300, 7100, 6700));
+    KeelTone a = q.x().plus(q.y().by(700).sine().by(2000)).sine();
+    KeelTone b = q.y().plus(q.z().by(800).sine().by(1700)).sine();
+    return a.times(b).by(600).plus(q.z().by(2300).plus(q.x().by(1900)).sine().by(400));
+}
+KeelShade fp_corners() {
+    KeelShade c = keel_corners(FP_ALL, 5);
+    KeelTone own = fp_metres(c);
+    KeelTone p = c.hold(own);
+    KeelTone n = c.hold(fp_unfolded(c));
+    KeelTone from = c.constant(FP_FROM);
+    KeelTone to = c.constant(FP_TO);
+    c.when(to.w());
+    KeelTone bend = fp_fold(own).by(500).add(1000);
+    KeelTone crease = c.join(fp_fold(own.part("zxyy")), fp_fold(own.part("yzxx")), fp_fold(own), c.number(0)).by(380);
+    KeelTone i = c.repeat(FP_DENTS);
+    c.when(i.below(to.w()));
+    KeelTone d = c.constant_at(FP_DENT, FP_DENTS, i.add(100));
+    KeelTone near = c.number(1000).minus(own.minus(d).length().ramp(150, 1250));
+    c.set(p, p.plus(c.constant_at(FP_PUSH, FP_DENTS, i.add(100)).times(d.w()).times(near).times(bend)).plus(crease.times(d.w().at_most(250)).times(near)));
+    c.close();
+    c.close();
+    c.close();
+    // An arm or a leg goes with what is held: all the way at the hand, and not at all at the shoulder.
+    c.when(from.w());
+    KeelTone l = to.minus(from);
+    KeelTone k = p.minus(from).dot(l).over(l.dot(l)).ramp(360, 920);
+    c.set(p, p.mixed(fp_by_rows(c, FP_HOLD, p, 1000), k));
+    c.set(n, n.mixed(fp_by_rows(c, FP_HOLD, n, 0), k).unit());
+    c.close();
+    KeelTone at = fp_by_rows(c, FP_AT, p, 1000);
+    c.carry(0, at);
+    c.carry(1, fp_by_rows(c, FP_AT, n, 0));
+    c.carry(2, c.input(2).raised(2200));
+    c.carry(3, own.by(1000000));                                                // in thousandths of a metre, as the drawings of it are
+    c.carry(4, c.input(2).w().by(255000).add(500).floor());
+    // Lines and glass that lie on a face are drawn as if a little nearer, by a share of how far off they are.
+    KeelTone s = dr_seen_from(c, at);
+    KeelTone nearer = dr_seen_from(c, at.times(c.number(1000).minus(c.constant(FP_SORT).x())));
+    c.place(c.join(s.x(), s.y(), nearer.z().over(nearer.w()).times(s.w()), s.w()));
+    return c;
+}
+KeelTone fp_is(KeelTone stuff, int which) { return stuff.add(-which * 1000).bare().under(500); }
+KeelTone fp_lumps(KeelTone x, KeelTone y) { return dr_rough2(x.from_shade(), dr_flat(x, y)); }
+// Things: paint, metal, cloth and glass, lit by the sun, the sky and the ground.
+KeelShade fp_skin(int kind) {
+    bool inside = kind == FP_INSIDE;
+    bool afar = kind == FP_AFAR;
+    bool wreck = kind == FP_WRECK || kind == FP_WRECK_GLASS;
+    bool clear = kind == FP_GLASS || kind == FP_WRECK_GLASS;
+    KeelShade s = keel_pixels(5, FP_ALL, dr_seeing(DR_SEE_CLOSE + 1));
+    KeelTone one = s.number(1000);
+    KeelTone zero = s.number(0);
+    KeelTone p = s.input(0);
+    KeelTone far = p.length();
+    KeelTone e = p.over(far).turned();
+    KeelTone own = s.input(3);
+    KeelTone m = s.mark(4);
+    KeelTone sun = s.constant(DR_SUN);
+    KeelTone sunlight = s.constant(DR_LIGHT);
+    KeelTone n0 = s.input(1).unit();
+    KeelTone back = n0.dot(e).under(0);
+    KeelTone n = s.hold(n0.times(back.by(-2000).add(1000)));
+    KeelTone hurt = s.constant(FP_SORT).y();
+    if (wreck) {
+        KeelTone f = p.across().cross(p.down()).unit();
+        s.set(n, n.mixed(f.times(f.dot(e).under(0).by(-2000).add(1000)), hurt.by(2500).at_most(800)).unit());
+    }
+    KeelTone c = s.hold(s.input(2));
+    KeelTone f0 = s.hold(s.number(40));
+    KeelTone rough = s.hold(s.number(550));
+    KeelTone painted = m.above(39500).times(m.under(42500));
+    s.when(fp_is(m, 6).plus(fp_is(m, 44)));
+    s.set(rough, s.number(340));
+    s.set(f0, c.by(800).add(100));
+    s.set(c, c.by(150));
+    s.close();
+    s.set(rough, rough.mixed(s.number(950), fp_is(m, 17)).mixed(s.number(60), fp_is(m, 8)).mixed(s.number(200), painted));
+    s.set(f0, f0.mixed(s.number(45), painted));
+    if (inside) {
+        KeelTone w = dr_flat(own.x().plus(own.z().by(600)), own.y().plus(own.z().by(300)));
+        KeelTone fine = w.spread();
+        s.when(m.add(-8000).bare().above(500));
+        KeelTone g = fp_lumps(own.x().by(900).plus(own.z().by(700)), own.y().by(900).plus(own.z().by(700))).x().plus(fp_lumps(own.z().by(2300), own.y().by(2300)).x());
+        s.set(c, c.times(g.by(100).add(900)));
+        KeelTone weave = w.x().by(2100).sine().times(w.y().by(2100).sine()).times(one.minus(fine.x().most(fine.y()).ramp(250, 900))).by(160).plus(fp_lumps(w.x().by(50), w.y().by(50)).x().by(80)).add(840);
+        s.set(c, c.mixed(c.times(weave), fp_is(m, 17)));
+        s.set(n, n.plus(s.join(fp_lumps(own.x().by(800), own.y().by(800)).x(), fp_lumps(own.y().by(800), own.z().by(800)).y(), fp_lumps(own.z().by(800), own.x().by(800)).z(), zero).add(-500).by(50)).unit());
+        s.close();
+    }
+    // Outside: joints between the skin's sheets and rows of rivets, no finer than the picture can show.
+    if (!inside && !afar && !clear) {
+        KeelTone aside = own.z().bare();
+        KeelTone sheet = s.three(620000, 430000, 0);
+        KeelTone w = dr_flat(own.x(), own.y()).mixed(dr_flat(own.z(), own.x()), aside.above(700000)).times(s.three_millionths(1613, 2326, 0));
+        KeelTone wide = w.spread().times(sheet).at_least(2000);
+        s.when(painted);
+        KeelTone slant = own.x().minus(own.y().by(550));
+        KeelTone bands = slant.above(6700000).times(slant.under(7150000)).plus(slant.above(7260000).times(slant.under(7340000)));
+        KeelTone trim = own.x().under(799000).plus(own.y().above(2600000).times(own.x().above(9000000))).plus(aside.above(3700000)).plus(aside.under(700000).times(bands)).above(500);
+        s.set(c, s.three(550, 570, 580).mixed(s.three(600, 85, 12), trim));
+        s.set(c, c.mixed(s.three(18, 22, 26), own.x().above(860000).times(own.x().under(3250000)).times(own.y().above(1700000)).times(aside.under(215000))));
+        KeelTone d = w.fraction().add(-500).bare().times(sheet);
+        KeelTone line = one.minus(s.three(310000, 215000, 0).minus(d).ramp_to(s.number(1500), wide.add(1500))).times(s.number(5000).over(wide).at_most(1000));
+        s.set(c, c.times(one.minus(line.x().most(line.y().by(700)).by(420))).times(w.floor().times(s.three(1000, 1000, 0)).dice().x().by(80).add(950)));
+        s.set(rough, s.number(360));
+        s.close();
+    }
+    // In a wreck: dark inside where it is torn open, and earth rubbed into what has been pushed in.
+    if (wreck && !clear) {
+        s.when(back);
+        s.set(c, s.three(30, 33, 30).times(fp_lumps(own.x().by(20), own.y().by(20)).x().by(800).add(600)));
+        s.set(f0, s.number(30));
+        s.set(rough, s.number(800));
+        s.otherwise();
+        KeelTone g = fp_lumps(own.x().by(6).add(3000), own.z().by(6).add(3000)).x().by(600).plus(fp_lumps(own.x().by(21), own.y().by(21)).x().by(400));
+        KeelTone low = g.plus(one.minus(own.y().ramp(1000000, 1500000)).by(250)).minus(own.y().ramp(1500000, 1900000).by(180));
+        KeelTone d = low.ramp_to(s.number(620).minus(hurt.by(550)), s.number(800).minus(hurt.by(300)));
+        s.set(c, c.mixed(s.three(120, 85, 50), d.by(600).times(hurt.above(20))));
+        s.set(rough, rough.mixed(s.number(800), d));
+        s.close();
+    }
+    KeelTone nl = n.dot(sun).at_least(0);
+    KeelTone nv = n.dot(e).at_least(20);
+    KeelTone dark = s.hold(zero);
+    if (afar) { s.set(dark, dr_clouded(p.plus(s.constant(DR_EYE)).part("xzzz").times(s.three(1000, 1000, 0)))); }
+    else {
+        KeelTone off = s.number(12);
+        int soft = 20;
+        if (!inside) { off = one.minus(nl).by(90).add(30); soft = 160; }
+        s.when(nl.above(0));
+        s.set(dark, dr_past(p.plus(n.times(off)), 1000).times(nl.ramp(0, soft)));
+        s.close();
+    }
+    KeelTone open = one;
+    if (inside) { open = one.minus(s.number(2100000).minus(own.y()).times(s.millionths(1)).by(1111).held().root().by(580)); }
+    KeelTone h = sun.plus(e).unit();
+    KeelTone fresh = f0.plus(one.minus(f0).times(one.minus(h.dot(e).at_least(0)).raised(5000)));
+    KeelTone a = rough.times(rough).at_least(3);
+    KeelTone k = rough.add(1000).times(rough.add(1000)).by(125);
+    KeelTone vis = s.number(250).over(nv.times(one.minus(k)).plus(k).times(nl.at_least(1).times(one.minus(k)).plus(k)));
+    KeelTone nh = n.dot(h).at_least(0);
+    KeelTone d1 = nh.times(nh).times(a.times(a).add(-1000)).add(1000);
+    KeelTone glint = fresh.times(a.times(a).over(d1.times(d1).by(3142)).times(vis).times(nl).at_most(40000));
+    KeelTone r = n.times(n.dot(e).by(2000)).minus(e);
+    KeelTone fe = f0.plus(one.minus(rough).most(f0).minus(f0).times(one.minus(nv).raised(5000)));
+    KeelTone ground = s.three(130, 115, 85).times(sunlight.times(sun.y()).by(900).add(300));
+    KeelTone turn = rough.by(300).add(30);
+    KeelTone mirror = ground.mixed(dr_sky_seen(s.join(r.x(), r.y().bare(), r.z(), zero), rough.by(6000)), r.y().ramp_to(turn.turned(), turn)).times(open.times(open));
+    KeelTone fill = dr_sky_light(n).times(open);
+    if (inside) { fill = fill.dot(s.three(300, 500, 200)).times(s.three(1050, 1000, 930)).mixed(fill, s.number(350)).by(1350); }
+    if (clear) {
+        KeelTone much = s.constant(FP_SORT).z().plus(fe.x()).at_least(1).at_most(600);
+        KeelTone o = mirror.times(fe).plus(sunlight.times(glint).times(dark)).plus(s.three(20, 25, 25)).over(much);
+        s.colour(s.join(o.x(), o.y(), o.z(), much));
+        return s;
+    }
+    KeelTone o = c.times(sunlight.times(nl).times(dark).plus(fill)).plus(mirror.times(fe)).plus(sunlight.times(glint).times(dark));
+    if (afar) { o = dr_hazed(o, e.turned(), far); }
+    s.colour(s.join(o.x(), o.y(), o.z(), one));
+    return s;
+}
+KeelShade fp_dark() { KeelShade s = keel_pixels(5, FP_ALL, new List<KeelSeen>()); s.colour(s.number(0)); return s; }
+// The rings to fly through, which give their own light.
+KeelShade fp_ring_pixels() {
+    KeelShade s = keel_pixels(5, FP_ALL, new List<KeelSeen>());
+    KeelTone p = s.input(0);
+    KeelTone c = s.constant(FP_SORT).times(s.input(1).unit().dot(p.unit()).bare().by(450).add(550)).by(2600);
+    s.colour(s.join(c.y(), c.z(), c.w(), s.constant(FP_FROM).x().times(p.length().times(s.millionths(-71)).exp())));
+    return s;
+}
+// The propeller, turning: a disc, with the blades in it as a shade that goes round.
+KeelShade fp_disc_pixels() {
+    KeelShade s = keel_pixels(5, FP_ALL, new List<KeelSeen>());
+    KeelTone own = s.input(3).times(s.millionths(1000));
+    KeelTone r = own.times(s.three(0, 1000, 1000)).length();
+    s.drop(r.above(1210).plus(r.under(160)));
+    KeelTone a = own.y().angle(own.z()).by(5000).plus(s.constant(DR_AIR).x().by(23000)).sine().by(225).add(775);
+    KeelTone c = s.number(100).mixed(s.three(550, 480, 200), r.ramp(1120, 1140));
+    s.colour(s.join(c.x(), c.y(), c.z(), s.constant(FP_SORT).z().times(a).times(s.number(1000).minus(r.ramp(1170, 1210)))));
+    return s;
+}
+// Flat shapes that give their own light: the screens and the figures on the head-up glass. Rows: three corners on the plane, and a colour, 0 to 255. FP_SORT: nearer, how bright, how solid.
+KeelShade fp_pane_corners(bool map) {
+    KeelShade c = keel_corners(FP_ALL, 1);
+    KeelTone k = c.input(0).x();
+    KeelTone xy = c.input(4).part("xyyy").mixed(c.input(4).part("zwww"), k.above(500)).mixed(c.input(5).part("xyyy"), k.above(1500)).times(c.three(1000, 1000, 0));
+    KeelTone at = fp_by_rows(c, FP_AT, xy, 1000);
+    KeelTone hue = c.input(6).times(c.millionths(3922)).raised(2200).times(c.constant(FP_SORT).y());
+    if (map) { c.carry(0, xy); } else { c.carry(0, c.join(hue.x(), hue.y(), hue.z(), c.constant(FP_SORT).z())); }
+    KeelTone s = dr_seen_from(c, at);
+    KeelTone nearer = dr_seen_from(c, at.times(c.number(1000).minus(c.constant(FP_SORT).x())));
+    c.place(c.join(s.x(), s.y(), nearer.z().over(nearer.w()).times(s.w()), s.w()));
+    return c;
+}
+KeelShade fp_pane_pixels() { KeelShade s = keel_pixels(1, FP_ALL, new List<KeelSeen>()); s.colour(s.mark(0)); return s; }
+// The moving map: the country from above, with north, which is less of x, to the top. FP_HOLD: where the middle is, and metres to one of the screen's own dots.
+KeelShade fp_map_pixels() {
+    KeelShade s = keel_pixels(1, FP_ALL, dr_land_seen(DR_SEE_WATER + 1));
+    KeelTone v = s.input(0);
+    s.drop(v.y().under(170000));
+    KeelTone here = s.constant(FP_HOLD);
+    KeelTone p = here.plus(dr_flat(s.number(1100000).minus(v.y()), s.number(760000).minus(v.x())).times(here.z())).times(s.three(1000, 1000, 0));
+    KeelTone box = s.constant(DR_FAR_BOX);
+    KeelTone f = p.minus(box).times(box.part("zwzw"));
+    KeelTone c = s.see(DR_SEE_FAR, f);
+    KeelTone wet = s.see(DR_SEE_WATER, f).x();
+    KeelTone o = c.times(c).dot(s.three(400, 500, 100)).times(s.three(620, 820, 550)).mixed(s.three(12, 45, 100), wet);
+    KeelTone e = f.add(-500).bare();
+    o = o.mixed(s.three(12, 16, 14), e.x().most(e.y()).above(500)).times(s.constant(FP_SORT).y());
+    s.colour(s.join(o.x(), o.y(), o.z(), s.number(1000)));
+    return s;
+}
+// A sheet of a light building, broken: its corners from the eye, and where each was on the building, which its colour and its way hold in thousandths (x and z, y).
+KeelShade fp_sheet_corners() {
+    KeelShade c = keel_corners(FP_ALL, 4);
+    KeelTone at = fp_metres(c);
+    KeelTone a = c.input(1).by(127000);
+    KeelTone b = c.input(2).by(255000);
+    c.carry(0, at);
+    c.carry(1, c.join(a.x().by(128000).plus(a.y()), b.x().by(256000).plus(b.y()).add(-4000000), a.z().by(128000).plus(a.w()), c.number(0)).times(c.millionths(10000)));
+    c.carry(2, c.constant(FP_AT));
+    c.carry(3, c.constant(FP_SORT));
+    c.place(dr_seen_from(c, at));
+    return c;
+}
+// Dust, spray, leaves and the earth thrown up: each puff is drawn from where and how it began and how old it is, so it can be run at any speed.
+// Rows: where from the eye, and how old (ms); how it went, thousandths of a metre a second, and how large (thousandths); its kind (0 earth, 1 grey, 2 spray, 3 leaves), its number in thousandths,
+// and which bit of it, 0 for the cloud itself.
+KeelShade fp_dust_corners() {
+    KeelShade c = keel_corners_seeing(FP_ALL, 4, fp_flat_one());
+    KeelTone zero = c.number(0);
+    KeelTone one = c.number(1000);
+    KeelTone corner = c.input(0);
+    KeelTone age = c.input(4).w().times(c.millionths(1000));
+    KeelTone kind = c.input(6).x();
+    KeelTone id = c.input(6).y().times(c.millionths(1000));
+    KeelTone bit = c.input(6).z();
+    KeelTone go = c.input(5).times(c.millionths(1000));
+    KeelTone size = go.w();
+    KeelTone spray = kind.above(1500).times(kind.under(2500));
+    KeelTone leaf = kind.above(2500);
+    KeelTone p = c.hold(dr_sixteenths(c.input(4)));
+    KeelTone r = c.hold(zero);
+    KeelTone k = c.hold(zero);
+    c.when(bit.above(500));
+    KeelTone h = c.join(c.input(6).y(), bit, one, zero).dice();
+    KeelTone v = go.times(h.x().by(500).add(250)).plus(c.join(h.x().add(-500), h.y().by(600).add(250), h.z().add(-500), zero).times(size.by(2600).add(2000)));
+    KeelTone t = age.least(v.y().plus(v.y().times(v.y()).add(6000).root()).times(c.millionths(102041)));
+    KeelTone drift = v.times(one.minus(age.by(-2400).exp())).times(c.millionths(416667)).minus(c.three(0, 900, 0).times(age)).plus(c.join(age.by(5000).plus(id).sine(), zero, age.by(4000).plus(id).cosine(), zero).by(300));
+    KeelTone thrown = v.times(t).minus(c.three(0, 4900, 0).times(t).times(t));
+    c.set(p, p.plus(thrown.mixed(drift, leaf)));
+    c.set(r, h.z().times(h.z()).by(55).add(20).times(spray.by(200).add(1000)).mixed(h.y().by(60).add(70), leaf));
+    c.set(k, one.minus(age.ramp(3000, 6000)).times(one.minus(spray.times(t.below(age)))));
+    c.otherwise();
+    KeelTone d = one.minus(age.by(-2000).exp());
+    c.set(p, p.plus(go.times(d).by(160).times(c.three(1000, 1000, 1000))));
+    c.when(spray);
+    c.set(p, p.plus(c.three(0, 1000, 0).times(size).times(age.by(3400).minus(age.times(age).by(3600)))));
+    c.set(r, size.times(d.by(750).add(350)));
+    c.set(k, one.minus(age.ramp(500, 1500)));
+    c.otherwise();
+    c.set(r, size.times(d.by(1500).add(350)).add(200));
+    c.set(p, p.plus(c.join(c.number(1100), size.by(350).add(500), c.number(700), zero).times(age).by(550)).plus(c.three(0, 350, 0).times(r)));
+    KeelTone thin = one.mixed(c.number(350), leaf).mixed(c.number(450), kind.above(500).times(kind.under(1500)));
+    c.set(k, one.minus(age.over(size.by(1500).add(2000)).held()).raised(1600).times(age.ramp(0, 60)).times(thin));
+    c.close();
+    c.close();
+    KeelTone turn = id.by(2400).plus(age.times(id.fraction().add(-500)).by(800));
+    KeelTone sine = turn.sine();
+    KeelTone cosine = turn.cosine();
+    KeelTone at = p.plus(c.constant(DR_RIGHT).times(corner.x().times(cosine).minus(corner.y().times(sine))).plus(c.constant(DR_UP).times(corner.x().times(sine).plus(corner.y().times(cosine)))).times(r)).times(c.three(1000, 1000, 1000));
+    KeelTone eye = c.constant(DR_EYE);
+    c.carry(0, at);
+    c.carry(1, c.join(corner.x(), corner.y(), zero, zero));
+    c.carry(2, c.join(kind, id, bit, k));
+    c.carry(3, c.join(dr_high(c, 0, p.plus(eye).part("xzzz").times(c.three(1000, 1000, 0))).minus(eye.y()), zero, zero, zero));
+    c.when(k.above(3));
+    c.place(dr_seen_from(c, at));
+    c.otherwise();
+    c.place(c.four(2000, 2000, 2000, 1000));
+    c.close();
+    return c;
+}
+List<KeelSeen> fp_flat_one() { List<KeelSeen> l = new List<KeelSeen>(); l.push(KeelSeen.Flat); return l; }
+KeelShade fp_dust_pixels() {
+    KeelShade s = keel_pixels(4, FP_ALL, dr_seeing(DR_SEE_SOFT + 1));
+    KeelTone one = s.number(1000);
+    KeelTone u = s.input(1);
+    KeelTone p = s.input(0);
+    KeelTone sort = s.mark(2);
+    KeelTone kind = sort.x();
+    KeelTone id = sort.y();
+    KeelTone r = u.length();
+    s.drop(r.above(1000));
+    KeelTone spray = kind.above(1500).times(kind.under(2500));
+    KeelTone c = s.three(330, 245, 160).mixed(s.three(340, 360, 390), kind.above(500)).mixed(s.three(800, 860, 880), spray).mixed(s.three(120, 150, 60), kind.above(2500));
+    KeelTone bit = sort.z().above(500);
+    KeelTone rag = dr_flat(u.x().by(2000).floor(), u.y().by(2000).floor()).plus(id.by(1000).floor()).dice().x();
+    KeelTone crumb = sort.w().times(one.minus(r.plus(rag.by(350)).ramp(700, 1000)));
+    KeelTone n = dr_rough2(s, u.by(2200).plus(id.by(7000))).x().by(600).plus(dr_rough2(s, u.by(5100).plus(id.by(3000))).x().by(400));
+    KeelTone foot = s.mark(3).x();
+    KeelTone cloud = sort.w().times(one.minus(n.add(-500).by(800).plus(r).ramp(100, 950))).times(one.minus(r.ramp(800, 1000))).times(spray.by(60).add(240)).times(n.by(1200).add(400)).times(p.y().minus(foot).ramp(-50, 1400));
+    KeelTone a = cloud.mixed(crumb, bit).held();
+    c = c.times(n.by(500).add(720).mixed(s.number(450).mixed(one, kind.above(1500)), bit));
+    KeelTone lit = s.constant(DR_LIGHT).times(u.y().by(250).add(420)).times(dr_clouded(p.plus(s.constant(DR_EYE)).part("xzzz").times(s.three(1000, 1000, 0)))).plus(dr_sky_light(s.three(0, 1000, 0)).by(900));
+    KeelTone far = p.length();
+    KeelTone o = dr_hazed(c.times(lit), p.over(far), far);
+    s.colour(s.join(o.x(), o.y(), o.z(), a));
+    return s;
+}
+
+// ---- what is kept ----
+struct FpPrograms {
+    List<KeelProgram> skins; KeelProgram dark; KeelProgram ring; KeelProgram disc; KeelProgram pane; KeelProgram map; KeelProgram sheet; KeelProgram dust; KeelProgram dome;
+    KeelProgram land; KeelProgram tuft; KeelProgram house; KeelProgram far_tree; KeelProgram gum; KeelProgram lean; KeelProgram flat; KeelProgram facing; KeelProgram even;
+}
+struct FpShapes { KeelShape net; KeelShape tuft; KeelShape house; KeelShape corner; KeelShape square; List<KeelShape> gums; }
+// Trees or buildings by squares of ground: the middle of each, in metres, its first, and how many. Four numbers each.
+export opaque struct FlightPicture {
+    bool light;
+    KeelOrders orders; KeelUsed used;
+    KeelWeather weather; DrBakes bakes; DrHeaven heaven; KeelPicture dark; int shade;
+    List<FpPrograms> programs; List<DrFinish> finish; List<DrCanvas> canvas;
+    FpShapes own; List<KeelShape> shapes;
+    List<int> grid;                                      // the heights: first's place (2) and how far apart, metres; across, up
+    List<int> boxes;                                     // twelve: the country, further out, the airfield; each its first and last corner
+    List<int> tiled;                                     // first tile (2), across, up, seats, metres to a side
+    KeelPicture heights; KeelPicture lean; KeelPicture where; KeelPicture tiles; KeelPicture spray; KeelPicture gum_look; KeelPicture gum_facing;
+    List<KeelPicture> photos;                            // the country, further out, water, airfield, runway
+    KeelPicture tree_seats; KeelPicture tree_feet;
+    List<int> trees; List<int> woods; List<int> streets; List<KeelRows> houses;
+    int drawn;
+    string fault;
+
+    string wrong() { return self.fault; }
+    int triangles() { return self.drawn; }
+    void begin() { self.orders = keel_orders_after(self.used); }
+    List<int> told() { return self.orders.told(); }
+    // Which picture the page is to bring what to: 0 the heights, 1 trees' seats, 2 the ground under each, 3 the close photographs, 4 and on the five others.
+    int picture_of(int which) {
+        if (which == 0) { return self.heights.number(); }
+        if (which == 1) { return self.tree_seats.number(); }
+        if (which == 2) { return self.tree_feet.number(); }
+        if (which == 3) { return self.tiles.number(); }
+        return self.photos[which - 4].number();
+    }
+    // Another photograph is to take the place of one of the five: how wide and high it is, in dots.
+    void photograph(int which, int wide, int high) {
+        self.orders.forget_picture(self.photos[which]);
+        self.photos[which] = fp_photo(self.orders, which, wide, high);
+    }
+    // One of the shapes that the page holds packed, in 1/16000 m. Gives its number.
+    int shape(int block, int corners, int indices) { self.shapes.push(self.orders.packed(block, corners, indices)); return self.shapes.len() - 1; }
+    // When the heights have come.
+    void settled() { fp_settle(self); }
+    void woodland(List<int> trees, List<int> squares) { self.trees = trees; self.woods = squares; }
+    void town(List<int> houses, List<int> squares) { fp_town(self, houses, squares); }
+    // For each square of close photographs: which seat has it, from 1, and how much it shows, 0 to 255.
+    void seated(List<int> l) { fp_seated(self, l); }
+    void size(int wide, int high) {
+        if (self.canvas.len() > 0) {
+            DrCanvas c = self.canvas[0];
+            if (c.wide == wide && c.high == high) { return; }
+            dr_canvas_gone(self.orders, c);
+            self.canvas.remove_at(0);
+        }
+        self.canvas.push(dr_canvas_of(self.orders, wide, high));
+    }
+    void picture(int wide, int high, List<int> l) { fp_picture(self, wide, high, l); }
+}
+KeelPicture fp_photo(KeelOrders o, int which, int wide, int high) {
+    int side = wide;
+    if (high > side) { side = high; }
+    int levels = dr_levels(side);
+    if (which == 4 && levels > 4) { levels = 4; }                               // the runway's four strips lie one above another, and are not to run together
+    return o.picture(KeelForm.Colours, wide, high, levels, 0, 3);
+}
+// set: heights' first place (2), how far apart, across, up; the boxes (12); tiles' first (2), across, up, how many are held, metres a side, dots a side; how many trees.
+export FlightPicture flight_picture(bool light, List<int> set) {
+    KeelOrders o = keel_orders();
+    int grain = 512; int sky = 1024; int shade = 2048; int half = 56;
+    if (light) { grain = 256; sky = 512; shade = 1024; half = 40; }
+    List<int> grid = new List<int>(); List<int> boxes = new List<int>(); List<int> tiled = new List<int>();
+    for (int i = 0; i < 5; i += 1) { grid.push(set[i]); }
+    for (int i = 0; i < 12; i += 1) { boxes.push(set[5 + i]); }
+    for (int i = 0; i < 6; i += 1) { tiled.push(set[17 + i]); }
+    List<KeelShape> gums = new List<KeelShape>();
+    fp_gum(o, gums, 11); fp_gum(o, gums, 29); fp_gum(o, gums, 47); fp_gum(o, gums, 83);
+    int most = grid[3];
+    if (grid[4] > most) { most = grid[4]; }
+    List<KeelPicture> photos = new List<KeelPicture>();
+    for (int i = 0; i < 5; i += 1) { photos.push(o.picture(KeelForm.Colours, 1, 1, 1, 0, 1)); }
+    FlightPicture s = new FlightPicture{light: light, orders: o, used: o.so_far(), weather: fp_weather(), bakes: dr_bakes(o, grain, 32, 64), heaven: dr_heaven(o, sky), dark: o.shadow(shade), shade: shade,
+        programs: new List<FpPrograms>(), finish: new List<DrFinish>(), canvas: new List<DrCanvas>(),
+        own: new FpShapes{net: o.shape(dr_net_corners(half), dr_net_joins(half)), tuft: o.shape(dr_tuft_corners(), dr_tuft_joins()), house: o.shape(dr_house_corners(), dr_house_joins()), corner: o.shape(fp_flat(3), fp_joined(3)), square: o.shape(fp_flat(4), fp_joined(4)), gums: gums},
+        shapes: new List<KeelShape>(), grid: grid, boxes: boxes, tiled: tiled,
+        heights: o.picture(KeelForm.Heights, grid[3], grid[4], 1, 0, 0), lean: o.picture(KeelForm.Colours, grid[3], grid[4], dr_levels(most), 0, 1), where: o.picture(KeelForm.Colours, tiled[2], tiled[3], 1, 0, 0),
+        tiles: o.sheets(KeelForm.Colours, set[23], tiled[4], dr_levels(set[23]), 0, 3), spray: o.picture(KeelForm.Colours, 512, 512, 10, 0, 1),
+        gum_look: o.picture(KeelForm.Colours, 1024, 512, 11, 0, 1), gum_facing: o.picture(KeelForm.Colours, 1024, 512, 11, 0, 1), photos: photos,
+        tree_seats: o.picture(KeelForm.Colours, 256, set[24] / 256 + 1, 1, 0, 0), tree_feet: o.picture(KeelForm.Heights, 256, set[24] / 256 + 1, 1, 0, 0),
+        trees: new List<int>(), woods: new List<int>(), streets: new List<int>(), houses: new List<KeelRows>(), drawn: 0, fault: ""};
+    fp_programs(s);
+    dr_paint(o, s.heaven, s.bakes.puffs, s.weather, 88, 0);
+    return s;
+}
+// A clear afternoon, with broken cloud.
+KeelWeather fp_weather() {
+    KeelWeather w = keel_fair();
+    w.sun_x = -420; w.sun_y = 600; w.sun_z = 680;
+    w.red = 3050; w.green = 2720; w.blue = 2250;
+    w.cover = 300; w.storm = 40; w.dust = 300;
+    w.ground_red = 170; w.ground_green = 145; w.ground_blue = 100;
+    w.exposure = 1000; w.glow = 50; w.contrast = 1140;
+    return w;
+}
+void fp_gum(KeelOrders o, List<KeelShape> l, int seed) { DrGum g = dr_gum(seed); l.push(o.shape(g.corners, g.joins)); }
+List<int> fp_flat(int n) {
+    List<int> l = new List<int>();
+    for (int i = 0; i < n; i += 1) {
+        if (n == 3) { l.push(i); l.push(0); } else { l.push((i % 2) * 2 - 1); l.push(i / 2 * 2 - 1); }
+        for (int j = 0; j < 3; j += 1) { l.push(0); }
+    }
+    return l;
+}
+List<int> fp_joined(int n) {
+    List<int> l = new List<int>();
+    for (int i = 0; i < n - 2; i += 1) { l.push(i); l.push(i + 1); l.push(i + 2); }
+    return l;
+}
+KeelShade fp_edges() { KeelShade c = keel_corners(0, 1); dr_corner_to_corner(c); return c; }
+// Nothing for a shader with a fault, and the first such fault is kept to be told.
+KeelProgram? fp_program(string name, FlightPicture s, KeelShade c, KeelShade p) {
+    if (let g = s.orders.program(c, p)) { return g; }
+    if (s.fault == "") { s.fault = name + ": " + c.wrong() + p.wrong(); }
+    return none;
+}
+void fp_programs(FlightPicture s) {
+    List<KeelProgram> skins = new List<KeelProgram>();
+    for (int i = 0; i <= FP_WRECK_GLASS; i += 1) { if (let g = fp_program("g", s, fp_corners(), fp_skin(i))) { skins.push(g); } }
+    if (let dark = fp_program("dark", s, fp_corners(), fp_dark())) { if (let ring = fp_program("ring", s, fp_corners(), fp_ring_pixels())) { if (let disc = fp_program("disc", s, fp_corners(), fp_disc_pixels())) {
+    if (let pane = fp_program("pane", s, fp_pane_corners(false), fp_pane_pixels())) { if (let map = fp_program("map", s, fp_pane_corners(true), fp_map_pixels())) { if (let sheet = fp_program("sheet", s, fp_sheet_corners(), dr_house_pixels())) {
+    if (let dust = fp_program("dust", s, fp_dust_corners(), fp_dust_pixels())) { if (let dome = fp_program("dome", s, dr_dome_corners(), dr_dome_pixels())) { if (let land = fp_program("land", s, dr_land_corners(), dr_land_pixels(1523000, 22500))) {
+    if (let tuft = fp_program("tuft", s, dr_tuft_corner_shade(), dr_tuft_pixels())) { if (let house = fp_program("house", s, dr_house_corner_shade(), dr_house_pixels())) { if (let far_tree = fp_program("far_tree", s, dr_far_tree_corners(), dr_far_tree_pixels())) {
+    if (let gum = fp_program("gum", s, dr_gum_corners(), dr_gum_pixels())) { if (let flat = fp_program("flat", s, dr_gum_flat_corners(), dr_gum_flat_pixels(false))) { if (let facing = fp_program("facing", s, dr_gum_flat_corners(), dr_gum_flat_pixels(true))) {
+    if (let even = fp_program("even", s, fp_edges(), dr_even_pixels())) {
+        if (skins.len() == FP_WRECK_GLASS + 1) {
+            s.programs.push(new FpPrograms{skins: skins, dark: dark, ring: ring, disc: disc, pane: pane, map: map, sheet: sheet, dust: dust, dome: dome, land: land, tuft: tuft, house: house, far_tree: far_tree, gum: gum, lean: even, flat: flat, facing: facing, even: even});
+        }
+    } } } } } } } } } } } } } } } }
+    int slices = 3;
+    if (s.light) { slices = 0; }
+    if (let f = dr_finish_of(s.orders, slices, 6, true)) { s.finish.push(f); }
+}
+// What the card can work out for itself once the heights are there: which way the ground leans, the sprays of leaves, and the pictures that far trees are.
+void fp_settle(FlightPicture s) {
+    if (s.programs.len() == 0) { return; }
+    KeelOrders o = s.orders;
+    FpPrograms p = s.programs[0];
+    o.look(0, s.heights);
+    o.constant(1, s.grid[3] * DR_ONE, DR_ONE / (2 * s.grid[2]), s.grid[4] * DR_ONE, 0);
+    dr_bake(o, dr_lean_pixels(), s.lean, 0, 1, 256);
+    o.smaller(s.lean);
+    dr_bake(o, dr_spray_pixels(), s.spray, 0, 1, 64);
+    o.smaller(s.spray);
+    o.look(0, s.bakes.dice); o.look(DR_SEE_SKY, s.heaven.map); o.look(DR_SEE_SOFT, s.heaven.soft); o.look(DR_SEE_LOOK, s.bakes.look); o.look(DR_SEE_FEEL, s.bakes.feel); o.look(DR_SEE_CLOSE, s.dark); o.look(DR_SEE_CLOSE + 1, s.spray);
+    KeelPicture depth = o.depth(1024, 512);
+    for (int k = 0; k < 2; k += 1) {
+        KeelPicture onto = s.gum_look;
+        KeelProgram q = p.flat;
+        if (k == 1) { onto = s.gum_facing; q = p.facing; }
+        o.to_scene(onto, depth, 1, 0, 0, 1024, 512, true);
+        if (k == 0) { o.constant(0, exactly(200), exactly(220), exactly(130), 0); } else { o.constant(0, DR_ONE / 2, DR_ONE / 2, DR_ONE, DR_ONE); }
+        o.fill_with(p.even, KeelLay.Finish);
+        o.constant(DR_SCALE, DR_ONE / DR_GUM, 0, 0, 0);
+        for (int i = 0; i < 4; i += 1) {
+            for (int top = 0; top < 2; top += 1) {
+                o.constant(0, 2 * DR_ONE, 0, 0, 0);
+                if (top == 0) { o.constant(1, 0, 2 * DR_ONE, 0, -DR_ONE); o.constant(2, 0, 0, -DR_ONE / 2, 0); } else { o.constant(1, 0, 0, -2 * DR_ONE, 0); o.constant(2, 0, -DR_ONE / 2, 0, 0); }
+                o.to_scene(onto, depth, 1, i * 256, top * 256, 256, 256, false);
+                o.draw_piece(q, s.own.gums[i], 0, s.own.gums[i].triangles() * 3, KeelLay.Solid, false);
+            }
+        }
+        o.settle();
+        o.smaller(onto);
+    }
+    o.forget_picture(depth);
+}
+// houses: nine numbers each: place (half metres), half its length and width (1/20 m), turn (1/100 of a degree), how tall (1/10 m), colour (red, green << 8), colour (blue, 1 for a house << 8),
+// and the ground under it in 1/100 m.
+void fp_town(FlightPicture s, List<int> l, List<int> squares) {
+    s.streets = squares;
+    List<int> rows = new List<int>();
+    for (int i = 0; i + 8 < l.len(); i += 9) {
+        int turn = l[i + 4] * (DR_HALF_TURN / 18000);
+        rows.push(l[i] * (FP_METRE / 2)); rows.push(l[i + 8] * (FP_METRE / 100)); rows.push(l[i + 1] * (FP_METRE / 2)); rows.push(l[i + 5] * 100);
+        rows.push(l[i + 2] * 50); rows.push(l[i + 3] * 50); rows.push(dr_cosine(turn) >> 12); rows.push(dr_sine(turn) >> 12);
+        rows.push(l[i + 6] & 255); rows.push((l[i + 6] >> 8) & 255); rows.push(l[i + 7] & 255); rows.push((l[i + 7] >> 8) & 255);
+        rows.push(i / 9); rows.push(0); rows.push(0); rows.push(0);
+    }
+    if (rows.len() > 0) { s.houses.push(s.orders.rows(rows)); }
+}
+void fp_seated(FlightPicture s, List<int> l) {
+    if (l.len() != s.tiled[2] * s.tiled[3] * 2) { return; }
+    List<int> dots = new List<int>();
+    for (int i = 0; i < l.len(); i += 2) { dots.push((l[i] & 255) | ((l[i + 1] & 255) << 8)); }
+    s.orders.fill(s.where, dots);
+}
+
+// ---- one picture ----
+// The list: where the eye is (3), which way it looks (3), which way is over it (3); the tangent of half of how high it sees, in millionths; 1 if it is outside, 2 if there is a wreck;
+// the clock, in thousandths; how high the eye is over the ground, in 1/100 m; where the aeroplane is (3); two buildings that are left out, or -1; how many trees have fallen, and which.
+// Then the three lists that follow, each after how many of it there are:
+// things: what sort, which shape, the first of its joins or triangles, how many, four numbers for its sort, where it is (three ways, then its place from the eye), 1 if it is a limb that holds something,
+// how many dents; then for a limb twelve numbers for how what it holds has moved, and its shoulder and hand; and for each dent seven;
+// triangles on a plane, seven numbers each; and puffs, ten each. Last come sheets of broken buildings: how many buildings, and for each its sort and colour (7), how many corners, and five numbers a corner.
+const int FP_HEAD = 25;
+const int FP_THING = 22;
+struct FpEye { int x; int y; int z; List<int> right; List<int> up; List<int> ahead; int lens_x; int lens_y; int high; bool outside; bool wreck; }
+void fp_row(KeelOrders o, int i, List<int> way, int scale, int more) { o.constant(i, dr_mul(way[0], scale), dr_mul(way[1], scale), dr_mul(way[2], scale), more); }
+int fp_exact(int v) { return v * 268435 + v * 456 / 1000; }                     // from 1/16000 m to 2^-32 m
+List<int> fp_way(int x, int y, int z) { List<int> l = new List<int>(3, x); l[1] = y; l[2] = z; int k = dr_inverse(dr_root(dr_mul(x, x) + dr_mul(y, y) + dr_mul(z, z))); for (int i = 0; i < 3; i += 1) { l[i] = dr_mul(l[i], k); } return l; }
+List<int> fp_crossed(List<int> a, List<int> b) { return fp_way(dr_mul(a[1], b[2]) - dr_mul(a[2], b[1]), dr_mul(a[2], b[0]) - dr_mul(a[0], b[2]), dr_mul(a[0], b[1]) - dr_mul(a[1], b[0])); }
+int fp_dot(List<int> a, int x, int y, int z) { return dr_mul(a[0], x) + dr_mul(a[1], y) + dr_mul(a[2], z); }
+// right, up: how far aside all of it is moved, for a part of a dot.
+void fp_view(KeelOrders o, FpEye e, int near, int far, int right, int up) {
+    List<int> a = new List<int>();
+    List<int> b = new List<int>();
+    for (int i = 0; i < 3; i += 1) { a.push(dr_mul(e.right[i], e.lens_x) + dr_mul(e.ahead[i], right)); b.push(dr_mul(e.up[i], e.lens_y) + dr_mul(e.ahead[i], up)); }
+    fp_row(o, DR_VIEW, a, DR_ONE, 0);
+    fp_row(o, DR_VIEW + 1, b, DR_ONE, 0);
+    fp_row(o, DR_VIEW + 2, e.ahead, dr_ratio(exactly(far + near), exactly(far - near)), -dr_mul(exactly(2 * near), dr_ratio(exactly(far), exactly(far - near))));
+    fp_row(o, DR_VIEW + 3, e.ahead, DR_ONE, 0);
+}
+// What all of a picture's shaders share; and the light's own view, for the shadow.
+void fp_shared(FlightPicture s, FpEye e, List<int> l) {
+    KeelOrders o = s.orders;
+    List<int> sun = fp_way(exactly(s.weather.sun_x), exactly(s.weather.sun_y), exactly(s.weather.sun_z));
+    List<int> across = fp_crossed(fp_way(0, DR_ONE, 0), sun);
+    List<int> over = fp_crossed(sun, across);
+    int half = 7600;
+    if (e.wreck) { half = 13000; }
+    int by = dr_inverse(exactly(half * 2));
+    int deep = -DR_ONE / FP_DEEP;
+    int hx = fp_exact(l[13] - e.x); int hy = fp_exact(l[14] - e.y); int hz = fp_exact(l[15] - e.z);
+    int ma = DR_ONE / 2 - dr_mul(fp_dot(across, hx, hy, hz), by);
+    int mb = DR_ONE / 2 - dr_mul(fp_dot(over, hx, hy, hz), by);
+    int mc = DR_ONE / 2 - dr_mul(fp_dot(sun, hx, hy, hz), deep);
+    fp_row(o, DR_CLOSE_DARK, across, by, ma); fp_row(o, DR_CLOSE_DARK + 1, over, by, mb); fp_row(o, DR_CLOSE_DARK + 2, sun, deep, mc);
+    fp_row(o, DR_VIEW, across, by * 2, ma * 2 - DR_ONE); fp_row(o, DR_VIEW + 1, over, by * 2, mb * 2 - DR_ONE); fp_row(o, DR_VIEW + 2, sun, deep * 2, mc * 2 - DR_ONE);
+    o.constant(DR_VIEW + 3, 0, 0, 0, DR_ONE);
+    fp_row(o, DR_SUN, sun, DR_ONE, 0);
+    o.constant(DR_LIGHT, exactly(s.weather.red), exactly(s.weather.green), exactly(s.weather.blue), 0);
+    o.constant(DR_AIR, exactly(l[11]), 0, 0, 0);
+    o.constant(DR_EYE, fp_exact(e.x), fp_exact(e.y), fp_exact(e.z), 0);
+    o.constant(DR_SET_, 0, 0, DR_ONE * 7 / 10 / s.shade, DR_ONE);
+    fp_row(o, DR_RIGHT, e.right, DR_ONE, 0);
+    fp_row(o, DR_UP, e.up, DR_ONE, 0);
+    fp_row(o, DR_RAY, e.ahead, DR_ONE, 0);
+    fp_row(o, DR_RAY + 1, e.right, dr_inverse(e.lens_x), 0);
+    fp_row(o, DR_RAY + 2, e.up, dr_inverse(e.lens_y), 0);
+    fp_country(s, e);
+}
+void fp_picture(FlightPicture s, int wide, int high, List<int> l) {
+    if (s.programs.len() == 0 || s.finish.len() == 0 || s.canvas.len() == 0 || l.len() < FP_HEAD || s.canvas[0].wide != wide || s.canvas[0].high != high) { return; }
+    KeelOrders o = s.orders;
+    FpPrograms p = s.programs[0];
+    DrCanvas c = s.canvas[0];
+    s.drawn = 0;
+    List<int> ahead = fp_way(l[3] << 8, l[4] << 8, l[5] << 8);
+    List<int> right = fp_crossed(ahead, fp_way(l[6] << 8, l[7] << 8, l[8] << 8));
+    int lens = dr_inverse(l[9] * DR_ONE / 1000000);
+    FpEye e = new FpEye{x: l[0], y: l[1], z: l[2], right: right, up: fp_crossed(right, ahead), ahead: ahead, lens_x: lens * high / wide, lens_y: lens, high: l[12], outside: (l[10] & 1) == 1, wreck: (l[10] & 2) == 2};
+    // Where each of the lists that follow begins.
+    int fallen = FP_HEAD;
+    int things = fallen + l[FP_HEAD - 1];
+    int flats = things + 1;
+    for (int i = 0; i < l[things]; i += 1) { flats += fp_thing_long(l, flats); }
+    int puffs = flats + 1 + l[flats] * 7;
+    int sheets = puffs + 1 + l[puffs] * 10;
+    // ---- rows, for all that comes in numbers ----
+    List<int> rows = new List<int>();
+    List<int> near = fp_near_trees(s, e, l, rows);
+    int first_flat = rows.len() / 16;
+    for (int i = 0; i < l[flats]; i += 1) {
+        int at = flats + 1 + i * 7;
+        for (int j = 0; j < 6; j += 1) { rows.push(l[at + j]); }
+        rows.push(0); rows.push(0);
+        rows.push((l[at + 6] >> 16) & 255); rows.push((l[at + 6] >> 8) & 255); rows.push(l[at + 6] & 255);
+        for (int j = 0; j < 5; j += 1) { rows.push(0); }
+    }
+    int first_puff = rows.len() / 16;
+    for (int i = 0; i < l[puffs]; i += 1) {
+        int at = puffs + 1 + i * 10;
+        for (int j = 0; j < 8; j += 1) { rows.push(l[at + j]); }
+        rows.push(l[at + 9] & 15); rows.push(l[at + 8]); rows.push(l[at + 9] >> 4);
+        for (int j = 0; j < 5; j += 1) { rows.push(0); }
+    }
+    KeelRows passing = o.passing(rows);
+    fp_shared(s, e, l);
+    // ---- the light's own view of it, for shadows on it, in it and under it ----
+    o.to_shadow(s.dark);
+    fp_things(s, l, things, p.dark, 0, first_flat, passing, false);
+    // ---- the country ----
+    fp_seen_first(s);
+    int right_by = dr_aside(c.turn, false) * 2 * DR_ONE / 1000 / wide;
+    int up_by = dr_aside(c.turn, true) * 2 * DR_ONE / 1000 / high;
+    fp_view(o, e, FP_NEAR, FP_FAR, right_by, up_by);
+    o.constant(DR_SHAKE, c.turn * DR_ONE / 8, DR_ONE, 0, 0);
+    int samples = 4;
+    if (s.light) { samples = 2; }
+    o.to_scene(c.colour, c.depth, samples, 0, 0, wide, high, true);
+    fp_ground(s, e, p);
+    fp_growing(s, e, l, near, passing, p);
+    fp_sheets(s, l, sheets, p);
+    fp_things(s, l, things, p.dark, 1, first_flat, passing, false);
+    o.fill_with(p.dome, KeelLay.Sky);
+    fp_things(s, l, things, p.dark, 2, first_flat, passing, false);
+    // ---- the aeroplane, in a slice of the depths kept for what is close; or what is left of it, among the trees and buildings and behind them ----
+    int nearest = 60;
+    if (e.outside) { nearest = 400; }
+    if (!e.wreck) { fp_view(o, e, nearest, FP_CLOSE_FAR, right_by, up_by); }
+    fp_things(s, l, things, p.dark, 3, first_flat, passing, !e.wreck);
+    o.settle();
+    // ---- made steady with the last picture; then the dust, which is gone too soon for that ----
+    DrSight sight = new DrSight{x: fp_exact(e.x), y: fp_exact(e.y), z: fp_exact(e.z), right: e.right, up: e.up, ahead: e.ahead, lens_x: e.lens_x, lens_y: e.lens_y};
+    DrPane pane = new DrPane{x: 0, y: 0, wide: wide, high: high, lens_x: e.lens_x, lens_y: e.lens_y};
+    List<DrSight> rides = new List<DrSight>();
+    if (!e.wreck) {
+        List<int> back = fp_way(l[18] << 8, l[19] << 8, l[20] << 8);
+        List<int> left = fp_crossed(back, fp_way(l[21] << 8, l[22] << 8, l[23] << 8));
+        rides.push(new DrSight{x: fp_exact(l[13]), y: fp_exact(l[14]), z: fp_exact(l[15]), right: left, up: fp_crossed(left, back), ahead: back, lens_x: DR_ONE, lens_y: DR_ONE});
+    }
+    dr_steadied(o, c, s.finish[0], pane, new DrDepths{near: FP_NEAR, far: FP_FAR, held_near: nearest, held_far: FP_CLOSE_FAR}, sight, rides, 0);
+    if (l[puffs] > 0) {
+        fp_shared(s, e, l);
+        fp_view(o, e, FP_NEAR, FP_FAR, 0, 0);
+        fp_seen_first(s);
+        o.look(DR_SEE_SOFT + 1, s.heights);
+        o.to_scene(c.colour, c.depth, 1, 0, 0, wide, high, false);
+        o.draw(p.dust, s.own.square, passing, first_puff, l[puffs], KeelLay.OverHidden);
+    }
+    dr_next_turn(c, 1);
+    dr_finished(o, c, s.finish[0], s.weather, 1000, l[11]);
+}
+void fp_seen_first(FlightPicture s) {
+    KeelOrders o = s.orders;
+    o.look(DR_SEE_DICE, s.bakes.dice); o.look(DR_SEE_SKY, s.heaven.map); o.look(DR_SEE_SOFT, s.heaven.soft); o.look(DR_SEE_LOOK, s.bakes.look); o.look(DR_SEE_FEEL, s.bakes.feel); o.look(DR_SEE_CLOSE, s.dark);
+}
+int fp_thing_long(List<int> l, int at) { int n = FP_THING + l[at + 21] * 7; if (l[at + 20] == 1) { n += 18; } return n; }
+
+// Each thing whose turn it is. turn: 0 the light's view of all that throws a shadow; 1 what is far off; 2 the rings; 3 the aeroplane and all that is in it.
+void fp_things(FlightPicture s, List<int> l, int from, KeelProgram dark, int turn, int first_flat, KeelRows passing, bool close) {
+    KeelOrders o = s.orders;
+    FpPrograms p = s.programs[0];
+    int at = from + 1;
+    for (int i = 0; i < l[from]; i += 1) {
+        int kind = l[at];
+        int mine = 3;
+        if (kind == FP_AFAR) { mine = 1; }
+        if (kind == FP_RING) { mine = 2; }
+        bool solid = kind == FP_INSIDE || kind == FP_OUTSIDE || kind == FP_WRECK;
+        if (mine == turn || (turn == 0 && solid)) {
+            fp_place(o, l, at, kind);
+            bool flat = kind == FP_MAP || kind == FP_PANE || kind == FP_HEAD_UP;
+            KeelProgram q = dark;
+            KeelLay lay = KeelLay.Solid;
+            if (turn == 0) { lay = KeelLay.Shadow; } else {
+                if (kind <= FP_WRECK_GLASS) { q = p.skins[kind]; }
+                if (kind == FP_RING) { q = p.ring; }
+                if (kind == FP_DISC) { q = p.disc; }
+                if (kind == FP_PANE || kind == FP_HEAD_UP) { q = p.pane; }
+                if (kind == FP_MAP) { q = p.map; o.look(DR_SEE_FAR, s.photos[0]); o.look(DR_SEE_WATER, s.photos[2]); o.look(DR_SEE_WIDER, s.photos[1]); }
+                if (!solid && kind != FP_AFAR) { lay = KeelLay.OverHidden; }
+                if (kind == FP_HEAD_UP) { lay = KeelLay.Over; }
+            }
+            if (flat) { if (close) { o.draw_close(q, s.own.corner, passing, first_flat + l[at + 2], l[at + 3], lay); } else { o.draw(q, s.own.corner, passing, first_flat + l[at + 2], l[at + 3], lay); } s.drawn += l[at + 3]; }
+            else if (l[at + 1] >= 0 && l[at + 1] < s.shapes.len()) {
+                KeelShape shape = s.shapes[l[at + 1]];
+                int many = l[at + 3];
+                if (many == 0) { many = shape.triangles() * 3; }
+                o.draw_piece(q, shape, l[at + 2], many, lay, close && turn != 0);
+                s.drawn += many / 3;
+            }
+        }
+        at += fp_thing_long(l, at);
+    }
+}
+void fp_rows(KeelOrders o, int first, List<int> l, int at) {
+    for (int j = 0; j < 3; j += 1) { o.constant(first + j, l[at + j] << 8, l[at + 3 + j] << 8, l[at + 6 + j] << 8, fp_exact(l[at + 9 + j])); }
+}
+void fp_place(KeelOrders o, List<int> l, int at, int kind) {
+    fp_rows(o, FP_AT, l, at + 8);
+    int held = l[at + 20];
+    int dents = dr_less(l[at + 21], FP_DENTS);
+    o.constant(FP_SORT, exactly(l[at + 4]), exactly(l[at + 5]), exactly(l[at + 6]), exactly(l[at + 7]));
+    int more = at + FP_THING;
+    int solid = DR_ONE;                                                         // a ring says in its first number how solid it is
+    if (kind == FP_RING) { o.constant(FP_FROM, exactly(l[at + 4]), 0, 0, 0); o.constant(FP_SORT, 0, exactly(l[at + 5]), exactly(l[at + 6]), exactly(l[at + 7])); o.constant(FP_TO, 0, 0, 0, 0); return; }
+    if (kind == FP_MAP) { o.constant(FP_HOLD, fp_exact(l[at + 4]), fp_exact(l[at + 6]), exactly(l[at + 7]), 0); o.constant(FP_SORT, exactly(3), exactly(l[at + 5]), solid, 0); return; }
+    if (held == 1) {
+        fp_rows(o, FP_HOLD, l, more);
+        o.constant(FP_FROM, fp_exact(l[more + 12]), fp_exact(l[more + 13]), fp_exact(l[more + 14]), DR_ONE);
+        o.constant(FP_TO, fp_exact(l[more + 15]), fp_exact(l[more + 16]), fp_exact(l[more + 17]), dents * DR_ONE);
+        more += 18;
+    } else { o.constant(FP_FROM, 0, 0, 0, 0); o.constant(FP_TO, 0, 0, 0, dents * DR_ONE); }
+    for (int i = 0; i < dents; i += 1) {
+        int d = more + i * 7;
+        o.constant(FP_DENT + i, exactly(l[d]), exactly(l[d + 1]), exactly(l[d + 2]), exactly(l[d + 3]));
+        o.constant(FP_PUSH + i, exactly(l[d + 4]), exactly(l[d + 5]), exactly(l[d + 6]), 0);
+    }
+}
+
+// ---- the country ----
+void fp_country(FlightPicture s, FpEye e) {
+    KeelOrders o = s.orders;
+    List<int> b = s.boxes;
+    o.constant(DR_GRID, s.grid[0] * DR_ONE, s.grid[1] * DR_ONE, s.grid[2] * DR_ONE, s.grid[3] * DR_ONE);
+    for (int i = 0; i < 3; i += 1) { o.constant(DR_FAR_BOX + i, b[i * 4] * DR_ONE, b[i * 4 + 1] * DR_ONE, DR_ONE / (b[i * 4 + 2] - b[i * 4]), DR_ONE / (b[i * 4 + 3] - b[i * 4 + 1])); }
+    int low = 0;
+    if (e.y < 700 * FP_METRE) { low = DR_ONE; }
+    o.constant(DR_TILED, s.tiled[0] * DR_ONE, s.tiled[1] * DR_ONE, DR_ONE / s.tiled[5], low);
+    int near = 420; int reach = 5600; int n = 200; int apart = 600;
+    if (s.light) { near = 180; reach = 3400; n = 96; apart = 800; }
+    o.constant(DR_WOODS, near * DR_ONE, reach * DR_ONE, 0, 0);
+    int step = apart * FP_METRE / 1000;
+    o.constant(DR_TUFTED, (fp_over(e.x, step) - n / 2) * DR_ONE, (fp_over(e.z, step) - n / 2) * DR_ONE, exactly(apart), n * DR_ONE);
+}
+int fp_over(int a, int b) { int q = a / b; if (a % b < 0) { q -= 1; } return q; }       // the whole number below
+void fp_ground(FlightPicture s, FpEye e, FpPrograms p) {
+    KeelOrders o = s.orders;
+    for (int i = 0; i < 3; i += 1) { o.look(DR_SEE_FAR + i, s.photos[i]); }
+    o.look(DR_SEE_FIELD, s.photos[3]); o.look(DR_SEE_RUNWAY, s.photos[4]); o.look(DR_SEE_LEAN, s.lean); o.look(DR_SEE_TILES, s.tiles); o.look(DR_SEE_WHERE, s.where); o.look(DR_SEE_HIGH, s.heights);
+    int half = 56;
+    if (s.light) { half = 40; }
+    List<int> hole = new List<int>(4, 1000000000);
+    hole[2] = -1000000000; hole[3] = -1000000000;
+    int size = 20;
+    while (size < 2560 && e.y >= size * 16 * FP_METRE) { size = size * 2; }      // from high up the finest rings would be finer than the picture's dots
+    while (size <= 2560) {
+        int side = size * 2 * FP_METRE;
+        int x = fp_over(e.x + side / 2, side) * size * 2;
+        int z = fp_over(e.z + side / 2, side) * size * 2;
+        o.constant(DR_RING, x * DR_ONE, z * DR_ONE, size * DR_ONE, half * DR_ONE);
+        o.constant(DR_HOLE, hole[0] * DR_ONE / 2, hole[1] * DR_ONE / 2, hole[2] * DR_ONE / 2, hole[3] * DR_ONE / 2);
+        o.draw_piece(p.land, s.own.net, 0, s.own.net.triangles() * 3, KeelLay.Solid, false);
+        s.drawn += s.own.net.triangles();
+        int out = (half * 2 - 1) * size;                                        // in half metres, half a square in from its edge
+        hole[0] = x * 2 - out; hole[1] = z * 2 - out; hole[2] = x * 2 + out; hole[3] = z * 2 + out;
+        size = size * 2;
+    }
+}
+// Whether a square of ground so far across can be seen: from its middle to its corner is `round`.
+bool fp_seen(FpEye e, int x, int z, int round, int reach) {
+    int a = x - e.x / FP_METRE;
+    int b = z - e.z / FP_METRE;
+    int d = dr_whole_root(a * a + b * b);
+    if (d >= reach) { return false; }
+    return d * 10 < round * 16 || ((a * (e.ahead[0] >> 16) + b * (e.ahead[2] >> 16)) >> 16) > d / 10 - round;
+}
+bool fp_among(List<int> l, int from, int many, int what) { for (int i = 0; i < many; i += 1) { if (l[from + i] == what) { return true; } } return false; }
+// Trees near enough to be drawn leaf by leaf: a row for each, one gum after another. Gives where each gum's rows begin, and where the last end; then each that has fallen but still has a row.
+List<int> fp_near_trees(FlightPicture s, FpEye e, List<int> l, List<int> rows) {
+    int near = 420;
+    if (s.light) { near = 180; }
+    int fallen = l[FP_HEAD - 1];
+    List<int> which = new List<int>();
+    for (int i = 0; i + 3 < s.woods.len(); i += 4) {
+        if (!fp_seen(e, s.woods[i], s.woods[i + 1], 380, near + 380)) { continue; }
+        for (int j = s.woods[i + 2]; j < s.woods[i + 2] + s.woods[i + 3]; j += 1) {
+            int x = fp_short(s.trees[j * 2]) * (FP_METRE / 2) - e.x;
+            int z = fp_short(s.trees[j * 2] >> 16) * (FP_METRE / 2) - e.z;
+            int y = fp_foot(s.trees[j * 2 + 1]) - e.y;
+            if (dr_whole_root(x * x + y * y + z * z) < (near + 15) * FP_METRE && !(fallen > 0 && fp_among(l, FP_HEAD, fallen, j))) { which.push(j); }
+        }
+    }
+    List<int> begins = new List<int>();
+    for (int gum = 0; gum < 4; gum += 1) {
+        begins.push(rows.len() / 16);
+        for (int i = 0; i < which.len(); i += 1) {
+            int k = fp_tree_number(s.trees[which[i] * 2]);
+            if (k % 4 == gum) { fp_tree_row(s, e, which[i], k, rows); }
+        }
+    }
+    begins.push(rows.len() / 16);
+    return begins;
+}
+int fp_short(int v) { int a = v & 65535; if (a > 32767) { return a - 65536; } return a; }
+int fp_foot(int v) { return ((v >> 8) - 10000) * (FP_METRE / 100); }
+int fp_tree_number(int seat) { int k = fp_short(seat) * 7 + fp_short(seat >> 16) * 13; if (k < 0) { return -k; } return k; }
+void fp_tree_row(FlightPicture s, FpEye e, int i, int k, List<int> rows) {
+    int id = k * 618 % 1000;
+    int turn = id * (2 * DR_HALF_TURN / 1000);
+    int tall = (s.trees[i * 2 + 1] & 255) * 131072;                              // from 1/8 m to 2^-20 m
+    int c = dr_mul(dr_cosine(turn), tall);
+    int n = dr_mul(dr_sine(turn), tall);
+    rows.push(fp_short(s.trees[i * 2]) * (FP_METRE / 2) - e.x); rows.push(fp_foot(s.trees[i * 2 + 1]) - e.y); rows.push(fp_short(s.trees[i * 2] >> 16) * (FP_METRE / 2) - e.z); rows.push(id * 65536 / 1000);
+    rows.push(c); rows.push(0); rows.push(n); rows.push(0);
+    rows.push(0); rows.push(tall); rows.push(0); rows.push(0);
+    rows.push(-n); rows.push(0); rows.push(c); rows.push(0);
+}
+void fp_growing(FlightPicture s, FpEye e, List<int> l, List<int> near, KeelRows passing, FpPrograms p) {
+    KeelOrders o = s.orders;
+    if (e.high < 4000) {
+        int n = 200;
+        if (s.light) { n = 96; }
+        o.look(DR_SEE_CLOSE + 1, s.bakes.dice); o.look(DR_SEE_CLOSE + 2, s.heights); o.look(DR_SEE_CLOSE + 3, s.photos[0]); o.look(DR_SEE_CLOSE + 4, s.photos[3]); o.look(DR_SEE_CLOSE + 5, s.photos[2]);
+        o.draw_many(p.tuft, s.own.tuft, n * n, KeelLay.Solid);
+        s.drawn += n * n * 9;
+    }
+    int far = 9000;
+    if (s.light) { far = 6000; }
+    o.constant(DR_CELL, l[16] * DR_ONE, l[17] * DR_ONE, 0, 0);
+    if (s.houses.len() > 0) {
+        int from = 0;
+        int many = 0;
+        for (int i = 0; i + 3 < s.streets.len(); i += 4) {
+            bool seen = fp_seen(e, s.streets[i], s.streets[i + 1], 760, far);
+            if (seen && many > 0 && s.streets[i + 2] == from + many) { many += s.streets[i + 3]; continue; }
+            if (seen) { o.draw(p.house, s.own.house, s.houses[0], from, many, KeelLay.Solid); s.drawn += many * 14; from = s.streets[i + 2]; many = s.streets[i + 3]; }
+        }
+        o.draw(p.house, s.own.house, s.houses[0], from, many, KeelLay.Solid);
+        s.drawn += many * 14;
+    }
+    int reach = 5600; int close = 420;
+    if (s.light) { reach = 3400; close = 180; }
+    o.look(DR_SEE_CLOSE + 1, s.gum_look); o.look(DR_SEE_CLOSE + 2, s.gum_facing); o.look(DR_SEE_CLOSE + 3, s.tree_seats); o.look(DR_SEE_CLOSE + 4, s.tree_feet);
+    for (int i = 0; i + 3 < s.woods.len(); i += 4) {
+        if (!fp_seen(e, s.woods[i], s.woods[i + 1], 380, reach)) { continue; }
+        o.constant(DR_CELL, s.woods[i + 2] * DR_ONE, (s.woods[i] - 256) * DR_ONE - fp_exact(e.x), (s.woods[i + 1] - 256) * DR_ONE - fp_exact(e.z), 0);
+        o.squares(p.far_tree, s.woods[i + 3], KeelLay.Thin);
+        s.drawn += s.woods[i + 3] * 2;
+    }
+    o.look(DR_SEE_CLOSE + 1, s.spray);
+    o.constant(DR_SCALE, DR_ONE / DR_GUM, 0, 0, 0);
+    for (int i = 0; i < 4; i += 1) { o.draw(p.gum, s.own.gums[i], passing, near[i], near[i + 1] - near[i], KeelLay.Thin); s.drawn += s.own.gums[i].triangles() * (near[i + 1] - near[i]); }
+}
+// Buildings that are being broken, sheet by sheet, and trees that have come loose, each with the way it lies now.
+void fp_sheets(FlightPicture s, List<int> l, int at, FpPrograms p) {
+    if (at >= l.len()) { return; }
+    KeelOrders o = s.orders;
+    int k = at + 1;
+    for (int i = 0; i < l[at]; i += 1) {
+        int n = l[k + 7];
+        o.constant(FP_AT, exactly(l[k + 4]), exactly(l[k + 5]), exactly(l[k + 6]), 0);
+        o.constant(FP_SORT, exactly(l[k]), exactly(l[k + 1]), exactly(l[k + 2]), exactly(l[k + 3]));
+        List<int> c = new List<int>();
+        List<int> j = new List<int>();
+        for (int q = 0; q < n * 5; q += 1) { c.push(l[k + 8 + q]); }
+        for (int q = 0; q < n; q += 1) { j.push(q); }
+        if (n > 0) {
+            KeelShape shape = o.shape(c, j);
+            o.draw_piece(p.sheet, shape, 0, n, KeelLay.Solid, false);
+            o.forget_shape(shape);
+            s.drawn += n / 3;
+        }
+        k += 8 + n * 5;
+    }
+    // The trees: what each lies at, twelve numbers, and which of the four gums and its number in thousandths, and how tall in thousandths of a metre.
+    if (k >= l.len() || l[k] == 0) { return; }
+    List<int> rows = new List<int>();
+    int trees = l[k];
+    for (int i = 0; i < trees; i += 1) {
+        int a = k + 1 + i * 15;
+        int tall = l[a + 14];
+        rows.push(l[a + 9]); rows.push(l[a + 10]); rows.push(l[a + 11]); rows.push(l[a + 13] * 65536 / 1000);
+        // Turned about its own trunk as it was when it stood (fp_tree_row), and then laid as it lies.
+        int turn = l[a + 13] * (2 * DR_HALF_TURN / 1000);
+        int c = dr_cosine(turn);
+        int n = dr_sine(turn);
+        for (int q = 0; q < 3; q += 1) { rows.push(((dr_mul(l[a + q], c) + dr_mul(l[a + 6 + q], n)) * tall / 1000) >> 4); }
+        rows.push(0);
+        for (int q = 0; q < 3; q += 1) { rows.push((l[a + 3 + q] * tall / 1000) >> 4); }
+        rows.push(0);
+        for (int q = 0; q < 3; q += 1) { rows.push(((dr_mul(l[a + 6 + q], c) - dr_mul(l[a + q], n)) * tall / 1000) >> 4); }
+        rows.push(0);
+    }
+    KeelRows felled = o.rows(rows);
+    o.look(DR_SEE_CLOSE + 1, s.spray);
+    o.constant(DR_SCALE, DR_ONE / DR_GUM, 0, 0, 0);
+    for (int i = 0; i < trees; i += 1) { o.draw(p.gum, s.own.gums[l[k + 1 + i * 15 + 12] & 3], felled, i, 1, KeelLay.Thin); }
+    o.forget_rows(felled);
+}

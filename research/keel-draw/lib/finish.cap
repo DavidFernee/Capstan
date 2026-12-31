@@ -1,0 +1,431 @@
+// The finish a camera gives: hollows darkened, a glow about what is bright, and the curve and colour of film. From research/keel-live/light.js.
+
+// Constants of the hollows: the part of the picture that this eye has; near, far, and half how wide and high it sees; two dots, and how many dots there are; and the near and far of
+// what is held close.
+// Hollows are worked out from depth alone at half size: how much of the sky each dot could see past what stands close about it, near and far.
+const int DR_FRONT = 60;                   // depths under this, in thousandths, are things held close, drawn in a slice of their own
+KeelTone dr_away(KeelShade s, KeelTone d) {
+    KeelTone held = d.under(DR_FRONT);
+    KeelTone e = d.mixed(d.times(s.millionths(16666667)), held);
+    KeelTone near = s.constant(1).x().mixed(s.constant(3).x(), held);
+    KeelTone far = s.constant(1).y().mixed(s.constant(3).y(), held);
+    return near.times(far).over(far.minus(e.times(far.minus(near))));
+}
+KeelTone dr_hollow_deep(KeelShade s, KeelTone u) { KeelTone pane = s.constant(0); return s.see_level(0, dr_flat(pane.x().plus(u.x().times(pane.z())), pane.y().plus(u.y().times(pane.w()))), s.number(0)).x(); }
+// What is seen at the middle of the dot that a place falls in: a place between dots, with one dot's depth, would seem to lie above or below its own ground.
+KeelTone dr_spot(KeelShade s, KeelTone place, KeelTone mine) {
+    KeelTone dots = s.constant(2);
+    KeelTone u = place.times(dots.part("zwzw")).floor().add(500).times(dots.part("xyxy")).by(500);
+    KeelTone d = dr_hollow_deep(s, u);
+    KeelTone other = d.under(DR_FRONT).minus(mine).bare().above(500);
+    KeelTone z = dr_away(s, d);
+    KeelTone half = s.constant(1);
+    KeelTone c = u.by(2000).add(-1000);
+    return s.join(c.x().times(half.z()).times(z), c.y().times(half.w()).times(z), z, s.number(0)).mixed(s.three(0, 0, 1000000), other);
+}
+KeelTone dr_arccosine(KeelTone a) { return a.from_shade().millionths(1570796).minus(a.arcsine()); }
+export KeelShade dr_hollow_pixels(int slices, int steps) {
+    List<KeelSeen> see = new List<KeelSeen>();
+    see.push(KeelSeen.Flat);
+    KeelShade s = keel_pixels(1, 4, see);
+    KeelTone one = s.number(1000);
+    KeelTone zero = s.number(0);
+    KeelTone at = s.input(0).plus(s.constant(2).by(250)).times(s.three(1000, 1000, 0));      // the middle of a dot, not where four meet
+    KeelTone d0 = dr_hollow_deep(s, at);
+    KeelTone mine = d0.under(DR_FRONT);
+    KeelTone z = dr_away(s, d0);
+    KeelTone o = s.hold(one);
+    s.when(d0.under(1000).times(z.under(400000)));
+    KeelTone p = dr_spot(s, at, mine);
+    KeelTone e = s.constant(2);
+    KeelTone right = dr_flat(e.x(), zero);
+    KeelTone up = dr_flat(zero, e.y());
+    KeelTone dx = dr_spot(s, at.plus(right), mine).minus(p);
+    KeelTone dX = p.minus(dr_spot(s, at.minus(right), mine));
+    KeelTone dy = dr_spot(s, at.plus(up), mine).minus(p);
+    KeelTone dY = p.minus(dr_spot(s, at.minus(up), mine));
+    dx = dx.mixed(dX, dX.z().bare().below(dx.z().bare()));
+    dy = dy.mixed(dY, dY.z().bare().below(dy.z().bare()));
+    KeelTone n = dy.cross(dx).unit();
+    n = n.times(n.dot(p).above(0).by(-2000).add(1000));
+    KeelTone V = p.unit().turned();
+    KeelTone t = s.where().floor().by(500).fraction().by(2000);
+    KeelTone t2 = t.x().plus(t.y()).by(500).fraction().by(2000);
+    KeelTone j = t.x().by(2000).plus(t2).add(500).by(250).plus(s.constant(3).z()).fraction();
+    KeelTone open = s.hold(zero);
+    KeelTone r1 = z.by(30).at_least(180).at_most(2500).mixed(s.number(80), mine);
+    KeelTone r2 = z.by(140).at_least(1400).at_most(14000).mixed(s.number(250), mine);
+    KeelTone k = s.repeat(slices);
+    KeelTone g = k.plus(j).times(s.millionths(3141593 / slices));
+    KeelTone d = dr_flat(g.cosine(), g.sine());
+    KeelTone T = d.minus(V.times(d.dot(V))).unit();
+    KeelTone B = T.cross(V).unit();
+    KeelTone m0 = n.minus(B.times(n.dot(B)));
+    KeelTone ln = m0.length();
+    KeelTone m = m0.over(ln.at_least(1));
+    KeelTone gam = dr_arccosine(m.dot(V)).times(m.dot(T).under(0).by(-2000).add(1000));
+    KeelTone quarter = s.millionths(1570796);
+    KeelTone sg = s.repeat(2).by(2000).add(-1000);
+    KeelTone best = s.hold(s.number(-1000));
+    KeelTone going = s.hold(one);
+    KeelTone i = s.repeat(steps);
+    s.when(going);
+    KeelTone jump = j.by(7000).plus(k.by(370)).fraction();
+    KeelTone f = i.plus(jump).times(s.millionths(1000000 / steps));
+    KeelTone near = i.under((steps + 1) / 2 * 1000 - 500);
+    KeelTone r = r1.mixed(r2, f.times(f)).mixed(r1.times(i.add(350).plus(j.by(500))).times(s.millionths(333333)), near);
+    KeelTone u = at.plus(d.times(sg).times(r.over(z).by(500).at_most(300)).over(s.constant(1).part("zwzw").at_least(1)).times(s.three(1000, 1000, 0)));
+    KeelTone in = u.least(one.minus(u));
+    s.when(in.x().least(in.y()).under(0));
+    s.set(going, zero);
+    s.otherwise();
+    KeelTone v = dr_spot(s, u, mine).minus(p);
+    KeelTone l = v.length();
+    KeelTone c = v.dot(V).over(l.at_least(1));
+    s.set(best, best.most(s.number(-1000).mixed(c, one.minus(l.ramp_to(r2.by(350), r2.by(1100))))));
+    s.close();
+    s.close();
+    s.close();
+    KeelTone h = sg.times(dr_arccosine(best)).minus(gam);
+    KeelTone a = gam.plus(h.most(quarter.turned()).mixed(h.least(quarter), sg.above(0)));
+    s.set(open, open.plus(ln.by(250).times(gam.cosine().minus(a.by(2000).minus(gam).cosine()).plus(a.by(2000).times(gam.sine())))));
+    s.close();
+    s.close();
+    s.set(o, open.times(s.millionths(1000000 / slices)).held().mixed(one, z.ramp(120000, 400000)));
+    s.close();
+    s.colour(o);
+    return s;
+}
+// Half the size and softened, for the glow. first: from the picture itself, where a few dots may be far brighter than all about them.
+export KeelShade dr_shrink_pixels(bool first) {
+    List<KeelSeen> see = new List<KeelSeen>();
+    see.push(KeelSeen.Flat);
+    KeelShade s = keel_pixels(1, 3, see);
+    KeelTone c = s.number(0);
+    for (int y = -1; y <= 1; y += 1) {
+        for (int x = -1; x <= 1; x += 1) {
+            int w = 1;
+            if (x == 0) { w = 2; }
+            if (y == 0) { w = w * 2; }
+            KeelTone t = s.see_level(0, s.input(0).plus(s.constant(2).times(s.three(x * 1300, y * 1300, 0))), s.number(0)).at_least(0).at_most(60000);
+            if (first) { t = t.over(t.x().most(t.y()).most(t.z()).by(50).add(1000)); }
+            c = c.plus(t.times(s.millionths(w * 62500)));
+        }
+    }
+    s.colour(s.join(c.x(), c.y(), c.z(), s.number(1000)));
+    return s;
+}
+export KeelTone dr_bright(KeelTone c) { return c.dot(c.from_shade().three_millionths(212600, 715200, 72200)); }
+KeelTone dr_film(KeelTone x, KeelTone contrast) {
+    KeelShade s = x.from_shade();
+    KeelTone e = x.at_least(0).plus(s.millionths(1)).over(s.number(180)).log2();
+    KeelTone bend = e.bare().times(s.number(215).mixed(s.number(150), e.under(0))).raised(1550).add(1000);
+    return e.over(bend).times(contrast).exp2().by(180);
+}
+// Constants: 2 one dot (x, y), clock, how much grain; 3 exposure, glow, contrast. Pictures: the scene, and four of the glow.
+export KeelShade dr_film_pixels(bool glows) {
+    int count = 1;
+    if (glows) { count = 5; }
+    List<KeelSeen> see = new List<KeelSeen>();
+    for (int i = 0; i < count; i += 1) { see.push(KeelSeen.Flat); }
+    KeelShade s = keel_pixels(1, 4, see);
+    KeelTone zero = s.number(0);
+    KeelTone one = s.number(1000);
+    KeelTone at = s.input(0);
+    KeelTone dot = s.constant(2);
+    KeelTone right = dr_flat(dot.x(), zero);
+    KeelTone up = dr_flat(zero, dot.y());
+    KeelTone c = s.see_level(0, at, zero);
+    KeelTone n0 = s.see_level(0, at.plus(right), zero);
+    KeelTone n1 = s.see_level(0, at.minus(right), zero);
+    KeelTone n2 = s.see_level(0, at.plus(up), zero);
+    KeelTone n3 = s.see_level(0, at.minus(up), zero);
+    KeelTone lo = c.least(n0.least(n1)).least(n2.least(n3));
+    KeelTone hi = c.most(n0.most(n1)).most(n2.most(n3));
+    // A little sharper, but never past what is beside it.
+    c = c.plus(c.by(4000).minus(n0).minus(n1).minus(n2).minus(n3).by(140).over(dr_bright(c).by(600).add(1000))).most(lo).least(hi);
+    KeelTone set = s.constant(3);
+    if (glows) {
+        KeelTone b = s.see_level(1, at, zero).by(340).plus(s.see_level(2, at, zero).by(280)).plus(s.see_level(3, at, zero).by(220)).plus(s.see_level(4, at, zero).by(160));
+        c = c.mixed(b, set.y());
+    }
+    KeelTone q = at.add(-500);
+    c = c.times(one.minus(q.x().times(q.x()).plus(q.y().times(q.y())).by(300))).times(set.x());
+    KeelTone l = dr_bright(c);
+    c = c.mixed(l, l.ramp(1000, 9000).by(350).add(20));
+    KeelTone lum = dr_bright(c);
+    KeelTone f = dr_film(c, set.z()).mixed(c.times(dr_film(lum, set.z())).over(lum.plus(s.millionths(10))), s.number(350)).held();
+    KeelTone shown = f.raised(417).by(1055).add(-55).mixed(f.by(12920), f.under(3));
+    KeelTone grain = s.where().floor().times(s.three(1000, 1000, 0)).plus(s.three(0, 0, 1000).times(dot.z())).dice().x().add(-500).times(dot.w());
+    KeelTone o = shown.plus(grain).held();
+    s.colour(s.join(o.x(), o.y(), o.z(), one));
+    return s;
+}
+
+// ---- steadied from one picture to the next ----
+// Each picture is drawn a part of a dot aside from the last, and what the last few held is found again and mixed in. So an edge, a wire or a speck of
+// grain that one picture can only have or not have comes out even, and nothing crawls. Kept as c / (1 + the greatest of c), so that one dazzling dot does
+// not outweigh the rest.
+// Constants: 0 this eye's part of the picture; 1, 3 near and far, as the hollows have them, and in 3 how much of it is new and
+// whether there are hollows; 2 one dot, and how many; 4 to 6 where a place is in the last picture (across, up, ahead); 7 to 9 this eye's right, up and ahead;
+// 10 to 12 as 4 to 6, for what is close and goes along with the eye or with the thing it rides in.
+KeelTone dr_packed_light(KeelTone c) { return c.over(c.x().most(c.y()).most(c.z()).at_least(0).add(1000)); }
+KeelTone dr_unpacked_light(KeelTone c) { KeelShade s = c.from_shade(); return c.over(s.number(1000).minus(c.x().most(c.y()).most(c.z())).at_least(1)); }
+// The last picture between its dots, without the softness of blending four: by Catmull and Rom's curve, in five looks.
+KeelTone dr_curved(KeelShade s, int picture, KeelTone u, KeelTone dot) {
+    KeelTone at = u.times(dot.part("zwzw"));
+    KeelTone c = at.add(-500).floor().add(500);
+    KeelTone f = at.minus(c);
+    KeelTone w0 = f.times(f.times(s.number(1000).minus(f.by(500))).add(-500));
+    KeelTone w1 = f.times(f).times(f.by(1500).add(-2500)).add(1000);
+    KeelTone w2 = f.times(f.times(s.number(2000).minus(f.by(1500))).add(500));
+    KeelTone w3 = f.times(f).times(f.by(500).add(-500));
+    KeelTone wm = w1.plus(w2);
+    KeelTone one = dot.part("xyxy");
+    KeelTone t0 = c.add(-1000).times(one);
+    KeelTone tm = c.plus(w2.over(wm)).times(one);
+    KeelTone t3 = c.add(2000).times(one);
+    KeelTone zero = s.number(0);
+    KeelTone a = wm.x().times(w0.y());
+    KeelTone b = w0.x().times(wm.y());
+    KeelTone m = wm.x().times(wm.y());
+    KeelTone d = w3.x().times(wm.y());
+    KeelTone e = wm.x().times(w3.y());
+    KeelTone sum = s.see_level(picture, dr_flat(tm.x(), t0.y()), zero).times(a).plus(s.see_level(picture, dr_flat(t0.x(), tm.y()), zero).times(b)).plus(s.see_level(picture, tm, zero).times(m))
+        .plus(s.see_level(picture, dr_flat(t3.x(), tm.y()), zero).times(d)).plus(s.see_level(picture, dr_flat(tm.x(), t3.y()), zero).times(e));
+    return sum.over(a.plus(b).plus(m).plus(d).plus(e)).at_least(0);
+}
+// Pictures: what is drawn, its depth, the last, and the hollows.
+export KeelShade dr_steady_pixels(bool hollows) {
+    List<KeelSeen> see = new List<KeelSeen>();
+    for (int i = 0; i < 3; i += 1) { see.push(KeelSeen.Flat); }
+    if (hollows) { see.push(KeelSeen.Flat); }
+    KeelShade s = keel_pixels(1, 13, see);
+    KeelTone zero = s.number(0);
+    KeelTone one = s.number(1000);
+    KeelTone half = s.constant(1);
+    KeelTone dot = s.constant(2);
+    KeelTone set = s.constant(3);
+    KeelTone pane = s.constant(0);
+    KeelTone here = s.input(0);
+    KeelTone at = dr_flat(pane.x().plus(here.x().times(pane.z())), pane.y().plus(here.y().times(pane.w())));
+    KeelTone d = s.see_level(1, at, zero).x();
+    KeelTone shut = one;
+    KeelTone shallow = one;
+    KeelTone deep = one;
+    if (hollows) {
+        // The hollows are at half size: the four about each dot are taken by how near their depth is to its own.
+        KeelTone back = s.finest(DR_ONE + 42950).minus(d);
+        KeelTone sum = zero;
+        KeelTone all = zero;
+        for (int i = 0; i < 4; i += 1) {
+            KeelTone v = at.plus(dot.times(s.three((i & 1) * 2000 - 1000, (i >> 1) * 2000 - 1000, 0)));
+            KeelTone b = s.finest(DR_ONE + 42950).minus(s.see_level(1, v, zero).x());
+            KeelTone k = one.over(back.over(b).add(-1000).bare().plus(s.millionths(10)));
+            KeelTone h = s.see_level(3, v, zero).x();
+            shallow = shallow.most(h);
+            if (i == 0) { deep = h; shallow = h; } else { deep = deep.least(h); }
+            sum = sum.plus(h.times(k));
+            all = all.plus(k);
+        }
+        shut = sum.over(all).mixed(one, d.above(999).times(one.minus(d.under(1000))));
+    }
+    // What is about this dot now: the last picture may not hold anything unlike it. And the nearest depth, so that an edge goes with what is in front.
+    KeelTone mine = zero;
+    KeelTone sum = zero;
+    KeelTone squares = zero;
+    KeelTone least = one;
+    KeelTone most = zero;
+    KeelTone near = d;
+    for (int i = 0; i < 9; i += 1) {
+        KeelTone u = at.plus(dot.times(s.three(i % 3 * 1000 - 1000, i / 3 * 1000 - 1000, 0)));
+        KeelTone c = s.see_level(0, u, zero).at_least(0).at_most(60000);
+        if (hollows) { c = c.times(shut.mixed(one, dr_bright(c).by(100).at_most(450).times(one.minus(shut)))).times(s.three(1050, 990, 950).mixed(one, shut)); }
+        c = dr_packed_light(c);
+        if (i == 4) { mine = c; }
+        sum = sum.plus(c);
+        squares = squares.plus(c.times(c));
+        least = least.least(c);
+        most = most.most(c);
+        if (i % 2 == 0 && i != 4) { near = near.least(s.see_level(1, u, zero).x()); }
+    }
+    KeelTone middle = sum.times(s.millionths(111111));
+    KeelTone wide = squares.times(s.millionths(111111)).minus(middle.times(middle)).root().by(1500);
+    // Hollows are guessed at from a few looks, other ones in each picture: the last may be as deep or as shallow as any about here.
+    KeelTone low = middle.minus(wide).most(least).times(deep.over(shut.at_least(10)).at_most(1000));
+    KeelTone high = middle.plus(wide).least(most).times(shallow.over(shut.at_least(10)).at_least(1000)).at_most(998);
+    // Where this was in the last picture. What is held close goes along with the eye.
+    KeelTone z = dr_away(s, near);
+    KeelTone n = here.by(2000).add(-1000);
+    KeelTone p = s.constant(9).plus(s.constant(7).times(n.x()).times(half.z())).plus(s.constant(8).times(n.y()).times(half.w())).times(z);
+    KeelTone whole = s.join(p.x(), p.y(), p.z(), one);
+    KeelTone close = near.under(DR_FRONT);
+    KeelTone w = s.constant(6).dot4(whole).mixed(s.constant(12).dot4(whole), close);
+    KeelTone then = dr_flat(s.constant(4).dot4(whole).mixed(s.constant(10).dot4(whole), close), s.constant(5).dot4(whole).mixed(s.constant(11).dot4(whole), close)).over(w.at_least(1)).by(500).add(500);
+    KeelTone in = then.least(one.minus(then));
+    KeelTone found = in.x().least(in.y()).above(0).times(w.above(1));
+    KeelTone last = dr_curved(s, 2, dr_flat(pane.x().plus(then.x().times(pane.z())), pane.y().plus(then.y().times(pane.w()))), dot).most(low).least(high);
+    // What goes by fast is taken more from the new picture: it was seen from elsewhere, and more coarsely, in the old ones.
+    KeelTone gone = then.minus(here).times(pane.part("zwzw")).times(dot.part("zwzw"));
+    KeelTone fresh = set.z().most(dr_flat(gone.x(), gone.y()).length().ramp(2000, 20000).by(350));
+    KeelTone o = last.mixed(mine, one.mixed(fresh, found));
+    s.colour(s.join(o.x(), o.y(), o.z(), one));
+    return s;
+}
+// Back as light, for what is then laid over it and for the finish.
+KeelShade dr_unpacked_pixels() {
+    List<KeelSeen> see = new List<KeelSeen>();
+    see.push(KeelSeen.Flat);
+    KeelShade s = keel_pixels(1, 1, see);
+    KeelTone pane = s.constant(0);
+    KeelTone c = dr_unpacked_light(s.see_level(0, dr_flat(pane.x().plus(s.input(0).x().times(pane.z())), pane.y().plus(s.input(0).y().times(pane.w()))), s.number(0)));
+    s.colour(s.join(c.x(), c.y(), c.z(), s.number(1000)));
+    return s;
+}
+// How far aside each picture is drawn, in thousandths of a dot either way: eight places that fill a dot evenly.
+export int dr_aside(int turn, bool up) {
+    int b = 2;
+    int size = 1000;
+    if (up) { b = 3; }
+    int n = turn % 8 + 1;
+    int o = 0;
+    while (n > 0) { size = size / b; o += n % b * size; n = n / b; }
+    return o - 500;
+}
+
+// ---- all of it, for any picture ----
+export struct DrFinish { KeelProgram hollow; KeelProgram first; KeelProgram shrink; KeelProgram film; KeelProgram steady; KeelProgram open; bool hollows; bool glows; }
+// Nothing, where a shader has a fault. slices: 0 for no hollows.
+export DrFinish? dr_finish_of(KeelOrders o, int slices, int steps, bool glow) {
+    if (let hollow = o.program(dr_plain_corners(), dr_hollow_pixels(dr_at_least_one(slices), dr_at_least_one(steps)))) { if (let first = o.program(dr_plain_corners(), dr_shrink_pixels(true))) {
+    if (let shrink = o.program(dr_plain_corners(), dr_shrink_pixels(false))) { if (let film = o.program(dr_plain_corners(), dr_film_pixels(glow))) {
+    if (let steady = o.program(dr_plain_corners(), dr_steady_pixels(slices > 0))) { if (let open = o.program(dr_plain_corners(), dr_unpacked_pixels())) {
+        return new DrFinish{hollow: hollow, first: first, shrink: shrink, film: film, steady: steady, open: open, hollows: slices > 0, glows: glow};
+    } } } } } }
+    return none;
+}
+int dr_at_least_one(int n) { if (n < 1) { return 1; } return n; }
+KeelShade dr_plain_corners() { KeelShade c = keel_corners(0, 1); dr_corner_to_corner(c); return c; }
+// The pictures that a picture is drawn in, made again when its size changes.
+export struct DrCanvas { int wide; int high; KeelPicture colour; KeelPicture depth; KeelPicture hollow; List<KeelPicture> glow; List<KeelPicture> steady; int turn; List<int> last; }
+export DrCanvas dr_canvas_of(KeelOrders o, int wide, int high) {
+    List<KeelPicture> glow = new List<KeelPicture>();
+    for (int i = 1; i < 6; i += 1) { glow.push(o.picture(KeelForm.BrightBare, dr_at_least_one(wide >> i), dr_at_least_one(high >> i), 1, 0, 1)); }
+    List<KeelPicture> steady = new List<KeelPicture>();
+    for (int i = 0; i < 2; i += 1) { steady.push(o.picture(KeelForm.Bright, wide, high, 1, 0, 1)); }
+    return new DrCanvas{wide: wide, high: high, colour: o.picture(KeelForm.BrightBare, wide, high, 1, 0, 1), depth: o.depth(wide, high), hollow: o.picture(KeelForm.Grey, wide >> 1, high >> 1, 1, 0, 1), glow: glow, steady: steady, turn: 0, last: new List<int>(4 * DR_SIGHT, 0)};
+}
+export void dr_canvas_gone(KeelOrders o, DrCanvas c) {
+    o.forget_picture(c.colour); o.forget_picture(c.depth); o.forget_picture(c.hollow);
+    for (int i = 0; i < c.glow.len(); i += 1) { o.forget_picture(c.glow[i]); }
+    for (int i = 0; i < 2; i += 1) { o.forget_picture(c.steady[i]); }
+}
+// The part of a picture that one eye has, in dots, and its lens; and how near and how far it sees, in thousandths of a metre, with those of what it holds close.
+export struct DrPane { int x; int y; int wide; int high; int lens_x; int lens_y; }
+export struct DrDepths { int near; int far; int held_near; int held_far; }
+// Where an eye was: metres, right, up and ahead one long, and its lens, all in 2^-32.
+export struct DrSight { int x; int y; int z; List<int> right; List<int> up; List<int> ahead; int lens_x; int lens_y; }
+void dr_sight_row(KeelOrders o, int i, List<int> way, int lens, DrSight a, DrSight b) {
+    int more = dr_mul(way[0], a.x - b.x) + dr_mul(way[1], a.y - b.y) + dr_mul(way[2], a.z - b.z);
+    o.constant(i, dr_mul(way[0], lens), dr_mul(way[1], lens), dr_mul(way[2], lens), dr_mul(more, lens));
+}
+// Two eyes' own from the last picture are numbers in one list, made with the canvas: a program that begins its memory afresh for each picture keeps them.
+// The first two are eyes', the next two those of the things they ride in.
+const int DR_SIGHT = 15;                   // 1 if there is one; where it was (3); right, up, ahead (9); its lens (2)
+// Where this eye was in the last picture, unless there was none or it has leapt over 12 m since; and keeps where it is now.
+DrSight? dr_last_sight(DrCanvas c, int who, DrSight now) {
+    int at = who * DR_SIGHT;
+    List<int> l = c.last;
+    bool was = l[at] == 1;
+    List<List<int>> ways = new List<List<int>>();
+    for (int i = 0; i < 3; i += 1) { List<int> way = new List<int>(); for (int j = 0; j < 3; j += 1) { way.push(l[at + 4 + i * 3 + j]); } ways.push(way); }
+    DrSight then = new DrSight{x: l[at + 1], y: l[at + 2], z: l[at + 3], right: ways[0], up: ways[1], ahead: ways[2], lens_x: l[at + 13], lens_y: l[at + 14]};
+    l[at] = 1; l[at + 1] = now.x; l[at + 2] = now.y; l[at + 3] = now.z; l[at + 13] = now.lens_x; l[at + 14] = now.lens_y;
+    for (int j = 0; j < 3; j += 1) { l[at + 4 + j] = now.right[j]; l[at + 7 + j] = now.up[j]; l[at + 10 + j] = now.ahead[j]; }
+    int gone = 0;
+    if (was) { gone = dr_far_off(then.x - now.x) + dr_far_off(then.y - now.y) + dr_far_off(then.z - now.z); }
+    if (was && gone < 12 * DR_ONE) { return then; }
+    return none;
+}
+// A way as it is once what it was fixed to has turned from `was` to `now`.
+List<int> dr_brought_way(List<int> v, DrSight was, DrSight now) {
+    int a = dr_mul(v[0], was.right[0]) + dr_mul(v[1], was.right[1]) + dr_mul(v[2], was.right[2]);
+    int b = dr_mul(v[0], was.up[0]) + dr_mul(v[1], was.up[1]) + dr_mul(v[2], was.up[2]);
+    int c = dr_mul(v[0], was.ahead[0]) + dr_mul(v[1], was.ahead[1]) + dr_mul(v[2], was.ahead[2]);
+    List<int> l = new List<int>();
+    for (int i = 0; i < 3; i += 1) { l.push(dr_mul(now.right[i], a) + dr_mul(now.up[i], b) + dr_mul(now.ahead[i], c)); }
+    return l;
+}
+DrSight dr_brought(DrSight eye, DrSight was, DrSight now) {
+    List<int> off = new List<int>();
+    off.push(eye.x - was.x); off.push(eye.y - was.y); off.push(eye.z - was.z);
+    List<int> at = dr_brought_way(off, was, now);
+    return new DrSight{x: now.x + at[0], y: now.y + at[1], z: now.z + at[2], right: dr_brought_way(eye.right, was, now), up: dr_brought_way(eye.up, was, now), ahead: dr_brought_way(eye.ahead, was, now), lens_x: eye.lens_x, lens_y: eye.lens_y};
+}
+int dr_far_off(int a) { if (a < 0) { return -a; } return a; }
+// The next picture is another; eyes: how many this one had.
+export void dr_next_turn(DrCanvas c, int eyes) { c.turn = (c.turn + 1) % 8; for (int i = eyes; i < 2; i += 1) { c.last[i * DR_SIGHT] = 0; c.last[(i + 2) * DR_SIGHT] = 0; } }
+// Once what is solid is drawn and settled, for each eye in turn: its hollows, and the last picture mixed in. What can be seen through, and falls or flies
+// too fast to be found again, is laid over it afterwards. who: 0, or 1 for the second of two eyes.
+// rides: nothing where what is close is held and stays put on the screen; or the one thing, an aeroplane, say, that all of it is part of, seen from inside or out.
+export void dr_steadied(KeelOrders o, DrCanvas c, DrFinish p, DrPane e, DrDepths d, DrSight now, List<DrSight> rides, int who) {
+    o.constant(0, e.x * DR_ONE / c.wide, e.y * DR_ONE / c.high, e.wide * DR_ONE / c.wide, e.high * DR_ONE / c.high);
+    o.constant(1, exactly(d.near), exactly(d.far), dr_inverse(e.lens_x), dr_inverse(e.lens_y));
+    if (p.hollows) {
+        o.look(0, c.depth);
+        o.constant(2, 2 * DR_ONE / e.wide, 2 * DR_ONE / e.high, e.wide * DR_ONE, e.high * DR_ONE);
+        o.constant(3, exactly(d.held_near), exactly(d.held_far), c.turn * DR_ONE / 8, 0);
+        o.to_part(c.hollow, e.x / 2, e.y / 2, e.wide / 2, e.high / 2);
+        o.fill_with(p.hollow, KeelLay.Finish);
+        o.look(3, c.hollow);
+    }
+    int fresh = DR_ONE;
+    DrSight then = now;
+    if (let w = dr_last_sight(c, who, now)) { then = w; fresh = DR_ONE / 10; }
+    o.constant(2, DR_ONE / c.wide, DR_ONE / c.high, c.wide * DR_ONE, c.high * DR_ONE);
+    o.constant(3, exactly(d.held_near), exactly(d.held_far), fresh, 0);
+    dr_sight_row(o, 4, then.right, then.lens_x, now, then);
+    dr_sight_row(o, 5, then.up, then.lens_y, now, then);
+    dr_sight_row(o, 6, then.ahead, DR_ONE, now, then);
+    DrSight held = now;
+    if (rides.len() > 0) {
+        // Where the eye was, had the thing it rides in been where it is now.
+        if (let was = dr_last_sight(c, who + 2, rides[0])) { if (fresh < DR_ONE) { held = dr_brought(then, was, rides[0]); } }
+    } else { c.last[(who + 2) * DR_SIGHT] = 0; }
+    dr_sight_row(o, 10, held.right, held.lens_x, now, held);
+    dr_sight_row(o, 11, held.up, held.lens_y, now, held);
+    dr_sight_row(o, 12, held.ahead, DR_ONE, now, held);
+    o.constant(7, now.right[0], now.right[1], now.right[2], 0);
+    o.constant(8, now.up[0], now.up[1], now.up[2], 0);
+    o.constant(9, now.ahead[0], now.ahead[1], now.ahead[2], 0);
+    KeelPicture onto = c.steady[c.turn & 1];
+    o.look(0, c.colour); o.look(1, c.depth); o.look(2, c.steady[1 - (c.turn & 1)]);
+    o.to_part(onto, e.x, e.y, e.wide, e.high);
+    o.fill_with(p.steady, KeelLay.Finish);
+    o.look(0, onto);
+    o.look_away(1); o.look_away(2);
+    o.to_part(c.colour, e.x, e.y, e.wide, e.high);
+    o.fill_with(p.open, KeelLay.Finish);
+    o.look_away(0);
+}
+// Onto the screen. open: thousandths that the weather's exposure is multiplied by.
+export void dr_finished(KeelOrders o, DrCanvas c, DrFinish p, KeelWeather w, int open, int clock) {
+    if (p.glows) {
+        KeelPicture from = c.colour;
+        KeelProgram q = p.first;
+        for (int i = 0; i < 5; i += 1) {
+            o.look(0, from);
+            o.constant(2, DR_ONE / from.across(), DR_ONE / from.up(), 0, 0);
+            o.to_picture(c.glow[i], 0, 0);
+            o.fill_with(q, KeelLay.Finish);
+            from = c.glow[i];
+            q = p.shrink;
+        }
+    }
+    o.look(0, c.colour);
+    for (int i = 0; i < 4; i += 1) { o.look(1 + i, c.glow[1 + i]); }
+    o.constant(2, DR_ONE / c.wide, DR_ONE / c.high, clock * 60 / 1000 * DR_ONE, exactly(9));
+    o.constant(3, exactly(w.exposure) / 1000 * open, exactly(w.glow), exactly(w.contrast), 0);
+    o.to_screen(0, 0, c.wide, c.high);
+    o.fill_with(p.film, KeelLay.Finish);
+}
